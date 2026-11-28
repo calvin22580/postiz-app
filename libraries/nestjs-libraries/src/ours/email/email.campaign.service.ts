@@ -56,6 +56,7 @@ import {
   cleanEmailText,
   EMAIL_LIMITS,
   groundEmail,
+  suggestsReplying,
   unsupportedEmailDetails,
 } from '@gitroom/nestjs-libraries/ours/email/email.grounding';
 import {
@@ -303,6 +304,36 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
   // The owner's own test: one email to the signed-in owner's address, sent
   // through the whole pipe (loop, delivery row, footer, headers, sender).
   async sendTest(orgId: string, user: { id: string; email: string }) {
+    const { name } = await this._emailService.businessDetails(orgId);
+    await this.queueTest(orgId, user, {
+      subject: `Test email from ${name}`,
+      previewText: null,
+      body: [
+        `This is a test of how ${name}’s emails will look when they reach your customers.`,
+        `Each real email goes to the people on your list who can be emailed, one at a time, with your business’s name and address and an unsubscribe link at the bottom.`,
+      ].join('\n\n'),
+    });
+    return this.status(orgId);
+  }
+
+  // EM3: the draft waiting for approval, sent to the signed-in owner only, so
+  // they can read it in their own inbox first. Not counted against the plan;
+  // it shares the hourly cap with the test email above.
+  async testCampaign(orgId: string, id: string, user: { id: string; email: string }) {
+    const draft = await this.waitingDraft(orgId, id);
+    await this.queueTest(orgId, user, {
+      subject: `Test: ${draft.subject}`,
+      previewText: draft.previewText,
+      body: draft.body,
+    });
+    return { ...(await this.campaigns(orgId)), testTo: user.email };
+  }
+
+  private async queueTest(
+    orgId: string,
+    user: { id: string; email: string },
+    content: { subject: string; previewText: string | null; body: string }
+  ) {
     if (!this._sender) {
       throw new HttpException('Sending isn’t switched on yet.', 400);
     }
@@ -310,27 +341,18 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
     if ((await this._repository.countRecentTests(orgId, since)) >= TESTS_PER_HOUR) {
       throw new HttpException(`You can send ${TESTS_PER_HOUR} test emails an hour. Please try again later.`, 429);
     }
-    const { name } = await this._emailService.businessDetails(orgId);
-    await this._repository.createTestCampaign(orgId, {
-      to: user.email,
-      userId: user.id,
-      subject: `Test email from ${name}`,
-      body: [
-        `This is a test of how ${name}’s emails will look when they reach your customers.`,
-        `Each real email goes to the people on your list who can be emailed, one at a time, with your business’s name and address and an unsubscribe link at the bottom.`,
-      ].join('\n\n'),
-    });
+    await this._repository.createTestCampaign(orgId, { to: user.email, userId: user.id, ...content });
     this.tick();
-    return this.status(orgId);
   }
 
   // EM3: the Email screen's emails section.
   async campaigns(orgId: string) {
     const tz = captionTimezone();
-    const [rows, recipients, allowance] = await Promise.all([
+    const [rows, recipients, allowance, business] = await Promise.all([
       this._repository.listCampaigns(orgId, FINISHED_SHOWN),
       this._repository.countSubscribed(orgId),
       this._planService.allowance(orgId, 'emails'),
+      this._emailService.businessDetails(orgId),
     ]);
     // the owner's own edits are checked against the profile as it is now
     const facts = rows.some((r) => r.status === 'WAITING' && r.editedAt) ? await this.currentFacts(orgId) : [];
@@ -341,7 +363,16 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
       allowance,
       suggestedSendAt: suggestedSendAt(tz).toISOString(),
       timezone: tz,
-      campaigns: rows.map((r) => this.presentCampaign(r, facts)),
+      // what every email carries at the bottom, and where replies go (none
+      // without an email address in the profile)
+      business: {
+        name: business.name,
+        address: business.address,
+        replyTo: business.email,
+        // an example of the line saying why each person gets it
+        reason: reasonFor(business.name, 'CONSENT'),
+      },
+      campaigns: rows.map((r) => this.presentCampaign(r, facts, !!business.email)),
     };
   }
 
@@ -366,6 +397,8 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
     const sendDate = dayjs(suggestedSendAt(captionTimezone())).tz(captionTimezone()).format('YYYY-MM-DD');
     const facts = [...factsFromProfile(fields), ...(await this.datesFrom(orgId, sendDate))];
 
+    const replies = !!(await this._emailService.businessDetails(orgId)).email;
+
     let output;
     try {
       output = await writer.write({
@@ -373,13 +406,14 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
         tone: toneFromProfile(fields),
         sendDate,
         recentSubjects: await this._repository.recentSubjects(orgId, 5),
+        replies,
       });
     } catch (e) {
       throw await this.writerFailed(orgId, e, EMAIL_WRITE_FEATURE, 'writing your email');
     }
     await this.logUsages(orgId, output.usages, EMAIL_WRITE_FEATURE);
 
-    const { email, reason } = groundEmail(output.raw, facts);
+    const { email, reason } = groundEmail(output.raw, facts, replies);
     if (!email) {
       // why, not the email itself, so the filter can be tuned from logs
       this._logger.log(`Email for org=${orgId} not kept (${reason})`);
@@ -441,6 +475,8 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
       );
     }
 
+    const replies = !!(await this._emailService.businessDetails(orgId)).email;
+
     let output;
     try {
       output = await writer.rewrite({
@@ -451,6 +487,7 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
         current: { subject: draft.subject, previewText: draft.previewText || '', body: draft.body },
         note,
         attempt: draft.rewriteCount,
+        replies,
       });
     } catch (e) {
       if (!(e instanceof CaptionWriterWithUsageError)) {
@@ -461,7 +498,7 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
     }
     await this.logUsages(orgId, output.usages, EMAIL_REWRITE_FEATURE);
 
-    const { email, reason } = groundEmail(output.raw, facts);
+    const { email, reason } = groundEmail(output.raw, facts, replies);
     const signal = (after: string | null) =>
       this._brandSignalService.record(orgId, {
         kind: 'rewrite',
@@ -651,7 +688,7 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
     }
   }
 
-  private presentCampaign(row: CampaignRow, facts: CaptionFact[]) {
+  private presentCampaign(row: CampaignRow, facts: CaptionFact[], replies: boolean) {
     const content = { subject: row.subject, previewText: row.previewText || '', body: row.body };
     return {
       id: row.id,
@@ -667,6 +704,8 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
         row.status === 'WAITING' && row.editedAt && facts.length
           ? unsupportedEmailDetails(content, facts, facts.filter(isSeasonalFact))
           : [],
+      // asks people to reply, but replies can't reach the business yet
+      replyWarning: row.status === 'WAITING' && !replies && suggestsReplying(content.body),
       scheduledAt: row.scheduledAt,
       approvedAt: row.approvedAt,
       startedAt: row.startedAt,
@@ -762,7 +801,9 @@ export class EmailCampaignService implements OnApplicationBootstrap, OnModuleDes
         if (!(await this._repository.moveDelivery(orgId, delivery.id, 'QUEUED', { status: 'SENDING' }))) {
           continue;
         }
-        const unsubscribe = contact ? unsubscribeToken(contact.id) : null;
+        const unsubscribe = contact
+          ? unsubscribeToken({ id: contact.id, organizationId: orgId, email: contact.email })
+          : null;
         const { html, text } = composeEmail({
           business: business.name,
           address: business.address,

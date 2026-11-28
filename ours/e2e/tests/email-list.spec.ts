@@ -10,7 +10,7 @@
 // Needs the stack running as described in ours/README.md. The signed links
 // are signed with the backend's secret, read from the same .env the stack
 // uses (or OURS_EMAIL_TOKEN_SECRET / JWT_SECRET in this test's environment).
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, Page, test } from '@playwright/test';
@@ -31,7 +31,17 @@ const signedLink = (page: string, purpose: 'unsubscribe' | 'confirm', contactId:
   const signature = createHmac('sha256', tokenSecret()).update(`ours-email-${purpose}:${contactId}`).digest('base64url');
   return `/${page}?t=${Buffer.from(contactId).toString('base64url')}.${signature}`;
 };
+// a link from before the business and address hash were added to it
 const unsubscribeLink = (contactId: string) => signedLink('unsubscribe.html', 'unsubscribe', contactId);
+// the link emails carry now: it keeps working after the owner removes the person
+const unsubscribeLinkFor = (contactId: string, organizationId: string, email: string) => {
+  const hash = createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
+  const signature = createHmac('sha256', tokenSecret())
+    .update(`ours-email-unsubscribe:${contactId}:${organizationId}:${hash}`)
+    .digest('base64url');
+  const b64 = (v: string) => Buffer.from(v).toString('base64url');
+  return `/unsubscribe.html?t=${b64(contactId)}.${b64(organizationId)}.${Buffer.from(hash, 'hex').toString('base64url')}.${signature}`;
+};
 const confirmLink = (contactId: string) => signedLink('confirm-email.html', 'confirm', contactId);
 
 const contactId = async (page: Page, email: string) => {
@@ -40,6 +50,12 @@ const contactId = async (page: Page, email: string) => {
     headers: { auth },
   });
   return (await res.json()).contacts[0].id as string;
+};
+
+const organizationId = async (page: Page) => {
+  const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
+  const res = await page.request.get(`${BACKEND}/user/organizations`, { headers: { auth } });
+  return (await res.json())[0].id as string;
 };
 
 const count = (page: Page, key: string) => page.getByTestId(`email-count-${key}`);
@@ -114,6 +130,20 @@ test('adding people, refusing a bought list, the sign-up form and unsubscribing'
   await expect(page.getByTestId('email-import-result')).toContainText('unsubscribed');
   await expect(contact(page, 'ann@example.com')).toHaveCount(0);
 
+  // 5b. Bob is removed while still subscribed; the link in an email he already
+  // has still unsubscribes him, so he can't be added back later
+  const bobLink = unsubscribeLinkFor(await contactId(page, 'bob@example.com'), await organizationId(page), 'bob@example.com');
+  await contact(page, 'bob@example.com').getByTestId('email-contact-remove').click();
+  await page.getByText('Remove this person?').waitFor();
+  await page.getByRole('button', { name: 'Remove', exact: true }).first().click();
+  await expect(contact(page, 'bob@example.com')).toHaveCount(0);
+  await visitor.goto(bobLink);
+  await visitor.getByTestId('email-unsubscribe-submit').click();
+  await expect(visitor.getByTestId('email-unsubscribe-done')).toBeVisible();
+  await paste(page, 'bob@example.com', 'CONSENT');
+  await expect(page.getByTestId('email-import-added')).toHaveAttribute('data-value', '0');
+  await expect(page.getByTestId('email-import-result')).toContainText('unsubscribed');
+
   // 6. a big spreadsheet (well over 100 KB) uploads; only what the trial has room for is added
   const rows = Array.from({ length: 3000 }, (_, i) => `Customer ${i};Surname ${i};customer.${i}@example.com`);
   await page.getByTestId('email-add-upload').click();
@@ -125,7 +155,7 @@ test('adding people, refusing a bought list, the sign-up form and unsubscribing'
   await page.getByTestId('email-basis-SOFT_OPT_IN').check();
   await page.getByTestId('email-confirm').check();
   await page.getByTestId('email-add-submit').click();
-  await expect(page.getByTestId('email-import-added')).toHaveAttribute('data-value', '98');
+  await expect(page.getByTestId('email-import-added')).toHaveAttribute('data-value', '99');
   await expect(page.getByTestId('email-import-result')).toContainText('your list is full');
   await expect(page.getByTestId('email-limit')).toContainText('100 of 100');
   await visitor.close();
@@ -209,8 +239,19 @@ test('in test mode: an email is written from the profile, edited, approved for a
     await expect(draft.getByTestId('email-campaign-demo')).toBeVisible();
     await expect(draft.getByTestId('email-campaign-body')).toContainText('Harbour Lane Bakery');
     await expect(page.getByTestId('email-write')).toHaveCount(0);
+    // the footer every email carries, and where replies go (the profile's email)
+    await expect(draft.getByTestId('email-campaign-from')).toContainText('replies go to hello@harbourlane.example');
+    await expect(draft.getByTestId('email-campaign-footer')).toContainText('Unsubscribe');
+    await expect(draft.getByTestId('email-campaign-reply-warning')).toHaveCount(0);
     // nobody can be emailed yet, so it can't be approved
     await expect(draft.getByTestId('email-approve')).toBeDisabled();
+
+    // 2b. a test of this email goes to the owner only, recorded, never sent
+    await draft.getByTestId('email-test-draft').click();
+    await expect(draft.getByTestId('email-test-draft-sent')).toContainText('only to you');
+    await expect(draft.getByTestId('email-test-draft-sent')).toContainText('never actually sent');
+    await expect(page.getByTestId('email-test-status')).toHaveAttribute('data-status', 'SENT', { timeout: 30000 });
+    await expect(page.getByTestId('email-test-status')).toContainText('simulated, not delivered');
 
     await paste(page, 'ann@example.com, bob@example.com', 'CONSENT');
     await expect(page.getByTestId('email-import-added')).toHaveAttribute('data-value', '2');
@@ -259,6 +300,10 @@ test('in test mode: an email is written from the profile, edited, approved for a
       'Not sent: you stopped it'
     );
     await expect(page.getByTestId('email-campaigns-summary')).toContainText('0 of 1 email used');
+    // an earlier email can be read again
+    const stopped = page.locator('[data-testid="email-campaign-finished"][data-status="CANCELLED"]');
+    await stopped.getByTestId('email-campaign-read').click();
+    await expect(stopped.getByTestId('email-campaign-subject')).toHaveText(subject);
 
     // 7. the next one is rejected and never sent; a time in the past is refused
     await page.getByTestId('email-write').click();

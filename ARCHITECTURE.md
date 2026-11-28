@@ -163,7 +163,9 @@ Upstream's public API, CLI and MCP/agent tools all create posts through `PostsSe
 - Our own tables, not a provider's lists: `ours_email_contact` (one row per organisation and address, with status, basis and source), `ours_email_import` (who uploaded, the basis and the exact statement they confirmed), `ours_email_suppression` (sha256 of a blocked address, so it outlives the contact) and `ours_email_form`. Plain `organizationId` columns, no relations to upstream models. Erased with the organisation by `ErasureRepository`.
 - Plan limit `contacts` is a standing limit like channels: counted live from contacts subscribed or waiting (`PlanRepository.contactsUsed`), not in `ours_usage_counter`.
 - Public pages call the backend from the visitor's browser (not server-side through `internalFetch`), so the per-IP throttle counts each visitor rather than the frontend server.
-- The unsubscribe token is stateless (HMAC of the contact id), so any email ever sent keeps a working link without a token table. Looking a contact up from it is the one query not scoped by organisation; the signature is the proof and every write after it uses the contact's own organisation.
+- The unsubscribe token is stateless (HMAC of the contact id, organisation id and the address's SHA-256), so any email ever sent keeps a working link without a token table, even after the owner deletes the contact: the signed organisation and hash are enough to block the address (28/11/2026). Looking a contact up from it is the one query not scoped by organisation; the signature is the proof and every write after it uses the contact's own organisation, or the one the signature covers.
+- Whether replies reach the business (a profile email address as Reply-To) is passed to the writer and to `groundEmail`, so an email never asks people to reply when nobody will read it (28/11/2026).
+- A test of a draft reuses the EM2 test-email path (a `test` campaign to the owner's address), so it goes through the same loop, footer and headers as a real send.
 - Plan: https://claude.ai/artifact/Jz3ibvc6SSuZXqS4ZtHqbH
 
 ## Email campaigns: sending (EM2, 25/11/2026)

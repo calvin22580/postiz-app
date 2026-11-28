@@ -12,7 +12,7 @@ import {
   ownerContent,
   suggestedSendAt,
 } from '@gitroom/nestjs-libraries/ours/email/email.campaign.service';
-import { cleanEmailText, groundEmail } from '@gitroom/nestjs-libraries/ours/email/email.grounding';
+import { cleanEmailText, groundEmail, suggestsReplying } from '@gitroom/nestjs-libraries/ours/email/email.grounding';
 import { CaptionFact } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { CaptionWriterError, CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { DemoEmailWriter, demoEmails } from '@gitroom/nestjs-libraries/ours/email/writers/demo.email.writer';
@@ -76,6 +76,17 @@ describe('groundEmail (hard rules for list emails)', () => {
     expect(groundEmail({ subject: 'Christmas', body, factIds: ['businessName.0'] }, [...FACTS, date]).email).toBeNull();
   });
 
+  it('drops an email that asks people to reply when replies can’t reach the business', () => {
+    const raw = { subject: 'Our news', body: BODY, factIds: ['businessName.0'] };
+    expect(groundEmail(raw, FACTS, true).reason).toBe('');
+    expect(groundEmail(raw, FACTS, false).reason).toBe('suggests replying');
+    expect(suggestsReplying('Just hit reply and tell us.')).toBe(true);
+    expect(suggestsReplying('We reply to every review we get.')).toBe(false);
+    for (const asks of ['Reply to us with your order.', 'Just reply and let us know.', 'Drop us a reply any time.', 'Write back to us if you like.']) {
+      expect(suggestsReplying(asks)).toBe(true);
+    }
+  });
+
   it('tidies line breaks the way they are stored', () => {
     expect(cleanEmailText('a  \r\nb\n\n\n\nc ')).toBe('a\nb\n\nc');
   });
@@ -97,14 +108,15 @@ describe('demo email writer', () => {
 
   it('picks one not sent lately, and rewrites to a different version', async () => {
     const writer = new DemoEmailWriter();
-    const first = (await writer.write({ facts: FACTS, tone: 'warm', sendDate: '2026-12-01', recentSubjects: [] })).raw;
-    const next = (await writer.write({ facts: FACTS, tone: 'warm', sendDate: '2026-12-01', recentSubjects: [first.subject!] })).raw;
+    const first = (await writer.write({ facts: FACTS, tone: 'warm', sendDate: '2026-12-01', recentSubjects: [], replies: true })).raw;
+    const next = (await writer.write({ facts: FACTS, tone: 'warm', sendDate: '2026-12-01', recentSubjects: [first.subject!], replies: true })).raw;
     expect(next.subject).not.toBe(first.subject);
     const rewritten = await writer.rewrite({
       facts: FACTS,
       tone: 'warm',
       sendDate: '2026-12-01',
       recentSubjects: [],
+      replies: true,
       current: { subject: first.subject!, previewText: first.previewText!, body: first.body! },
       attempt: 0,
     });
@@ -114,15 +126,33 @@ describe('demo email writer', () => {
 
   it('says so when the profile is too thin', async () => {
     await expect(
-      new DemoEmailWriter().write({ facts: FACTS.slice(0, 1), tone: 'warm', sendDate: '2026-12-01', recentSubjects: [] })
+      new DemoEmailWriter().write({ facts: FACTS.slice(0, 1), tone: 'warm', sendDate: '2026-12-01', recentSubjects: [], replies: true })
     ).rejects.toBeInstanceOf(CaptionWriterError);
+  });
+
+  it('only asks people to reply when replies reach the business', () => {
+    const noReplies = demoEmails(FACTS, false);
+    expect(noReplies.length).toBe(3);
+    for (const raw of noReplies) {
+      expect(suggestsReplying(raw.body!)).toBe(false);
+      expect(raw.body).toContain('call us on 01943 555 123');
+      expect(groundEmail(raw, FACTS, false).reason).toBe('');
+    }
+    // no phone either: no next step at all, rather than one that goes nowhere
+    const noPhone = FACTS.filter((f) => f.field !== 'phone');
+    for (const raw of demoEmails(noPhone, false)) {
+      expect(raw.body).not.toMatch(/reply|call us/i);
+    }
+    expect(demoEmails(FACTS, true).every((raw) => suggestsReplying(raw.body!))).toBe(true);
   });
 });
 
 describe('AI email messages', () => {
   it('passes the profile and the owner’s note as data, not instructions', () => {
-    const input = { facts: FACTS, tone: 'warm', sendDate: '2026-12-01', recentSubjects: ['Old <news>'] };
+    const input = { facts: FACTS, tone: 'warm', sendDate: '2026-12-01', recentSubjects: ['Old <news>'], replies: true };
     const message = buildEmailMessage(input);
+    expect(message).toContain('Replies to this email reach the business.');
+    expect(buildEmailMessage({ ...input, replies: false })).toContain('never ask people to reply');
     expect(message).toContain('<untrusted_business_profile>');
     expect(message).toContain('Tuesday 1 December 2026');
     expect(message).toContain('- Old news');
@@ -167,7 +197,7 @@ describe('plan allowances', () => {
 
 const USAGE = { model: 'm', inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
-const makeService = (opts: { sender?: boolean; subscribed?: number } = {}) => {
+const makeService = (opts: { sender?: boolean; subscribed?: number; replyTo?: string | null } = {}) => {
   const draft = {
     id: 'e-1',
     organizationId: 'org-1',
@@ -198,6 +228,15 @@ const makeService = (opts: { sender?: boolean; subscribed?: number } = {}) => {
     reject: vi.fn(async () => true),
     approve: vi.fn(async () => true),
     cancel: vi.fn(async () => true),
+    countRecentTests: vi.fn(async () => 0),
+    createTestCampaign: vi.fn(async () => ({})),
+  };
+  const emails = {
+    businessDetails: vi.fn(async () => ({
+      name: 'Hilltop Bakery',
+      address: null,
+      email: opts.replyTo === undefined ? 'hello@hilltop.example' : opts.replyTo,
+    })),
   };
   const profile = { status: 'READY', fields: Object.fromEntries(['businessName', 'whatTheyDo', 'services', 'location', 'phone', 'openingHours'].map((k) => [k, { claims: FACTS.filter((f) => f.field === k).map((f) => ({ value: f.value })) }])) };
   const profiles = { getProfile: vi.fn(async () => ({ profile })) };
@@ -212,7 +251,7 @@ const makeService = (opts: { sender?: boolean; subscribed?: number } = {}) => {
   const signals = { record: vi.fn(async () => undefined) };
   const service = new EmailCampaignService(
     repo as never,
-    {} as never,
+    emails as never,
     profiles as never,
     aiUsage as never,
     seasonal as never,
@@ -220,7 +259,7 @@ const makeService = (opts: { sender?: boolean; subscribed?: number } = {}) => {
     signals as never
   );
   service._sender = opts.sender === false ? null : { name: 'simulated', prepare: vi.fn(), send: vi.fn() };
-  return { service, repo, aiUsage, plans, signals };
+  return { service, repo, aiUsage, plans, signals, emails };
 };
 
 const statusOf = async (p: Promise<unknown>) => {
@@ -401,5 +440,54 @@ describe('EmailCampaignService: writing and approval (EM3)', () => {
     await service.reject('org-1', 'e-1');
     expect(repo.reject).toHaveBeenCalledWith('org-1', 'e-1');
     expect(signals.record).toHaveBeenCalledWith('org-1', expect.objectContaining({ kind: 'rejected' }));
+  });
+
+  it('tells the writer replies go nowhere without a profile email, and drops an email that asks for them', async () => {
+    const { service, repo } = makeService({ replyTo: null });
+    const writer = writerReturning({ subject: 'Fresh from Hilltop', previewText: '', body: BODY, factIds: ['businessName.0'] });
+    expect(await statusOf(service.write('org-1', writer))).toBe(400);
+    expect(writer.write).toHaveBeenCalledWith(expect.objectContaining({ replies: false }));
+    expect(repo.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('shows where replies go, and warns about an edit that asks for replies nobody will get', async () => {
+    const { service, repo } = makeService({ replyTo: null });
+    repo.listCampaigns.mockResolvedValueOnce([{ ...repo.draft, editedAt: new Date() }] as never);
+    const data = await service.campaigns('org-1');
+    expect(data.business).toMatchObject({ name: 'Hilltop Bakery', address: null, replyTo: null });
+    expect(data.business.reason).toContain('asked to hear from Hilltop Bakery');
+    expect(data.campaigns[0].replyWarning).toBe(true);
+
+    const withEmail = makeService();
+    withEmail.repo.listCampaigns.mockResolvedValueOnce([{ ...withEmail.repo.draft }] as never);
+    const ok = await withEmail.service.campaigns('org-1');
+    expect(ok.business.replyTo).toBe('hello@hilltop.example');
+    expect(ok.campaigns[0].replyWarning).toBe(false);
+  });
+
+  it('sends a test of the draft to the owner only, without using the allowance', async () => {
+    const { service, repo, plans } = makeService();
+    const data = await service.testCampaign('org-1', 'e-1', { id: 'u-1', email: 'owner@hilltop.example' });
+    expect(repo.createTestCampaign).toHaveBeenCalledWith('org-1', {
+      to: 'owner@hilltop.example',
+      userId: 'u-1',
+      subject: 'Test: Fresh from Hilltop',
+      previewText: 'Cakes to order',
+      body: BODY,
+    });
+    expect(data.testTo).toBe('owner@hilltop.example');
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(repo.approve).not.toHaveBeenCalled();
+  });
+
+  it('caps tests an hour, and only tests an email that is waiting', async () => {
+    const { service, repo } = makeService();
+    repo.countRecentTests.mockResolvedValueOnce(5);
+    expect(await statusOf(service.testCampaign('org-1', 'e-1', { id: 'u-1', email: 'o@x.com' }))).toBe(429);
+    repo.getCampaign.mockResolvedValueOnce({ ...repo.draft, status: 'APPROVED' });
+    expect(await statusOf(service.testCampaign('org-1', 'e-1', { id: 'u-1', email: 'o@x.com' }))).toBe(400);
+    const off = makeService({ sender: false });
+    expect(await statusOf(off.service.testCampaign('org-1', 'e-1', { id: 'u-1', email: 'o@x.com' }))).toBe(400);
+    expect(repo.createTestCampaign).not.toHaveBeenCalled();
   });
 });

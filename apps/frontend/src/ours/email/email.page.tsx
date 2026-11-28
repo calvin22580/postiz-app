@@ -791,7 +791,7 @@ export const EmailPage: FC = () => {
     <Shell>
       {header}
       <Counts data={data} />
-      <EmailCampaigns from={data.businessName} />
+      <EmailCampaigns />
       <AddPeople data={data} onChanged={changed} />
       <SignUpForm data={data} onChanged={changed} />
       <Sending />

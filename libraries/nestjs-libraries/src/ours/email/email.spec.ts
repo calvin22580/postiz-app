@@ -1,6 +1,7 @@
 // OURS: tests for the email list (email campaigns EM1): reading uploaded and
 // pasted lists, the unsubscribe token, and the import rules (refused basis,
 // blocked addresses, the plan's contact limit).
+import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import {
   emailHash,
@@ -67,26 +68,43 @@ describe('parsePastedContacts', () => {
 
 describe('unsubscribe token', () => {
   const env = { OURS_EMAIL_TOKEN_SECRET: 'test-secret' } as NodeJS.ProcessEnv;
+  const ann = { id: 'contact-1', organizationId: 'org-1', email: 'Ann@Example.com' };
 
-  it('gives back the contact it was made for', () => {
-    expect(readUnsubscribeToken(unsubscribeToken('contact-1', env), env)).toBe('contact-1');
+  it('gives back the contact, business and address hash it was made for', () => {
+    expect(readUnsubscribeToken(unsubscribeToken(ann, env), env)).toEqual({
+      contactId: 'contact-1',
+      organizationId: 'org-1',
+      emailHash: emailHash('ann@example.com'),
+    });
+    expect(unsubscribeToken(ann, env).length).toBeLessThan(220);
+  });
+
+  it('still reads a link made before, with the contact id alone', () => {
+    const oldStyle = `${Buffer.from('contact-1').toString('base64url')}.${createHmac('sha256', 'test-secret')
+      .update('ours-email-unsubscribe:contact-1')
+      .digest('base64url')}`;
+    expect(readUnsubscribeToken(oldStyle, env)).toEqual({ contactId: 'contact-1', organizationId: null, emailHash: null });
   });
 
   it('refuses a changed, made-up or differently signed token', () => {
-    const token = unsubscribeToken('contact-1', env);
-    const otherId = `${Buffer.from('contact-2').toString('base64url')}.${token.split('.')[1]}`;
-    expect(readUnsubscribeToken(otherId, env)).toBeNull();
+    const token = unsubscribeToken(ann, env);
+    const [, org, hash, sig] = token.split('.');
+    expect(readUnsubscribeToken([Buffer.from('contact-2').toString('base64url'), org, hash, sig].join('.'), env)).toBeNull();
+    const otherOrg = Buffer.from('org-2').toString('base64url');
+    expect(readUnsubscribeToken([token.split('.')[0], otherOrg, hash, sig].join('.'), env)).toBeNull();
     expect(readUnsubscribeToken(`${token.slice(0, -1)}${token.endsWith('A') ? 'B' : 'A'}`, env)).toBeNull();
     expect(readUnsubscribeToken('nonsense', env)).toBeNull();
     expect(readUnsubscribeToken(undefined, env)).toBeNull();
+    // ?t= twice in a link arrives as an array
+    expect(readUnsubscribeToken([token, token] as never, env)).toBeNull();
     expect(readUnsubscribeToken(token, { OURS_EMAIL_TOKEN_SECRET: 'other' } as NodeJS.ProcessEnv)).toBeNull();
   });
 
   it('falls back to JWT_SECRET, and refuses to make or read one with no secret', () => {
     const jwtOnly = { JWT_SECRET: 'jwt' } as NodeJS.ProcessEnv;
-    expect(readUnsubscribeToken(unsubscribeToken('c', jwtOnly), jwtOnly)).toBe('c');
-    expect(() => unsubscribeToken('c', {} as NodeJS.ProcessEnv)).toThrow();
-    expect(readUnsubscribeToken(unsubscribeToken('c', env), {} as NodeJS.ProcessEnv)).toBeNull();
+    expect(readUnsubscribeToken(unsubscribeToken(ann, jwtOnly), jwtOnly)?.contactId).toBe('contact-1');
+    expect(() => unsubscribeToken(ann, {} as NodeJS.ProcessEnv)).toThrow();
+    expect(readUnsubscribeToken(unsubscribeToken(ann, env), {} as NodeJS.ProcessEnv)).toBeNull();
   });
 });
 
@@ -130,7 +148,19 @@ const makeService = (opts: { room?: number; existing?: string[]; blocked?: strin
     contactForToken: vi.fn(async (id: string) => [...contacts.values()].find((c) => c.id === id) || null),
     suppress: vi.fn(async (_o: string, email: string, hash: string) => {
       suppressed.add(hash);
-      contacts.get(email)!.status = 'UNSUBSCRIBED';
+      const found = contacts.get(email);
+      if (found && ['SUBSCRIBED', 'PENDING_CONFIRMATION'].includes(found.status)) found.status = 'UNSUBSCRIBED';
+    }),
+    activeEmails: vi.fn(async () =>
+      [...contacts.values()].filter((c) => ['SUBSCRIBED', 'PENDING_CONFIRMATION'].includes(c.status)).map((c) => ({ email: c.email }))
+    ),
+    block: vi.fn(async (_o: string, hash: string) => {
+      suppressed.add(hash);
+    }),
+    deleteContact: vi.fn(async (_o: string, id: string) => {
+      const found = [...contacts.values()].find((c) => c.id === id);
+      if (found) contacts.delete(found.email);
+      return { count: found ? 1 : 0 };
     }),
   };
   const plans = {
@@ -186,16 +216,63 @@ describe('EmailService.importContacts', () => {
 });
 
 describe('EmailService unsubscribe', () => {
+  const ann = { id: 'id-ann@example.com', organizationId: 'org-1', email: 'ann@example.com' };
+
   it('unsubscribes for good from a real token, and ignores a bad one without throwing', async () => {
     process.env.OURS_EMAIL_TOKEN_SECRET = 'spec-secret';
     try {
       const { service, contacts } = makeService({ existing: ['ann@example.com'] });
       await expect(service.unsubscribe('not-a-token')).resolves.toBe(false);
-      const token = unsubscribeToken('id-ann@example.com');
+      const token = unsubscribeToken(ann);
       await expect(service.unsubscribe(token)).resolves.toBe(true);
       expect(contacts.get('ann@example.com')!.status).toBe('UNSUBSCRIBED');
       const again = await service.addContact('org-1', { email: 'ann@example.com', basis: 'CONSENT' }).catch((e) => e);
       expect(again.message).toContain('unsubscribed');
+    } finally {
+      delete process.env.OURS_EMAIL_TOKEN_SECRET;
+    }
+  });
+
+  it('still works after the owner removed the person, and stops them being added back', async () => {
+    process.env.OURS_EMAIL_TOKEN_SECRET = 'spec-secret';
+    try {
+      const { service, contacts } = makeService({ existing: ['ann@example.com'] });
+      const token = unsubscribeToken(ann);
+      await service.deleteContact('org-1', ann.id);
+      expect(contacts.has('ann@example.com')).toBe(false);
+      await expect(service.unsubscribeInfo(token)).resolves.toEqual({ businessName: 'Test Cafe', unsubscribed: false });
+      await expect(service.unsubscribe(token)).resolves.toBe(true);
+      await expect(service.unsubscribeInfo(token)).resolves.toEqual({ businessName: 'Test Cafe', unsubscribed: true });
+      const again = await service.addContact('org-1', { email: 'ann@example.com', basis: 'CONSENT' }).catch((e) => e);
+      expect(again.message).toContain('unsubscribed');
+    } finally {
+      delete process.env.OURS_EMAIL_TOKEN_SECRET;
+    }
+  });
+
+  it('unsubscribes someone added back after being removed, from their old link', async () => {
+    process.env.OURS_EMAIL_TOKEN_SECRET = 'spec-secret';
+    try {
+      const { service, contacts } = makeService({ existing: ['ann@example.com'] });
+      const token = unsubscribeToken(ann);
+      await service.deleteContact('org-1', ann.id);
+      contacts.set('ann@example.com', { email: 'ann@example.com', status: 'SUBSCRIBED', organizationId: 'org-1', id: 'id-new' });
+      await expect(service.unsubscribe(token)).resolves.toBe(true);
+      expect(contacts.get('ann@example.com')!.status).toBe('UNSUBSCRIBED');
+    } finally {
+      delete process.env.OURS_EMAIL_TOKEN_SECRET;
+    }
+  });
+
+  it('refuses a removed person’s link once the business has closed its account', async () => {
+    process.env.OURS_EMAIL_TOKEN_SECRET = 'spec-secret';
+    try {
+      const { service, repo } = makeService({ existing: ['ann@example.com'] });
+      const token = unsubscribeToken(ann);
+      await service.deleteContact('org-1', ann.id);
+      repo.organisationName.mockResolvedValue(null as never);
+      await expect(service.unsubscribeInfo(token)).rejects.toMatchObject({ status: 404 });
+      await expect(service.unsubscribe(token)).resolves.toBe(false);
     } finally {
       delete process.env.OURS_EMAIL_TOKEN_SECRET;
     }

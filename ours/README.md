@@ -494,11 +494,15 @@ Code: `libraries/nestjs-libraries/src/ours/email/`, `apps/backend/src/ours/email
   as "waiting to confirm" until they press the button in their confirmation
   email (double opt-in, EM2). A hidden field catches bots. The answer never says whether an address
   was already on the list.
-- **Unsubscribe link**: `base64url(contactId).HMAC-SHA256`, signed with
-  `OURS_EMAIL_TOKEN_SECRET` (falls back to `JWT_SECRET`). Never expires.
-  Opening the page changes nothing; its button (or a mail app's RFC 8058
-  one-click POST) unsubscribes. Changing the secret breaks links in emails
-  already sent.
+- **Unsubscribe link**: `base64url(contactId).base64url(organisationId).base64url(sha256(email)).HMAC-SHA256`,
+  signed with `OURS_EMAIL_TOKEN_SECRET` (falls back to `JWT_SECRET`). Never
+  expires. Opening the page changes nothing; its button (or a mail app's RFC
+  8058 one-click POST) unsubscribes. Because the link carries the business
+  and the address's hash, it still works after the owner removes the person:
+  the address is then blocked, so it can't be added back, and anyone on the
+  list now with that address is unsubscribed. Links with the contact id alone
+  (from before 28/11/2026) still work while the contact exists. Changing the
+  secret breaks links in emails already sent.
 - **Limit**: people subscribed or waiting count towards the plan's `contacts`
   (Starter 500, Growth 2,000, Pro 5,000, trial 100). An upload past the limit
   adds as many as fit and says why.
@@ -596,6 +600,16 @@ written or approved and the Plan screen doesn't show the email allowance.
   the send loop has already started it. An email that reached nobody because
   SES paused the business also gives it back. An email that mentions a UK
   date can't be approved for after that date.
+- **Replies**: the profile's email address is the Reply-To. Without one,
+  replies reach nobody, so the writers never ask people to reply (an AI email
+  that does is dropped), and a draft the owner edited to ask for replies shows
+  a warning. The draft shows where replies go and the footer every email
+  carries (why they're getting it, name and address, unsubscribe).
+- **Test of the draft**: "Send me a test" sends the waiting draft to the
+  signed-in owner only (subject starts "Test:"), through the same pipe as the
+  owner's test email, sharing its cap of 5 an hour. It doesn't use the
+  allowance. In test mode it's recorded, not sent.
+- Scheduled and earlier emails can be opened again ("Read the email").
 
 ## Content engine (owner signals and AI cost)
 

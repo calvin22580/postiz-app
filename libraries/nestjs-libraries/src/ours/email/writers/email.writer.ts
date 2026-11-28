@@ -14,6 +14,9 @@ export interface EmailWriterInput {
   sendDate: string;
   // subjects of the business's recent emails, so the next one is different
   recentSubjects: string[];
+  // whether replies reach the business (its profile has an email address,
+  // used as the Reply-To); if not, the email never asks people to reply
+  replies: boolean;
 }
 
 export interface EmailContent {

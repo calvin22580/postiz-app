@@ -28,6 +28,13 @@ export const cleanEmailText = (s: string) =>
 // fields, so it would reach the customer as written.
 const PLACEHOLDER = /\{[^}]*\}|\[[^\]]*name[^\]]*\]|\*\|[^|]*\|\*/i;
 
+// Asks the reader to reply. Only right when replies reach the business: an
+// email address in its profile becomes the Reply-To.
+const SUGGESTS_REPLY =
+  /\b(reply|replying|respond|responding) (to|back to) (this|our|the|my) (email|message|note|newsletter)\b|\breply (to us|and (let|tell) us)\b|\b(just|simply) (reply|hit reply)\b|\bhit reply\b|\bdrop us a reply\b|\bwrite back to us\b|\bjust write back\b/i;
+
+export const suggestsReplying = (text: string) => SUGGESTS_REPLY.test(text);
+
 // Details in an email the facts don't support, with the UK dates the email
 // cites taken out first (as for captions).
 export const unsupportedEmailDetails = (
@@ -40,7 +47,8 @@ export const unsupportedEmailDetails = (
     facts.filter((f) => !isSeasonalFact(f))
   );
 
-export const groundEmail = (raw: RawEmail, facts: CaptionFact[]) => {
+// `replies`: whether replies reach the business (see suggestsReplying).
+export const groundEmail = (raw: RawEmail, facts: CaptionFact[], replies = true) => {
   const byId = new Map(facts.map((f) => [f.id, f]));
   const email = {
     subject: cleanEmailText(String(raw?.subject || '')).replace(/\s+/g, ' '),
@@ -66,6 +74,8 @@ export const groundEmail = (raw: RawEmail, facts: CaptionFact[]) => {
     ? 'body length'
     : PLACEHOLDER.test(`${email.subject}\n${email.previewText}\n${email.body}`)
     ? 'placeholder'
+    : !replies && suggestsReplying(email.body)
+    ? 'suggests replying'
     : !used.some((f) => !isSeasonalFact(f))
     ? 'no profile facts'
     : problems.length

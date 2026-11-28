@@ -53,7 +53,10 @@ export class EmailCampaignRepository {
     private _contact: PrismaRepository<'oursEmailContact'>
   ) {}
 
-  createTestCampaign(orgId: string, data: { to: string; subject: string; body: string; userId: string }) {
+  createTestCampaign(
+    orgId: string,
+    data: { to: string; subject: string; previewText?: string | null; body: string; userId: string }
+  ) {
     const now = new Date();
     return this._campaign.model.oursEmailCampaign.create({
       data: {
@@ -62,6 +65,7 @@ export class EmailCampaignRepository {
         test: true,
         testTo: data.to,
         subject: data.subject,
+        previewText: data.previewText || null,
         body: data.body,
         scheduledAt: now,
         approvedAt: now,

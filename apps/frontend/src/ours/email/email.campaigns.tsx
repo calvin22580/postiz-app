@@ -5,6 +5,7 @@
 // they approve it, and a scheduled email can be stopped until it starts.
 import { FC, useState } from 'react';
 import clsx from 'clsx';
+import { useSWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -36,7 +37,6 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en
 
 const FINISHED_LABELS: Partial<Record<CampaignStatus, string>> = {
   SENT: 'Sent',
-  FAILED: 'Couldn’t be sent',
   REJECTED: 'Not sent: you rejected it',
   CANCELLED: 'Not sent: you stopped it',
 };
@@ -67,14 +67,22 @@ const useCampaignAction = (onDone: (data: Overview) => Promise<unknown>) => {
   return { busy, error, run };
 };
 
-// The email as the customer will read it: subject, preview line and body.
-const EmailPreview: FC<{ campaign: Pick<EmailCampaign, 'subject' | 'previewText' | 'body'>; from: string }> = ({
-  campaign,
-  from,
-}) => (
+type Business = Overview['business'];
+
+// The email as the customer will read it: subject, preview line, body and
+// the footer every email carries. `hints` adds what the owner could add to
+// their profile (shown on a draft).
+const EmailPreview: FC<{
+  campaign: Pick<EmailCampaign, 'subject' | 'previewText' | 'body'>;
+  business: Business;
+  hints?: boolean;
+}> = ({ campaign, business, hints }) => (
   <div className="flex flex-col gap-[12px] rounded-[12px] border border-newBorder bg-newBgColorInner p-[18px]">
     <div className="flex flex-col gap-[2px]">
-      <span className="text-[13px] text-textItemBlur">From {from}</span>
+      <span className="text-[13px] text-textItemBlur" data-testid="email-campaign-from">
+        From {business.name}
+        {hints && business.replyTo && ` · replies go to ${business.replyTo}`}
+      </span>
       <span className="text-[17px] font-[600] leading-[1.4]" data-testid="email-campaign-subject">
         {campaign.subject}
       </span>
@@ -90,21 +98,58 @@ const EmailPreview: FC<{ campaign: Pick<EmailCampaign, 'subject' | 'previewText'
     >
       {campaign.body}
     </div>
-    <span className="text-[12px] text-textItemBlur">
-      Your business’s address, why they’re getting it and an unsubscribe link are added at the bottom.
-    </span>
+    <div
+      className="flex flex-col gap-[4px] border-t border-newBorder pt-[12px] text-[12px] leading-[1.5] text-textItemBlur"
+      data-testid="email-campaign-footer"
+    >
+      <span>Why they’re getting it, for example: “{business.reason}”</span>
+      <span>{business.address ? `${business.name}, ${business.address}` : business.name}</span>
+      <span className="underline">Unsubscribe</span>
+    </div>
+    {hints && (!business.address || !business.replyTo) && (
+      <span className="text-[13px] leading-[1.5] text-textItemBlur" data-testid="email-campaign-profile-hint">
+        {!business.address && !business.replyTo
+          ? 'Add your business address and email address to your profile, so people can see who it’s from and reply to you.'
+          : !business.address
+          ? 'Add your business address to your profile, so people can see who it’s from.'
+          : 'Add an email address to your profile, so people can reply to you. Until then, replies don’t reach anyone.'}
+      </span>
+    )}
   </div>
 );
 
+// Opens and closes an email that has been approved or finished.
+const ReadToggle: FC<{ campaign: EmailCampaign; business: Business }> = ({ campaign, business }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="self-start text-[13px] underline text-textItemBlur hover:text-newTextColor"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        data-testid="email-campaign-read"
+      >
+        {open ? 'Hide the email' : 'Read the email'}
+      </button>
+      {open && <EmailPreview campaign={campaign} business={business} />}
+    </>
+  );
+};
+
 type Mode = 'view' | 'edit' | 'rewrite' | 'approve';
 
-const Draft: FC<{ campaign: EmailCampaign; data: Overview; from: string; onChanged: (d: Overview) => Promise<unknown> }> = ({
+const Draft: FC<{ campaign: EmailCampaign; data: Overview; onChanged: (d: Overview) => Promise<unknown> }> = ({
   campaign,
   data,
-  from,
   onChanged,
 }) => {
-  const { busy, error, run } = useCampaignAction(onChanged);
+  const { mutate: mutateKey } = useSWRConfig();
+  const [testTo, setTestTo] = useState<string | null>(null);
+  const { busy, error, run } = useCampaignAction(async (next) => {
+    setTestTo(next.testTo || null);
+    return onChanged(next);
+  });
   const [mode, setMode] = useState<Mode>('view');
   const [subject, setSubject] = useState(campaign.subject);
   const [previewText, setPreviewText] = useState(campaign.previewText);
@@ -151,6 +196,12 @@ const Draft: FC<{ campaign: EmailCampaign; data: Overview; from: string; onChang
       'We couldn’t schedule this email. Please try again.'
     );
   const reject = () => run('reject', `${path}/reject`, { method: 'POST' }, 'We couldn’t reject this email. Please try again.');
+  const sendTest = async () => {
+    if (await run('test', `${path}/test`, { method: 'POST' }, 'We couldn’t send a test just now. Please try again.')) {
+      // the test also shows in "Send a test email" further down
+      mutateKey('ours-email-sending');
+    }
+  };
 
   return (
     <div className="flex flex-col gap-[14px]" data-testid="email-campaign-draft" data-id={campaign.id}>
@@ -197,7 +248,7 @@ const Draft: FC<{ campaign: EmailCampaign; data: Overview; from: string; onChang
           </div>
         </div>
       ) : (
-        <EmailPreview campaign={campaign} from={from} />
+        <EmailPreview campaign={campaign} business={data.business} hints />
       )}
 
       {mode !== 'edit' && profileFacts.length > 0 && (
@@ -216,6 +267,16 @@ const Draft: FC<{ campaign: EmailCampaign; data: Overview; from: string; onChang
         >
           Check before approving: {describeDetails(campaign.unsupported)}{' '}
           {campaign.unsupported.length === 1 ? 'isn’t' : 'aren’t'} in your business profile. That’s fine if it’s true.
+        </div>
+      )}
+
+      {mode === 'view' && campaign.replyWarning && (
+        <div
+          data-testid="email-campaign-reply-warning"
+          className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
+        >
+          This email asks people to reply, but replies can’t reach you yet. Add an email address to your profile, or
+          edit that line out.
         </div>
       )}
 
@@ -311,10 +372,19 @@ const Draft: FC<{ campaign: EmailCampaign; data: Overview; from: string; onChang
           >
             {campaign.rewritesLeft < 1 ? 'No rewrites left' : 'Rewrite'}
           </button>
+          <button type="button" className={quietButton} disabled={!!busy} onClick={sendTest} data-testid="email-test-draft">
+            {busy === 'test' ? 'Sending a test…' : 'Send me a test'}
+          </button>
           <button type="button" className={quietButton} disabled={!!busy} onClick={reject} data-testid="email-reject">
             {busy === 'reject' ? 'Rejecting…' : 'Don’t send'}
           </button>
         </div>
+      )}
+      {mode === 'view' && testTo && !error && (
+        <Message testId="email-test-draft-sent">
+          A test of this email is on its way to {testTo}, and only to you.
+          {data.sender === 'simulated' ? ' Test mode: it’s recorded, never actually sent.' : ' It can take a minute to arrive.'}
+        </Message>
       )}
       {mode === 'view' && data.recipients < 1 && (
         <p className="text-[13px] text-textItemBlur">Add people who have agreed to hear from you before approving.</p>
@@ -357,6 +427,7 @@ const Scheduled: FC<{ campaign: EmailCampaign; data: Overview; onChanged: (d: Ov
             : campaign.scheduledAt && `Scheduled for ${formatWhen(campaign.scheduledAt)}`}
         </span>
       </div>
+      <ReadToggle campaign={campaign} business={data.business} />
       {!sending && (
         <div className="flex flex-wrap items-center gap-[12px]">
           <span className="text-[13px] text-textItemBlur">
@@ -383,10 +454,17 @@ const finishedLine = (c: EmailCampaign) => {
     const who = plural(c.sent, 'person', 'people');
     return c.sentWith === 'simulated' ? `Sent${when} to ${who} (simulated, not delivered)` : `Sent${when} to ${who}`;
   }
+  if (c.status === 'FAILED') {
+    return c.sent
+      ? `Sent to ${c.sent.toLocaleString('en-GB')} of ${plural(c.recipients, 'person', 'people')}, then sending stopped${
+          c.sentWith === 'simulated' ? ' (simulated, not delivered)' : ''
+        }`
+      : 'Couldn’t be sent, so it wasn’t counted';
+  }
   return FINISHED_LABELS[c.status] || c.status;
 };
 
-export const EmailCampaigns: FC<{ from: string }> = ({ from }) => {
+export const EmailCampaigns: FC = () => {
   const fetch = useFetch();
   const { data, error: loadError, mutate } = useEmailCampaigns();
   const [writing, setWriting] = useState(false);
@@ -452,7 +530,7 @@ export const EmailCampaigns: FC<{ from: string }> = ({ from }) => {
       )}
 
       {drafts.map((c) => (
-        <Draft key={c.id} campaign={c} data={data} from={from} onChanged={changed} />
+        <Draft key={c.id} campaign={c} data={data} onChanged={changed} />
       ))}
 
       {!drafts.length && (
@@ -501,12 +579,15 @@ export const EmailCampaigns: FC<{ from: string }> = ({ from }) => {
             {finished.map((c) => (
               <li
                 key={c.id}
-                className="flex flex-wrap items-baseline justify-between gap-[8px] py-[10px]"
+                className="flex flex-col gap-[6px] py-[10px]"
                 data-testid="email-campaign-finished"
                 data-status={c.status}
               >
-                <span className="text-[15px]">{c.subject}</span>
-                <span className="text-[13px] text-textItemBlur">{finishedLine(c)}</span>
+                <div className="flex flex-wrap items-baseline justify-between gap-[8px]">
+                  <span className="text-[15px]">{c.subject}</span>
+                  <span className="text-[13px] text-textItemBlur">{finishedLine(c)}</span>
+                </div>
+                <ReadToggle campaign={c} business={data.business} />
               </li>
             ))}
           </ul>

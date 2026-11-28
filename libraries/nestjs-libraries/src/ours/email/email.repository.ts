@@ -1,7 +1,7 @@
 // OURS: the email list's tables (email campaigns EM1). Every query is scoped
 // by organizationId, except finding a contact from its unsubscribe token,
 // where the signed token is the proof and every write after it is scoped by
-// the contact's own organisation.
+// the contact's own organisation (or the one the signed token names).
 import { Injectable } from '@nestjs/common';
 import {
   OursEmailContactBasis,
@@ -209,6 +209,26 @@ export class EmailRepository {
     await this._suppression.model.oursEmailSuppression.upsert({
       where: { organizationId_emailHash: { organizationId: orgId, emailHash: hash } },
       create: { organizationId: orgId, emailHash: hash, reason: status.toLowerCase() },
+      update: {},
+      select: { id: true },
+    });
+  }
+
+  // Everyone who can still be emailed, by address only: for an old email's
+  // unsubscribe link after the owner removed that contact, where only the
+  // address's hash is known.
+  activeEmails(orgId: string) {
+    return this._contact.model.oursEmailContact.findMany({
+      where: { organizationId: orgId, status: { in: ACTIVE_STATUSES } },
+      select: { email: true },
+    });
+  }
+
+  // Blocks an address for good when only its hash is known.
+  block(orgId: string, hash: string, reason: string) {
+    return this._suppression.model.oursEmailSuppression.upsert({
+      where: { organizationId_emailHash: { organizationId: orgId, emailHash: hash } },
+      create: { organizationId: orgId, emailHash: hash, reason },
       update: {},
       select: { id: true },
     });

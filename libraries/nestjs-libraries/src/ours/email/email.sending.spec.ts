@@ -104,7 +104,7 @@ describe('confirm token', () => {
   it('reads back, and is not an unsubscribe token (or the other way round)', () => {
     expect(readConfirmToken(confirmToken('c-1', env), env)).toBe('c-1');
     expect(readUnsubscribeToken(confirmToken('c-1', env), env)).toBeNull();
-    expect(readConfirmToken(unsubscribeToken('c-1', env), env)).toBeNull();
+    expect(readConfirmToken(unsubscribeToken({ id: 'c-1', organizationId: 'o-1', email: 'a@b.com' }, env), env)).toBeNull();
   });
 });
 

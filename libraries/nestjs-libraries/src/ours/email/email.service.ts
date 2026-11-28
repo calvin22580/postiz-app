@@ -323,16 +323,19 @@ export class EmailService {
     return { ok: true };
   }
 
-  // What the unsubscribe page shows. 404 for a link that isn't ours, or
-  // whose contact the owner has removed.
+  // What the unsubscribe page shows. 404 for a link that isn't ours. A link
+  // whose contact the owner has since removed still works, by the address's
+  // hash in the signed link.
   async unsubscribeInfo(token: string) {
-    const contact = await this.contactForToken(token);
-    if (!contact) {
+    const found = await this.unsubscribeTarget(token);
+    if (!found) {
       throw new HttpException('This unsubscribe link isn’t valid.', 404);
     }
     return {
-      businessName: await this.businessName(contact.organizationId),
-      unsubscribed: !ACTIVE_STATUSES.includes(contact.status),
+      businessName: await this.businessName(found.organizationId),
+      unsubscribed: found.contact
+        ? !ACTIVE_STATUSES.includes(found.contact.status)
+        : await this._emailRepository.isSuppressed(found.organizationId, found.emailHash!),
     };
   }
 
@@ -340,17 +343,30 @@ export class EmailService {
   // (RFC 8058). Never throws: answers whether the link was one of ours.
   async unsubscribe(token: string) {
     try {
-      const contact = await this.contactForToken(token);
-      if (!contact) {
+      const found = await this.unsubscribeTarget(token);
+      if (!found) {
         return false;
       }
-      await this._emailRepository.suppress(
-        contact.organizationId,
-        contact.email,
-        emailHash(contact.email),
-        'UNSUBSCRIBED'
-      );
-      this._logger.log(`Unsubscribed contact=${contact.id} org=${contact.organizationId}`);
+      if (found.contact) {
+        await this._emailRepository.suppress(
+          found.organizationId,
+          found.contact.email,
+          emailHash(found.contact.email),
+          'UNSUBSCRIBED'
+        );
+        this._logger.log(`Unsubscribed contact=${found.contact.id} org=${found.organizationId}`);
+      } else if (!(await this._emailRepository.isSuppressed(found.organizationId, found.emailHash!))) {
+        // the owner removed them: block the address first, so no add can
+        // slip in, then stop anyone on the list now with that address
+        await this._emailRepository.block(found.organizationId, found.emailHash!, 'unsubscribed');
+        const back = (await this._emailRepository.activeEmails(found.organizationId)).find(
+          (c) => emailHash(c.email) === found.emailHash
+        );
+        if (back) {
+          await this._emailRepository.suppress(found.organizationId, back.email, found.emailHash!, 'UNSUBSCRIBED');
+        }
+        this._logger.log(`Unsubscribed a removed contact org=${found.organizationId}`);
+      }
       return true;
     } catch (e) {
       this._logger.error(`Unsubscribe failed: ${(e as Error).message}`);
@@ -390,9 +406,25 @@ export class EmailService {
     return id ? this._emailRepository.contactForToken(id) : null;
   }
 
-  private async contactForToken(token: string) {
-    const id = readUnsubscribeToken(token);
-    return id ? this._emailRepository.contactForToken(id) : null;
+  // Who an unsubscribe link is for: the contact while they're on the list,
+  // otherwise the business and address hash the link was signed with. Null
+  // for a link that isn't ours, or whose business has closed its account.
+  private async unsubscribeTarget(token: string) {
+    const target = readUnsubscribeToken(token);
+    if (!target) {
+      return null;
+    }
+    const contact = await this._emailRepository.contactForToken(target.contactId);
+    if (contact && (!target.organizationId || contact.organizationId === target.organizationId)) {
+      return { organizationId: contact.organizationId, contact, emailHash: emailHash(contact.email) };
+    }
+    if (!target.organizationId || !target.emailHash) {
+      return null;
+    }
+    if ((await this._emailRepository.organisationName(target.organizationId)) === null) {
+      return null;
+    }
+    return { organizationId: target.organizationId, contact: null, emailHash: target.emailHash };
   }
 
   private basisOrRefuse(value: string): OursEmailContactBasis {

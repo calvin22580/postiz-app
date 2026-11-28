@@ -26,7 +26,7 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 | Week writer | Live (M3) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, UK dates, results preferences | Draft captions | `captions` |
 | Rewriter | Live (M5) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, current caption, owner note | One draft caption | `caption-rewrite` |
 | Hard rules | Live (M3) | none (code) | Caption or email, facts | Keep or drop | none |
-| Email writer | Built, off until email sending is on (EM3) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, UK dates, recent subjects, current email and owner note (rewrite) | One draft list email (subject, preview line, body) | `email.write`, `email.rewrite` |
+| Email writer | Built, off until email sending is on (EM3) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, UK dates, recent subjects, whether replies reach the business, current email and owner note (rewrite) | One draft list email (subject, preview line, body) | `email.write`, `email.rewrite` |
 | Owner signals | Live (E1) | none (code) | Owner actions | `ours_brand_signal` | none |
 | Checker | Planned (E2) | Sonnet 5.5 | Caption, facts, brand "avoid" list | Pass, fix or drop per caption | `captions.check` |
 | Strategist | Planned (E3) | Opus 5.5 | Profile, brand brief, UK dates, results, recent themes | Week plan (ideas and facts) | `captions.plan` |

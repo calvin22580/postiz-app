@@ -128,6 +128,8 @@ export interface EmailCampaign {
   rewritesLeft: number;
   // the owner's own words the profile doesn't back up
   unsupported: string[];
+  // asks people to reply, but replies can't reach the business yet
+  replyWarning: boolean;
   scheduledAt: string | null;
   approvedAt: string | null;
   startedAt: string | null;
@@ -147,7 +149,12 @@ export interface EmailCampaigns {
   allowance: { used: number; limit: number; resetsOn: string | null };
   suggestedSendAt: string;
   timezone: string;
+  // what each email carries at the bottom, and where replies go (null: the
+  // profile has no email address)
+  business: { name: string; address: string | null; replyTo: string | null; reason: string };
   campaigns: EmailCampaign[];
+  // only in the answer to sending a test of a draft
+  testTo?: string;
 }
 
 export const useEmailCampaigns = () => {

@@ -127,6 +127,12 @@ export class EmailController {
     return this._emailCampaignService.rewrite(org.id, id, body.note);
   }
 
+  // the draft, to the signed-in owner's own address only
+  @Post('/campaigns/:id/test')
+  testCampaign(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Param('id') id: string) {
+    return this._emailCampaignService.testCampaign(org.id, id, user);
+  }
+
   @Post('/campaigns/:id/reject')
   rejectCampaign(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
     return this._emailCampaignService.reject(org.id, id);
