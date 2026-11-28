@@ -26,6 +26,8 @@ export interface BlogPost {
   rejectedAt: string | null;
   rejectReason: string | null;
   rewritesLeft: number;
+  // the version before the AI rewrites, which the owner can go back to
+  previous: { title: string; description: string; body: string; edited: boolean } | null;
   // details in the owner's own words that the profile doesn't have
   notInProfile: string[];
 }
@@ -38,7 +40,7 @@ export type BlogOverview =
       allowance: { used: number; limit: number; resetsOn: string | null };
       maxRewrites: number;
       newsMax: number;
-      // this month's answer, offered again for the next post
+      // this month's answer, offered again after a failed or rejected post
       news: string | null;
       // newest first
       posts: BlogPost[];

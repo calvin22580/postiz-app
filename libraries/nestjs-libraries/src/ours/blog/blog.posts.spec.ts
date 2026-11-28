@@ -258,6 +258,11 @@ const waiting = (over: Record<string, unknown> = {}) => ({
   errorMessage: null,
   editedAt: null,
   rewriteCount: 0,
+  previousTitle: null,
+  previousDescription: null,
+  previousBody: null,
+  previousFacts: null,
+  previousEditedAt: null,
   approvedAt: null,
   rejectedAt: null,
   rejectReason: null,
@@ -282,6 +287,7 @@ const makeService = () => {
     claimRewrite: vi.fn(async () => true),
     giveBackRewrite: vi.fn(async () => ({ count: 1 })),
     saveRewrite: vi.fn(async () => true),
+    keepPrevious: vi.fn(async () => true),
   };
   const profiles = { getProfile: vi.fn(async () => ({ profile: { status: 'READY', fields: profileFields() } })) };
   const usage = { logCall: vi.fn(async () => null) };
@@ -447,6 +453,64 @@ describe('BlogPostService', () => {
     repo.claimRewrite.mockResolvedValue(false);
     await expect(service.rewrite('org-1', 'b1', undefined, { name: 'anthropic', write: vi.fn(), rewrite }, null)).rejects.toMatchObject({ status: 400 });
     expect(plans.giveBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the version before the rewrites, so the owner can go back to it', async () => {
+    const { service, repo, signals } = makeService();
+    const edited = new Date('2026-11-27T10:00:00Z');
+    const rewrite = vi.fn(async () => ({ raw: goodRaw(), usages: [] }));
+    // first rewrite: the owner's edited words become the earlier version
+    repo.getPost.mockResolvedValue(waiting({ body: 'My own words.', editedAt: edited, facts: [{ id: 'services.0' }] }));
+    await service.rewrite('org-1', 'b1', undefined, { name: 'anthropic', write: vi.fn(), rewrite }, null);
+    let saved = (repo.saveRewrite.mock.calls[0] as any)[2];
+    expect(saved.previous).toEqual({
+      title: 'Getting your boiler ready for winter',
+      description: 'Why a boiler service before winter is worth booking.',
+      body: 'My own words.',
+      facts: [{ id: 'services.0' }],
+      editedAt: edited,
+    });
+    // second rewrite: still the version before the first one
+    repo.getPost.mockResolvedValue(waiting({ body: 'The first rewrite.', previousTitle: 'Original', previousDescription: 'Original description.', previousBody: 'My own words.', previousFacts: [], previousEditedAt: edited }));
+    await service.rewrite('org-1', 'b1', undefined, { name: 'anthropic', write: vi.fn(), rewrite }, null);
+    saved = (repo.saveRewrite.mock.calls[1] as any)[2];
+    expect(saved.previous).toMatchObject({ title: 'Original', body: 'My own words.', editedAt: edited });
+
+    // going back
+    await service.keepPrevious('org-1', 'b1');
+    expect(repo.keepPrevious).toHaveBeenCalledWith('org-1', 'b1', expect.objectContaining({ title: 'Original', body: 'My own words.', editedAt: edited }));
+    expect(signals.record).toHaveBeenCalledWith('org-1', expect.objectContaining({ kind: 'kept-previous', platform: 'blog', edited: true }));
+    // the waiting post shows the earlier version
+    repo.latest.mockResolvedValue([waiting({ previousTitle: 'Original', previousDescription: 'D', previousBody: 'My own words.', previousEditedAt: edited })]);
+    const overview = (await service.overview('org-1')) as any;
+    expect(overview.posts[0].previous).toEqual({ title: 'Original', description: 'D', body: 'My own words.', edited: true });
+  });
+
+  it('offers the owner’s news again only to try once more', async () => {
+    const { service, repo } = makeService();
+    repo.latest.mockResolvedValue([waiting({ status: 'REJECTED', news: 'Sam joined us.' })]);
+    expect(((await service.overview('org-1')) as any).news).toBe('Sam joined us.');
+    repo.latest.mockResolvedValue([waiting({ status: 'APPROVED', news: 'Sam joined us.' })]);
+    expect(((await service.overview('org-1')) as any).news).toBeNull();
+    repo.latest.mockResolvedValue([waiting({ status: 'FAILED', news: 'Sam joined us.', startedAt: new Date('2025-01-10T10:00:00Z') })]);
+    expect(((await service.overview('org-1')) as any).news).toBeNull();
+  });
+
+  it('refuses to go back when there is no earlier version, or the post is approved', async () => {
+    const { service, repo } = makeService();
+    await expect(service.keepPrevious('org-1', 'b1')).rejects.toThrow('no earlier version');
+    repo.getPost.mockResolvedValue(waiting({ status: 'APPROVED', previousBody: 'x' }));
+    await expect(service.keepPrevious('org-1', 'b1')).rejects.toThrow('already approved');
+    expect(repo.keepPrevious).not.toHaveBeenCalled();
+  });
+
+  it('keeps a rewrite that only changes the body', async () => {
+    const { service, repo } = makeService();
+    const raw = goodRaw();
+    const current = groundBlogPost(raw, FACTS).post!;
+    repo.getPost.mockResolvedValue(waiting({ title: current.title, description: current.description, body: 'An older body.' }));
+    await service.rewrite('org-1', 'b1', undefined, { name: 'anthropic', write: vi.fn(), rewrite: vi.fn(async () => ({ raw, usages: [] })) }, null);
+    expect(repo.saveRewrite).toHaveBeenCalled();
   });
 
   it('gives an unbilled rewrite back', async () => {

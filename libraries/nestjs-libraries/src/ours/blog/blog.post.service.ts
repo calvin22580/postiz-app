@@ -31,6 +31,7 @@ import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import {
   BlogPostRepository,
+  BlogPostVersion,
   BlogPostWords,
   StoredBlogPost,
 } from '@gitroom/nestjs-libraries/ours/blog/blog.post.repository';
@@ -101,6 +102,21 @@ export const newsFacts = (news: string | null | undefined): BlogFact[] =>
 // What a post keeps of each fact it relies on.
 const storedFact = (f: BlogFact) => ({ id: f.id, field: f.field, value: f.value });
 
+// the version before the AI rewrites, while there is one
+const previousVersion = (p: StoredBlogPost): BlogPostVersion | null =>
+  p.previousBody
+    ? {
+        title: p.previousTitle || '',
+        description: p.previousDescription || '',
+        body: p.previousBody,
+        facts: (p.previousFacts ?? []) as Prisma.InputJsonValue,
+        editedAt: p.previousEditedAt,
+      }
+    : null;
+
+const sameWords = (a: BlogPostWords, b: BlogPostWords) =>
+  a.title === b.title && a.description === b.description && a.body === b.body;
+
 const wordsOf = (p: Pick<StoredBlogPost, 'title' | 'description' | 'body'>): BlogPostWords => ({
   title: p.title,
   description: p.description,
@@ -154,10 +170,18 @@ export class BlogPostService {
       this._planService.allowance(orgId, 'blogPosts'),
     ]);
     const profileFacts = profile?.fields ? factsFromProfile(profile.fields as ProfileFields) : [];
-    // the question is asked each month: this month's answer is offered again
+    // the answer is offered again only to try once more: when this month's
+    // latest post with it failed or was rejected. Once a post told the news,
+    // the next one starts from a blank question.
     const tz = captionTimezone();
     const thisMonth = dayjs().tz(tz).format('YYYY-MM');
-    const latestNews = posts.find((p) => p.news);
+    const last = posts[0];
+    const retryNews =
+      last?.news &&
+      (last.status === OursBlogPostStatus.FAILED || last.status === OursBlogPostStatus.REJECTED) &&
+      dayjs(last.startedAt).tz(tz).format('YYYY-MM') === thisMonth
+        ? last.news
+        : null;
     return {
       on: true as const,
       // posts and rewrites come from the demo writer when no AI service is connected
@@ -165,8 +189,7 @@ export class BlogPostService {
       allowance,
       maxRewrites: MAX_BLOG_REWRITES,
       newsMax: NEWS_MAX,
-      news:
-        latestNews && dayjs(latestNews.startedAt).tz(tz).format('YYYY-MM') === thisMonth ? latestNews.news : null,
+      news: retryNews,
       posts: posts.map((p) => this.present(p, profileFacts)),
     };
   }
@@ -421,7 +444,7 @@ export class BlogPostService {
         note: note?.trim() || null,
         edited: !!post.editedAt,
       });
-    if (!fresh || asText(fresh) === asText(post)) {
+    if (!fresh || sameWords(fresh, post)) {
       await signal(null);
       this._logger.log(`Blog rewrite for org=${orgId} post=${id} not kept${checked.reason ? ` (${checked.reason})` : ''}`);
       throw new HttpException(
@@ -432,11 +455,39 @@ export class BlogPostService {
     const saved = await this._blogPostRepository.saveRewrite(orgId, id, {
       ...wordsOf(fresh),
       facts: fresh.facts.map(storedFact) as Prisma.InputJsonValue,
+      previous: previousVersion(post) || {
+        ...wordsOf(post),
+        facts: post.facts as Prisma.InputJsonValue,
+        editedAt: post.editedAt,
+      },
     });
     await signal(saved ? asText(fresh) : null);
     if (!saved) {
       throw new HttpException('This post was approved or rejected while we were writing, so it was left as it is.', 409);
     }
+    return this.overview(orgId);
+  }
+
+  // After AI rewrites, the owner can go back to the version before them, as
+  // for captions (a rewrite can replace a post the owner preferred, or the
+  // changes they made themselves).
+  async keepPrevious(orgId: string, id: string) {
+    this.assertOn();
+    const post = await this.waitingPost(orgId, id);
+    const previous = previousVersion(post);
+    if (!previous) {
+      throw new HttpException('There’s no earlier version of this post to go back to.', 400);
+    }
+    if (!(await this._blogPostRepository.keepPrevious(orgId, id, previous))) {
+      throw new HttpException('This post can only be changed while it is waiting for your approval.', 400);
+    }
+    await this._brandSignalService.record(orgId, {
+      kind: 'kept-previous',
+      ...signalTarget(post),
+      before: asText(post),
+      after: asText(previous),
+      edited: !!previous.editedAt,
+    });
     return this.overview(orgId);
   }
 
@@ -523,6 +574,11 @@ export class BlogPostService {
       rejectedAt: p.rejectedAt,
       rejectReason: p.rejectReason,
       rewritesLeft: Math.max(0, MAX_BLOG_REWRITES - p.rewriteCount),
+      // the version before the AI rewrites, which the owner can go back to
+      previous:
+        p.status === OursBlogPostStatus.PENDING_APPROVAL && p.previousBody
+          ? { title: p.previousTitle || '', description: p.previousDescription || '', body: p.previousBody, edited: !!p.previousEditedAt }
+          : null,
       // details in the owner's own words that the facts don't have: shown as
       // a reminder to check, never removed
       notInProfile:

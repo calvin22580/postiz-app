@@ -72,4 +72,10 @@ export class BlogPostsController {
   ) {
     return this._blogPostService.rewrite(org.id, id, body.note);
   }
+
+  // back to the version before the AI rewrites
+  @Post('/:id/keep-previous')
+  keepPrevious(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._blogPostService.keepPrevious(org.id, id);
+  }
 }

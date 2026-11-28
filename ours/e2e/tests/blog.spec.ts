@@ -58,6 +58,12 @@ test('writes a blog post from the profile and the owner’s news, and copies it 
     await expect(page.getByTestId('blog-title')).toHaveText('A guide to what Harbour Lane Bakery offers');
     await expect(page.getByTestId('blog-rewrite-panel')).toHaveCount(0);
 
+    // the earlier version stays one click away
+    await expect(page.getByTestId('blog-previous-title')).toHaveText('News from Harbour Lane Bakery');
+    await page.getByTestId('blog-keep-previous').click();
+    await expect(page.getByTestId('blog-title')).toHaveText('News from Harbour Lane Bakery');
+    await expect(page.getByTestId('blog-previous')).toHaveCount(0);
+
     // an owner edit is kept, and a detail that isn't in the profile is pointed out
     await page.getByTestId('blog-edit').click();
     await page.getByTestId('blog-edit-title').fill('Sourdough Saturdays at Harbour Lane Bakery');

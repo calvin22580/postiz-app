@@ -2198,6 +2198,13 @@ model OursBlogPost {
   // set when the owner changed the words themselves
   editedAt       DateTime?
   rewriteCount   Int                @default(0)
+  // the version before the AI rewrites since the owner last chose the words,
+  // so they can go back to it (as previousText on OursCaptionDraft)
+  previousTitle       String?
+  previousDescription String?
+  previousBody        String?
+  previousFacts       Json?
+  previousEditedAt    DateTime?
   approvedAt     DateTime?
   rejectedAt     DateTime?
   // the owner's optional reason for rejecting (REJECT_REASONS in ours/memory/brand.signal.ts)

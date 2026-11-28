@@ -19,6 +19,11 @@ const POST_SELECT = {
   errorMessage: true,
   editedAt: true,
   rewriteCount: true,
+  previousTitle: true,
+  previousDescription: true,
+  previousBody: true,
+  previousFacts: true,
+  previousEditedAt: true,
   approvedAt: true,
   rejectedAt: true,
   rejectReason: true,
@@ -34,6 +39,20 @@ export interface BlogPostWords {
   description: string;
   body: string;
 }
+
+// a version of the post the owner can go back to
+export interface BlogPostVersion extends BlogPostWords {
+  facts: Prisma.InputJsonValue;
+  editedAt: Date | null;
+}
+
+const noPrevious: Prisma.OursBlogPostUpdateManyMutationInput = {
+  previousTitle: null,
+  previousDescription: null,
+  previousBody: null,
+  previousFacts: Prisma.DbNull,
+  previousEditedAt: null,
+};
 
 @Injectable()
 export class BlogPostRepository {
@@ -148,10 +167,24 @@ export class BlogPostRepository {
 
   // Every change below only applies while the post is still waiting (or, for
   // restore and the reason, rejected), as for captions.
+  // the owner chose these words, so there's no earlier version to go back to
   editWords(orgId: string, id: string, words: BlogPostWords) {
     return this.whileStatus(orgId, id, OursBlogPostStatus.PENDING_APPROVAL, {
       ...words,
       editedAt: new Date(),
+      ...noPrevious,
+    });
+  }
+
+  // back to the version before the AI rewrites
+  keepPrevious(orgId: string, id: string, previous: BlogPostVersion) {
+    return this.whileStatus(orgId, id, OursBlogPostStatus.PENDING_APPROVAL, {
+      title: previous.title,
+      description: previous.description,
+      body: previous.body,
+      facts: previous.facts,
+      editedAt: previous.editedAt,
+      ...noPrevious,
     });
   }
 
@@ -203,10 +236,24 @@ export class BlogPostRepository {
     });
   }
 
-  saveRewrite(orgId: string, id: string, body: BlogPostWords & { facts: Prisma.InputJsonValue }) {
+  // previous: the version before the first of the rewrites since the owner
+  // last chose the words, so going back after two rewrites returns the original
+  saveRewrite(
+    orgId: string,
+    id: string,
+    body: BlogPostWords & { facts: Prisma.InputJsonValue; previous: BlogPostVersion }
+  ) {
     return this.whileStatus(orgId, id, OursBlogPostStatus.PENDING_APPROVAL, {
-      ...body,
+      title: body.title,
+      description: body.description,
+      body: body.body,
+      facts: body.facts,
       editedAt: null,
+      previousTitle: body.previous.title,
+      previousDescription: body.previous.description,
+      previousBody: body.previous.body,
+      previousFacts: body.previous.facts,
+      previousEditedAt: body.previous.editedAt,
     });
   }
 }

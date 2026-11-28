@@ -141,7 +141,8 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
   const fetch = useFetch();
   const [mode, setMode] = useState<Mode>('view');
   const [expanded, setExpanded] = useState(false);
-  const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'previous'>(null);
+  const [showPrevious, setShowPrevious] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [words, setWords] = useState({ title: post.title, description: post.description, body: post.body });
   const [note, setNote] = useState('');
@@ -190,6 +191,9 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
               data-testid="blog-edit-title"
               className="h-[40px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[12px] text-[15px] outline-none focus:border-btnPrimary"
             />
+            <span className="text-[12px] text-textItemBlur">
+              {words.title.trim().length} characters. Search engines usually show about 60.
+            </span>
           </label>
           <label className="flex flex-col gap-[6px]">
             <span className="text-[14px] font-[500]">Search description</span>
@@ -244,6 +248,39 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
               {post.notInProfile.length === 1 ? 'isn’t' : 'aren’t'} in your business profile. That’s fine if it’s true.
             </Notice>
           )}
+          {post.previous && mode === 'view' && (
+            <div
+              className="flex flex-col gap-[10px] rounded-[10px] border border-newBorder p-[14px]"
+              data-testid="blog-previous"
+            >
+              <span className="text-[14px] leading-[1.6]">
+                This is a new version. Approve it as usual, or go back to the earlier one
+                {post.previous.edited ? ', with the changes you made' : ''}:{' '}
+                <span className="font-[500]" data-testid="blog-previous-title">
+                  {post.previous.title}
+                </span>
+              </span>
+              {showPrevious && (
+                <div className="text-textItemBlur">
+                  <PostBody body={post.previous.body} />
+                </div>
+              )}
+              <div className="flex gap-[10px] flex-wrap items-center">
+                <SecondaryButton
+                  testId="blog-keep-previous"
+                  disabled={!!busy}
+                  onClick={() =>
+                    act('previous', 'keep-previous', { method: 'POST' }, 'We couldn’t go back to the earlier version. Please try again.')
+                  }
+                >
+                  {busy === 'previous' ? 'Going back…' : 'Keep the earlier version'}
+                </SecondaryButton>
+                <button type="button" onClick={() => setShowPrevious(!showPrevious)} className="text-[14px] underline">
+                  {showPrevious ? 'Hide the earlier version' : 'Read the earlier version'}
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -265,7 +302,7 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
             />
           </label>
           <p className="text-[13px] leading-[1.5] text-textItemBlur">
-            {post.editedAt ? 'The new version replaces the changes you made. ' : ''}
+            {post.editedAt ? 'You can go back to your own version afterwards. ' : ''}
             {data.demo
               ? 'Demo mode: no AI service is connected, so you’ll get the other prepared version of this post, and notes can’t be used.'
               : 'We only use details from your business profile and what you told us. To mention something new, add it to your profile first.'}{' '}
@@ -295,6 +332,11 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
               Cancel
             </SecondaryButton>
           </div>
+          {busy === 'rewrite' && (
+            <span className="text-[13px] text-textItemBlur" aria-live="polite">
+              A whole post takes a little while, usually under a minute. Please keep this page open.
+            </span>
+          )}
         </div>
       )}
 
