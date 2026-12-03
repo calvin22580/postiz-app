@@ -13,6 +13,7 @@
 //   amount and currency on our plan cards, so the owner is never charged a
 //   different price from the one we show.
 import { HttpException, Logger } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import Stripe from 'stripe';
 import {
   PlanDefinition,
@@ -53,15 +54,6 @@ export const STRIPE_PLAN_EVENTS = [
 const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
 
 const isMissing = (e: unknown) => (e as { code?: string })?.code === 'resource_missing';
-
-const isIdempotencyError = (e: unknown) => {
-  const error = e as { type?: string; rawType?: string; code?: string };
-  return (
-    error?.type === 'StripeIdempotencyError' ||
-    error?.rawType === 'idempotency_error' ||
-    error?.code === 'idempotency_error'
-  );
-};
 
 // a customer's email, or null for a deleted customer
 const emailOf = (customer: Stripe.Customer | Stripe.DeletedCustomer | null) =>
@@ -297,28 +289,17 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       if (!create) {
         return null;
       }
-      try {
-        // the same key on a retry (or after a restart) returns the customer
-        // the first request made, instead of a second one
-        const created = await this._stripe.customers.create(
-          { metadata: { organizationId: orgId }, ...(email ? { email } : {}) },
-          { idempotencyKey: `ours-customer-create-${orgId}` }
-        );
-        this.remember(orgId, created.id, !!email);
-        return created.id;
-      } catch (e) {
-        if (!isIdempotencyError(e)) {
-          throw e;
-        }
-        // an earlier request made it with other details: use that one
-        const earlier = await this.searchCustomer(orgId);
-        if (!earlier) {
-          throw e;
-        }
-        this.remember(orgId, earlier.id, !!earlier.email);
-        await this.giveEmail(orgId, earlier.id, email, earlier);
-        return earlier.id;
-      }
+      // A new key for each attempt: the Stripe client's own network retries
+      // of this request can't make a second customer, but a later attempt
+      // isn't handed a failed or since-deleted result Stripe kept for the
+      // key. The lock and the remembered customer above stop two attempts
+      // making two customers.
+      const created = await this._stripe.customers.create(
+        { metadata: { organizationId: orgId }, ...(email ? { email } : {}) },
+        { idempotencyKey: `ours-customer-create-${orgId}-${randomUUID()}` }
+      );
+      this.remember(orgId, created.id, !!email);
+      return created.id;
     });
   }
 

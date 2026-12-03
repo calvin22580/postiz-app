@@ -18,6 +18,7 @@ import {
   withOrgLock,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 import { formatDay, planStatus, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import type { CurrentBilling } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const WEBHOOK_SECRET = 'whsec_test_secret';
 const starter = PAID_PLANS[0];
@@ -97,7 +98,12 @@ const fakeStripe = (
   return { stripe, calls, store };
 };
 
-const CREATE_OPTIONS = { idempotencyKey: 'ours-customer-create-org-1' };
+// a fresh idempotency key for each attempt to create the organisation's customer
+const createKeyFor = (orgId: string) => new RegExp(`^ours-customer-create-${orgId}-[0-9a-f-]{36}$`);
+const createOptionsFor = (orgId: string) => ({ idempotencyKey: expect.stringMatching(createKeyFor(orgId)) });
+const CREATE_OPTIONS = createOptionsFor('org-1');
+const createKeys = (calls: ReturnType<typeof fakeStripe>['calls']) =>
+  calls.createCustomer.mock.calls.map((c) => c[1]?.idempotencyKey);
 
 describe('Stripe billing mode', () => {
   it('only takes payments with a test key, unless live is allowed on purpose', () => {
@@ -256,8 +262,8 @@ describe('StripePaymentProvider', () => {
 });
 
 describe('StripePaymentProvider customer and email safety', () => {
-  const none = { paymentProvider: 'none', externalId: null };
-  const endedOnRecord = { paymentProvider: 'stripe', externalId: 'sub_1' };
+  const none: CurrentBilling = { paymentProvider: 'none', externalId: null };
+  const endedOnRecord: CurrentBilling = { paymentProvider: 'stripe', externalId: 'sub_1' };
 
   beforeEach(() => {
     process.env.FRONTEND_URL = 'https://app.example.test/';
@@ -335,13 +341,12 @@ describe('StripePaymentProvider customer and email safety', () => {
 
     it('keeps organisations apart', async () => {
       const { stripe, calls } = fakeStripe();
-      calls.createCustomer.mockImplementation(async (p) => ({ id: `cus_${p.metadata!.organizationId}` }));
+      calls.createCustomer.mockImplementation(async (p) => ({
+        id: `cus_${typeof p.metadata === 'object' ? p.metadata.organizationId : ''}`,
+      }));
       const provider = new StripePaymentProvider(stripe);
       await Promise.all([provider.changePlan('org-1', growth, none), provider.changePlan('org-2', growth, none)]);
-      expect(calls.createCustomer.mock.calls.map((c) => c[1])).toEqual([
-        CREATE_OPTIONS,
-        { idempotencyKey: 'ours-customer-create-org-2' },
-      ]);
+      expect(calls.createCustomer.mock.calls.map((c) => c[1])).toEqual([CREATE_OPTIONS, createOptionsFor('org-2')]);
       expect(calls.checkout.mock.calls.map((c) => c[0].customer).sort()).toEqual(['cus_org-1', 'cus_org-2']);
     });
 
@@ -374,40 +379,51 @@ describe('StripePaymentProvider customer and email safety', () => {
       expect(calls.createCustomer).toHaveBeenCalledTimes(1);
     });
 
-    it('uses the earlier customer when Stripe refuses a repeated create', async () => {
+    it('makes a new customer with a new key when the one it made has been deleted', async () => {
+      // a fixed key would hand back the deleted customer for 24 hours
+      const { stripe, calls, store } = fakeStripe();
+      let made = 0;
+      calls.createCustomer.mockImplementation(async (p) => {
+        const id = `cus_${++made}`;
+        store.set(id, { id, email: p.email ?? null });
+        return { id };
+      });
+      const provider = new StripePaymentProvider(stripe);
+      await provider.changePlan('org-1', growth, none);
+      expect(calls.checkout.mock.calls[0][0].customer).toBe('cus_1');
+
+      store.set('cus_1', { id: 'cus_1', deleted: true });
+      const result = await provider.changePlan('org-1', growth, none);
+      expect(result).toEqual({ status: 'redirect', url: 'https://checkout.stripe.test/c' });
+      expect(calls.retrieveCustomer).toHaveBeenCalledWith('cus_1');
+      expect(calls.createCustomer).toHaveBeenCalledTimes(2);
+      const [first, second] = createKeys(calls);
+      expect(first).toMatch(createKeyFor('org-1'));
+      expect(second).toMatch(createKeyFor('org-1'));
+      expect(second).not.toBe(first);
+      expect(calls.checkout.mock.calls[1][0].customer).toBe('cus_2');
+    });
+
+    it('tries again with a new key after Stripe fails to create the customer', async () => {
+      // a fixed key would replay Stripe's 500 for 24 hours
+      vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
       const { stripe, calls } = fakeStripe();
       calls.createCustomer.mockRejectedValueOnce(
-        Object.assign(new Error('Keys for idempotent requests can only be used with the same parameters'), {
-          type: 'StripeIdempotencyError',
-          rawType: 'idempotency_error',
-        })
+        Object.assign(new Error('An unknown error occurred'), { type: 'StripeAPIError', statusCode: 500 })
       );
-      calls.search
-        .mockResolvedValueOnce({ data: [] } as never)
-        .mockResolvedValueOnce({ data: [{ id: 'cus_first', email: 'owner@bakery.test' }] } as never);
-      const result = await new StripePaymentProvider(stripe).changePlan('org-1', growth, none, 'owner@bakery.test');
-      expect(result).toEqual({ status: 'redirect', url: 'https://checkout.stripe.test/c' });
-      expect(calls.search).toHaveBeenCalledTimes(2);
-      expect(calls.createCustomer).toHaveBeenCalledTimes(1);
-      expect(calls.checkout.mock.calls[0][0].customer).toBe('cus_first');
-    });
-
-    it('accepts the idempotency error by its code too, and fails cleanly when no customer turns up', async () => {
-      const { stripe, calls } = fakeStripe();
-      calls.createCustomer.mockRejectedValue(Object.assign(new Error('idempotency'), { code: 'idempotency_error' }));
-      const error = await new StripePaymentProvider(stripe).changePlan('org-1', growth, none).catch((e) => e);
+      const provider = new StripePaymentProvider(stripe);
+      const error = await provider.changePlan('org-1', growth, none).catch((e) => e);
       expect(error.getStatus()).toBe(502);
-      // searched once before creating and once after, no more
-      expect(calls.search).toHaveBeenCalledTimes(2);
       expect(calls.checkout).not.toHaveBeenCalled();
-    });
 
-    it('doesn’t fall back to the search for other create errors', async () => {
-      const { stripe, calls } = fakeStripe();
-      calls.createCustomer.mockRejectedValue(new Error('Stripe is down'));
-      const error = await new StripePaymentProvider(stripe).changePlan('org-1', growth, none).catch((e) => e);
-      expect(error.getStatus()).toBe(502);
-      expect(calls.search).toHaveBeenCalledTimes(1);
+      const result = await provider.changePlan('org-1', growth, none);
+      expect(result).toEqual({ status: 'redirect', url: 'https://checkout.stripe.test/c' });
+      expect(calls.createCustomer).toHaveBeenCalledTimes(2);
+      const [first, second] = createKeys(calls);
+      expect(first).toMatch(createKeyFor('org-1'));
+      expect(second).toMatch(createKeyFor('org-1'));
+      expect(second).not.toBe(first);
+      expect(calls.checkout.mock.calls[0][0].customer).toBe('cus_new');
     });
 
     it('never creates a customer from the billing page, even after one was remembered as gone', async () => {
@@ -656,7 +672,7 @@ const makeService = (row: Record<string, unknown> | null) => {
     claim: vi.fn(async () => true),
     getUsage: vi.fn(async () => ({})),
   };
-  const service = new PlanService(repo as never, { getIntegrationsList: async () => [] } as never);
+  const service = new PlanService(repo as never, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never);
   return { service, repo, row: () => plan };
 };
 
@@ -741,7 +757,7 @@ describe('Stripe webhook', () => {
 describe('applying a billing update', () => {
   const paying = (key = 'starter', externalId = 'sub_1') => ({
     plan: key,
-    trialEndsAt: null,
+    trialEndsAt: null as Date | null,
     paymentProvider: 'stripe',
     externalId,
     startedAt: new Date('2026-11-02'),
