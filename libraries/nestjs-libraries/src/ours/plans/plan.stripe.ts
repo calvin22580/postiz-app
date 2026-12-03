@@ -13,6 +13,7 @@
 //   amount and currency on our plan cards, so the owner is never charged a
 //   different price from the one we show.
 import { HttpException, Logger } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import Stripe from 'stripe';
 import {
   PlanDefinition,
@@ -54,7 +55,48 @@ const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/
 
 const isMissing = (e: unknown) => (e as { code?: string })?.code === 'resource_missing';
 
-export const stripeClient = () => new Stripe((process.env.OURS_STRIPE_SECRET_KEY || '').trim());
+// a customer's email, or null for a deleted customer
+const emailOf = (customer: Stripe.Customer | Stripe.DeletedCustomer | null) =>
+  (customer && !customer.deleted && (customer as Stripe.Customer).email) || null;
+
+// blank and whitespace-only emails count as no email
+export const normalizeEmail = (email?: string | null): string | undefined => email?.trim() || undefined;
+
+// One Stripe client per secret key, shared by every request (paymentProviderFor
+// makes a new provider each time). A changed key gets a new client and the
+// old one is dropped.
+let sharedClient: { key: string; client: Stripe } | undefined;
+export const stripeClient = () => {
+  const key = (process.env.OURS_STRIPE_SECRET_KEY || '').trim();
+  if (sharedClient?.key !== key) {
+    sharedClient = { key, client: new Stripe(key) };
+  }
+  return sharedClient.client;
+};
+
+// Finding, filling in and creating an organisation's customer runs one at a
+// time per organisation in this process, so two admins (or a double click)
+// can't both create a customer or both write their email.
+const orgLocks = new Map<string, Promise<unknown>>();
+export const withOrgLock = async <T>(orgId: string, fn: () => Promise<T>): Promise<T> => {
+  const run = (orgLocks.get(orgId) || Promise.resolve()).catch(() => undefined).then(fn);
+  const tail = run.catch(() => undefined);
+  orgLocks.set(orgId, tail);
+  try {
+    return await run;
+  } finally {
+    if (orgLocks.get(orgId) === tail) {
+      orgLocks.delete(orgId);
+    }
+  }
+};
+
+// The customer each organisation was last given, per Stripe client, for a few
+// minutes. Stripe's customer search lags behind new customers and new emails,
+// so a second request soon after the first uses this instead of the search.
+const CUSTOMER_MEMORY_MS = 5 * 60 * 1000;
+type KnownCustomer = { id: string; hasEmail: boolean; at: number };
+const knownCustomers = new WeakMap<Stripe, Map<string, KnownCustomer>>();
 
 export class StripePaymentProvider implements PlanPaymentProvider {
   name = 'stripe';
@@ -66,10 +108,15 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     return stripeTestKey();
   }
 
-  async changePlan(orgId: string, plan: PlanDefinition, current: CurrentBilling | null): Promise<PlanChangeResult> {
+  async changePlan(
+    orgId: string,
+    plan: PlanDefinition,
+    current: CurrentBilling | null,
+    email?: string
+  ): Promise<PlanChangeResult> {
     const price = await this.priceFor(plan);
     try {
-      const customer = await this.customerFor(orgId, current, true);
+      const customer = await this.customerFor(orgId, current, true, normalizeEmail(email));
       const subscription = await this.liveSubscription(customer!);
       if (subscription) {
         // already paying: confirm the switch on Stripe's portal, which shows
@@ -203,31 +250,142 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   }
 
   // The organisation's Stripe customer: from the subscription on record,
-  // else found by its organisation tag, else (create=true) a new one. A
-  // subscription id that no longer exists (test data reset, or test ids left
-  // after moving to live keys) is treated as none.
-  private async customerFor(orgId: string, current: CurrentBilling | null, create: boolean) {
-    if (current?.paymentProvider === this.name && current.externalId) {
-      try {
-        return customerId(await this._stripe.subscriptions.retrieve(current.externalId));
-      } catch (e) {
-        if (!isMissing(e)) {
-          throw e;
+  // else the one we found or made a moment ago, else found by its
+  // organisation tag, else (create=true) a new one. A subscription id that no
+  // longer exists (test data reset, or test ids left after moving to live
+  // keys) is treated as none. A customer without an email is given the
+  // admin's, so Checkout doesn't ask for (and send receipts to) a typed-in
+  // address.
+  private customerFor(orgId: string, current: CurrentBilling | null, create: boolean, email?: string) {
+    return withOrgLock(orgId, async () => {
+      if (current?.paymentProvider === this.name && current.externalId) {
+        try {
+          const subscription = await this._stripe.subscriptions.retrieve(current.externalId);
+          const id = customerId(subscription);
+          const known = typeof subscription.customer === 'string' ? null : subscription.customer;
+          if (known && !known.deleted) {
+            this.remember(orgId, id, !!emailOf(known));
+          }
+          await this.giveEmail(orgId, id, email, known, !!known);
+          return id;
+        } catch (e) {
+          if (!isMissing(e)) {
+            throw e;
+          }
+          this._logger.warn(`Stripe subscription ${current.externalId} for org=${orgId} no longer exists`);
         }
-        this._logger.warn(`Stripe subscription ${current.externalId} for org=${orgId} no longer exists`);
       }
-    }
+      const recent = await this.recentCustomer(orgId);
+      if (recent) {
+        await this.giveEmail(orgId, recent.id, email, recent.fresh, !!recent.fresh);
+        return recent.id;
+      }
+      const found = await this.searchCustomer(orgId);
+      if (found) {
+        this.remember(orgId, found.id, !!found.email);
+        await this.giveEmail(orgId, found.id, email, found);
+        return found.id;
+      }
+      if (!create) {
+        return null;
+      }
+      // A new key for each attempt: the Stripe client's own network retries
+      // of this request can't make a second customer, but a later attempt
+      // isn't handed a failed or since-deleted result Stripe kept for the
+      // key. The lock and the remembered customer above stop two attempts
+      // making two customers.
+      const created = await this._stripe.customers.create(
+        { metadata: { organizationId: orgId }, ...(email ? { email } : {}) },
+        { idempotencyKey: `ours-customer-create-${orgId}-${randomUUID()}` }
+      );
+      this.remember(orgId, created.id, !!email);
+      return created.id;
+    });
+  }
+
+  private async searchCustomer(orgId: string) {
     const found = await this._stripe.customers.search({
       query: `metadata['organizationId']:'${orgId.replace(/'/g, '')}'`,
       limit: 1,
     });
-    if (found.data[0]) {
-      return found.data[0].id;
+    return found.data[0] || null;
+  }
+
+  private remember(orgId: string, id: string, hasEmail: boolean) {
+    let known = knownCustomers.get(this._stripe);
+    if (!known) {
+      known = new Map();
+      knownCustomers.set(this._stripe, known);
     }
-    if (!create) {
+    known.set(orgId, { id, hasEmail, at: Date.now() });
+  }
+
+  // The customer found or made for this organisation in the last few
+  // minutes, checked fresh with Stripe when we can. A deleted one is
+  // forgotten.
+  private async recentCustomer(orgId: string) {
+    const known = knownCustomers.get(this._stripe);
+    const entry = known?.get(orgId);
+    if (!known || !entry) {
       return null;
     }
-    return (await this._stripe.customers.create({ metadata: { organizationId: orgId } })).id;
+    if (Date.now() - entry.at > CUSTOMER_MEMORY_MS) {
+      known.delete(orgId);
+      return null;
+    }
+    if (typeof this._stripe.customers.retrieve !== 'function') {
+      return { id: entry.id, fresh: null };
+    }
+    try {
+      const fresh = await this._stripe.customers.retrieve(entry.id);
+      if (!fresh.deleted) {
+        entry.hasEmail = entry.hasEmail || !!emailOf(fresh);
+        return { id: entry.id, fresh };
+      }
+    } catch (e) {
+      if (!isMissing(e)) {
+        throw e;
+      }
+    }
+    known.delete(orgId);
+    return null;
+  }
+
+  // Best effort: gives a customer without an email the admin's. Never
+  // replaces an email that's there, and a failure is logged rather than
+  // stopping the owner from paying.
+  private async giveEmail(
+    orgId: string,
+    id: string,
+    email: string | undefined,
+    seen: Stripe.Customer | Stripe.DeletedCustomer | null,
+    seenFresh = false
+  ) {
+    const entry = knownCustomers.get(this._stripe)?.get(orgId);
+    const known = entry?.id === id ? entry : undefined;
+    if (!email || known?.hasEmail || emailOf(seen)) {
+      return;
+    }
+    try {
+      let current: { email?: string | null; deleted?: boolean | void } | null = seen;
+      if (!seenFresh && typeof this._stripe.customers.retrieve === 'function') {
+        // the search can lag behind a recent change, so check fresh
+        current = await this._stripe.customers.retrieve(id);
+      } else if (!current && known) {
+        // we saw it without an email a moment ago
+        current = { email: null };
+      }
+      if (!current || current.deleted) {
+        // nothing we can rely on: leave it alone
+        return;
+      }
+      if (!current.email) {
+        await this._stripe.customers.update(id, { email });
+      }
+      this.remember(orgId, id, true);
+    } catch (e) {
+      this._logger.warn(`Stripe customer email update failed for ${id}, org=${orgId}: ${(e as Error).message}`);
+    }
   }
 
   private async liveSubscription(customer: string) {
