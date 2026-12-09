@@ -1,7 +1,11 @@
 # Legal pages: sources and open points
 
 The privacy policy, terms of service and data deletion page in this folder were
-written on 15/11/2026 and published as in force from 19/11/2026. A solicitor's
+written on 15/11/2026 and published as in force from 19/11/2026. On 09/12/2026
+they gained Google Business Profile wording (for Google's API access and brand
+verification), and the privacy policy now lists Cloudflare Email Sending, which
+has sent the app's service emails since 21/11/2026. The same day they gained
+TikTok wording for TikTok's app review. A solicitor's
 review is still worth doing before paid launch. They are not legal advice.
 
 Pages: `/privacy.html`, `/terms.html`, `/data-deletion.html` (routes in
@@ -27,6 +31,9 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 | Encryption of personal information in transit and at rest | LinkedIn API Terms s.7.1(a) | Privacy policy s.12 (at rest: PlanetScale and Cloudflare R2 both encrypt with AES, checked 17/11/2026) |
 | AI: say users are dealing with AI, output may be inaccurate, whether data trains AI or goes to third parties, how to report harmful output; users can edit before publishing | [LinkedIn developer AI policy](https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy) s.III | Privacy policy s.4; terms s.4 |
 | LinkedIn data only to manage the connected Pages or profiles; not combined, exported or shown to others | [LinkedIn restricted uses](https://learn.microsoft.com/en-us/linkedin/marketing/restricted-use-cases) | Privacy policy s.5 |
+| Google: a privacy policy that fully documents how the app accesses, uses, stores and shares Google user data, on the same domain as the homepage and linked from it and from the OAuth consent screen | [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy); [Google Cloud verification requirements](https://support.google.com/cloud/answer/13464321); [brand verification](https://developers.google.com/identity/verification/authentication-verification) (checked 09/12/2026) | Privacy policy s.2 ("Google Business Profile") and s.5; kanosena.com links `/privacy.html` |
+| Google: Limited Use (formally for sensitive and restricted scopes; `business.manage` is listed as non-sensitive, but we state it anyway) | Google API Services User Data Policy, "Additional Requirements for Specific API Scopes" | Privacy policy s.5 |
+| Google: how to remove the app's access and ask for deletion | Google API Services User Data Policy | Data deletion page ("Remove our access on the platform") |
 | UK GDPR Articles 13 and 14: identity, contact, purposes and lawful basis, legitimate interests, recipients, transfers, retention, rights, complaint to the ICO, automated decisions | [ICO: what privacy information should we provide?](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide) | Privacy policy s.1–13 |
 | Complaints to the controller: accept them, acknowledge within 30 days, say so in privacy notices (in force 19/06/2026) | Data (Use and Access) Act 2025, summarised by [CMS](https://cms.law/en/gbr/legal-updates/data-use-and-access-act-2025-new-statutory-rules-on-handling-data-protection-complaints-from-19th-june-2026) | Privacy policy s.10 |
 | Processor terms where customers put others' personal data in | UK GDPR Article 28(3) | Terms s.10 |

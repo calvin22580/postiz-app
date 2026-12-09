@@ -38,8 +38,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           {name} reads your business&apos;s public website, builds a business
           profile from it, drafts social media posts from that profile, and
-          publishes the posts you approve to the Facebook, Instagram, LinkedIn
-          and TikTok accounts you connect, at the times you choose.
+          publishes the posts you approve to the Facebook, Instagram, LinkedIn,
+          TikTok and Google Business Profile accounts you connect, at the times
+          you choose.
         </p>
         <p>
           Any test or sandbox channel in {name} is labelled as such. Posts to a
@@ -109,7 +110,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
       </Section>
 
-      <Section id="platforms" title="5. Facebook, Instagram, LinkedIn and TikTok">
+      <Section
+        id="platforms"
+        title="5. Facebook, Instagram, LinkedIn, Google and TikTok"
+      >
         <List>
           <li>
             When you connect an account, you allow {name} to publish to it and
@@ -123,7 +127,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             {name} is not affiliated with, endorsed by or supported by Meta,
-            LinkedIn or TikTok. We, not they, are responsible for supporting you with{' '}
+            LinkedIn, Google or TikTok. We, not they, are responsible for supporting
+            you with{' '}
             {name}.
           </li>
           <li>

@@ -1,5 +1,6 @@
 // OURS: checks our legal pages print the company's facts, never guess the
-// missing ones, and cover what Meta and LinkedIn ask a privacy policy to say.
+// missing ones, and cover what Meta, LinkedIn and Google ask a privacy policy
+// to say.
 import { describe, expect, it } from 'vitest';
 import { createElement, FC } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -97,23 +98,35 @@ describe('legal pages', () => {
     expect(html).not.toContain('data-testid="legal-draft"');
   });
 
-  it('privacy policy covers what Meta and LinkedIn ask for', () => {
+  it('privacy policy covers what Meta, LinkedIn and Google ask for', () => {
     const html = render(PrivacyPolicy, legalFacts({}));
     // how users request deletion (Meta Platform Terms 4.b, LinkedIn 5.1)
     expect(html).toContain(`href="${legalPaths.dataDeletion}"`);
     expect(html).toContain('mailto:support@kanosena.com');
     // what we process from the platforms, and the limits on it
-    expect(html).toContain('Data from Facebook, Instagram, LinkedIn and TikTok');
+    expect(html).toContain('Data from Facebook, Instagram, LinkedIn, Google and TikTok');
     expect(html).toContain('We do not sell, license or buy platform data.');
     // LinkedIn covered by name, with what we receive and how we use it
     expect(html).toContain('<strong>LinkedIn:</strong>');
     expect(html).toContain('We use LinkedIn data only to manage the LinkedIn Pages');
     expect(html).toContain('https://www.linkedin.com/legal/privacy-policy');
+    // Google Business Profile covered by name, with the User Data Policy
+    // and Limited Use statement Google's brand verification looks for
+    expect(html).toContain('<strong>Google Business Profile:</strong>');
+    expect(html).toContain('We use Google data only to manage the Business Profiles');
+    expect(html).toContain(
+      'https://developers.google.com/terms/api-services-user-data-policy'
+    );
+    expect(html).toContain('including the Limited Use requirements');
+    expect(html).toContain('https://policies.google.com/privacy');
     // TikTok covered by name (TikTok app review guidelines)
     expect(html).toContain('<strong>TikTok:</strong>');
     expect(html).toContain('https://www.tiktok.com/legal/page/eea/privacy-policy/en');
     // payments go through Stripe, which is listed as a provider
     expect(html).toContain('Stripe Payments UK, Ltd.');
+    // service emails go through Cloudflare Email Sending, listed as a provider
+    expect(html).toContain('Cloudflare, Inc. (Email Sending)');
+    expect(html).not.toContain('We do not use an email delivery provider yet');
     // AI disclosures (LinkedIn developer AI policy, section III)
     expect(html).toContain('AI can still make mistakes');
     // the right to complain to the ICO

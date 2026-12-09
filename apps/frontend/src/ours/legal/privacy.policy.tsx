@@ -1,8 +1,7 @@
 // OURS: our privacy policy. Written for UK GDPR and the Data Protection Act
 // 2018, and for what Meta's Platform Terms (section 4), LinkedIn's API Terms
-// (section 5) and TikTok's app review guidelines ask a privacy policy to
-// cover. Sources are listed in
-// SOURCES.md (this folder).
+// (section 5), Google's API Services User Data Policy and TikTok's app review
+// guidelines ask a privacy policy to cover. Sources are listed in SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { LegalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -39,7 +38,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             We do not use your data, or anything we receive from Facebook,
-            Instagram, LinkedIn or TikTok, to train AI models.
+            Instagram, LinkedIn, Google or TikTok, to train AI models.
           </li>
           <li>
             You can ask us to delete your data at any time.{' '}
@@ -121,7 +120,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </p>
 
         <p className="font-[600]">
-          Information from Facebook, Instagram, LinkedIn and TikTok
+          Information from Facebook, Instagram, LinkedIn, Google and TikTok
         </p>
         <p>
           When you connect a social media account, you sign in on that
@@ -159,6 +158,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             permission to post to those Pages (or to your own profile, if you
             connect it), and to read the posts on them and how those posts
             performed.
+          </li>
+          <li>
+            <strong>Google Business Profile:</strong> your Google account ID,
+            name, email address and profile picture, and the Business Profile
+            accounts you manage, with the name, address, ID and photos of their
+            business locations, so you can choose which to connect. We use
+            your permission to publish the posts you approve to the profiles
+            you connect, and to read how those profiles performed, such as
+            website clicks, calls, direction requests and map views.
           </li>
           <li>
             <strong>TikTok:</strong> your TikTok user ID, display name, profile
@@ -304,13 +312,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section
         id="platform-data"
-        title="5. Data from Facebook, Instagram, LinkedIn and TikTok"
+        title="5. Data from Facebook, Instagram, LinkedIn, Google and TikTok"
       >
         <p>
           We use information we receive from Meta (Facebook and Instagram),
-          LinkedIn and TikTok only to provide the features you use: publishing the posts
-          you approve, showing your connected accounts, and reporting how your
-          posts performed. In particular:
+          LinkedIn, Google and TikTok only to provide the features you use:
+          publishing the posts you approve, showing your connected accounts, and reporting
+          how your posts performed. In particular:
         </p>
         <List>
           <li>We do not sell, license or buy platform data.</li>
@@ -332,7 +340,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             other sources, and we do not use it to build profiles of LinkedIn
             members.
           </li>
-
+          <li>
+            We use Google data only to manage the Business Profiles you
+            connect. Our use and transfer to any other app of information
+            received from Google APIs will adhere to the{' '}
+            <a
+              href="https://developers.google.com/terms/api-services-user-data-policy"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              Google API Services User Data Policy
+            </a>
+            , including the Limited Use requirements.
+          </li>
           <li>
             We delete it when you ask us to, when you close your account, when
             we no longer need it to provide the service, or when the platform
@@ -341,9 +360,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
         <p>
           You can remove {name}&apos;s access at any time in the settings of
-          your Facebook, Instagram, LinkedIn or TikTok account (look for apps,
-          business integrations or permitted services). This stops us acting
-          for you. To have the data we already hold deleted as well, follow{' '}
+          your Facebook, Instagram, LinkedIn, Google or TikTok account (look for apps,
+          business integrations, permitted services or third-party
+          connections). This stops us acting for you. To have the data we
+          already hold deleted as well, follow{' '}
           <a
             href={legalPaths.dataDeletion}
             className="text-btnPrimary underline underline-offset-2"
@@ -354,8 +374,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </p>
         <p>
           {name} is not affiliated with, endorsed by or supported by Meta,
-          LinkedIn or TikTok. Their own privacy policies cover what they do with your
-          posts once they are published: see{' '}
+          LinkedIn, Google or TikTok. Their own privacy policies cover what they do
+          with your posts once they are published: see{' '}
           <a
             href="https://www.facebook.com/privacy/policy/"
             className="text-btnPrimary underline underline-offset-2"
@@ -368,6 +388,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             className="text-btnPrimary underline underline-offset-2"
           >
             LinkedIn&apos;s privacy policy
+          </a>
+          ,{' '}
+          <a
+            href="https://policies.google.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Google&apos;s privacy policy
           </a>{' '}
           and{' '}
           <a
@@ -419,12 +446,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Takes payments for paid plans',
               'United Kingdom, with some processing in the United States',
             ],
+            [
+              'Cloudflare, Inc. (Email Sending)',
+              'Sends service emails, such as account activation, password resets and notices about your account',
+              "Cloudflare's network",
+            ],
           ]}
         />
-        <p>
-          We do not use an email delivery provider yet. We will add it to this
-          list before we start sending service emails.
-        </p>
         <p>We also share personal data:</p>
         <List>
           <li>
@@ -473,7 +501,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'While your account is open. Deleted within 30 days after you close it or ask us to delete it',
             ],
             [
-              'Access tokens and other data from Facebook, Instagram, LinkedIn and TikTok',
+              'Access tokens and other data from Facebook, Instagram, LinkedIn, Google and TikTok',
               'Only while we need them to provide the service. Deleted promptly when you close your account, ask us to, or the platform asks us to',
             ],
             [
