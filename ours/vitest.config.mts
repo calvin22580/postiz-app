@@ -16,6 +16,7 @@ export default defineConfig({
       { find: /^@gitroom\/nestjs-libraries\/(.*)$/, replacement: `${root}/libraries/nestjs-libraries/src/$1` },
       { find: /^@gitroom\/helpers\/(.*)$/, replacement: `${root}/libraries/helpers/src/$1` },
       { find: /^@gitroom\/frontend\/(.*)$/, replacement: `${root}/apps/frontend/src/$1` },
+      { find: /^@gitroom\/backend\/(.*)$/, replacement: `${root}/apps/backend/src/$1` },
       { find: /^@gitroom\/react\/(.*)$/, replacement: `${root}/libraries/react-shared-libraries/src/$1` },
     ],
   },
