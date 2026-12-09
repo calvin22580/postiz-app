@@ -80,7 +80,7 @@ It needs two repository secrets (Settings → Secrets and variables → Actions)
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_API_TOKEN`: an account API token created from the "Edit Cloudflare Workers" template, plus **Containers: Edit** if it's listed separately, scoped to this account and the `kanosena.com` and `steadylamp.com` zones.
 
-The app's secrets stay on the Worker. The workflow sees only the ones below: each repository secret that is set is sent with the deploy (`wrangler deploy --secrets-file`) under the Worker name shown, and the log lists the names it sent. Other Worker secrets are left as they are. Once one of these repository secrets is set, every deploy sends it again, so the repository secret is the one to change from then on.
+The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets above, the workflow sees only the ones below: each repository secret that is set is sent with the deploy (`wrangler deploy --secrets-file`) under the Worker name shown, and the log lists the names it sent. Other Worker secrets are left as they are. Once one of these repository secrets is set, every deploy sends it again, so the repository secret is the one to change from then on.
 
 | Repository secret | Worker secret |
 |---|---|

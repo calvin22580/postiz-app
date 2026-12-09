@@ -72,7 +72,7 @@ jobs:
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           jq -n 'env | with_entries(select((.key | startswith("WORKER_")) and .value != "") | .key |= ltrimstr("WORKER_"))' > "$secrets_file"
           for name in $(jq -r 'keys[]' "$secrets_file"); do echo "Sending Worker secret $name"; done
-          unset $(env | grep -o '^WORKER_[A-Z0-9_]*')
+          unset "${!WORKER_@}"
           if [ "$(jq 'length' "$secrets_file")" -gt 0 ]; then
             pnpm exec wrangler deploy --secrets-file "$secrets_file"
           else
