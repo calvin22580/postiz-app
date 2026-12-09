@@ -37,6 +37,11 @@ export const bodyMode = (cookie?: string): Mode =>
   isMode(cookie) ? cookie : brand.mode;
 
 export const keepMode = (request: NextRequest, response: NextResponse) => {
+  // Only on full page loads: an in-app fetch still in flight when the owner
+  // flips the switch would otherwise put the old mode back.
+  if (request.headers.has('rsc') || request.headers.has('next-router-prefetch')) {
+    return response;
+  }
   response.cookies.set(
     MODE_COOKIE,
     bodyMode(request.cookies.get(MODE_COOKIE)?.value),
