@@ -40,6 +40,7 @@ import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
 import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
 import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
+import { OursTiktokProvider } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.provider'; // OURS (2026-12-09): TikTok with fewer scopes and TikTok's posting rules
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -52,7 +53,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new ThreadsProvider(),
   new YoutubeProvider(),
   new GmbProvider(),
-  new TiktokProvider(),
+  new OursTiktokProvider(), // OURS (2026-12-09): was new TiktokProvider(); 3 scopes, creator info, "Only me" until TikTok's audit
   new TiktokBusinessProvider(),
   new PinterestProvider(),
   new DribbbleProvider(),

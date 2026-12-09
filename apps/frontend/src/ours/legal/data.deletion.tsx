@@ -1,7 +1,7 @@
 // OURS: data deletion instructions. Meta's app settings take either a data
 // deletion callback or the URL of a page like this one; LinkedIn's API Terms
-// (sections 4.4 and 5.1) and UK GDPR (Article 17) also call for a clear way to
-// ask. Sources are listed in SOURCES.md (this folder).
+// (sections 4.4 and 5.1), TikTok's developer terms and UK GDPR (Article 17)
+// also call for a clear way to ask. Sources are listed in SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { LegalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -24,8 +24,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
     >
       <p>
         You can ask us to delete the personal data {name} holds about you at
-        any time, including everything we received from Facebook, Instagram
-        and LinkedIn. You do not need to give a reason.
+        any time, including everything we received from Facebook, Instagram,
+        LinkedIn and TikTok. You do not need to give a reason.
       </p>
 
       <Section id="yourself" title="Delete it yourself">
@@ -58,8 +58,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             We will reply to confirm we have your request, and email you again
             once deletion is complete. We complete requests within one month,
-            and data from Facebook, Instagram and LinkedIn is deleted as soon
-            as we have confirmed the request.
+            and data from Facebook, Instagram, LinkedIn and TikTok is deleted
+            as soon as we have confirmed the request.
           </li>
         </Steps>
       </Section>
@@ -71,7 +71,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
           <li>
             the access tokens, account and page details, post links and
-            statistics we received from Facebook, Instagram and LinkedIn.
+            statistics we received from Facebook, Instagram, LinkedIn and
+            TikTok.
           </li>
         </List>
         <p>Scheduled posts that have not gone out will not be published.</p>
@@ -101,7 +102,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="published-posts" title="Posts that are already published">
         <p>
           Deleting your {name} data does not remove posts that are already on
-          Facebook, Instagram or LinkedIn. Delete those on the platform itself.
+          Facebook, Instagram, LinkedIn or TikTok. Delete those on the platform
+          itself.
         </p>
       </Section>
 
@@ -119,10 +121,15 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>LinkedIn:</strong> in your LinkedIn settings, open Data
             privacy, then the services you have permitted, and remove {name}.
           </li>
+          <li>
+            <strong>TikTok:</strong> in the TikTok app, open your profile, the
+            menu, then Settings and privacy, Security &amp; permissions, Apps
+            and services permissions. Choose {name} and remove its access.
+          </li>
         </List>
         <p>
-          Removing access stops us publishing for you. If Facebook or LinkedIn
-          passes a deletion request on to us, we act on it as if you had
+          Removing access stops us publishing for you. If Facebook, LinkedIn
+          or TikTok passes a deletion request on to us, we act on it as if you had
           emailed us. To be sure the data we already hold is deleted, email us
           as well.
         </p>

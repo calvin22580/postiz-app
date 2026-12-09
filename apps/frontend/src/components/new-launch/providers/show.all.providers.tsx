@@ -41,6 +41,7 @@ import WhopProvider from '@gitroom/frontend/components/new-launch/providers/whop
 import MeweProvider from '@gitroom/frontend/components/new-launch/providers/mewe/mewe.provider';
 import TumblrProvider from '@gitroom/frontend/components/new-launch/providers/tumblr/tumblr.provider';
 import { OursProviders } from '@gitroom/frontend/ours/sandbox/ours.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
+import OursTiktokProvider from '@gitroom/frontend/ours/tiktok/tiktok.provider'; // OURS (2026-12-09): TikTok settings built to TikTok's posting rules
 
 export const Providers = [
   {
@@ -89,7 +90,7 @@ export const Providers = [
   },
   {
     identifier: 'tiktok',
-    component: TiktokProvider,
+    component: OursTiktokProvider, // OURS (2026-12-09): was TiktokProvider; TikTok's required posting screen
   },
   {
     identifier: 'tiktok-business',

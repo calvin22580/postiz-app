@@ -1,6 +1,6 @@
 // OURS: our terms of service, for business customers in the UK. Covers what
-// LinkedIn's API Terms (section 5.1 and 8.1) and Meta's Platform Terms expect
-// an app's own user terms to say. Sources are listed in SOURCES.md (this folder).
+// LinkedIn's API Terms (section 5.1 and 8.1), Meta's Platform Terms and
+// TikTok's app review guidelines expect an app's own user terms to say. Sources are listed in SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { LegalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -38,8 +38,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           {name} reads your business&apos;s public website, builds a business
           profile from it, drafts social media posts from that profile, and
-          publishes the posts you approve to the Facebook, Instagram and
-          LinkedIn accounts you connect, at the times you choose.
+          publishes the posts you approve to the Facebook, Instagram, LinkedIn
+          and TikTok accounts you connect, at the times you choose.
         </p>
         <p>
           Any test or sandbox channel in {name} is labelled as such. Posts to a
@@ -109,7 +109,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
       </Section>
 
-      <Section id="platforms" title="5. Facebook, Instagram and LinkedIn">
+      <Section id="platforms" title="5. Facebook, Instagram, LinkedIn and TikTok">
         <List>
           <li>
             When you connect an account, you allow {name} to publish to it and
@@ -122,8 +122,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             and policies, which you must follow.
           </li>
           <li>
-            {name} is not affiliated with, endorsed by or supported by Meta or
-            LinkedIn. We, not they, are responsible for supporting you with{' '}
+            {name} is not affiliated with, endorsed by or supported by Meta,
+            LinkedIn or TikTok. We, not they, are responsible for supporting you with{' '}
             {name}.
           </li>
           <li>

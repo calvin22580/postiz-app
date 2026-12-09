@@ -1,6 +1,7 @@
 // OURS: our privacy policy. Written for UK GDPR and the Data Protection Act
-// 2018, and for what Meta's Platform Terms (section 4) and LinkedIn's API Terms
-// (section 5) ask a privacy policy to cover. Sources are listed in
+// 2018, and for what Meta's Platform Terms (section 4), LinkedIn's API Terms
+// (section 5) and TikTok's app review guidelines ask a privacy policy to
+// cover. Sources are listed in
 // SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
@@ -38,7 +39,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             We do not use your data, or anything we receive from Facebook,
-            Instagram or LinkedIn, to train AI models.
+            Instagram, LinkedIn or TikTok, to train AI models.
           </li>
           <li>
             You can ask us to delete your data at any time.{' '}
@@ -120,7 +121,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </p>
 
         <p className="font-[600]">
-          Information from Facebook, Instagram and LinkedIn
+          Information from Facebook, Instagram, LinkedIn and TikTok
         </p>
         <p>
           When you connect a social media account, you sign in on that
@@ -158,6 +159,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             permission to post to those Pages (or to your own profile, if you
             connect it), and to read the posts on them and how those posts
             performed.
+          </li>
+          <li>
+            <strong>TikTok:</strong> your TikTok user ID, display name, profile
+            picture and username, and, each time you prepare a TikTok post, the
+            account&apos;s posting settings (who can see your posts, whether
+            comments, Duet and Stitch are allowed, and the longest video you
+            can post). We use your permission to publish the posts you approve
+            to that account and to check that they were published.
           </li>
         </List>
         <p>
@@ -295,11 +304,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section
         id="platform-data"
-        title="5. Data from Facebook, Instagram and LinkedIn"
+        title="5. Data from Facebook, Instagram, LinkedIn and TikTok"
       >
         <p>
-          We use information we receive from Meta (Facebook and Instagram) and
-          LinkedIn only to provide the features you use: publishing the posts
+          We use information we receive from Meta (Facebook and Instagram),
+          LinkedIn and TikTok only to provide the features you use: publishing the posts
           you approve, showing your connected accounts, and reporting how your
           posts performed. In particular:
         </p>
@@ -332,7 +341,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
         <p>
           You can remove {name}&apos;s access at any time in the settings of
-          your Facebook, Instagram or LinkedIn account (look for apps,
+          your Facebook, Instagram, LinkedIn or TikTok account (look for apps,
           business integrations or permitted services). This stops us acting
           for you. To have the data we already hold deleted as well, follow{' '}
           <a
@@ -344,21 +353,28 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           .
         </p>
         <p>
-          {name} is not affiliated with, endorsed by or supported by Meta or
-          LinkedIn. Their own privacy policies cover what they do with your
+          {name} is not affiliated with, endorsed by or supported by Meta,
+          LinkedIn or TikTok. Their own privacy policies cover what they do with your
           posts once they are published: see{' '}
           <a
             href="https://www.facebook.com/privacy/policy/"
             className="text-btnPrimary underline underline-offset-2"
           >
             Meta&apos;s privacy policy
-          </a>{' '}
-          and{' '}
+          </a>
+          ,{' '}
           <a
             href="https://www.linkedin.com/legal/privacy-policy"
             className="text-btnPrimary underline underline-offset-2"
           >
             LinkedIn&apos;s privacy policy
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://www.tiktok.com/legal/page/eea/privacy-policy/en"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            TikTok&apos;s privacy policy
           </a>
           .
         </p>
@@ -457,7 +473,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'While your account is open. Deleted within 30 days after you close it or ask us to delete it',
             ],
             [
-              'Access tokens and other data from Facebook, Instagram and LinkedIn',
+              'Access tokens and other data from Facebook, Instagram, LinkedIn and TikTok',
               'Only while we need them to provide the service. Deleted promptly when you close your account, ask us to, or the platform asks us to',
             ],
             [

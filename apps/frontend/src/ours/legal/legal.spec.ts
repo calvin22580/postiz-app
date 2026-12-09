@@ -37,7 +37,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('19/11/2026');
+    expect(facts.lastUpdated).toBe('09/12/2026');
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -103,12 +103,15 @@ describe('legal pages', () => {
     expect(html).toContain(`href="${legalPaths.dataDeletion}"`);
     expect(html).toContain('mailto:support@kanosena.com');
     // what we process from the platforms, and the limits on it
-    expect(html).toContain('Data from Facebook, Instagram and LinkedIn');
+    expect(html).toContain('Data from Facebook, Instagram, LinkedIn and TikTok');
     expect(html).toContain('We do not sell, license or buy platform data.');
     // LinkedIn covered by name, with what we receive and how we use it
     expect(html).toContain('<strong>LinkedIn:</strong>');
     expect(html).toContain('We use LinkedIn data only to manage the LinkedIn Pages');
     expect(html).toContain('https://www.linkedin.com/legal/privacy-policy');
+    // TikTok covered by name (TikTok app review guidelines)
+    expect(html).toContain('<strong>TikTok:</strong>');
+    expect(html).toContain('https://www.tiktok.com/legal/page/eea/privacy-policy/en');
     // payments go through Stripe, which is listed as a provider
     expect(html).toContain('Stripe Payments UK, Ltd.');
     // AI disclosures (LinkedIn developer AI policy, section III)

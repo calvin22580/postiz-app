@@ -32,7 +32,7 @@ Everything needed to set up the TikTok developer app, record the demo video and 
 | Products | Login Kit, Content Posting API |
 | Login Kit redirect URI | `https://app.kanosena.com/integrations/social/tiktok` |
 | Content Posting API | **Direct Post: on** |
-| Scopes | `user.info.basic`, `user.info.profile`, `video.publish`, `video.list` (nothing else) |
+| Scopes | `user.info.basic`, `user.info.profile`, `video.publish` (nothing else) |
 | URL properties | Domain `kanosena.com` (DNS record in Cloudflare). Covers the website, `app.kanosena.com` (terms, privacy) and `media.kanosena.com` (photos TikTok pulls by URL) |
 
 ## Secrets
@@ -46,35 +46,35 @@ Set them from the Mac with `gh secret set` (never in chat, never in the repo). T
 
 ## Scopes and why
 
-The code checks that every scope it asks for was granted, so the app must have exactly these four.
+The code checks that every scope it asks for was granted, so the app must have exactly these three.
 
 | Scope | Use in Kanosena | Shown in the demo at |
 |---|---|---|
 | `user.info.basic` | Show the connected account's name and picture in the channel list and on the posting panel | Connecting the channel |
-| `user.info.profile` | Read the @username to link to the profile and to the published post | Channel preview link |
-| `video.publish` | Publish the post the owner approved, at the time they chose (Direct Post) | Posting |
-| `video.list` | Find the published post's link, and read its views, likes, comments and shares for the "What worked" screen | Opening the published post |
+| `user.info.profile` | Read the @username to link to the profile and to the published post | The "open on TikTok" link after posting |
+| `video.publish` | Publish the post the owner approved, at the time they chose (Direct Post), and poll its status | Posting |
 
 Not requested: `video.upload` (inbox drafts; Kanosena publishes what the owner approved) and `user.info.stats` (only upstream's hidden Analytics screen used it).
+
+**Later:** `video.list`, for post views, likes, comments and shares on "What worked". TikTok's List Videos only reads public videos, and before the audit every post is private, so the first demo cannot show it. Add it in an app revision once the audit passes, with its own demo of "What worked". Until then our provider returns no TikTok post statistics.
 
 ## App review text (one block per product)
 
 **Login Kit.** Kanosena is a social media service for UK small businesses. The owner connects their TikTok account with the Add channel button. TikTok's consent screen opens; after they agree, Kanosena shows the account's name and picture (`user.info.basic`) and @username (`user.info.profile`) in their channel list, so they can see which account their posts will go to. They can disconnect it at any time from the same screen.
 
-**Content Posting API (Direct Post).** The owner creates or approves a post with a photo or video, picks TikTok, and fills in TikTok's settings on our posting panel: the account name from a fresh creator info call, who can see the post (only the options TikTok returns, no default), comments, Duet and Stitch (off by default, greyed out if the creator disabled them), and the commercial content disclosure. TikTok's Music Usage Confirmation (and Branded Content Policy when relevant) is shown before the post button. When the owner posts or schedules it, Kanosena publishes it with `video.publish`, polls the publish status and shows the result. We then use `video.list` to link to the published post and to show its views, likes, comments and shares on the "What worked" screen. Kanosena never posts anything the owner has not approved, adds no watermark or branding, and lets the owner edit all text before posting.
+**Content Posting API (Direct Post).** The owner creates or approves a post with a photo or video, picks TikTok, and fills in TikTok's settings on our posting panel: the account name from a fresh creator info call, who can see the post (only the options TikTok returns, no default), comments, Duet and Stitch (off by default, greyed out if the creator disabled them), and the commercial content disclosure. TikTok's Music Usage Confirmation (and Branded Content Policy when relevant) is shown before the post button. When the owner posts or schedules it, Kanosena publishes it with `video.publish`, polls the publish status and shows the result, with a link to the account on TikTok (`user.info.profile` gives the @username). Kanosena never posts anything the owner has not approved, adds no watermark or branding, and lets the owner edit all text before posting.
 
 ## Demo video script (Sandbox, one video, under 50 MB)
 
 Record on the real site, so the domain matches the website URL. Screen only, captions on screen where a step is not obvious.
 
 1. Open `https://kanosena.com`, scroll to the footer (privacy, terms), click through to `app.kanosena.com` and sign in with the review account.
-2. Add channel → **TikTok**. TikTok's consent screen shows the Kanosena name, icon and the four scopes. Log in with the Kanosena test account and agree.
+2. Add channel → **TikTok**. TikTok's consent screen shows the Kanosena name, icon and the three scopes. Log in with the Kanosena test account and agree.
 3. Back in Kanosena: the TikTok channel shows the account's name and picture. Hover or open the preview to show the @username.
 4. Create a post: add a photo (or short video), type the caption.
 5. Open the TikTok settings: point at the account name, open the privacy list (only TikTok's options, nothing pre-selected), choose "Only me" (the only option before the audit, with our note), leave comments off, show the commercial content toggle and its two options, and the Music Usage Confirmation line.
 6. Click **Post now** (one private test post to the Kanosena test account, approved by Calvin before recording). Show the "may take a few minutes" notice and the status changing to published.
-7. Open the published post from Kanosena (link from `video.list`) and show it on TikTok as private.
-8. Open "What worked" and point at the TikTok post's numbers (or the empty state before TikTok reports any).
+7. Open the post's "open on TikTok" link (built from the @username) and show the new post on the profile, marked private.
 
 ## Audit application (after the app is live)
 

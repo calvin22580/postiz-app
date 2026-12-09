@@ -73,6 +73,8 @@ Setting `EMAIL_PROVIDER` turns on account activation by email.
 | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Facebook Pages and Instagram (Facebook Business) |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | Instagram (Standalone). **Not used by us:** Meta no longer offers Instagram Login to new apps (17/11/2026), so this channel is hidden with `HIDDEN_PROVIDERS`. **Not in upstream `.env.example`**, but read by `instagram.standalone.provider.ts` |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | LinkedIn and LinkedIn Page |
+| `TIKTOK_CLIENT_ID`, `TIKTOK_CLIENT_SECRET` | TikTok (`tiktok` channel, our `OursTiktokProvider`). Hidden with `HIDDEN_PROVIDERS` until TikTok's app review and audit pass. Pack: `ours/docs/platform-review/tiktok.md` |
+| `OURS_TIKTOK_AUDITED` | `true` only once TikTok has approved our Content Posting API audit. Until then every TikTok post is "Only me" (TikTok's rule for unaudited apps) |
 | `HIDDEN_PROVIDERS` | Comma-separated identifiers to hide from the add-channel screen. Use it to show only the platforms we support, e.g. everything except `facebook,instagram,instagram-standalone,linkedin,linkedin-page` and the Sandbox |
 
 How to get these: `PLATFORM_APPROVALS.md`.
