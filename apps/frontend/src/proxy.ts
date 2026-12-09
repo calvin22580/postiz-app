@@ -9,15 +9,15 @@ import {
   languages,
 } from '@gitroom/react/translation/i18n.config';
 import { hiddenScreenRedirect } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-16): hidden upstream screens
+import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
 export async function proxy(request: NextRequest) {
   const nextUrl = request.nextUrl;
-  const authCookie =
-    request.cookies.get('auth') ||
-    request.headers.get('auth') ||
-    nextUrl.searchParams.get('loggedAuth');
+  // the mobile app's ?loggedAuth= only signs in its /provider/ pages, which
+  // are let through below
+  const authCookie = request.cookies.get('auth') || request.headers.get('auth');
   const lng = request.cookies.has(cookieName)
     ? acceptLanguage.get(request.cookies.get(cookieName).value)
     : acceptLanguage.get(
@@ -39,6 +39,7 @@ export async function proxy(request: NextRequest) {
   if (lng) {
     topResponse.headers.set(cookieName, lng);
   }
+  keepMode(request, topResponse); // OURS (2026-12-09): our default (light) or the owner's choice, in upstream's "mode" cookie
 
   if (nextUrl.pathname.startsWith('/modal/') && !authCookie) {
     return NextResponse.redirect(new URL(`/auth/login-required`, nextUrl.href));
@@ -49,6 +50,8 @@ export async function proxy(request: NextRequest) {
     nextUrl.pathname.startsWith('/p/') ||
     nextUrl.pathname.startsWith('/provider/') ||
     nextUrl.pathname.startsWith('/icons/') ||
+    // the links of the review ask email, signed in or not
+    nextUrl.pathname.startsWith('/review-ask/') ||
     // the consent screen of MCP / OAuth clients handles signed-out visitors
     // itself (sign in and come back, or connect a self-hosted instance)
     nextUrl.pathname.startsWith('/oauth/authorize')
@@ -145,6 +148,9 @@ export async function proxy(request: NextRequest) {
             org,
           }),
           method: 'POST',
+          // joining doesn't depend on the selected org, and a stale one
+          // would be refused
+          headers: { showorg: '' },
         })
       ).json();
       const redirect = NextResponse.redirect(

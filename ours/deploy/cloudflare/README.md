@@ -90,6 +90,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `TEMPORAL_API_KEY` | `TEMPORAL_API_KEY` |
 | `R2_ACCESS_KEY` / `R2_SECRET_KEY` | `CLOUDFLARE_ACCESS_KEY` / `CLOUDFLARE_SECRET_ACCESS_KEY` |
 | `LINKEDIN_CLIENT_SECRET` | `LINKEDIN_CLIENT_SECRET` |
+| `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` |
 | `THREADS_APP_ID` / `THREADS_APP_SECRET` | `THREADS_APP_ID` / `THREADS_APP_SECRET` (the Threads app ID and secret from the Meta app's Threads use case, not the Facebook ones; see `ours/docs/platform-review/threads.md`) |
 | `OURS_STRIPE_SECRET_KEY` | `OURS_STRIPE_SECRET_KEY` |
 

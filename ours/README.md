@@ -23,6 +23,7 @@ The brand is Kanosena (chosen 17/11/2026). It is driven by environment variables
 |----------|---------|---------|
 | `NEXT_PUBLIC_BRAND_NAME` | frontend (build time), backend emails | `Kanosena` |
 | `NEXT_PUBLIC_BRAND_COLOUR` | frontend colour tokens (buttons, links, focus), email header band | `#6B3BFF` |
+| `NEXT_PUBLIC_BRAND_MODE` | frontend: `light` or `dark` for anyone who hasn't used the sun/moon switch (their choice is kept in upstream's `mode` cookie) | `light` |
 | `NEXT_PUBLIC_BRAND_LOGO_URL` | optional image logo; without it the app shows the Kanosena sticker K and the name in Dela Gothic One | empty |
 | `NEXT_PUBLIC_SOURCE_CODE_URL` | "Source code" link | our GitHub fork |
 | `EMAIL_FROM_NAME` | upstream's email sender name | set to the brand name |
@@ -403,8 +404,14 @@ Settings (all optional):
 | `OURS_VAT_RATE` | `0.2` | VAT rate used when registered. |
 
 Do not set upstream's `STRIPE_PUBLISHABLE_KEY` or `STRIPE_SECRET_KEY`: they
-turn on upstream's own billing screens and USD limits. Our Stripe code uses
-only the `OURS_STRIPE_*` names.
+turn on upstream's own billing screens and USD limits, and (since the
+09/12/2026 upstream merge) a banner and digest email asking customers to review
+Postiz on Trustpilot. Our Stripe code uses only the `OURS_STRIPE_*` names.
+
+Also leave upstream's `AUTOMATIONS_VERIFY_TOKEN` unset: it switches on comment
+automations, and Facebook and Instagram connections then ask for extra Meta
+permissions (`pages_manage_metadata`, `pages_messaging`,
+`instagram_manage_messages`) that our Meta app hasn't been approved for.
 
 ### Payments with Stripe (`OURS_BILLING_MODE=stripe`)
 
