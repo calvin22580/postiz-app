@@ -24,6 +24,7 @@ import { HtmlComponent } from '@gitroom/frontend/components/layout/html.componen
 import Script from 'next/script';
 import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.dir.client';
 import { BrandStyle } from '@gitroom/frontend/ours/brand/brand.style'; // OURS (2026-11-15): brand colour tokens
+import { bodyMode, MODE_COOKIE } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
@@ -48,7 +49,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </head>
       <ChangeDirClient />
       <body
-        className={clsx(jakartaSans.className, 'dark text-primary !bg-primary')}
+        /* OURS (2026-12-09): the owner's mode, light by default (was 'dark') */
+        className={clsx(jakartaSans.className, bodyMode(cookieStore.get(MODE_COOKIE)?.value), 'text-primary !bg-primary')}
       >
         <VariableContextComponent
           storageProvider={

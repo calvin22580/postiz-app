@@ -15,6 +15,7 @@ import clsx from 'clsx';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import EmojiPicker from 'emoji-picker-react';
 import { Theme } from 'emoji-picker-react';
+import { getCookie } from 'react-use-cookie'; // OURS (2026-12-09): emoji picker follows the light/dark switch
 import { BoldText } from '@gitroom/frontend/components/new-launch/bold.text';
 import { UText } from '@gitroom/frontend/components/new-launch/u.text';
 import { SignatureBox } from '@gitroom/frontend/components/signature';
@@ -1098,7 +1099,8 @@ export const Editor: FC<{
                             <EmojiPicker
                               height={400}
                               theme={
-                                (localStorage.getItem('mode') as Theme) ||
+                                // OURS (2026-12-09): follow the light/dark switch's cookie (nothing writes localStorage "mode")
+                                (getCookie('mode') as Theme) ||
                                 Theme.DARK
                               }
                               onEmojiClick={(e) => {
