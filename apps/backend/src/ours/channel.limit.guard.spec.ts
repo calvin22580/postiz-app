@@ -1,0 +1,79 @@
+// OURS: the channel limit guard on the page picker's save, where upstream's
+// multiAdd turns several picked pages into several channels at once.
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { HttpException } from '@nestjs/common';
+
+const redis = vi.hoisted(() => ({ get: vi.fn() }));
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
+
+import { ChannelLimitGuard } from './channel.limit.guard';
+
+const makeGuard = () => {
+  const planService = { assertCanAddChannel: vi.fn().mockResolvedValue(undefined) };
+  const reflector = { get: vi.fn().mockReturnValue([]) };
+  const guard = new ChannelLimitGuard(reflector as any, planService as any, {} as any);
+  return { guard, planService };
+};
+
+const context = (request: any) =>
+  ({
+    getType: () => 'http',
+    getHandler: () => () => undefined,
+    switchToHttp: () => ({ getRequest: () => request }),
+  }) as any;
+
+describe('ChannelLimitGuard page picker save', () => {
+  beforeEach(() => redis.get.mockReset());
+
+  it('counts every page after the first as a new channel', async () => {
+    const { guard, planService } = makeGuard();
+    const request = {
+      method: 'POST',
+      path: '/integrations/provider/int-1/connect',
+      org: { id: 'org-1' },
+      // a duplicate counts once, like upstream's save
+      body: { pages: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'b' }] },
+    };
+    await expect(guard.canActivate(context(request))).resolves.toBe(true);
+    expect(planService.assertCanAddChannel).toHaveBeenCalledWith('org-1', undefined, 2);
+  });
+
+  it('leaves a single page to the check made when the connection started', async () => {
+    const { guard, planService } = makeGuard();
+    for (const body of [{ pages: [{ id: 'a' }] }, { id: 'a' }]) {
+      await guard.canActivate(
+        context({ method: 'POST', path: '/integrations/provider/int-1/connect', org: { id: 'org-1' }, body })
+      );
+    }
+    expect(planService.assertCanAddChannel).not.toHaveBeenCalled();
+  });
+
+  it('finds the organisation of a connection link save by its state', async () => {
+    const { guard, planService } = makeGuard();
+    redis.get.mockResolvedValue('org-2');
+    await guard.canActivate(
+      context({
+        method: 'POST',
+        path: '/integrations/public/provider/int-1/connect',
+        body: { state: 'st-1', pages: [{ id: 'a' }, { id: 'b' }] },
+      })
+    );
+    expect(redis.get).toHaveBeenCalledWith('organization:st-1');
+    expect(planService.assertCanAddChannel).toHaveBeenCalledWith('org-2', undefined, 1);
+  });
+
+  it('passes the plan refusal on to the app', async () => {
+    const { guard, planService } = makeGuard();
+    planService.assertCanAddChannel.mockRejectedValue(new HttpException({ planLimit: 'channels' }, 403));
+    await expect(
+      guard.canActivate(
+        context({
+          method: 'POST',
+          path: '/integrations/provider/int-1/connect',
+          org: { id: 'org-1' },
+          body: { pages: [{ id: 'a' }, { id: 'b' }] },
+        })
+      )
+    ).rejects.toBeInstanceOf(HttpException);
+  });
+});

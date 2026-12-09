@@ -172,6 +172,17 @@ export const channelLimitMessage = (plan: PlanDefinition, used: number) => {
   return `${intro[0].toUpperCase()}${intro.slice(1)} includes ${plan.limits.channels} connected channels, and you’re using ${used}. ${ask}`;
 };
 
+// Too many pages picked at once, though the plan still has room for some
+export const pagesLimitMessage = (plan: PlanDefinition, used: number) => {
+  const left = Math.max(0, plan.limits.channels - used);
+  const next = biggerPlan(plan, 'channels');
+  const ask = next
+    ? `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
+    : `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}.`;
+  const intro = planPhrase(plan);
+  return `${intro[0].toUpperCase()}${intro.slice(1)} includes ${plan.limits.channels} connected channels, and you’re using ${used}. ${ask}`;
+};
+
 export const trackedSearchLimitMessage = (plan: PlanDefinition) => {
   const next = biggerPlan(plan, 'trackedSearches');
   const ask = next
@@ -254,7 +265,9 @@ export class PlanService {
   // Connecting another channel: checked when the owner starts connecting one.
   // Reconnecting a channel the organisation already has doesn't add one.
   // refreshId is its internal id (the app) or its id (the public API).
-  async assertCanAddChannel(orgId: string, refreshId?: string) {
+  // newChannels: how many channels this request adds (a page picker can add
+  // several pages of one login at once, see ChannelLimitGuard)
+  async assertCanAddChannel(orgId: string, refreshId?: string, newChannels = 1) {
     if (
       refreshId &&
       ((await this._integrationService.getIntegrationByInternalId(orgId, refreshId)) ||
@@ -273,8 +286,12 @@ export class PlanService {
       throw stop((e as HttpException).message);
     }
     const used = await this.channelsUsed(orgId);
-    if (used >= plan.limits.channels) {
-      throw stop(channelLimitMessage(plan, used));
+    if (used + newChannels > plan.limits.channels) {
+      throw stop(
+        newChannels > 1 && used < plan.limits.channels
+          ? pagesLimitMessage(plan, used)
+          : channelLimitMessage(plan, used)
+      );
     }
   }
 

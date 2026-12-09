@@ -465,8 +465,14 @@ Settings (all optional):
 | `OURS_VAT_RATE` | `0.2` | VAT rate used when registered. |
 
 Do not set upstream's `STRIPE_PUBLISHABLE_KEY` or `STRIPE_SECRET_KEY`: they
-turn on upstream's own billing screens and USD limits. Our Stripe code uses
-only the `OURS_STRIPE_*` names.
+turn on upstream's own billing screens and USD limits, and (since the
+09/12/2026 upstream merge) a banner and digest email asking customers to review
+Postiz on Trustpilot. Our Stripe code uses only the `OURS_STRIPE_*` names.
+
+Also leave upstream's `AUTOMATIONS_VERIFY_TOKEN` unset: it switches on comment
+automations, and Facebook and Instagram connections then ask for extra Meta
+permissions (`pages_manage_metadata`, `pages_messaging`,
+`instagram_manage_messages`) that our Meta app hasn't been approved for.
 
 ### Payments with Stripe (`OURS_BILLING_MODE=stripe`)
 
