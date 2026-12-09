@@ -74,7 +74,7 @@ APIs to enable (the channel calls these; they stay at 0 QPM until approval):
 |---|---|---|
 | Branding | App name | `Kanosena` |
 | | User support email | `support@kanosena.com` |
-| | App logo | The K mark, 120×120 PNG (from `kanosena/kanosena-instagram-profile-1080.png` in project files). Not the old "T" icon |
+| | App logo | `assets/kanosena-google-logo-120.png`: the butter K that kanosena.com and the app use (rendered from `ours/site/public/favicon.svg`, 120×120 PNG as Google asks), so the consent screen matches the homepage |
 | | App home page | `https://kanosena.com` |
 | | Privacy policy | `https://app.kanosena.com/privacy.html` (the homepage footer links exactly this URL, which Google requires) |
 | | Terms of service | `https://app.kanosena.com/terms.html` |
