@@ -9,6 +9,7 @@ import {
   languages,
 } from '@gitroom/react/translation/i18n.config';
 import { hiddenScreenRedirect } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-16): hidden upstream screens
+import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
@@ -39,6 +40,7 @@ export async function proxy(request: NextRequest) {
   if (lng) {
     topResponse.headers.set(cookieName, lng);
   }
+  keepMode(request, topResponse); // OURS (2026-12-09): our default (light) or the owner's choice, in upstream's "mode" cookie
 
   if (nextUrl.pathname.startsWith('/modal/') && !authCookie) {
     return NextResponse.redirect(new URL(`/auth/login-required`, nextUrl.href));
