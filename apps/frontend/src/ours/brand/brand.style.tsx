@@ -8,6 +8,8 @@
 //
 // 3. Story Mode (ours/design-language): our fonts for the whole app, and a few
 //    classes our own screens use for headings and status stickers.
+// 4. Story Mode's light palette (cloud background, lavender lines) for light
+//    mode, which is our default.
 import { brand, shade } from '@gitroom/frontend/ours/brand/brand';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
 import {
@@ -72,6 +74,31 @@ export const brandCss = (c: string) => {
   return rules.join('\n');
 };
 
+// Story Mode's light palette (ours/design-language/tokens.css): the cloud
+// background and lavender lines of kanosena.com in place of upstream's light
+// greys. Cards and panels stay white. Light is our default mode (brand.mode).
+const STORY_LIGHT: Record<string, string> = {
+  '--color-primary': '#F4F2FF', // cloud: the page behind everything
+  '--new-bgColor': '#F4F2FF',
+  '--new-settings': '#EEEBFB',
+  '--new-btn-simple': '#EEEBFB',
+  '--new-sep': '#D9D2F2',
+  '--new-border': '#E3DEF7', // line
+  '--new-bgLineColor': '#E9E5FA',
+  '--new-table-border': '#E3DEF7',
+  '--new-blockSeparator': '#F2EFFC',
+  '--new-col-color': '#F1EEFD',
+  '--new-box-hover': '#F8F6FF',
+  '--new-table-header': '#F8F6FF',
+  '--new-big-strips': '#F8F6FF',
+  '--new-textItemBlur': '#5B5670', // muted
+};
+
+export const storyLightCss = () =>
+  `html:root .light {\n${Object.entries(STORY_LIGHT)
+    .map(([name, value]) => `  ${name}: ${value};`)
+    .join('\n')}\n}`;
+
 // Fonts and status stickers. Stickers are statuses only, never decoration, and
 // never go on a customer's post or graphic.
 // Upstream also puts its font class on the app shell, so we override that too.
@@ -100,6 +127,7 @@ export const BrandStyle = () => (
     dangerouslySetInnerHTML={{
       __html: [
         brandCss(brand.colour),
+        storyLightCss(),
         storyCss({
           ui: instrumentSans.style.fontFamily,
           display: delaGothic.style.fontFamily,
