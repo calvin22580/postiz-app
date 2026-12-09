@@ -70,6 +70,19 @@ jobs:
           WORKER_GOOGLE_GMB_CLIENT_ID: ${{ secrets.GOOGLE_GMB_CLIENT_ID }}
           WORKER_GOOGLE_GMB_CLIENT_SECRET: ${{ secrets.GOOGLE_GMB_CLIENT_SECRET }}
           WORKER_OURS_STRIPE_SECRET_KEY: ${{ secrets.OURS_STRIPE_SECRET_KEY }}
+          # More platforms (09/12/2026). Each channel stays hidden with
+          # HIDDEN_PROVIDERS until its review passes; see
+          # ours/docs/platform-review/more-platforms.md.
+          WORKER_YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          WORKER_YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          WORKER_PINTEREST_CLIENT_ID: ${{ secrets.PINTEREST_CLIENT_ID }}
+          WORKER_PINTEREST_CLIENT_SECRET: ${{ secrets.PINTEREST_CLIENT_SECRET }}
+          WORKER_TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          WORKER_DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
+          WORKER_DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+          WORKER_DISCORD_BOT_TOKEN_ID: ${{ secrets.DISCORD_BOT_TOKEN_ID }}
+          WORKER_MASTODON_CLIENT_ID: ${{ secrets.MASTODON_CLIENT_ID }}
+          WORKER_MASTODON_CLIENT_SECRET: ${{ secrets.MASTODON_CLIENT_SECRET }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           jq -n 'env | with_entries(select((.key | startswith("WORKER_")) and .value != "") | .key |= ltrimstr("WORKER_"))' > "$secrets_file"

@@ -41,6 +41,8 @@ import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
 import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
 import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
+import { OursYoutubeProvider } from '@gitroom/nestjs-libraries/ours/youtube/youtube.provider'; // OURS (2026-12-09): YouTube with only the scopes we use
+import { OursBlueskyProvider } from '@gitroom/nestjs-libraries/ours/bluesky/bluesky.provider'; // OURS (2026-12-09): Bluesky connect form asks for an app password
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -51,7 +53,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new InstagramStandaloneProvider(),
   new FacebookProvider(),
   new ThreadsProvider(),
-  new YoutubeProvider(),
+  new OursYoutubeProvider(), // OURS (2026-12-09): was new YoutubeProvider(); asks Google only for the three scopes we use (verification)
   new GmbProvider(),
   new TiktokProvider(),
   new TiktokBusinessProvider(),
@@ -62,7 +64,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new KickProvider(),
   new TwitchProvider(),
   new MastodonProvider(),
-  new BlueskyProvider(),
+  new OursBlueskyProvider(), // OURS (2026-12-09): was new BlueskyProvider(); connect form asks for an app password, not the main password
   new LemmyProvider(),
   new FarcasterProvider(),
   new TelegramProvider(),
