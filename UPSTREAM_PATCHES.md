@@ -3,7 +3,7 @@
 Every change we make to a file that comes from upstream Postiz. Keep this list short.
 See FORK_RULES.md for the rules.
 
-Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026).
+Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstream `main` **820a02f0** (09/12/2026, after v2.26.2) for the 07-08/12/2026 security fixes, a one-off exception to tracking tags only (agreed by Calvin 09/12/2026).
 
 | Date | File | Reason |
 |------|------|--------|

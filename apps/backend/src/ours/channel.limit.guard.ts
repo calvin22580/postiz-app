@@ -17,13 +17,18 @@ import {
 } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 
 // Upstream's own guard skips these too: they finish a connection that was
-// already counted when it started (OAuth callback, page picker).
+// already counted when it started (OAuth callback, page picker with one page).
 const FINISHING_PATHS = ['/integrations/social-connect', '/integrations/provider'];
 // A connection link has no signed-in organisation and no @CheckPolicies;
 // upstream checks its plan in the handler, so we check ours here.
 const CONNECT_LINK_PATH = /\/integrations\/public\/connect\/([^/?]+)$/;
+// The page picker's save, signed in or from a connection link. With several
+// pages picked (upstream's multiAdd), every page after the first becomes a
+// channel of its own, which the start of the connection didn't count.
+const PAGE_SAVE_PATH = /\/integrations\/(public\/)?provider\/[^/]+\/connect$/;
 
 @Injectable()
 export class ChannelLimitGuard implements CanActivate {
@@ -41,6 +46,9 @@ export class ChannelLimitGuard implements CanActivate {
     const link = request.method === 'POST' ? request.path.match(CONNECT_LINK_PATH) : null;
     if (link) {
       return this.checkConnectLink(decodeURIComponent(link[1]));
+    }
+    if (request.method === 'POST' && PAGE_SAVE_PATH.test(request.path)) {
+      return this.checkPageSave(request);
     }
     if (FINISHING_PATHS.some((p) => request.path.includes(p))) {
       return true;
@@ -62,6 +70,42 @@ export class ChannelLimitGuard implements CanActivate {
     const refresh = typeof request.query?.refresh === 'string' ? request.query.refresh : undefined;
     await this._planService.assertCanAddChannel(request.org.id, refresh);
     return true;
+  }
+
+  private async checkPageSave(request: Request & { org?: Organization }) {
+    const pages: unknown[] | undefined = Array.isArray(request.body?.pages)
+      ? request.body.pages
+      : undefined;
+    if (!pages) {
+      return true;
+    }
+    // counted like upstream's saveProviderPages: duplicates once, and the
+    // login's own row (already a channel) takes the first page. Pages that
+    // are already channels are counted too: we can't tell them apart before
+    // asking the platform, so a mixed pick may be refused a little early.
+    const unique = new Set(pages.map((page) => JSON.stringify(page))).size;
+    const newChannels = unique - 1;
+    if (newChannels < 1) {
+      return true;
+    }
+    const orgId = request.org?.id || (await this.connectLinkOrganization(request.body?.state));
+    if (orgId) {
+      await this._planService.assertCanAddChannel(orgId, undefined, newChannels);
+    }
+    return true;
+  }
+
+  // A connection link's save names its organisation by the OAuth state, as
+  // upstream's handler reads it. Unknown state: upstream's handler answers.
+  private async connectLinkOrganization(state: unknown) {
+    if (typeof state !== 'string' || !state) {
+      return undefined;
+    }
+    try {
+      return (await ioRedis.get(`organization:${state}`)) || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private async checkConnectLink(token: string) {

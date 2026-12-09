@@ -337,6 +337,19 @@ describe('PlanService', () => {
     await expect(growth.service.assertCanAddChannel('org-1')).resolves.toBeUndefined();
   });
 
+  it('counts every page picked at once against the channel limit', async () => {
+    // one channel already, so a Growth plan (4 channels) has room for 3 more
+    const { service } = makeService({ plan: active('growth'), channels: [{ disabled: false }] });
+    await expect(service.assertCanAddChannel('org-1', undefined, 3)).resolves.toBeUndefined();
+    const error = await service.assertCanAddChannel('org-1', undefined, 4).catch((e) => e);
+    expect(error.getStatus()).toBe(PLAN_LIMIT_STATUS);
+    expect(error.getResponse()).toMatchObject({ planLimit: 'channels' });
+    expect(error.message).toContain('you’re using 1. Pick up to 3 pages');
+    // a full plan keeps the usual message
+    const full = makeService({ plan: active('starter'), channels: [{ disabled: false }, { disabled: false }] });
+    await expect(full.service.assertCanAddChannel('org-1', undefined, 2)).rejects.toThrow('Remove one to connect another');
+  });
+
   it('shows usage, channels and plans, without the AI cost', async () => {
     const { service } = makeService({ plan: active('growth'), channels: [{ disabled: false }], spent: 1.23 });
     await service.claim('org-1', 'postsScheduled');
