@@ -129,7 +129,62 @@ connectors, so customers do not see them:
 
 Set `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true` to show them again. Nothing is
 deleted, and the backend public API, MCP server and OAuth apps are unchanged
-(hiding the screens does not switch those off).
+(hiding the screens does not switch those off; our own assistant connector,
+below, switches upstream's MCP routes off while it is on).
+
+## Assistant connector (Claude, ChatGPT), off by default
+
+Owners can connect Claude (or ChatGPT, Claude Code or any app that connects to
+MCP servers) to their account and ask it for posts in a chat. Everything it
+saves waits for the owner's approval: it is a draft until the owner approves
+it on "Use Kanosena in Claude" (`/connect-claude`) or schedules it from the
+calendar. Code: `libraries/nestjs-libraries/src/ours/connector`,
+`apps/backend/src/ours/connector.controller.ts`, `apps/frontend/src/ours/connector`.
+
+- **Settings.** `OURS_MCP_CONNECTOR=true` turns it on (unset: nothing changes,
+  upstream's MCP starts as before). `OURS_MCP_CONNECTOR_PROFILE=false` stops
+  the assistant reading the business profile (read-only, on by default, as
+  chosen on 09/12/2026). `OURS_UPSTREAM_MCP=true` keeps upstream's MCP
+  routes (`/mcp`, `/mcp/:apiKey`, `/mcp-oauth*`) running beside ours; they are off
+  while ours is on, because both accept the same OAuth tokens and upstream's
+  offers tools we don't (AI images and video, connecting channels, changing
+  scheduled posts).
+- **Address.** `NEXT_PUBLIC_BACKEND_URL` + `/connector`, so
+  `https://app.kanosena.com/api/connector` on the live site. The "Add to
+  Claude" button opens Claude's add-connector form with the name and address
+  filled in.
+- **Sign-in.** Upstream's OAuth server (dynamic client registration, PKCE,
+  `pos_` tokens), with our discovery documents and our consent screen at
+  `/oauth/authorize-connector`. Upstream builds its discovery URLs with
+  `new URL('/path', backend)`, which drops `/api`, so ours computes them
+  itself. The documents live at the site root
+  (`/.well-known/oauth-protected-resource/api/connector`,
+  `/.well-known/oauth-authorization-server`); the Worker
+  (`ours/deploy/cloudflare/src/index.ts`) sends those two paths to the backend
+  under `/api`. Only `pos_` OAuth tokens work here, never an organisation API key.
+- **Tools.** Upstream's channel list, channel rules, channel lookups
+  (`triggerTool`), post list, media list, media status and upload from a link,
+  with descriptions and error messages that name this app; our "Save posts for
+  approval" (always a draft, plus what the owner must fix before approving);
+  "Delete a post waiting for approval" (only MCP drafts still waiting); and
+  "Read business profile" (checked facts with their source, style notes; no
+  demo facts). Left out: AI images and video, clipping, connecting channels,
+  post settings, customer groups and upstream's in-app agent.
+- **Rules.** Needs a running plan or trial to save posts. Saved posts are not
+  counted against plan usage (like posts made in the calendar). Approving
+  checks the post the same way the calendar does and schedules it for the time
+  shown; a time in the past is refused ("open it in the calendar"). The M8 gate
+  in `PostsService.createPost` still refuses anything but drafts from MCP.
+- **Disconnecting.** "Connected apps" on the same page revokes the app's token
+  straight away (upstream's `revokeApp`). Settings > Apps lists it too.
+- **Going live.** Add `"OURS_MCP_CONNECTOR": "true"` to the `vars` in
+  `ours/deploy/cloudflare/wrangler.jsonc`, and
+  `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com"` so
+  only those web apps can register a callback (apps on the owner's own
+  computer, like Claude Code, still can), then run "Deploy to Cloudflare (ours)".
+- **Tests.** `connector.spec.ts` in our unit tests. The whole sign-in was also
+  run with the MCP SDK's own OAuth client against a local stack behind a proxy
+  that copies the Worker's routing.
 
 ## Sandbox channel
 

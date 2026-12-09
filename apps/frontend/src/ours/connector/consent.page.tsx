@@ -1,0 +1,235 @@
+'use client';
+// OURS: the consent screen of the assistant connector. Claude (or another MCP
+// app) sends the owner here to sign in and allow access. It says plainly what
+// the app can and can't do, and where the owner goes back to. It uses
+// upstream's OAuth endpoints (GET /oauth/authorize to check the request,
+// POST /oauth/authorize to allow or deny); only the screen is ours, so
+// upstream's own screen at /oauth/authorize is left as it is.
+import { FC, useCallback, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { Logo } from '@gitroom/frontend/components/new-layout/logo';
+import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { useConnector } from '@gitroom/frontend/ours/connector/connector.hooks';
+
+interface OAuthRequest {
+  app: { name: string; description?: string | null };
+}
+
+const useOAuthParams = () => {
+  const searchParams = useSearchParams();
+  return useMemo(() => {
+    const pick = (key: string) => searchParams.get(key) || undefined;
+    return {
+      client_id: pick('client_id'),
+      response_type: pick('response_type'),
+      state: pick('state'),
+      redirect_uri: pick('redirect_uri'),
+      code_challenge: pick('code_challenge'),
+      code_challenge_method: pick('code_challenge_method'),
+      resource: pick('resource'),
+    };
+  }, [searchParams]);
+};
+
+// upstream checks the client, its redirect address and PKCE before anything is shown
+const useOAuthRequest = (params: ReturnType<typeof useOAuthParams>) => {
+  const fetch = useFetch();
+  const query = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => !!v) as [string, string][]
+  ).toString();
+  return useSWR<OAuthRequest>(
+    params.client_id && params.response_type === 'code' ? `ours-connector-consent-${query}` : null,
+    async () => {
+      const res = await fetch(`/oauth/authorize?${query}`);
+      if (!res.ok) {
+        throw new Error((await readError(res)) || 'This connection request isn’t valid.');
+      }
+      return res.json();
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: false }
+  );
+};
+
+// Where the owner goes back to after choosing. A loopback address is an app
+// on this computer, which any program could pretend to be, so it says so.
+export const returnPlace = (redirectUri?: string) => {
+  try {
+    const url = new URL(redirectUri || '');
+    const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    return { host: loopback ? 'an app on this computer' : url.hostname, loopback };
+  } catch {
+    return { host: '', loopback: false };
+  }
+};
+
+const Frame: FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex flex-1 items-center justify-center p-[20px] text-newTextColor">
+    <div className="w-full max-w-[480px] flex flex-col items-center gap-[24px]">
+      <Logo />
+      <div className="w-full rounded-[16px] border border-newBorder bg-newBgColor p-[28px] mobile:p-[20px] flex flex-col gap-[20px]">
+        {children}
+      </div>
+    </div>
+  </div>
+);
+
+const primary = 'flex-1 h-[42px] rounded-[8px] bg-btnPrimary text-white text-[15px] font-[600] disabled:opacity-50';
+const secondary = 'flex-1 h-[42px] rounded-[8px] border border-newBorder text-[15px] font-[500] hover:bg-newBgLineColor disabled:opacity-50';
+
+const Problem: FC<{ message: string }> = ({ message }) => (
+  <Frame>
+    <h1 className="text-[20px] font-[600]" data-testid="consent-problem">
+      We can’t connect this app
+    </h1>
+    <p className="text-[15px] leading-[1.6] text-textItemBlur">{message}</p>
+  </Frame>
+);
+
+const SignedIn: FC<{ params: ReturnType<typeof useOAuthParams>; appName: string }> = ({ params, appName }) => {
+  const fetch = useFetch();
+  const { data: connector, error: connectorError } = useConnector();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const back = returnPlace(params.redirect_uri);
+
+  const choose = useCallback(
+    async (action: 'approve' | 'deny') => {
+      setSubmitting(true);
+      setError('');
+      const res = await fetch('/oauth/authorize', {
+        method: 'POST',
+        body: JSON.stringify({
+          client_id: params.client_id,
+          state: params.state,
+          action,
+          ...(params.redirect_uri ? { redirect_uri: params.redirect_uri } : {}),
+          ...(params.code_challenge ? { code_challenge: params.code_challenge } : {}),
+          ...(params.code_challenge_method ? { code_challenge_method: params.code_challenge_method } : {}),
+        }),
+      });
+      const body = res.ok ? await res.json().catch(() => null) : null;
+      if (body?.redirect) {
+        window.location.href = body.redirect;
+        return;
+      }
+      setError((!res.ok && (await readError(res))) || 'Something went wrong. Please try again.');
+      setSubmitting(false);
+    },
+    [fetch, params]
+  );
+
+  if (connectorError) {
+    return <Problem message="We couldn’t load this page. Please try again." />;
+  }
+  if (!connector) {
+    return (
+      <Frame>
+        <div className="h-[220px] rounded-[10px] bg-newBgLineColor animate-pulse" aria-busy="true" />
+      </Frame>
+    );
+  }
+  if (!connector.on) {
+    return <Problem message={`Connecting AI assistants to ${brand.name} isn’t available yet.`} />;
+  }
+
+  return (
+    <Frame>
+      <h1 className="text-[22px] font-[600] leading-[1.3]" data-testid="consent-heading">
+        Connect {appName} to {brand.name}
+      </h1>
+      <div className="flex flex-col gap-[8px]">
+        <p className="text-[15px] font-[600]">{appName} will be able to:</p>
+        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
+          <li>see your connected channels and your media library</li>
+          <li>add pictures to your media library from a link</li>
+          <li>save posts as drafts that wait for your approval</li>
+          <li>delete posts it saved that are still waiting</li>
+          {connector.profileShared && <li>read your business profile, so posts use your real details</li>}
+        </ul>
+      </div>
+      <div className="flex flex-col gap-[8px]">
+        <p className="text-[15px] font-[600]">It can’t:</p>
+        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">
+          <li>publish or schedule anything. You approve every post in {brand.name} first.</li>
+          <li>change or delete your scheduled or published posts</li>
+          <li>change your business profile</li>
+          <li>see your password or payment details</li>
+        </ul>
+      </div>
+      {back.host && (
+        <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="consent-return">
+          After you choose, you’ll go back to <span className="font-[600] text-newTextColor">{back.host}</span>.
+          {back.loopback && ' Only allow this if you started connecting from an app on this computer just now.'}
+        </p>
+      )}
+      <p className="text-[14px] leading-[1.6] text-textItemBlur">
+        You can disconnect it at any time on “Use {brand.name} in Claude”.
+      </p>
+      {error && (
+        <p className="text-[14px] text-red-500" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-[12px]">
+        <button type="button" className={secondary} disabled={submitting} onClick={() => choose('deny')} data-testid="consent-deny">
+          Cancel
+        </button>
+        <button type="button" className={primary} disabled={submitting} onClick={() => choose('approve')} data-testid="consent-allow">
+          Allow access
+        </button>
+      </div>
+    </Frame>
+  );
+};
+
+export const ConsentPage: FC<{ logged: boolean }> = ({ logged }) => {
+  const params = useOAuthParams();
+  const { data, error } = useOAuthRequest(params);
+
+  if (!params.client_id || !params.response_type) {
+    return <Problem message="This link is missing some details. Start connecting again from the app." />;
+  }
+  if (params.response_type !== 'code') {
+    return <Problem message="This app asked to connect in a way we don’t support." />;
+  }
+  if (error) {
+    return <Problem message={(error as Error).message} />;
+  }
+  if (!data) {
+    return (
+      <Frame>
+        <div className="h-[160px] rounded-[10px] bg-newBgLineColor animate-pulse" aria-busy="true" />
+      </Frame>
+    );
+  }
+
+  const appName = data.app?.name || 'This app';
+  if (!logged) {
+    return (
+      <Frame>
+        <h1 className="text-[22px] font-[600] leading-[1.3]" data-testid="consent-heading">
+          Connect {appName} to {brand.name}
+        </h1>
+        <p className="text-[15px] leading-[1.6] text-textItemBlur">
+          Sign in first. You’ll come straight back here to see what {appName} can do before you allow it.
+        </p>
+        <div className="flex">
+          <button
+            type="button"
+            className={primary}
+            data-testid="consent-sign-in"
+            onClick={() => {
+              window.location.href = `/auth/login?returnUrl=${encodeURIComponent(window.location.href)}`;
+            }}
+          >
+            Sign in to {brand.name}
+          </button>
+        </div>
+      </Frame>
+    );
+  }
+  return <SignedIn params={params} appName={appName} />;
+};

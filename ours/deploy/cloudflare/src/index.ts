@@ -66,7 +66,7 @@ export class AppContainer extends DurableObject<Env> {
     headers.set('Host', incoming.host);
     headers.set('X-Forwarded-Proto', 'https');
     headers.set('X-Forwarded-Host', incoming.host);
-    const target = new URL(incoming.pathname + incoming.search, `http://${incoming.host}`);
+    const target = new URL(containerPath(incoming.pathname) + incoming.search, `http://${incoming.host}`);
     try {
       return await this.ctx.container!
         .getTcpPort(PORT)
@@ -211,6 +211,16 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
     status: 503,
     headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '15', 'cache-control': 'no-store' },
   });
+}
+
+// OAuth discovery documents live at the root of the site (RFC 8414, RFC 9728),
+// but the backend that serves them is under /api. The assistant connector
+// (libraries/nestjs-libraries/src/ours/connector) answers them there.
+function containerPath(pathname: string): string {
+  return pathname.startsWith('/.well-known/oauth-authorization-server') ||
+    pathname.startsWith('/.well-known/oauth-protected-resource')
+    ? `/api${pathname}`
+    : pathname;
 }
 
 // Any other host on this Worker (the old app.steadylamp.com address) gets a

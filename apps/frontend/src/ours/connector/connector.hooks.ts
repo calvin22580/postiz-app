@@ -1,0 +1,52 @@
+'use client';
+// OURS: data for the "Use Kanosena in Claude" screen (the assistant
+// connector, libraries/nestjs-libraries/src/ours/connector).
+import useSWR from 'swr';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+
+export interface WaitingPost {
+  id: string;
+  group: string;
+  text: string;
+  image: string | null;
+  publishDate: string;
+  createdAt: string;
+  channel: {
+    id: string;
+    name: string;
+    picture: string | null;
+    identifier: string;
+    disabled: boolean;
+  };
+}
+
+export interface AssistantConnection {
+  id: string;
+  name: string;
+  connectedAt: string;
+}
+
+export type ConnectorOverview =
+  | { on: false }
+  | {
+      on: true;
+      url: string;
+      installLink: string;
+      profileShared: boolean;
+      connections: AssistantConnection[];
+      waiting: WaitingPost[];
+      waitingTotal: number;
+    };
+
+export const useConnector = () => {
+  const fetch = useFetch();
+  return useSWR<ConnectorOverview>(
+    'ours-connector',
+    async () => {
+      const res = await fetch('/ours/connector');
+      if (!res.ok) throw new Error('load failed');
+      return res.json();
+    },
+    { revalidateOnFocus: true }
+  );
+};

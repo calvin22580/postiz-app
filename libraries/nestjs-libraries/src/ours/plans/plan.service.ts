@@ -278,6 +278,13 @@ export class PlanService {
     }
   }
 
+  // The plan or trial is still running (the assistant connector checks this
+  // before saving posts). Nothing is counted.
+  async assertActive(orgId: string, now: Date = new Date()) {
+    const { row, status } = await this.current(orgId, now);
+    this.assertUsable(row, status);
+  }
+
   // How many searches the plan watches ("How people find you", D1). Only
   // reads, so a lapsed plan still sees its list.
   async trackedSearchLimit(orgId: string) {

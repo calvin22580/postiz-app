@@ -1,90 +1,123 @@
+'use client';
 // OURS: our entries in the left menu. Spread into upstream's menu with one
-// logged line in components/layout/top.menu.tsx.
-export const oursFirstMenu = (
+// logged line in components/layout/top.menu.tsx (called inside upstream's
+// useMenuItem hook, so this is a hook too).
+import { useConnector } from '@gitroom/frontend/ours/connector/connector.hooks';
+
+export const useOursFirstMenu = (
   t: (key: string, fallback: string) => string
-) => [
-  {
-    name: t('ours_business_profile', 'Business profile'),
-    icon: (
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="21"
-        height="21"
-        viewBox="0 0 24 24"
-        fill="none"
-      >
-        <path
-          d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    ),
-    path: '/business-profile',
-  },
-  {
-    name: t('ours_weekly_posts', 'Weekly posts'),
-    icon: (
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="21"
-        height="21"
-        viewBox="0 0 24 24"
-        fill="none"
-      >
-        <path
-          d="M8 3v3M16 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8 13h8M8 16.5h5"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    ),
-    path: '/captions',
-  },
-  {
-    name: t('ours_what_worked', 'What worked'),
-    icon: (
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="21"
-        height="21"
-        viewBox="0 0 24 24"
-        fill="none"
-      >
-        <path
-          d="M3 17l5-5 4 4 8-8M15 8h5v5"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    ),
-    path: '/results',
-  },
-  {
-    name: t('ours_plan_usage', 'Plan and usage'),
-    icon: (
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        width="21"
-        height="21"
-        viewBox="0 0 24 24"
-        fill="none"
-      >
-        <path
-          d="M4 20V10M10 20V4M16 20v-7M22 20H2"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    ),
-    path: '/plan',
-  },
-];
+) => {
+  // "Use Kanosena in Claude" shows only while the assistant connector is on
+  const { data: connector } = useConnector();
+  return [
+    {
+      name: t('ours_business_profile', 'Business profile'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 10h.01M15 10h.01"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/business-profile',
+    },
+    {
+      name: t('ours_weekly_posts', 'Weekly posts'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M8 3v3M16 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8 13h8M8 16.5h5"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/captions',
+    },
+    {
+      name: t('ours_what_worked', 'What worked'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M3 17l5-5 4 4 8-8M15 8h5v5"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/results',
+    },
+    {
+      name: t('ours_plan_usage', 'Plan and usage'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M4 20V10M10 20V4M16 20v-7M22 20H2"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/plan',
+    },
+    ...(connector?.on
+      ? [
+          {
+            name: t('ours_use_in_claude', 'Use in Claude'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1M12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/connect-claude',
+          },
+        ]
+      : []),
+  ];
+};

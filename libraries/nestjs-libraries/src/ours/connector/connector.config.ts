@@ -1,0 +1,98 @@
+// OURS: the AI assistant connector (MCP). Customers add Kanosena to Claude (or
+// another MCP app) and ask it to write posts; every post it saves waits for
+// the owner's approval in the app. Off unless OURS_MCP_CONNECTOR=true.
+//
+// Sign-in reuses upstream's OAuth server (/oauth/register, /oauth/token, its
+// pos_ tokens and Approved Apps). What is ours: the MCP address, the tools it
+// offers, the discovery documents (built from the public backend URL with its
+// /api path kept, which upstream's start.mcp.ts drops) and the consent screen.
+
+// The customer-facing name, in the MCP server info and the consent screen.
+export const connectorName = (env: NodeJS.ProcessEnv = process.env) =>
+  (env.NEXT_PUBLIC_BRAND_NAME || 'Kanosena').trim() || 'Kanosena';
+
+export const connectorOn = (env: NodeJS.ProcessEnv = process.env) =>
+  env.OURS_MCP_CONNECTOR === 'true';
+
+// The assistant can read the business profile (and the brand memory's style
+// notes when memory is on), so posts use checked facts. On with the
+// connector; OURS_MCP_CONNECTOR_PROFILE=false switches it off.
+export const connectorProfileOn = (env: NodeJS.ProcessEnv = process.env) =>
+  connectorOn(env) && env.OURS_MCP_CONNECTOR_PROFILE !== 'false';
+
+// Upstream's own MCP routes (/mcp, /mcp/:apiKey, /mcp-oauth-*, /sse/:apiKey)
+// accept the same OAuth tokens with upstream's whole toolset (AI images,
+// deleting any post), so they stay off while ours is on, unless
+// OURS_UPSTREAM_MCP=true. With the connector off, nothing changes.
+export const upstreamMcpOn = (env: NodeJS.ProcessEnv = process.env) =>
+  !connectorOn(env) || env.OURS_UPSTREAM_MCP === 'true';
+
+// Path of the MCP endpoint on the backend (the public address adds the
+// backend's own path, /api on the live site).
+export const CONNECTOR_PATH = '/connector';
+export const CONNECTOR_SCOPES = ['mcp:read', 'mcp:write'];
+
+const trimSlash = (url: string) => url.replace(/\/+$/, '');
+
+// The backend as the outside world reaches it, e.g. https://app.kanosena.com/api
+export const backendUrl = (env: NodeJS.ProcessEnv = process.env) =>
+  trimSlash((env.NEXT_PUBLIC_BACKEND_URL || '').trim());
+
+export const frontendUrl = (env: NodeJS.ProcessEnv = process.env) =>
+  trimSlash((env.FRONTEND_URL || '').trim());
+
+// What the customer pastes into Claude: https://app.kanosena.com/api/connector
+export const connectorUrl = (env: NodeJS.ProcessEnv = process.env) =>
+  backendUrl(env) + CONNECTOR_PATH;
+
+// Our authorisation server is identified by the backend's origin, so its
+// RFC 8414 metadata sits at the root: /.well-known/oauth-authorization-server.
+// On the live site the Worker sends that root path to the backend
+// (ours/deploy/cloudflare/src/index.ts).
+export const issuer = (env: NodeJS.ProcessEnv = process.env) =>
+  new URL(backendUrl(env)).origin;
+
+// RFC 9728 path-inserted location of the protected resource metadata, which
+// the 401 points to: /.well-known/oauth-protected-resource/api/connector
+export const resourceMetadataPath = (env: NodeJS.ProcessEnv = process.env) =>
+  '/.well-known/oauth-protected-resource' + new URL(connectorUrl(env)).pathname;
+
+// Our consent screen. Its path starts with /oauth/authorize so upstream's
+// proxy lets signed-out visitors open it (they sign in and come back).
+export const CONSENT_PATH = '/oauth/authorize-connector';
+
+export const authorizationServerMetadata = (env: NodeJS.ProcessEnv = process.env) => ({
+  issuer: issuer(env),
+  authorization_endpoint: frontendUrl(env) + CONSENT_PATH,
+  token_endpoint: backendUrl(env) + '/oauth/token',
+  registration_endpoint: backendUrl(env) + '/oauth/register',
+  response_types_supported: ['code'],
+  grant_types_supported: ['authorization_code'],
+  token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
+  code_challenge_methods_supported: ['S256'],
+  scopes_supported: CONNECTOR_SCOPES,
+  service_documentation: frontendUrl(env) + '/connect-claude',
+});
+
+export const protectedResourceMetadata = (env: NodeJS.ProcessEnv = process.env) => ({
+  resource: connectorUrl(env),
+  authorization_servers: [issuer(env)],
+  scopes_supported: CONNECTOR_SCOPES,
+  bearer_methods_supported: ['header'],
+  resource_name: connectorName(env),
+});
+
+// A link that opens Claude's "Add custom connector" dialog with our name and
+// address filled in. The customer still reviews and confirms it there.
+// https://claude.com/docs/connectors/building/directory-vs-custom
+export const claudeInstallLink = (env: NodeJS.ProcessEnv = process.env) => {
+  const url = new URL('https://claude.ai/customize/connectors');
+  url.searchParams.set('modal', 'add-custom-connector');
+  url.searchParams.set('connectorName', connectorName(env));
+  url.searchParams.set('connectorUrl', connectorUrl(env));
+  return url.toString();
+};
+
+// Where the owner reviews what the assistant saved.
+export const reviewUrl = (env: NodeJS.ProcessEnv = process.env) =>
+  frontendUrl(env) + '/connect-claude';
