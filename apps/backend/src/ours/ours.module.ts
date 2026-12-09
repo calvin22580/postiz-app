@@ -38,6 +38,9 @@ import { ErasureInterceptor } from '@gitroom/backend/ours/erasure.interceptor';
 import { BlogPostsController } from '@gitroom/backend/ours/blog.posts.controller';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
 import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.post.repository';
+import { SearchController } from '@gitroom/backend/ours/search.controller';
+import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
+import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -48,6 +51,7 @@ const authenticatedController = [
   PlanController,
   PerformanceController,
   BlogPostsController,
+  SearchController,
 ];
 
 // No sign-in: callers prove who they are another way (Stripe signs its
@@ -81,6 +85,8 @@ const publicController = [StripeWebhookController];
     BrandMemoryRepository,
     BlogPostService,
     BlogPostRepository,
+    SearchService,
+    SearchRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
     // routes (global, so upstream's modules need no change)
     {
