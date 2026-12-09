@@ -66,3 +66,6 @@ apps/frontend/public/g.js
 apps/frontend/public/f.js
 apps/frontend/public/x.js
 apps/frontend/public/l.js
+
+# OURS (2026-12-09): Node compile cache that the dev tools can write in the repo root
+node-compile-cache/
