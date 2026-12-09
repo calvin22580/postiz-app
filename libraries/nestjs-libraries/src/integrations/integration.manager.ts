@@ -39,10 +39,10 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
-import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
-import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
 import { OursYoutubeProvider } from '@gitroom/nestjs-libraries/ours/youtube/youtube.provider'; // OURS (2026-12-09): YouTube with only the scopes we use
 import { OursBlueskyProvider } from '@gitroom/nestjs-libraries/ours/bluesky/bluesky.provider'; // OURS (2026-12-09): Bluesky connect form asks for an app password
+import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
+import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
