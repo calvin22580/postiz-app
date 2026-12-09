@@ -18,6 +18,7 @@ Everything needed to set up the developer apps and submit the reviews for Facebo
 | [chrome-meta.md](chrome-meta.md) | Prompt to paste into Claude in Chrome after logging in to Meta |
 | [chrome-meta-app-review.txt](chrome-meta-app-review.txt) | Prompt that fills in Meta App Review and stops before Submit |
 | [chrome-linkedin.md](chrome-linkedin.md) | Prompt to paste into Claude in Chrome after logging in to LinkedIn |
+| [tiktok.md](tiktok.md) | TikTok: app settings, scopes, review text, demo video script, audit answers (09/12/2026) |
 | `assets/app-icon-1024.png`, `assets/app-icon-300.png` | Kanosena app icon (Meta wants 1024×1024; LinkedIn wants a square logo) |
 
 **Meta status (19/11/2026):** app `Kanosena` (App ID `1614622909955028`) is set up, icon and URLs done, both test channels connected. Business Verification approved and the four screencasts recorded (19/11); App Review is ready to fill in. See "Submission state and plan" in `meta.md`; the fill-in prompt is `chrome-meta-app-review.txt`.
