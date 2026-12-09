@@ -13,9 +13,10 @@ Everything needed to get Google Business Profile (GBP) API access for Kanosena a
 | Channel code | Done upstream: provider `gmb` (posts, events, offers, one photo, call-to-action button, location stats), post settings and location picker in the frontend. The channel is labelled "Google Business Profile" (one-line patch, see `UPSTREAM_PATCHES.md`). A few upstream error messages (`gmb.provider.ts`, `gmb.continue.tsx`) still say "Google My Business"; left as they are to keep upstream edits small |
 | Hidden on the live site | Yes: `gmb` is in `HIDDEN_PROVIDERS` in `ours/deploy/cloudflare/wrangler.jsonc`. Leave it there until Google approves |
 | Privacy policy covers Google data | In this PR (09/12/2026). Must be live before brand verification |
-| Google account `support@kanosena.com` | Not started |
-| Agency organisation account | Not started |
-| Cloud project, consent screen, OAuth client | Not started |
+| Google account `support@kanosena.com` | Done 09/12/2026 |
+| Agency organisation account | Done 09/12/2026: "Kanosena", ID 5572379317, registered office address and business phone; Calvin's main account invited as second owner |
+| Cloud project | Done 09/12/2026: `kanosena`, number 1080574167344; Calvin's main account invited as Owner; Business Profile APIs enabled (0 QPM until approval) |
+| Consent screen, OAuth client | In progress |
 | Brand verification | Not started |
 | A verified Business Profile (60+ days) we manage | **Blocker.** See "The one hard requirement" |
 | Basic API access application | Not started |
@@ -48,14 +49,14 @@ So we apply with **a client's profile that we really manage**: a local business 
 ### Agency organisation account
 
 - business.google.com/agencysignup, signed in as `support@kanosena.com`, website `https://kanosena.com`.
-- Record the organisation ID here: **[FILL IN]**
+- Organisation ID: 5572379317 (name "Kanosena", address 128 City Road, London, EC1V 2NX, phone +44 7565 423510).
 
 ### Cloud project
 
 | Field | Value |
 |---|---|
 | Project name | `Kanosena` |
-| Project ID / number | **[FILL IN]** / **[FILL IN]** |
+| Project ID / number | `kanosena` / 1080574167344 |
 | Billing | None needed |
 | Owners | `support@kanosena.com`, Calvin's main Google account |
 
@@ -111,7 +112,7 @@ The form at support.google.com/business/contact/api_default blocks automated rea
 | Company name | Steady Lamp Ltd (trading as Kanosena) |
 | Company website | https://kanosena.com |
 | Contact email | support@kanosena.com |
-| Google Cloud project number | **[FILL IN]** |
+| Google Cloud project number | 1080574167344 |
 | Business Profile | **[FILL IN: the client's verified profile, chosen by hand]** |
 
 **Use case** (edit the bracketed parts; every sentence must stay true):
@@ -125,7 +126,7 @@ The form at support.google.com/business/contact/api_default blocks automated rea
 >
 > We do not read or reply to reviews, edit business information or verify locations. We list a user's locations only so they can choose one, and we store data from, and post to, only the profiles they choose to connect. Google data is used only to provide these features to the business that connected it. It is never sold, used for advertising or used to train AI, and it is deleted on request. Privacy policy: https://app.kanosena.com/privacy.html
 >
-> The profile selected in this form belongs to [CLIENT BUSINESS NAME], a local business whose profile we manage as its social media provider, through our agency organisation account [ORGANISATION ID]. Kanosena itself is an online-only service, so under Google's eligibility guidelines it has no Business Profile of its own.
+> The profile selected in this form belongs to [CLIENT BUSINESS NAME], a local business whose profile we manage as its social media provider, through our agency organisation account (ID 5572379317). Kanosena itself is an online-only service, so under Google's eligibility guidelines it has no Business Profile of its own.
 
 ## After approval
 
