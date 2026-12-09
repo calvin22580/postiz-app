@@ -130,8 +130,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
         <p>
           Removing access stops us publishing for you. If Facebook, LinkedIn
-          or Google passes a deletion request on to us, we act on it as if you had
-          emailed us. To be sure the data we already hold is deleted, email us
+          or Google passes a deletion request on to us, we act on it as if you
+          had emailed us. To be sure the data we already hold is deleted, email us
           as well.
         </p>
       </Section>

@@ -161,12 +161,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             <strong>Google Business Profile:</strong> your Google account ID,
-            name, email address and profile picture, and the name, address, ID
-            and photos of the Business Profiles (business locations) you
-            manage and choose to connect. We use your permission to publish
-            the posts you approve to those profiles, and to read how the
-            profiles performed, such as website clicks, calls, direction
-            requests and map views.
+            name, email address and profile picture, and the Business Profile
+            accounts you manage, with the name, address, ID and photos of their
+            business locations, so you can choose which to connect. We use
+            your permission to publish the posts you approve to the profiles
+            you connect, and to read how those profiles performed, such as
+            website clicks, calls, direction requests and map views.
           </li>
         </List>
         <p>

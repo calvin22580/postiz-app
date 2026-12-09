@@ -10,7 +10,7 @@ Everything needed to get Google Business Profile (GBP) API access for Kanosena a
 
 | Step | State |
 |---|---|
-| Channel code | Done upstream: provider `gmb` (posts, events, offers, one photo, call-to-action button, location stats), post settings and location picker in the frontend. Shown to customers as "Google Business Profile" (one-line patch, see `UPSTREAM_PATCHES.md`) |
+| Channel code | Done upstream: provider `gmb` (posts, events, offers, one photo, call-to-action button, location stats), post settings and location picker in the frontend. The channel is labelled "Google Business Profile" (one-line patch, see `UPSTREAM_PATCHES.md`). A few upstream error messages (`gmb.provider.ts`, `gmb.continue.tsx`) still say "Google My Business"; left as they are to keep upstream edits small |
 | Hidden on the live site | Yes: `gmb` is in `HIDDEN_PROVIDERS` in `ours/deploy/cloudflare/wrangler.jsonc`. Leave it there until Google approves |
 | Privacy policy covers Google data | In this PR (09/12/2026). Must be live before brand verification |
 | Google account `support@kanosena.com` | Not started |
@@ -100,7 +100,7 @@ jq -r .web.client_secret ~/Downloads/client_secret_*.json | gh secret set GOOGLE
 rm ~/Downloads/client_secret_*.json
 ```
 
-The next "Deploy to Cloudflare (ours)" run sends both to the Worker (`WORKER_GOOGLE_GMB_*` in the workflow). The provider reads `GOOGLE_GMB_CLIENT_ID` and `GOOGLE_GMB_CLIENT_SECRET`.
+The next "Deploy to Cloudflare (ours)" run sends both to the Worker (`WORKER_GOOGLE_GMB_*` in the workflow). The provider reads `GOOGLE_GMB_CLIENT_ID` and `GOOGLE_GMB_CLIENT_SECRET` (and falls back to `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`, which we don't set).
 
 ## Application answers (draft)
 
@@ -123,7 +123,7 @@ The form at support.google.com/business/contact/api_default blocks automated rea
 > 2. publish the posts they have approved to that profile as local posts: updates, events or offers, with an optional photo and call-to-action button (Google My Business API v4.9, accounts.locations.localPosts);
 > 3. see how the profile performs (website clicks, calls, direction requests and map views) in their Kanosena dashboard (Business Profile Performance API).
 >
-> We do not read or reply to reviews, edit business information, verify locations or touch any profile a user has not connected. Google data is used only to provide these features to the business that connected it. It is never sold, used for advertising or used to train AI, and it is deleted on request. Privacy policy: https://app.kanosena.com/privacy.html
+> We do not read or reply to reviews, edit business information or verify locations. We list a user's locations only so they can choose one, and we store data from, and post to, only the profiles they choose to connect. Google data is used only to provide these features to the business that connected it. It is never sold, used for advertising or used to train AI, and it is deleted on request. Privacy policy: https://app.kanosena.com/privacy.html
 >
 > The profile selected in this form belongs to [CLIENT BUSINESS NAME], a local business whose profile we manage as its social media provider, through our agency organisation account [ORGANISATION ID]. Kanosena itself is an online-only service, so under Google's eligibility guidelines it has no Business Profile of its own.
 
