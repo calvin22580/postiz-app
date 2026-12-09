@@ -7,8 +7,7 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
-import { usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
-import { photoShown } from '@gitroom/frontend/ours/photos/photos.panel';
+import { photoShown, usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
 
 export const CaptionPhotoPicker: FC<{ caption: Caption; onChanged: () => void }> = ({ caption, onChanged }) => {
   const fetch = useFetch();

@@ -143,6 +143,7 @@ export class PerformanceService {
           facts: (p.facts || []) as { field?: string }[],
           graphicLayout: p.graphicLayout,
           hadGraphic: !!p.graphicPath,
+          hadPhoto: !!p.graphicPath && !!p.photoId,
           reach: r.reach,
           interactions: r.interactions,
           simulated: r.simulated,

@@ -75,10 +75,13 @@ export interface CaptionWeekResponse {
   nextWeekStart: string;
 }
 
+// SWR key of the week, for screens that change what its posts show
+export const CAPTION_WEEK_KEY = 'ours-caption-week';
+
 export const useCaptionWeek = () => {
   const fetch = useFetch();
   return useSWR<CaptionWeekResponse>(
-    'ours-caption-week',
+    CAPTION_WEEK_KEY,
     async () => {
       const res = await fetch('/ours/captions');
       if (!res.ok) throw new Error('load failed');

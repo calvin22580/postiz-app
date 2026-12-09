@@ -24,11 +24,12 @@ export interface Photo {
     label: string | null;
     note: string | null;
     status: PhotoEditStatus | null;
-    // the latest finished touch-up (it stays while a new one runs, or after
-    // one fails)
-    path: string | null;
     error: string | null;
-    // made by the demo editor, not AI
+    // the latest finished touch-up, which may be an earlier kind than the
+    // one above (it stays while a new one runs, or after one fails)
+    path: string | null;
+    pathLabel: string | null;
+    // the finished touch-up was made by the demo editor, not AI
     demo: boolean;
   } | null;
   editsLeft: number;
@@ -56,6 +57,11 @@ export type PhotosOverview =
     };
 
 export const PHOTOS_KEY = 'ours-photos';
+
+// the version a post gets
+export const photoShown = (p: Photo) => (p.useEdited && p.edit?.path ? p.edit.path : p.originalPath);
+
+export const editedLabel = (demo: boolean) => (demo ? 'Demo touch-up, no AI' : 'Edited with AI');
 
 export const usePhotos = () => {
   const fetch = useFetch();

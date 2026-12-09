@@ -13,6 +13,7 @@ const PHOTO_SELECT = {
   editNote: true,
   editStatus: true,
   editedPath: true,
+  editedKind: true,
   editProvider: true,
   editModel: true,
   editError: true,
@@ -54,6 +55,13 @@ export class PhotoRepository {
     });
   }
 
+  byIds(orgId: string, ids: string[]) {
+    return this._photo.model.oursPhoto.findMany({
+      where: { organizationId: orgId, id: { in: ids } },
+      select: PHOTO_SELECT,
+    });
+  }
+
   create(orgId: string, body: { originalPath: string; width: number; height: number }) {
     return this._photo.model.oursPhoto.create({
       data: { organizationId: orgId, ...body },
@@ -82,13 +90,18 @@ export class PhotoRepository {
   // The touch-up is ready and becomes the version posts get. Returns the
   // touch-up it replaced, so its file can be removed; null when the photo
   // is no longer being touched up (deleted, or timed out).
-  async finishEdit(orgId: string, id: string, body: { editedPath: string; provider: string; model: string }) {
+  async finishEdit(
+    orgId: string,
+    id: string,
+    body: { editedPath: string; kind: string; provider: string; model: string }
+  ) {
     const before = await this.getPhoto(orgId, id);
     const { count } = await this._photo.model.oursPhoto.updateMany({
       where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING },
       data: {
         editStatus: OursPhotoEditStatus.READY,
         editedPath: body.editedPath,
+        editedKind: body.kind,
         editProvider: body.provider,
         editModel: body.model,
         editError: null,
@@ -98,16 +111,15 @@ export class PhotoRepository {
     return count === 1 ? { replaced: before?.editedPath || null } : null;
   }
 
-  // A failed touch-up. The previous touch-up, if any, stays, but the owner
-  // sees the failure; `refund` takes the attempt off the photo's count when
-  // nothing was billed.
-  failEdit(orgId: string, id: string, error: string, refund: boolean) {
+  // A failed touch-up. The previous touch-up, if any, stays, the owner sees
+  // the failure, and the attempt comes off the photo's count.
+  failEdit(orgId: string, id: string, error: string) {
     return this._photo.model.oursPhoto.updateMany({
       where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING },
       data: {
         editStatus: OursPhotoEditStatus.FAILED,
         editError: error,
-        ...(refund ? { editCount: { decrement: 1 } } : {}),
+        editCount: { decrement: 1 },
       },
     });
   }

@@ -6,8 +6,8 @@
 // support it for their "made with AI" label.
 //
 // A touch-up runs in the background like a week of captions, and takes one
-// unit of the plan's monthly `photoEdits` allowance; one that fails before
-// anything is billed gives it back. Each AI call's cost is logged under
+// unit of the plan's monthly `photoEdits` allowance; one that fails gives it
+// back, like a week of captions. Each AI call's cost is logged under
 // `photo-edit`. Off unless OURS_PHOTO_EDITS=true.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { OursPhotoEditStatus } from '@prisma/client';
@@ -120,7 +120,6 @@ export class PhotoService {
   }
 
   present(p: StoredPhoto) {
-    const editing = p.editStatus === OursPhotoEditStatus.EDITING;
     return {
       id: p.id,
       createdAt: p.createdAt,
@@ -133,11 +132,13 @@ export class PhotoService {
             label: labelOf(p.editKind),
             note: p.editNote,
             status: p.editStatus,
-            // the latest finished touch-up (an earlier one stays while a new
-            // one runs or after one fails)
-            path: p.editedPath,
             error: p.editStatus === OursPhotoEditStatus.FAILED ? p.editError : null,
-            demo: editing ? photoEditorName() === 'demo' : p.editProvider === 'demo',
+            // the latest finished touch-up, which may be an earlier kind
+            // than the one above (it stays while a new one runs or after one
+            // fails), and whether the demo editor made it
+            path: p.editedPath,
+            pathLabel: p.editedKind ? labelOf(p.editedKind) : null,
+            demo: p.editProvider === 'demo',
           }
         : null,
       editsLeft: Math.max(0, MAX_EDITS_PER_PHOTO - p.editCount),
@@ -236,7 +237,6 @@ export class PhotoService {
     ticket?: UsageTicket,
     editor: PhotoEditor = createPhotoEditor()
   ) {
-    let billed: AiCallUsage[] = [];
     try {
       const jpeg = await this._photoStorage.read(photo.originalPath);
       let output;
@@ -251,17 +251,16 @@ export class PhotoService {
         });
       } catch (e) {
         if (e instanceof PhotoEditorError) {
-          billed = e.usages;
-          await this.logUsages(orgId, billed);
+          await this.logUsages(orgId, e.usages);
         }
         throw e;
       }
-      billed = output.usages;
-      await this.logUsages(orgId, billed);
+      await this.logUsages(orgId, output.usages);
       const clean = await cleanResult(output.image, output.cutout ? request.background || WHITE : WHITE);
       const editedPath = await this._photoStorage.store(clean.jpeg);
       const done = await this._photoRepository.finishEdit(orgId, photo.id, {
         editedPath,
+        kind: request.kind,
         provider: editor.name,
         model: output.model,
       });
@@ -275,16 +274,14 @@ export class PhotoService {
       this._logger.log(`Photo touch-up ${request.kind} for org=${orgId} photo=${photo.id} (${editor.name})`);
     } catch (e) {
       this._logger.error(`Photo touch-up failed for org=${orgId} photo=${photo.id}: ${(e as Error)?.message}`);
-      const refund = !billed.length;
-      if (refund) {
-        await this._planService.giveBack(orgId, ticket);
-      }
+      // a touch-up that didn't finish doesn't count towards the plan (any AI
+      // cost is still logged, and the plan's monthly AI spend limit applies)
+      await this._planService.giveBack(orgId, ticket);
       try {
         await this._photoRepository.failEdit(
           orgId,
           photo.id,
-          e instanceof PhotoEditorError ? e.ownerMessage : 'Something went wrong with the touch-up. Please try again.',
-          refund
+          e instanceof PhotoEditorError ? e.ownerMessage : 'Something went wrong with the touch-up. Please try again.'
         );
       } catch (err) {
         this._logger.error(`Could not mark photo=${photo.id} as failed for org=${orgId}: ${(err as Error)?.message}`);
@@ -325,6 +322,12 @@ export class PhotoService {
     if (!isPhotoEditingEnabled()) return null;
     const photo = await this._photoRepository.getPhoto(orgId, photoId);
     return photo ? this.present(photo) : null;
+  }
+
+  // several photos at once (the ones a week's posts use)
+  async summaries(orgId: string, photoIds: string[]) {
+    if (!isPhotoEditingEnabled() || !photoIds.length) return [];
+    return (await this._photoRepository.byIds(orgId, photoIds)).map((p) => this.present(p));
   }
 
   // The image a post gets: the chosen version, fitted to the shapes feeds

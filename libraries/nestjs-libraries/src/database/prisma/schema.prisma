@@ -2393,13 +2393,16 @@ model OursPhoto {
   // what to remove, in the owner's words (the "remove" touch-up only)
   editNote       String?
   editStatus     OursPhotoEditStatus?
+  // the latest finished touch-up and its kind (it stays while a new one
+  // runs, or after one fails)
   editedPath     String?
-  // "gemini" or "demo", and the model that made the touch-up
+  editedKind     String?
+  // "gemini" or "demo", and the model that made the finished touch-up
   editProvider   String?
   editModel      String?
   editError      String?
   editStartedAt  DateTime?
-  // touch-ups made of this photo so far (each one is counted and billed)
+  // touch-ups made of this photo so far (a failed one isn't counted)
   editCount      Int                  @default(0)
   // the version a post gets: the touch-up (true) or the original
   useEdited      Boolean              @default(false)

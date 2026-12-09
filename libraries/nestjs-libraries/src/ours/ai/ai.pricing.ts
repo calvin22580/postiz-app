@@ -1,5 +1,6 @@
 // OURS: list prices for the AI models we call, in US dollars per million
-// tokens (Anthropic first-party rates, checked 15/11/2026). Used to log the
+// tokens (Anthropic first-party rates, checked 15/11/2026; Google's Gemini API
+// standard rates for Nano Banana 3, checked 09/12/2026). Used to log the
 // cost of every generation against the organisation that triggered it.
 // Unknown models are still logged, with their tokens, and a null cost.
 

@@ -21,8 +21,8 @@ export const DEFAULT_PHOTO_EDIT_MODEL = 'gemini-nano-banana-3';
 export const photoEditModel = (env: NodeJS.ProcessEnv = process.env) =>
   (env.OURS_PHOTO_EDIT_MODEL || '').trim() || DEFAULT_PHOTO_EDIT_MODEL;
 
-// Output size asked for: "1K" (about 3.4p of image tokens), "2K" (about 5p)
-// or "4K". 2K covers every platform's largest feed image.
+// Output size asked for: "1K" (about $0.034 of image tokens), "2K" (about
+// $0.05) or "4K". 2K covers every platform's largest feed image.
 const SIZES = ['1K', '2K', '4K'];
 export const photoEditSize = (env: NodeJS.ProcessEnv = process.env) => {
   const size = (env.OURS_PHOTO_EDIT_SIZE || '').trim().toUpperCase();

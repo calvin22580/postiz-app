@@ -92,6 +92,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `LINKEDIN_CLIENT_SECRET` | `LINKEDIN_CLIENT_SECRET` |
 | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` |
 | `OURS_STRIPE_SECRET_KEY` | `OURS_STRIPE_SECRET_KEY` |
+| `OURS_GEMINI_API_KEY` | `OURS_GEMINI_API_KEY` (photo touch-ups; only used once `OURS_PHOTO_EDITS=true`) |
 
 To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.
 

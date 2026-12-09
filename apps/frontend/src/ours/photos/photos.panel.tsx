@@ -11,11 +11,17 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
-import { Photo, PhotosOverview, usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
+import { CAPTION_WEEK_KEY } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import {
+  editedLabel,
+  Photo,
+  photoShown,
+  PhotosOverview,
+  usePhotos,
+} from '@gitroom/frontend/ours/photos/photos.hooks';
 
 type Ready = Extract<PhotosOverview, { on: true }>;
-
-const WEEK_KEY = 'ours-caption-week';
 
 const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -24,11 +30,6 @@ const readAsDataUrl = (file: File) =>
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
-
-// the version a post gets
-export const photoShown = (p: Photo) => (p.useEdited && p.edit?.path ? p.edit.path : p.originalPath);
-
-export const editedLabel = (demo: boolean) => (demo ? 'Demo touch-up, no AI' : 'Edited with AI');
 
 const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'demo'; testId?: string }> = ({
   children,
@@ -53,7 +54,7 @@ const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ p
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`Photo added ${new Date(photo.createdAt).toLocaleDateString('en-GB')}${photo.useEdited ? ', touched up' : ''}`}
+      aria-label={`Photo added ${newDayjs(photo.createdAt).format('DD/MM/YYYY')}${photo.useEdited ? ', touched up' : ''}`}
       data-testid="photo-tile"
       className={clsx(
         'relative h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[12px] border bg-newBgColorInner',
@@ -246,7 +247,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
         <Version
           title="Touched up"
           src={photo.edit?.path || null}
-          badge={photo.edit?.path ? `${photo.edit.label}. ${editedLabel(photo.edit.demo)}` : undefined}
+          badge={photo.edit?.path ? `${photo.edit.pathLabel}. ${editedLabel(photo.edit.demo)}` : undefined}
           used={photo.useEdited}
           onUse={() => use('edited')}
           busy={busy}
@@ -394,7 +395,7 @@ export const PhotosPanel: FC = () => {
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';
   useEffect(() => {
     if (previous.current && previous.current !== fingerprint) {
-      mutateGlobal(WEEK_KEY);
+      mutateGlobal(CAPTION_WEEK_KEY);
     }
     previous.current = fingerprint;
   }, [fingerprint]);

@@ -417,6 +417,7 @@ const makeService = () => {
   // Photo touch-ups: off unless a test switches them on and adds a photo
   const photos = {
     summary: vi.fn(async (): Promise<any> => null),
+    summaries: vi.fn(async (): Promise<any[]> => []),
     photoForPost: vi.fn(async (): Promise<any> => null),
   };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never);
@@ -802,11 +803,12 @@ describe('CaptionService photos (photo touch-ups)', () => {
     const { service, repo, photos } = makeService();
     repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', startedAt: new Date() } as never);
     repo.getDrafts.mockResolvedValue([draft(), draft({ id: 'd2', photoId: null })] as never);
-    photos.summary.mockResolvedValue({ id: 'p1', useEdited: true, edit: { demo: false }, version: 5 });
+    photos.summaries.mockResolvedValue([{ id: 'p1', useEdited: true, edit: { demo: false }, version: 5 }]);
     const { week } = (await service.getWeek('org-1')) as any;
     expect(week.captions[0].graphic).toMatchObject({ choice: 'photo', layout: null, photo: { id: 'p1', edited: true, demo: false, version: 5 } });
     expect(week.captions[1].graphic).toMatchObject({ choice: 'auto', photo: null });
-    expect(photos.summary).toHaveBeenCalledTimes(1);
+    expect(photos.summaries).toHaveBeenCalledTimes(1);
+    expect(photos.summaries).toHaveBeenCalledWith('org-1', ['p1']);
   });
 });
 

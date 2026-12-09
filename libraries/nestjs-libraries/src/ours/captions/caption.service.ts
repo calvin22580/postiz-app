@@ -799,15 +799,7 @@ export class CaptionService {
   // The photos the week's posts use, as the photo screen shows them.
   private async photosOf(orgId: string, drafts: StoredCaptionDraft[]) {
     const ids = [...new Set(drafts.map((d) => d.photoId).filter((id): id is string => !!id))];
-    const photos = new Map<string, NonNullable<Awaited<ReturnType<PhotoService['summary']>>>>();
-    if (!ids.length || !isPhotoEditingEnabled()) {
-      return photos;
-    }
-    for (const id of ids) {
-      const photo = await this._photoService.summary(orgId, id);
-      if (photo) photos.set(id, photo);
-    }
-    return photos;
+    return new Map((await this._photoService.summaries(orgId, ids)).map((p) => [p.id, p]));
   }
 
   async setGraphicLayout(orgId: string, draftId: string, layout: string) {
@@ -881,7 +873,7 @@ export class CaptionService {
     week: StoredCaptionWeek,
     drafts: StoredCaptionDraft[],
     profile?: { fields: unknown; updatedAt: Date | string } | null,
-    photos: Map<string, NonNullable<Awaited<ReturnType<PhotoService['summary']>>>> = new Map()
+    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
     const profileFacts = fields ? factsFromProfile(fields) : [];

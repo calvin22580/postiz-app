@@ -268,6 +268,7 @@ const makeService = (over: { photos?: any[] } = {}) => {
         editNote: null,
         editStatus: null,
         editedPath: null,
+        editedKind: null,
         editProvider: null,
         editModel: null,
         editError: null,
@@ -291,12 +292,12 @@ const makeService = (over: { photos?: any[] } = {}) => {
       const row = rows.get(id);
       if (!row || row.editStatus !== 'EDITING') return null;
       const replaced = row.editedPath;
-      Object.assign(row, { editStatus: 'READY', editedPath: body.editedPath, editProvider: body.provider, editModel: body.model, useEdited: true });
+      Object.assign(row, { editStatus: 'READY', editedPath: body.editedPath, editedKind: body.kind, editProvider: body.provider, editModel: body.model, useEdited: true });
       return { replaced };
     }),
-    failEdit: vi.fn(async (_org: string, id: string, error: string, refund: boolean) => {
+    failEdit: vi.fn(async (_org: string, id: string, error: string) => {
       const row = rows.get(id);
-      Object.assign(row, { editStatus: 'FAILED', editError: error, editCount: row.editCount - (refund ? 1 : 0) });
+      Object.assign(row, { editStatus: 'FAILED', editError: error, editCount: row.editCount - 1 });
     }),
     failStale: vi.fn(async () => ({ count: 0 })),
     setUseEdited: vi.fn(async (_org: string, id: string, useEdited: boolean) => {
@@ -392,7 +393,7 @@ describe('PhotoService', () => {
     expect(storage.store).toHaveBeenCalledTimes(2);
   });
 
-  it('gives the allowance back when a touch-up fails before anything is billed, but not after', async () => {
+  it('gives the allowance and the attempt back when a touch-up fails, and still logs what was billed', async () => {
     const { service, rows, plans, usage } = makeService();
     await service.upload('org-1', dataUrl(await photo(800, 600)));
     const row = rows.get('p1');
@@ -417,9 +418,9 @@ describe('PhotoService', () => {
       }),
     };
     await service.runEdit('org-1', row, { kind: 'light', note: null }, { metric: 'photoEdits', period: '2026-12' }, billed);
-    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledTimes(2);
     expect(usage.logCall).toHaveBeenCalledTimes(1);
-    expect(row).toMatchObject({ editStatus: 'FAILED', editCount: 1 });
+    expect(row).toMatchObject({ editStatus: 'FAILED', editCount: 0 });
   });
 
   it('starts a touch-up from the overview and runs the demo editor in the background', async () => {
@@ -431,6 +432,12 @@ describe('PhotoService', () => {
     expect(rows.get('p1').editProvider).toBe('demo');
     const overview: any = await service.overview('org-1');
     expect(overview.photos[0].edit).toMatchObject({ kind: 'background', label: 'Plain background', status: 'READY', demo: true });
+
+    // while the next touch-up runs, the finished one keeps its own label
+    Object.assign(rows.get('p1'), { editStatus: 'EDITING', editKind: 'light' });
+    const during: any = await service.overview('org-1');
+    expect(during.photos[0].edit).toMatchObject({ kind: 'light', status: 'EDITING', pathLabel: 'Plain background', demo: true });
+    expect(during.photos[0].edit.path).toBe(rows.get('p1').editedPath);
   });
 
   it('needs words for "remove", and stops at the touch-ups a photo may have', async () => {

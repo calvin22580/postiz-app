@@ -8,7 +8,6 @@ import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks
 import { useCaptionGraphic } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { CaptionPhotoPicker } from '@gitroom/frontend/ours/photos/caption.photo.picker';
-import { editedLabel } from '@gitroom/frontend/ours/photos/photos.panel';
 
 const LAYOUTS = [
   { key: 'statement', label: 'Statement' },
@@ -138,7 +137,7 @@ export const CaptionGraphic: FC<{
         </select>
         {photo ? (
           <span className="text-[12px] text-textItemBlur" data-testid="caption-graphic-info">
-            Your photo{photo.edited ? `, ${editedLabel(photo.demo).toLowerCase()}` : ''}
+            Your photo{photo.edited ? (photo.demo ? ', demo touch-up' : ', edited with AI') : ''}
           </span>
         ) : (
           size &&
