@@ -80,7 +80,28 @@ It needs two repository secrets (Settings → Secrets and variables → Actions)
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_API_TOKEN`: an account API token created from the "Edit Cloudflare Workers" template, plus **Containers: Edit** if it's listed separately, scoped to this account and the `kanosena.com` and `steadylamp.com` zones.
 
-The app's secrets stay on the Worker. The workflow never sees them, with two exceptions: if the repository secret `ANTHROPIC_API_KEY` is set, the workflow sends it with the deploy (`wrangler deploy --secrets-file`), and if `EMAIL_SMTP_TOKEN` is set, it is sent as the app's `EMAIL_PASS`. Other Worker secrets are left as they are. To rotate either, update the repository secret and run the workflow again.
+The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets above, the workflow sees only the ones below: each repository secret that is set is sent with the deploy (`wrangler deploy --secrets-file`) under the Worker name shown, and the log lists the names it sent. Other Worker secrets are left as they are. Once one of these repository secrets is set, every deploy sends it again, so the repository secret is the one to change from then on.
+
+| Repository secret | Worker secret |
+|---|---|
+| `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY` |
+| `EMAIL_SMTP_TOKEN` | `EMAIL_PASS` |
+| `DATABASE_URL` | `DATABASE_URL` |
+| `TEMPORAL_API_KEY` | `TEMPORAL_API_KEY` |
+| `R2_ACCESS_KEY` / `R2_SECRET_KEY` | `CLOUDFLARE_ACCESS_KEY` / `CLOUDFLARE_SECRET_ACCESS_KEY` |
+| `LINKEDIN_CLIENT_SECRET` | `LINKEDIN_CLIENT_SECRET` |
+| `OURS_STRIPE_SECRET_KEY` | `OURS_STRIPE_SECRET_KEY` |
+
+To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.
+
+### Rotating a key
+
+1. Create the new key while the old one still works: a new PlanetScale role, Temporal API key or R2 token, a second LinkedIn client secret, or a Stripe roll with a delayed expiry. A database role that the app uses needs the `postgres` permission, because the app pushes the schema when it starts.
+2. Put it in the repository secret without showing it, for example `pbpaste | gh secret set TEMPORAL_API_KEY -R calvin22580/postiz-app`, and in the Mac `.env` (`DEPLOY_*` lines).
+3. Run "Deploy to Cloudflare (ours)" on `main`, wait for the cold start, and check that you can sign in, a Sandbox post publishes and an image uploads.
+4. Only then switch off the old key.
+
+`ENCRYPTION_KEY` and `JWT_SECRET` are not rotated this way: the app uses them to decrypt stored data, so changing either would break existing channels.
 
 ### App email
 
