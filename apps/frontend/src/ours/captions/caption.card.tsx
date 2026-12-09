@@ -2,7 +2,7 @@
 // OURS: one post on the review screen. While it waits for the owner it can be
 // approved, edited, rewritten or rejected; a rejected post can be brought
 // back; an approved post is scheduled and no longer changes here.
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -32,7 +32,7 @@ export const SecondaryButton: FC<{
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'h-[38px] px-[14px] rounded-[8px] border border-newBorder text-[14px] whitespace-nowrap hover:bg-newBgColorInner',
+      'h-[38px] px-[16px] rounded-full border-[2px] border-newBorder text-[14px] font-[600] whitespace-nowrap hover:bg-newBgColorInner',
       disabled && 'opacity-60'
     )}
   >
@@ -52,7 +52,7 @@ export const PrimarySmallButton: FC<{
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'h-[38px] px-[16px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[500]',
+      'h-[38px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[600]',
       disabled && 'opacity-60'
     )}
   >
@@ -77,12 +77,17 @@ export const CaptionCard: FC<{
 }> = ({ caption, week, channelId, channelName, brandVersion, onChanged }) => {
   const fetch = useFetch();
   const [chosenMode, setMode] = useState<Mode>('view');
-  const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState(caption.text);
   const [note, setNote] = useState('');
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
+  // the Approved sticker slaps on only when the owner approves it here, not
+  // every time the page loads
+  const firstStatus = useRef(caption.status);
+  const justApproved = approved && firstStatus.current !== 'APPROVED';
+  const goesOut = newDayjs(caption.scheduledFor).format('ddd L [at] LT');
   const platform = PLATFORMS[caption.platform];
   // Milestone 6: UK dates are shown apart from profile facts, with their source
   const ukDates = caption.facts.filter((f) => f.field === 'seasonal');
@@ -147,6 +152,14 @@ export const CaptionCard: FC<{
     }
   };
 
+  const keepPrevious = () =>
+    act(
+      'previous',
+      'keep-previous',
+      { method: 'POST' },
+      'We couldn’t go back to the earlier version. Please try again.'
+    );
+
   const header = (
     <div className="flex items-center justify-between gap-[12px] flex-wrap">
       <div className="flex items-center gap-[10px]">
@@ -168,10 +181,9 @@ export const CaptionCard: FC<{
       <span
         data-testid="caption-status"
         className={clsx(
-          'rounded-full px-[10px] py-[3px] text-[13px] border',
-          approved
-            ? 'border-btnPrimary text-btnPrimary'
-            : 'border-newBorder text-textItemBlur'
+          'k-sticker',
+          approved ? 'k-sticker-ok' : rejected ? 'k-sticker-off' : 'k-sticker-wait',
+          justApproved && 'k-sticker-slap'
         )}
       >
         {approved ? 'Approved and scheduled' : rejected ? 'Rejected' : 'Waiting for your approval'}
@@ -182,7 +194,7 @@ export const CaptionCard: FC<{
   if (rejected) {
     return (
       <article
-        className="flex flex-col gap-[10px] rounded-[14px] border border-dashed border-newBorder p-[16px]"
+        className="flex flex-col gap-[10px] rounded-[18px] border border-dashed border-newBorder p-[16px]"
         data-testid="caption-card"
         data-platform={caption.platform}
         data-status={caption.status}
@@ -250,7 +262,7 @@ export const CaptionCard: FC<{
 
   return (
     <article
-      className="flex flex-col gap-[14px] rounded-[14px] border border-newBorder bg-newBgColor p-[20px]"
+      className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
       data-testid="caption-card"
       data-platform={caption.platform}
       data-status={caption.status}
@@ -306,6 +318,24 @@ export const CaptionCard: FC<{
                 </span>
               ))}
             </p>
+          )}
+          {caption.previousText && mode === 'view' && !approved && (
+            <div
+              data-testid="caption-previous"
+              className="flex flex-col gap-[8px] rounded-[10px] border border-newBorder p-[12px]"
+            >
+              <span className="text-[13px] text-textItemBlur">
+                This is a new version. Approve it as usual, or go back to the earlier one:
+              </span>
+              <p className="whitespace-pre-wrap text-[14px] leading-[1.5] text-textItemBlur" data-testid="caption-previous-text">
+                {caption.previousText}
+              </p>
+              <div>
+                <SecondaryButton testId="caption-keep-previous" onClick={keepPrevious} disabled={!!busy}>
+                  {busy === 'previous' ? 'Going back…' : 'Keep the earlier version'}
+                </SecondaryButton>
+              </div>
+            </div>
           )}
           {caption.notInProfile.length > 0 && mode === 'view' && !approved && (
             <div
@@ -363,9 +393,14 @@ export const CaptionCard: FC<{
       )}
 
       {approved ? (
-        <p className="text-[13px] text-textItemBlur">
-          Scheduled on a Sandbox channel (test only). It will not be published to any real account.
-        </p>
+        <div className="flex flex-col gap-[2px]">
+          <p className="text-[15px] font-[600]" data-testid="caption-goes-out">
+            Goes out {goesOut}
+          </p>
+          <p className="text-[13px] text-textItemBlur">
+            Scheduled on a Sandbox channel (test only). It will not be published to any real account.
+          </p>
+        </div>
       ) : mode === 'edit' ? (
         <div className="flex gap-[10px] flex-wrap">
           <PrimarySmallButton

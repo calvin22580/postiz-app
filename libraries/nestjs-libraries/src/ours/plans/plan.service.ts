@@ -19,6 +19,7 @@ import {
   PAID_PLANS,
   PlanDefinition,
   pricingDisplay,
+  shownMetrics,
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -126,10 +127,14 @@ export const planStatus = (
 };
 
 // The next plan up that allows more of something, for the "move to …" hint.
-export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels') =>
+export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels' | 'trackedSearches') =>
   PAID_PLANS.find((p) => p.limits[key] > current.limits[key]);
 
 const metricLabel = (key: MeteredKey) => METRICS.find((m) => m.key === key)!.label;
+
+// "all 5 weeks of posts written", or "the 1 email to your list"
+const usedAll = (limit: number, key: MeteredKey) =>
+  limit === 1 ? `the 1 ${metricLabel(key).replace(/(\w+)s\b/, '$1')}` : `all ${limit} ${metricLabel(key)}`;
 
 // "your Starter plan", or "your free trial"
 const planPhrase = (plan: PlanDefinition) =>
@@ -141,11 +146,11 @@ export const limitMessage = (
   resetsOn: Date
 ) => {
   if (plan.key === TRIAL_PLAN_KEY) {
-    return `You’ve used all ${plan.limits[key]} ${metricLabel(key)} included in your free trial. Choose a plan on Plan and usage to keep going.`;
+    return `You’ve used ${usedAll(plan.limits[key], key)} included in your free trial. Choose a plan on Plan and usage to keep going.`;
   }
   const next = biggerPlan(plan, key);
   return [
-    `You’ve used all ${plan.limits[key]} ${metricLabel(key)} included in ${planPhrase(plan)} this month.`,
+    `You’ve used ${usedAll(plan.limits[key], key)} included in ${planPhrase(plan)} this month.`,
     `It resets on ${formatDay(resetsOn)}.`,
     next ? `${next.name} includes ${next.limits[key]} a month: see Plan and usage.` : '',
   ]
@@ -165,6 +170,15 @@ export const channelLimitMessage = (plan: PlanDefinition, used: number) => {
     : 'Remove one to connect another.';
   const intro = planPhrase(plan);
   return `${intro[0].toUpperCase()}${intro.slice(1)} includes ${plan.limits.channels} connected channels, and you’re using ${used}. ${ask}`;
+};
+
+export const trackedSearchLimitMessage = (plan: PlanDefinition) => {
+  const next = biggerPlan(plan, 'trackedSearches');
+  const ask = next
+    ? `Remove one to add another, or move to ${next.name} (${next.limits.trackedSearches} searches) on Plan and usage.`
+    : 'Remove one to add another.';
+  const intro = planPhrase(plan);
+  return `${intro[0].toUpperCase()}${intro.slice(1)} watches up to ${plan.limits.trackedSearches} searches. ${ask}`;
 };
 
 @Injectable()
@@ -214,6 +228,15 @@ export class PlanService {
     return { metric, period: period.key };
   }
 
+  // How much of a monthly allowance is used, for a screen that shows it
+  // beside the work (the Email screen's "1 of 2 emails this month").
+  async allowance(orgId: string, metric: MeteredKey, now: Date = new Date()) {
+    const { row, plan } = await this.current(orgId, now);
+    const period = allowancePeriod(row, now);
+    const used = await this._planRepository.getUsage(orgId, period.key);
+    return { used: used[metric] || 0, limit: plan.limits[metric], resetsOn: period.resetsOn };
+  }
+
   // Never throws: the caller is usually already handling a failure.
   async giveBack(orgId: string, ticket: UsageTicket | null | undefined) {
     if (!ticket) {
@@ -255,6 +278,33 @@ export class PlanService {
     }
   }
 
+  // How many searches the plan watches ("How people find you", D1). Only
+  // reads, so a lapsed plan still sees its list.
+  async trackedSearchLimit(orgId: string) {
+    const { plan } = await this.current(orgId);
+    return { limit: plan.limits.trackedSearches, plan: plan.name, message: trackedSearchLimitMessage(plan) };
+  }
+
+  // Before watching more searches: the plan must be usable.
+  async assertCanTrackSearches(orgId: string) {
+    const { row, plan, status } = await this.current(orgId);
+    this.assertUsable(row, status);
+    return { limit: plan.limits.trackedSearches, plan: plan.name, message: trackedSearchLimitMessage(plan) };
+  }
+
+  // Before a paid search-data call: the plan must be usable and this month's
+  // fair-use spend (AI and data calls together) not reached.
+  async assertCanSpendOnSearchData(orgId: string, now: Date = new Date()) {
+    const { row, plan, status } = await this.current(orgId, now);
+    this.assertUsable(row, status);
+    const period = allowancePeriod(row, now);
+    const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
+    if (spent >= plan.limits.aiSpendUsd) {
+      this._logger.warn(`Fair-use limit reached for search data, org=${orgId}: ${spent} USD`);
+      throw new HttpException(fairUseMessage(plan, period.end), PLAN_LIMIT_STATUS);
+    }
+  }
+
   async overview(orgId: string, canManage: boolean) {
     const now = new Date();
     const { row, plan, status } = await this.current(orgId, now);
@@ -266,6 +316,7 @@ export class PlanService {
     ]);
     const mode = billingMode();
     const provider = paymentProviderFor(mode);
+    const metrics = shownMetrics();
     return {
       plan: {
         key: plan.key,
@@ -276,7 +327,7 @@ export class PlanService {
         trialEndsAt: row.trialEndsAt ? dayjs(row.trialEndsAt).tz(captionTimezone()).format('YYYY-MM-DD') : null,
       },
       period: { start: period.startDate, resetsOn: period.resetsOn },
-      usage: METRICS.map((m) => ({
+      usage: metrics.map((m) => ({
         key: m.key,
         title: m.title,
         used: used[m.key] || 0,
@@ -290,11 +341,11 @@ export class PlanService {
         summary: p.summary,
         monthlyPence: p.monthlyPence,
         limits: {
-          ...Object.fromEntries(METRICS.map((m) => [m.key, p.limits[m.key]])),
+          ...Object.fromEntries(metrics.map((m) => [m.key, p.limits[m.key]])),
           channels: p.limits.channels,
         },
       })),
-      metrics: METRICS.map((m) => ({ key: m.key, title: m.title })),
+      metrics: metrics.map((m) => ({ key: m.key, title: m.title })),
       pricing: pricingDisplay(),
       billing: {
         mode,

@@ -22,10 +22,11 @@ The brand is Kanosena (chosen 17/11/2026). It is driven by environment variables
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `NEXT_PUBLIC_BRAND_NAME` | frontend (build time), backend emails | `Kanosena` |
-| `NEXT_PUBLIC_BRAND_COLOUR` | frontend colour tokens, logo tile | `#1F5F5B` |
-| `NEXT_PUBLIC_BRAND_LOGO_URL` | optional image logo; text wordmark if empty | empty |
+| `NEXT_PUBLIC_BRAND_COLOUR` | frontend colour tokens (buttons, links, focus), email header band | `#6B3BFF` |
+| `NEXT_PUBLIC_BRAND_LOGO_URL` | optional image logo; without it the app shows the Kanosena sticker K and the name in Dela Gothic One | empty |
 | `NEXT_PUBLIC_SOURCE_CODE_URL` | "Source code" link | our GitHub fork |
 | `EMAIL_FROM_NAME` | upstream's email sender name | set to the brand name |
+| `OURS_EMAIL_LAYOUT` | backend: `upstream` puts upstream's email frame back instead of ours (`libraries/nestjs-libraries/src/ours/email/email.layout.ts`) | ours |
 
 Defaults live in `apps/frontend/src/ours/brand/brand.defaults.json`.
 
@@ -246,6 +247,45 @@ Filters show all, waiting, approved or rejected posts. An approved post no
 longer changes here (it is an upstream post by then). Approval is still
 Sandbox-only: see ARCHITECTURE.md "Approval before scheduling".
 
+## Blog posts (B1, off by default)
+
+With `OURS_BLOG_POSTS=true`, the weekly posts screen gets a card for a blog
+post for the owner's website. Code: `libraries/nestjs-libraries/src/ours/blog/`,
+`apps/backend/src/ours/blog.posts.controller.ts`, `apps/frontend/src/ours/blog/`.
+
+1. **Ask**: "Anything new to tell customers this month?" (optional, up to 600
+   characters). The answer is used for that post only, as facts with the
+   field `news`, and is offered again if that post fails or is rejected.
+2. **Write**: one post with a title (up to about 70 characters), a search
+   description (110 to 155 characters) and about 500 to 800 words in headed
+   sections, from the profile facts and the owner's news only. General
+   common-sense advice is allowed; laws, regulations, statistics, prices or
+   claims that aren't in the facts are not. Without `ANTHROPIC_API_KEY` a
+   template writer runs and the card says "Demo".
+3. **Check**: the Blog Checker (with `OURS_BLOG_CHECKER=true`), then the
+   caption hard rules over the title, description and body, plus length and
+   bracket-placeholder checks. A post that fails is not shown, and the
+   allowance is given back.
+4. **Approve**: the owner approves, edits, rewrites (up to 3 times a post,
+   counted as rewrites; the version before the rewrites stays one click away) or rejects with a one-tap reason. Approving only marks
+   the post ready: the card then offers "Copy post" (formatted, for website
+   editors), "Copy as HTML", "Copy as plain text", and the title and search
+   description separately. Nothing is published (WordPress publishing is B2).
+
+One post waits for approval at a time. Posts count towards the plan's
+monthly blog posts (Starter 2, Growth 4, Pro 8, trial 1) when writing starts;
+the plans page lists them only while the feature is on. Costs are logged
+under `blog-post`, `blog-rewrite` and `blog-check`. API: `GET /ours/blog-posts`,
+`POST /ours/blog-posts/write`, `POST /ours/blog-posts/:id/approve`,
+`PUT /ours/blog-posts/:id/words`, `POST /ours/blog-posts/:id/reject`,
+`PUT /ours/blog-posts/:id/reject-reason`, `POST /ours/blog-posts/:id/restore`,
+`POST /ours/blog-posts/:id/rewrite`, `POST /ours/blog-posts/:id/keep-previous`. Browser test: `ours/e2e/tests/blog.spec.ts`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_BLOG_POSTS` | off | `true` turns blog posts on (card, API and plan line). |
+| `OURS_BLOG_CHECKER` | off | `true` runs the Blog Checker. Leave off until the long-post test set (`ours/eval/blog`) passes. |
+
 ## Post graphics
 
 Every weekly post gets a graphic in the business's own colour and logo.
@@ -441,6 +481,50 @@ Screen: `/results` ("What worked" in the menu). Code:
 
 API: `GET /ours/performance`.
 
+## How people find you: searches that matter (D1)
+
+Plan: the "Kanosena 'How people find you': plan" doc (26/11/2026), milestones
+D1 to D6. D1 is this part: the Google searches we watch for each business.
+
+Shown at the top of `/results` ("What worked"), only while
+`OURS_SEARCH_REPORT=true`. Code: `libraries/nestjs-libraries/src/ours/search/`,
+`apps/backend/src/ours/search.controller.ts`, `apps/frontend/src/ours/search/`.
+Table: `ours_tracked_search`.
+
+- From the business profile's services and town we suggest searches: local
+  ones first ("dog grooming harrogate", "dog grooming near me"), then wider
+  topics people search for, each with its average monthly Google searches.
+  Brand searches and anything already answered are left out.
+- The owner ticks which ones we watch (local ones start ticked), turns down
+  the rest, or types in their own. Nothing is watched until they choose.
+- The plan sets how many searches are watched at once (`trackedSearches` in
+  `plans.config.ts`: trial 10, Starter 10, Growth 25, Pro 50).
+- Search data is untrusted input. It only decides what we watch (and, in D3,
+  what we write about). It never becomes a claim about the business.
+- D1 only builds the list. Checking where the business appears for each
+  search is D2.
+
+**Where the figures come from.** With `OURS_DATAFORSEO_LOGIN` and
+`OURS_DATAFORSEO_PASSWORD` set, from DataForSEO Labs (`keyword_overview` for
+the local searches, `keyword_ideas` for topics; about $0.03 a set of
+suggestions). Without them, a **Simulated** provider makes up repeatable
+figures for free, and the screen labels them as made up. Every paid call is
+logged in `ours_ai_usage` (feature `search.ideas`, provider `dataforseo`, the
+provider's own charge), so it shows in `ai-cost-summary.mjs` and counts towards
+the plan's fair-use cap. Paid suggestions can be asked for at most once a day
+per business.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_SEARCH_REPORT` | off | `true` shows the section and turns on its API. |
+| `OURS_DATAFORSEO_LOGIN` / `OURS_DATAFORSEO_PASSWORD` | empty | DataForSEO API login (Basic auth). Backend only. Empty = Simulated figures. |
+| `OURS_SEARCH_LOCATION_CODE` | `2826` | DataForSEO country code for demand figures (2826 = United Kingdom; Labs only takes countries). |
+| `OURS_SEARCH_LANGUAGE_CODE` | `en` | Language for demand figures. |
+| `OURS_SEARCH_MARKET_LABEL` | `the UK` | Finishes "searches a month in …" on screen. |
+
+API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
+(`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
+
 ## Deleting data (pre-launch)
 
 Upstream only marks a deleted account's organisation and a disconnected
@@ -482,8 +566,8 @@ updates it in the same pull request.
 edited (before and after), rejected, the reason for rejecting, brought back,
 and rewrite (before, after and the owner's note). Code writes these, never
 AI. Recording a signal never blocks the owner's action: a failure is only
-logged. Nothing reads them yet; later milestones will learn each brand's
-style from them, and will show the owner what was learned.
+logged. Brand memory (E4, below) learns each brand's
+style from them; the owner will see what was learned (E5).
 
 **What each AI step costs.** Every AI call is already logged in
 `ours_ai_usage`. To see the cost per step (totals only, no customer content):
@@ -492,3 +576,20 @@ style from them, and will show the owner what was learned.
 DATABASE_URL="postgresql://…" node ours/scripts/ai-cost-summary.mjs
 node ours/scripts/ai-cost-summary.mjs --days 30 --org <organisationId>
 ```
+
+**The Checker (E2, off by default).** With `OURS_CAPTION_CHECKER=true`, one more AI call reads each written caption against the profile, claim by claim, and passes it, fixes it once, or drops it, before the usual checks. It also checks AI rewrites, never the owner's own edits. Without an API key a demo Checker passes everything. It stays off until the test set shows it helps.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_CAPTION_CHECKER` | off | `true` turns the Checker on. |
+| `OURS_AI_CHECKER_MODEL` | `claude-sonnet-5-5` | The Checker's model. Change it only after a test-set comparison. |
+
+**Brand memory (E4, off by default).** With `OURS_BRAND_MEMORY=true`, a Memory keeper turns the owner's actions on posts into short lessons about how they like posts written (no exclamation marks, no hard selling, say "pop in"). It runs before each week is written, only when there are new actions, in one structured call on Haiku (it matched or beat Anthropic's memory tool and a Managed Agents memory store on our test set, at half the cost). Our code checks every lesson before storing it and refuses facts about the business, lessons without real owner actions behind them, and lessons the owner switched off. Lessons backed by two agreeing actions go to the week writer, rewrites and the Checker as a short brief: a preference, never a source of claims. Without an API key a demo keeper learns two lessons by rule. It ships to live only together with the screen that shows owners what was learned (E5).
+
+**What we've learned (E5).** `/learned` shows the owner every lesson, grouped in their own terms (how posts sound, words they use, what they leave out), with the owner actions that taught it ("You changed … to …"). They can change a lesson, switch it off or back on, delete it, or write one themselves. Their changes are final: the keeper can't edit an owner's lesson, and switched-off or deleted lessons stay hidden so they can't be learned again. A lesson the owner writes gets the same checks as the keeper's, so prices, hours, dates and credentials are turned away towards the business profile. Your posts links to the screen once memory is on; there's no menu entry until memory goes live. API: `GET /ours/brand-memory`, `POST /ours/brand-memory/lessons`, `PUT /ours/brand-memory/lessons/:id`, `PUT …/:id/off`, `PUT …/:id/on`, `DELETE …/:id`. Browser test: `ours/e2e/tests/memory.spec.ts`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_BRAND_MEMORY` | off | `true` turns brand memory on. |
+| `OURS_AI_MEMORY_MODEL` | `claude-haiku-5-5` | The Memory keeper's model. Change it only after a test-set comparison. |
+| `OURS_MEMORY_KEEPER` | single call | `memory-tool` uses the memory tool keeper instead (for test comparisons). |

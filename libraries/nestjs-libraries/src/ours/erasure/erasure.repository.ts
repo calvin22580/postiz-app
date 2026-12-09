@@ -55,6 +55,10 @@ export class ErasureRepository {
       | 'oursSeasonalSettings'
       | 'oursPostPerformance'
       | 'oursBrandSignal'
+      | 'oursBrandMemory'
+      | 'oursBrandMemoryRun'
+      | 'oursBlogPost'
+      | 'oursTrackedSearch'
     >
   ) {}
 
@@ -186,11 +190,15 @@ export class ErasureRepository {
     // our own rows
     await this._ours.model.oursPostPerformance.deleteMany({ where: org });
     await this._ours.model.oursBrandSignal.deleteMany({ where: org });
+    await this._ours.model.oursBrandMemory.deleteMany({ where: org });
+    await this._ours.model.oursBrandMemoryRun.deleteMany({ where: org });
     await this._ours.model.oursCaptionDraft.deleteMany({ where: org });
     await this._ours.model.oursCaptionWeek.deleteMany({ where: org });
+    await this._ours.model.oursBlogPost.deleteMany({ where: org });
     await this._ours.model.oursBusinessProfile.deleteMany({ where: org });
     await this._ours.model.oursBrandKit.deleteMany({ where: org });
     await this._ours.model.oursSeasonalSettings.deleteMany({ where: org });
+    await this._ours.model.oursTrackedSearch.deleteMany({ where: org });
 
     // upstream rows nothing points at
     await this._upstream.model.errors.deleteMany({ where: org });
