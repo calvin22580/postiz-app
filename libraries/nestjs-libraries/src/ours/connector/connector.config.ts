@@ -62,6 +62,21 @@ export const connectorUrl = (env: NodeJS.ProcessEnv = process.env) =>
 export const issuer = (env: NodeJS.ProcessEnv = process.env) =>
   new URL(backendUrl(env)).origin;
 
+// The same, or undefined while NEXT_PUBLIC_BACKEND_URL is missing or not a full
+// address (the connector then doesn't start; see startConnector).
+export const issuerIfSet = (env: NodeJS.ProcessEnv = process.env) => {
+  try {
+    return issuer(env);
+  } catch {
+    return undefined;
+  }
+};
+
+// ChatGPT's app directory checks the domain with this text before listing an
+// app (upstream's variable name, spelling included).
+export const openAiChallenge = (env: NodeJS.ProcessEnv = process.env) =>
+  (env.OPENAI_APP_CHALLANGE || '').trim();
+
 // RFC 9728 path-inserted location of the protected resource metadata, which
 // the 401 points to: /.well-known/oauth-protected-resource/api/connector
 export const resourceMetadataPath = (env: NodeJS.ProcessEnv = process.env) =>
@@ -81,6 +96,11 @@ export const authorizationServerMetadata = (env: NodeJS.ProcessEnv = process.env
   token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
   code_challenge_methods_supported: ['S256'],
   scopes_supported: CONNECTOR_SCOPES,
+  // RFC 9207: our consent screen adds `iss` (this issuer) to every answer it
+  // sends back, allowed or denied (consent.page.tsx). ChatGPT then uses its
+  // stable callback address, and no client can be tricked into sending our
+  // code to another server.
+  authorization_response_iss_parameter_supported: true,
   service_documentation: frontendUrl(env) + '/connect-claude',
 });
 

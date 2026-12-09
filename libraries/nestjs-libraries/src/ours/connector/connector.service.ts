@@ -1,5 +1,5 @@
 // OURS: the AI assistant connector (MCP), see connector.config.ts.
-// - The "Use Kanosena in Claude" screen: the address, the install link, the
+// - The "Use Kanosena in Claude and ChatGPT" screen: the address, the install link, the
 //   apps connected, and the posts an assistant saved that wait for approval
 //   (approve, or delete).
 // - What the connector's own tools need: the plan check before saving, and
@@ -30,6 +30,7 @@ import {
   connectorOn,
   connectorProfileOn,
   connectorUrl,
+  issuerIfSet,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 
 dayjs.extend(utc);
@@ -112,7 +113,9 @@ export class ConnectorService {
 
   // Whether it is on, without reading anything (the menu and the consent screen).
   status() {
-    return { on: connectorOn(), profileShared: connectorProfileOn() };
+    return connectorOn()
+      ? { on: true, profileShared: connectorProfileOn(), issuer: issuerIfSet() }
+      : { on: false, profileShared: false };
   }
 
   async overview(orgId: string, userId: string) {

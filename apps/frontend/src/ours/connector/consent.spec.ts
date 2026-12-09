@@ -6,7 +6,7 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams()
 vi.mock('@gitroom/frontend/components/new-layout/logo', () => ({ Logo: () => null }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => fetch }));
 
-import { returnAddress, returnPlace } from '@gitroom/frontend/ours/connector/consent.page';
+import { returnAddress, returnPlace, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
 
 describe('consent screen return address', () => {
   it('uses the checked address of an app that registered itself', () => {
@@ -32,5 +32,28 @@ describe('consent screen return address', () => {
 
   it('names nothing when there is no address', () => {
     expect(returnPlace(returnAddress('pca_abc', 'https://claude.ai/x', null)).host).toBe('');
+  });
+});
+
+describe('consent screen answer', () => {
+  it('adds our issuer to the answer, allowed or denied (RFC 9207)', () => {
+    const allowed = new URL(
+      withIssuer('https://chatgpt.com/connector_platform_oauth_redirect?code=abc&state=s1', 'https://app.kanosena.com')
+    );
+    expect(allowed.searchParams.get('iss')).toBe('https://app.kanosena.com');
+    expect(allowed.searchParams.get('code')).toBe('abc');
+    expect(allowed.searchParams.get('state')).toBe('s1');
+    const denied = new URL(withIssuer('https://claude.ai/api/mcp/auth_callback?error=access_denied', 'https://app.kanosena.com'));
+    expect(denied.searchParams.get('iss')).toBe('https://app.kanosena.com');
+  });
+
+  it('keeps an app on this computer and other address types working', () => {
+    expect(new URL(withIssuer('http://127.0.0.1:7777/oauth/callback?code=x', 'https://app.kanosena.com')).searchParams.get('iss')).toBe(
+      'https://app.kanosena.com'
+    );
+    expect(withIssuer('cursor://anysphere.cursor-mcp/oauth/callback?code=x', 'https://app.kanosena.com')).toContain(
+      'iss=https%3A%2F%2Fapp.kanosena.com'
+    );
+    expect(withIssuer('https://claude.ai/cb?code=x')).toBe('https://claude.ai/cb?code=x');
   });
 });

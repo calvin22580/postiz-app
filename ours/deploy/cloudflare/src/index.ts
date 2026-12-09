@@ -214,11 +214,13 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
 }
 
 // OAuth discovery documents live at the root of the site (RFC 8414, RFC 9728),
-// but the backend that serves them is under /api. The assistant connector
+// and so does ChatGPT's domain check file, but the backend that serves them is
+// under /api. The assistant connector
 // (libraries/nestjs-libraries/src/ours/connector) answers them there.
 function containerPath(pathname: string): string {
   return pathname.startsWith('/.well-known/oauth-authorization-server') ||
-    pathname.startsWith('/.well-known/oauth-protected-resource')
+    pathname.startsWith('/.well-known/oauth-protected-resource') ||
+    pathname === '/.well-known/openai-apps-challenge'
     ? `/api${pathname}`
     : pathname;
 }

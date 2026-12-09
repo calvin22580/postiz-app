@@ -1,4 +1,4 @@
-// OURS: what the "Use Kanosena in Claude" screen reads. Every query is scoped
+// OURS: what the "Use Kanosena in Claude and ChatGPT" screen reads. Every query is scoped
 // by organizationId. Reads upstream's Post and OAuthAuthorization tables with
 // a select of only the fields the screen needs (no tokens, no secrets).
 import { Injectable } from '@nestjs/common';

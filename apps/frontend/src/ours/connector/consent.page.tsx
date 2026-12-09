@@ -60,6 +60,19 @@ const useOAuthRequest = (params: ReturnType<typeof useOAuthParams>) => {
 export const returnAddress = (clientId?: string, redirectUri?: string, savedRedirect?: string | null) =>
   clientId?.startsWith('pcd_') ? redirectUri : savedRedirect || undefined;
 
+// RFC 9207: every answer carries our issuer, so the app knows it came from us
+// (we say so in our OAuth metadata, authorization_response_iss_parameter_supported).
+export const withIssuer = (redirect: string, issuer?: string) => {
+  if (!issuer) return redirect;
+  try {
+    const url = new URL(redirect);
+    url.searchParams.set('iss', issuer);
+    return url.toString();
+  } catch {
+    return redirect;
+  }
+};
+
 // Where the owner goes back to after choosing. A loopback address is an app
 // on this computer, which any program could pretend to be, so it says so.
 export const returnPlace = (redirectUri?: string) => {
@@ -123,13 +136,13 @@ const SignedIn: FC<{
       });
       const body = res.ok ? await res.json().catch(() => null) : null;
       if (body?.redirect) {
-        window.location.href = body.redirect;
+        window.location.href = withIssuer(body.redirect, connector?.issuer);
         return;
       }
       setError((!res.ok && (await readError(res))) || 'Something went wrong. Please try again.');
       setSubmitting(false);
     },
-    [fetch, params]
+    [fetch, params, connector?.issuer]
   );
 
   if (connectorError) {
@@ -177,7 +190,7 @@ const SignedIn: FC<{
         </p>
       )}
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        You can disconnect it at any time on “Use {brand.name} in Claude”.
+        You can disconnect it at any time on “AI assistants” in {brand.name}.
       </p>
       {error && (
         <p className="text-[14px] text-red-500" role="alert">

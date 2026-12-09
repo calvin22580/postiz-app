@@ -7,6 +7,7 @@
 // - /.well-known/oauth-authorization-server   our OAuth metadata (RFC 8414)
 // - /.well-known/oauth-protected-resource/... the MCP address's metadata (RFC 9728)
 // - /connector                                the MCP endpoint (Bearer pos_ token)
+// - /.well-known/openai-apps-challenge        ChatGPT's domain check, when set
 // The OAuth endpoints themselves are upstream's (/oauth/register, /oauth/token)
 // and our consent screen (frontend, CONSENT_PATH).
 import { INestApplication, Logger } from '@nestjs/common';
@@ -29,6 +30,7 @@ import {
   connectorUrl,
   frontendUrl,
   issuer,
+  openAiChallenge,
   protectedResourceMetadata,
   upstreamMcpOn,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
@@ -140,6 +142,15 @@ export const startConnector = async (
     }
     sendJson(req, res, authorizationServerMetadata());
   });
+
+  // ChatGPT's domain check. Upstream's MCP serves it itself while it runs.
+  const challenge = openAiChallenge();
+  if (challenge && !upstreamMcpOn()) {
+    app.use('/.well-known/openai-apps-challenge', (req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'text/plain');
+      res.send(challenge);
+    });
+  }
 
   // the public path (/api/connector on the live site), and the backend's own
   // path for a backend reached without a prefix

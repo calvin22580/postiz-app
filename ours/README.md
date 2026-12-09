@@ -135,11 +135,12 @@ below, switches upstream's MCP routes off while it is on).
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
-Owners can connect Claude (or ChatGPT, Claude Code or any app that connects to
-MCP servers) to their account and ask it for posts in a chat. Everything it
-saves waits for the owner's approval: it is a draft until the owner approves
-it on "Use Kanosena in Claude" (`/connect-claude`) or schedules it from the
-calendar. Code: `libraries/nestjs-libraries/src/ours/connector`,
+Owners can connect Claude, ChatGPT or another app that connects to MCP servers
+to their account and ask it for posts in a chat. Everything it saves waits for
+the owner's approval: it is a draft until the owner approves it on "AI
+assistants" (`/connect-claude`, page title "Use Kanosena in Claude and
+ChatGPT") or schedules it from the calendar. Code:
+`libraries/nestjs-libraries/src/ours/connector`,
 `apps/backend/src/ours/connector.controller.ts`, `apps/frontend/src/ours/connector`.
 
 - **Settings.** `OURS_MCP_CONNECTOR=true` turns it on (unset: nothing changes,
@@ -151,9 +152,24 @@ calendar. Code: `libraries/nestjs-libraries/src/ours/connector`,
   offers tools we don't (AI images and video, connecting channels, changing
   scheduled posts).
 - **Address.** `NEXT_PUBLIC_BACKEND_URL` + `/connector`, so
-  `https://app.kanosena.com/api/connector` on the live site. The "Add to
-  Claude" button opens Claude's add-connector form with the name and address
-  filled in.
+  `https://app.kanosena.com/api/connector` on the live site.
+- **Which apps (checked 09/12/2026).** The page has a tab for each:
+  - *Claude* (claude.ai and Claude Desktop, every plan; Free allows one custom
+    connector): "Add to Claude" opens Claude's add-connector form with the name
+    and address filled in.
+  - *ChatGPT* (web only): Plugins > plus > "Add custom MCP server", name,
+    address, OAuth, tick "I understand and want to continue", "Create as a
+    plugin". There is no link that fills the form in, so "Open ChatGPT" opens
+    `chatgpt.com/plugins` and the page shows the address with a Copy button.
+    OpenAI gives full MCP, including tools that save things, only to
+    Business, Enterprise and Edu (Pro gets read and fetch only; OpenAI's help
+    page says nothing about Plus or Free), and the page says so. Reaching every ChatGPT plan means publishing a ChatGPT app through
+    OpenAI's review; `OPENAI_APP_CHALLANGE` (upstream's spelling) answers its
+    domain check at `/.well-known/openai-apps-challenge` while upstream's MCP
+    is off, and the Worker sends that path to the backend.
+  - *Other apps*: Le Chat (Mistral), Claude Code, Cursor, VS Code, Gemini CLI
+    and the like, with the address. The Gemini app's own custom apps are
+    US-only (18+, personal accounts), so they are not offered to UK owners.
 - **Sign-in.** Upstream's OAuth server (dynamic client registration, PKCE,
   `pos_` tokens), with our discovery documents and our consent screen at
   `/oauth/authorize-connector`. Upstream builds its discovery URLs with
@@ -161,14 +177,19 @@ calendar. Code: `libraries/nestjs-libraries/src/ours/connector`,
   itself. The documents live at the site root
   (`/.well-known/oauth-protected-resource/api/connector`,
   `/.well-known/oauth-authorization-server`); the Worker
-  (`ours/deploy/cloudflare/src/index.ts`) sends those two paths to the backend
-  under `/api`. Only `pos_` OAuth tokens work here, never an organisation API key.
-  While the connector is on, a token given to a self-registered app (Claude,
-  ChatGPT and the like) works only here: the public API refuses it
-  (`connectorOnlyToken()`, one logged line in `public.auth.middleware.ts`), so
-  the consent screen's "it can't change or delete scheduled posts" holds. The
-  consent screen names where upstream really sends the owner back: the checked
-  address of a self-registered app, or the address saved on any other app.
+  (`ours/deploy/cloudflare/src/index.ts`) sends those paths to the backend
+  under `/api`. The consent screen adds `iss` (RFC 9207) to the answer it sends
+  back, allowed or cancelled, and the metadata says so
+  (`authorization_response_iss_parameter_supported`); ChatGPT's newer fixed
+  callback needs that. Client ID metadata documents (CIMD) are not supported;
+  every app above falls back to dynamic registration.
+  Only `pos_` OAuth tokens work here, never an organisation API key.
+  While the connector is on, a token given to a self-registered app works only
+  here: the public API refuses it (`connectorOnlyToken()`, one logged line in
+  `public.auth.middleware.ts`), so the consent screen's "it can't change or
+  delete scheduled posts" holds. The consent screen names where upstream really
+  sends the owner back: the checked address of a self-registered app, or the
+  address saved on any other app.
 - **Tools.** Upstream's channel list, channel rules, channel lookups
   (`triggerTool`), post list, media list, media status and upload from a link,
   with descriptions and error messages that name this app; our "Save posts for
@@ -186,12 +207,14 @@ calendar. Code: `libraries/nestjs-libraries/src/ours/connector`,
   straight away (upstream's `revokeApp`). Settings > Apps lists it too.
 - **Going live.** Add `"OURS_MCP_CONNECTOR": "true"` to the `vars` in
   `ours/deploy/cloudflare/wrangler.jsonc`, and
-  `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com"` so
-  only those web apps can register a callback (apps on the owner's own
+  `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`
+  so only those web apps can register a callback (apps on the owner's own
   computer, like Claude Code, still can), then run "Deploy to Cloudflare (ours)".
-- **Tests.** `connector.spec.ts` in our unit tests. The whole sign-in was also
-  run with the MCP SDK's own OAuth client against a local stack behind a proxy
-  that copies the Worker's routing.
+- **Tests.** `connector.spec.ts` and `consent.spec.ts` in our unit tests. The
+  whole sign-in was also run in a browser against a local stack behind a proxy
+  that copies the Worker's routing, once each the way Claude, ChatGPT (both
+  callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
+  and `state` on the way back, token, tools, cancel.
 
 ## Sandbox channel
 

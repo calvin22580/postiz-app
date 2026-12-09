@@ -19,6 +19,8 @@ import {
   protectedResourceMetadata,
   resourceMetadataPath,
   upstreamMcpOn,
+  issuerIfSet,
+  openAiChallenge,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import {
   connectorInstructions,
@@ -56,6 +58,17 @@ describe('connector settings', () => {
     expect(upstreamMcpOn({ ...LIVE_ENV, OURS_UPSTREAM_MCP: 'true' })).toBe(true);
   });
 
+  it('gives no issuer for a missing or partial backend address, instead of failing', () => {
+    expect(issuerIfSet(LIVE_ENV)).toBe('https://app.kanosena.com');
+    expect(issuerIfSet({})).toBeUndefined();
+    expect(issuerIfSet({ NEXT_PUBLIC_BACKEND_URL: '/api' })).toBeUndefined();
+  });
+
+  it('reads ChatGPT’s domain check text only when set', () => {
+    expect(openAiChallenge({})).toBe('');
+    expect(openAiChallenge({ OPENAI_APP_CHALLANGE: ' abc123 \n' })).toBe('abc123');
+  });
+
   it('shares the profile with the connector unless that is switched off', () => {
     expect(connectorProfileOn({})).toBe(false);
     expect(connectorProfileOn(LIVE_ENV)).toBe(true);
@@ -72,6 +85,8 @@ describe('connector settings', () => {
     expect(as.token_endpoint).toBe('https://app.kanosena.com/api/oauth/token');
     expect(as.registration_endpoint).toBe('https://app.kanosena.com/api/oauth/register');
     expect(as.code_challenge_methods_supported).toEqual(['S256']);
+    // RFC 9207: ChatGPT then uses its stable callback address
+    expect(as.authorization_response_iss_parameter_supported).toBe(true);
     expect(as.token_endpoint_auth_methods_supported).toContain('none');
     const pr = protectedResourceMetadata(LIVE_ENV);
     // Claude requires the resource to equal the address the customer enters
@@ -353,11 +368,17 @@ describe('ConnectorService', () => {
     return { service, repo, posts, oauth, plans, profiles, memory };
   };
 
+  const savedBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
   beforeEach(() => {
     process.env.OURS_MCP_CONNECTOR = 'true';
   });
   afterEach(() => {
     delete process.env.OURS_MCP_CONNECTOR;
+    if (savedBackendUrl === undefined) {
+      delete process.env.NEXT_PUBLIC_BACKEND_URL;
+    } else {
+      process.env.NEXT_PUBLIC_BACKEND_URL = savedBackendUrl;
+    }
   });
 
   it('says it is off when switched off, and does nothing', async () => {
@@ -434,6 +455,16 @@ describe('ConnectorService', () => {
     expect(oauth.revokeApp).toHaveBeenCalledWith('user-1', 'auth-1');
     expect(repo.connection).toHaveBeenCalledWith('org-1', 'user-1', 'auth-1');
     await expect(service.disconnect('org-1', 'user-1', 'auth-2')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('says whether it is on, with the issuer the consent screen adds', () => {
+    const { service } = setup();
+    process.env.NEXT_PUBLIC_BACKEND_URL = 'https://app.kanosena.com/api';
+    expect(service.status()).toEqual({ on: true, profileShared: true, issuer: 'https://app.kanosena.com' });
+    process.env.NEXT_PUBLIC_BACKEND_URL = '';
+    expect(service.status()).toEqual({ on: true, profileShared: true, issuer: undefined });
+    delete process.env.OURS_MCP_CONNECTOR;
+    expect(service.status()).toEqual({ on: false, profileShared: false });
   });
 
   it('lists the connections without tokens', async () => {

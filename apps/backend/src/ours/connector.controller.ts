@@ -1,4 +1,4 @@
-// OURS: the "Use Kanosena in Claude" screen, under /ours/connector: the
+// OURS: the "Use Kanosena in Claude and ChatGPT" screen, under /ours/connector: the
 // connector's address, the apps connected, and the posts an assistant saved
 // that wait for approval. The organisation and person always come from the
 // signed-in session. Everything but the status and the overview answers 404

@@ -1,8 +1,9 @@
 'use client';
-// OURS: "Use Kanosena in Claude". How to add Kanosena to Claude (or another
-// AI assistant that takes an MCP address), the posts an assistant saved that
-// wait for the owner's approval, and the apps connected. Nothing an assistant
-// saves goes out until the owner approves it here or in the calendar.
+// OURS: "Use Kanosena in Claude and ChatGPT". How to add Kanosena to Claude,
+// ChatGPT or another AI assistant that takes an MCP address, the posts an
+// assistant saved that wait for the owner's approval, and the apps connected.
+// Nothing an assistant saves goes out until the owner approves it here or in
+// the calendar.
 import { FC, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -67,65 +68,161 @@ const useConnectorAction = () => {
   };
 };
 
-const ConnectSteps: FC<{ data: Extract<ConnectorOverview, { on: true }> }> = ({ data }) => {
+// The address, for apps that ask for it, with a Copy button.
+const ConnectorAddress: FC<{ url: string }> = ({ url }) => {
   const toaster = useToaster();
-  const [showAddress, setShowAddress] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(data.url);
+      await navigator.clipboard.writeText(url);
       toaster.show('Address copied', 'success');
     } catch {
       toaster.show('Select the address and copy it', 'warning');
     }
   };
   return (
+    <div className="flex flex-wrap gap-[8px]" data-testid="connector-address">
+      <input
+        readOnly
+        value={url}
+        aria-label="Connector address"
+        onFocus={(e) => e.currentTarget.select()}
+        className="flex-1 min-w-[240px] h-[38px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[12px] text-[14px]"
+      />
+      <button type="button" className={secondary} onClick={copy}>
+        Copy
+      </button>
+    </div>
+  );
+};
+
+const Steps: FC<{ children: React.ReactNode }> = ({ children }) => (
+  <ol className="flex flex-col gap-[10px] text-[15px] leading-[1.6] list-decimal ps-[20px]">{children}</ol>
+);
+
+const Aside: FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="text-[14px] leading-[1.6] text-textItemBlur">{children}</p>
+);
+
+const APPS = [
+  { key: 'claude', label: 'Claude' },
+  { key: 'chatgpt', label: 'ChatGPT' },
+  { key: 'other', label: 'Other apps' },
+] as const;
+type AppKey = (typeof APPS)[number]['key'];
+
+// Where ChatGPT adds a custom MCP server (its "Plugins" page). ChatGPT has no
+// link that fills the form in, so the steps say what to enter.
+const CHATGPT_PLUGINS = 'https://chatgpt.com/plugins';
+
+const ConnectSteps: FC<{ data: Extract<ConnectorOverview, { on: true }> }> = ({ data }) => {
+  const [app, setApp] = useState<AppKey>('claude');
+  return (
     <Card testId="connector-connect">
-      <h2 className="text-[17px] font-[600]">Add {brand.name} to Claude</h2>
-      <ol className="flex flex-col gap-[10px] text-[15px] leading-[1.6] list-decimal ps-[20px]">
-        <li>Choose “Add to Claude”. Claude opens with everything filled in: check it and choose Add.</li>
-        <li>Choose Connect. Sign in to {brand.name} if you’re asked to, and allow access.</li>
-        <li>
-          Ask Claude for posts, for example: “Write three Facebook posts for next week about our winter opening
-          hours.”
-        </li>
-      </ol>
-      <div className="flex flex-wrap items-center gap-[12px]">
-        <a
-          href={data.installLink}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={primary}
-          data-testid="connector-add-to-claude"
-        >
-          Add to Claude
-        </a>
-        <button type="button" className={quiet} onClick={() => setShowAddress((s) => !s)} data-testid="connector-other-apps">
-          Using another app?
-        </button>
+      <h2 className="text-[17px] font-[600]">Connect an AI assistant</h2>
+      <div role="tablist" aria-label="Choose your AI assistant" className="flex flex-wrap gap-[8px]">
+        {APPS.map((a) => (
+          <button
+            key={a.key}
+            type="button"
+            role="tab"
+            id={`connector-tab-${a.key}`}
+            aria-selected={app === a.key}
+            aria-controls={`connector-tabpanel-${a.key}`}
+            data-testid={`connector-app-${a.key}`}
+            onClick={() => setApp(a.key)}
+            className={clsx(
+              'h-[34px] px-[14px] rounded-full border text-[14px]',
+              app === a.key ? 'border-btnPrimary bg-btnPrimary text-white' : 'border-newBorder hover:bg-newBgColorInner'
+            )}
+          >
+            {a.label}
+          </button>
+        ))}
       </div>
-      {showAddress && (
-        <div className="flex flex-col gap-[8px]" data-testid="connector-address">
-          <p className="text-[14px] leading-[1.6] text-textItemBlur">
-            In ChatGPT, Claude Code or another app that connects to MCP servers, add a connector with this address
-            and sign in when it asks.
-          </p>
-          <div className="flex flex-wrap gap-[8px]">
-            <input
-              readOnly
-              value={data.url}
-              aria-label="Connector address"
-              onFocus={(e) => e.currentTarget.select()}
-              className="flex-1 min-w-[240px] h-[38px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[12px] text-[14px]"
-            />
-            <button type="button" className={secondary} onClick={copy}>
-              Copy
-            </button>
+      {app === 'claude' && (
+        <div
+          role="tabpanel"
+          id="connector-tabpanel-claude"
+          aria-labelledby="connector-tab-claude"
+          className="flex flex-col gap-[16px]"
+          data-testid="connector-panel-claude"
+        >
+          <Steps>
+            <li>Choose “Add to Claude”. Claude opens with everything filled in: check it and choose Add.</li>
+            <li>Choose Connect. Sign in to {brand.name} if you’re asked to, and allow access.</li>
+            <li>
+              Ask Claude for posts, for example: “Write three Facebook posts for next week about our winter opening
+              hours.”
+            </li>
+          </Steps>
+          <div>
+            <a
+              href={data.installLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={primary}
+              data-testid="connector-add-to-claude"
+            >
+              Add to Claude
+            </a>
           </div>
         </div>
       )}
+      {app === 'chatgpt' && (
+        <div
+          role="tabpanel"
+          id="connector-tabpanel-chatgpt"
+          aria-labelledby="connector-tab-chatgpt"
+          className="flex flex-col gap-[16px]"
+          data-testid="connector-panel-chatgpt"
+        >
+          <Steps>
+            <li>
+              In ChatGPT on the web, open Plugins, choose the plus button, then “Add custom MCP server”.
+            </li>
+            <li>
+              Name it {brand.name}, paste the address below under Connection, and choose OAuth for authentication.
+            </li>
+            <li>
+              Tick “I understand and want to continue”, choose “Create as a plugin”, then sign in to {brand.name} and
+              allow access.
+            </li>
+          </Steps>
+          <ConnectorAddress url={data.url} />
+          <div>
+            <a
+              href={CHATGPT_PLUGINS}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={primary}
+              data-testid="connector-open-chatgpt"
+            >
+              Open ChatGPT
+            </a>
+          </div>
+          <Aside>
+            At the moment ChatGPT lets an app like this save posts on its Business, Enterprise and Edu plans.
+          </Aside>
+        </div>
+      )}
+      {app === 'other' && (
+        <div
+          role="tabpanel"
+          id="connector-tabpanel-other"
+          aria-labelledby="connector-tab-other"
+          className="flex flex-col gap-[16px]"
+          data-testid="connector-panel-other"
+        >
+          <Aside>
+            Le Chat, Claude Code, Cursor, VS Code and other apps that connect to MCP servers: add a connector with
+            this address, and sign in to {brand.name} when the app asks.
+          </Aside>
+          <ConnectorAddress url={data.url} />
+        </div>
+      )}
       <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="connector-what-it-can-do">
-        Claude can see your connected channels and your media library, add pictures from a link, save posts and
-        delete the ones still waiting
+        The assistant can see your connected channels and your media library, add pictures from a link, save posts
+        and delete the ones still waiting
         {data.profileShared ? ', and read your business profile so it uses your real details' : ''}. It can’t publish
         anything: every post it saves waits below for your approval.
       </p>
@@ -215,7 +312,7 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number }> = ({ posts, total }) 
       </ul>
     ) : (
       <p className="text-[15px] leading-[1.6]" data-testid="connector-waiting-empty">
-        Nothing is waiting. Posts Claude saves for you will appear here, and in the calendar as drafts.
+        Nothing is waiting. Posts an AI assistant saves for you will appear here, and in the calendar as drafts.
       </p>
     )}
     {total > posts.length && (
@@ -278,11 +375,11 @@ export const ConnectorPage: FC = () => {
     <Shell>
       <div className="flex flex-col gap-[6px]">
         <h1 className="text-[26px] font-[600]" data-testid="connector-heading">
-          Use {brand.name} in Claude
+          Use {brand.name} in Claude and ChatGPT
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          Ask Claude to write your posts in a chat. Everything it saves waits here for your approval: nothing is
-          published until you approve it.
+          Ask Claude, ChatGPT or another AI assistant to write your posts in a chat. Everything it saves waits here
+          for your approval: nothing is published until you approve it.
         </p>
       </div>
       {error ? (

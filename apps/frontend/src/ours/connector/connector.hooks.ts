@@ -1,5 +1,5 @@
 'use client';
-// OURS: data for the "Use Kanosena in Claude" screen (the assistant
+// OURS: data for the "Use Kanosena in Claude and ChatGPT" screen (the assistant
 // connector, libraries/nestjs-libraries/src/ours/connector).
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -41,6 +41,8 @@ export type ConnectorOverview =
 export interface ConnectorStatus {
   on: boolean;
   profileShared: boolean;
+  // our OAuth issuer, added to every answer the consent screen sends back
+  issuer?: string;
 }
 
 // Only whether it is on (no database reads): for the menu and the consent screen.

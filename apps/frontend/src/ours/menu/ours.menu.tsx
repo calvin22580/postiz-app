@@ -7,7 +7,8 @@ import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.h
 export const useOursFirstMenu = (
   t: (key: string, fallback: string) => string
 ) => {
-  // "Use Kanosena in Claude" shows only while the assistant connector is on
+  // "AI assistants" (Use Kanosena in Claude and ChatGPT) shows only while the
+  // assistant connector is on
   const { data: connector } = useConnectorStatus();
   return [
     {
@@ -97,7 +98,7 @@ export const useOursFirstMenu = (
     ...(connector?.on
       ? [
           {
-            name: t('ours_use_in_claude', 'Use in Claude'),
+            name: t('ours_ai_assistants', 'AI assistants'),
             icon: (
               <svg
                 xmlns="http://www.w3.org/2000/svg"
