@@ -90,6 +90,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `TEMPORAL_API_KEY` | `TEMPORAL_API_KEY` |
 | `R2_ACCESS_KEY` / `R2_SECRET_KEY` | `CLOUDFLARE_ACCESS_KEY` / `CLOUDFLARE_SECRET_ACCESS_KEY` |
 | `LINKEDIN_CLIENT_SECRET` | `LINKEDIN_CLIENT_SECRET` |
+| `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` |
 | `OURS_STRIPE_SECRET_KEY` | `OURS_STRIPE_SECRET_KEY` |
 
 To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.

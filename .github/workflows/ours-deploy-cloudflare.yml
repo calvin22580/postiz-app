@@ -67,6 +67,8 @@ jobs:
           WORKER_CLOUDFLARE_ACCESS_KEY: ${{ secrets.R2_ACCESS_KEY }}
           WORKER_CLOUDFLARE_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_KEY }}
           WORKER_LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+          WORKER_GOOGLE_GMB_CLIENT_ID: ${{ secrets.GOOGLE_GMB_CLIENT_ID }}
+          WORKER_GOOGLE_GMB_CLIENT_SECRET: ${{ secrets.GOOGLE_GMB_CLIENT_SECRET }}
           WORKER_OURS_STRIPE_SECRET_KEY: ${{ secrets.OURS_STRIPE_SECRET_KEY }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
