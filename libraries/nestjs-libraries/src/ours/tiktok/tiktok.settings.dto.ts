@@ -55,6 +55,10 @@ export const TIKTOK_PROMOTES_REQUIRED =
   'You need to indicate if your content promotes yourself, a third party, or both.';
 export const TIKTOK_BRANDED_NOT_PRIVATE =
   'Branded content visibility cannot be set to private.';
+export const TIKTOK_VIDEO_TOO_LONG =
+  'This video is longer than this TikTok account can post.';
+export const TIKTOK_CANNOT_POST_NOW =
+  'TikTok says this account can’t post right now. Please try again later.';
 
 // When "This content promotes a brand, product or service" is on, at least
 // one of "Your brand" / "Branded content" must be ticked.
@@ -187,4 +191,15 @@ export class OursTikTokDto {
     message: 'TikTok posts are published directly.',
   })
   content_posting_method: 'DIRECT_POST';
+
+  // Set by our panel from TikTok's creator info, so a post TikTok would refuse
+  // can't be saved (guidelines: check the video length, and stop if the
+  // creator can't post right now). Never sent to TikTok.
+  @IsOptional()
+  @IsIn([false], { message: TIKTOK_VIDEO_TOO_LONG })
+  video_too_long?: boolean;
+
+  @IsOptional()
+  @IsIn([false], { message: TIKTOK_CANNOT_POST_NOW })
+  cannot_post_now?: boolean;
 }

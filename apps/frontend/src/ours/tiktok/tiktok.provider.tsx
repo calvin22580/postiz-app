@@ -28,6 +28,7 @@ import {
 import {
   OursTikTokDto,
   TIKTOK_BRANDED_NOT_PRIVATE,
+  TIKTOK_CANNOT_POST_NOW,
   TIKTOK_PROMOTES_REQUIRED,
 } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.settings.dto';
 
@@ -77,8 +78,12 @@ const Interaction: FC<{
 const TikTokSettings: FC<{ values?: any }> = () => {
   const t = useT();
   const { register, watch, setValue } = useSettings();
-  const { value } = useIntegration();
+  const { value, integration } = useIntegration();
   const { data: creator, isLoading } = useTiktokCreatorInfo();
+  const brandedNotPrivate = t(
+    'ours_tiktok_branded_not_private',
+    TIKTOK_BRANDED_NOT_PRIVATE
+  );
 
   const media = value?.[0]?.image || [];
   const videoPath = media.find((p) => (p?.path?.indexOf?.('mp4') ?? -1) > -1)?.path;
@@ -87,12 +92,24 @@ const TikTokSettings: FC<{ values?: any }> = () => {
   const duration = useVideoDuration(videoPath);
 
   const privacyLevel = watch('privacy_level');
+  const postingMethod = watch('content_posting_method');
+  const autoAddMusic = watch('autoAddMusic');
   const disclose = !!watch('disclose');
   const yourBrand = !!watch('brand_organic_toggle');
   const brandedContent = !!watch('brand_content_toggle');
 
-  const info = creator && 'privacyLevelOptions' in creator ? creator : undefined;
-  const failure = creator && 'reason' in creator ? creator.reason : undefined;
+  const info =
+    creator && typeof creator === 'object' && 'privacyLevelOptions' in creator
+      ? creator
+      : undefined;
+  // Anything else that isn't creator info (a network error, an error body)
+  // counts as "couldn't load".
+  const failure =
+    creator && typeof creator === 'object' && 'reason' in creator
+      ? creator.reason
+      : !!integration?.id && !isLoading && !info
+      ? 'unavailable'
+      : undefined;
   const options = info?.privacyLevelOptions || [];
   const audited = !!info?.audited;
 
@@ -103,11 +120,18 @@ const TikTokSettings: FC<{ values?: any }> = () => {
     SELF_ONLY: t('ours_tiktok_privacy_only_me', 'Only me'),
   };
 
-  // Always published directly; TikTok's photo auto-music stays off.
+  // Always published directly; TikTok's photo auto-music stays off. Watched,
+  // not set once, because the form loads a saved post's values after mount.
   useEffect(() => {
-    setValue('content_posting_method', 'DIRECT_POST');
-    setValue('autoAddMusic', 'no');
-  }, []);
+    if (postingMethod !== 'DIRECT_POST') {
+      setValue('content_posting_method', 'DIRECT_POST', { shouldValidate: true });
+    }
+  }, [postingMethod]);
+  useEffect(() => {
+    if (autoAddMusic !== 'no') {
+      setValue('autoAddMusic', 'no');
+    }
+  }, [autoAddMusic]);
 
   // A saved choice TikTok no longer offers for this account is cleared, so
   // the owner picks again.
@@ -156,6 +180,15 @@ const TikTokSettings: FC<{ values?: any }> = () => {
       duration > info.maxVideoPostDurationSec,
     [info, duration]
   );
+
+  // A post TikTok would refuse can't be saved (checked by OursTikTokDto).
+  const cannotPost = failure === 'cannot_post';
+  useEffect(() => {
+    setValue('video_too_long', tooLong, { shouldValidate: true });
+  }, [tooLong]);
+  useEffect(() => {
+    setValue('cannot_post_now', cannotPost, { shouldValidate: true });
+  }, [cannotPost]);
 
   const label = useMemo(() => {
     if (!disclose) return '';
@@ -208,10 +241,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
       {!!failure && (
         <Note tone="warning">
           {failure === 'cannot_post'
-            ? t(
-                'ours_tiktok_cannot_post',
-                'TikTok says this account can’t post right now. Please try again later.'
-              )
+            ? t('ours_tiktok_cannot_post', TIKTOK_CANNOT_POST_NOW)
             : failure === 'reconnect'
             ? t(
                 'ours_tiktok_reconnect',
@@ -268,7 +298,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
             disabled={option === 'SELF_ONLY' && brandedContent}
             title={
               option === 'SELF_ONLY' && brandedContent
-                ? TIKTOK_BRANDED_NOT_PRIVATE
+                ? brandedNotPrivate
                 : undefined
             }
           >
@@ -360,7 +390,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
           </div>
           <div
             className={clsx('flex flex-col gap-[4px]', brandedBlocked && 'opacity-50')}
-            title={brandedBlocked ? TIKTOK_BRANDED_NOT_PRIVATE : undefined}
+            title={brandedBlocked ? brandedNotPrivate : undefined}
           >
             <div className={clsx(brandedBlocked && 'pointer-events-none')}>
               <Checkbox
@@ -371,7 +401,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
             </div>
             <div className="text-[12px] text-textItemBlur">
               {brandedBlocked
-                ? TIKTOK_BRANDED_NOT_PRIVATE
+                ? brandedNotPrivate
                 : t(
                     'ours_tiktok_branded_content_help',
                     'You are promoting another brand or a third party. TikTok labels the post "Paid partnership".'
@@ -382,7 +412,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
             <div className="text-[13px]">{label}</div>
           ) : (
             <div className="text-[13px] text-red-400">
-              {TIKTOK_PROMOTES_REQUIRED}
+              {t('ours_tiktok_promotes_required', TIKTOK_PROMOTES_REQUIRED)}
             </div>
           )}
         </div>

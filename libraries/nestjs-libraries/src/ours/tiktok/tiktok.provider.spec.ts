@@ -9,8 +9,11 @@ import {
 import {
   OursTikTokDto,
   TIKTOK_BRANDED_NOT_PRIVATE,
+  TIKTOK_CANNOT_POST_NOW,
   TIKTOK_PROMOTES_REQUIRED,
+  TIKTOK_VIDEO_TOO_LONG,
 } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.settings.dto';
+import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { TikTokDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/tiktok.dto';
 import { TiktokProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
@@ -124,7 +127,7 @@ describe('our TikTok provider', () => {
     });
 
     fetchMock.mockReturnValueOnce(
-      json({ data: {}, error: { code: 'access_token_invalid' } }, 401)
+      json({ data: {}, error: { code: 'scope_not_authorized' } }, 401)
     );
     expect(await new OursTiktokProvider().creatorInfo('token')).toEqual({
       ok: false,
@@ -138,21 +141,63 @@ describe('our TikTok provider', () => {
     });
   });
 
+  it('asks for a fresh token when TikTok says it expired', async () => {
+    fetchMock.mockReturnValueOnce(
+      json({ data: {}, error: { code: 'access_token_invalid' } }, 401)
+    );
+    await expect(
+      new OursTiktokProvider().creatorInfo('token')
+    ).rejects.toBeInstanceOf(RefreshToken);
+  });
+
   it('publishes directly and "Only me" until the audit', () => {
     const chosen = saved({
       privacy_level: 'PUBLIC_TO_EVERYONE',
-      content_posting_method: 'UPLOAD',
+      autoAddMusic: 'yes',
     }) as any;
     expect(tiktokPostSettings(chosen, {})).toMatchObject({
       privacy_level: 'SELF_ONLY',
       content_posting_method: 'DIRECT_POST',
+      autoAddMusic: 'no',
     });
     expect(
       tiktokPostSettings(chosen, { OURS_TIKTOK_AUDITED: 'true' })
     ).toMatchObject({
       privacy_level: 'PUBLIC_TO_EVERYONE',
       content_posting_method: 'DIRECT_POST',
+      autoAddMusic: 'no',
     });
+  });
+
+  it('never falls back to "Everyone" when no privacy was chosen', () => {
+    const audited = { OURS_TIKTOK_AUDITED: 'true' };
+    for (const privacy_level of ['', undefined, 'EVERYONE']) {
+      expect(
+        tiktokPostSettings(saved({ privacy_level }) as any, audited).privacy_level
+      ).toBe('SELF_ONLY');
+    }
+  });
+
+  it('refuses a post saved for the TikTok inbox instead of publishing it', async () => {
+    const upstream = vi
+      .spyOn(TiktokProvider.prototype, 'postPending')
+      .mockResolvedValue([]);
+    await expect(
+      new OursTiktokProvider().postPending(
+        'id',
+        'token',
+        [
+          {
+            id: 'post',
+            message: 'Hello',
+            settings: saved({ content_posting_method: 'UPLOAD' }),
+            media: [],
+          } as any,
+        ],
+        {} as any
+      )
+    ).rejects.toThrow('save it again');
+    expect(upstream).not.toHaveBeenCalled();
   });
 
   it('sends the held settings to TikTok', async () => {
@@ -263,6 +308,18 @@ describe('TikTok post settings (TikTok Content Sharing Guidelines)', () => {
         saved({ disclose: true, brand_content_toggle: true })
       )
     ).toEqual([TIKTOK_BRANDED_NOT_PRIVATE]);
+  });
+
+  it('can\'t be saved when TikTok would refuse the post', async () => {
+    expect(
+      await messages(OursTikTokDto, saved({ video_too_long: false, cannot_post_now: false }))
+    ).toEqual([]);
+    expect(await messages(OursTikTokDto, saved({ video_too_long: true }))).toEqual([
+      TIKTOK_VIDEO_TOO_LONG,
+    ]);
+    expect(await messages(OursTikTokDto, saved({ cannot_post_now: true }))).toEqual([
+      TIKTOK_CANNOT_POST_NOW,
+    ]);
   });
 
   it('refuses the inbox mode', async () => {

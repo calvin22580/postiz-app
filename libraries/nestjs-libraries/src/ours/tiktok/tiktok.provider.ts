@@ -17,13 +17,17 @@ import {
   PostResponse,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { TiktokProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
-import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import {
+  BadBody,
+  RefreshToken,
+} from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { rebrandText } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import {
   OursTikTokDto,
   TIKTOK_BRANDED_NOT_PRIVATE,
+  TIKTOK_PRIVACY_LEVELS,
   TiktokCreatorInfo,
 } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.settings.dto';
 
@@ -33,14 +37,20 @@ export const isTiktokAudited = (env: NodeJS.ProcessEnv = process.env) =>
   (env.OURS_TIKTOK_AUDITED || '').trim().toLowerCase() === 'true';
 
 // The settings TikTok receives: what the owner chose, held to what our app is
-// allowed to do today.
+// allowed to do today. A missing or unknown privacy choice becomes "Only me",
+// never upstream's "Everyone" default (drafts skip the settings check).
 export const tiktokPostSettings = (
   settings: OursTikTokDto,
   env: NodeJS.ProcessEnv = process.env
 ): OursTikTokDto => ({
   ...settings,
   content_posting_method: 'DIRECT_POST',
-  privacy_level: isTiktokAudited(env) ? settings?.privacy_level : 'SELF_ONLY',
+  autoAddMusic: 'no',
+  privacy_level:
+    isTiktokAudited(env) &&
+    (TIKTOK_PRIVACY_LEVELS as readonly string[]).includes(settings?.privacy_level)
+      ? settings.privacy_level
+      : 'SELF_ONLY',
 });
 
 @Rules(
@@ -79,6 +89,11 @@ export class OursTiktokProvider extends TiktokProvider {
       const { data, error } = await response.json();
       const code: string = error?.code || 'ok';
 
+      // TikTok access tokens last a day: the dashboard function route
+      // refreshes the token and asks again.
+      if (code === 'access_token_invalid') {
+        throw new RefreshToken('tiktok', JSON.stringify(error), Buffer.from(''));
+      }
       if (code.indexOf('spam_risk') === 0 || code === 'reached_active_user_cap') {
         return { ok: false, reason: 'cannot_post' };
       }
@@ -86,9 +101,7 @@ export class OursTiktokProvider extends TiktokProvider {
         return {
           ok: false,
           reason:
-            response.status === 401 ||
-            code.indexOf('access_token') > -1 ||
-            code.indexOf('scope') > -1
+            response.status === 401 || code.indexOf('scope') > -1
               ? 'reconnect'
               : 'unavailable',
         };
@@ -110,6 +123,9 @@ export class OursTiktokProvider extends TiktokProvider {
         audited,
       };
     } catch (err) {
+      if (err instanceof RefreshToken) {
+        throw err;
+      }
       return { ok: false, reason: 'unavailable' };
     }
   }
@@ -121,6 +137,21 @@ export class OursTiktokProvider extends TiktokProvider {
     postDetails: PostDetails<any>[],
     integration: Integration
   ): Promise<PostResponse[]> {
+    // Saved by upstream's panel for TikTok's inbox ("I'll finish it in the
+    // app"). Publishing it directly would change what the owner approved.
+    if (
+      postDetails.some(
+        (post) => post?.settings?.content_posting_method === 'UPLOAD'
+      )
+    ) {
+      throw new BadBody(
+        'tiktok-error-upload',
+        JSON.stringify({ content_posting_method: 'UPLOAD' }),
+        Buffer.from(''),
+        'This TikTok post was saved for your TikTok inbox, which we no longer use. Open the post, check its TikTok settings and save it again.'
+      );
+    }
+
     const held = postDetails.map((post) => ({
       ...post,
       settings: tiktokPostSettings(post.settings),
