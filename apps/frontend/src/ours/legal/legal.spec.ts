@@ -130,6 +130,37 @@ describe('legal pages', () => {
     expect(html).toContain('ico.org.uk/make-a-complaint');
   });
 
+  it('covers YouTube, Pinterest and Bluesky before they are offered', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    expect(privacy).toContain('<strong>YouTube:</strong>');
+    expect(privacy).toContain('<strong>Pinterest:</strong>');
+    expect(privacy).toContain('<strong>Bluesky:</strong>');
+    // YouTube API Services Developer Policies, section III.A
+    expect(privacy).toContain('uses YouTube API Services');
+    expect(privacy).toContain('https://policies.google.com/privacy');
+    expect(privacy).toContain(
+      'https://security.google.com/settings/security/permissions'
+    );
+    expect(privacy).toContain('within 7 days');
+    // the limits in section 5 apply to them too
+    expect(privacy).toContain(
+      'Everything in this section applies equally to what we receive from YouTube, Pinterest and Bluesky.'
+    );
+    expect(privacy).toContain('We never ask for your main Bluesky password.');
+    expect(privacy).toContain('https://policy.pinterest.com/en-gb/privacy-policy');
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('href="https://www.youtube.com/t/terms"');
+    expect(terms).toContain('you agree to be bound by');
+    expect(terms).toContain('Community Guidelines');
+
+    const deletion = render(DataDeletion, legalFacts({}));
+    expect(deletion).toContain('<strong>YouTube:</strong>');
+    expect(deletion).toContain('<strong>Pinterest:</strong>');
+    expect(deletion).toContain('<strong>Bluesky:</strong>');
+    expect(deletion).toContain('Data we received from YouTube is deleted within 7 days');
+  });
+
   it('every page links to every public page and never names upstream', () => {
     for (const page of pages) {
       const html = render(page, legalFacts({}));
