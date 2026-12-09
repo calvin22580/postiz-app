@@ -414,8 +414,13 @@ const makeService = () => {
   const signals = { record: vi.fn(async () => ({ id: 'sig-1' })) };
   // Content engine E4: brand memory is off unless a test says otherwise
   const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (): Promise<string> => '') };
-  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never);
-  return { service, repo, usage, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
+  // Photo touch-ups: off unless a test switches them on and adds a photo
+  const photos = {
+    summary: vi.fn(async (): Promise<any> => null),
+    photoForPost: vi.fn(async (): Promise<any> => null),
+  };
+  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never);
+  return { service, repo, usage, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos };
 };
 
 describe('CaptionService.runWriting', () => {
@@ -532,7 +537,7 @@ describe('CaptionService.approve', () => {
     expect(body.posts[0].value[0].id).toHaveLength(10);
     expect(body.posts[0].value[0].content).toBe('<p>Fresh bread &amp; cakes</p><p>&lt;b&gt;Harbour Lane&lt;/b&gt;</p>');
     expect(body.date).toBe('2030-01-07T12:30:00');
-    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null);
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', null, false);
   });
 
   it('never schedules on a real platform account', async () => {
@@ -644,12 +649,12 @@ describe('CaptionService graphics', () => {
       layout: 'card',
       facts: [{ id: 'services.1', field: 'services', value: 'Celebration cakes to order' }],
     });
-    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('png'));
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('png'), 'image/png');
     const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
     expect(body.posts[0].value[0].image).toEqual([
       { id: 'media-1', path: 'http://localhost:4200/uploads/2030/01/01/abc.png' },
     ]);
-    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', 'http://localhost:4200/uploads/2030/01/01/abc.png');
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', 'http://localhost:4200/uploads/2030/01/01/abc.png', false);
   });
 
   it('schedules without an image when the owner chose no graphic', async () => {
@@ -703,6 +708,105 @@ describe('CaptionService graphics', () => {
     await expect(service.getGraphic('org-1', 'd1')).rejects.toThrow('no graphic');
     repo.getDraft.mockResolvedValue(null);
     await expect(service.getGraphic('org-1', 'd1')).rejects.toThrow('Caption not found');
+  });
+});
+
+describe('CaptionService photos (photo touch-ups)', () => {
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    status: 'PENDING_APPROVAL',
+    platform: 'instagram',
+    scheduledFor: new Date('2030-01-09T18:30:00Z'),
+    text: 'Celebration cakes to order at Harbour Lane Bakery',
+    facts: [{ id: 'services.1', field: 'services', value: 'Celebration cakes to order' }],
+    graphicLayout: null,
+    photoId: 'p1',
+    ...over,
+  });
+  beforeEach(() => {
+    process.env.SANDBOX_CHANNEL_ENABLED = 'true';
+    process.env.OURS_PHOTO_EDITS = 'true';
+  });
+  afterEach(() => {
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+    delete process.env.OURS_PHOTO_EDITS;
+  });
+
+  it('attaches the owner’s touched-up photo instead of the graphic, and asks for the “made with AI” label', async () => {
+    const { service, repo, posts, graphics, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true });
+    await service.approve('org-1', 'd1', 'sbx');
+
+    expect(photos.photoForPost).toHaveBeenCalledWith('org-1', 'p1');
+    expect(graphics.render).not.toHaveBeenCalled();
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('jpeg'), 'image/jpeg');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'sandbox', made_with_ai: true });
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', 'http://localhost:4200/uploads/2030/01/01/abc.png', true);
+  });
+
+  it('asks for no label when the owner chose their original photo', async () => {
+    const { service, repo, posts, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: false });
+    await service.approve('org-1', 'd1', 'sbx');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'sandbox' });
+    expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false);
+  });
+
+  it('schedules nothing, and says why, when the chosen photo was deleted', async () => {
+    const { service, repo, posts, plans } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('was deleted');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1');
+    expect(plans.giveBack).toHaveBeenCalled();
+  });
+
+  it('goes back to the graphic when photo touch-ups are switched off', async () => {
+    delete process.env.OURS_PHOTO_EDITS;
+    const { service, repo, graphics, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    await service.approve('org-1', 'd1', 'sbx');
+    expect(photos.photoForPost).not.toHaveBeenCalled();
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('png'), 'image/png');
+  });
+
+  it('previews the photo as the post will carry it', async () => {
+    const { service, repo, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true });
+    expect(await service.getGraphic('org-1', 'd1')).toEqual({ image: Buffer.from('jpeg'), mime: 'image/jpeg' });
+  });
+
+  it('chooses a photo only while waiting, only one of the business’s own, and only while switched on', async () => {
+    const { service, repo, photos } = makeService();
+    (repo as any).setPhoto = vi.fn(async () => true);
+    repo.getDraft.mockResolvedValue(draft({ photoId: null }));
+    await expect(service.setPhoto('org-1', 'd1', 'p9')).rejects.toThrow('Photo not found');
+    photos.summary.mockResolvedValueOnce({ id: 'p1' });
+    await service.setPhoto('org-1', 'd1', 'p1');
+    expect((repo as any).setPhoto).toHaveBeenLastCalledWith('org-1', 'd1', 'p1');
+    await service.setPhoto('org-1', 'd1', null);
+    expect((repo as any).setPhoto).toHaveBeenLastCalledWith('org-1', 'd1', null);
+    repo.getDraft.mockResolvedValue(draft({ status: 'APPROVED' }));
+    await expect(service.setPhoto('org-1', 'd1', null)).rejects.toThrow('already approved');
+    delete process.env.OURS_PHOTO_EDITS;
+    await expect(service.setPhoto('org-1', 'd1', null)).rejects.toThrow('Not found');
+  });
+
+  it('shows which posts use a photo, and whether it is touched up', async () => {
+    const { service, repo, photos } = makeService();
+    repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', startedAt: new Date() } as never);
+    repo.getDrafts.mockResolvedValue([draft(), draft({ id: 'd2', photoId: null })] as never);
+    photos.summary.mockResolvedValue({ id: 'p1', useEdited: true, edit: { demo: false }, version: 5 });
+    const { week } = (await service.getWeek('org-1')) as any;
+    expect(week.captions[0].graphic).toMatchObject({ choice: 'photo', layout: null, photo: { id: 'p1', edited: true, demo: false, version: 5 } });
+    expect(week.captions[1].graphic).toMatchObject({ choice: 'auto', photo: null });
+    expect(photos.summary).toHaveBeenCalledTimes(1);
   });
 });
 

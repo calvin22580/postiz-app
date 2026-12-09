@@ -6,6 +6,7 @@
 //
 // Allowances reset each month on the customer's billing date: the day their
 // paid plan started (plan.service.ts usagePeriod).
+import { isPhotoEditingEnabled } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
 // What we count each month. Labels are written to finish the sentence
 // "You've used all 5 …" and to sit under a meter on the plan screen.
@@ -36,18 +37,29 @@ export const METRICS = [
     label: 'blog posts',
     title: 'Blog posts written',
   },
+  // photo touch-ups (09/12/2026): AI edits of the owner's own photos
+  {
+    key: 'photoEdits',
+    label: 'photo touch-ups',
+    title: 'Photo touch-ups',
+  },
 ] as const;
 
 export type MeteredKey = (typeof METRICS)[number]['key'];
 
 // metrics that make an AI call, so they also count towards the fair-use cap
-export const AI_METRICS: MeteredKey[] = ['captionWeeks', 'rewrites', 'profileBuilds', 'blogPosts'];
+export const AI_METRICS: MeteredKey[] = ['captionWeeks', 'rewrites', 'profileBuilds', 'blogPosts', 'photoEdits'];
 
 // Allowances that depend on a feature that may be switched off: blog posts
-// are only shown once they are on (OURS_BLOG_POSTS), so nobody is offered
-// something they can't use yet.
+// and photo touch-ups are only shown once they are on (OURS_BLOG_POSTS,
+// OURS_PHOTO_EDITS), so nobody is offered something they can't use yet.
+const METRIC_SWITCHES: Partial<Record<MeteredKey, (env: NodeJS.ProcessEnv) => boolean>> = {
+  blogPosts: (env) => env.OURS_BLOG_POSTS === 'true',
+  photoEdits: isPhotoEditingEnabled,
+};
+
 export const shownMetrics = (env: NodeJS.ProcessEnv = process.env) =>
-  METRICS.filter((m) => m.key !== 'blogPosts' || env.OURS_BLOG_POSTS === 'true');
+  METRICS.filter((m) => METRIC_SWITCHES[m.key]?.(env) ?? true);
 
 export interface PlanLimits extends Record<MeteredKey, number> {
   // connected channels at any one time (not monthly)
@@ -93,6 +105,8 @@ export const PAID_PLANS: PlanDefinition[] = [
       platforms: 1,
       // blog posts B1, agreed 26/11/2026
       blogPosts: 2,
+      // photo touch-ups, about 5p each (Nano Banana 3 at 2K)
+      photoEdits: 10,
       trackedSearches: 10,
       aiSpendUsd: 8,
     },
@@ -111,6 +125,7 @@ export const PAID_PLANS: PlanDefinition[] = [
       channels: 4,
       platforms: 2,
       blogPosts: 4,
+      photoEdits: 30,
       trackedSearches: 25,
       aiSpendUsd: 15,
     },
@@ -129,6 +144,7 @@ export const PAID_PLANS: PlanDefinition[] = [
       channels: 8,
       platforms: 3,
       blogPosts: 8,
+      photoEdits: 60,
       trackedSearches: 50,
       aiSpendUsd: 30,
     },
@@ -151,6 +167,7 @@ export const TRIAL_PLAN: PlanDefinition = {
     channels: 3,
     platforms: 3,
     blogPosts: 1,
+    photoEdits: 5,
     trackedSearches: 10,
     aiSpendUsd: 3,
   },

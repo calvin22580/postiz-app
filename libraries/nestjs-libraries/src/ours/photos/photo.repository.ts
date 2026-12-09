@@ -1,0 +1,148 @@
+// OURS: photo touch-ups. Every query is scoped by organizationId (our tables
+// have no Prisma relation to upstream models).
+import { Injectable } from '@nestjs/common';
+import { OursCaptionStatus, OursPhotoEditStatus, Prisma } from '@prisma/client';
+import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+
+const PHOTO_SELECT = {
+  id: true,
+  originalPath: true,
+  width: true,
+  height: true,
+  editKind: true,
+  editNote: true,
+  editStatus: true,
+  editedPath: true,
+  editProvider: true,
+  editModel: true,
+  editError: true,
+  editStartedAt: true,
+  editCount: true,
+  useEdited: true,
+  createdAt: true,
+  updatedAt: true,
+} satisfies Prisma.OursPhotoSelect;
+
+export type StoredPhoto = Prisma.OursPhotoGetPayload<{ select: typeof PHOTO_SELECT }>;
+
+// a photo that isn't being touched up right now
+const notEditing: Prisma.OursPhotoWhereInput = {
+  OR: [{ editStatus: null }, { editStatus: { not: OursPhotoEditStatus.EDITING } }],
+};
+
+@Injectable()
+export class PhotoRepository {
+  constructor(
+    private _photo: PrismaRepository<'oursPhoto'>,
+    private _draft: PrismaRepository<'oursCaptionDraft'>
+  ) {}
+
+  // newest first
+  latest(orgId: string, take: number) {
+    return this._photo.model.oursPhoto.findMany({
+      where: { organizationId: orgId },
+      orderBy: { createdAt: 'desc' },
+      take,
+      select: PHOTO_SELECT,
+    });
+  }
+
+  getPhoto(orgId: string, id: string) {
+    return this._photo.model.oursPhoto.findFirst({
+      where: { organizationId: orgId, id },
+      select: PHOTO_SELECT,
+    });
+  }
+
+  create(orgId: string, body: { originalPath: string; width: number; height: number }) {
+    return this._photo.model.oursPhoto.create({
+      data: { organizationId: orgId, ...body },
+      select: PHOTO_SELECT,
+    });
+  }
+
+  // Starts a touch-up and counts it, unless one is already running or the
+  // photo has had its share. False when either is the case (for example a
+  // double click).
+  async startEdit(orgId: string, id: string, body: { kind: string; note: string | null; maxEdits: number }) {
+    const { count } = await this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id, editCount: { lt: body.maxEdits }, ...notEditing },
+      data: {
+        editStatus: OursPhotoEditStatus.EDITING,
+        editKind: body.kind,
+        editNote: body.note,
+        editError: null,
+        editStartedAt: new Date(),
+        editCount: { increment: 1 },
+      },
+    });
+    return count === 1;
+  }
+
+  // The touch-up is ready and becomes the version posts get. Returns the
+  // touch-up it replaced, so its file can be removed; null when the photo
+  // is no longer being touched up (deleted, or timed out).
+  async finishEdit(orgId: string, id: string, body: { editedPath: string; provider: string; model: string }) {
+    const before = await this.getPhoto(orgId, id);
+    const { count } = await this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING },
+      data: {
+        editStatus: OursPhotoEditStatus.READY,
+        editedPath: body.editedPath,
+        editProvider: body.provider,
+        editModel: body.model,
+        editError: null,
+        useEdited: true,
+      },
+    });
+    return count === 1 ? { replaced: before?.editedPath || null } : null;
+  }
+
+  // A failed touch-up. The previous touch-up, if any, stays, but the owner
+  // sees the failure; `refund` takes the attempt off the photo's count when
+  // nothing was billed.
+  failEdit(orgId: string, id: string, error: string, refund: boolean) {
+    return this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING },
+      data: {
+        editStatus: OursPhotoEditStatus.FAILED,
+        editError: error,
+        ...(refund ? { editCount: { decrement: 1 } } : {}),
+      },
+    });
+  }
+
+  // touch-ups still "in progress" long after they started (a restart)
+  failStale(orgId: string, startedBefore: Date, error: string) {
+    return this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, editStatus: OursPhotoEditStatus.EDITING, editStartedAt: { lt: startedBefore } },
+      data: { editStatus: OursPhotoEditStatus.FAILED, editError: error },
+    });
+  }
+
+  // The version posts get. The touch-up can only be chosen while there is a
+  // finished one.
+  async setUseEdited(orgId: string, id: string, useEdited: boolean) {
+    const { count } = await this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id, ...(useEdited ? { editedPath: { not: null } } : {}) },
+      data: { useEdited },
+    });
+    return count === 1;
+  }
+
+  async remove(orgId: string, id: string) {
+    const { count } = await this._photo.model.oursPhoto.deleteMany({
+      where: { organizationId: orgId, id },
+    });
+    return count === 1;
+  }
+
+  // Weekly posts still waiting for approval that use a photo go back to
+  // their graphic. Approved posts carry their own copy and keep it.
+  clearFromWaitingPosts(orgId: string, photoId: string) {
+    return this._draft.model.oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, photoId, status: { not: OursCaptionStatus.APPROVED } },
+      data: { photoId: null },
+    });
+  }
+}

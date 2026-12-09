@@ -59,6 +59,7 @@ export class ErasureRepository {
       | 'oursBrandMemoryRun'
       | 'oursBlogPost'
       | 'oursTrackedSearch'
+      | 'oursPhoto'
     >
   ) {}
 
@@ -108,9 +109,10 @@ export class ErasureRepository {
   }
 
   // Files to remove from storage before their rows are scrubbed: the media
-  // library and the graphics attached to our captions.
+  // library, the graphics attached to our captions and the owner's photos
+  // with their touch-ups.
   async storedFiles(orgId: string) {
-    const [media, drafts, clippings, clips] = await Promise.all([
+    const [media, drafts, clippings, clips, photos] = await Promise.all([
       this._upstream.model.media.findMany({
         where: { organizationId: orgId, path: { not: '' } },
         select: { path: true, thumbnail: true },
@@ -127,6 +129,10 @@ export class ErasureRepository {
         where: { clipping: { organizationId: orgId } },
         select: { path: true, thumbnail: true },
       }),
+      this._ours.model.oursPhoto.findMany({
+        where: { organizationId: orgId },
+        select: { originalPath: true, editedPath: true },
+      }),
     ]);
     // an approved graphic is also in the media library: list each file once
     const paths = [
@@ -134,6 +140,7 @@ export class ErasureRepository {
       ...drafts.map((draft) => draft.graphicPath),
       ...clippings.map((clipping) => clipping.thumbnail),
       ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
+      ...photos.flatMap((photo) => [photo.originalPath, photo.editedPath]),
     ].filter((path): path is string => !!path);
     return [...new Set(paths)];
   }
@@ -199,6 +206,7 @@ export class ErasureRepository {
     await this._ours.model.oursBrandKit.deleteMany({ where: org });
     await this._ours.model.oursSeasonalSettings.deleteMany({ where: org });
     await this._ours.model.oursTrackedSearch.deleteMany({ where: org });
+    await this._ours.model.oursPhoto.deleteMany({ where: org });
 
     // upstream rows nothing points at
     await this._upstream.model.errors.deleteMany({ where: org });

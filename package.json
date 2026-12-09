@@ -56,6 +56,7 @@
     "@copilotkit/runtime": "1.72.0",
     "@copilotkit/runtime-client-gql": "1.72.0",
     "@dub/analytics": "^0.0.32",
+    "@google/genai": "3.8.0",
     "@hookform/resolvers": "^3.3.4",
     "@langchain/community": "^1.1.27",
     "@langchain/core": "^1.1.39",

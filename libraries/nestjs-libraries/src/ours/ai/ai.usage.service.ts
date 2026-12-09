@@ -20,7 +20,7 @@ export class AiUsageService {
   async logCall(orgId: string, feature: string, usage: AiCallUsage) {
     const cost = costUsd(usage.model, usage);
     this._logger.log(
-      `AI call org=${orgId} feature=${feature} model=${usage.model} in=${usage.inputTokens} out=${usage.outputTokens} cost=${cost ?? 'unknown'} USD`
+      `AI call org=${orgId} feature=${feature} model=${usage.model} in=${usage.inputTokens} out=${usage.outputTokens}${usage.imageOutputTokens ? ` image=${usage.imageOutputTokens}` : ''} cost=${cost ?? 'unknown'} USD`
     );
     try {
       return await this._aiUsageRepository.logUsage(orgId, {

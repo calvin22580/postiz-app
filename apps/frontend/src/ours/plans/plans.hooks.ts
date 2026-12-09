@@ -3,8 +3,9 @@
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
-// blogPosts: only sent while blog posts are switched on (B1)
-export type MetricKey = 'captionWeeks' | 'postsScheduled' | 'rewrites' | 'profileBuilds' | 'blogPosts';
+// blogPosts: only sent while blog posts are switched on (B1); photoEdits:
+// only while photo touch-ups are
+export type MetricKey = 'captionWeeks' | 'postsScheduled' | 'rewrites' | 'profileBuilds' | 'blogPosts' | 'photoEdits';
 
 export interface PlanCard {
   key: string;

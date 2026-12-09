@@ -41,6 +41,10 @@ import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.pos
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
+import { PhotosController } from '@gitroom/backend/ours/photos.controller';
+import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
+import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -52,6 +56,7 @@ const authenticatedController = [
   PerformanceController,
   BlogPostsController,
   SearchController,
+  PhotosController,
 ];
 
 // No sign-in: callers prove who they are another way (Stripe signs its
@@ -87,6 +92,9 @@ const publicController = [StripeWebhookController];
     BlogPostRepository,
     SearchService,
     SearchRepository,
+    PhotoService,
+    PhotoRepository,
+    PhotoStorage,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
     // routes (global, so upstream's modules need no change)
     {

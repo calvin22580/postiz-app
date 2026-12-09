@@ -40,6 +40,10 @@ export interface Caption {
     // the image attached to the scheduled post, once approved
     path: string | null;
     profileVersion: number | null;
+    // photo touch-ups: the owner's photo this post uses instead of a graphic
+    photo: { id: string; edited: boolean; demo: boolean; version: number } | null;
+    // the attached image was touched up with AI (the post asked for the label)
+    madeWithAi: boolean;
   };
 }
 
