@@ -42,7 +42,7 @@ const clientAndGmb = () => {
 export class GmbProvider extends SocialAbstract implements SocialProvider {
   override maxConcurrentJob = 3;
   identifier = 'gmb';
-  name = 'Google My Business';
+  name = 'Google Business Profile'; // OURS (2026-12-09): Google's current product name, shown on the add-channel screen
   isBetweenSteps = true;
   multiAdd = true;
   pageRequiredToPost = true;
