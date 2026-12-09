@@ -32,8 +32,8 @@ Everything needed to set up the TikTok developer app, record the demo video and 
 | Products | Login Kit, Content Posting API |
 | Login Kit redirect URI | `https://app.kanosena.com/integrations/social/tiktok` |
 | Content Posting API | **Direct Post: on** |
-| Scopes | `user.info.basic`, `user.info.profile`, `video.publish` (nothing else) |
-| URL properties | Domain `kanosena.com` (DNS record in Cloudflare). Covers the website, `app.kanosena.com` (terms, privacy) and `media.kanosena.com` (photos TikTok pulls by URL) |
+| Scopes | `user.info.basic`, `user.info.profile`, `video.publish`. TikTok adds `video.upload` with the Content Posting API and it can't be removed (checked 09/12/2026); we never request it |
+| URL properties | Domain `kanosena.com`, verified 09/12/2026 for production and for the Sandbox, each with its own `tiktok-developers-site-verification` TXT record at the root of kanosena.com in Cloudflare (keep both). Covers the website, `app.kanosena.com` (terms, privacy) and `media.kanosena.com` (photos TikTok pulls by URL) |
 
 ## Secrets
 
@@ -46,7 +46,7 @@ Set them from the Mac with `gh secret set` (never in chat, never in the repo). T
 
 ## Scopes and why
 
-The code checks that every scope it asks for was granted, so the app must have exactly these three.
+The code asks for exactly these three and checks that every one was granted. The app also lists `video.upload`, which TikTok bundles with the Content Posting API; the authorise URL never asks for it, so users are not shown it.
 
 | Scope | Use in Kanosena | Shown in the demo at |
 |---|---|---|
@@ -54,7 +54,7 @@ The code checks that every scope it asks for was granted, so the app must have e
 | `user.info.profile` | Read the @username to link to the profile and to the published post | The "open on TikTok" link after posting |
 | `video.publish` | Publish the post the owner approved, at the time they chose (Direct Post), and poll its status | Posting |
 
-Not requested: `video.upload` (inbox drafts; Kanosena publishes what the owner approved) and `user.info.stats` (only upstream's hidden Analytics screen used it).
+Not requested: `video.upload` (inbox drafts; Kanosena publishes what the owner approved, so it never sends drafts to the TikTok inbox; TikTok adds this scope to the app automatically) and `user.info.stats` (only upstream's hidden Analytics screen used it).
 
 **Later:** `video.list`, for post views, likes, comments and shares on "What worked". TikTok's List Videos only reads public videos, and before the audit every post is private, so the first demo cannot show it. Add it in an app revision once the audit passes, with its own demo of "What worked". Until then our provider returns no TikTok post statistics.
 
@@ -62,7 +62,7 @@ Not requested: `video.upload` (inbox drafts; Kanosena publishes what the owner a
 
 **Login Kit.** Kanosena is a social media service for UK small businesses. The owner connects their TikTok account with the Add channel button. TikTok's consent screen opens; after they agree, Kanosena shows the account's name and picture (`user.info.basic`) and @username (`user.info.profile`) in their channel list, so they can see which account their posts will go to. They can disconnect it at any time from the same screen.
 
-**Content Posting API (Direct Post).** The owner creates or approves a post with a photo or video, picks TikTok, and fills in TikTok's settings on our posting panel: the account name from a fresh creator info call, who can see the post (only the options TikTok returns, no default), comments, Duet and Stitch (off by default, greyed out if the creator disabled them), and the commercial content disclosure. TikTok's Music Usage Confirmation (and Branded Content Policy when relevant) is shown before the post button. When the owner posts or schedules it, Kanosena publishes it with `video.publish`, polls the publish status and shows the result, with a link to the account on TikTok (`user.info.profile` gives the @username). Kanosena never posts anything the owner has not approved, adds no watermark or branding, and lets the owner edit all text before posting.
+**Content Posting API (Direct Post).** The owner creates or approves a post with a photo or video, picks TikTok, and fills in TikTok's settings on our posting panel: the account name from a fresh creator info call, who can see the post (only the options TikTok returns, no default), comments, Duet and Stitch (off by default, greyed out if the creator disabled them), and the commercial content disclosure. TikTok's Music Usage Confirmation (and Branded Content Policy when relevant) is shown before the post button. When the owner posts or schedules it, Kanosena publishes it with `video.publish`, polls the publish status and shows the result, with a link to the account on TikTok (`user.info.profile` gives the @username). Kanosena never posts anything the owner has not approved, adds no watermark or branding, and lets the owner edit all text before posting. We do not use draft upload: `video.upload` is listed because it comes with the Content Posting API, but Kanosena never requests it.
 
 ## Demo video script (Sandbox, one video, under 50 MB)
 
@@ -90,3 +90,9 @@ Answers to have ready: what Kanosena does (as above), who uses it (UK small busi
 - https://developers.tiktok.com/docs/en/content-posting-api-media-transfer-guide
 - https://developers.tiktok.com/docs/en/add-a-sandbox
 - https://developers.tiktok.com/docs/en/tiktok-api-scopes
+
+## Where the app stands (09/12/2026)
+
+- Organisation "Steady Lamp Ltd" and app "Kanosena" (app ID 7717408964631300114), developer account support@kanosena.com.
+- Sandbox "Kanosena demo" holds the full setup above (it has its own client key and secret). Production is a draft with the app name only: TikTok won't save production until the App review text and demo video are filled in.
+- To submit: production page → Import → "Kanosena demo" copies the Sandbox setup, then add the review text and video, save, and submit.
