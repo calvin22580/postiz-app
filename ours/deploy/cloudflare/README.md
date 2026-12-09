@@ -94,7 +94,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `OURS_STRIPE_SECRET_KEY` | `OURS_STRIPE_SECRET_KEY` |
 | `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` | `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` (OAuth client in the separate `kanosena-youtube` Google Cloud project, see `ours/docs/platform-review/youtube.md`) |
 | `PINTEREST_CLIENT_ID` / `PINTEREST_CLIENT_SECRET` | `PINTEREST_CLIENT_ID` / `PINTEREST_CLIENT_SECRET` (Pinterest app ID and secret, see `ours/docs/platform-review/pinterest.md`) |
-| `TELEGRAM_TOKEN` | `TELEGRAM_TOKEN` (bot token from @BotFather; the bot's name goes in the `TELEGRAM_BOT_NAME` var in `wrangler.jsonc`, see `ours/docs/platform-review/more-platforms.md`) |
+| `TELEGRAM_TOKEN` | `TELEGRAM_TOKEN` (bot token from @BotFather; once the bot exists, also add its username as a `TELEGRAM_BOT_NAME` var in `wrangler.jsonc`, see `ours/docs/platform-review/more-platforms.md`) |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` / `DISCORD_BOT_TOKEN_ID` | the same names (Discord application and its bot token) |
 | `MASTODON_CLIENT_ID` / `MASTODON_CLIENT_SECRET` | the same names (app registered on mastodon.social, upstream's default `MASTODON_URL`) |
 

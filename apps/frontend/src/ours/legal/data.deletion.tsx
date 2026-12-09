@@ -76,13 +76,14 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>your business profile and the website text it was built from;</li>
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
           <li>
+            the access tokens, account details, post links and statistics we
+            received from YouTube, Pinterest and Bluesky, including any Bluesky
+            app password you gave us;
+          </li>
+          <li>
             the access tokens, account and page details, post links and
             statistics we received from Facebook, Instagram, LinkedIn and
             Google.
-          </li>
-          <li>
-            the same details we received from YouTube, Pinterest and Bluesky,
-            including any Bluesky app password you gave us.
           </li>
         </List>
         <p>Scheduled posts that have not gone out will not be published.</p>

@@ -147,7 +147,9 @@ describe('legal pages', () => {
       'Everything in this section applies equally to what we receive from YouTube, Pinterest and Bluesky.'
     );
     expect(privacy).toContain('We never ask for your main Bluesky password.');
-    expect(privacy).toContain('https://policy.pinterest.com/en-gb/privacy-policy');
+    expect(privacy).toContain(
+      'https://policy.pinterest.com/en-gb/privacy-policy'
+    );
 
     const terms = render(TermsOfService, legalFacts({}));
     expect(terms).toContain('href="https://www.youtube.com/t/terms"');
@@ -158,7 +160,9 @@ describe('legal pages', () => {
     expect(deletion).toContain('<strong>YouTube:</strong>');
     expect(deletion).toContain('<strong>Pinterest:</strong>');
     expect(deletion).toContain('<strong>Bluesky:</strong>');
-    expect(deletion).toContain('Data we received from YouTube is deleted within 7 days');
+    expect(deletion).toContain(
+      'Data we received from YouTube is deleted within 7 days'
+    );
   });
 
   it('every page links to every public page and never names upstream', () => {

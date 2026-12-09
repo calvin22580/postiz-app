@@ -350,10 +350,6 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <List>
           <li>We do not sell, license or buy platform data.</li>
           <li>
-            Everything in this section applies equally to what we receive from
-            YouTube, Pinterest and Bluesky.
-          </li>
-          <li>
             We do not use it for advertising, to build profiles of people, or
             to make decisions about anyone&apos;s eligibility for anything.
           </li>
@@ -372,8 +368,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             members.
           </li>
           <li>
-            We use Google data only to manage the Business Profiles you
-            connect. Our use and transfer to any other app of information
+            We use Google data only to manage the Business Profiles and
+            YouTube channels you connect. Our use and transfer to any other app of information
             received from Google APIs will adhere to the{' '}
             <a
               href="https://developers.google.com/terms/api-services-user-data-policy"
@@ -406,6 +402,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             We delete it when you ask us to, when you close your account, when
             we no longer need it to provide the service, or when the platform
             asks us to.
+          </li>
+          <li>
+            Everything in this section applies equally to what we receive from
+            YouTube, Pinterest and Bluesky.
           </li>
         </List>
         <p>

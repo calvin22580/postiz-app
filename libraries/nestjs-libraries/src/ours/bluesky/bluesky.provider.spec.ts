@@ -14,9 +14,20 @@ describe('Bluesky provider (app password connect form)', () => {
   it('keeps upstream keys, types, defaults and checks', async () => {
     const ours = await new OursBlueskyProvider().customFields();
     const upstream = await new BlueskyProvider().customFields();
-    expect(ours.map(({ key, type, validation, defaultValue }) => ({ key, type, validation, defaultValue }))).toEqual(
-      upstream.map(({ key, type, validation, defaultValue }) => ({ key, type, validation, defaultValue }))
-    );
+    type Field = {
+      key: string;
+      type: string;
+      validation: string;
+      defaultValue?: string;
+    };
+    const shape = (fields: Field[]) =>
+      fields.map(({ key, type, validation, defaultValue }) => ({
+        key,
+        type,
+        validation,
+        defaultValue,
+      }));
+    expect(shape(ours)).toEqual(shape(upstream));
   });
 
   it('asks for an app password, with a hint on every field', async () => {
