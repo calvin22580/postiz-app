@@ -100,4 +100,18 @@ export class ConnectorRepository {
       },
     });
   }
+
+  // One of those connections, by id.
+  connection(orgId: string, userId: string, id: string) {
+    return this._oauthAuth.model.oAuthAuthorization.findFirst({
+      where: {
+        id,
+        organizationId: orgId,
+        userId,
+        revokedAt: null,
+        accessToken: { not: null },
+      },
+      select: { id: true },
+    });
+  }
 }

@@ -38,6 +38,25 @@ export type ConnectorOverview =
       waitingTotal: number;
     };
 
+export interface ConnectorStatus {
+  on: boolean;
+  profileShared: boolean;
+}
+
+// Only whether it is on (no database reads): for the menu and the consent screen.
+export const useConnectorStatus = () => {
+  const fetch = useFetch();
+  return useSWR<ConnectorStatus>(
+    'ours-connector-status',
+    async () => {
+      const res = await fetch('/ours/connector/status');
+      if (!res.ok) throw new Error('load failed');
+      return res.json();
+    },
+    { revalidateOnFocus: false }
+  );
+};
+
 export const useConnector = () => {
   const fetch = useFetch();
   return useSWR<ConnectorOverview>(

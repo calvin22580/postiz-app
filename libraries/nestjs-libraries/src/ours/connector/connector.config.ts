@@ -29,6 +29,16 @@ export const upstreamMcpOn = (env: NodeJS.ProcessEnv = process.env) =>
 
 // Path of the MCP endpoint on the backend (the public address adds the
 // backend's own path, /api on the live site).
+// While the connector is on, a token given to an app that registered itself
+// (Claude, ChatGPT and the like, through /oauth/register) works only here and
+// is refused by upstream's public API (public.auth.middleware.ts), which would
+// let it delete or change scheduled posts: the consent screen promises it
+// can't.
+export const connectorOnlyToken = (
+  authorization: { oauthApp?: { dynamic?: boolean | null } | null },
+  env = process.env
+) => connectorOn(env) && !!authorization.oauthApp?.dynamic;
+
 export const CONNECTOR_PATH = '/connector';
 export const CONNECTOR_SCOPES = ['mcp:read', 'mcp:write'];
 

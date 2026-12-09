@@ -15,7 +15,7 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import type { ToolReturn } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
-import { getAuth } from '@gitroom/nestjs-libraries/chat/async.storage';
+import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 import { connectorName, reviewUrl } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
@@ -51,7 +51,15 @@ interface SocialPostInput {
 
 const toMedia = (a: Attachment) => (typeof a === 'string' ? { path: a } : a);
 
-const orgId = () => (getAuth<{ id: string }>() as { id: string } | undefined)?.id;
+// The organisation the token belongs to, read the way upstream's tools do.
+const orgId = (inputData: unknown, context: unknown) => {
+  checkAuth(inputData, context);
+  try {
+    return JSON.parse((context as any)?.requestContext?.get('organization'))?.id as string | undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const NO_ORG = 'This connection is not linked to a business. Connect again.';
 
@@ -143,7 +151,7 @@ On success, each item in output has the post id and a previewUrl, and approveAt 
       warnings: z.array(z.string()).optional(),
     }),
     execute: async (inputData, context) => {
-      const organizationId = orgId();
+      const organizationId = orgId(inputData, context);
       if (!organizationId) {
         return { output: { errors: NO_ORG } };
       }
@@ -204,8 +212,8 @@ The deletion cannot be undone. If the post cannot be deleted, the result contain
     outputSchema: z.object({
       output: z.object({ postId: z.string() }).or(z.object({ errors: z.string() })),
     }),
-    execute: async (inputData) => {
-      const organizationId = orgId();
+    execute: async (inputData, context) => {
+      const organizationId = orgId(inputData, context);
       if (!organizationId) {
         return { output: { errors: NO_ORG } };
       }
@@ -318,8 +326,8 @@ const businessProfileTool = (deps: ConnectorToolDeps) => {
       styleNotes: z.string().nullable(),
       note: z.string().optional(),
     }),
-    execute: async () => {
-      const organizationId = orgId();
+    execute: async (inputData, context) => {
+      const organizationId = orgId(inputData, context);
       if (!organizationId) {
         return { facts: {}, styleNotes: null, note: NO_ORG };
       }

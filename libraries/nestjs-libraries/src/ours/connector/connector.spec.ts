@@ -12,6 +12,7 @@ import {
   authorizationServerMetadata,
   claudeInstallLink,
   connectorOn,
+  connectorOnlyToken,
   connectorProfileOn,
   connectorUrl,
   issuer,
@@ -77,6 +78,12 @@ describe('connector settings', () => {
     expect(pr.resource).toBe(connectorUrl(LIVE_ENV));
     expect(pr.authorization_servers).toEqual(['https://app.kanosena.com']);
     expect(pr.resource_name).toBe('Kanosena');
+  });
+
+  it('keeps a self-registered app’s token to the connector while it is on', () => {
+    expect(connectorOnlyToken({ oauthApp: { dynamic: true } }, LIVE_ENV)).toBe(true);
+    expect(connectorOnlyToken({ oauthApp: { dynamic: false } }, LIVE_ENV)).toBe(false);
+    expect(connectorOnlyToken({ oauthApp: { dynamic: true } }, { ...LIVE_ENV, OURS_MCP_CONNECTOR: '' })).toBe(false);
   });
 
   it('builds a Claude install link with the name and address filled in', () => {
@@ -171,6 +178,8 @@ const toolDeps = (over: Record<string, any> = {}) => ({
 });
 
 const asOrg = <T>(fn: () => Promise<T>) => runWithContext({ requestId: 'pos_x', auth: { id: 'org-1' } }, fn);
+// what Mastra hands a tool: upstream's checkAuth puts the organisation in it
+const ctx = () => ({ requestContext: new Map<string, string>() });
 
 const post = (type: string) => ({
   integrationId: 'int-1',
@@ -243,7 +252,7 @@ describe('connector tools', () => {
     const deps = toolDeps();
     const tool = connectorTools(deps).integrationSchedulePostTool as any;
     const { type: _t, ...now } = post('now');
-    const result = await asOrg(() => tool.execute({ socialPost: [{ ...now, type: 'now' }, post('schedule')] }, {}));
+    const result = await asOrg(() => tool.execute({ socialPost: [{ ...now, type: 'now' }, post('schedule')] }, ctx()));
     expect(upstreamSchedule).toHaveBeenCalledTimes(1);
     const sent = upstreamSchedule.mock.calls[0][0] as any;
     expect(sent.socialPost.map((p: any) => p.type)).toEqual(['draft', 'draft']);
@@ -258,7 +267,7 @@ describe('connector tools', () => {
       { name: 'X', valid: true, errors: true, tooLong: true, maximumCharacters: 280, emptyContent: false },
     ]) as any;
     const tool = connectorTools(deps).integrationSchedulePostTool as any;
-    const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, {}));
+    const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.warnings).toEqual(['X: The maximum characters is 280']);
   });
 
@@ -268,7 +277,7 @@ describe('connector tools', () => {
       throw new HttpException('Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going.', 402);
     });
     const tool = connectorTools(deps).integrationSchedulePostTool as any;
-    const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, {}));
+    const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.output.errors).toMatch(/free trial ended/);
     expect(upstreamSchedule).not.toHaveBeenCalled();
   });
@@ -276,28 +285,28 @@ describe('connector tools', () => {
   it('deletes only through the waiting check, by group', async () => {
     const deps = toolDeps();
     const tool = connectorTools(deps).deletePostTool as any;
-    const result = await asOrg(() => tool.execute({ id: 'p1' }, {}));
+    const result = await asOrg(() => tool.execute({ id: 'p1' }, ctx()));
     expect(deps.connectorService.deleteWaiting).toHaveBeenCalledWith('org-1', 'g1');
     expect(result.output).toEqual({ postId: 'p1' });
 
     deps.connectorService.deleteWaiting = vi.fn(async () => {
       throw new HttpException(NOT_WAITING, 409);
     });
-    const refused = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'p1' }, {}));
+    const refused = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'p1' }, ctx()));
     expect(refused.output.errors).toBe(NOT_WAITING);
   });
 
   it('refuses a comment id', async () => {
     const deps = toolDeps();
     deps.postsService.getPostsRecursively = vi.fn(async () => [{ id: 'c1', group: 'g1', parentPostId: 'p1' }]) as any;
-    const result = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'c1' }, {}));
+    const result = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'c1' }, ctx()));
     expect(result.output.errors).toMatch(/comment/);
     expect(deps.connectorService.deleteWaiting).not.toHaveBeenCalled();
   });
 
   it('reads the profile of the connected business only', async () => {
     const deps = toolDeps();
-    const result = await asOrg(() => (connectorTools(deps).businessProfileTool as any).execute({}, {}));
+    const result = await asOrg(() => (connectorTools(deps).businessProfileTool as any).execute({}, ctx()));
     expect(deps.connectorService.businessFacts).toHaveBeenCalledWith('org-1');
     expect(result.facts.businessName[0].value).toBe('Kett Plumbing');
   });
@@ -317,6 +326,7 @@ describe('ConnectorService', () => {
       mainPost: vi.fn(async () => main),
       countNotDraftInGroup: vi.fn(async () => 0),
       connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, oauthApp: { name: 'Claude' } }]),
+      connection: vi.fn(async (_org: string, _user: string, id: string) => (id === 'auth-1' ? { id } : null)),
       waitingPosts: vi.fn(async () => []),
       countWaiting: vi.fn(async () => 0),
     };
@@ -419,9 +429,10 @@ describe('ConnectorService', () => {
   });
 
   it('disconnects only this person’s connection to this business', async () => {
-    const { service, oauth } = setup();
+    const { service, oauth, repo } = setup();
     await service.disconnect('org-1', 'user-1', 'auth-1');
     expect(oauth.revokeApp).toHaveBeenCalledWith('user-1', 'auth-1');
+    expect(repo.connection).toHaveBeenCalledWith('org-1', 'user-1', 'auth-1');
     await expect(service.disconnect('org-1', 'user-1', 'auth-2')).rejects.toMatchObject({ status: 404 });
   });
 

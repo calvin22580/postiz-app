@@ -110,6 +110,11 @@ export class ConnectorService {
     }
   }
 
+  // Whether it is on, without reading anything (the menu and the consent screen).
+  status() {
+    return { on: connectorOn(), profileShared: connectorProfileOn() };
+  }
+
   async overview(orgId: string, userId: string) {
     if (!connectorOn()) {
       return { on: false as const };
@@ -229,10 +234,7 @@ export class ConnectorService {
   // Disconnect an app this person connected to this organisation.
   async disconnect(orgId: string, userId: string, id: string) {
     this.assertOn();
-    const mine = (await this._connectorRepository.connections(orgId, userId)).some(
-      (c) => c.id === id
-    );
-    if (!mine) {
+    if (!(await this._connectorRepository.connection(orgId, userId, id))) {
       throw new HttpException('Connection not found', 404);
     }
     return this._oauthService.revokeApp(userId, id);

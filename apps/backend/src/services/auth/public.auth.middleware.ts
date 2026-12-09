@@ -5,6 +5,7 @@ import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/o
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { setSentryUserContext } from '@gitroom/nestjs-libraries/sentry/initialize.sentry';
+import { connectorOnlyToken } from '@gitroom/nestjs-libraries/ours/connector/connector.config'; // OURS (2026-12-09): assistant connector tokens
 
 @Injectable()
 export class PublicAuthMiddleware implements NestMiddleware {
@@ -42,6 +43,7 @@ export class PublicAuthMiddleware implements NestMiddleware {
             .json({ msg: 'Invalid OAuth token' });
           return;
         }
+        if (connectorOnlyToken(authorization)) { res.status(HttpStatus.UNAUTHORIZED).json({ msg: 'This token only works with the assistant connector' }); return; } // OURS (2026-12-09): a self-registered app's token works only on our connector while it is on
 
         org = authorization.organization;
         // The user who approved the OAuth app, so /me can show who is connected

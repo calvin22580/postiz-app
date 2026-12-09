@@ -12,10 +12,10 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Logo } from '@gitroom/frontend/components/new-layout/logo';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
-import { useConnector } from '@gitroom/frontend/ours/connector/connector.hooks';
+import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 
 interface OAuthRequest {
-  app: { name: string; description?: string | null };
+  app: { name: string; description?: string | null; redirectUrl?: string | null };
 }
 
 const useOAuthParams = () => {
@@ -53,6 +53,13 @@ const useOAuthRequest = (params: ReturnType<typeof useOAuthParams>) => {
   );
 };
 
+// Where upstream really sends the owner after they choose (POST
+// /oauth/authorize): a self-registered client (pcd_) goes back to the address
+// it asked for, which upstream checked against the ones it registered; any
+// other app goes back to the address saved on the app, whatever the link says.
+export const returnAddress = (clientId?: string, redirectUri?: string, savedRedirect?: string | null) =>
+  clientId?.startsWith('pcd_') ? redirectUri : savedRedirect || undefined;
+
 // Where the owner goes back to after choosing. A loopback address is an app
 // on this computer, which any program could pretend to be, so it says so.
 export const returnPlace = (redirectUri?: string) => {
@@ -88,12 +95,16 @@ const Problem: FC<{ message: string }> = ({ message }) => (
   </Frame>
 );
 
-const SignedIn: FC<{ params: ReturnType<typeof useOAuthParams>; appName: string }> = ({ params, appName }) => {
+const SignedIn: FC<{
+  params: ReturnType<typeof useOAuthParams>;
+  appName: string;
+  savedRedirect?: string | null;
+}> = ({ params, appName, savedRedirect }) => {
   const fetch = useFetch();
-  const { data: connector, error: connectorError } = useConnector();
+  const { data: connector, error: connectorError } = useConnectorStatus();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const back = returnPlace(params.redirect_uri);
+  const back = returnPlace(returnAddress(params.client_id, params.redirect_uri, savedRedirect));
 
   const choose = useCallback(
     async (action: 'approve' | 'deny') => {
@@ -231,5 +242,5 @@ export const ConsentPage: FC<{ logged: boolean }> = ({ logged }) => {
       </Frame>
     );
   }
-  return <SignedIn params={params} appName={appName} />;
+  return <SignedIn params={params} appName={appName} savedRedirect={data.app?.redirectUrl} />;
 };

@@ -2,13 +2,13 @@
 // OURS: our entries in the left menu. Spread into upstream's menu with one
 // logged line in components/layout/top.menu.tsx (called inside upstream's
 // useMenuItem hook, so this is a hook too).
-import { useConnector } from '@gitroom/frontend/ours/connector/connector.hooks';
+import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 
 export const useOursFirstMenu = (
   t: (key: string, fallback: string) => string
 ) => {
   // "Use Kanosena in Claude" shows only while the assistant connector is on
-  const { data: connector } = useConnector();
+  const { data: connector } = useConnectorStatus();
   return [
     {
       name: t('ours_business_profile', 'Business profile'),

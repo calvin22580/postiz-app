@@ -162,6 +162,12 @@ calendar. Code: `libraries/nestjs-libraries/src/ours/connector`,
   `/.well-known/oauth-authorization-server`); the Worker
   (`ours/deploy/cloudflare/src/index.ts`) sends those two paths to the backend
   under `/api`. Only `pos_` OAuth tokens work here, never an organisation API key.
+  While the connector is on, a token given to a self-registered app (Claude,
+  ChatGPT and the like) works only here: the public API refuses it
+  (`connectorOnlyToken()`, one logged line in `public.auth.middleware.ts`), so
+  the consent screen's "it can't change or delete scheduled posts" holds. The
+  consent screen names where upstream really sends the owner back: the checked
+  address of a self-registered app, or the address saved on any other app.
 - **Tools.** Upstream's channel list, channel rules, channel lookups
   (`triggerTool`), post list, media list, media status and upload from a link,
   with descriptions and error messages that name this app; our "Save posts for
