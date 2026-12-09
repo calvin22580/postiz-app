@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emailPlainText } from '@gitroom/nestjs-libraries/ours/email/plain.text';
+import { companyLine, oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 
 // upstream's frame from services/email.service.ts, shortened
 const upstreamFrame = (subject: string, html: string) => `
@@ -56,6 +57,19 @@ describe('emailPlainText', () => {
     expect(emailPlainText(doc)).toBe(
       'Activate your account\n\nClick here (https://app.kanosena.com/auth/activate/xyz) to activate your account'
     );
+  });
+
+  it('reads our Story Mode frame (email.layout.ts) cleanly', () => {
+    const html = oursEmailLayout(
+      { subject: 'Reset your password', html: resetBody, settingsUrl: 'https://app.kanosena.com/settings' },
+      {}
+    ) as string;
+    const text = emailPlainText(html);
+    expect(text).not.toMatch(/<\/?(div|p|h1|h2|a|table|td)\b|style=|&\w+;|\{/);
+    expect(text).toContain('Reset your password');
+    expect(text).toContain('Click here (https://app.kanosena.com/auth/forgot/abc.def) to reset your password');
+    expect(text).toContain('account settings (https://app.kanosena.com/settings)');
+    expect(text).toContain(companyLine());
   });
 
   it('writes a link once when its words are the address', () => {
