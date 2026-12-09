@@ -16,7 +16,7 @@ Everything needed to get Google Business Profile (GBP) API access for Kanosena a
 | Google account `support@kanosena.com` | Done 09/12/2026 |
 | Agency organisation account | Done 09/12/2026: "Kanosena", ID 5572379317, registered office address and business phone; Calvin's main account invited as second owner |
 | Cloud project | Done 09/12/2026: `kanosena`, number 1080574167344; Calvin's main account invited as Owner; Business Profile APIs enabled (0 QPM until approval) |
-| Consent screen, OAuth client | In progress |
+| Consent screen, OAuth client | Done 09/12/2026: branding saved (not verified), External, In production, the three scopes (all listed as non-sensitive). Web client "Kanosena live" with the gmb redirect URI. GitHub secrets `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` set. The client's first secret was disabled (it showed in a session log) and replaced; delete the disabled one on the client page |
 | Brand verification | Not started |
 | A verified Business Profile (60+ days) we manage | **Blocker.** See "The one hard requirement" |
 | Basic API access application | Not started |
@@ -105,7 +105,7 @@ The next "Deploy to Cloudflare (ours)" run sends both to the Worker (`WORKER_GOO
 
 ## Application answers (draft)
 
-The form at support.google.com/business/contact/api_default blocks automated reading, so record its exact fields here when we open it. Prepared answers:
+The form at support.google.com/business/contact/api_default: choosing "Application for Basic API Access" opens a step-by-step application. Step 1 is "Confirm your account". Step 2 stops with "Business profile not found. There's no Business Profile linked to support@kanosena.com" (checked 09/12/2026), so the remaining questions only appear once `support@kanosena.com` manages the client's verified profile. Record them here then. Prepared answers:
 
 | Field | Answer |
 |---|---|
