@@ -1,6 +1,7 @@
 {
   "name": "Kanosena",
   "colour": "#6B3BFF",
+  "mode": "light",
   "logoUrl": "",
   "sourceCodeUrl": "https://github.com/calvin22580/postiz-app"
 }
