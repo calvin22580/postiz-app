@@ -41,6 +41,9 @@ import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.pos
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
+import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
+import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
+import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -52,6 +55,7 @@ const authenticatedController = [
   PerformanceController,
   BlogPostsController,
   SearchController,
+  ConnectorController,
 ];
 
 // No sign-in: callers prove who they are another way (Stripe signs its
@@ -87,6 +91,9 @@ const publicController = [StripeWebhookController];
     BlogPostRepository,
     SearchService,
     SearchRepository,
+    // the assistant connector (MCP): its screen, and its tools (start.connector.ts)
+    ConnectorService,
+    ConnectorRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
     // routes (global, so upstream's modules need no change)
     {

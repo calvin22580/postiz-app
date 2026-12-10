@@ -21,6 +21,9 @@ Everything needed to set up the developer apps and submit the reviews for Facebo
 | [chrome-linkedin.md](chrome-linkedin.md) | Prompt to paste into Claude in Chrome after logging in to LinkedIn |
 | [google-business-profile.md](google-business-profile.md) | Google Business Profile: API access rules, Cloud project and consent screen settings, application answers, steps after approval (09/12/2026) |
 | `assets/app-icon-1024.png`, `assets/app-icon-300.png` | Kanosena app icon (Meta wants 1024×1024; LinkedIn wants a square logo) |
+| [more-platforms.md](more-platforms.md) | Which other platforms to offer and in what order (YouTube, Pinterest, Bluesky, Nextdoor, Telegram, Discord, Mastodon), what each approval needs, Nextdoor application answers (09/12/2026) |
+| [youtube.md](youtube.md) | YouTube: Google OAuth verification of our three scopes, Cloud project and consent screen, justifications, YouTube's own rules, demo video script (09/12/2026) |
+| [pinterest.md](pinterest.md) | Pinterest: business account, app form text, Trial then Standard access, demo video script (09/12/2026) |
 
 **Meta status (19/11/2026):** app `Kanosena` (App ID `1614622909955028`) is set up, icon and URLs done, both test channels connected. Business Verification approved and the four screencasts recorded (19/11); App Review is ready to fill in. See "Submission state and plan" in `meta.md`; the fill-in prompt is `chrome-meta-app-review.txt`.
 
