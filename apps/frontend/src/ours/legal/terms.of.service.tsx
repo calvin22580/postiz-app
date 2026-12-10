@@ -38,9 +38,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           {name} reads your business&apos;s public website, builds a business
           profile from it, drafts social media posts from that profile, and
-          publishes the posts you approve to the Facebook, Instagram, LinkedIn,
-          TikTok and Google Business Profile accounts you connect, at the times
-          you choose.
+          publishes the posts you approve to the social media accounts you
+          connect, at the times you choose. Facebook and Instagram are
+          available now; LinkedIn, Google Business Profile and other platforms
+          become available once each platform has approved {name}.
         </p>
         <p>
           Any test or sandbox channel in {name} is labelled as such. Posts to a
@@ -203,11 +204,21 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       </Section>
 
       <Section id="fees" title="8. Fees">
+        {/* keep the trial length in step with OURS_TRIAL_DAYS and the
+            kanosena.com homepage */}
         <p>
-          {name} is currently free to use while we test it. We will not
-          charge you anything without telling you the price and getting your
-          agreement first. Any payment screen you see while we test uses
-          Stripe&apos;s test mode and takes no real money. Paid plans will come
+          Every business starts with a free trial of 14 days. You do not need
+          to give card details to start it. When the trial ends, posts you
+          have already scheduled still go out, but {name} stops writing and
+          scheduling new posts until you choose a paid plan. Our plans and
+          monthly prices are shown on our website and on the Plan and usage
+          page.
+        </p>
+        <p>
+          We will not charge you anything without telling you the price and
+          getting your agreement first. During early access we are not taking
+          payments yet: any payment screen you see takes no real money, and we
+          will contact you before you can pay for a plan. Paid plans will come
           with updated terms.
         </p>
       </Section>

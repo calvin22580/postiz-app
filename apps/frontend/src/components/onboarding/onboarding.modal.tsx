@@ -30,6 +30,7 @@ import {
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 import { useRefreshOnChannelAdded } from '@gitroom/frontend/ours/onboarding/refresh.on.added'; // OURS (2026-11-21): reload channels after connecting
 import { showDeveloperTools } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-15): hide the Connect Agents step
+import { NEXT_STEPS_LABEL, OursOnboardingNextSteps } from '@gitroom/frontend/ours/onboarding/next.steps'; // OURS (2026-12-10): our last step replaces upstream's tutorial video
 
 interface OnboardingModalProps {
   onClose: () => void;
@@ -44,7 +45,7 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
     () => [
       t('connect_channels', 'Connect Channels'),
       ...(showDeveloperTools() ? [t('connect_agents', 'Connect Agents')] : []), // OURS (2026-11-15): hide the Connect Agents step
-      t('watch_tutorial', 'Watch Tutorial'),
+      NEXT_STEPS_LABEL, // OURS (2026-12-10): replaces t('watch_tutorial', 'Watch Tutorial')
     ],
     [t]
   );
@@ -120,7 +121,7 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
               />
             )}
             {step === (showDeveloperTools() ? 3 : 2) && ( // OURS (2026-11-15): tutorial becomes step 2
-              <OnboardingStep3 onBack={() => setStep(showDeveloperTools() ? 2 : 1)} onFinish={onClose} />
+              <OursOnboardingNextSteps onBack={() => setStep(showDeveloperTools() ? 2 : 1)} onFinish={onClose} /> // OURS (2026-12-10): replaces upstream's OnboardingStep3 (a Postiz tutorial video)
             )}
           </div>
         </div>

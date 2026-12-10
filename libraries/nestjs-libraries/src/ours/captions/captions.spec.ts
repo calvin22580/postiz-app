@@ -409,7 +409,11 @@ const makeService = () => {
     current: vi.fn(async () => ({ plan: { limits: { platforms: 3 } } })),
   };
   // Milestone 8: no past results unless a test adds some
-  const performance = { writerPreferences: vi.fn(async (): Promise<any> => null) };
+  const performance = {
+    writerPreferences: vi.fn(async (): Promise<any> => null),
+    // QA pass 10/12: approved posts as they are in the calendar now
+    calendarPosts: vi.fn(async (): Promise<Map<string, any>> => new Map()),
+  };
   // Content engine E1: owner signals are recorded, never block an action
   const signals = { record: vi.fn(async () => ({ id: 'sig-1' })) };
   // Content engine E4: brand memory is off unless a test says otherwise
@@ -1094,6 +1098,53 @@ describe('platforms in a week (Milestone 7)', () => {
     const saved = (repo.finishWeek.mock.calls[0] as any[])[2].drafts;
     expect(saved.length).toBeGreaterThan(0);
     expect(saved.every((d: { platform: string }) => d.platform === 'facebook')).toBe(true);
+  });
+});
+
+// QA pass 10/12/2026: a post moved and sent from the calendar still said
+// "Goes out Mon 14/12/2026 at 08:30" on Weekly posts.
+describe('CaptionService current week and the calendar', () => {
+  const week = {
+    id: 'w1',
+    weekStart: '2030-01-07',
+    timezone: 'Europe/London',
+    status: 'READY',
+    errorMessage: null,
+    writer: 'anthropic',
+    droppedCount: 0,
+    preferences: null,
+    startedAt: new Date(),
+  };
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    weekId: 'w1',
+    status: 'APPROVED',
+    platform: 'facebook',
+    scheduledFor: new Date('2030-01-08T12:30:00Z'),
+    theme: 'Spotlight: Sourdough loaves',
+    text: 'Fresh sourdough at Harbour Lane Bakery.',
+    facts: [{ id: 'services.0', field: 'services', value: 'Sourdough loaves' }],
+    integrationId: 'sbx',
+    postId: 'post-1',
+    rewriteCount: 0,
+    editedAt: null,
+    graphicLayout: null,
+    graphicPath: null,
+    ...over,
+  });
+
+  it('gives each approved post what became of it in the calendar', async () => {
+    const { service, repo, performance } = makeService();
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    repo.getDrafts.mockResolvedValueOnce([draft(), draft({ id: 'd2', status: 'PENDING_APPROVAL', postId: null })] as never);
+    const sent = { publishDate: new Date('2030-01-03T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true };
+    performance.calendarPosts.mockResolvedValueOnce(new Map([['post-1', sent]]));
+    const { week: shown } = await service.getWeek('org-1');
+    expect(performance.calendarPosts).toHaveBeenCalledWith('org-1', ['post-1']);
+    expect(shown!.captions[0].calendar).toEqual(sent);
+    // the planned time is kept as it was; the screen shows the calendar's
+    expect(shown!.captions[0].scheduledFor).toEqual(new Date('2030-01-08T12:30:00Z'));
+    expect(shown!.captions[1].calendar).toBeNull();
   });
 });
 
