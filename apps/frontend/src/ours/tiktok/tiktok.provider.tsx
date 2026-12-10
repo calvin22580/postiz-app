@@ -37,6 +37,10 @@ const MUSIC_USAGE_URL =
 const BRANDED_CONTENT_POLICY_URL =
   'https://www.tiktok.com/legal/page/global/bc-policy/en';
 
+// The shared hollow checkbox draws a white tick on a near-white box in the
+// light theme; the button text colour keeps the tick visible in both themes.
+const TICK = '!text-textColor';
+
 const Note: FC<{ children: ReactNode; tone?: 'info' | 'warning' }> = ({
   children,
   tone = 'info',
@@ -66,7 +70,12 @@ const Interaction: FC<{
       title={disabled ? disabledReason : undefined}
     >
       <div className={clsx(disabled && 'pointer-events-none')}>
-        <Checkbox variant="hollow" label={label} {...register(name, { value: false })} />
+        <Checkbox
+          variant="hollow"
+          className={TICK}
+          label={label}
+          {...register(name, { value: false })}
+        />
       </div>
       {disabled && (
         <div className="text-[12px] text-textItemBlur">{disabledReason}</div>
@@ -341,6 +350,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
         <div className="flex flex-col gap-[4px]">
           <Checkbox
             variant="hollow"
+            className={TICK}
             label={t('ours_tiktok_ai', 'Made with AI')}
             {...register('video_made_with_ai', { value: false })}
           />
@@ -359,6 +369,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
       <div className="flex flex-col gap-[10px]">
         <Checkbox
           variant="hollow"
+          className={TICK}
           label={t(
             'ours_tiktok_disclose',
             'This post promotes a brand, product or service'
@@ -378,6 +389,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
           <div className="flex flex-col gap-[4px]">
             <Checkbox
               variant="hollow"
+              className={TICK}
               label={t('ours_tiktok_your_brand', 'Your brand')}
               {...register('brand_organic_toggle', { value: false })}
             />
@@ -395,6 +407,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
             <div className={clsx(brandedBlocked && 'pointer-events-none')}>
               <Checkbox
                 variant="hollow"
+                className={TICK}
                 label={t('ours_tiktok_branded_content', 'Branded content')}
                 {...register('brand_content_toggle', { value: false })}
               />
