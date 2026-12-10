@@ -85,7 +85,7 @@ Upstream also has an auto-repost "Plug" that reads likes. Plugs are hidden in ou
 
 Test posts are genuine Kanosena posts (true facts only), never "please ignore" text: placeholder posts look poor to platform reviewers.
 
-Same setup as `meta-screencasts.md` (clean window, 1080p, no audio, captions, under 5 minutes, no passwords visible). The test post text says plainly it is a test, and goes live on the Kanosena Threads profile, so Calvin approves the wording first. Name the files `kanosena-threads-video-1` to `-3`.
+Same setup as `meta-screencasts.md` (clean window, 1080p, no audio, captions, under 5 minutes, no passwords visible). The post goes live on the Kanosena Threads profile, so Calvin approves the wording first. Name the files `kanosena-threads-video-1` to `-3`.
 
 **Video 1: Connecting a Threads profile.** Attach to `threads_basic`.
 1. Log in to https://app.kanosena.com as the review account. Caption: "Kanosena: a small business owner logs in".
