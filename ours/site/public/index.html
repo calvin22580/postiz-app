@@ -8,18 +8,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="application-name" content="Kanosena">
 <title>Kanosena: social media for small businesses. You approve, we handle the rest.</title>
-<meta name="description" content="Kanosena reads your website, writes a week of social media posts with branded graphics, and schedules them to Facebook, Instagram and LinkedIn once you have approved them. For UK businesses with 1 to 20 staff.">
+<meta name="description" content="Kanosena reads your website, writes a week of social media posts with branded graphics, and schedules them to Facebook and Instagram once you have approved them, with LinkedIn and more on the way. For UK businesses with 1 to 20 staff.">
 <link rel="canonical" href="https://kanosena.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Kanosena">
+<meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Kanosena: you approve, we handle the rest">
 <meta property="og:description" content="Social media posts for UK small businesses, written from your own website and published only when you approve them.">
 <meta property="og:url" content="https://kanosena.com/">
+<meta property="og:image" content="https://kanosena.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kanosena: you approve, we handle the rest.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#6B3BFF">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
- {"@type":"Organization","@id":"https://kanosena.com/#organization","name":"Kanosena","legalName":"Steady Lamp Ltd","url":"https://kanosena.com/","logo":"https://kanosena.com/favicon.svg","email":"support@kanosena.com","address":{"@type":"PostalAddress","streetAddress":"128 City Road","addressLocality":"London","postalCode":"EC1V 2NX","addressCountry":"GB"}},
+ {"@type":"Organization","@id":"https://kanosena.com/#organization","name":"Kanosena","legalName":"Steady Lamp Ltd","url":"https://kanosena.com/","logo":"https://kanosena.com/logo-512.png","email":"support@kanosena.com","foundingDate":"2026-10-21","founder":{"@type":"Person","name":"Calvin Holloway","jobTitle":"Founder and director"},"address":{"@type":"PostalAddress","streetAddress":"128 City Road","addressLocality":"London","postalCode":"EC1V 2NX","addressCountry":"GB"},"sameAs":["https://www.linkedin.com/company/147004963/","https://find-and-update.company-information.service.gov.uk/company/17533499"]},
  {"@type":"WebSite","@id":"https://kanosena.com/#website","url":"https://kanosena.com/","name":"Kanosena","inLanguage":"en-GB","publisher":{"@id":"https://kanosena.com/#organization"}}
 ]}
 </script>
@@ -83,6 +92,7 @@ nav .btn-butter:hover{text-decoration:none}
 .hero-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:48px;align-items:center}
 .eyebrow{display:inline-block;font-size:14px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.9;margin-bottom:20px}
 .hero h1{font-family:var(--k-font-display);font-weight:400;font-size:clamp(36px,5vw,62px);line-height:1.36}
+.hero h1 .name{display:block;font-size:.46em;line-height:1.2;letter-spacing:.01em;margin-bottom:.4em}
 .lede{font-size:19px;margin:24px 0 30px;max-width:33em}
 .ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .small{font-size:14.5px;opacity:.9}
@@ -152,6 +162,7 @@ section{padding:88px 0}
 .platforms a:hover{background:var(--k-butter)}
 .trade-links a{border-color:var(--k-violet);color:var(--k-violet-deep)}
 .platforms span{background:#fff;border:2px solid var(--k-ink);border-radius:999px;padding:7px 14px;font-weight:600;font-size:15px}
+.platforms.soon span{border-style:dashed;border-color:var(--k-muted);color:var(--k-muted)}
 
 /* pricing */
 .notice{background:var(--k-butter);border-radius:var(--k-radius-md);padding:18px 22px;font-size:16px;margin-bottom:24px}
@@ -188,6 +199,7 @@ footer .brand{color:#fff}
 .foot-links{display:flex;flex-wrap:wrap;gap:18px}
 .foot-links a{color:#EDEAFF;font-size:14.5px}
 .legal{font-size:13px;color:#B9B3D6;margin-top:28px}
+.legal a{color:inherit}
 
 @media (max-width:980px){
   .hero-grid,.section-head{grid-template-columns:1fr}
@@ -228,13 +240,13 @@ footer .brand{color:#fff}
     <div class="wrap hero-grid">
       <div>
         <span class="eyebrow">For UK businesses with 1 to 20 staff</span>
-        <h1><span class="hl">You approve.</span><br><span class="hl w">We handle</span><br><span class="hl w">the rest.</span></h1>
-        <p class="lede">Kanosena reads your website, writes a week of social media posts with branded graphics in your own colours, and schedules them to Facebook, Instagram and LinkedIn. Nothing goes out until you have said yes.</p>
+        <h1><span class="name">Kanosena</span><span class="hl">You approve.</span><br><span class="hl w">We handle</span><br><span class="hl w">the rest.</span></h1>
+        <p class="lede">Kanosena is a social media service for UK small businesses. It reads your website, writes a week of social media posts with branded graphics in your own colours, and schedules them to Facebook and Instagram, with LinkedIn, Google Business Profile and more on the way. Nothing goes out until you have said yes.</p>
         <div class="ctas">
           <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
           <a class="btn btn-ghost" href="#how">See how it works</a>
         </div>
-        <p class="small">Free while we test with our first businesses. Ask for early access and we'll be in touch.</p>
+        <p class="small">Every business starts with a 14-day free trial, no card needed. Ask for early access and we'll be in touch.</p>
       </div>
       <div aria-label="Example posts for four made-up businesses">
         <div class="sheet" id="sheet"></div>
@@ -284,13 +296,32 @@ footer .brand{color:#fff}
       <ul class="promises">
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Nothing goes out without your yes</h3><p>Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.</p></div></li>
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No made-up facts</h3><p>Posts are written from what your own website says. We don't invent prices, offers, reviews or claims about your business.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your accounts stay yours</h3><p>You connect your accounts through each platform's own login screen, and you can disconnect them at any time.</p></div></li>
+        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform's own sign-in where it has one, and you can disconnect them at any time.</p></div></li>
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your data isn't for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></div></li>
       </ul>
       <div style="margin-top:40px">
         <p style="font-weight:700">Where your posts go</p>
-        <div class="platforms"><span>Facebook Pages</span><span>Instagram business accounts</span><span>LinkedIn Pages</span></div>
+        <div class="platforms"><span>Facebook Pages</span><span>Instagram business accounts</span></div>
+        <p style="font-weight:700;margin-top:24px">On the way</p>
+        <div class="platforms soon"><span>LinkedIn Pages</span><span>Google Business Profile</span><span>YouTube</span><span>TikTok</span><span>Pinterest</span><span>Threads</span><span>Bluesky</span></div>
+        <p class="fine">We add each one once the platform has approved our app and we have tested it. <a href="/connected-accounts/">What we do with each account you connect</a>.</p>
       </div>
+    </div>
+  </section>
+
+  <section id="google" style="padding-top:0">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Connecting <span class="hl">Google Business Profile</span></h2>
+        <p>Google Business Profile is on the way. Here is exactly what Kanosena will do with it once it is switched on.</p>
+      </div>
+      <ul class="promises">
+        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>You connect it with Google's own sign-in</h3><p>Kanosena asks Google for your name, email address and profile picture, and for permission to manage your Business Profiles. You choose which profile to connect.</p></div></li>
+        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>We use it only for your posts</h3><p>We list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. We don't read or reply to reviews, change your business details or verify locations.</p></div></li>
+        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-2 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your Google data stays yours</h3><p>It is never sold, used for advertising or used to train AI. Disconnect it in Kanosena at any time and we delete your access and profile details straight away. You can also remove our access in your Google Account.</p></div></li>
+        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No images made from your Google data</h3><p>Kanosena never uses Google APIs or Google data to create images or video. It must never be used to make sexual or intimate images of anyone, and our <a href="/terms/#acceptable-use">terms</a> forbid it.</p></div></li>
+      </ul>
+      <p class="fine">Kanosena's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Full details are in our <a href="/privacy/">privacy policy</a> and on <a href="/app/">what the Kanosena app does</a>.</p>
     </div>
   </section>
 
@@ -318,7 +349,7 @@ footer .brand{color:#fff}
         <h2>Simple monthly plans</h2>
         <p>One price a month, no setup fee.</p>
       </div>
-      <p class="notice"><strong>Free while we test.</strong> Kanosena is free for our first businesses. These are the prices we plan to charge after that. We won't charge you anything without telling you the price and getting your agreement first.</p>
+      <p class="notice"><strong>Start with a 14-day free trial.</strong> Every business gets 14 days free, with no card needed. After that, you choose a plan if you want to keep going. We won't charge you anything without telling you the price and getting your agreement first.</p>
       <div class="plans">
         <div class="plan">
           <h3>Starter</h3>
@@ -351,7 +382,7 @@ footer .brand{color:#fff}
           </ul>
         </div>
       </div>
-      <p class="fine">Every plan includes your business profile, branded graphics and a report on how your posts did. Planned prices, which may change before launch.</p>
+      <p class="fine">Every plan includes your business profile, branded graphics and a report on how your posts did. Planned prices, which may change before early access ends.</p>
     </div>
   </section>
 
@@ -361,9 +392,9 @@ footer .brand{color:#fff}
       <div class="faq">
         <details><summary>Do I need to write anything?</summary><p>No. You give us your web address and we write the posts. You read them, change anything you like, and approve the ones you're happy with.</p></details>
         <details><summary>What if my website is out of date?</summary><p>You can edit your business profile at any time. Posts are written from the profile, so fixing a fact there fixes it for every post after that.</p></details>
-        <details><summary>Which accounts can I connect?</summary><p>Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, and LinkedIn Pages. Personal profiles aren't supported.</p></details>
-        <details><summary>Can I stop at any time?</summary><p>Yes. You can disconnect your accounts whenever you like, and ask us to delete your data. See <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>.</p></details>
-        <details><summary>Who is behind Kanosena?</summary><p>Kanosena is run by Steady Lamp Ltd, a company registered in England and Wales. You can reach us at <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p></details>
+        <details><summary>Which accounts can I connect?</summary><p>Facebook Pages, and Instagram business or creator accounts linked to a Facebook Page. LinkedIn Pages, Google Business Profile, YouTube, TikTok, Pinterest, Threads and Bluesky are on the way. Personal Facebook profiles aren't supported. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></details>
+        <details><summary>Can I stop at any time?</summary><p>Yes. You can disconnect your accounts whenever you like, and ask us to delete your data. See <a href="/data-deletion/">how to delete your data</a>.</p></details>
+        <details><summary>Who is behind Kanosena?</summary><p>Kanosena is run by Steady Lamp Ltd, a company registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>, founded by Calvin Holloway. You can reach us at <a href="mailto:support@kanosena.com">support@kanosena.com</a>. More <a href="/about/">about us</a>.</p></details>
         <details><summary>Is it open source?</summary><p>Yes. Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public.</p></details>
       </div>
     </div>
@@ -390,15 +421,18 @@ footer .brand{color:#fff}
       </a>
       <nav class="foot-links" aria-label="Footer">
         <a href="/social-media-for/">Guides by trade</a>
-        <a href="https://app.kanosena.com/about.html">About</a>
-        <a href="https://app.kanosena.com/privacy.html">Privacy policy</a>
-        <a href="https://app.kanosena.com/terms.html">Terms of service</a>
-        <a href="https://app.kanosena.com/data-deletion.html">Data deletion</a>
+        <a href="/about/">About us</a>
+        <a href="/connected-accounts/">Connected accounts</a>
+        <a href="/updates/">Updates</a>
+        <a href="/privacy/">Privacy policy</a>
+        <a href="/terms/">Terms of service</a>
+        <a href="/data-deletion/">Data deletion</a>
         <a href="mailto:support@kanosena.com">support@kanosena.com</a>
+        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
         <a href="https://github.com/calvin22580/postiz-app">Source code</a>
       </nav>
     </div>
-    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number 17533499. Registered office: 128 City Road, London, EC1V 2NX.</p>
+    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
   </div>
 </footer>
 

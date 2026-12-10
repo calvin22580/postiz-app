@@ -153,8 +153,9 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
       {plan.status === 'trial' && plan.trialEndsAt && (
         <p className="text-[14px]" data-testid="plan-trial">
           Your free trial ends on {formatDate(plan.trialEndsAt)} (
-          {daysLeft(plan.trialEndsAt) === 1 ? '1 day' : `${daysLeft(plan.trialEndsAt)} days`} left). Choose a plan
-          below whenever you’re ready.
+          {daysLeft(plan.trialEndsAt) === 1 ? '1 day' : `${daysLeft(plan.trialEndsAt)} days`} left). When it ends, posts
+          you’ve already scheduled still go out. Choose a plan below whenever you’re ready, to keep writing and
+          scheduling new ones after that.
         </p>
       )}
       {plan.status === 'trial-ended' && plan.trialEndsAt && (

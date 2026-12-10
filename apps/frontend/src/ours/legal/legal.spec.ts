@@ -38,7 +38,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('09/12/2026');
+    expect(facts.lastUpdated).toBe('10/12/2026');
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -119,6 +119,21 @@ describe('legal pages', () => {
     );
     expect(html).toContain('including the Limited Use requirements');
     expect(html).toContain('https://policies.google.com/privacy');
+    // one "Google user data" block with Google's own headings (brand check)
+    expect(html).toContain('id="google-user-data"');
+    for (const heading of [
+      'What we access:',
+      'How we use it:',
+      'Who we share it with:',
+      'How we store and protect it:',
+      'How long we keep it:',
+      'Removing our access:',
+      'Limited Use:',
+    ]) {
+      expect(html).toContain(`<strong>${heading}</strong>`);
+    }
+    expect(html).toContain('AI-generated non-consensual intimate imagery');
+    expect(html).toContain('href="#google-user-data"');
     // payments go through Stripe, which is listed as a provider
     expect(html).toContain('Stripe Payments UK, Ltd.');
     // service emails go through Cloudflare Email Sending, listed as a provider
@@ -128,6 +143,14 @@ describe('legal pages', () => {
     expect(html).toContain('AI can still make mistakes');
     // the right to complain to the ICO
     expect(html).toContain('ico.org.uk/make-a-complaint');
+  });
+
+  it('terms ban sexual or intimate images, as Google asks of apps', () => {
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain(
+      'make, change or share sexual or intimate images of any person'
+    );
+    expect(terms).toContain('including images made or altered with AI');
   });
 
   it('covers YouTube, Pinterest and Bluesky before they are offered', () => {
@@ -144,7 +167,7 @@ describe('legal pages', () => {
     expect(privacy).toContain('within 7 days');
     // the limits in section 5 apply to them too
     expect(privacy).toContain(
-      'Everything in this section applies equally to what we receive from YouTube, Pinterest and Bluesky.'
+      'Everything in this section applies equally to what we receive from Threads, YouTube, Pinterest and Bluesky.'
     );
     expect(privacy).toContain('We never ask for your main Bluesky password.');
     expect(privacy).toContain(
@@ -163,6 +186,22 @@ describe('legal pages', () => {
     expect(deletion).toContain(
       'Data we received from YouTube is deleted within 7 days'
     );
+  });
+
+  it('covers Threads, with how to remove access in Threads', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    expect(privacy).toContain('<strong>Threads:</strong>');
+    expect(privacy).toContain('Threads is part of Meta');
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('applies equally to Threads');
+
+    const deletion = render(DataDeletion, legalFacts({}));
+    expect(deletion).toContain('<strong>Threads:</strong>');
+    expect(deletion).toContain('Website permissions');
+
+    const about = render(About, legalFacts({}));
+    expect(about).toContain('Threads profile');
   });
 
   it('every page links to every public page and never names upstream', () => {
@@ -199,3 +238,41 @@ describe('about page', () => {
     expect(html).toContain('Nothing is published until the business owner has');
   });
 });
+
+// QA pass 10/12/2026: the app's About page listed Threads and LinkedIn as
+// connectable while kanosena.com said they are on the way.
+describe('platforms on the About page and in the terms', () => {
+  const facts = legalFacts(complete);
+  it('separates the platforms customers can connect from those waiting for approval', () => {
+    const html = render(About, facts);
+    const available = html.indexOf('Available now');
+    const waiting = html.indexOf('Waiting for the platform');
+    expect(available).toBeGreaterThan(-1);
+    expect(waiting).toBeGreaterThan(available);
+    for (const platform of ['Facebook Page', 'Instagram professional account']) {
+      const at = html.indexOf(platform);
+      expect(at).toBeGreaterThan(available);
+      expect(at).toBeLessThan(waiting);
+    }
+    for (const platform of ['Threads profile', 'LinkedIn Page']) {
+      expect(html.indexOf(platform)).toBeGreaterThan(waiting);
+    }
+  });
+
+  it('says in the terms which platforms are available now', () => {
+    const html = render(TermsOfService, facts);
+    expect(html).toContain('Facebook and Instagram are available now');
+    expect(html).not.toContain('Facebook, Instagram, LinkedIn and Google Business Profile accounts you connect');
+  });
+
+  // the app gives every business a 14-day trial (OURS_TRIAL_DAYS); the terms
+  // must say so, and what happens when it ends, without "testing" wording
+  it('explains the free trial and what happens when it ends', () => {
+    const html = render(TermsOfService, facts);
+    expect(html).toContain('free trial of 14 days');
+    expect(html).toContain('posts you have already scheduled still go out');
+    expect(html).toContain('any payment screen you see takes no real money');
+    expect(html).not.toMatch(/while we test|test mode/);
+  });
+});
+

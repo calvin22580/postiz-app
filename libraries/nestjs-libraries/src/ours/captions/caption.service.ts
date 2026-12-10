@@ -76,7 +76,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
+import { CalendarPost, PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/performance.insights';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
@@ -199,7 +199,15 @@ export class CaptionService {
     const profile = drafts.length
       ? (await this._businessProfileService.getProfile(orgId)).profile
       : null;
-    return { week: this.present(week, drafts, profile, await this.photosOf(orgId, drafts)), nextWeekStart: nextWeek };
+    // approved posts as they are in the calendar now (moved, sent, deleted)
+    const calendar = await this._performanceService.calendarPosts(
+      orgId,
+      drafts.flatMap((d) => (d.postId ? [d.postId] : []))
+    );
+    return {
+      week: this.present(week, drafts, profile, calendar, await this.photosOf(orgId, drafts)),
+      nextWeekStart: nextWeek,
+    };
   }
 
   async startWriting(orgId: string) {
@@ -873,6 +881,7 @@ export class CaptionService {
     week: StoredCaptionWeek,
     drafts: StoredCaptionDraft[],
     profile?: { fields: unknown; updatedAt: Date | string } | null,
+    calendar: Map<string, CalendarPost> = new Map(),
     photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
@@ -913,6 +922,8 @@ export class CaptionService {
         status: d.status,
         channelId: d.integrationId,
         postId: d.postId,
+        // what became of the approved post in the calendar, if it's known
+        calendar: (d.postId && calendar.get(d.postId)) || null,
         approvedAt: d.approvedAt,
         editedAt: d.editedAt,
         rejectedAt: d.rejectedAt,

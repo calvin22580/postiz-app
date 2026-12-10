@@ -17,6 +17,14 @@ export interface Caption {
   status: CaptionStatus;
   channelId: string | null;
   postId: string | null;
+  // what became of the approved post in the calendar, when it's known: the
+  // owner can move it, send it back to drafts or delete it there
+  calendar: {
+    publishDate: string;
+    state: 'QUEUE' | 'PUBLISHED' | 'ERROR' | 'DRAFT';
+    deleted: boolean;
+    sandbox: boolean;
+  } | null;
   approvedAt: string | null;
   // set when the owner rewrote the text themselves
   editedAt: string | null;
@@ -69,6 +77,24 @@ export interface CaptionWeek {
   minLeadMs: number;
   captions: Caption[];
 }
+
+// Where an approved post stands, from its calendar post (the calendar has the
+// last word: the owner may have moved, sent back or deleted it there) or, if
+// that can't be read, the time it was planned for.
+export type ApprovedState = 'scheduled' | 'sent' | 'failed' | 'draft' | 'deleted';
+
+export const approvedState = (
+  caption: Pick<Caption, 'scheduledFor' | 'calendar'>
+): { state: ApprovedState; at: string } => {
+  const calendar = caption.calendar;
+  if (!calendar) return { state: 'scheduled', at: caption.scheduledFor };
+  const at = calendar.publishDate;
+  if (calendar.deleted) return { state: 'deleted', at };
+  if (calendar.state === 'PUBLISHED') return { state: 'sent', at };
+  if (calendar.state === 'ERROR') return { state: 'failed', at };
+  if (calendar.state === 'DRAFT') return { state: 'draft', at };
+  return { state: 'scheduled', at };
+};
 
 export interface CaptionWeekResponse {
   week: CaptionWeek | null;

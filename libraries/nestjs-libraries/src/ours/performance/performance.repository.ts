@@ -22,7 +22,8 @@ export type StoredPerformance = Prisma.OursPostPerformanceGetPayload<{
 export class PerformanceRepository {
   constructor(
     private _performance: PrismaRepository<'oursPostPerformance'>,
-    private _draft: PrismaRepository<'oursCaptionDraft'>
+    private _draft: PrismaRepository<'oursCaptionDraft'>,
+    private _post: PrismaRepository<'post'>
   ) {}
 
   // Captions the owner approved that became an upstream post, newest first.
@@ -45,6 +46,24 @@ export class PerformanceRepository {
         graphicLayout: true,
         graphicPath: true,
         photoId: true,
+      },
+    });
+  }
+
+  // The calendar posts approved captions became, as they are now: after
+  // approving, the owner can move a post, send it back to drafts or delete it
+  // in the calendar, and it goes out (or fails) at its own time. Upstream
+  // keeps a post's id when it is edited (posts.repository upsert by id).
+  // Only the fields the screens need.
+  calendarPosts(orgId: string, postIds: string[]) {
+    return this._post.model.post.findMany({
+      where: { organizationId: orgId, id: { in: postIds } },
+      select: {
+        id: true,
+        publishDate: true,
+        state: true,
+        deletedAt: true,
+        integration: { select: { providerIdentifier: true } },
       },
     });
   }

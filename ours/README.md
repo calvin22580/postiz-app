@@ -14,6 +14,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | Frontend routes | `apps/frontend/src/app/(app)/(site)/{sandbox,business-profile,captions}/` (new files only) |
 | Browser tests | `ours/e2e/` (standalone package, outside the pnpm workspace) |
 | Homepage at kanosena.com (static, own Worker) | `ours/site/` (see its README) |
+| The page GitHub shows for this repository, and our security contact | `.github/README.md`, `.github/SECURITY.md` (new files; GitHub shows `.github/README.md` before upstream's root `README.md`, which stays untouched, as does upstream's root `SECURITY.md`) |
 
 ## Brand
 
@@ -119,7 +120,7 @@ connectors, so customers do not see them:
 - Settings > Apps: the developer "Apps" sub-tab for creating OAuth apps. The tab
   itself stays and shows only "Approved Apps", so customers can still see and
   revoke apps they have authorised.
-- Onboarding: the "Connect Agents" step (onboarding goes Connect Channels, then Watch Tutorial)
+- Onboarding: the "Connect Agents" step (onboarding goes Connect Channels, then What happens next). The last step is always ours (`ours/onboarding/next.steps.tsx`): upstream's "Watch Tutorial" is a video from Postiz's own YouTube channel.
 - Billing page header: the "Developers" link
 - Settings: the "Webhooks" tab (sends post data to any address; a developer feature)
 - Left menu and typed addresses: upstream's "Agent" (`/agents`, needs an OpenAI
@@ -227,6 +228,10 @@ A pretend channel for testing and demos without platform approvals.
   records the post (log line `[SANDBOX - NOT PUBLISHED]`) and returns a release
   link to `/sandbox/<postId>`, our own page that says plainly nothing was
   published. No network call is made.
+- Labelled everywhere a Sandbox post shows (`ours/sandbox/sandbox.markers.tsx`):
+  the post editor's shared preview, calendar rows ("Test only, never
+  publishes" in the day and list views, a "Sandbox" badge in the week and month
+  cells), the post preview and its shared view, and the Sandbox post page.
 
 ## More platforms (hidden until approved)
 
@@ -344,7 +349,12 @@ true, too salesy, something else). It is optional, can be changed, and is
 cleared when the post is brought back.
 
 Filters show all, waiting, approved or rejected posts. An approved post no
-longer changes here (it is an upstream post by then). Approval is still
+longer changes here (it is an upstream post by then), but its card follows the
+calendar: its time is the calendar post's, and it says when the post has gone
+out, didn't go out, was moved back to drafts or was deleted there
+(`PerformanceService.calendarPosts`, upstream keeps a post's id when it is
+edited). Every card says "Written by AI" (not in demo mode), as the privacy
+policy and terms promise. Approval is still
 Sandbox-only: see ARCHITECTURE.md "Approval before scheduling".
 
 ## Blog posts (B1, off by default)
@@ -630,6 +640,10 @@ Screen: `/results` ("What worked" in the menu). Code:
 - Each approved post's results are read through upstream's post analytics when
   the owner opens the screen. Sandbox posts report **simulated** results
   (labelled everywhere, repeatable per post).
+- A post's day comes from its calendar post, so a post the owner moved counts
+  on the day it really went out. Before the first results, the screen says
+  when the approved posts are all on the Sandbox (their results will be
+  simulated) and that posts made in the calendar aren't counted.
 - Until 20 posts have results the screen says there isn't enough to go on and
   nothing changes. After that it says which kinds of post, days and graphics
   did clearly better or worse than the rest (at least 5 posts each, 99% range one side).

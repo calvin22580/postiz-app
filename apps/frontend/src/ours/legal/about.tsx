@@ -72,6 +72,9 @@ export const About: FC<{ facts: LegalFacts }> = ({ facts }) => {
           platform&apos;s own login screen. You can disconnect them at any
           time.
         </p>
+        {/* Which platforms are open to customers: keep in step with
+            ours/site/pages/company.mjs ('now' and 'next'). */}
+        <h3 className="font-[600]">Available now</h3>
         <Table
           head={['Platform', 'What we do with it']}
           rows={[
@@ -82,6 +85,20 @@ export const About: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Instagram professional account (linked to a Facebook Page)',
               'Publish the posts you approved, add a first comment if you wrote one, and show you reach and engagement for those posts.',
+            ],
+          ]}
+        />
+        <h3 className="font-[600]">Waiting for the platform&apos;s approval</h3>
+        <p>
+          These appear in the app while the platform reviews {name}. Customers
+          can connect them once the platform has approved us.
+        </p>
+        <Table
+          head={['Platform', 'What we will do with it']}
+          rows={[
+            [
+              'Threads profile',
+              'Publish the posts you approved, add any follow-up replies you wrote, and show you views and engagement for those posts.',
             ],
             [
               'LinkedIn Page',

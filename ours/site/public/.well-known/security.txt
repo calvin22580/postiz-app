@@ -1,0 +1,6 @@
+# OURS: how to report a security problem with Kanosena (RFC 9116).
+# Renew "Expires" before it passes (ours/site/README.md).
+Contact: mailto:support@kanosena.com
+Expires: 2027-12-09T23:59:59.000Z
+Preferred-Languages: en
+Canonical: https://kanosena.com/.well-known/security.txt

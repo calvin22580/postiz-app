@@ -1,0 +1,126 @@
+// OURS: content for the kanosena.com company pages: About us, Connected
+// accounts and Updates. build-pages.mjs turns this into static HTML under
+// public/about/, public/connected-accounts/ and public/updates/. Edit the
+// words here, then run the build.
+//
+// Rules for this file (FORK_RULES.md, product rules):
+// - Only facts we can show. No invented customers, numbers, testimonials or
+//   team members. Company facts match Companies House and the legal pages
+//   (apps/frontend/src/ours/legal/legal.defaults.json).
+// - What each platform gives us, and what we do with it, matches the privacy
+//   policy (apps/frontend/src/ours/legal/privacy.policy.tsx) and the review
+//   packs in ours/docs/platform-review/. Change them together.
+// - A platform moves from 'next' to 'now' only once customers can connect it
+//   on the live app.
+// - British English, DD/MM/YYYY. Text fields are plain text (escaped by the
+//   build); fields ending in Html may contain inline HTML.
+
+export const COMPANY = {
+  legalName: 'Steady Lamp Ltd',
+  number: '17533499',
+  companiesHouse: 'https://find-and-update.company-information.service.gov.uk/company/17533499',
+  office: '128 City Road, London, EC1V 2NX',
+  incorporated: '21/10/2026',
+  incorporatedIso: '2026-10-21',
+  email: 'support@kanosena.com',
+  // The company's own Page on LinkedIn (tidied 25-26/11/2026).
+  linkedin: 'https://www.linkedin.com/company/147004963/',
+  // Shown on the About page only when set. Calvin agreed to be named on
+  // 10/12/2026 (he is the director listed at Companies House).
+  founder: 'Calvin Holloway',
+};
+
+// Our four promises. The homepage (public/index.html, "You stay in charge")
+// shows the same words: change both together.
+export const promises = [
+  ['Nothing goes out without your yes', 'Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.'],
+  ['No made-up facts', 'Posts are written from what your own website says. We don’t invent prices, offers, reviews or claims about your business.'],
+  ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
+  ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
+];
+
+// Platforms. status 'now' = customers can connect it today; 'next' = built or
+// being built, waiting for the platform's approval or our own testing.
+export const platforms = [
+  {
+    name: 'Facebook Pages',
+    status: 'now',
+    sees: 'Your Facebook name and ID, and the name, ID and picture of the Pages you manage and choose to connect.',
+    does: 'Show the Pages you manage so you can pick one, publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.',
+  },
+  {
+    name: 'Instagram professional accounts',
+    note: 'Business or creator accounts linked to a Facebook Page.',
+    status: 'now',
+    sees: 'The username, ID and picture of the Instagram account linked to the Page you connect.',
+    does: 'Publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.',
+  },
+  {
+    name: 'LinkedIn Pages',
+    status: 'next',
+    sees: 'Your LinkedIn member ID, name and picture, and the name, ID and logo of the Pages you administer and choose to connect.',
+    does: 'Show the Pages you administer so you can pick one, publish the posts you approve, and show you how those posts performed.',
+  },
+  {
+    name: 'Google Business Profile',
+    status: 'next',
+    sees: 'Your Google account ID, name, email address and picture, and the Business Profiles you manage, with the name, address, ID and photos of each location.',
+    does: 'Show your profiles so you can pick one, publish the updates you approve, and show you how the profile performed, such as website clicks, calls, direction requests and map views.',
+  },
+  {
+    name: 'YouTube',
+    status: 'next',
+    sees: 'Your Google account ID, name and picture, and the name, ID, picture, web address and subscriber count of your channels.',
+    does: 'Upload the videos you approve with the title, description, privacy setting and thumbnail you chose, check YouTube has finished processing them, and show you their views, likes and comments. We never edit or delete your other videos.',
+  },
+  {
+    name: 'TikTok',
+    status: 'next',
+    sees: 'Your TikTok user ID, display name, username and picture, and your account’s posting settings: who can see your posts, whether comments, Duet and Stitch are allowed, and the longest video you can post.',
+    does: 'Publish the videos you approve with the settings you choose, and check that they were published.',
+  },
+  {
+    name: 'Pinterest',
+    status: 'next',
+    sees: 'Your Pinterest username, ID and picture, and the names and IDs of your boards.',
+    does: 'Publish the pins you approve to the board you pick, and show you impressions, saves and clicks.',
+  },
+  {
+    name: 'Threads',
+    status: 'next',
+    sees: 'Your Threads profile’s ID, username and picture.',
+    does: 'Publish the posts you approve, add the follow-up replies you wrote under them, and show you views, likes, replies, reposts and quotes for those posts. We don’t read, hide or answer other people’s replies.',
+  },
+  {
+    name: 'Bluesky',
+    status: 'next',
+    sees: 'Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.',
+    does: 'Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.',
+  },
+];
+
+// Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
+// iso the same date as YYYY-MM-DD.
+export const updates = [
+  {
+    date: '10/12/2026',
+    iso: '2026-12-10',
+    title: 'Facebook and Instagram are open',
+    bodyHtml:
+      'Meta approved Kanosena’s app in its App Review on 09/12/2026, and from today every business we work with can connect its Facebook Page and Instagram professional account. Kanosena publishes the posts you approve and shows you how they did. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
+  {
+    date: '27/11/2026',
+    iso: '2026-11-27',
+    title: 'Free guides for six trades',
+    bodyHtml:
+      'We have published <a href="/social-media-for/">guides for restaurants and cafés, hair and beauty salons, tradespeople, estate agents, accountants and dental practices</a>: what to post, the UK dates worth planning around, and the advertising rules that apply, each with a link to its source.',
+  },
+  {
+    date: '20/11/2026',
+    iso: '2026-11-20',
+    title: 'Our website is live',
+    bodyHtml:
+      'kanosena.com now explains how Kanosena works, what we plan to charge after early access, and the promises we make about your posts and your data.',
+  },
+];
