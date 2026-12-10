@@ -18,11 +18,12 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 - **Prices and allowances** on the page are copied from
   `libraries/nestjs-libraries/src/ours/plans/plans.config.ts`. When those
   change, change the pricing section of `public/index.html` too. The page says
-  the service is free while we test, matching the terms ("8. Fees"). Change
-  that line when paid plans start.
-- **Links:** sign-up goes to `https://app.kanosena.com/auth`, log in to
-  `/auth/login`, and the footer links the app's public pages (about, privacy,
-  terms, data deletion), the support address and the source code.
+  the service is free during early access, matching the terms ("8. Fees",
+  which says free while we test). Change both when paid plans start.
+- **Links:** "Request early access" emails support@kanosena.com, log in goes
+  to `https://app.kanosena.com/auth/login`, and the footer links our About us,
+  Connected accounts and Updates pages, the app's legal pages (privacy, terms,
+  data deletion), the support address, our LinkedIn Page and the source code.
 
 ## Guide pages ("Social media for your trade")
 
@@ -45,6 +46,43 @@ no build step:
 - Trades were picked from UK keyword data (OpenSEO / DataForSEO, 27/11/2026).
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
+
+## Company pages (About us, Connected accounts, Updates)
+
+`public/about/`, `public/connected-accounts/` and `public/updates/` are built
+by the same `build-pages.mjs` from `pages/company.mjs`, with the same header
+and footer as the guides.
+
+- **About us** shows the company facts (they must match Companies House and
+  `apps/frontend/src/ours/legal/legal.defaults.json`). `COMPANY.founder` stays
+  empty until the person named has agreed to be shown.
+- **Connected accounts** says, for each platform, what we see and what we do
+  with it. It must match the privacy policy
+  (`apps/frontend/src/ours/legal/privacy.policy.tsx`) and the review packs in
+  `ours/docs/platform-review/`. Google's verification asks the homepage to
+  explain why we ask for Google data, which is why the page carries the
+  Limited Use sentence. Move a platform from `next` to `now` only once
+  customers can connect it on the live app, and change the homepage's
+  "Where your posts go" and "On the way" lists in the same commit.
+- **Updates** is a short dated log of real changes (newest first). Add an
+  entry when something changes that a customer would care about: a new
+  platform, a new feature switched on, a price change. Never backdate, never
+  announce something before it is live.
+
+## Trust and search files
+
+- `og-image.png` (1200×630), `logo-512.png` and `apple-touch-icon.png` are the
+  share picture, the logo for search engines (`Organization.logo`) and the
+  phone home-screen icon. Rendered from the Story Mode brand mark with
+  Playwright; regenerate them if the brand changes.
+- `.well-known/security.txt` tells people how to report a security problem
+  (RFC 9116). **Renew `Expires` before 09/12/2027.**
+- `a0940c10b256476da72cb234a1832db6.txt` is the IndexNow key (public by
+  design). It lets us tell Bing and other IndexNow search engines when pages
+  change, through the OpenSEO project "Kanosena" (`submit_indexnow_urls`).
+  Google doesn't use IndexNow; it reads the sitemap in Search Console.
+- `_headers` adds HSTS (one year, kanosena.com only, no subdomains) on top of
+  Cloudflare's "Always Use HTTPS".
 
 ## Look at it locally
 
