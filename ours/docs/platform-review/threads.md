@@ -9,16 +9,26 @@ Sources, checked 09/12/2026:
 - App Review FAQ ("You only need to resubmit for review if you want to request a new permission"; "Business Verification will not be required again if new permissions or APIs are required for an app"): https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/app-review/AR-FAQs
 - Tech Providers (threads_* permissions are restricted to Tech Providers or role holders, and each still needs Advanced Access): https://developers.facebook.com/docs/development/release/tech-providers/
 
+## State (10/12/2026)
+
+Done on Calvin's Mac with his written go (10/12, 09:21):
+- The Meta app `Kanosena` is **published** (it had stayed "Unpublished" after the Facebook and Instagram approval on 09/12). The 12 Facebook and Instagram permissions still show Approved.
+- "Access the Threads API" added, with exactly the four permissions below ("Ready for testing"). Settings saved and checked after a reload: redirect `https://app.kanosena.com/integrations/social/threads`, uninstall and delete callbacks `https://app.kanosena.com/data-deletion.html`.
+- **Threads app ID `1771879680577548`** (not secret). `THREADS_APP_ID` and `THREADS_APP_SECRET` are set as repository secrets; the secret was never shown.
+- Test profile https://www.threads.com/@kanosena.app (public, name Kanosena, Instagram picture, no posts, no follows), on the existing `kanosena.app` Instagram (login email support@kanosena.com). It accepted the **Threads Tester** invite.
+
+**Re-check of Facebook and Instagram when we submit.** In the new dashboard a permission is added with "Add to App Review", so the four Threads permissions sit in an unsent draft submission. That draft also lists the 12 Facebook and Instagram permissions under "Existing access for renewal", and the page says: "We'll review new and previously approved requests to make sure usage follows our policies." So sending the Threads review re-checks Facebook and Instagram too (they stay approved meanwhile). This contradicts the FAQ line quoted above; the dashboard wins. Decide with Calvin before pressing Submit.
+
 ## Plan
 
-Threads goes on the same Meta app as Facebook and Instagram (`Kanosena`, App ID 1614622909955028), if Calvin agrees and the dashboard offers it.
+Threads goes on the same Meta app as Facebook and Instagram (`Kanosena`, App ID 1614622909955028). Calvin chose this on 09/12/2026.
 
 - The app already has "Manage everything on your Page", which Meta names as compatible with "Access the Threads API". The dashboard only lists compatible use cases. **If Threads isn't offered, stop**: that means a separate app, which is Calvin's call.
-- Adding the use case **can't be undone** (a use case can't be removed). It doesn't touch the approved Facebook and Instagram permissions: only the new Threads permissions go to review.
+- Adding the use case **can't be undone** (a use case can't be removed). Adding it didn't change the approved Facebook and Instagram permissions, but submitting the Threads review re-checks them (see State).
 - Business Verification and Tech Provider status are already done for the business and aren't repeated.
 - A Meta app has a second app ID and secret for Threads (Threads use case → Settings). The code reads them as `THREADS_APP_ID` and `THREADS_APP_SECRET`. They are not the Facebook ones.
 
-The channel is upstream's `threads` provider (`libraries/nestjs-libraries/src/integrations/social/threads.provider.ts`), unchanged. It stays in `HIDDEN_PROVIDERS` until the review deploy (below).
+The channel is upstream's `threads` provider (`libraries/nestjs-libraries/src/integrations/social/threads.provider.ts`), unchanged. It is taken out of `HIDDEN_PROVIDERS` for the review demo (below).
 
 ## Permissions
 
@@ -62,7 +72,8 @@ Upstream also has an auto-repost "Plug" that reads likes. Plugs are hidden in ou
 ## Live site
 
 - The Cloudflare deploy sends `THREADS_APP_ID` and `THREADS_APP_SECRET` to the Worker once both repository secrets exist (`.github/workflows/ours-deploy-cloudflare.yml`). Unset secrets are left out, so deploys before then are unaffected.
-- **Review deploy** (Calvin's go): take `threads` out of `HIDDEN_PROVIDERS` in `ours/deploy/cloudflare/wrangler.jsonc`, add Threads to the privacy policy, terms and data deletion pages, then run "Deploy to Cloudflare (ours)". Sign-up is closed on the live site, so only our test accounts see the new channel. Until approval, only the Threads Tester can connect; anyone else gets an error from Threads.
+- **Review deploy** (Calvin's go): this PR takes `threads` out of `HIDDEN_PROVIDERS` in `ours/deploy/cloudflare/wrangler.jsonc` and adds Threads to the privacy policy, terms, data deletion and about pages. Then run "Deploy to Cloudflare (ours)" (never while another deploy runs). Sign-up is closed on the live site, so only our test accounts see the new channel. Until approval, only the Threads Tester can connect; anyone else gets an error from Threads.
+- After the deploy: Calvin signs in to the review account and connects @kanosena.app ("Add Channel" → "Threads"). That connect also counts as the first `threads_basic` call.
 - After approval Threads stays visible. Customers can connect any Threads profile. A public profile's grant renews with each token refresh; a private profile has to reconnect every 90 days (Meta's rule).
 
 ## Screencasts

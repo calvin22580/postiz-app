@@ -170,7 +170,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
         </List>
         <p className="font-[600]">
-          Information from YouTube, Pinterest and Bluesky
+          Information from Threads, YouTube, Pinterest and Bluesky
         </p>
         <p>
           If you connect one of these accounts, we receive the same kinds of
@@ -178,6 +178,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           and statistics), and:
         </p>
         <List>
+          <li>
+            <strong>Threads:</strong> your Threads user ID, username and
+            profile picture. We use your permission to publish the posts you
+            approve to that profile, with any follow-up replies you wrote for
+            them, and to read their view, like, reply, repost and quote counts.
+          </li>
           <li>
             <strong>YouTube:</strong> your Google account ID, name and profile
             picture, and the name, ID, picture, web address and subscriber
@@ -405,7 +411,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             Everything in this section applies equally to what we receive from
-            YouTube, Pinterest and Bluesky.
+            Threads, YouTube, Pinterest and Bluesky.
           </li>
         </List>
         <p>
@@ -464,7 +470,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           >
             Bluesky&apos;s privacy policy
           </a>
-          . YouTube is part of Google.
+          . Threads is part of Meta, and YouTube is part of Google.
         </p>
       </Section>
 
