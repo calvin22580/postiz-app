@@ -1,6 +1,6 @@
 // OURS: our terms of service, for business customers in the UK. Covers what
-// LinkedIn's API Terms (section 5.1 and 8.1) and Meta's Platform Terms expect
-// an app's own user terms to say. Sources are listed in SOURCES.md (this folder).
+// LinkedIn's API Terms (section 5.1 and 8.1), Meta's Platform Terms and
+// TikTok's app review guidelines expect an app's own user terms to say. Sources are listed in SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { LegalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -111,7 +111,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
       </Section>
 
-      <Section id="platforms" title="5. Facebook, Instagram, LinkedIn and Google">
+      <Section
+        id="platforms"
+        title="5. Facebook, Instagram, LinkedIn, Google and TikTok"
+      >
         <List>
           <li>
             When you connect an account, you allow {name} to publish to it and
@@ -125,7 +128,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             {name} is not affiliated with, endorsed by or supported by Meta,
-            LinkedIn or Google. We, not they, are responsible for supporting
+            LinkedIn, Google or TikTok. We, not they, are responsible for supporting
             you with{' '}
             {name}.
           </li>

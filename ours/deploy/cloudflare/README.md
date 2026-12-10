@@ -92,6 +92,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `LINKEDIN_CLIENT_SECRET` | `LINKEDIN_CLIENT_SECRET` |
 | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` |
 | `THREADS_APP_ID` / `THREADS_APP_SECRET` | `THREADS_APP_ID` / `THREADS_APP_SECRET` (the Threads app ID and secret from the Meta app's Threads use case, not the Facebook ones; see `ours/docs/platform-review/threads.md`) |
+| `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET` | `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET` (TikTok app or its Sandbox, see `ours/docs/platform-review/tiktok.md`) |
 | `OURS_STRIPE_SECRET_KEY` | `OURS_STRIPE_SECRET_KEY` |
 | `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` | `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` (OAuth client in the separate `kanosena-youtube` Google Cloud project, see `ours/docs/platform-review/youtube.md`) |
 | `PINTEREST_CLIENT_ID` / `PINTEREST_CLIENT_SECRET` | `PINTEREST_CLIENT_ID` / `PINTEREST_CLIENT_SECRET` (Pinterest app ID and secret, see `ours/docs/platform-review/pinterest.md`) |

@@ -100,7 +100,11 @@
     // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
     // off, so only our test accounts see it; until approval only the Threads
     // Tester can connect). See ours/docs/platform-review/threads.md.
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,x,reddit,youtube,gmb,tiktok,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
+    // tiktok is shown from its first deploy for the TikTok app review demo:
+    // the keys are the Sandbox "Kanosena demo" ones, so only its target user
+    // (@kanosena.app) can connect, and every post is "Only me" until
+    // OURS_TIKTOK_AUDITED=true. See ours/docs/platform-review/tiktok.md.
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,x,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
   },
   "secrets": {
     "required": [

@@ -4,7 +4,8 @@ The privacy policy, terms of service and data deletion page in this folder were
 written on 15/11/2026 and published as in force from 19/11/2026. On 09/12/2026
 they gained Google Business Profile wording (for Google's API access and brand
 verification), and the privacy policy now lists Cloudflare Email Sending, which
-has sent the app's service emails since 21/11/2026. On 10/12/2026 the terms'
+has sent the app's service emails since 21/11/2026. The same day they gained
+TikTok wording for TikTok's app review. On 10/12/2026 the terms'
 acceptable use gained an explicit ban on sexual or intimate images (Google's
 brand check asks apps to show they are not used for AI-generated intimate
 images), and the three pages are also published on kanosena.com
@@ -45,6 +46,7 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 | UK GDPR Articles 13 and 14: identity, contact, purposes and lawful basis, legitimate interests, recipients, transfers, retention, rights, complaint to the ICO, automated decisions | [ICO: what privacy information should we provide?](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide) | Privacy policy s.1–13 |
 | Complaints to the controller: accept them, acknowledge within 30 days, say so in privacy notices (in force 19/06/2026) | Data (Use and Access) Act 2025, summarised by [CMS](https://cms.law/en/gbr/legal-updates/data-use-and-access-act-2025-new-statutory-rules-on-handling-data-protection-complaints-from-19th-june-2026) | Privacy policy s.10 |
 | Processor terms where customers put others' personal data in | UK GDPR Article 28(3) | Terms s.10 |
+| TikTok: valid privacy policy and terms on the official website, linked without opening a menu; say what TikTok data is used and how to remove access (added 09/12/2026) | [TikTok app review guidelines](https://developers.tiktok.com/docs/en/app-review-guidelines); [TikTok Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) | Privacy policy s.3 (TikTok bullet) and s.5; terms s.1 and s.5; data deletion "Remove our access" |
 
 ## Facts checked in the code
 

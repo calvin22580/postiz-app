@@ -20,6 +20,7 @@ Everything needed to set up the developer apps and submit the reviews for Facebo
 | [chrome-meta-app-review.txt](chrome-meta-app-review.txt) | Prompt that fills in Meta App Review and stops before Submit |
 | [chrome-linkedin.md](chrome-linkedin.md) | Prompt to paste into Claude in Chrome after logging in to LinkedIn |
 | [google-business-profile.md](google-business-profile.md) | Google Business Profile: API access rules, Cloud project and consent screen settings, application answers, steps after approval (09/12/2026) |
+| [tiktok.md](tiktok.md) | TikTok: app settings, scopes, review text, demo video script, audit answers (09/12/2026) |
 | `assets/app-icon-1024.png`, `assets/app-icon-300.png` | Kanosena app icon (Meta wants 1024×1024; LinkedIn wants a square logo) |
 | [more-platforms.md](more-platforms.md) | Which other platforms to offer and in what order (YouTube, Pinterest, Bluesky, Nextdoor, Telegram, Discord, Mastodon), what each approval needs, Nextdoor application answers (09/12/2026) |
 | [youtube.md](youtube.md) | YouTube: Google OAuth verification of our three scopes, Cloud project and consent screen, justifications, YouTube's own rules, demo video script (09/12/2026) |
