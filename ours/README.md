@@ -205,8 +205,8 @@ ChatGPT") or schedules it from the calendar. Code:
   in `PostsService.createPost` still refuses anything but drafts from MCP.
 - **Disconnecting.** "Connected apps" on the same page revokes the app's token
   straight away (upstream's `revokeApp`). Settings > Apps lists it too.
-- **Going live.** Add `"OURS_MCP_CONNECTOR": "true"` to the `vars` in
-  `ours/deploy/cloudflare/wrangler.jsonc`, and
+- **Live site.** On since 10/12/2026: `"OURS_MCP_CONNECTOR": "true"` in the `vars` in
+  `ours/deploy/cloudflare/wrangler.jsonc` (remove it and deploy to turn it off), and
   `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`
   so only those web apps can register a callback (apps on the owner's own
   computer, like Claude Code, still can), then run "Deploy to Cloudflare (ours)".
