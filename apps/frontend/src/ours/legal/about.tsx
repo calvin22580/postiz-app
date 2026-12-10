@@ -84,6 +84,10 @@ export const About: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Publish the posts you approved, add a first comment if you wrote one, and show you reach and engagement for those posts.',
             ],
             [
+              'Threads profile',
+              'Publish the posts you approved, add any follow-up replies you wrote, and show you views and engagement for those posts.',
+            ],
+            [
               'LinkedIn Page',
               'List the LinkedIn Pages you administer so you can choose one, publish the posts you approved to it, and show you how those posts performed.',
             ],

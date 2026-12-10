@@ -38,7 +38,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('09/12/2026');
+    expect(facts.lastUpdated).toBe('10/12/2026');
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -144,7 +144,7 @@ describe('legal pages', () => {
     expect(privacy).toContain('within 7 days');
     // the limits in section 5 apply to them too
     expect(privacy).toContain(
-      'Everything in this section applies equally to what we receive from YouTube, Pinterest and Bluesky.'
+      'Everything in this section applies equally to what we receive from Threads, YouTube, Pinterest and Bluesky.'
     );
     expect(privacy).toContain('We never ask for your main Bluesky password.');
     expect(privacy).toContain(
@@ -163,6 +163,22 @@ describe('legal pages', () => {
     expect(deletion).toContain(
       'Data we received from YouTube is deleted within 7 days'
     );
+  });
+
+  it('covers Threads, with how to remove access in Threads', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    expect(privacy).toContain('<strong>Threads:</strong>');
+    expect(privacy).toContain('Threads is part of Meta');
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('applies equally to Threads');
+
+    const deletion = render(DataDeletion, legalFacts({}));
+    expect(deletion).toContain('<strong>Threads:</strong>');
+    expect(deletion).toContain('Website permissions');
+
+    const about = render(About, legalFacts({}));
+    expect(about).toContain('Threads profile');
   });
 
   it('every page links to every public page and never names upstream', () => {

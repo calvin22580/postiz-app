@@ -134,9 +134,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             removing or limiting a post, or for a platform being unavailable.
           </li>
           <li>
-            All of this applies equally to YouTube, Pinterest and Bluesky
-            accounts you connect. {name} is not affiliated with, endorsed by or
-            supported by Pinterest or Bluesky.
+            All of this applies equally to Threads, YouTube, Pinterest and
+            Bluesky accounts you connect. {name} is not affiliated with,
+            endorsed by or supported by Pinterest or Bluesky.
           </li>
           <li>
             <strong>YouTube:</strong> {name} uses YouTube API Services. By
