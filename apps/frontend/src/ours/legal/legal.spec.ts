@@ -119,6 +119,21 @@ describe('legal pages', () => {
     );
     expect(html).toContain('including the Limited Use requirements');
     expect(html).toContain('https://policies.google.com/privacy');
+    // one "Google user data" block with Google's own headings (brand check)
+    expect(html).toContain('id="google-user-data"');
+    for (const heading of [
+      'What we access:',
+      'How we use it:',
+      'Who we share it with:',
+      'How we store and protect it:',
+      'How long we keep it:',
+      'Removing our access:',
+      'Limited Use:',
+    ]) {
+      expect(html).toContain(`<strong>${heading}</strong>`);
+    }
+    expect(html).toContain('AI-generated non-consensual intimate imagery');
+    expect(html).toContain('href="#google-user-data"');
     // payments go through Stripe, which is listed as a provider
     expect(html).toContain('Stripe Payments UK, Ltd.');
     // service emails go through Cloudflare Email Sending, listed as a provider

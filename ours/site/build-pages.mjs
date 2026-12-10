@@ -1,6 +1,6 @@
 // OURS: builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs, the company pages (About us, Connected accounts,
-// Updates) from pages/company.mjs, the legal pages (privacy, terms, data
+// Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
 // HTML that is committed under public/, so deploying needs no build step.
@@ -23,6 +23,7 @@ const HUB_PATH = '/social-media-for/';
 const ABOUT_PATH = '/about/';
 const ACCOUNTS_PATH = '/connected-accounts/';
 const UPDATES_PATH = '/updates/';
+const APP_PATH = '/app/';
 const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
@@ -54,6 +55,7 @@ function head({ title, description, path, type = 'article' }) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="application-name" content="Kanosena">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${url}">
@@ -592,6 +594,64 @@ function accountsPage() {
   });
 }
 
+// The app page: one plain page about the app itself, for platform reviewers
+// as much as for customers. Google's OAuth consent screen names it as the
+// "App home page" (Google asks for a page that says what the app is for and
+// how it uses Google data). Keep it true to the privacy policy.
+function appPage() {
+  const list = (status) =>
+    platforms
+      .filter((p) => p.status === status)
+      .map((p) => esc(p.name))
+      .join(', ')
+      .replace(/, ([^,]*)$/, ' and $1');
+  const body = `<section id="what">
+    <div class="wrap narrow prose">
+      <h2>What Kanosena does</h2>
+      <p>Kanosena is a web app for UK businesses with 1 to 20 staff. It takes the weekly job of posting on social media off the owner’s hands, without taking away their say:</p>
+      <ol>
+        <li><strong>We read your website.</strong> You give us your web address and we build a short profile of your business. Every fact shows where it came from, and you can edit any of it.</li>
+        <li><strong>We write your week.</strong> A week of posts with simple branded graphics in your colours, written only from your profile.</li>
+        <li><strong>You approve.</strong> You approve, edit, reject or ask for a new version of each post. Only the posts you approve are scheduled.</li>
+        <li><strong>We post and report back.</strong> Approved posts go out at the planned time to the accounts you connected, and we show you how they did.</li>
+      </ol>
+      <p>You can connect ${list('now')} today. ${list('next')} are on the way: we switch each one on once the platform has approved our app and we have tested it.</p>
+    </div>
+  </section>
+
+  <section id="google">
+    <div class="wrap narrow prose">
+      <h2>Kanosena and your Google Business Profile</h2>
+      <p>Once Google Business Profile is switched on, you will connect it with Google’s own sign-in. This is exactly what Kanosena does with it:</p>
+      <ul>
+        <li><strong>What we ask Google for:</strong> your name, email address and profile picture, and permission to manage your Business Profiles. You choose which profile to connect.</li>
+        <li><strong>What we do with it:</strong> list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. Nothing is posted without your approval.</li>
+        <li><strong>What we never do:</strong> read or reply to reviews, change your business details, verify locations, sell your data, use it for advertising or use it to train AI models.</li>
+        <li><strong>Images:</strong> we never use Google APIs or Google data to create or edit images or video. Kanosena must never be used to make sexual or intimate images of anyone, including AI-generated ones, and our <a href="${TERMS_PATH}#acceptable-use">terms</a> forbid it.</li>
+        <li><strong>Taking it back:</strong> disconnect the profile in Kanosena and we delete its access tokens and profile details straight away. You can also remove our access in your Google Account. <a href="${DELETION_PATH}">How to delete your data</a>.</li>
+      </ul>
+      <p>Kanosena’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. The full detail is in our <a href="${PRIVACY_PATH}#google-user-data">privacy policy</a>.</p>
+    </div>
+  </section>
+
+  <section id="who">
+    <div class="wrap narrow prose">
+      <h2>Who runs it</h2>
+      <p>Kanosena is run by ${esc(COMPANY.legalName)}, a company registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>, registered office ${esc(COMPANY.office)}. Questions go to <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>. Read our <a href="${PRIVACY_PATH}">privacy policy</a>, <a href="${TERMS_PATH}">terms of service</a> and <a href="${ACCOUNTS_PATH}">what we do with each account you connect</a>.</p>
+    </div>
+  </section>`;
+  return companyPage({
+    path: APP_PATH,
+    name: 'The Kanosena app',
+    title: 'Kanosena: what the app does and how it uses your data | Kanosena',
+    description: 'Kanosena is a social media app for UK small businesses: it drafts posts from your website and publishes only the ones you approve. What it does, and how it uses Google Business Profile data.',
+    eyebrow: 'The app',
+    h1Html: '<span class="hl">Kanosena</span>',
+    lede: 'Kanosena is a social media service for UK small businesses. It drafts posts from your own website and publishes only the ones you approve to the accounts you connect.',
+    body,
+  });
+}
+
 function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap narrow">
@@ -688,7 +748,7 @@ ${footer}`;
 }
 
 function sitemap() {
-  const urls = ['/', ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
+  const urls = ['/', APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -709,6 +769,7 @@ for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 write('updates/index.html', updatesPage());
+write('app/index.html', appPage());
 write('privacy/index.html', legalPage({ path: PRIVACY_PATH, name: 'Privacy policy', description: 'What personal data Kanosena collects, why, how long we keep it, who we share it with, how we use data from Google and other platforms, and your rights.', html: legal.privacy, appPath: '/privacy.html' }));
 write('terms/index.html', legalPage({ path: TERMS_PATH, name: 'Terms of service', description: 'The terms for using Kanosena, the AI social media service for UK small businesses run by Steady Lamp Ltd.', html: legal.terms, appPath: '/terms.html' }));
 write('data-deletion/index.html', legalPage({ path: DELETION_PATH, name: 'How to delete your data', description: 'How to disconnect your accounts from Kanosena, remove our access on each platform, and ask us to delete your data.', html: legal.dataDeletion, appPath: '/data-deletion.html' }));
