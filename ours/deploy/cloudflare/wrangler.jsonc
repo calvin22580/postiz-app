@@ -85,6 +85,10 @@
     // Everything else we don't offer (and have no developer app for) is hidden
     // too, so the add-channel list shows only Facebook Page, Instagram,
     // LinkedIn Page and the labelled Sandbox (20/11/2026).
+    // youtube, pinterest and bluesky are ready in code and wired for deploy
+    // (09/12/2026). Take each out of this list only with Calvin's go, after
+    // its review passes and its legal page wording is live. Order and steps:
+    // ours/docs/platform-review/more-platforms.md.
     "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,x,reddit,threads,youtube,gmb,tiktok,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
   },
   "secrets": {
