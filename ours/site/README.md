@@ -17,9 +17,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   handwritten notes.
 - **Prices and allowances** on the page are copied from
   `libraries/nestjs-libraries/src/ours/plans/plans.config.ts`. When those
-  change, change the pricing section of `public/index.html` too. The page says
-  the service is free during early access, matching the terms ("8. Fees",
-  which says free while we test). Change both when paid plans start.
+  change, change the pricing section of `public/index.html` too. The page,
+  the guides, About and the terms ("8. Fees") all describe the app's 14-day
+  free trial (`OURS_TRIAL_DAYS`); change them together if the trial changes,
+  and update "8. Fees" when real payments start.
 - **Links:** "Request early access" emails support@kanosena.com, log in goes
   to `https://app.kanosena.com/auth/login`, and the footer links our About us,
   Connected accounts and Updates pages, our copies of the legal pages

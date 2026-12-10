@@ -1,16 +1,26 @@
 'use client';
 // OURS: one post on the review screen. While it waits for the owner it can be
 // approved, edited, rewritten or rejected; a rejected post can be brought
-// back; an approved post is scheduled and no longer changes here.
+// back; an approved post is scheduled and no longer changes here, but its
+// card follows what happens to it in the calendar (moved, sent, deleted).
 import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import type { Caption, CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { approvedState, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { CaptionGraphic } from '@gitroom/frontend/ours/graphics/caption.graphic';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
+
+// The sticker on an approved post's card, by where it stands.
+const APPROVED_STICKER: Record<ApprovedState, string> = {
+  scheduled: 'Approved and scheduled',
+  sent: 'Gone out',
+  failed: 'Didn’t go out',
+  draft: 'Back in drafts',
+  deleted: 'Deleted in your calendar',
+};
 
 export const PLATFORMS: Record<Caption['platform'], { label: string }> = {
   facebook: { label: 'Facebook' },
@@ -69,7 +79,7 @@ type Mode = 'view' | 'edit' | 'rewrite';
 
 export const CaptionCard: FC<{
   caption: Caption;
-  week: Pick<CaptionWeek, 'demoRewrites'>;
+  week: Pick<CaptionWeek, 'demoRewrites' | 'demo'>;
   channelId: string | null;
   channelName: string | null;
   brandVersion: string;
@@ -87,7 +97,13 @@ export const CaptionCard: FC<{
   // every time the page loads
   const firstStatus = useRef(caption.status);
   const justApproved = approved && firstStatus.current !== 'APPROVED';
-  const goesOut = newDayjs(caption.scheduledFor).format('ddd L [at] LT');
+  // an approved post's time and state come from the calendar
+  const standing = approvedState(caption);
+  const shownAt = approved ? standing.at : caption.scheduledFor;
+  const when = newDayjs(shownAt).format('ddd L [at] LT');
+  // Sandbox wording only when the calendar says so; otherwise words that
+  // are true for any channel
+  const sandbox = !!caption.calendar?.sandbox;
   const platform = PLATFORMS[caption.platform];
   // Milestone 6: UK dates are shown apart from profile facts, with their source
   const ukDates = caption.facts.filter((f) => f.field === 'seasonal');
@@ -170,8 +186,14 @@ export const CaptionCard: FC<{
         />
         <span className="text-[15px] font-[600]">{platform.label}</span>
         <span className="text-[14px] text-textItemBlur">
-          {newDayjs(caption.scheduledFor).format('HH:mm')}
+          {newDayjs(shownAt).format('HH:mm')}
         </span>
+        {/* the privacy policy and terms promise AI drafts are labelled */}
+        {!week.demo && (
+          <span className="text-[13px] text-textItemBlur" data-testid="caption-written-by-ai">
+            · Written by AI
+          </span>
+        )}
         {caption.editedAt && !rejected && (
           <span className="text-[13px] text-textItemBlur" data-testid="caption-edited">
             · Edited by you
@@ -186,7 +208,11 @@ export const CaptionCard: FC<{
           justApproved && 'k-sticker-slap'
         )}
       >
-        {approved ? 'Approved and scheduled' : rejected ? 'Rejected' : 'Waiting for your approval'}
+        {approved
+          ? APPROVED_STICKER[standing.state]
+          : rejected
+            ? 'Rejected'
+            : 'Waiting for your approval'}
       </span>
     </div>
   );
@@ -393,14 +419,7 @@ export const CaptionCard: FC<{
       )}
 
       {approved ? (
-        <div className="flex flex-col gap-[2px]">
-          <p className="text-[15px] font-[600]" data-testid="caption-goes-out">
-            Goes out {goesOut}
-          </p>
-          <p className="text-[13px] text-textItemBlur">
-            Scheduled on a Sandbox channel (test only). It will not be published to any real account.
-          </p>
-        </div>
+        <ApprovedLine state={standing.state} when={when} sandbox={sandbox} />
       ) : mode === 'edit' ? (
         <div className="flex gap-[10px] flex-wrap">
           <PrimarySmallButton
@@ -456,5 +475,36 @@ export const CaptionCard: FC<{
         )
       )}
     </article>
+  );
+};
+
+// What happened to an approved post, in the owner's words. Changes to it are
+// made in the calendar.
+const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }> = ({ state, when, sandbox }) => {
+  const line = {
+    scheduled: `Goes out ${when}`,
+    sent: `Went out ${when}`,
+    failed: `Didn’t go out on ${when}`,
+    draft: 'Moved back to drafts in your calendar',
+    deleted: 'Deleted in your calendar',
+  }[state];
+  const detail = {
+    scheduled: sandbox
+      ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
+      : 'You can still change or cancel it in your calendar before then.',
+    sent: sandbox
+      ? 'Recorded on a Sandbox channel (test only). Nothing was published to any real account.'
+      : 'You’ll see how it did on What worked.',
+    failed: 'Something went wrong when it was due. Open it in your calendar to see what happened and try again.',
+    draft: 'It won’t go out unless you schedule it again in your calendar.',
+    deleted: 'It won’t go out.',
+  }[state];
+  return (
+    <div className="flex flex-col gap-[2px]" data-testid="caption-approved" data-state={state}>
+      <p className="text-[15px] font-[600]" data-testid="caption-goes-out">
+        {line}
+      </p>
+      <p className="text-[13px] text-textItemBlur">{detail}</p>
+    </div>
   );
 };

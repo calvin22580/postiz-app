@@ -5,9 +5,10 @@
 // simulated results, which are labelled everywhere and never mixed with real
 // ones.
 import { Injectable, Logger } from '@nestjs/common';
+import { State } from '@prisma/client';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { isSandboxEnabled } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
+import { isSandboxEnabled, SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import {
   kindLabel,
@@ -36,6 +37,14 @@ const SETTLED_AFTER_MS = 30 * DAY;
 const MAX_CHECKS_PER_VISIT = 10;
 
 type ApprovedPost = Awaited<ReturnType<PerformanceRepository['approvedPosts']>>[number];
+
+// What became of an approved caption's calendar post.
+export interface CalendarPost {
+  publishDate: Date;
+  state: State;
+  deleted: boolean;
+  sandbox: boolean;
+}
 
 @Injectable()
 export class PerformanceService {
@@ -66,6 +75,37 @@ export class PerformanceService {
     }
   }
 
+  // Approved captions' calendar posts by post id, as they are now. Never
+  // throws: a screen falls back to the planned times if they can't be read.
+  async calendarPosts(orgId: string, postIds: string[]): Promise<Map<string, CalendarPost>> {
+    if (!postIds.length) {
+      return new Map();
+    }
+    try {
+      const rows = await this._performanceRepository.calendarPosts(orgId, postIds);
+      return new Map(
+        rows.map((p) => [
+          p.id,
+          {
+            publishDate: p.publishDate,
+            state: p.state,
+            deleted: !!p.deletedAt,
+            sandbox: p.integration?.providerIdentifier === SANDBOX_IDENTIFIER,
+          },
+        ])
+      );
+    } catch (e) {
+      this._logger.error(`Could not read calendar posts for org=${orgId}: ${(e as Error)?.message}`);
+      return new Map();
+    }
+  }
+
+  // When an approved post goes (or went) out: its calendar time, which the
+  // owner may have changed since approving, or the planned time.
+  private postedAt(p: ApprovedPost, calendar: Map<string, CalendarPost>) {
+    return (p.postId && calendar.get(p.postId)?.publishDate) || p.scheduledFor;
+  }
+
   async collect(orgId: string, now = Date.now()) {
     const posts = await this._performanceRepository.approvedPosts(orgId, new Date(now - LOOK_BACK_MS));
     if (!posts.length) {
@@ -74,14 +114,18 @@ export class PerformanceService {
     const results = new Map(
       (await this._performanceRepository.results(orgId, posts.map((p) => p.id))).map((r) => [r.draftId, r])
     );
-    // A post planned for later can still have gone out (the owner can move it
-    // in the calendar), so it is asked about too, but after the ones whose
+    const calendar = await this.calendarPosts(orgId, posts.flatMap((p) => (p.postId ? [p.postId] : [])));
+    // A post's time comes from the calendar (the owner can move it there); a
+    // post still planned for later is asked about too, after the ones whose
     // time has come.
-    const isPast = (p: ApprovedPost) => p.scheduledFor.getTime() <= now;
+    const isPast = (p: ApprovedPost) => this.postedAt(p, calendar).getTime() <= now;
     const due = posts
       .filter((p) => {
+        // deleted, back in drafts or failed in the calendar: nothing to measure
+        const c = p.postId ? calendar.get(p.postId) : undefined;
+        if (c && (c.deleted || c.state === 'DRAFT' || c.state === 'ERROR')) return false;
         // numbers settle (or a post never reports anything): stop asking
-        if (now - p.scheduledFor.getTime() >= SETTLED_AFTER_MS) return false;
+        if (now - this.postedAt(p, calendar).getTime() >= SETTLED_AFTER_MS) return false;
         const r = results.get(p.id);
         if (!r) return true;
         const age = now - r.checkedAt.getTime();
@@ -131,6 +175,7 @@ export class PerformanceService {
         r,
       ])
     );
+    const calendar = await this.calendarPosts(orgId, posts.flatMap((p) => (p.postId ? [p.postId] : [])));
     const measured: MeasuredPost[] = posts.flatMap((p) => {
       const r = results.get(p.id);
       if (!r || r.interactions === null) return [];
@@ -138,7 +183,8 @@ export class PerformanceService {
         {
           draftId: p.id,
           platform: p.platform,
-          scheduledFor: p.scheduledFor,
+          // the day it really went out, which the owner may have moved
+          scheduledFor: this.postedAt(p, calendar),
           theme: p.theme,
           facts: (p.facts || []) as { field?: string }[],
           graphicLayout: p.graphicLayout,
@@ -162,6 +208,8 @@ export class PerformanceService {
       source: used.length ? (simulated ? 'simulated' : 'real') : null,
       timezone: tz,
       approvedPosts: posts.length,
+      // approved posts on a Sandbox channel, whose results will be simulated
+      sandboxPosts: posts.filter((p) => p.postId && calendar.get(p.postId)?.sandbox).length,
       measuredPosts: used.length,
       // simulated results left out because real ones exist
       simulatedLeftOut: real.length ? measured.length - real.length : 0,

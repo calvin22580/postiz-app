@@ -227,7 +227,7 @@ ${header}
         <a class="btn btn-butter" href="${EARLY_ACCESS}">Request early access</a>
         <a class="btn btn-ghost" href="#example">See an example week</a>
       </div>
-      <p class="small">Free for our first businesses during early access. Nothing is posted until you approve it.</p>
+      <p class="small">Every business starts with a 14-day free trial, no card needed. Nothing is posted until you approve it.</p>
     </div>
   </div>
 
@@ -486,7 +486,7 @@ function aboutPage() {
     <div class="wrap narrow prose">
       <h2>What we do</h2>
       <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena reads your website, writes a week of posts with simple branded graphics in your colours, and publishes only the posts you approve, at the times you agree.</p>
-      <p>We are in early access: Kanosena is free for our first businesses while we work closely with each one. Facebook and Instagram are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>We are in early access: we are letting businesses in a few at a time and working closely with each one, and every business starts with a 14-day free trial. Facebook and Instagram are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
