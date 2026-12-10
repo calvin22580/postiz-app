@@ -70,6 +70,7 @@ Record on the real site, so the domain matches the website URL. Screen only, cap
 
 1. Open `https://kanosena.com`, scroll to the footer (privacy, terms), click through to `app.kanosena.com` and sign in with the review account.
 2. Add channel → **TikTok**. TikTok's consent screen shows the Kanosena name, icon and the three scopes. Log in with the Kanosena test account and agree.
+   Our connect link always sends `disable_auto_auth=1`, so TikTok shows this screen even when the account approved Kanosena before (without it TikTok skips the screen and the demo can't show it).
 3. Back in Kanosena: the TikTok channel shows the account's name and picture. Hover or open the preview to show the @username.
 4. Create a post: add a photo (or short video), type the caption.
 5. Open the TikTok settings: point at the account name, open the privacy list (only TikTok's options, nothing pre-selected), choose "Only me" (the only option before the audit, with our note), leave comments off, show the commercial content toggle and its two options, and the Music Usage Confirmation line.
@@ -98,4 +99,6 @@ Answers to have ready: what Kanosena does (as above), who uses it (UK small busi
 - To submit: production page → Import → "Kanosena demo" copies the Sandbox setup, then add the review text and video, save, and submit.
 - Test account: @kanosena.app (personal, private, display name Kanosena, email support@kanosena.com), the Sandbox's only target user (10/12/2026). @kanosena belongs to someone else.
 - GitHub secrets `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET` hold the **Sandbox** keys (10/12/2026). Swap them for the production keys once the app review passes, then deploy.
+- Demo footage (10/12/2026, on Calvin's Mac in `review-videos/`, git-ignored): `kanosena-tiktok-demo-captioned.mp4` (4 min 14 s, everything from kanosena.com to the private post on the profile; TikTok's one-time sign-in code is blurred). It lacks the permission screen, which TikTok skipped; a short extra clip of it follows once `disable_auto_auth=1` is live. Share only the captioned file: the raw take shows the used sign-in code.
+- Two private test posts on @kanosena.app (10/12/2026, 22:47 and 23:27 UK, both approved by Calvin, "Only me", Promotional content label). Keep them up until the review and audit are done.
 - `tiktok` is taken out of `HIDDEN_PROVIDERS` (ours/deploy/cloudflare/wrangler.jsonc) with this PR so the demo can be recorded on app.kanosena.com. With Sandbox keys only the target user can connect.

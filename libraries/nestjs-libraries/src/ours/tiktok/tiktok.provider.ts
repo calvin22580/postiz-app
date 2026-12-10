@@ -69,6 +69,15 @@ export class OursTiktokProvider extends TiktokProvider {
   // public videos only, so not before the audit) and user.info.stats.
   override scopes = ['user.info.basic', 'user.info.profile', 'video.publish'];
 
+  // Always show TikTok's permission screen (Login Kit `disable_auto_auth=1`).
+  // Without it TikTok skips the screen for anyone already signed in who
+  // approved us before, so an owner could connect whichever TikTok account
+  // the browser happens to hold without seeing which one it is.
+  override async generateAuthUrl() {
+    const auth = await super.generateAuthUrl();
+    return { ...auth, url: `${auth.url}&disable_auto_auth=1` };
+  }
+
   // TikTok's guidelines: query creator info every time the posting panel
   // opens, show whose account it is, offer only the privacy options TikTok
   // returns, grey out interactions the creator turned off, check the video
