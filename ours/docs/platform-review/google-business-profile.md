@@ -76,7 +76,7 @@ APIs to enable (the channel calls these; they stay at 0 QPM until approval):
 | Branding | App name | `Kanosena` |
 | | User support email | `support@kanosena.com` |
 | | App logo | `assets/kanosena-google-logo-120.png`: the butter K that kanosena.com and the app use (rendered from `ours/site/public/favicon.svg`, 120×120 PNG as Google asks), so the consent screen matches the homepage |
-| | App home page | `https://kanosena.com` |
+| | App home page | `https://kanosena.com/app/` (from 10/12/2026; was `https://kanosena.com`): a page about the app and its use of Google data, see "Brand verification, second try" |
 | | Privacy policy | `https://kanosena.com/privacy/` (from 10/12/2026; was `https://app.kanosena.com/privacy.html`). The homepage footer links exactly this URL, which Google requires |
 | | Terms of service | `https://kanosena.com/terms/` (from 10/12/2026; was `https://app.kanosena.com/terms.html`) |
 | | Authorised domains | `kanosena.com` |
@@ -102,7 +102,7 @@ Google's automatic check did not pass the branding, and nothing went to a person
 
 Also: kanosena.com verified in Search Console for support@kanosena.com (a project Owner), beside Calvin's existing verification.
 
-Then, once the homepage is deployed: on the Verification Center page choose **"I have fixed the issues"**. If the same findings come back, the other choice ("I believe that the issues found are incorrect") sends it to a person; reply to any Trust and Safety email from support@kanosena.com.
+Then (done 10/12/2026 12:16), once the homepage is deployed: on the Verification Center page choose **"I have fixed the issues"**. If the same findings come back, the other choice ("I believe that the issues found are incorrect") sends it to a person; reply to any Trust and Safety email from support@kanosena.com.
 
 `business.manage` is currently listed as non-sensitive, so no further scope verification is offered. Some developers report (July–October 2026) that external users were still shown "has not completed the Google verification process" for this scope. Check this with a real connect after approval, before switching the channel on.
 
@@ -117,6 +117,15 @@ rm ~/Downloads/client_secret_*.json
 ```
 
 The next "Deploy to Cloudflare (ours)" run sends both to the Worker (`WORKER_GOOGLE_GMB_*` in the workflow). The provider reads `GOOGLE_GMB_CLIENT_ID` and `GOOGLE_GMB_CLIENT_SECRET` (and falls back to `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`, which we don't set).
+
+
+### Brand verification, second try (10/12/2026)
+
+After PR 56 went live, Google's checker (user agent `Google`, 66.249.83.x) fetched `https://kanosena.com/` and `/privacy/` at 12:16 and got both pages in full (Cloudflare logs). It still reported: privacy policy "does not have sufficient content", "homepage is behind a login page", "app name 'Kanosena' ... does not match the app name on your homepage" (new) and the Google APIs Terms of Service note. "Does not explain the purpose" was gone, so it reads live pages.
+
+Many developers on Google's forum report the same findings on public pages since August 2026, with appeals that never bring the promised Trust and Safety email. What worked for some: the app name in the page's main heading and name tags ([thread](https://discuss.google.dev/t/brand-verification-name-mismatch-flag-persists-though-consent-screen-and-homepage-match-no-trust-safety-email-received/386125)); pointing "App home page" at a new page Google had never judged ([thread](https://discuss.google.dev/t/372022)); posting on the forum.
+
+Changes (follow-up PR): "Kanosena" leads the homepage `<h1>` and the opening line says what it is; `application-name` tag on every page; new `https://kanosena.com/app/` page (what the app does, Google data use, who runs it); a "Google user data" block in the privacy policy (s.5, `#google-user-data`) with Google's own headings, the revoke link and the intimate-images line. Then: App home page → `https://kanosena.com/app/`, one more "I have fixed the issues", and if it fails, "I believe that the issues found are incorrect" plus a forum post.
 
 ## Application answers (draft)
 
