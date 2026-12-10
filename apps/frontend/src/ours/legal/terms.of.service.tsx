@@ -133,6 +133,24 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             their services. We are not responsible for a platform rejecting,
             removing or limiting a post, or for a platform being unavailable.
           </li>
+          <li>
+            All of this applies equally to YouTube, Pinterest and Bluesky
+            accounts you connect. {name} is not affiliated with, endorsed by or
+            supported by Pinterest or Bluesky.
+          </li>
+          <li>
+            <strong>YouTube:</strong> {name} uses YouTube API Services. By
+            connecting a YouTube channel to {name}, you agree to be bound by
+            the{' '}
+            {link('https://www.youtube.com/t/terms', 'YouTube Terms of Service')}
+            . By approving a video for YouTube, you confirm that it follows
+            YouTube&apos;s{' '}
+            {link(
+              'https://www.youtube.com/about/policies/#community-guidelines',
+              'Community Guidelines'
+            )}
+            .
+          </li>
         </List>
       </Section>
 

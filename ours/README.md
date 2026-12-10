@@ -144,6 +144,21 @@ A pretend channel for testing and demos without platform approvals.
   link to `/sandbox/<postId>`, our own page that says plainly nothing was
   published. No network call is made.
 
+## More platforms (hidden until approved)
+
+Upstream's YouTube, Pinterest and Bluesky channels are ready to switch on,
+each still in `HIDDEN_PROVIDERS`. Two are swapped for ours by one marked line
+each in `integration.manager.ts`:
+
+- `ours/youtube/youtube.provider.ts`: asks Google for three scopes only
+  (`userinfo.profile`, `youtube.readonly`, `youtube.upload`), the set we put
+  through Google's verification.
+- `ours/bluesky/bluesky.provider.ts`: the connect form asks for a Bluesky app
+  password, with hints, instead of the main password.
+
+Pinterest is upstream's, unchanged. Which platforms to offer, in what order,
+and the steps for each: `ours/docs/platform-review/more-platforms.md`.
+
 ## Business profile
 
 An owner enters their website and gets a profile they can check and edit.

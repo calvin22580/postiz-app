@@ -74,6 +74,12 @@ Setting `EMAIL_PROVIDER` turns on account activation by email.
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | Instagram (Standalone). **Not used by us:** Meta no longer offers Instagram Login to new apps (17/11/2026), so this channel is hidden with `HIDDEN_PROVIDERS`. **Not in upstream `.env.example`**, but read by `instagram.standalone.provider.ts` |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | LinkedIn and LinkedIn Page |
 | `HIDDEN_PROVIDERS` | Comma-separated identifiers to hide from the add-channel screen. Use it to show only the platforms we support, e.g. everything except `facebook,instagram,instagram-standalone,linkedin,linkedin-page` and the Sandbox |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | YouTube (our `OursYoutubeProvider`: three scopes only). OAuth client from a Google Cloud project of its own (`kanosena-youtube`), so YouTube's sensitive-scope verification never holds up Google Business Profile. Hidden until Google verifies the scopes. Pack: `ours/docs/platform-review/youtube.md`. Note: `gmb` falls back to these if `GOOGLE_GMB_*` is unset, so keep `GOOGLE_GMB_*` set |
+| `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET` | Pinterest. Hidden until Pinterest grants Standard access (Trial pins are visible only to us). Pack: `ours/docs/platform-review/pinterest.md` |
+| `TELEGRAM_TOKEN`, `TELEGRAM_BOT_NAME` | Telegram (a bot the owner adds to their channel). No review. Not offered yet, see `ours/docs/platform-review/more-platforms.md` |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN_ID` | Discord. No review for our use. Not offered yet |
+| `MASTODON_URL`, `MASTODON_CLIENT_ID`, `MASTODON_CLIENT_SECRET` | Mastodon, one server only (upstream default `https://mastodon.social`). Not offered yet |
+| Bluesky | Nothing to set: the owner connects with their handle and an app password (our `OursBlueskyProvider`). Hidden until we choose to offer it |
 
 How to get these: `PLATFORM_APPROVALS.md`.
 
