@@ -30,6 +30,15 @@ export const COMPANY = {
   founder: '',
 };
 
+// Our four promises. The homepage (public/index.html, "You stay in charge")
+// shows the same words: change both together.
+export const promises = [
+  ['Nothing goes out without your yes', 'Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.'],
+  ['No made-up facts', 'Posts are written from what your own website says. We don’t invent prices, offers, reviews or claims about your business.'],
+  ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
+  ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
+];
+
 // Platforms. status 'now' = customers can connect it today; 'next' = built or
 // being built, waiting for the platform's approval or our own testing.
 export const platforms = [
@@ -94,11 +103,11 @@ export const platforms = [
 // iso the same date as YYYY-MM-DD.
 export const updates = [
   {
-    date: '09/12/2026',
-    iso: '2026-12-09',
-    title: 'Facebook and Instagram approved by Meta',
+    date: '10/12/2026',
+    iso: '2026-12-10',
+    title: 'Facebook and Instagram are open',
     bodyHtml:
-      'Meta has approved Kanosena’s app in its App Review. Kanosena can now publish the posts you approve to Facebook Pages and Instagram professional accounts, and show you how they did. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'Meta approved Kanosena’s app in its App Review on 09/12/2026, and from today every business we work with can connect its Facebook Page and Instagram professional account. Kanosena publishes the posts you approve and shows you how they did. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
   },
   {
     date: '27/11/2026',

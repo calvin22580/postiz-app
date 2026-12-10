@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
-import { COMPANY, platforms, updates } from './pages/company.mjs';
+import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 
 const ORIGIN = 'https://kanosena.com';
 const HUB_PATH = '/social-media-for/';
@@ -95,12 +95,12 @@ const footer = `<footer>
         <a href="https://app.kanosena.com/privacy.html">Privacy policy</a>
         <a href="https://app.kanosena.com/terms.html">Terms of service</a>
         <a href="https://app.kanosena.com/data-deletion.html">Data deletion</a>
-        <a href="mailto:${COMPANY.email}">${COMPANY.email}</a>
+        <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>
         <a href="${COMPANY.linkedin}">LinkedIn</a>
         <a href="https://github.com/calvin22580/postiz-app">Source code</a>
       </nav>
     </div>
-    <p class="legal">© 2026 ${COMPANY.legalName}. Registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${COMPANY.number}</a>. Registered office: ${COMPANY.office}.</p>
+    <p class="legal">© 2026 ${esc(COMPANY.legalName)}. Registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>. Registered office: ${esc(COMPANY.office)}.</p>
   </div>
 </footer>
 </body>
@@ -399,7 +399,7 @@ ${footer}`;
 }
 
 // Company pages: About us, Connected accounts, Updates (pages/company.mjs).
-function companyPage({ path, name, title, description, eyebrow, h1Html, lede, body, extra = [] }) {
+function companyPage({ path, name, title, description, eyebrow, h1Html, lede, body, pageType = 'WebPage' }) {
   const bc = crumbs([
     ['Home', '/'],
     [name, path],
@@ -408,7 +408,7 @@ function companyPage({ path, name, title, description, eyebrow, h1Html, lede, bo
     '@context': 'https://schema.org',
     '@graph': [
       {
-        '@type': path === ABOUT_PATH ? 'AboutPage' : 'WebPage',
+        '@type': pageType,
         '@id': `${ORIGIN}${path}#webpage`,
         url: ORIGIN + path,
         name: title.replace(/ \| Kanosena$/, ''),
@@ -420,7 +420,6 @@ function companyPage({ path, name, title, description, eyebrow, h1Html, lede, bo
         breadcrumb: { '@id': `${ORIGIN}${path}#breadcrumb` },
       },
       { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
-      ...extra,
     ],
   };
   return `${head({ title, description, path, type: 'website' })}
@@ -449,24 +448,18 @@ ${header}
 ${footer}`;
 }
 
-const PROMISES = [
-  ['Nothing goes out without your yes', 'Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.'],
-  ['No made-up facts', 'Posts are written from what your own website says. We don’t invent prices, offers, reviews or claims about your business.'],
-  ['Your accounts stay yours', 'You connect them yourself, through each platform’s own sign-in where it has one. We never ask for your main passwords, and you can disconnect at any time.'],
-  ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
-];
 
 const promiseList = () =>
-  PROMISES.map(([h, p], i) => `<li>${CHECK([-5, 4, -3, 5][i % 4])}<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div></li>`).join('\n        ');
+  promises.map(([h, p], i) => `<li>${CHECK([-5, 4, -3, 5][i % 4])}<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div></li>`).join('\n        ');
 
 function aboutPage() {
   const facts = [
     ['Trading name', 'Kanosena'],
-    ['Company', `${COMPANY.legalName}, a private limited company registered in England and Wales`],
-    ['Company number', `<a href="${COMPANY.companiesHouse}">${COMPANY.number}</a> (Companies House)`],
-    ['Incorporated', `<time datetime="${COMPANY.incorporatedIso}">${COMPANY.incorporated}</time>`],
+    ['Company', `${esc(COMPANY.legalName)}, a private limited company registered in England and Wales`],
+    ['Company number', `<a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a> (Companies House)`],
+    ['Incorporated', `<time datetime="${COMPANY.incorporatedIso}">${esc(COMPANY.incorporated)}</time>`],
     ['Registered office', esc(COMPANY.office)],
-    ['Email', `<a href="mailto:${COMPANY.email}">${COMPANY.email}</a>`],
+    ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
   if (COMPANY.founder) facts.splice(1, 0, ['Founder', esc(COMPANY.founder)]);
   const body = `<section id="who">
@@ -505,11 +498,12 @@ function aboutPage() {
     <div class="wrap narrow prose">
       <h2>Open about how it works</h2>
       <p>Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public, so anyone can see how it handles your posts and your data.</p>
-      <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${COMPANY.email}</a>.</p>
+      <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
     </div>
   </section>`;
   return companyPage({
     path: ABOUT_PATH,
+    pageType: 'AboutPage',
     name: 'About us',
     title: 'About Kanosena | Kanosena',
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
