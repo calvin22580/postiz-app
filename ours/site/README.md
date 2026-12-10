@@ -22,8 +22,33 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   which says free while we test). Change both when paid plans start.
 - **Links:** "Request early access" emails support@kanosena.com, log in goes
   to `https://app.kanosena.com/auth/login`, and the footer links our About us,
-  Connected accounts and Updates pages, the app's legal pages (privacy, terms,
-  data deletion), the support address, our LinkedIn Page and the source code.
+  Connected accounts and Updates pages, our copies of the legal pages
+  (`/privacy/`, `/terms/`, `/data-deletion/`), the support address, our
+  LinkedIn Page and the source code.
+- **Google section** (`#google`): what Kanosena will do with a Google Business
+  Profile, the "no sexual or intimate images" line and the Limited Use
+  sentence. Google's brand check (10/12/2026) asked for exactly this on the
+  homepage. Keep it true to `gmb.provider.ts` and the privacy policy; when
+  Google Business Profile goes live, change "on the way" here too.
+
+## Legal pages (privacy, terms, data deletion)
+
+`public/privacy/`, `public/terms/` and `public/data-deletion/` are the app's
+own legal pages (`apps/frontend/src/ours/legal`), rendered by
+`pages/legal.mjs` (Vite's module runner + React) inside the site's header and
+footer. The words are written once, in the app; these are copies, so:
+
+- After editing any legal page in the app, run
+  `node ours/site/build-pages.mjs` and commit the output. The unit test
+  `ours/site/pages/legal.spec.ts` fails while the copies are out of date.
+- Then deploy both: the app ("Deploy to Cloudflare (ours)") and this site,
+  so the two addresses say the same thing.
+- Why two addresses: Google's brand verification wants the homepage and its
+  privacy policy on the same static site, away from any sign-in screen. The
+  Google consent screen names `https://kanosena.com/privacy/` and
+  `https://kanosena.com/terms/`. Meta, LinkedIn and the other platforms still
+  have the app's `https://app.kanosena.com/*.html` addresses, which keep
+  working.
 
 ## Guide pages ("Social media for your trade")
 

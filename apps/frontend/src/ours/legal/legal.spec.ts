@@ -130,6 +130,14 @@ describe('legal pages', () => {
     expect(html).toContain('ico.org.uk/make-a-complaint');
   });
 
+  it('terms ban sexual or intimate images, as Google asks of apps', () => {
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain(
+      'make, change or share sexual or intimate images of any person'
+    );
+    expect(terms).toContain('including images made or altered with AI');
+  });
+
   it('covers YouTube, Pinterest and Bluesky before they are offered', () => {
     const privacy = render(PrivacyPolicy, legalFacts({}));
     expect(privacy).toContain('<strong>YouTube:</strong>');
