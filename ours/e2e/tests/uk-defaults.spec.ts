@@ -18,12 +18,15 @@ const londonDate = () =>
 test('onboarding skips the Connect Agents step', async ({ page }) => {
   await signUp(page);
   await expect(page.getByText('Connect Your Channels')).toBeVisible();
-  await expect(page.getByText('Watch Tutorial').first()).toBeVisible();
+  await expect(page.getByText('What happens next').first()).toBeVisible();
+  await expect(page.getByText('Watch Tutorial')).toHaveCount(0);
   await expect(page.getByText('Connect Agents')).toHaveCount(0);
 
-  // Continue goes straight to the tutorial, and Back returns to channels.
+  // Continue goes straight to what happens next (our step, not upstream's
+  // tutorial video), and Back returns to channels.
   await page.getByText('Continue without channels').click();
-  await expect(page.getByText(/^Learn How to Use/)).toBeVisible();
+  await expect(page.getByText('How Kanosena works')).toBeVisible();
+  await expect(page.getByText(/^Learn How to Use/)).toHaveCount(0);
   await expect(page.getByText('Connect Your AI Agent')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();

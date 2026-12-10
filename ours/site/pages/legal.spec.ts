@@ -56,4 +56,19 @@ describe('kanosena.com legal pages', () => {
     expect(app).toContain('href="/privacy/#google-user-data"');
     expect(app).toContain('href="/privacy/">Privacy policy</a>');
   });
+
+  // every business starts on the app's 14-day trial, so no page may promise
+  // early access is free with no end date
+  it('every page describes the same 14-day free trial', () => {
+    const pages = [
+      readFileSync(join(PUBLIC, 'index.html'), 'utf8'),
+      committed('about'),
+      committed('terms'),
+      committed('social-media-for/tradespeople'),
+    ];
+    for (const html of pages) {
+      expect(html).toMatch(/14-day free trial|free trial of 14 days/);
+      expect(html).not.toMatch(/free for our first businesses|free during early access|while we test/i);
+    }
+  });
 });

@@ -1,9 +1,69 @@
 // OURS: right-hand panel of the sign-up and log-in pages. Replaces upstream's
 // marketing claims and third-party testimonials, which are not ours to make.
 // Story Mode (ours/design-language): violet panel, highlighted headline.
+// Also the About and legal links, which phones get under the form (the panel
+// is hidden on narrow screens), and what to do while sign-up is closed.
+import { FC } from 'react';
+import clsx from 'clsx';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
-import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { legalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
 import { StickerK } from '@gitroom/frontend/ours/brand/sticker.k';
+
+// About, the legal pages and the source code: platform reviewers and owners
+// must reach them from the sign-in screens at every width.
+export const OursAuthLinks: FC<{ className?: string }> = ({ className }) => (
+  <nav
+    aria-label="About and legal"
+    className={clsx(
+      'flex flex-wrap justify-center gap-x-[16px] gap-y-[6px] pt-[8px] text-[13px]',
+      className
+    )}
+  >
+    {[
+      { href: legalPaths.about, label: 'About' },
+      { href: legalPaths.privacy, label: 'Privacy policy' },
+      { href: legalPaths.terms, label: 'Terms of service' },
+      { href: legalPaths.dataDeletion, label: 'Delete your data' },
+    ].map((link) => (
+      <a
+        key={link.href}
+        href={link.href}
+        className="text-white underline-offset-2 hover:underline"
+      >
+        {link.label}
+      </a>
+    ))}
+    <a
+      href={brand.sourceCodeUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-white underline-offset-2 hover:underline"
+    >
+      Source code
+    </a>
+  </nav>
+);
+
+// While sign-up is closed (DISABLE_REGISTRATION), upstream's sign-up page
+// says only "Registration is disabled". Say how to get in instead.
+export const OursRegistrationClosed = () => {
+  const email = legalFacts().contactEmail;
+  return (
+    <div className="mt-[20px] flex flex-col items-center gap-[10px] text-center" data-testid="registration-closed">
+      <p className="text-[15px] leading-[1.5]">
+        {brand.name} is in early access, so we’re letting businesses in a few
+        at a time. Ask us and we’ll be in touch.
+      </p>
+      <a
+        href={`mailto:${email}?subject=${encodeURIComponent(`Early access to ${brand.name}`)}`}
+        className="rounded-full px-[20px] py-[10px] text-[15px] font-[600] text-white"
+        style={{ backgroundColor: brand.colour }}
+      >
+        Ask for early access
+      </a>
+    </div>
+  );
+};
 
 export const OursAuthPanel = () => (
   // the parent column has 88px of top padding
@@ -29,33 +89,7 @@ export const OursAuthPanel = () => (
       <span className="k-hand -rotate-2 text-[26px] leading-none text-[#FFE15A]" aria-hidden="true">
         you’re always in charge
       </span>
-      <nav
-        aria-label="About and legal"
-        className="flex flex-wrap justify-center gap-x-[16px] gap-y-[6px] pt-[8px] text-[13px]"
-      >
-        {[
-          { href: legalPaths.about, label: 'About' },
-          { href: legalPaths.privacy, label: 'Privacy policy' },
-          { href: legalPaths.terms, label: 'Terms of service' },
-          { href: legalPaths.dataDeletion, label: 'Delete your data' },
-        ].map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className="text-white underline-offset-2 hover:underline"
-          >
-            {link.label}
-          </a>
-        ))}
-        <a
-          href={brand.sourceCodeUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-white underline-offset-2 hover:underline"
-        >
-          Source code
-        </a>
-      </nav>
+      <OursAuthLinks />
     </div>
   </div>
 );

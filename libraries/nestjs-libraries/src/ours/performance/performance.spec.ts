@@ -199,10 +199,11 @@ describe('PerformanceService', () => {
     graphicLayout: null,
     graphicPath: null,
   });
-  const make = (drafts: any[], results: any[] = []) => {
+  const make = (drafts: any[], results: any[] = [], calendar: any[] = []) => {
     const repo = {
       approvedPosts: vi.fn(async () => drafts),
       results: vi.fn(async () => results),
+      calendarPosts: vi.fn(async (): Promise<any[]> => calendar),
       markChecked: vi.fn(async () => undefined),
       saveResult: vi.fn(async () => undefined),
     };
@@ -401,3 +402,79 @@ describe('approval before posting', () => {
     expect(guard.canActivate(ctx('PUT', '/posts/abc/status', { status: 'schedule' }))).toBe(true);
   });
 });
+
+// QA pass 10/12/2026: a post moved in the calendar kept its planned date on
+// the results screen, and the waiting screen didn't say Sandbox results are
+// simulated.
+describe('PerformanceService and the calendar', () => {
+  const NOW = new Date('2026-12-10T15:00:00Z').getTime();
+  const draft = (i: number) => ({
+    id: `d${i}`,
+    postId: `p${i}`,
+    platform: 'facebook',
+    // planned for next Monday
+    scheduledFor: new Date('2026-12-14T12:30:00Z'),
+    theme: 'Spotlight',
+    facts: [{ field: 'services' }],
+    graphicLayout: null,
+    graphicPath: null,
+  });
+  const service = (calendar: any[] | Error, results: any[] = []) => {
+    const repo = {
+      approvedPosts: vi.fn(async () => [draft(0), draft(1)]),
+      results: vi.fn(async () => results),
+      calendarPosts: vi.fn(async (): Promise<any[]> => {
+        if (calendar instanceof Error) throw calendar;
+        return calendar;
+      }),
+      markChecked: vi.fn(async () => undefined),
+      saveResult: vi.fn(async () => undefined),
+    };
+    const posts = { checkPostAnalytics: vi.fn(async (): Promise<any> => []) };
+    return { repo, service: new PerformanceService(repo as never, posts as never) };
+  };
+
+  it('reads what became of each post, scoped to the organisation', async () => {
+    const { repo, service: s } = service([
+      { id: 'p0', publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deletedAt: null, integration: { providerIdentifier: 'sandbox' } },
+      { id: 'p1', publishDate: new Date('2026-12-14T12:30:00Z'), state: 'QUEUE', deletedAt: new Date(), integration: { providerIdentifier: 'facebook' } },
+    ]);
+    const map = await s.calendarPosts('org-1', ['p0', 'p1']);
+    expect(repo.calendarPosts).toHaveBeenCalledWith('org-1', ['p0', 'p1']);
+    expect(map.get('p0')).toEqual({ publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true });
+    expect(map.get('p1')).toMatchObject({ deleted: true, sandbox: false });
+  });
+
+  it('asks for nothing without posts, and never throws', async () => {
+    const empty = service([]);
+    expect((await empty.service.calendarPosts('org-1', [])).size).toBe(0);
+    expect(empty.repo.calendarPosts).not.toHaveBeenCalled();
+    const broken = service(new Error('db down'));
+    expect((await broken.service.calendarPosts('org-1', ['p0'])).size).toBe(0);
+  });
+
+  it('shows a moved post on the day it went out and counts Sandbox posts', async () => {
+    const { service: s } = service(
+      [
+        { id: 'p0', publishDate: new Date('2026-12-10T14:48:00Z'), state: 'PUBLISHED', deletedAt: null, integration: { providerIdentifier: 'sandbox' } },
+        { id: 'p1', publishDate: new Date('2026-12-14T12:30:00Z'), state: 'QUEUE', deletedAt: null, integration: { providerIdentifier: 'sandbox' } },
+      ],
+      [{ draftId: 'd0', postId: 'p0', simulated: true, reach: 85, interactions: 4, checkedAt: new Date(NOW), measuredAt: new Date(NOW) }]
+    );
+    const summary = await s.summary('org-1', NOW);
+    expect(summary.sandboxPosts).toBe(2);
+    expect(summary.recent).toHaveLength(1);
+    expect(summary.recent[0].scheduledFor).toEqual(new Date('2026-12-10T14:48:00Z'));
+  });
+
+  it('asks about a post moved earlier in the calendar first, as its time has come', async () => {
+    const { repo, service: s } = service([
+      { id: 'p1', publishDate: new Date('2026-12-10T14:48:00Z'), state: 'PUBLISHED', deletedAt: null, integration: { providerIdentifier: 'sandbox' } },
+    ]);
+    const posts = (s as any)._postsService;
+    await s.collect('org-1', NOW);
+    expect(posts.checkPostAnalytics.mock.calls.map((c: any[]) => c[1])).toEqual(['p1', 'p0']);
+    expect(repo.markChecked).toHaveBeenCalledTimes(2);
+  });
+});
+

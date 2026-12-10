@@ -166,6 +166,11 @@ const ConnectSteps: FC<{ data: Extract<ConnectorOverview, { on: true }> }> = ({ 
               Add to Claude
             </a>
           </div>
+          {/* checked against Claude's help centre, 10/12/2026 */}
+          <Aside>
+            This works on every Claude plan. The free plan allows one custom connector. On a Team or Enterprise plan,
+            an owner adds {brand.name} first, then you connect to it.
+          </Aside>
         </div>
       )}
       {app === 'chatgpt' && (
@@ -215,7 +220,8 @@ const ConnectSteps: FC<{ data: Extract<ConnectorOverview, { on: true }> }> = ({ 
         >
           <Aside>
             Le Chat, Claude Code, Cursor, VS Code and other apps that connect to MCP servers: add a connector with
-            this address, and sign in to {brand.name} when the app asks.
+            this address, and sign in to {brand.name} when the app asks. Which plans can add one is up to each app:
+            look for “custom connectors” or “MCP servers” in its help pages.
           </Aside>
           <ConnectorAddress url={data.url} />
         </div>

@@ -6,6 +6,7 @@ import { isGeneralServerSide } from '@gitroom/helpers/utils/is.general.server.si
 import Link from 'next/link';
 import { getT } from '@gitroom/react/translation/get.translation.service.backend';
 import { LoginWithOidc } from '@gitroom/frontend/components/auth/login.with.oidc';
+import { OursRegistrationClosed } from '@gitroom/frontend/ours/brand/auth.panel'; // OURS (2026-12-10): how to get early access
 export const metadata: Metadata = {
   title: `${isGeneralServerSide() ? 'Postiz' : 'Gitroom'} Register`,
   description: '',
@@ -26,6 +27,7 @@ export default async function Auth(params: {searchParams: Promise<{provider: str
             <Link className="underline hover:font-bold" href="/auth/login">
               {t('login_instead', 'Login instead')}
             </Link>
+            <OursRegistrationClosed /> {/* OURS (2026-12-10): how to ask for early access while sign-up is closed */}
           </div>
         </>
       );

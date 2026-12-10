@@ -7,7 +7,7 @@ import { TestimonialComponent } from '@gitroom/frontend/components/auth/testimon
 import { AttributionComponent } from '@gitroom/frontend/components/auth/attribution.component';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
-import { OursAuthPanel } from '@gitroom/frontend/ours/brand/auth.panel'; // OURS (2026-11-15)
+import { OursAuthLinks, OursAuthPanel } from '@gitroom/frontend/ours/brand/auth.panel'; // OURS (2026-11-15), links on phones (2026-12-10)
 import { Toaster } from '@gitroom/react/toaster/toaster';
 const ReturnUrlComponent = loadDynamic(() => import('./return.url.component'));
 export default async function AuthLayout({
@@ -30,6 +30,7 @@ export default async function AuthLayout({
           <div className="w-full max-w-[440px] mx-auto justify-center gap-[20px] h-full flex flex-col text-white">
             <LogoTextComponent />
             <div className="flex">{children}</div>
+            <OursAuthLinks className="lg:hidden" /> {/* OURS (2026-12-10): legal links on phones, where the panel is hidden */}
           </div>
         </div>
         <div className="text-[36px] flex-1 pt-[88px] hidden lg:flex flex-col items-center">

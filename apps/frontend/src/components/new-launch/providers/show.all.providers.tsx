@@ -41,6 +41,7 @@ import WhopProvider from '@gitroom/frontend/components/new-launch/providers/whop
 import MeweProvider from '@gitroom/frontend/components/new-launch/providers/mewe/mewe.provider';
 import TumblrProvider from '@gitroom/frontend/components/new-launch/providers/tumblr/tumblr.provider';
 import { OursProviders } from '@gitroom/frontend/ours/sandbox/ours.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
+import { SandboxEditorMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-10): Sandbox notice on the shared preview
 
 export const Providers = [
   {
@@ -233,6 +234,7 @@ export const ShowAllProviders = forwardRef((props, ref) => {
             })),
           }}
         >
+          <SandboxEditorMarker identifiers={selectedIntegrations.map((p) => p.integration?.identifier)} /> {/* OURS (2026-12-10): says which chosen channels are Sandbox ones */}
           {global?.[0]?.content?.length === 0 ? (
             <div>
               {t(
