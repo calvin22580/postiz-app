@@ -461,7 +461,7 @@ function aboutPage() {
     ['Registered office', esc(COMPANY.office)],
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
-  if (COMPANY.founder) facts.splice(1, 0, ['Founder', esc(COMPANY.founder)]);
+  if (COMPANY.founder) facts.splice(1, 0, ['Founder and director', esc(COMPANY.founder)]);
   const body = `<section id="who">
     <div class="wrap">
       <div class="section-head">
