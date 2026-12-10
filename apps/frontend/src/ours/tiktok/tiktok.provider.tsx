@@ -51,6 +51,11 @@ const Note: FC<{ children: ReactNode; tone?: 'info' | 'warning' }> = ({
   </div>
 );
 
+// Upstream's "hollow" checkbox draws a white tick, which can't be seen on its
+// near-white box in the light theme. TikTok's review needs every choice to
+// be visible, so our ticks use the theme's text colour.
+const VISIBLE_TICK = '!text-newTextColor';
+
 // A form checkbox TikTok may switch off for this creator: greyed out, never
 // ticked, with the reason beside it.
 const Interaction: FC<{
@@ -66,7 +71,7 @@ const Interaction: FC<{
       title={disabled ? disabledReason : undefined}
     >
       <div className={clsx(disabled && 'pointer-events-none')}>
-        <Checkbox variant="hollow" label={label} {...register(name, { value: false })} />
+        <Checkbox variant="hollow" className={VISIBLE_TICK} label={label} {...register(name, { value: false })} />
       </div>
       {disabled && (
         <div className="text-[12px] text-textItemBlur">{disabledReason}</div>
@@ -341,6 +346,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
         <div className="flex flex-col gap-[4px]">
           <Checkbox
             variant="hollow"
+            className={VISIBLE_TICK}
             label={t('ours_tiktok_ai', 'Made with AI')}
             {...register('video_made_with_ai', { value: false })}
           />
@@ -359,6 +365,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
       <div className="flex flex-col gap-[10px]">
         <Checkbox
           variant="hollow"
+          className={VISIBLE_TICK}
           label={t(
             'ours_tiktok_disclose',
             'This post promotes a brand, product or service'
@@ -378,6 +385,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
           <div className="flex flex-col gap-[4px]">
             <Checkbox
               variant="hollow"
+              className={VISIBLE_TICK}
               label={t('ours_tiktok_your_brand', 'Your brand')}
               {...register('brand_organic_toggle', { value: false })}
             />
@@ -395,6 +403,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
             <div className={clsx(brandedBlocked && 'pointer-events-none')}>
               <Checkbox
                 variant="hollow"
+                className={VISIBLE_TICK}
                 label={t('ours_tiktok_branded_content', 'Branded content')}
                 {...register('brand_content_toggle', { value: false })}
               />
