@@ -42,5 +42,18 @@ describe('kanosena.com legal pages', () => {
     expect(home).toContain('id="google"');
     expect(home).toContain('Google API Services User Data Policy');
     expect(home).toContain('sexual or intimate images');
+    // Google's brand check compares the consent screen's app name with the
+    // homepage: the name leads the main heading and the name tag
+    expect(home).toMatch(/<h1><span class="name">Kanosena<\/span>/);
+    expect(home).toContain('<meta name="application-name" content="Kanosena">');
+  });
+
+  it('the app page says what Kanosena does and how it uses Google data', () => {
+    const app = committed('app');
+    expect(app).toContain('<h1><span class="hl">Kanosena</span></h1>');
+    expect(app).toContain('Kanosena and your Google Business Profile');
+    expect(app).toContain('Google API Services User Data Policy');
+    expect(app).toContain('href="/privacy/#google-user-data"');
+    expect(app).toContain('href="/privacy/">Privacy policy</a>');
   });
 });

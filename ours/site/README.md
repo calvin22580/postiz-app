@@ -31,6 +31,21 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   homepage. Keep it true to `gmb.provider.ts` and the privacy policy; when
   Google Business Profile goes live, change "on the way" here too.
 
+## The app page (`/app/`)
+
+`public/app/` is one plain page about the app itself: what it does, which
+accounts it connects, exactly what it does with a Google Business Profile, and
+who runs it. Built by `build-pages.mjs` (`appPage()`). Google's OAuth consent
+screen names it as the **App home page** (from 10/12/2026): Google's brand
+check wants a page that says what the app is for and how it uses Google data,
+and a page it had never judged before passed for other developers when the
+site's front page kept failing. Keep it true to the privacy policy's "Google
+user data" block.
+
+The name "Kanosena" must stay in the main heading of both the homepage and
+this page, and in the `application-name` tag: Google compares the consent
+screen's app name with the page.
+
 ## Legal pages (privacy, terms, data deletion)
 
 `public/privacy/`, `public/terms/` and `public/data-deletion/` are the app's

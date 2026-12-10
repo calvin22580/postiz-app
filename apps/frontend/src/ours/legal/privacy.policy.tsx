@@ -41,6 +41,16 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             Instagram, LinkedIn, Google or TikTok, to train AI models.
           </li>
           <li>
+            If you connect a Google Business Profile, see{' '}
+            <a
+              href="#google-user-data"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              how we handle Google user data
+            </a>
+            .
+          </li>
+          <li>
             You can ask us to delete your data at any time.{' '}
             <a
               href={legalPaths.dataDeletion}
@@ -423,6 +433,91 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             Threads, YouTube, Pinterest and Bluesky.
           </li>
         </List>
+        <div id="google-user-data" className="flex flex-col gap-[8px]">
+          <p className="font-[600]">Google user data</p>
+          <p>
+            This is how {name} handles the data it receives from Google APIs
+            when you connect a Google Business Profile.
+          </p>
+          <List>
+            <li>
+              <strong>What we access:</strong> your Google account ID, name,
+              email address and profile picture; the Business Profile accounts
+              you manage and the name, address, ID and photos of their
+              locations; the posts we publish for you; and how your profile
+              performed, such as website clicks, calls, direction requests and
+              map views.
+            </li>
+            <li>
+              <strong>How we use it:</strong> only to let you choose which
+              profile to connect, publish the posts you approve to it, and show
+              you how it performed. Nothing is posted without your approval. We
+              do not read or reply to reviews, change your business details or
+              verify locations.
+            </li>
+            <li>
+              <strong>Who we share it with:</strong> no one except the service
+              providers in section 6 that run {name} for us, under contract.
+              We never sell it, use it for advertising or use it to train AI
+              models.
+            </li>
+            <li>
+              <strong>Images:</strong> we never use Google APIs or Google user
+              data to create or edit images or video. {name} must never be used
+              to make sexual or intimate images of anyone, including
+              AI-generated non-consensual intimate imagery; our{' '}
+              <a
+                href={legalPaths.terms}
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                terms
+              </a>{' '}
+              forbid it.
+            </li>
+            <li>
+              <strong>How we store and protect it:</strong> in our database in
+              London, encrypted at rest, with access tokens stored encrypted.
+              It travels only over encrypted connections (HTTPS).
+            </li>
+            <li>
+              <strong>How long we keep it:</strong> only while the profile is
+              connected and your account is open. When you disconnect the
+              profile in {name}, we delete its access tokens and profile
+              details straight away. Ask us to delete your data, or close your
+              account, and we delete the rest within 30 days.
+            </li>
+            <li>
+              <strong>Removing our access:</strong> disconnect the profile in{' '}
+              {name}, or remove {name} on{' '}
+              <a
+                href="https://security.google.com/settings/security/permissions"
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                Google&apos;s third-party access page
+              </a>
+              . Our{' '}
+              <a
+                href={legalPaths.dataDeletion}
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                data deletion instructions
+              </a>{' '}
+              explain both.
+            </li>
+            <li>
+              <strong>Limited Use:</strong> {name}&apos;s use and transfer to
+              any other app of information received from Google APIs will
+              adhere to the{' '}
+              <a
+                href="https://developers.google.com/terms/api-services-user-data-policy"
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                Google API Services User Data Policy
+              </a>
+              , including the Limited Use requirements.
+            </li>
+          </List>
+        </div>
         <p>
           You can remove {name}&apos;s access at any time in the settings of
           your Facebook, Instagram, LinkedIn, Google or TikTok account (look for apps,
