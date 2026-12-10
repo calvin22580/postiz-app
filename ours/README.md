@@ -14,6 +14,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | Frontend routes | `apps/frontend/src/app/(app)/(site)/{sandbox,business-profile,captions}/` (new files only) |
 | Browser tests | `ours/e2e/` (standalone package, outside the pnpm workspace) |
 | Homepage at kanosena.com (static, own Worker) | `ours/site/` (see its README) |
+| The page GitHub shows for this repository, and our security contact | `.github/README.md`, `.github/SECURITY.md` (new files; GitHub shows `.github/README.md` before upstream's root `README.md`, which stays untouched, as does upstream's root `SECURITY.md`) |
 
 ## Brand
 

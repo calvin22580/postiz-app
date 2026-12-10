@@ -201,7 +201,7 @@ export const trades = [
     faq: [
       ['I’m out on jobs all day. How much time does this take?', 'Only one step needs you: reading the week’s posts, changing anything you want and approving them. We schedule them for the right times.'],
       ['Will you say I’m registered with a scheme?', 'Only if your website says so. Posts are written from your own website, and you check every post before it goes out.'],
-      ['Can I post to my business Facebook Page?', 'Yes. We post to Facebook Pages, Instagram business accounts and LinkedIn Pages, not personal profiles.'],
+      ['Can I post to my business Facebook Page?', 'Yes. We post to Facebook Pages and Instagram business accounts, not personal profiles. LinkedIn Pages are on the way.'],
     ],
   },
 
@@ -257,14 +257,14 @@ export const trades = [
       label: 'Example estate agency',
       cards: [
         { wh: 'Mon 30/11 · 08:30 · Facebook', ok: 'Goes out Mon 30/11 at 08:30', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, council tax band C, freehold. Full details and viewings on our website.', src: 'Source: the listing on your website', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
-        { wh: 'Wed 02/12 · 12:00 · LinkedIn', kick: 'For landlords', big: 'Renting rules are changing', cp: 'Renting rules in England are changing. We have written a plain-English guide for landlords on our website, and we are happy to talk it through.', src: 'Source: your “Landlord news” page', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#9C7B3C', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { wh: 'Wed 02/12 · 12:00 · Facebook', kick: 'For landlords', big: 'Renting rules are changing', cp: 'Renting rules in England are changing. We have written a plain-English guide for landlords on our website, and we are happy to talk it through.', src: 'Source: your “Landlord news” page', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#9C7B3C', font: 'Georgia,"Times New Roman",serif', italic: true } },
         { wh: 'Fri 04/12 · 17:30 · Instagram', kick: 'Thinking of moving?', big: 'Book a free valuation', cp: 'Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.', src: 'Source: your “Valuations” page', art: { bg: '#C9A45C', fg: '#1C2B4A', acc: '#1C2B4A', font: 'Georgia,"Times New Roman",serif', italic: true } },
       ],
     },
     faq: [
-      ['Do you replace the property portals?', 'No. The portals are where buyers and tenants search. Kanosena keeps your own Facebook, Instagram and LinkedIn pages active with posts you approve.'],
+      ['Do you replace the property portals?', 'No. The portals are where buyers and tenants search. Kanosena keeps your own Facebook Page and Instagram account active with posts you approve.'],
       ['Will you make claims about our results?', 'No. Posts are written from what your own website says. We don’t invent figures, reviews or awards.'],
-      ['Do you post to LinkedIn too?', 'Yes. We post to LinkedIn Pages as well as Facebook Pages and Instagram business accounts, so landlords and local businesses see you as well as home movers.'],
+      ['Do you post to LinkedIn too?', 'Not yet. LinkedIn Pages are on the way: we add them once LinkedIn has approved our app and we have tested it. Until then we post to Facebook Pages and Instagram business accounts.'],
     ],
   },
 
@@ -324,13 +324,13 @@ export const trades = [
     example: {
       label: 'Example accountancy firm',
       cards: [
-        { wh: 'Mon 30/11 · 08:00 · LinkedIn', ok: 'Goes out Mon 30/11 at 08:00', kick: 'Self Assessment', big: 'Two months to 31 January', cp: 'The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.', src: 'Source: your “Self Assessment” page', art: { bg: '#0F3D3A', fg: '#FFFFFF', acc: '#7FD1AE', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
+        { wh: 'Mon 30/11 · 08:00 · Facebook', ok: 'Goes out Mon 30/11 at 08:00', kick: 'Self Assessment', big: 'Two months to 31 January', cp: 'The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.', src: 'Source: your “Self Assessment” page', art: { bg: '#0F3D3A', fg: '#FFFFFF', acc: '#7FD1AE', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
         { wh: 'Wed 02/12 · 12:00 · Facebook', kick: 'Making Tax Digital', big: 'Over £30,000? April 2027', cp: 'Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.', src: 'Source: your “Making Tax Digital” page', art: { bg: '#FFFFFF', fg: '#0F3D3A', acc: '#2A8C69', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
         { wh: 'Fri 04/12 · 16:00 · Instagram', kick: 'Quick tip', big: 'Snap every receipt', cp: 'Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.', src: 'Source: your “Bookkeeping” page', art: { bg: '#7FD1AE', fg: '#0F3D3A', acc: '#0F3D3A', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
       ],
     },
     faq: [
-      ['Is LinkedIn included?', 'Yes. We post to LinkedIn Pages as well as Facebook Pages and Instagram business accounts. LinkedIn suits business clients, and Facebook suits local ones.'],
+      ['Is LinkedIn included?', 'It is on the way. We add LinkedIn Pages once LinkedIn has approved our app and we have tested it. For now we post to Facebook Pages and Instagram business accounts, which suit local clients.'],
       ['Will posts give tax advice?', 'Posts explain dates and changes in general terms, written from your own website, and invite people to get in touch. You approve every post before it goes out.'],
       ['Can I add my own news?', 'Yes. You can edit any post, and the business profile we write from can be updated at any time.'],
     ],
@@ -397,7 +397,7 @@ export const trades = [
     faq: [
       ['Will posts call our dentists specialists?', 'Only if your website does. Posts are written from your own website, and you check every post before it goes out.'],
       ['Will you post before-and-after photos?', 'No. Each post comes with a simple branded graphic in your colours. We don’t create or alter clinical photos.'],
-      ['Which platforms do you post to?', 'Facebook Pages, Instagram business accounts and LinkedIn Pages for now. Personal profiles aren’t supported.'],
+      ['Which platforms do you post to?', 'Facebook Pages and Instagram business accounts for now, with LinkedIn Pages and more on the way. Personal profiles aren’t supported.'],
     ],
   },
 ];
