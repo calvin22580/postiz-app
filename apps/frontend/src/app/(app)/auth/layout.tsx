@@ -7,7 +7,7 @@ import { TestimonialComponent } from '@gitroom/frontend/components/auth/testimon
 import { AttributionComponent } from '@gitroom/frontend/components/auth/attribution.component';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
-import { OursAuthLinks, OursAuthPanel } from '@gitroom/frontend/ours/brand/auth.panel'; // OURS (2026-11-15), links on phones (2026-12-10)
+import { OursAuthLinks, OursAuthPanel } from '@gitroom/frontend/ours/brand/auth.panel'; // OURS (2026-11-15): our sign-in panel (2026-12-10: also the legal links on phones)
 import { Toaster } from '@gitroom/react/toaster/toaster';
 const ReturnUrlComponent = loadDynamic(() => import('./return.url.component'));
 export default async function AuthLayout({

@@ -101,7 +101,9 @@ export const CaptionCard: FC<{
   const standing = approvedState(caption);
   const shownAt = approved ? standing.at : caption.scheduledFor;
   const when = newDayjs(shownAt).format('ddd L [at] LT');
-  const sandbox = caption.calendar ? caption.calendar.sandbox : true;
+  // Sandbox wording only when the calendar says so; otherwise words that
+  // are true for any channel
+  const sandbox = !!caption.calendar?.sandbox;
   const platform = PLATFORMS[caption.platform];
   // Milestone 6: UK dates are shown apart from profile facts, with their source
   const ukDates = caption.facts.filter((f) => f.field === 'seasonal');

@@ -1,7 +1,7 @@
-// OURS: the Sandbox label on upstream surfaces that show a post after it was
-// approved (calendar rows and the post preview), so a test post is never
-// presented as one that will go out. Each is called from upstream by one
-// marked line and renders nothing for any other channel.
+// OURS: the Sandbox label on upstream surfaces that show a post (calendar
+// rows, the post preview and the post editor's preview), so a test post is
+// never presented as one that will go out. Each is called from upstream by
+// one marked line and renders nothing for any other channel.
 import { FC } from 'react';
 import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
 

@@ -5,9 +5,10 @@
 // simulated results, which are labelled everywhere and never mixed with real
 // ones.
 import { Injectable, Logger } from '@nestjs/common';
+import { State } from '@prisma/client';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { isSandboxEnabled } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
+import { isSandboxEnabled, SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import {
   kindLabel,
@@ -40,7 +41,7 @@ type ApprovedPost = Awaited<ReturnType<PerformanceRepository['approvedPosts']>>[
 // What became of an approved caption's calendar post.
 export interface CalendarPost {
   publishDate: Date;
-  state: 'QUEUE' | 'PUBLISHED' | 'ERROR' | 'DRAFT';
+  state: State;
   deleted: boolean;
   sandbox: boolean;
 }
@@ -89,7 +90,7 @@ export class PerformanceService {
             publishDate: p.publishDate,
             state: p.state,
             deleted: !!p.deletedAt,
-            sandbox: p.integration?.providerIdentifier === 'sandbox',
+            sandbox: p.integration?.providerIdentifier === SANDBOX_IDENTIFIER,
           },
         ])
       );
@@ -120,6 +121,9 @@ export class PerformanceService {
     const isPast = (p: ApprovedPost) => this.postedAt(p, calendar).getTime() <= now;
     const due = posts
       .filter((p) => {
+        // deleted, back in drafts or failed in the calendar: nothing to measure
+        const c = p.postId ? calendar.get(p.postId) : undefined;
+        if (c && (c.deleted || c.state === 'DRAFT' || c.state === 'ERROR')) return false;
         // numbers settle (or a post never reports anything): stop asking
         if (now - this.postedAt(p, calendar).getTime() >= SETTLED_AFTER_MS) return false;
         const r = results.get(p.id);

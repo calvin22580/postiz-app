@@ -14,6 +14,7 @@ import {
 import { simulatedAnalytics } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { SandboxProvider } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.provider';
 import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
+import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
 import { buildCaptionMessage } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
 import { CaptionFact } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -214,6 +215,21 @@ describe('PerformanceService', () => {
   };
   afterEach(() => {
     delete process.env.SANDBOX_CHANNEL_ENABLED;
+  });
+
+  it('doesn’t ask about posts deleted, back in drafts or failed in the calendar', async () => {
+    const at = new Date(NOW - 2 * 24 * HOUR);
+    const row = (id: string, state: string, deletedAt: Date | null = null) => ({
+      id, publishDate: at, state, deletedAt, integration: { providerIdentifier: 'facebook' },
+    });
+    const { service, posts } = make(
+      [approved(0), approved(1), approved(2), approved(3), approved(4)],
+      [],
+      [row('p0', 'PUBLISHED'), row('p1', 'QUEUE', new Date(NOW)), row('p2', 'DRAFT'), row('p3', 'ERROR')]
+    );
+    await service.collect('org-1', NOW);
+    // p4 isn't in the calendar list: asked as before
+    expect(posts.checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['p0', 'p4']);
   });
 
   it('asks only for posts that are due, at most 10 a visit, past posts and never-asked first', async () => {
@@ -434,7 +450,16 @@ describe('PerformanceService and the calendar', () => {
     return { repo, service: new PerformanceService(repo as never, posts as never) };
   };
 
-  it('reads what became of each post, scoped to the organisation', async () => {
+  it('reads the calendar posts only within the organisation, without credentials', async () => {
+    const findMany = vi.fn(async () => []);
+    const repo = new PerformanceRepository({} as never, {} as never, { model: { post: { findMany } } } as never);
+    await repo.calendarPosts('org-1', ['p0']);
+    const query = (findMany.mock.calls[0] as any[])[0];
+    expect(query.where).toEqual({ organizationId: 'org-1', id: { in: ['p0'] } });
+    expect(query.select.integration).toEqual({ select: { providerIdentifier: true } });
+  });
+
+  it('reads what became of each post', async () => {
     const { repo, service: s } = service([
       { id: 'p0', publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deletedAt: null, integration: { providerIdentifier: 'sandbox' } },
       { id: 'p1', publishDate: new Date('2026-12-14T12:30:00Z'), state: 'QUEUE', deletedAt: new Date(), integration: { providerIdentifier: 'facebook' } },
