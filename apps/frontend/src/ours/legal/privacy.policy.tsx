@@ -182,7 +182,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>Threads:</strong> your Threads user ID, username and
             profile picture. We use your permission to publish the posts you
             approve to that profile, with any follow-up replies you wrote for
-            them, and to read their view, like, reply, repost and quote counts.
+            them, and to read how your profile and those posts performed, such
+            as views, likes, replies, reposts and quotes.
           </li>
           <li>
             <strong>YouTube:</strong> your Google account ID, name and profile

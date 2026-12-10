@@ -135,8 +135,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             All of this applies equally to Threads, YouTube, Pinterest and
-            Bluesky accounts you connect. {name} is not affiliated with, endorsed by or
-            supported by Pinterest or Bluesky.
+            Bluesky accounts you connect. {name} is not affiliated with,
+            endorsed by or supported by Pinterest or Bluesky.
           </li>
           <li>
             <strong>YouTube:</strong> {name} uses YouTube API Services. By
