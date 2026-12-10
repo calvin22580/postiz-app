@@ -77,8 +77,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
           <li>
             the access tokens, account details, post links and statistics we
-            received from YouTube, Pinterest and Bluesky, including any Bluesky
-            app password you gave us;
+            received from Threads, YouTube, Pinterest and Bluesky, including
+            any Bluesky app password you gave us;
           </li>
           <li>
             the access tokens, account and page details, post links and
@@ -117,8 +117,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           Profile. Delete those on the platform itself.
         </p>
         <p>
-          The same goes for videos on YouTube, pins on Pinterest and posts on
-          Bluesky.
+          The same goes for posts on Threads, videos on YouTube, pins on
+          Pinterest and posts on Bluesky.
         </p>
       </Section>
 
@@ -131,6 +131,10 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             <strong>Facebook and Instagram:</strong> in your Facebook settings,
             open the list of apps and business integrations and remove {name}.
+          </li>
+          <li>
+            <strong>Threads:</strong> in Threads, open Settings, then Account,
+            then Website permissions, and remove {name}.
           </li>
           <li>
             <strong>LinkedIn:</strong> in your LinkedIn settings, open Data

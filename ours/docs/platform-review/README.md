@@ -14,6 +14,7 @@ Everything needed to set up the developer apps and submit the reviews for Facebo
 | [settings.md](settings.md) | Every URL, redirect URI, app setting and secret the apps need |
 | [meta.md](meta.md) | Meta: the app, permissions with justification text, reviewer instructions, data handling answers |
 | [meta-screencasts.md](meta-screencasts.md) | One screencast script per Meta permission |
+| [threads.md](threads.md) | Threads on the same Meta app: permissions, justification text, dashboard steps, screencasts, reviewer instructions (09/12/2026) |
 | [linkedin.md](linkedin.md) | LinkedIn: products, form answers, use cases, reviewer instructions, screencast script |
 | [chrome-meta.md](chrome-meta.md) | Prompt to paste into Claude in Chrome after logging in to Meta |
 | [chrome-meta-app-review.txt](chrome-meta-app-review.txt) | Prompt that fills in Meta App Review and stops before Submit |

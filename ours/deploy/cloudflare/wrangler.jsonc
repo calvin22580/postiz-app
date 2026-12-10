@@ -97,7 +97,10 @@
     // (09/12/2026). Take each out of this list only with Calvin's go, after
     // its review passes and its legal page wording is live. Order and steps:
     // ours/docs/platform-review/more-platforms.md.
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,x,reddit,threads,youtube,gmb,tiktok,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
+    // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
+    // off, so only our test accounts see it; until approval only the Threads
+    // Tester can connect). See ours/docs/platform-review/threads.md.
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,x,reddit,youtube,gmb,tiktok,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
   },
   "secrets": {
     "required": [
