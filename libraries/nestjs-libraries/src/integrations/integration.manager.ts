@@ -39,6 +39,8 @@ import { SkoolProvider } from '@gitroom/nestjs-libraries/integrations/social/sko
 import { WhopProvider } from '@gitroom/nestjs-libraries/integrations/social/whop.provider';
 import { MeweProvider } from '@gitroom/nestjs-libraries/integrations/social/mewe.provider';
 import { TumblrProvider } from '@gitroom/nestjs-libraries/integrations/social/tumblr.provider';
+import { OursYoutubeProvider } from '@gitroom/nestjs-libraries/ours/youtube/youtube.provider'; // OURS (2026-12-09): YouTube with only the scopes we use
+import { OursBlueskyProvider } from '@gitroom/nestjs-libraries/ours/bluesky/bluesky.provider'; // OURS (2026-12-09): Bluesky connect form asks for an app password
 import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
 import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
 import { OursTiktokProvider } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.provider'; // OURS (2026-12-09): TikTok with fewer scopes and TikTok's posting rules
@@ -52,7 +54,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new InstagramStandaloneProvider(),
   new FacebookProvider(),
   new ThreadsProvider(),
-  new YoutubeProvider(),
+  new OursYoutubeProvider(), // OURS (2026-12-09): was new YoutubeProvider(); asks Google only for the three scopes we use (verification)
   new GmbProvider(),
   new OursTiktokProvider(), // OURS (2026-12-09): was new TiktokProvider(); 3 scopes, creator info, "Only me" until TikTok's audit
   new TiktokBusinessProvider(),
@@ -63,7 +65,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new KickProvider(),
   new TwitchProvider(),
   new MastodonProvider(),
-  new BlueskyProvider(),
+  new OursBlueskyProvider(), // OURS (2026-12-09): was new BlueskyProvider(); connect form asks for an app password, not the main password
   new LemmyProvider(),
   new FarcasterProvider(),
   new TelegramProvider(),

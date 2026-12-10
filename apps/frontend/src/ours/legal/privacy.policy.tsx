@@ -177,6 +177,41 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             to that account and to check that they were published.
           </li>
         </List>
+        <p className="font-[600]">
+          Information from YouTube, Pinterest and Bluesky
+        </p>
+        <p>
+          If you connect one of these accounts, we receive the same kinds of
+          information as above (an access token or sign-in, post IDs and links,
+          and statistics), and:
+        </p>
+        <List>
+          <li>
+            <strong>YouTube:</strong> your Google account ID, name and profile
+            picture, and the name, ID, picture, web address and subscriber
+            count of the YouTube channels on that account, so you can choose
+            one. {name} uses YouTube API Services: with your permission we
+            upload the videos you approve to that channel, with the title,
+            description, privacy setting and thumbnail you set, check that
+            YouTube has finished processing them, and read their view, like
+            and comment counts. We do not edit or delete your other videos.
+          </li>
+          <li>
+            <strong>Pinterest:</strong> your Pinterest username, ID and profile
+            picture, and the names and IDs of your boards, so you can choose
+            one. We use your permission to publish the pins you approve to that
+            board, and to read how your account and those pins performed, such
+            as impressions, saves and clicks.
+          </li>
+          <li>
+            <strong>Bluesky:</strong> your Bluesky handle, display name, profile
+            picture and account ID, and the app password you create for us,
+            which we store encrypted and use only to sign in to Bluesky to
+            publish the posts you approve and read their like, repost, reply
+            and quote counts. We never ask for your main Bluesky password. You
+            can delete the app password in Bluesky at any time.
+          </li>
+        </List>
         <p>
           Section 5 explains the limits we put on how we use this information.
         </p>
@@ -341,8 +376,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             members.
           </li>
           <li>
-            We use Google data only to manage the Business Profiles you
-            connect. Our use and transfer to any other app of information
+            We use Google data only to manage the Business Profiles and
+            YouTube channels you connect. Our use and transfer to any other app of information
             received from Google APIs will adhere to the{' '}
             <a
               href="https://developers.google.com/terms/api-services-user-data-policy"
@@ -353,9 +388,32 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             , including the Limited Use requirements.
           </li>
           <li>
+            For YouTube, {name} uses YouTube API Services, and the{' '}
+            <a
+              href="https://policies.google.com/privacy"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              Google Privacy Policy
+            </a>{' '}
+            applies to the data YouTube holds. We delete the data we received
+            from YouTube within 7 days of you asking us to or disconnecting the
+            channel in {name}. You can also remove our access at any time on{' '}
+            <a
+              href="https://security.google.com/settings/security/permissions"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              Google&apos;s security settings page
+            </a>
+            ; we then delete the data we received from YouTube within 30 days.
+          </li>
+          <li>
             We delete it when you ask us to, when you close your account, when
             we no longer need it to provide the service, or when the platform
             asks us to.
+          </li>
+          <li>
+            Everything in this section applies equally to what we receive from
+            YouTube, Pinterest and Bluesky.
           </li>
         </List>
         <p>
@@ -404,6 +462,24 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             TikTok&apos;s privacy policy
           </a>
           .
+        </p>
+        <p>
+          Nor are we affiliated with, endorsed by or supported by Pinterest or
+          Bluesky. See{' '}
+          <a
+            href="https://policy.pinterest.com/en-gb/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Pinterest&apos;s privacy policy
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://bsky.social/about/support/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Bluesky&apos;s privacy policy
+          </a>
+          . YouTube is part of Google.
         </p>
       </Section>
 

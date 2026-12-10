@@ -63,6 +63,11 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             deleted as soon as we have confirmed the request.
           </li>
         </Steps>
+        <p>
+          Data we received from YouTube is deleted within 7 days of your
+          request, and within 7 days of you disconnecting a YouTube channel in{' '}
+          {name}.
+        </p>
       </Section>
 
       <Section id="what-we-delete" title="What we delete">
@@ -70,6 +75,11 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>your account details and preferences;</li>
           <li>your business profile and the website text it was built from;</li>
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
+          <li>
+            the access tokens, account details, post links and statistics we
+            received from YouTube, Pinterest and Bluesky, including any Bluesky
+            app password you gave us;
+          </li>
           <li>
             the access tokens, account and page details, post links and
             statistics we received from Facebook, Instagram, LinkedIn, Google
@@ -106,6 +116,10 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           Facebook, Instagram, LinkedIn, TikTok or your Google Business
           Profile. Delete those on the platform itself.
         </p>
+        <p>
+          The same goes for videos on YouTube, pins on Pinterest and posts on
+          Bluesky.
+        </p>
       </Section>
 
       <Section id="remove-access" title="Remove our access on the platform">
@@ -121,6 +135,25 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             <strong>LinkedIn:</strong> in your LinkedIn settings, open Data
             privacy, then the services you have permitted, and remove {name}.
+          </li>
+          <li>
+            <strong>YouTube:</strong> remove {name} on{' '}
+            <a
+              href="https://security.google.com/settings/security/permissions"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              Google&apos;s security settings page
+            </a>
+            , as for Google below.
+          </li>
+          <li>
+            <strong>Pinterest:</strong> in your Pinterest settings, open
+            Security, find {name} among your connected apps and remove it.
+          </li>
+          <li>
+            <strong>Bluesky:</strong> in Bluesky, open Settings, then Privacy
+            and security, then App passwords, and delete the one you created
+            for {name}.
           </li>
           <li>
             <strong>Google:</strong> in your Google Account, open Security,
