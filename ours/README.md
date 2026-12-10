@@ -130,7 +130,91 @@ connectors, so customers do not see them:
 
 Set `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true` to show them again. Nothing is
 deleted, and the backend public API, MCP server and OAuth apps are unchanged
-(hiding the screens does not switch those off).
+(hiding the screens does not switch those off; our own assistant connector,
+below, switches upstream's MCP routes off while it is on).
+
+## Assistant connector (Claude, ChatGPT), off by default
+
+Owners can connect Claude, ChatGPT or another app that connects to MCP servers
+to their account and ask it for posts in a chat. Everything it saves waits for
+the owner's approval: it is a draft until the owner approves it on "AI
+assistants" (`/connect-claude`, page title "Use Kanosena in Claude and
+ChatGPT") or schedules it from the calendar. Code:
+`libraries/nestjs-libraries/src/ours/connector`,
+`apps/backend/src/ours/connector.controller.ts`, `apps/frontend/src/ours/connector`.
+
+- **Settings.** `OURS_MCP_CONNECTOR=true` turns it on (unset: nothing changes,
+  upstream's MCP starts as before). `OURS_MCP_CONNECTOR_PROFILE=false` stops
+  the assistant reading the business profile (read-only, on by default, as
+  chosen on 09/12/2026). `OURS_UPSTREAM_MCP=true` keeps upstream's MCP
+  routes (`/mcp`, `/mcp/:apiKey`, `/mcp-oauth*`) running beside ours; they are off
+  while ours is on, because both accept the same OAuth tokens and upstream's
+  offers tools we don't (AI images and video, connecting channels, changing
+  scheduled posts).
+- **Address.** `NEXT_PUBLIC_BACKEND_URL` + `/connector`, so
+  `https://app.kanosena.com/api/connector` on the live site.
+- **Which apps (checked 09/12/2026).** The page has a tab for each:
+  - *Claude* (claude.ai and Claude Desktop, every plan; Free allows one custom
+    connector): "Add to Claude" opens Claude's add-connector form with the name
+    and address filled in.
+  - *ChatGPT* (web only): Plugins > plus > "Add custom MCP server", name,
+    address, OAuth, tick "I understand and want to continue", "Create as a
+    plugin". There is no link that fills the form in, so "Open ChatGPT" opens
+    `chatgpt.com/plugins` and the page shows the address with a Copy button.
+    OpenAI gives full MCP, including tools that save things, only to
+    Business, Enterprise and Edu (Pro gets read and fetch only; OpenAI's help
+    page says nothing about Plus or Free), and the page says so. Reaching every ChatGPT plan means publishing a ChatGPT app through
+    OpenAI's review; `OPENAI_APP_CHALLANGE` (upstream's spelling) answers its
+    domain check at `/.well-known/openai-apps-challenge` while upstream's MCP
+    is off, and the Worker sends that path to the backend.
+  - *Other apps*: Le Chat (Mistral), Claude Code, Cursor, VS Code, Gemini CLI
+    and the like, with the address. The Gemini app's own custom apps are
+    US-only (18+, personal accounts), so they are not offered to UK owners.
+- **Sign-in.** Upstream's OAuth server (dynamic client registration, PKCE,
+  `pos_` tokens), with our discovery documents and our consent screen at
+  `/oauth/authorize-connector`. Upstream builds its discovery URLs with
+  `new URL('/path', backend)`, which drops `/api`, so ours computes them
+  itself. The documents live at the site root
+  (`/.well-known/oauth-protected-resource/api/connector`,
+  `/.well-known/oauth-authorization-server`); the Worker
+  (`ours/deploy/cloudflare/src/index.ts`) sends those paths to the backend
+  under `/api`. The consent screen adds `iss` (RFC 9207) to the answer it sends
+  back, allowed or cancelled, and the metadata says so
+  (`authorization_response_iss_parameter_supported`); ChatGPT's newer fixed
+  callback needs that. Client ID metadata documents (CIMD) are not supported;
+  every app above falls back to dynamic registration.
+  Only `pos_` OAuth tokens work here, never an organisation API key.
+  While the connector is on, a token given to a self-registered app works only
+  here: the public API refuses it (`connectorOnlyToken()`, one logged line in
+  `public.auth.middleware.ts`), so the consent screen's "it can't change or
+  delete scheduled posts" holds. The consent screen names where upstream really
+  sends the owner back: the checked address of a self-registered app, or the
+  address saved on any other app.
+- **Tools.** Upstream's channel list, channel rules, channel lookups
+  (`triggerTool`), post list, media list, media status and upload from a link,
+  with descriptions and error messages that name this app; our "Save posts for
+  approval" (always a draft, plus what the owner must fix before approving);
+  "Delete a post waiting for approval" (only MCP drafts still waiting); and
+  "Read business profile" (checked facts with their source, style notes; no
+  demo facts). Left out: AI images and video, clipping, connecting channels,
+  post settings, customer groups and upstream's in-app agent.
+- **Rules.** Needs a running plan or trial to save posts. Saved posts are not
+  counted against plan usage (like posts made in the calendar). Approving
+  checks the post the same way the calendar does and schedules it for the time
+  shown; a time in the past is refused ("open it in the calendar"). The M8 gate
+  in `PostsService.createPost` still refuses anything but drafts from MCP.
+- **Disconnecting.** "Connected apps" on the same page revokes the app's token
+  straight away (upstream's `revokeApp`). Settings > Apps lists it too.
+- **Live site.** On since 10/12/2026: `"OURS_MCP_CONNECTOR": "true"` in the `vars` in
+  `ours/deploy/cloudflare/wrangler.jsonc` (remove it and deploy to turn it off), and
+  `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`
+  so only those web apps can register a callback (apps on the owner's own
+  computer, like Claude Code, still can), then run "Deploy to Cloudflare (ours)".
+- **Tests.** `connector.spec.ts` and `consent.spec.ts` in our unit tests. The
+  whole sign-in was also run in a browser against a local stack behind a proxy
+  that copies the Worker's routing, once each the way Claude, ChatGPT (both
+  callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
+  and `state` on the way back, token, tools, cancel.
 
 ## Sandbox channel
 

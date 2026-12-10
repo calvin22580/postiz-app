@@ -41,6 +41,9 @@ import { BlogPostRepository } from '@gitroom/nestjs-libraries/ours/blog/blog.pos
 import { SearchController } from '@gitroom/backend/ours/search.controller';
 import { SearchService } from '@gitroom/nestjs-libraries/ours/search/search.service';
 import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.repository';
+import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
+import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
+import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
 import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
@@ -56,6 +59,7 @@ const authenticatedController = [
   PerformanceController,
   BlogPostsController,
   SearchController,
+  ConnectorController,
   PhotosController,
 ];
 
@@ -92,6 +96,9 @@ const publicController = [StripeWebhookController];
     BlogPostRepository,
     SearchService,
     SearchRepository,
+    // the assistant connector (MCP): its screen, and its tools (start.connector.ts)
+    ConnectorService,
+    ConnectorRepository,
     PhotoService,
     PhotoRepository,
     PhotoStorage,

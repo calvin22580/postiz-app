@@ -54,6 +54,14 @@
     "ENCRYPTION_PROVIDER": "local",
     "DISABLE_REGISTRATION": "true",
     "API_LIMIT": "30",
+    // Assistant connector: owners connect Claude, ChatGPT and other MCP apps at
+    // /api/connector, and everything those apps save waits for the owner's
+    // approval. Upstream's own MCP routes are off while it is on. Only these
+    // web apps may register a sign-in callback; apps on the owner's computer
+    // (Claude Code and the like) still can. On since 10/12/2026. See
+    // ours/README.md "Assistant connector".
+    "OURS_MCP_CONNECTOR": "true",
+    "DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai",
     // App emails (password resets, activation, notifications) go through
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
