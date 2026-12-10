@@ -1,0 +1,46 @@
+// OURS: kanosena.com's copies of the legal pages (built by build-pages.mjs)
+// must say exactly what the app's pages say. If this fails, run
+// `node ours/site/build-pages.mjs` and commit the output.
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createElement, FC } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { LegalFacts, legalFacts } from '@gitroom/frontend/ours/legal/legal';
+import { PrivacyPolicy } from '@gitroom/frontend/ours/legal/privacy.policy';
+import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
+import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
+// plain .mjs build helper (ours/site has no TypeScript build)
+import { pageBody } from './legal.mjs';
+
+const PUBLIC = join(__dirname, '..', 'public');
+const committed = (dir: string) => readFileSync(join(PUBLIC, dir, 'index.html'), 'utf8');
+const body = (page: FC<{ facts: LegalFacts }>) =>
+  pageBody(renderToStaticMarkup(createElement(page, { facts: legalFacts({}) })));
+
+describe('kanosena.com legal pages', () => {
+  it.each([
+    ['privacy', PrivacyPolicy],
+    ['terms', TermsOfService],
+    ['data-deletion', DataDeletion],
+  ] as const)('%s matches the app page', (dir, page) => {
+    expect(committed(dir)).toContain(body(page));
+  });
+
+  it('link to each other on kanosena.com, not to the app', () => {
+    const privacy = committed('privacy');
+    expect(privacy).toContain('href="/data-deletion/"');
+    expect(privacy).toContain('href="/terms/"');
+    expect(privacy).not.toMatch(/href="\/[a-z-]+\.html"/);
+    expect(privacy).toContain('Last updated ' + legalFacts({}).lastUpdated);
+  });
+
+  it('the homepage links these copies and says how Google data is used', () => {
+    const home = readFileSync(join(PUBLIC, 'index.html'), 'utf8');
+    expect(home).toContain('<a href="/privacy/">Privacy policy</a>');
+    expect(home).toContain('<a href="/terms/">Terms of service</a>');
+    expect(home).toContain('id="google"');
+    expect(home).toContain('Google API Services User Data Policy');
+    expect(home).toContain('sexual or intimate images');
+  });
+});

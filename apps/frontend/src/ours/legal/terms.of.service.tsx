@@ -181,6 +181,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>You must not use {name} to:</p>
         <List>
           <li>post anything unlawful, defamatory, hateful or harassing;</li>
+          <li>
+            make, change or share sexual or intimate images of any person,
+            including images made or altered with AI;
+          </li>
           <li>infringe anyone&apos;s copyright, trade marks or privacy;</li>
           <li>send spam, or post on accounts you are not authorised to manage;</li>
           <li>

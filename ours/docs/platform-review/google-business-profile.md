@@ -12,14 +12,14 @@ Everything needed to get Google Business Profile (GBP) API access for Kanosena a
 |---|---|
 | Channel code | Done upstream: provider `gmb` (posts, events, offers, one photo, call-to-action button, location stats), post settings and location picker in the frontend. The channel is labelled "Google Business Profile" (one-line patch, see `UPSTREAM_PATCHES.md`). A few upstream error messages (`gmb.provider.ts`, `gmb.continue.tsx`) still say "Google My Business"; left as they are to keep upstream edits small |
 | Hidden on the live site | Yes: `gmb` is in `HIDDEN_PROVIDERS` in `ours/deploy/cloudflare/wrangler.jsonc`. Leave it there until Google approves |
-| Privacy policy covers Google data | In this PR (09/12/2026). Must be live before brand verification |
+| Privacy policy covers Google data | Live since 09/12/2026 (PR 47). Also published at `https://kanosena.com/privacy/` from 10/12/2026 (same words, built from the app's page) |
 | Google account `support@kanosena.com` | Done 09/12/2026 |
 | Agency organisation account | Done 09/12/2026: "Kanosena", ID 5572379317, registered office address and business phone; Calvin's main account invited as second owner |
-| Cloud project | Done 09/12/2026: `kanosena`, number 1080574167344; Calvin's main account invited as Owner; Business Profile APIs enabled (0 QPM until approval) |
+| Cloud project | Done 09/12/2026: `kanosena`, number 1080574167344; Owners: support@kanosena.com and Calvin's main account (accepted); Business Profile APIs enabled (0 QPM until approval) |
 | Consent screen, OAuth client | Done 09/12/2026: branding saved (not verified), External, In production, the three scopes (all listed as non-sensitive). Web client "Kanosena live" with the gmb redirect URI. GitHub secrets `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` set. The client's first secret was disabled (it showed in a session log) and replaced; delete the disabled one on the client page |
-| Brand verification | Not started |
-| A verified Business Profile (60+ days) we manage | **Blocker.** See "The one hard requirement" |
-| Basic API access application | Not started |
+| Brand verification | First try 10/12/2026: not passed by the automatic check (see "Brand verification, first try" below). Fixes in the follow-up PR; re-check after they are live |
+| A verified Business Profile (60+ days) we manage | Done 09/12/2026: a pilot client's verified profile, managed through the agency organisation's business group (details in the project notes, not here) |
+| Basic API access application | Submitted 09/12/2026, case 7-5137000041392. Google says 7–10 working days; replies go to support@kanosena.com. Don't re-apply while it is open |
 
 ## What Google requires
 
@@ -77,8 +77,8 @@ APIs to enable (the channel calls these; they stay at 0 QPM until approval):
 | | User support email | `support@kanosena.com` |
 | | App logo | `assets/kanosena-google-logo-120.png`: the butter K that kanosena.com and the app use (rendered from `ours/site/public/favicon.svg`, 120×120 PNG as Google asks), so the consent screen matches the homepage |
 | | App home page | `https://kanosena.com` |
-| | Privacy policy | `https://app.kanosena.com/privacy.html` (the homepage footer links exactly this URL, which Google requires) |
-| | Terms of service | `https://app.kanosena.com/terms.html` |
+| | Privacy policy | `https://kanosena.com/privacy/` (from 10/12/2026; was `https://app.kanosena.com/privacy.html`). The homepage footer links exactly this URL, which Google requires |
+| | Terms of service | `https://kanosena.com/terms/` (from 10/12/2026; was `https://app.kanosena.com/terms.html`) |
 | | Authorised domains | `kanosena.com` |
 | | Developer contact | `support@kanosena.com` |
 | Audience | User type | External |
@@ -88,6 +88,21 @@ APIs to enable (the channel calls these; they stay at 0 QPM until approval):
 | | Authorised redirect URI | `https://app.kanosena.com/integrations/social/gmb` |
 
 Brand verification ([Google's steps](https://developers.google.com/identity/verification/authentication-verification)): after saving the branding, press **Verify branding**. Automated checks take minutes, a manual review 2–3 business days. Then **Publish branding** within 7 days. The privacy policy with the Google section must be live first.
+
+### Brand verification, first try (10/12/2026)
+
+Google's automatic check did not pass the branding, and nothing went to a person. Its four findings, and what we did:
+
+| Google said | What we found | Fix |
+|---|---|---|
+| "Your privacy policy page at 'https://app.kanosena.com/privacy.html' does not have sufficient content." | The page is a full, server-rendered policy and loads without sign-in, but it is served by the app container, which had just been replaced by a deploy (09:49), and outside fetchers sometimes fail on it | Publish the same policy as static pages on kanosena.com (`/privacy/`, `/terms/`, `/data-deletion/`, built from the app's components by `ours/site/build-pages.mjs`) and point the consent screen at them |
+| "Your homepage is behind a login page." | kanosena.com has no login. Most likely the check judged app.kanosena.com, whose front page goes to the sign-in screen and which hosted the privacy policy | Same fix: nothing Google checks is on app.kanosena.com any more |
+| "Your homepage does not explain the purpose of your app." | When it checked, the homepage named Google Business Profile only in an "on the way" list | Homepage section "Connecting Google Business Profile" (`#google`): what we ask for, what we do and don't do with it, the Limited Use sentence and a privacy policy link ([homepage rules](https://support.google.com/cloud/answer/13807376)) |
+| "Your application is not compliant with the Google APIs Terms of Service" (asks the homepage to show the app isn't used for AI-generated intimate images) | Nothing on our pages said so | Homepage line: we never use Google APIs or data to create images or video, and Kanosena must never be used for sexual or intimate images. Terms s.7 now forbids making, changing or sharing sexual or intimate images of anyone, including with AI |
+
+Also: kanosena.com verified in Search Console for support@kanosena.com (a project Owner), beside Calvin's existing verification.
+
+Then, once the homepage is deployed: on the Verification Center page choose **"I have fixed the issues"**. If the same findings come back, the other choice ("I believe that the issues found are incorrect") sends it to a person; reply to any Trust and Safety email from support@kanosena.com.
 
 `business.manage` is currently listed as non-sensitive, so no further scope verification is offered. Some developers report (July–October 2026) that external users were still shown "has not completed the Google verification process" for this scope. Check this with a real connect after approval, before switching the channel on.
 
@@ -124,7 +139,7 @@ The form at support.google.com/business/contact/api_default: choosing "Applicati
 > 2. publish the posts they have approved to that profile as local posts: updates, events or offers, with an optional photo and call-to-action button (Google My Business API v4.9, accounts.locations.localPosts);
 > 3. see how the profile performs (website clicks, calls, direction requests and map views) in their Kanosena dashboard (Business Profile Performance API).
 >
-> We do not read or reply to reviews, edit business information or verify locations. We list a user's locations only so they can choose one, and we store data from, and post to, only the profiles they choose to connect. Google data is used only to provide these features to the business that connected it. It is never sold, used for advertising or used to train AI, and it is deleted on request. Privacy policy: https://app.kanosena.com/privacy.html
+> We do not read or reply to reviews, edit business information or verify locations. We list a user's locations only so they can choose one, and we store data from, and post to, only the profiles they choose to connect. Google data is used only to provide these features to the business that connected it. It is never sold, used for advertising or used to train AI, and it is deleted on request. Privacy policy: https://kanosena.com/privacy/
 >
 > The profile selected in this form belongs to [CLIENT BUSINESS NAME], a local business whose profile we manage as its social media provider, through our agency organisation account (ID 5572379317). Kanosena itself is an online-only service, so under Google's eligibility guidelines it has no Business Profile of its own.
 
