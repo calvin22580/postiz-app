@@ -96,3 +96,6 @@ Answers to have ready: what Kanosena does (as above), who uses it (UK small busi
 - Organisation "Steady Lamp Ltd" and app "Kanosena" (app ID 7717408964631300114), developer account support@kanosena.com.
 - Sandbox "Kanosena demo" holds the full setup above (it has its own client key and secret). Production is a draft with the app name only: TikTok won't save production until the App review text and demo video are filled in.
 - To submit: production page → Import → "Kanosena demo" copies the Sandbox setup, then add the review text and video, save, and submit.
+- Test account: @kanosena.app (personal, private, display name Kanosena, email support@kanosena.com), the Sandbox's only target user (10/12/2026). @kanosena belongs to someone else.
+- GitHub secrets `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET` hold the **Sandbox** keys (10/12/2026). Swap them for the production keys once the app review passes, then deploy.
+- `tiktok` is taken out of `HIDDEN_PROVIDERS` (ours/deploy/cloudflare/wrangler.jsonc) with this PR so the demo can be recorded on app.kanosena.com. With Sandbox keys only the target user can connect.
