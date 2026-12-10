@@ -1,12 +1,14 @@
 // OURS: builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs, the company pages (About us, Connected accounts,
-// Updates) from pages/company.mjs, and the sitemap. The output is plain static
+// Updates) from pages/company.mjs, the legal pages (privacy, terms, data
+// deletion) from the app's own legal components via pages/legal.mjs, and the
+// sitemap. The output is plain static
 // HTML that is committed under public/, so deploying needs no build step.
 //
 //   node ours/site/build-pages.mjs
 //
-// Run it after editing pages/trades.mjs or pages/company.mjs, then commit the
-// changed files.
+// Run it after editing pages/trades.mjs or pages/company.mjs, or the app's
+// legal pages (apps/frontend/src/ours/legal), then commit the changed files.
 // Bump LASTMOD below when a page's content changes (sitemap + dateModified).
 // Details: ours/site/README.md
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,12 +16,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
+import { renderLegalPages } from './pages/legal.mjs';
 
 const ORIGIN = 'https://kanosena.com';
 const HUB_PATH = '/social-media-for/';
 const ABOUT_PATH = '/about/';
 const ACCOUNTS_PATH = '/connected-accounts/';
 const UPDATES_PATH = '/updates/';
+const PRIVACY_PATH = '/privacy/';
+const TERMS_PATH = '/terms/';
+const DELETION_PATH = '/data-deletion/';
 const LASTMOD = '2026-12-10';
 const EARLY_ACCESS = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
@@ -92,9 +98,9 @@ const footer = `<footer>
         <a href="${ABOUT_PATH}">About us</a>
         <a href="${ACCOUNTS_PATH}">Connected accounts</a>
         <a href="${UPDATES_PATH}">Updates</a>
-        <a href="https://app.kanosena.com/privacy.html">Privacy policy</a>
-        <a href="https://app.kanosena.com/terms.html">Terms of service</a>
-        <a href="https://app.kanosena.com/data-deletion.html">Data deletion</a>
+        <a href="${PRIVACY_PATH}">Privacy policy</a>
+        <a href="${TERMS_PATH}">Terms of service</a>
+        <a href="${DELETION_PATH}">Data deletion</a>
         <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>
         <a href="${COMPANY.linkedin}">LinkedIn</a>
         <a href="https://github.com/calvin22580/postiz-app">Source code</a>
@@ -570,7 +576,7 @@ function accountsPage() {
   <section id="disconnect">
     <div class="wrap narrow prose">
       <h2>Disconnecting and deleting</h2>
-      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>.</p>
+      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
     </div>
   </section>`;
@@ -625,8 +631,64 @@ function updatesPage() {
   });
 }
 
+// Legal pages: the app's own words (pages/legal.mjs), in kanosena.com's frame.
+// The same pages stay in the app at app.kanosena.com/*.html.
+const legal = await renderLegalPages();
+
+function legalPage({ path, name, description, html, appPath }) {
+  const bc = crumbs([
+    ['Home', '/'],
+    [name, path],
+  ]);
+  const title = `${name} | Kanosena`;
+  const graph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${ORIGIN}${path}#webpage`,
+        url: ORIGIN + path,
+        name,
+        description,
+        inLanguage: 'en-GB',
+        isPartOf: { '@id': `${ORIGIN}/#website` },
+        publisher: { '@id': ORG_ID },
+        breadcrumb: { '@id': `${ORIGIN}${path}#breadcrumb` },
+      },
+      { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
+    ],
+  };
+  return `${head({ title, description, path, type: 'website' })}
+<script type="application/ld+json">
+${ld(graph)}
+</script>
+</head>
+<body>
+${header}
+
+<main id="main">
+  <div class="hero">
+    <div class="wrap">
+      ${bc.html}
+      <span class="eyebrow">Legal</span>
+      <h1>${esc(name)}</h1>
+      <p class="lede">Effective from ${esc(legal.facts.effectiveDate)}. Last updated ${esc(legal.facts.lastUpdated)}.</p>
+    </div>
+  </div>
+
+  <section class="legal-page">
+    <div class="wrap narrow prose">
+      ${html}
+      <p class="fine">This page is also in the Kanosena app, at <a href="https://app.kanosena.com${appPath}">app.kanosena.com${appPath}</a>.</p>
+    </div>
+  </section>
+</main>
+
+${footer}`;
+}
+
 function sitemap() {
-  const urls = ['/', ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
+  const urls = ['/', ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -647,4 +709,7 @@ for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 write('updates/index.html', updatesPage());
+write('privacy/index.html', legalPage({ path: PRIVACY_PATH, name: 'Privacy policy', description: 'What personal data Kanosena collects, why, how long we keep it, who we share it with, how we use data from Google and other platforms, and your rights.', html: legal.privacy, appPath: '/privacy.html' }));
+write('terms/index.html', legalPage({ path: TERMS_PATH, name: 'Terms of service', description: 'The terms for using Kanosena, the AI social media service for UK small businesses run by Steady Lamp Ltd.', html: legal.terms, appPath: '/terms.html' }));
+write('data-deletion/index.html', legalPage({ path: DELETION_PATH, name: 'How to delete your data', description: 'How to disconnect your accounts from Kanosena, remove our access on each platform, and ask us to delete your data.', html: legal.dataDeletion, appPath: '/data-deletion.html' }));
 write('sitemap.xml', sitemap());
