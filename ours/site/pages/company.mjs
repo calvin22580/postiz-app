@@ -25,9 +25,9 @@ export const COMPANY = {
   email: 'support@kanosena.com',
   // The company's own Page on LinkedIn (tidied 25-26/11/2026).
   linkedin: 'https://www.linkedin.com/company/147004963/',
-  // Shown on the About page only when set, e.g. 'Jo Bloggs, founder and
-  // director'. Left empty until the person named has agreed to it.
-  founder: '',
+  // Shown on the About page only when set. Calvin agreed to be named on
+  // 10/12/2026 (he is the director listed at Companies House).
+  founder: 'Calvin Holloway, founder and director',
 };
 
 // Our four promises. The homepage (public/index.html, "You stay in charge")

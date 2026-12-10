@@ -54,8 +54,9 @@ by the same `build-pages.mjs` from `pages/company.mjs`, with the same header
 and footer as the guides.
 
 - **About us** shows the company facts (they must match Companies House and
-  `apps/frontend/src/ours/legal/legal.defaults.json`). `COMPANY.founder` stays
-  empty until the person named has agreed to be shown.
+  `apps/frontend/src/ours/legal/legal.defaults.json`). `COMPANY.founder` names
+  Calvin Holloway (agreed 10/12/2026); leave it empty for anyone who hasn't
+  agreed to be shown.
 - **Connected accounts** says, for each platform, what we see and what we do
   with it. It must match the privacy policy
   (`apps/frontend/src/ours/legal/privacy.policy.tsx`) and the review packs in
