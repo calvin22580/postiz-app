@@ -106,6 +106,14 @@ Then (done 10/12/2026 12:16), once the homepage is deployed: on the Verification
 
 `business.manage` is currently listed as non-sensitive, so no further scope verification is offered. Some developers report (July–October 2026) that external users were still shown "has not completed the Google verification process" for this scope. Check this with a real connect after approval, before switching the channel on.
 
+### Brand verification, second try (10/12/2026)
+
+After PR 56 went live, Google's checker (user agent `Google`, 66.249.83.x) fetched `https://kanosena.com/` and `/privacy/` at 12:16 and got both pages in full (Cloudflare logs). It still reported: privacy policy "does not have sufficient content", "homepage is behind a login page", "app name 'Kanosena' ... does not match the app name on your homepage" (new) and the Google APIs Terms of Service note. "Does not explain the purpose" was gone, so it reads live pages.
+
+Many developers on Google's forum report the same findings on public pages since August 2026, with appeals that never bring the promised Trust and Safety email. What worked for some: the app name in the page's main heading and name tags ([thread](https://discuss.google.dev/t/brand-verification-name-mismatch-flag-persists-though-consent-screen-and-homepage-match-no-trust-safety-email-received/386125)); pointing "App home page" at a new page Google had never judged ([thread](https://discuss.google.dev/t/372022)); posting on the forum.
+
+Changes (follow-up PR): "Kanosena" leads the homepage `<h1>` and the opening line says what it is; `application-name` tag on every page; new `https://kanosena.com/app/` page (what the app does, Google data use, who runs it); a "Google user data" block in the privacy policy (s.5, `#google-user-data`) with Google's own headings, the revoke link and the intimate-images line. Then: App home page → `https://kanosena.com/app/`, one more "I have fixed the issues", and if it fails, "I believe that the issues found are incorrect" plus a forum post.
+
 ### Secrets
 
 Download the OAuth client's JSON on the Mac, then set the GitHub repository secrets without showing them:
@@ -118,14 +126,6 @@ rm ~/Downloads/client_secret_*.json
 
 The next "Deploy to Cloudflare (ours)" run sends both to the Worker (`WORKER_GOOGLE_GMB_*` in the workflow). The provider reads `GOOGLE_GMB_CLIENT_ID` and `GOOGLE_GMB_CLIENT_SECRET` (and falls back to `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`, which we don't set).
 
-
-### Brand verification, second try (10/12/2026)
-
-After PR 56 went live, Google's checker (user agent `Google`, 66.249.83.x) fetched `https://kanosena.com/` and `/privacy/` at 12:16 and got both pages in full (Cloudflare logs). It still reported: privacy policy "does not have sufficient content", "homepage is behind a login page", "app name 'Kanosena' ... does not match the app name on your homepage" (new) and the Google APIs Terms of Service note. "Does not explain the purpose" was gone, so it reads live pages.
-
-Many developers on Google's forum report the same findings on public pages since August 2026, with appeals that never bring the promised Trust and Safety email. What worked for some: the app name in the page's main heading and name tags ([thread](https://discuss.google.dev/t/brand-verification-name-mismatch-flag-persists-though-consent-screen-and-homepage-match-no-trust-safety-email-received/386125)); pointing "App home page" at a new page Google had never judged ([thread](https://discuss.google.dev/t/372022)); posting on the forum.
-
-Changes (follow-up PR): "Kanosena" leads the homepage `<h1>` and the opening line says what it is; `application-name` tag on every page; new `https://kanosena.com/app/` page (what the app does, Google data use, who runs it); a "Google user data" block in the privacy policy (s.5, `#google-user-data`) with Google's own headings, the revoke link and the intimate-images line. Then: App home page → `https://kanosena.com/app/`, one more "I have fixed the issues", and if it fails, "I believe that the issues found are incorrect" plus a forum post.
 
 ## Application answers (draft)
 
