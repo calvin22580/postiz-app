@@ -85,6 +85,27 @@ describe('our TikTok provider', () => {
     ]);
   });
 
+  it('always shows TikTok\'s permission screen when connecting', async () => {
+    vi.stubEnv('TIKTOK_CLIENT_ID', 'client');
+    vi.stubEnv('FRONTEND_URL', 'https://app.kanosena.com');
+    const { url, state, codeVerifier } =
+      await new OursTiktokProvider().generateAuthUrl();
+    const link = new URL(url);
+    expect(link.origin + link.pathname).toBe(
+      'https://www.tiktok.com/v2/auth/authorize/'
+    );
+    expect(link.searchParams.get('disable_auto_auth')).toBe('1');
+    expect(link.searchParams.get('client_key')).toBe('client');
+    expect(link.searchParams.get('redirect_uri')).toBe(
+      'https://app.kanosena.com/integrations/social/tiktok'
+    );
+    expect(link.searchParams.get('scope')).toBe(
+      'user.info.basic,user.info.profile,video.publish'
+    );
+    expect(link.searchParams.get('state')).toBe(state);
+    expect(codeVerifier).toBe(state);
+  });
+
   it('lets the dashboard ask for creator info', () => {
     expect(
       Reflect.getMetadata(
