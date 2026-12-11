@@ -5,6 +5,20 @@ measured on a fixed, labelled test set (`ours/docs/content-engine.md`,
 "Adding or changing a step"). Results stay on your machine (`runs/` is not
 committed).
 
+## Running a test set on GitHub
+
+Paid runs need an API key. Rather than putting one on a laptop, start the
+**"Run AI tests (ours)"** workflow (`.github/workflows/ours-ai-tests.yml`)
+from the repo's Actions tab, or with
+`gh api -X POST repos/calvin22580/postiz-app/actions/workflows/ours-ai-tests.yml/dispatches -f ref=main -f 'inputs[suite]=blog-checker'`.
+It runs one suite (`blog-checker`, `caption-checker`, `memory`, `search` or
+`photos`) with the repository secrets the app's deploy already uses
+(`ANTHROPIC_API_KEY`, `OURS_DATAFORSEO_LOGIN`/`OURS_DATAFORSEO_PASSWORD`,
+`OURS_GEMINI_API_KEY`), and puts each `summary.md` in the job summary and the
+`runs/` folders in the `ai-test-results` artifact. Optional inputs: `models`,
+`reps` (1 to 5), `limit`, `set`. Every run spends real money, so start with
+`limit` for a pilot, as below.
+
 ## The Checker (E2)
 
 `checker/sets/<name>/cases.json` holds:
@@ -66,6 +80,26 @@ keep every true post. One run on Sonnet 5.5 is 26 calls, roughly $0.40.
 The Checker ships when it catches at least 95% of clear mistakes and keeps
 at least 95% of true posts, the caption bar. Posts written by the app's blog
 writer should be added as more true cases once there are some.
+
+## Search data (D1)
+
+`ours/eval/search/run.sh` is a live check of the search data provider, not a
+scored test set. For each made-up business in `search/sets/<name>/businesses.json`
+(services and town, shaped like a business profile), it builds the searches
+the app would ask about and calls the provider the same way "Searches that
+matter" does, then prints the figures, what the owner would be offered and
+what each call cost.
+
+```
+ours/eval/search/run.sh --set sample                                         # Simulated figures, free
+OURS_DATAFORSEO_LOGIN=… OURS_DATAFORSEO_PASSWORD=… ours/eval/search/run.sh --set sample
+```
+
+With the DataForSEO login set, the two sample businesses make four calls,
+a few cents in all (a new DataForSEO account's free $1 covers it). The run
+fails if a call errors or DataForSEO returns no figures at all, which is how
+a wrong request shape would show up. Run it once before `OURS_SEARCH_REPORT`
+goes on.
 
 ## The Memory keeper (E4)
 
