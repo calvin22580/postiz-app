@@ -13,7 +13,11 @@ images), and the three pages are also published on kanosena.com
 by `ours/site/build-pages.mjs`. A solicitor's
 review is still worth doing before paid launch. They are not legal advice.
 On 11/12/2026 all three gained X, Telegram, Discord and Mastodon wording, before
-any of them is offered.
+any of them is offered. The same day the privacy policy and terms gained
+wording for the AI features built but not yet switched on (brand memory, blog
+posts, photo touch-ups, "Searches that matter"), the two new providers they
+need (Google's Gemini API and DataForSEO), and the details UK GDPR Article
+28(3) asks a processor contract to set out (terms s.10).
 
 Pages: `/privacy.html`, `/terms.html`, `/data-deletion.html` (routes in
 `apps/frontend/src/app/(legal)/`). Company facts come from `legal.ts`
@@ -47,7 +51,10 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 | Bluesky: public contact email, a way to delete data on request, reasonable security for user data (added 09/12/2026) | [Bluesky developer guidelines](https://docs.bsky.app/docs/support/developer-guidelines) | Privacy policy s.1, s.2 ("Bluesky", app password stored encrypted) and s.12; data deletion page |
 | UK GDPR Articles 13 and 14: identity, contact, purposes and lawful basis, legitimate interests, recipients, transfers, retention, rights, complaint to the ICO, automated decisions | [ICO: what privacy information should we provide?](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide) | Privacy policy s.1–13 |
 | Complaints to the controller: accept them, acknowledge within 30 days, say so in privacy notices (in force 19/06/2026) | Data (Use and Access) Act 2025, summarised by [CMS](https://cms.law/en/gbr/legal-updates/data-use-and-access-act-2025-new-statutory-rules-on-handling-data-protection-complaints-from-19th-june-2026) | Privacy policy s.10 |
-| Processor terms where customers put others' personal data in | UK GDPR Article 28(3) | Terms s.10 |
+| Processor terms where customers put others' personal data in, including the subject matter, duration, nature and purpose of the processing, the types of personal data and the categories of data subjects (added 11/12/2026) | UK GDPR Article 28(3) | Terms s.10 |
+| Photo touch-ups: apps used in the UK may use only Gemini's paid services; for paid services, prompts and images fall under Google's Data Processing Addendum and are not used to improve Google's products; Google adds a SynthID watermark to images it makes or edits (added 11/12/2026) | [Gemini API Additional Terms of Service](https://ai.google.dev/terms) (checked 11/12/2026) | Privacy policy s.2, s.4 ("Photo touch-ups"), s.6; terms s.4 |
+| "Searches that matter": DataForSEO OÜ (Tallinn, Estonia) is the processor for data we send it, under the data processing agreement built into its terms (2021 standard contractual clauses for transfers) (added 11/12/2026) | [DataForSEO legal FAQ](https://dataforseo.com/help-center/quick-answers-to-frequently-asked-legal-questions) (checked 11/12/2026) | Privacy policy s.2, s.6; terms s.4 |
+| Brand memory: say what we keep from the owner's changes, what for, and that the owner can see, change, switch off and delete it (added 11/12/2026) | UK GDPR Articles 13 and 5(1)(a) (transparency) | Privacy policy s.3, s.4 ("Learning how you like posts written"), s.8; terms s.4 |
 | TikTok: valid privacy policy and terms on the official website, linked without opening a menu; say what TikTok data is used and how to remove access (added 09/12/2026) | [TikTok app review guidelines](https://developers.tiktok.com/docs/en/app-review-guidelines); [TikTok Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) | Privacy policy s.3 (TikTok bullet) and s.5; terms s.1 and s.5; data deletion "Remove our access" |
 | X: show the privacy policy before people sign up, saying what we collect, how we use and share it, and how to contact us; get express consent before posting and show exactly what will be published; delete stored X content within 24 hours of it being deleted on X (added 11/12/2026) | [X Developer Policy](https://docs.x.com/developer-terms/policy) (checked 11/12/2026) | Privacy policy s.2 ("X") and s.5, linked from sign-up; every post waits for the owner's approval in the app, which shows the post as it will go out. We keep only the IDs and links of posts we published; the text is the owner's own draft |
 | Telegram: a privacy policy for the bot (set in @BotFather), minimal data, encryption at rest, deletion on request (added 11/12/2026) | [Telegram Bot Platform Developer Terms](https://telegram.org/tos/bot-developers) | Privacy policy s.2 ("Telegram"), s.5 and s.12; data deletion page. Set the bot's privacy policy URL in @BotFather when the bot is made |
@@ -75,3 +82,4 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 5. Before billing (Milestone 7): add the payment provider to the policy, and decide on analytics consent, because `STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub.
 6. Sign LinkedIn's Data Processing Agreement (API Terms s.4.6) and check the AI provider's terms meet LinkedIn's AI policy s.V.
 7. Consider an online complaint form as well as email (DUAA 2025 asks controllers to make complaining easy).
+8. The privacy policy names the Gemini API provider as "Google" because the Gemini API terms leave the contracting entity to Google Cloud's terms. Once the paid Gemini key's Cloud billing account exists, name the entity on its invoices (for a UK billing account, normally Google Cloud EMEA Limited).

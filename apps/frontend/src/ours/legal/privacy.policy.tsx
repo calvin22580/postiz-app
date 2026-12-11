@@ -104,9 +104,20 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             format, language and other settings.
           </li>
           <li>
-            <strong>Your content:</strong> drafts, captions, images and other
-            media you upload, your posting schedule, and your approvals, edits
-            and rejections.
+            <strong>Your content:</strong> drafts, captions, blog posts, images
+            and other media you upload, your posting schedule, your approvals,
+            edits and rejections, the reasons you give for rejecting a draft,
+            and what you ask an AI rewrite to change.
+          </li>
+          <li>
+            <strong>Photos you touch up:</strong> if you use photo touch-ups,
+            the photos you upload for them and the touched-up copies. We remove
+            location and camera details from a photo when you upload it.
+          </li>
+          <li>
+            <strong>Searches you watch:</strong> if you use &quot;Searches that
+            matter&quot;, the search phrases you choose to watch and their
+            monthly search figures.
           </li>
           <li>
             <strong>Business details you add or correct</strong> in your
@@ -426,7 +437,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing your business accurately',
             ],
             [
-              'Draft posts with AI from your business profile',
+              'Draft posts and blog posts with AI from your business profile, and check drafts against it',
+              'Contract',
+            ],
+            [
+              'Learn from the changes you make to drafts how you like posts written, and show you what we learned',
+              'Contract',
+            ],
+            [
+              'Touch up the photos you choose, and look up figures for the searches you watch, when you use those features',
               'Contract',
             ],
             [
@@ -468,9 +487,29 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="ai" title="4. How we use AI">
         <List>
           <li>
-            {name} uses an AI model, provided by Anthropic (see section 6), to
-            read your website text and build your business profile, and to
-            draft posts. Drafts written by AI are labelled as such in the app.
+            {name} uses AI models provided by Anthropic (see section 6) to read
+            your website text and build your business profile, to draft posts
+            and blog posts, and to check drafts against your business profile.
+            Drafts written by AI are labelled as such in the app.
+          </li>
+          <li>
+            <strong>Learning how you like posts written.</strong> The AI reads
+            the changes you make to drafts (your edits, the drafts you reject
+            and why, and what you ask a rewrite to change) and keeps short
+            lessons about your style, such as &quot;no exclamation marks&quot;.
+            Lessons are about wording and choice of topics, never facts about
+            your business. You can see every lesson on the &quot;What
+            we&apos;ve learned&quot; page, and change, switch off or delete any
+            of them.
+          </li>
+          <li>
+            <strong>Photo touch-ups.</strong> If you ask for a touch-up, the
+            photo and the touch-up you chose are sent to Google&apos;s Gemini
+            API (see section 6), which returns an edited copy. Touch-ups are
+            told never to add people, objects or text. Google adds an invisible
+            SynthID watermark to every image it edits, and posts that use a
+            touched-up photo are marked as made with AI where the platform
+            allows it.
           </li>
           <li>
             Drafts use facts from your business profile only: things your
@@ -487,7 +526,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             We do not use your data to train AI models, and we do not allow our
-            AI provider to do so.
+            AI providers to do so.
           </li>
           <li>
             We do not make decisions about you by automated means that have
@@ -853,8 +892,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Anthropic, PBC',
-              'AI model that reads website text and drafts posts',
+              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style',
               'United States',
+            ],
+            [
+              'Google (Gemini API, a paid Google Cloud service)',
+              'AI model that makes the photo touch-ups you ask for. Google does not use what we send to improve its products',
+              'United States and other countries where Google has facilities',
+            ],
+            [
+              'DataForSEO OÜ',
+              'Provides the monthly search figures for "Searches that matter". We send it search phrases and the country, not details about you',
+              'European Union (Estonia)',
             ],
             [
               'Cloudflare, Inc. (R2 storage)',
@@ -917,8 +966,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           head={['Data', 'How long']}
           rows={[
             [
-              'Account details, business profile, drafts, posts and media',
+              'Account details, business profile, drafts, posts, blog posts, photos, media and the searches you watch',
               'While your account is open. Deleted within 30 days after you close it or ask us to delete it',
+            ],
+            [
+              'Lessons we learned about how you like posts written, and the changes they came from',
+              "While your account is open. Lessons you switch off or delete are kept out of sight, so we don't learn them again, until you close your account",
             ],
             [
               'Access tokens, keys and other data from Facebook, Instagram, LinkedIn, Google, TikTok and the other platforms you connect',
@@ -951,7 +1004,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="your-customers" title="9. Personal data you put into the service">
         <p>
           If you put other people&apos;s personal data into {name}, for example
-          a customer&apos;s name or photo in a post, you decide what is shared
+          a customer&apos;s name or photo in a post, or people in a photo you
+          touch up, you decide what is shared
           and are the controller of that data. We process it on your behalf,
           as set out in our{' '}
           <a
