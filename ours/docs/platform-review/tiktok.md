@@ -92,13 +92,20 @@ Answers to have ready: what Kanosena does (as above), who uses it (UK small busi
 - https://developers.tiktok.com/docs/en/add-a-sandbox
 - https://developers.tiktok.com/docs/en/tiktok-api-scopes
 
-## Where the app stands (09/12/2026)
+### As submitted (one box, 1,000 characters at most)
+
+The production form has a single box, "Explain how each product and scope works", capped at 1,000 characters, so the blocks above were cut to this (963 characters, submitted 11/12/2026):
+
+> Kanosena is a social media service for UK small businesses. Login Kit: the owner clicks Add channel, picks TikTok and agrees on TikTok's consent screen. Kanosena then shows the account's name and picture (user.info.basic) and its @username (user.info.profile), so the owner can see which account posts go to. Content Posting API, Direct Post (video.publish): the owner creates or approves a post, picks TikTok and fills in TikTok's settings on our panel: the account from a fresh creator info call, who can see the post (only TikTok's options, no default), comments, Duet and Stitch (off by default, greyed out if the creator disabled them) and the commercial content disclosure, with TikTok's Music Usage Confirmation. When the owner posts, Kanosena publishes with video.publish, polls the status and shows the result. Nothing is posted without the owner's approval, and no watermark is added. video.upload comes with the product, but Kanosena never requests it.
+
+## Where the app stands (11/12/2026)
 
 - Organisation "Steady Lamp Ltd" and app "Kanosena" (app ID 7717408964631300114), developer account support@kanosena.com.
-- Sandbox "Kanosena demo" holds the full setup above (it has its own client key and secret). Production is a draft with the app name only: TikTok won't save production until the App review text and demo video are filled in.
-- To submit: production page → Import → "Kanosena demo" copies the Sandbox setup, then add the review text and video, save, and submit.
+- Sandbox "Kanosena demo" holds the full setup above (it has its own client key and secret). TikTok won't save a production draft until the App review text and demo video are filled in.
+- To submit: production page → Import → "Kanosena demo" copies the Sandbox setup, then add the review text and video, save, and submit. Keep that order: importing again replaces the whole form, video included.
+- **Submitted for app review 11/12/2026 about 00:40 UK** by Calvin (status "In review"; TikTok says several days to two weeks, replies to support@kanosena.com). Reason given: "First submission: Login Kit and Direct Post, so UK small businesses can publish posts they have approved." Next: swap the GitHub secrets to the production keys and deploy, then apply for the Content Posting API audit.
 - Test account: @kanosena.app (personal, private, display name Kanosena, email support@kanosena.com), the Sandbox's only target user (10/12/2026). @kanosena belongs to someone else.
 - GitHub secrets `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET` hold the **Sandbox** keys (10/12/2026). Swap them for the production keys once the app review passes, then deploy.
-- Demo footage (10/12/2026, on Calvin's Mac in `review-videos/`, git-ignored): `kanosena-tiktok-demo-captioned.mp4` (4 min 14 s, everything from kanosena.com to the private post on the profile; TikTok's one-time sign-in code is blurred). It lacks the permission screen, which TikTok skipped; a short extra clip of it follows once `disable_auto_auth=1` is live. Share only the captioned file: the raw take shows the used sign-in code.
+- Demo video as submitted (on Calvin's Mac in `review-videos/`, git-ignored): `kanosena-tiktok-demo-full-captioned.mp4` (4 min 52 s, 12 MB): kanosena.com, sign in, Add Channel, TikTok's permission screen (filmed separately after `disable_auto_auth=1` went live 10/12/2026, captions say so), Continue, the post with our panel, Published, the private post on the profile. TikTok's one-time sign-in code is blurred. Share only the captioned files: the raw `.mov` takes show used sign-in codes.
 - Two private test posts on @kanosena.app (10/12/2026, 22:47 and 23:27 UK, both approved by Calvin, "Only me", Promotional content label). Keep them up until the review and audit are done.
 - `tiktok` is taken out of `HIDDEN_PROVIDERS` (ours/deploy/cloudflare/wrangler.jsonc) with this PR so the demo can be recorded on app.kanosena.com. With Sandbox keys only the target user can connect.
