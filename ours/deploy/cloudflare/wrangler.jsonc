@@ -62,6 +62,12 @@
     // ours/README.md "Assistant connector".
     "OURS_MCP_CONNECTOR": "true",
     "DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai",
+    // Brand memory and "What we've learned": the Memory keeper learns from the
+    // owner's changes how they like posts written, and /learned shows every
+    // lesson so they can change, switch off or delete it. On from 11/12/2026
+    // (Calvin's go), with the privacy wording from PR 73. See ours/README.md
+    // "Brand memory (E4)".
+    "OURS_BRAND_MEMORY": "true",
     // App emails (password resets, activation, notifications) go through
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
