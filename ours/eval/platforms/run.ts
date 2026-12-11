@@ -128,5 +128,6 @@ interface Row {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, 'summary.md'), summary);
   writeFileSync(path.join(dir, 'captions.md'), captions);
-  console.log(`\n${summary}\nWritten to ${path.relative(process.cwd(), dir)}`);
+  // the captions go to the log too, where the results files can't be downloaded
+  console.log(`\n${captions}\n${summary}\nWritten to ${path.relative(process.cwd(), dir)}`);
 })();
