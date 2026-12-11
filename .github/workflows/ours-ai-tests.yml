@@ -8,6 +8,8 @@
 #   search           a few cents (DataForSEO; free with a new account's $1)
 #   photos           about $0.25 (four Gemini touch-ups), once photo
 #                    touch-ups are on main
+#   platforms        about $1 on Opus 5.5 (nine weeks of weekly posts, for
+#                    the platforms added after Facebook, Instagram, LinkedIn)
 # Results are in the job summary and in the "ai-test-results" artifact.
 # Details: ours/eval/README.md
 name: "Run AI tests (ours)"
@@ -24,6 +26,7 @@ on:
           - memory
           - search
           - photos
+          - platforms
       models:
         description: "Model ids, comma-separated (memory: keepers, e.g. plain). Empty = the app's default"
         type: string
@@ -124,6 +127,15 @@ jobs:
           [ -x ours/eval/photos/run.sh ] || { echo "Photo touch-ups are not on this branch yet"; exit 1; }
           [ -n "$OURS_GEMINI_API_KEY" ] || { echo "The OURS_GEMINI_API_KEY repository secret is not set"; exit 1; }
           ours/eval/photos/run.sh --set "${SET:-sample}"
+
+      - name: Weekly posts for every channel
+        if: inputs.suite == 'platforms'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          [ -x ours/eval/platforms/run.sh ] || { echo "The platform test is not on this branch yet"; exit 1; }
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/platforms/run.sh --writer anthropic --model "${MODELS:-claude-opus-5-5}"
 
       - name: Show the summary
         if: always()

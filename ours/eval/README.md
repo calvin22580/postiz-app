@@ -148,4 +148,4 @@ ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic
 ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic --groups "facebook,instagram,linkedin"
 ```
 
-The run writes `runs/<time>/summary.md` (per platform: captions written, kept, the longest against the limit, the most hashtags against the limit, and every dropped caption with its reason) and `runs/<time>/captions.md` (every kept caption, to read for style). The writer is the app's (Opus 5.5 by default, `--model` to change it). The default run is nine weeks of captions, about $0.80 to $1.
+The run writes `runs/<time>/summary.md` (per platform: captions written, kept, the longest against the limit, the most hashtags against the limit, and every dropped caption with its reason) and `runs/<time>/captions.md` (every kept caption, to read for style). The writer is the app's (Opus 5.5 by default, `--model` to change it). The default run is nine weeks of captions, about $0.80 to $1. It also runs on GitHub's machines with the stored key: the "Run AI tests (ours)" workflow, suite `platforms`.
