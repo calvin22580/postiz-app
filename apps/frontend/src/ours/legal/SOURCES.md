@@ -63,14 +63,14 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 - Sign-up source: `UtmSaver` and `attribution.component.tsx` keep landing page, referrer and campaign tag in local storage and send them at sign-up.
 - Cookies: `auth` (1 year), `showorg` (1 year), `org` (2 days), `impersonate` (staff only), `i18next` (language).
 - Channel tokens are encrypted at rest when `ENCRYPTION_KEY` is set (DEPLOYMENT.md says to set it).
-- Upstream's `deleteChannel` and organisation/user deletes are **soft deletes**: rows and tokens stay in the database. See "Before launch" below.
+- Upstream's `deleteChannel` and organisation/user deletes are **soft deletes**: rows and tokens stay in the database. Our erasure (`libraries/nestjs-libraries/src/ours/erasure`, see `ours/README.md` "Deleting data") then erases the data straight after the delete, and a sweep at start-up and once a day catches anything missed.
 - Optional trackers in upstream's root layout (Plausible, Dub, Facebook pixel, Google Tag Manager, Datafast) are all off unless their environment variables are set. Note that Plausible and Dub switch on whenever `STRIPE_PUBLISHABLE_KEY` is set.
 
 ## Before launch (not done in this change)
 
 1. Add the ICO registration number (`NEXT_PUBLIC_LEGAL_ICO_NUMBER`) once the fee is paid, and set `NEXT_PUBLIC_LEGAL_REVIEWED=true` after a solicitor's review.
 2. Deletion must really happen. Today an emailed request has to be carried out by hand in the database, because upstream soft-deletes. A proper hard-delete job (account, profile, media, tokens) would make the promises in these pages easy to keep.
-3. Disconnecting a channel keeps its token (soft delete). LinkedIn's terms say to keep content only as long as necessary. Consider clearing tokens on disconnect.
+3. Done (16/11/2026, widened 11/12/2026): disconnecting a channel erases its tokens, handle, name, platform account id, stored picture and its posts' platform links and results straight after the disconnect. Only an md5 hash of the login id stays, for upstream's free-trial check. One leftover: picture files of channels erased before 11/12/2026, or of deleted accounts, stay in storage unlinked (see `ours/README.md` "Deleting data").
 4. LinkedIn's Data Storage Requirements limit how long member profile data (24 hours) and social activity (48 hours) may be cached. Check what upstream stores for LinkedIn channels before the LinkedIn review.
 5. Before billing (Milestone 7): add the payment provider to the policy, and decide on analytics consent, because `STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub.
 6. Sign LinkedIn's Data Processing Agreement (API Terms s.4.6) and check the AI provider's terms meet LinkedIn's AI policy s.V.
