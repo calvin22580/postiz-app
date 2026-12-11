@@ -17,6 +17,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { countLength } from '@gitroom/helpers/utils/count.length';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
@@ -500,7 +501,8 @@ export class CaptionService {
     if (!clean) {
       throw new HttpException('Write something for this post, or reject it.', 400);
     }
-    if (clean.length > maxLength) {
+    // counted the platform's way (on X an emoji counts as two)
+    if (countLength(draft.platform, clean) > maxLength) {
       throw new HttpException(
         `This post is too long. Keep it under ${maxLength} characters.`,
         400

@@ -14,14 +14,155 @@ import {
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-// providers: the channel types (provider identifiers) that post to it
-export const CAPTION_PLATFORMS = [
-  { key: 'facebook', label: 'Facebook', time: '12:30', maxLength: 2000, providers: ['facebook'] },
-  { key: 'instagram', label: 'Instagram', time: '18:30', maxLength: 2200, providers: ['instagram', 'instagram-standalone'] },
-  { key: 'linkedin', label: 'LinkedIn', time: '08:30', maxLength: 3000, providers: ['linkedin', 'linkedin-page'] },
-] as const;
+// What each platform's captions look like and the rules they must keep. The
+// writer is told the style and limits; groundCaptions() enforces the limits.
+export interface CaptionPlatformInfo {
+  key: string;
+  label: string;
+  // when its captions go out, in the organisation's time zone
+  time: string;
+  // the most characters a caption may have, counted the way the platform
+  // counts them (countLength)
+  maxLength: number;
+  // the channel types (provider identifiers) that post to it
+  providers: readonly string[];
+  // how its captions are written, for the writer and the rewriter
+  style: string;
+  // the most hashtags a caption may have, when the platform sets one
+  maxHashtags?: number;
+  // no web addresses at all, even the profile's own (they cost extra, or
+  // aren't clickable there)
+  noLinks?: boolean;
+  // no phone numbers or email addresses (the platform removes posts with them)
+  noContactDetails?: boolean;
+}
 
-export type CaptionPlatform = (typeof CAPTION_PLATFORMS)[number]['key'];
+// The order decides which platforms a week is written for when the plan
+// allows more than the business has connected (see weekPlatforms).
+const PLATFORM_LIST = [
+  {
+    key: 'facebook',
+    label: 'Facebook',
+    time: '12:30',
+    maxLength: 2000,
+    providers: ['facebook'],
+    style: 'conversational, two to four short sentences, at most one or two emoji, no hashtags or at most one.',
+  },
+  {
+    key: 'instagram',
+    label: 'Instagram',
+    time: '18:30',
+    maxLength: 2200,
+    providers: ['instagram', 'instagram-standalone'],
+    // Instagram allows five hashtags a post since December 2025
+    style: 'a strong first line, short paragraphs, then three to five relevant hashtags on the last line.',
+    maxHashtags: 5,
+  },
+  {
+    key: 'linkedin',
+    label: 'LinkedIn',
+    time: '08:30',
+    maxLength: 3000,
+    providers: ['linkedin', 'linkedin-page'],
+    style: 'professional and helpful, three to five sentences, no more than two hashtags.',
+  },
+  {
+    key: 'x',
+    label: 'X',
+    time: '12:00',
+    // the standard limit; an emoji counts as two
+    maxLength: 280,
+    providers: ['x'],
+    // a post with a link costs US$0.20 to send instead of US$0.015
+    style: 'one or two short sentences, at most one hashtag and no web addresses at all. Keep it under 260 characters: an emoji counts as two.',
+    maxHashtags: 1,
+    noLinks: true,
+  },
+  {
+    key: 'threads',
+    label: 'Threads',
+    time: '19:00',
+    maxLength: 500,
+    providers: ['threads'],
+    // Threads uses one topic tag a post
+    style: 'casual and conversational, one to three short sentences, at most one hashtag. It may end with a light question to start a conversation.',
+    maxHashtags: 1,
+  },
+  {
+    key: 'bluesky',
+    label: 'Bluesky',
+    time: '17:30',
+    maxLength: 300,
+    providers: ['bluesky'],
+    style: 'friendly and direct, one to three short sentences, at most two hashtags. Keep it under 280 characters.',
+    maxHashtags: 2,
+  },
+  {
+    key: 'gmb',
+    label: 'Google Business Profile',
+    time: '10:00',
+    maxLength: 1500,
+    providers: ['gmb'],
+    // Google may remove posts with contact details; people use the profile's
+    // Call and Website buttons instead
+    style: 'a short local update for people who find the business on Google Search and Maps: two to four sentences about one service, product or detail, ending with a simple next step such as visiting during opening hours. No hashtags, no emoji, and no phone numbers, email addresses or web addresses.',
+    maxHashtags: 0,
+    noLinks: true,
+    noContactDetails: true,
+  },
+  {
+    key: 'pinterest',
+    label: 'Pinterest',
+    time: '20:00',
+    maxLength: 500,
+    providers: ['pinterest'],
+    style: 'a helpful pin description: one to three sentences on what the picture is about and who it helps, using the words people would search for. No hashtags and no web addresses.',
+    maxHashtags: 0,
+    noLinks: true,
+  },
+  {
+    key: 'tumblr',
+    label: 'Tumblr',
+    time: '19:30',
+    // our own limit: Tumblr allows far more, but a caption stays short
+    maxLength: 2000,
+    providers: ['tumblr'],
+    style: 'relaxed and personal, a short paragraph or two. No hashtags in the text: Tumblr has its own tags.',
+    maxHashtags: 0,
+  },
+  {
+    key: 'mastodon',
+    label: 'Mastodon',
+    time: '13:00',
+    maxLength: 500,
+    providers: ['mastodon', 'mastodon-custom'],
+    style: 'warm and plain with no sales talk, two to four sentences, then two to four hashtags on the last line written in CamelCase (for example #LocalBakery), because people find posts there by hashtag.',
+    maxHashtags: 4,
+  },
+  {
+    key: 'telegram',
+    label: 'Telegram',
+    time: '10:30',
+    // a picture's caption holds 1,024 characters, and posts carry a graphic
+    maxLength: 1024,
+    providers: ['telegram'],
+    style: 'a short, clear update for people who follow the channel, two to four sentences, at most one emoji and no hashtags.',
+    maxHashtags: 0,
+  },
+  {
+    key: 'discord',
+    label: 'Discord',
+    time: '17:00',
+    maxLength: 1980,
+    providers: ['discord'],
+    style: 'a friendly update for the community in the business’s Discord server, two to four sentences, no hashtags, and never @everyone or @here.',
+    maxHashtags: 0,
+  },
+] as const satisfies readonly CaptionPlatformInfo[];
+
+export type CaptionPlatform = (typeof PLATFORM_LIST)[number]['key'];
+
+export const CAPTION_PLATFORMS: readonly (CaptionPlatformInfo & { key: CaptionPlatform })[] = PLATFORM_LIST;
 
 export const isCaptionPlatform = (key: string): key is CaptionPlatform =>
   CAPTION_PLATFORMS.some((p) => p.key === key);

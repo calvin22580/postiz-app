@@ -6,6 +6,8 @@ import {
   ProfileFields,
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
+  CAPTION_PLATFORMS,
+  CaptionPlatform,
   factsFromProfile,
   hasEnoughToWrite,
   nextWeekStart,
@@ -67,6 +69,8 @@ vi.mock('@gitroom/nestjs-libraries/ours/graphics/graphic.service', () => ({ Grap
 
 const FACTS = factsFromProfile(profileFields());
 const id = (field: string, i = 0) => `${field}.${i}`;
+// the platforms weeks were written for before every channel was added
+const FIRST_THREE: CaptionPlatform[] = ['facebook', 'instagram', 'linkedin'];
 
 describe('caption plan', () => {
   it('plans the Monday after today in UK time', () => {
@@ -189,11 +193,12 @@ describe('groundCaptions', () => {
 });
 
 describe('DemoCaptionWriter', () => {
-  it('writes a week for every platform using only profile facts', async () => {
+  it('writes a week for each platform using only profile facts', async () => {
     const { raw, usages } = await new DemoCaptionWriter().write({
       facts: FACTS,
       tone: 'warm',
       days: [...POSTING_DAYS],
+      platforms: FIRST_THREE,
     });
     const { captions, dropped } = groundCaptions(raw, FACTS, POSTING_DAYS.length);
     expect(dropped).toBe(0);
@@ -214,7 +219,7 @@ describe('DemoCaptionWriter', () => {
 
   it('writes fewer days for a thin profile rather than padding', async () => {
     const thin = FACTS.filter((f) => f.field === 'businessName' || f.field === 'whatTheyDo');
-    const { raw } = await new DemoCaptionWriter().write({ facts: thin, tone: 'warm', days: [...POSTING_DAYS] });
+    const { raw } = await new DemoCaptionWriter().write({ facts: thin, tone: 'warm', days: [...POSTING_DAYS], platforms: FIRST_THREE });
     const { captions, dropped } = groundCaptions(raw, thin, POSTING_DAYS.length);
     expect(dropped).toBe(0);
     expect(captions).toHaveLength(3);
@@ -327,7 +332,10 @@ describe('AnthropicCaptionWriter.rewrite (fake client)', () => {
     const user = req.messages[0].content as string;
     expect(user).toBe(buildRewriteMessage(input));
     expect(user).toContain('for linkedin only');
-    expect(user).toContain('exactly one caption, for linkedin');
+    expect(user).toContain('exactly one caption, for "linkedin"');
+    // the platform's own style and limit, and no other platform's
+    expect(user).toContain('- LinkedIn ("linkedin", 08:30, at most 3000 characters): professional and helpful');
+    expect(user).not.toContain('Instagram');
     expect(user).toContain('Spotlight: Sourdough loaves');
     expect(user).toContain('It is not a source of facts');
     expect(user).toContain('<untrusted_business_profile>');
@@ -1079,8 +1087,13 @@ describe('platforms in a week (Milestone 7)', () => {
 
   it('tells the AI which platforms to write for', () => {
     const message = buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS], platforms: ['instagram'] });
-    expect(message).toContain('Platforms (posting time): Instagram (18:30)\n');
-    expect(buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] })).toContain('Platforms (posting time): Facebook (12:30), Instagram (18:30), LinkedIn (08:30)\n');
+    expect(message).toContain(
+      'Platforms (name, posting time, character limit: style):\n- Instagram ("instagram", 18:30, at most 2200 characters): a strong first line, short paragraphs, then three to five relevant hashtags on the last line.\n'
+    );
+    const all = buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] });
+    for (const p of CAPTION_PLATFORMS) {
+      expect(all).toContain(`- ${p.label} ("${p.key}", ${p.time}, at most ${p.maxLength} characters): ${p.style}\n`);
+    }
   });
 
   it('writes a one-platform plan’s week on its connected platform only', async () => {
@@ -1336,7 +1349,7 @@ describe('UK dates in captions', () => {
   });
 
   it('demo writer adds one post for the nearest date, which passes the checks', async () => {
-    const out = await new DemoCaptionWriter().write({ facts: WITH_DATE, tone: 'warm', days: [...POSTING_DAYS] });
+    const out = await new DemoCaptionWriter().write({ facts: WITH_DATE, tone: 'warm', days: [...POSTING_DAYS], platforms: FIRST_THREE });
     const { captions, dropped } = groundCaptions(out.raw, WITH_DATE, POSTING_DAYS.length);
     expect(dropped).toBe(0);
     const dated = captions.filter((c) => c.facts.some((f) => f.field === 'seasonal'));
@@ -1561,5 +1574,79 @@ describe('the Checker (content engine E2)', () => {
     const [params] = stream.mock.calls[0] as unknown as [any];
     expect(params.fallbacks).toBeUndefined();
     expect(params.betas).toBeUndefined();
+  });
+});
+
+describe('every channel', () => {
+  const one = (platform: string, text: string, factIds = ['businessName.0', 'services.0']) =>
+    groundCaptions({ posts: [{ day: 0, theme: 'Spotlight', captions: [{ platform, text, factIds }] }] }, FACTS, 5);
+  const keeps = (platform: string, text: string) => expect(one(platform, text).captions).toHaveLength(1);
+  const drops = (platform: string, text: string, reason: string) =>
+    expect(one(platform, text).reasons).toEqual([`day 0 ${platform}: ${reason}`]);
+  const loaves = 'Sourdough loaves from Harbour Lane Bakery, baked every morning in Exampletown.';
+
+  it('takes connected channels first, in the list’s order, then Facebook, Instagram and LinkedIn', () => {
+    expect(weekPlatforms(1, ['x'])).toEqual(['x']);
+    expect(weekPlatforms(3, ['discord', 'facebook'])).toEqual(['facebook', 'discord', 'instagram']);
+    expect(weekPlatforms(2, ['mastodon-custom', 'telegram', 'gmb'])).toEqual(['gmb', 'mastodon']);
+    expect(weekPlatforms(3, ['sandbox'])).toEqual(FIRST_THREE);
+  });
+
+  it('keeps X captions short, without links and with at most one hashtag', () => {
+    keeps('x', `${loaves} #HarbourLane`);
+    drops('x', `${loaves} ${'Fresh every day. '.repeat(13)}`, 'length');
+    drops('x', `${loaves} #Bread #Sourdough`, 'too many hashtags');
+    // a link costs extra on X, even the business's own website
+    const site = { ...FACTS[0], id: 'website.0', value: 'harbourlane.co.uk' };
+    expect(
+      groundCaptions(
+        { posts: [{ day: 0, theme: 'Spotlight', captions: [{ platform: 'x', text: `${loaves} harbourlane.co.uk`, factIds: ['businessName.0'] }] }] },
+        [...FACTS, site],
+        5
+      ).reasons
+    ).toEqual(['day 0 x: links not allowed']);
+  });
+
+  it('counts an X caption the way X does', () => {
+    // 140 family emoji are 1,120 characters to JavaScript but 280 to X
+    keeps('x', `${loaves} ${'👨‍👩‍👧'.repeat(50)}`);
+  });
+
+  it('keeps phone numbers and email addresses out of Google Business Profile posts', () => {
+    keeps('gmb', `${loaves} Pop in Tuesday to Saturday, 7am to 3pm.`);
+    drops('gmb', `${loaves} Call 01632 960123.`, 'contact details not allowed');
+    drops('gmb', `${loaves} Email hello@harbourlane.example.`, 'contact details not allowed');
+    drops('gmb', `${loaves} #Bakery`, 'too many hashtags');
+  });
+
+  it('holds each channel to its own hashtag limit', () => {
+    keeps('instagram', `${loaves}\n\n#Bread #Sourdough #Bakery #Local #Exampletown`);
+    drops('instagram', `${loaves}\n\n#Bread #Sourdough #Bakery #Local #Exampletown #Fresh`, 'too many hashtags');
+    drops('tumblr', `${loaves} #Bread`, 'too many hashtags');
+    keeps('mastodon', `${loaves}\n\n#LocalBakery #Sourdough`);
+  });
+
+  it('keeps Telegram captions within a picture caption and Bluesky within its limit', () => {
+    drops('telegram', `${loaves} ${'Baked fresh. '.repeat(80)}`, 'length');
+    drops('bluesky', `${loaves} ${'Baked fresh. '.repeat(20)}`, 'length');
+  });
+
+  it('writes a demo week for every channel that passes each channel’s rules', async () => {
+    const { raw } = await new DemoCaptionWriter().write({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] });
+    const { captions, reasons } = groundCaptions(raw, FACTS, POSTING_DAYS.length);
+    // the only drop: the contact-details post can't go on Google
+    expect(reasons).toEqual(['day 4 gmb: contact details not allowed']);
+    for (const p of CAPTION_PLATFORMS) {
+      expect(captions.filter((c) => c.platform === p.key).length).toBe(p.key === 'gmb' ? 4 : 5);
+    }
+    // platforms without hashtags lose the template's hashtags
+    expect(captions.filter((c) => c.platform === 'tumblr').every((c) => !c.text.includes('#'))).toBe(true);
+  });
+
+  it('keeps every platform’s style out of the fixed system prompt, so it stays cached', () => {
+    for (const p of CAPTION_PLATFORMS) {
+      expect(CAPTION_SYSTEM_PROMPT).not.toContain(p.style);
+    }
+    expect(CAPTION_SYSTEM_PROMPT).not.toContain('Instagram');
   });
 });

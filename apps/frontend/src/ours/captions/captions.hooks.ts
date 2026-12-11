@@ -8,7 +8,20 @@ export type CaptionStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 
 export interface Caption {
   id: string;
-  platform: 'facebook' | 'instagram' | 'linkedin';
+  // a platform key from the server's platform list (CAPTION_PLATFORMS)
+  platform:
+    | 'facebook'
+    | 'instagram'
+    | 'linkedin'
+    | 'x'
+    | 'threads'
+    | 'bluesky'
+    | 'gmb'
+    | 'pinterest'
+    | 'tumblr'
+    | 'mastodon'
+    | 'telegram'
+    | 'discord';
   scheduledFor: string;
   theme: string;
   text: string;

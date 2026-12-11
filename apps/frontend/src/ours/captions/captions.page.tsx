@@ -489,9 +489,9 @@ export const CaptionsPage: FC = () => {
         <div className="flex flex-col gap-[10px]">
           <h1 className="k-display text-[28px] leading-[1.15]">Your posts</h1>
           <p className="text-[16px] leading-[1.6] text-textItemBlur">
-            We write a week of posts for Facebook, Instagram and LinkedIn from
-            your business profile, so they only say things that are true about
-            your business. Start by setting up your profile.
+            We write a week of posts for your social media channels from your
+            business profile, so they only say things that are true about your
+            business. Start by setting up your profile.
           </p>
         </div>
         <Link
@@ -523,9 +523,10 @@ export const CaptionsPage: FC = () => {
           {!week && (
             <p className="text-[16px] leading-[1.6] text-textItemBlur">
               We’ll write a post for each weekday of the week starting{' '}
-              {formatDay(nextWeekStart)}, in a version for Facebook, Instagram
-              and LinkedIn. We only use details from your business profile, and
-              nothing is posted until you approve it.
+              {formatDay(nextWeekStart)}, in a version for each channel your
+              plan includes, starting with the ones you’ve connected. We only
+              use details from your business profile, and nothing is posted
+              until you approve it.
             </p>
           )}
           {/* E5: shown once brand memory is on; it learns from what you do here */}

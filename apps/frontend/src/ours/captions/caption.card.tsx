@@ -6,6 +6,7 @@
 import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { approvedState, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -26,6 +27,15 @@ export const PLATFORMS: Record<Caption['platform'], { label: string }> = {
   facebook: { label: 'Facebook' },
   instagram: { label: 'Instagram' },
   linkedin: { label: 'LinkedIn' },
+  x: { label: 'X' },
+  threads: { label: 'Threads' },
+  bluesky: { label: 'Bluesky' },
+  gmb: { label: 'Google Business Profile' },
+  pinterest: { label: 'Pinterest' },
+  tumblr: { label: 'Tumblr' },
+  mastodon: { label: 'Mastodon' },
+  telegram: { label: 'Telegram' },
+  discord: { label: 'Discord' },
 };
 
 const NOTE_MAX = 300;
@@ -91,6 +101,8 @@ export const CaptionCard: FC<{
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState(caption.text);
   const [note, setNote] = useState('');
+  // counted the platform's way (on X an emoji counts as two)
+  const draftLength = countLength(caption.platform, draft.trim());
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
   // the Approved sticker slaps on only when the owner approves it here, not
@@ -313,10 +325,10 @@ export const CaptionCard: FC<{
               <span
                 className={clsx(
                   'self-end text-[12px]',
-                  draft.trim().length > caption.maxLength ? 'text-red-500' : 'text-textItemBlur'
+                  draftLength > caption.maxLength ? 'text-red-500' : 'text-textItemBlur'
                 )}
               >
-                {draft.trim().length.toLocaleString('en-GB')} / {caption.maxLength.toLocaleString('en-GB')}
+                {draftLength.toLocaleString('en-GB')} / {caption.maxLength.toLocaleString('en-GB')}
               </span>
             </div>
           ) : (
@@ -425,7 +437,7 @@ export const CaptionCard: FC<{
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}
-            disabled={!!busy || !draft.trim() || draft.trim().length > caption.maxLength}
+            disabled={!!busy || !draft.trim() || draftLength > caption.maxLength}
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
