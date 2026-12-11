@@ -6,6 +6,7 @@
 import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { approvedState, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -26,7 +27,20 @@ export const PLATFORMS: Record<Caption['platform'], { label: string }> = {
   facebook: { label: 'Facebook' },
   instagram: { label: 'Instagram' },
   linkedin: { label: 'LinkedIn' },
+  x: { label: 'X' },
+  threads: { label: 'Threads' },
+  bluesky: { label: 'Bluesky' },
+  gmb: { label: 'Google Business Profile' },
+  pinterest: { label: 'Pinterest' },
+  tumblr: { label: 'Tumblr' },
+  mastodon: { label: 'Mastodon' },
+  telegram: { label: 'Telegram' },
+  discord: { label: 'Discord' },
 };
+
+// "a Facebook channel", "an Instagram channel", "an X channel"
+export const aPlatform = (platform: Caption['platform']) =>
+  `${/^[aeiou]|^x$/i.test(PLATFORMS[platform].label) ? 'an' : 'a'} ${PLATFORMS[platform].label}`;
 
 const NOTE_MAX = 300;
 
@@ -77,20 +91,35 @@ const describeDetails = (details: string[]) => {
 
 type Mode = 'view' | 'edit' | 'rewrite';
 
+// Where a post goes when the owner approves it
+export interface Destination {
+  channelId: string;
+  channelName: string;
+  // the owner's own account, not a Sandbox channel
+  real: boolean;
+  // what has to be picked from the channel's own list first ("Discord
+  // channel", "board"), and what was picked
+  chooseLabel?: string;
+  choice?: string;
+}
+
 export const CaptionCard: FC<{
   caption: Caption;
   week: Pick<CaptionWeek, 'demoRewrites' | 'demo'>;
-  channelId: string | null;
-  channelName: string | null;
+  destination: Destination | null;
+  // real channels are on, so a post with no channel can say how to get one
+  canConnect: boolean;
   brandVersion: string;
   onChanged: () => void;
-}> = ({ caption, week, channelId, channelName, brandVersion, onChanged }) => {
+}> = ({ caption, week, destination, canConnect, brandVersion, onChanged }) => {
   const fetch = useFetch();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState(caption.text);
   const [note, setNote] = useState('');
+  // counted the platform's way (on X an emoji counts as two)
+  const draftLength = countLength(caption.platform, draft.trim());
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
   // the Approved sticker slaps on only when the owner approves it here, not
@@ -137,7 +166,10 @@ export const CaptionCard: FC<{
     act(
       'approve',
       'approve',
-      { method: 'POST', body: JSON.stringify({ integrationId: channelId }) },
+      {
+        method: 'POST',
+        body: JSON.stringify({ integrationId: destination?.channelId, choice: destination?.choice }),
+      },
       'We couldn’t approve this post. Please try again.'
     );
 
@@ -313,10 +345,10 @@ export const CaptionCard: FC<{
               <span
                 className={clsx(
                   'self-end text-[12px]',
-                  draft.trim().length > caption.maxLength ? 'text-red-500' : 'text-textItemBlur'
+                  draftLength > caption.maxLength ? 'text-red-500' : 'text-textItemBlur'
                 )}
               >
-                {draft.trim().length.toLocaleString('en-GB')} / {caption.maxLength.toLocaleString('en-GB')}
+                {draftLength.toLocaleString('en-GB')} / {caption.maxLength.toLocaleString('en-GB')}
               </span>
             </div>
           ) : (
@@ -425,7 +457,7 @@ export const CaptionCard: FC<{
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}
-            disabled={!!busy || !draft.trim() || draft.trim().length > caption.maxLength}
+            disabled={!!busy || !draft.trim() || draftLength > caption.maxLength}
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
@@ -436,9 +468,13 @@ export const CaptionCard: FC<{
       ) : (
         mode === 'view' && (
           <div className="flex gap-[10px] flex-wrap">
-            {channelId && (
-              <PrimarySmallButton testId="caption-approve" onClick={approve} disabled={!!busy}>
-                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${channelName}`}
+            {destination && (
+              <PrimarySmallButton
+                testId="caption-approve"
+                onClick={approve}
+                disabled={!!busy || (!!destination.chooseLabel && !destination.choice)}
+              >
+                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
               </PrimarySmallButton>
             )}
             <SecondaryButton
@@ -471,6 +507,16 @@ export const CaptionCard: FC<{
             >
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </SecondaryButton>
+            {destination?.chooseLabel && !destination.choice && (
+              <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-choose-first">
+                Choose a {destination.chooseLabel} under “Where posts go” to approve this post.
+              </span>
+            )}
+            {!destination && canConnect && (
+              <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-no-channel">
+                Connect {aPlatform(caption.platform)} channel from your calendar to approve this post.
+              </span>
+            )}
           </div>
         )
       )}

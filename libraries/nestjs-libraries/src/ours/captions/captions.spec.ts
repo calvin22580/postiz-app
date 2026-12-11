@@ -6,6 +6,8 @@ import {
   ProfileFields,
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
+  CAPTION_PLATFORMS,
+  CaptionPlatform,
   factsFromProfile,
   hasEnoughToWrite,
   nextWeekStart,
@@ -67,6 +69,8 @@ vi.mock('@gitroom/nestjs-libraries/ours/graphics/graphic.service', () => ({ Grap
 
 const FACTS = factsFromProfile(profileFields());
 const id = (field: string, i = 0) => `${field}.${i}`;
+// the platforms weeks were written for before every channel was added
+const FIRST_THREE: CaptionPlatform[] = ['facebook', 'instagram', 'linkedin'];
 
 describe('caption plan', () => {
   it('plans the Monday after today in UK time', () => {
@@ -189,11 +193,12 @@ describe('groundCaptions', () => {
 });
 
 describe('DemoCaptionWriter', () => {
-  it('writes a week for every platform using only profile facts', async () => {
+  it('writes a week for each platform using only profile facts', async () => {
     const { raw, usages } = await new DemoCaptionWriter().write({
       facts: FACTS,
       tone: 'warm',
       days: [...POSTING_DAYS],
+      platforms: FIRST_THREE,
     });
     const { captions, dropped } = groundCaptions(raw, FACTS, POSTING_DAYS.length);
     expect(dropped).toBe(0);
@@ -214,7 +219,7 @@ describe('DemoCaptionWriter', () => {
 
   it('writes fewer days for a thin profile rather than padding', async () => {
     const thin = FACTS.filter((f) => f.field === 'businessName' || f.field === 'whatTheyDo');
-    const { raw } = await new DemoCaptionWriter().write({ facts: thin, tone: 'warm', days: [...POSTING_DAYS] });
+    const { raw } = await new DemoCaptionWriter().write({ facts: thin, tone: 'warm', days: [...POSTING_DAYS], platforms: FIRST_THREE });
     const { captions, dropped } = groundCaptions(raw, thin, POSTING_DAYS.length);
     expect(dropped).toBe(0);
     expect(captions).toHaveLength(3);
@@ -327,7 +332,10 @@ describe('AnthropicCaptionWriter.rewrite (fake client)', () => {
     const user = req.messages[0].content as string;
     expect(user).toBe(buildRewriteMessage(input));
     expect(user).toContain('for linkedin only');
-    expect(user).toContain('exactly one caption, for linkedin');
+    expect(user).toContain('exactly one caption, for "linkedin"');
+    // the platform's own style and limit, and no other platform's
+    expect(user).toContain('- LinkedIn ("linkedin", 08:30, at most 3000 characters): professional and helpful');
+    expect(user).not.toContain('Instagram');
     expect(user).toContain('Spotlight: Sourdough loaves');
     expect(user).toContain('It is not a source of facts');
     expect(user).toContain('<untrusted_business_profile>');
@@ -387,10 +395,16 @@ const makeService = () => {
   };
   const posts = {
     // upstream sets __type from the stored channel and validates the DTO
-    mapTypeToPost: vi.fn(async (body: any) => ({
-      ...body,
-      posts: body.posts.map((p: any) => ({ ...p, settings: { ...p.settings, __type: 'sandbox' } })),
-    })),
+    mapTypeToPost: vi.fn(async (body: any) => {
+      const channels: any[] = await integrations.getIntegrationsList();
+      return {
+        ...body,
+        posts: body.posts.map((p: any) => ({
+          ...p,
+          settings: { ...p.settings, __type: channels.find((c) => c.id === p.integration.id)?.providerIdentifier },
+        })),
+      };
+    }),
     validatePosts: vi.fn(async () => [{ valid: true, errors: true, tooLong: false, emptyContent: false }]),
     createPost: vi.fn(async () => [{ postId: 'post-1', integration: 'sbx' }]),
   };
@@ -419,7 +433,7 @@ const makeService = () => {
   // Content engine E4: brand memory is off unless a test says otherwise
   const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (): Promise<string> => '') };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never);
-  return { service, repo, usage, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
+  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
 };
 
 describe('CaptionService.runWriting', () => {
@@ -584,7 +598,8 @@ describe('CaptionService.approve', () => {
     const { service, repo, posts } = makeService();
     repo.getDraft.mockResolvedValue(draft());
     posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: 'too many hashtags', tooLong: false, emptyContent: false }] as never);
-    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('couldn’t schedule');
+    // the owner is told what the channel's rules said
+    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('Sandbox · Cafe can’t take this post: too many hashtags');
     expect(posts.createPost).not.toHaveBeenCalled();
     expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1');
   });
@@ -601,7 +616,8 @@ describe('CaptionService.approve', () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({
       sandboxEnabled: true,
-      channels: [{ id: 'sbx', name: 'Sandbox · Cafe' }],
+      realEnabled: false,
+      channels: [{ id: 'sbx', name: 'Sandbox · Cafe', identifier: 'sandbox', platform: null, choose: null }],
     });
   });
 });
@@ -1079,8 +1095,13 @@ describe('platforms in a week (Milestone 7)', () => {
 
   it('tells the AI which platforms to write for', () => {
     const message = buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS], platforms: ['instagram'] });
-    expect(message).toContain('Platforms (posting time): Instagram (18:30)\n');
-    expect(buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] })).toContain('Platforms (posting time): Facebook (12:30), Instagram (18:30), LinkedIn (08:30)\n');
+    expect(message).toContain(
+      'Platforms (name, posting time, character limit: style):\n- Instagram ("instagram", 18:30, at most 2200 characters): a strong first line, short paragraphs, then three to five relevant hashtags on the last line.\n'
+    );
+    const all = buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] });
+    for (const p of CAPTION_PLATFORMS) {
+      expect(all).toContain(`- ${p.label} ("${p.key}", ${p.time}, at most ${p.maxLength} characters): ${p.style}\n`);
+    }
   });
 
   it('writes a one-platform plan’s week on its connected platform only', async () => {
@@ -1336,7 +1357,7 @@ describe('UK dates in captions', () => {
   });
 
   it('demo writer adds one post for the nearest date, which passes the checks', async () => {
-    const out = await new DemoCaptionWriter().write({ facts: WITH_DATE, tone: 'warm', days: [...POSTING_DAYS] });
+    const out = await new DemoCaptionWriter().write({ facts: WITH_DATE, tone: 'warm', days: [...POSTING_DAYS], platforms: FIRST_THREE });
     const { captions, dropped } = groundCaptions(out.raw, WITH_DATE, POSTING_DAYS.length);
     expect(dropped).toBe(0);
     const dated = captions.filter((c) => c.facts.some((f) => f.field === 'seasonal'));
@@ -1561,5 +1582,238 @@ describe('the Checker (content engine E2)', () => {
     const [params] = stream.mock.calls[0] as unknown as [any];
     expect(params.fallbacks).toBeUndefined();
     expect(params.betas).toBeUndefined();
+  });
+});
+
+describe('every channel', () => {
+  const one = (platform: string, text: string, factIds = ['businessName.0', 'services.0']) =>
+    groundCaptions({ posts: [{ day: 0, theme: 'Spotlight', captions: [{ platform, text, factIds }] }] }, FACTS, 5);
+  const keeps = (platform: string, text: string) => expect(one(platform, text).captions).toHaveLength(1);
+  const drops = (platform: string, text: string, reason: string) =>
+    expect(one(platform, text).reasons).toEqual([`day 0 ${platform}: ${reason}`]);
+  const loaves = 'Sourdough loaves from Harbour Lane Bakery, baked every morning in Exampletown.';
+
+  it('takes connected channels first, in the list’s order, then Facebook, Instagram and LinkedIn', () => {
+    expect(weekPlatforms(1, ['x'])).toEqual(['x']);
+    expect(weekPlatforms(3, ['discord', 'facebook'])).toEqual(['facebook', 'discord', 'instagram']);
+    expect(weekPlatforms(2, ['mastodon-custom', 'telegram', 'gmb'])).toEqual(['gmb', 'mastodon']);
+    expect(weekPlatforms(3, ['sandbox'])).toEqual(FIRST_THREE);
+  });
+
+  it('keeps X captions short, without links and with at most one hashtag', () => {
+    keeps('x', `${loaves} #HarbourLane`);
+    drops('x', `${loaves} ${'Fresh every day. '.repeat(13)}`, 'length');
+    drops('x', `${loaves} #Bread #Sourdough`, 'too many hashtags');
+    // a link costs extra on X, even the business's own website
+    const site = { ...FACTS[0], id: 'website.0', value: 'harbourlane.co.uk' };
+    expect(
+      groundCaptions(
+        { posts: [{ day: 0, theme: 'Spotlight', captions: [{ platform: 'x', text: `${loaves} harbourlane.co.uk`, factIds: ['businessName.0'] }] }] },
+        [...FACTS, site],
+        5
+      ).reasons
+    ).toEqual(['day 0 x: links not allowed']);
+  });
+
+  it('counts an X caption the way X does', () => {
+    // 140 family emoji are 1,120 characters to JavaScript but 280 to X
+    keeps('x', `${loaves} ${'👨‍👩‍👧'.repeat(50)}`);
+  });
+
+  it('keeps phone numbers and email addresses out of Google Business Profile posts', () => {
+    keeps('gmb', `${loaves} Pop in Tuesday to Saturday, 7am to 3pm.`);
+    drops('gmb', `${loaves} Call 01632 960123.`, 'contact details not allowed');
+    drops('gmb', `${loaves} Email hello@harbourlane.example.`, 'contact details not allowed');
+    drops('gmb', `${loaves} #Bakery`, 'too many hashtags');
+  });
+
+  it('holds each channel to its own hashtag limit', () => {
+    keeps('instagram', `${loaves}\n\n#Bread #Sourdough #Bakery #Local #Exampletown`);
+    drops('instagram', `${loaves}\n\n#Bread #Sourdough #Bakery #Local #Exampletown #Fresh`, 'too many hashtags');
+    drops('tumblr', `${loaves} #Bread`, 'too many hashtags');
+    keeps('mastodon', `${loaves}\n\n#LocalBakery #Sourdough`);
+  });
+
+  it('keeps Telegram captions within a picture caption and Bluesky within its limit', () => {
+    drops('telegram', `${loaves} ${'Baked fresh. '.repeat(80)}`, 'length');
+    drops('bluesky', `${loaves} ${'Baked fresh. '.repeat(20)}`, 'length');
+  });
+
+  it('writes a demo week for every channel that passes each channel’s rules', async () => {
+    const { raw } = await new DemoCaptionWriter().write({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] });
+    const { captions, reasons } = groundCaptions(raw, FACTS, POSTING_DAYS.length);
+    // the only drop: the contact-details post can't go on Google
+    expect(reasons).toEqual(['day 4 gmb: contact details not allowed']);
+    for (const p of CAPTION_PLATFORMS) {
+      expect(captions.filter((c) => c.platform === p.key).length).toBe(p.key === 'gmb' ? 4 : 5);
+    }
+    // platforms without hashtags lose the template's hashtags
+    expect(captions.filter((c) => c.platform === 'tumblr').every((c) => !c.text.includes('#'))).toBe(true);
+  });
+
+  it('keeps every platform’s style out of the fixed system prompt, so it stays cached', () => {
+    for (const p of CAPTION_PLATFORMS) {
+      expect(CAPTION_SYSTEM_PROMPT).not.toContain(p.style);
+    }
+    expect(CAPTION_SYSTEM_PROMPT).not.toContain('Instagram');
+  });
+});
+
+describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    status: 'PENDING_APPROVAL',
+    platform: 'facebook',
+    scheduledFor: new Date('2030-01-07T12:30:00Z'),
+    text: 'Fresh bread every morning at Harbour Lane Bakery',
+    facts: [],
+    graphicLayout: 'none',
+    ...over,
+  });
+  const channel = (id: string, providerIdentifier: string, over: Record<string, unknown> = {}) => ({
+    id,
+    name: `${id} channel`,
+    picture: `https://example.com/${id}.png`,
+    providerIdentifier,
+    disabled: false,
+    inBetweenSteps: false,
+    refreshNeeded: false,
+    token: 'secret',
+    refreshToken: 'secret',
+    ...over,
+  });
+  const CHANNELS = [
+    channel('sbx', 'sandbox'),
+    channel('fb', 'facebook'),
+    channel('ig', 'instagram-standalone'),
+    channel('x', 'x'),
+    channel('dc', 'discord'),
+    channel('pin', 'pinterest'),
+    channel('yt', 'youtube'),
+    channel('li', 'linkedin-page', { refreshNeeded: true }),
+    channel('th', 'threads', { disabled: true }),
+    channel('bs', 'bluesky', { inBetweenSteps: true }),
+  ];
+  const setup = () => {
+    const made = makeService();
+    made.repo.getDraft.mockResolvedValue(draft());
+    made.integrations.getIntegrationsList.mockResolvedValue(CHANNELS as never);
+    return made;
+  };
+  beforeEach(() => {
+    process.env.OURS_REAL_CHANNEL_POSTS = 'true';
+    process.env.SANDBOX_CHANNEL_ENABLED = 'true';
+  });
+  afterEach(() => {
+    delete process.env.OURS_REAL_CHANNEL_POSTS;
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+  });
+
+  it('lists working channels on the platforms we write for, with Sandbox, and never tokens', async () => {
+    const { service } = setup();
+    const { sandboxEnabled, realEnabled, channels } = await service.getChannels('org-1');
+    expect([sandboxEnabled, realEnabled]).toEqual([true, true]);
+    expect(channels.map((c) => [c.id, c.platform])).toEqual([
+      ['sbx', null],
+      ['fb', 'facebook'],
+      ['ig', 'instagram'],
+      ['x', 'x'],
+      ['dc', 'discord'],
+      ['pin', 'pinterest'],
+    ]);
+    expect(channels[1]).toEqual({ id: 'fb', name: 'fb channel', picture: 'https://example.com/fb.png', identifier: 'facebook', platform: 'facebook', choose: null });
+    expect(channels[4].choose).toEqual({ setting: 'channel', list: 'channels', label: 'Discord channel' });
+    expect(JSON.stringify(channels)).not.toContain('secret');
+  });
+
+  it('lists only real channels when the Sandbox is off, and none when both are off', async () => {
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+    const { service } = setup();
+    expect((await service.getChannels('org-1')).channels.map((c) => c.id)).toEqual(['fb', 'ig', 'x', 'dc', 'pin']);
+    delete process.env.OURS_REAL_CHANNEL_POSTS;
+    expect(await service.getChannels('org-1')).toEqual({ sandboxEnabled: false, realEnabled: false, channels: [] });
+  });
+
+  it('schedules a Facebook post on the Facebook Page with upstream’s post settings', async () => {
+    const { service, posts, repo } = setup();
+    await service.approve('org-1', 'd1', 'fb');
+    const [, body, method] = posts.createPost.mock.calls[0] as unknown as [string, any, string];
+    expect(method).toBe('WEB');
+    expect(body.type).toBe('schedule');
+    expect(body.posts[0].integration).toEqual({ id: 'fb' });
+    expect(body.posts[0].settings).toEqual({ __type: 'facebook', post_type: 'post' });
+    expect(repo.claimForApproval).toHaveBeenCalledWith('org-1', 'd1', 'fb', expect.any(String));
+  });
+
+  it('fills in each platform’s required settings', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'x' }));
+    await service.approve('org-1', 'd1', 'x');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'x', who_can_reply_post: 'everyone' });
+  });
+
+  it('still takes any platform’s post on a Sandbox channel', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram' }));
+    await service.approve('org-1', 'd1', 'sbx');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'sandbox' });
+  });
+
+  it('refuses a channel on another platform, or one that isn’t working', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: null }));
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow(
+      'This post was written for Instagram. Choose one of your Instagram channels for it.'
+    );
+    await expect(service.approve('org-1', 'd1', 'yt')).rejects.toThrow('Choose one of your channels for this post.');
+    repo.getDraft.mockResolvedValue(draft({ platform: 'linkedin' }));
+    await expect(service.approve('org-1', 'd1', 'li')).rejects.toThrow('Choose one of your channels for this post.');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+  });
+
+  it('asks for a Discord channel or Pinterest board first, and sends the choice', async () => {
+    const { service, posts, repo, graphics } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'discord' }));
+    await expect(service.approve('org-1', 'd1', 'dc')).rejects.toThrow('Choose a Discord channel for this post first.');
+    await expect(service.approve('org-1', 'd1', 'dc', '  ')).rejects.toThrow('Choose a Discord channel for this post first.');
+    await service.approve('org-1', 'd1', 'dc', '1234567890');
+    let [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'discord', channel: '1234567890' });
+
+    repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'card' }));
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    await expect(service.approve('org-1', 'd1', 'pin')).rejects.toThrow('Choose a board for this post first.');
+    await service.approve('org-1', 'd1', 'pin', '987654');
+    [, body] = posts.createPost.mock.calls[1] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'pinterest', board: '987654' });
+    expect(body.posts[0].value[0].image).toHaveLength(1);
+  });
+
+  it('refuses an Instagram or Pinterest post without a picture, before anything is claimed', async () => {
+    const { service, posts, repo, plans } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'ig')).rejects.toThrow(
+      'Instagram posts need a picture. Choose a graphic for this post first.'
+    );
+    repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'pin', '987654')).rejects.toThrow('Pinterest posts need a picture.');
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('tells the owner what the channel’s own rules refused, and schedules nothing', async () => {
+    const { service, posts, repo, plans } = setup();
+    posts.validatePosts.mockResolvedValueOnce([
+      { valid: false, settingsError: 'Board is required', errors: true, tooLong: false, emptyContent: false },
+    ] as never);
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow('fb channel can’t take this post: Board is required');
+    posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: true, tooLong: true, emptyContent: false }] as never);
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow('it is too long for this channel');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.releaseApproval).toHaveBeenCalledTimes(2);
+    expect(plans.giveBack).toHaveBeenCalledTimes(2);
   });
 });

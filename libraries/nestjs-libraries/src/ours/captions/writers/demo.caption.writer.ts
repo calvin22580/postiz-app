@@ -4,6 +4,7 @@
 // the same checks. Weeks written with it are labelled as demos in the app.
 // Each idea has a few versions, so "rewrite" can offer a different one.
 import {
+  CAPTION_PLATFORMS,
   CaptionFact,
   CaptionPlatform,
   isSeasonalFact,
@@ -19,6 +20,24 @@ import {
 import { postKind } from '@gitroom/nestjs-libraries/ours/performance/performance.insights';
 
 type Captions = { facebook: string; instagram: string; linkedin: string };
+
+// The templates are written in three voices. Every other platform uses the
+// voice closest to its style, without hashtags where it takes none.
+const DEMO_VOICE: Record<CaptionPlatform, keyof Captions> = {
+  facebook: 'facebook',
+  instagram: 'instagram',
+  linkedin: 'linkedin',
+  x: 'facebook',
+  threads: 'facebook',
+  bluesky: 'facebook',
+  gmb: 'linkedin',
+  pinterest: 'instagram',
+  tumblr: 'instagram',
+  mastodon: 'instagram',
+  telegram: 'facebook',
+  discord: 'facebook',
+};
+
 interface Idea {
   theme: string;
   facts: CaptionFact[];
@@ -186,18 +205,34 @@ const ideasFrom = (facts: CaptionFact[]): Idea[] => {
   return ideas;
 };
 
-// only the platforms the plan includes this week
-const onPlatforms = (captions: Captions, platforms?: CaptionPlatform[]): Partial<Captions> =>
-  platforms
-    ? Object.fromEntries(Object.entries(captions).filter(([p]) => platforms.includes(p as CaptionPlatform)))
-    : captions;
+const withoutHashtags = (text: string) =>
+  text
+    .replace(/(^|\s)#[A-Za-z0-9]+/g, '$1')
+    .replace(/[ \t]+$/gm, '')
+    .trim();
 
-const planFor = (day: number, idea: Idea, captions: Partial<Captions>): RawCaptionPlan => ({
+const captionFor = (captions: Captions, platform: CaptionPlatform) => {
+  const text = captions[DEMO_VOICE[platform]];
+  return CAPTION_PLATFORMS.find((p) => p.key === platform)?.maxHashtags === 0
+    ? withoutHashtags(text)
+    : text;
+};
+
+// only the platforms the plan includes this week (all when not given)
+const onPlatforms = (captions: Captions, platforms?: CaptionPlatform[]): Partial<Record<CaptionPlatform, string>> =>
+  Object.fromEntries(
+    CAPTION_PLATFORMS.filter((p) => !platforms || platforms.includes(p.key)).map((p) => [
+      p.key,
+      captionFor(captions, p.key),
+    ])
+  );
+
+const planFor = (day: number, idea: Idea, captions: Partial<Record<CaptionPlatform, string>>): RawCaptionPlan => ({
   posts: [
     {
       day,
       theme: idea.theme,
-      captions: (Object.keys(captions) as (keyof Captions)[]).map((platform) => ({
+      captions: (Object.keys(captions) as CaptionPlatform[]).map((platform) => ({
         platform,
         text: captions[platform],
         factIds: idea.facts.map((f) => f.id),
@@ -256,7 +291,7 @@ export class DemoCaptionWriter implements CaptionWriter {
   async rewrite(input: CaptionRewriteInput): Promise<CaptionWriterOutput> {
     const idea = ideasFrom(input.facts).find((i) => i.theme === input.theme);
     const others = (idea?.versions || [])
-      .map((v) => v[input.platform])
+      .map((v) => captionFor(v, input.platform))
       .filter((text) => text.trim() !== input.current.trim());
     if (!idea || !others.length) {
       throw new CaptionWriterError(

@@ -97,6 +97,7 @@ How to get these: `PLATFORM_APPROVALS.md`.
 
 ### Ours
 - `SANDBOX_CHANNEL_ENABLED`: turns on the Sandbox channel (off by default, `libs/ours/sandbox/sandbox.config.ts`). Keep it off in production unless the environment is deliberately a demo. Sandbox posts are always labelled.
+- `OURS_REAL_CHANNEL_POSTS`: lets owners approve weekly AI posts onto their own channels, not only Sandbox ones (off by default, `libs/ours/captions/caption.plan.ts`). Turn it on only after a test post on each live platform. Each post is still published only after the owner approves it.
 - `NEXT_PUBLIC_DEFAULT_LOCALE` (default `en-GB`) and `NEXT_PUBLIC_DEFAULT_TIMEZONE` (default `Europe/London`): date format and calendar time zone for users who haven't chosen their own. Leave them unset for UK defaults; an empty string switches back to the browser. Frontend build time. See `ours/README.md`.
 - `NEXT_PUBLIC_LEGAL_*`: company facts printed on the privacy, terms and data deletion pages (company number, registered address, ICO number, last-updated date, reviewed). Frontend build time. List and defaults in `ours/README.md` ("Legal pages").
 - `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS`: leave unset in production. `true` shows upstream's developer screens (Agents / Dev, OAuth apps, Connect Agents onboarding step), which point at upstream's docs and tools. Hiding them does not turn off the public API.
@@ -133,3 +134,4 @@ These are upstream or third-party extras we haven't chosen to use. Leaving them 
 - [ ] `DISABLE_REGISTRATION=true` until launch
 - [ ] Platform credentials added as each approval lands
 - [ ] `SANDBOX_CHANNEL_ENABLED` set deliberately (off unless it's a demo environment)
+- [ ] `OURS_REAL_CHANNEL_POSTS` set deliberately (on only after a test post on each live platform)

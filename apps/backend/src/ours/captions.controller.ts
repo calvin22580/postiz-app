@@ -47,7 +47,7 @@ export class CaptionsController {
     @Param('id') id: string,
     @Body() body: ApproveCaptionDto
   ) {
-    return this._captionService.approve(org.id, id, body.integrationId);
+    return this._captionService.approve(org.id, id, body.integrationId, body.choice);
   }
 
   // a preview of the caption's graphic, drawn from the current profile and

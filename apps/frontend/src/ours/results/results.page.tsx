@@ -13,12 +13,9 @@ import {
   usePostResults,
 } from '@gitroom/frontend/ours/results/results.hooks';
 import { SearchSection } from '@gitroom/frontend/ours/search/search.section';
+import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
+import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 
-const PLATFORM_LABELS: Record<string, string> = {
-  facebook: 'Facebook',
-  instagram: 'Instagram',
-  linkedin: 'LinkedIn',
-};
 
 const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
 const count = (n: number) => new Intl.NumberFormat('en-GB').format(n);
@@ -212,7 +209,7 @@ const Recent: FC<{ data: PostResults }> = ({ data }) => (
         <li key={p.draftId} className="flex flex-col gap-[4px] py-[10px]" data-testid="results-post">
           <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-[13px] text-textItemBlur">
             <span>{formatDate(p.scheduledFor)}</span>
-            <span>{PLATFORM_LABELS[p.platform] || p.platform}</span>
+            <span>{PLATFORMS[p.platform as Caption['platform']]?.label || p.platform}</span>
             <span>{p.kind}</span>
             {p.simulated && (
               <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-[8px] text-amber-700">

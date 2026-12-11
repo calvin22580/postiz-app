@@ -10,11 +10,24 @@ import {
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 // Feed image sizes. Instagram and Facebook show 4:5 portrait images largest in
-// the mobile feed; LinkedIn's feed is safest with a square.
+// the mobile feed, and so do Threads, Pinterest and Tumblr; LinkedIn's feed is
+// safest with a square, and so are the other platforms' feeds and chats.
+const PORTRAIT = { width: 1080, height: 1350 };
+const SQUARE = { width: 1200, height: 1200 };
+
 export const GRAPHIC_SIZES: Record<CaptionPlatform, { width: number; height: number }> = {
-  instagram: { width: 1080, height: 1350 },
-  facebook: { width: 1080, height: 1350 },
-  linkedin: { width: 1200, height: 1200 },
+  instagram: PORTRAIT,
+  facebook: PORTRAIT,
+  linkedin: SQUARE,
+  x: SQUARE,
+  threads: PORTRAIT,
+  bluesky: SQUARE,
+  gmb: SQUARE,
+  pinterest: PORTRAIT,
+  tumblr: PORTRAIT,
+  mastodon: SQUARE,
+  telegram: SQUARE,
+  discord: SQUARE,
 };
 
 export const GRAPHIC_LAYOUTS = [
