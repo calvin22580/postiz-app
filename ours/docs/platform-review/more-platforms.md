@@ -84,6 +84,7 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 - **How it connects:** the owner adds our bot to their channel as an admin, then sends it the code the app shows.
 - **Steps:** Calvin opens @BotFather in Telegram, sends `/newbot`, names it "Kanosena", picks a username ending in `bot`, and sets our privacy policy URL (`https://kanosena.com/privacy/`) with BotFather's privacy policy setting. Then: GitHub secret `TELEGRAM_TOKEN`; `TELEGRAM_BOT_NAME` (the username, without @) as a var in `wrangler.jsonc`; unhide `telegram`; deploy. The legal pages name Telegram since 11/12/2026.
 - **Check:** add the bot to a test channel Calvin owns, connect it in the app, and post one message he has approved.
+- **Done 11/12/2026:** bot @KanosenaBot (name "Kanosena") made by Calvin with @BotFather from his own Telegram account; privacy policy set to `https://kanosena.com/privacy/` in BotFather; GitHub secret `TELEGRAM_TOKEN` (46 characters) set from the Mac; `TELEGRAM_BOT_NAME` `KanosenaBot` in `wrangler.jsonc`; `telegram` taken out of `HIDDEN_PROVIDERS` (deploy needs Calvin's go).
 
 ## Discord
 
