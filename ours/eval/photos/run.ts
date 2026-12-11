@@ -1,7 +1,7 @@
 // OURS: photo touch-ups. A live check of the photo editor before the
 // feature goes on: each of the four touch-ups once on a test photo, through
 // the same editor (createPhotoEditor) and the same clean-up of the result
-// (cleanResult) as PhotoService.edit, with each call's tokens, cost and time.
+// (cleanResult) as PhotoService.runEdit, with each call's tokens, cost and time.
 // The touched-up photos are saved next to the summary, so a person can look
 // at them. With OURS_GEMINI_API_KEY set it calls Google's Nano Banana 3
 // (about $0.05 to $0.08 a touch-up); without it the free demo editor runs,
@@ -104,7 +104,7 @@ interface Row {
           seconds: Math.round((Date.now() - started) / 100) / 10,
           size: `${result.width}x${result.height}`,
           usage: out.usages,
-          costUsd: out.usages.reduce((sum, u) => sum + costUsd(u), 0),
+          costUsd: out.usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0),
         });
       } catch (e) {
         const usages = e instanceof PhotoEditorError ? e.usages : [];
@@ -115,7 +115,7 @@ interface Row {
           model: editor.name,
           seconds: Math.round((Date.now() - started) / 100) / 10,
           usage: usages,
-          costUsd: usages.reduce((sum, u) => sum + costUsd(u), 0),
+          costUsd: usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0),
           error: (e as Error).message,
         });
       }
