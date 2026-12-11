@@ -116,7 +116,11 @@
     // OURS_TIKTOK_AUDITED=true. See ours/docs/platform-review/tiktok.md.
     // x is shown from 11/12/2026 (Calvin's go): no platform review, OAuth 2.0
     // app "Kanosena", pay per post. See ours/docs/platform-review/x.md.
-    // telegram, discord and mastodon are ready in code and wired for deploy
+    // discord is shown from 11/12/2026 (Calvin's go): app "Kanosena" with a
+    // bot (four posting permissions, no privileged intents), owned by the
+    // Kanosena Discord account; our OursDiscordProvider names each channel
+    // after the owner's server.
+    // telegram and mastodon are ready in code and wired for deploy
     // (11/12/2026), with legal wording. None needs a platform review; each
     // stays hidden until its developer app exists and Calvin says go. Steps:
     // ours/docs/platform-review/more-platforms.md.
@@ -128,7 +132,7 @@
     // approval / the Slack Marketplace first. medium, skool, nostr, lemmy,
     // wrapcast, vk, moltbook and hashnode stay hidden: they can't work or
     // aren't safe for customers (reasons in more-platforms.md).
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe"
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe"
   },
   "secrets": {
     "required": [
