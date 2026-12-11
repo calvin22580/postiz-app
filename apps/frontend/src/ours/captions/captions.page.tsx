@@ -29,6 +29,7 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
 import {
+  aPlatform,
   CaptionCard,
   Destination,
   PLATFORMS,
@@ -186,11 +187,16 @@ const RealChannelBar: FC<{
               </select>
             ) : (
               <span className="text-textItemBlur">
-                Connect a {PLATFORMS[platform].label} channel from{' '}
+                Connect {aPlatform(platform)} channel from{' '}
                 <Link href="/launches" className="underline">
                   your calendar
                 </Link>{' '}
                 to schedule these posts.
+              </span>
+            )}
+            {options.length > 0 && !options.some((c) => c.platform) && (
+              <span className="text-textItemBlur">
+                Test only until you connect {aPlatform(platform)} channel.
               </span>
             )}
             {channel?.choose && (
@@ -287,8 +293,12 @@ const ApproveAll: FC<{
   };
   const waiting = allWaiting.filter(ready);
   const leftOut = allWaiting.length - waiting.length;
-  const names = Array.from(new Set(waiting.map((c) => destinationFor(c)?.channelName || '')));
-  const real = waiting.some((c) => destinationFor(c)?.real);
+  // the owner's own accounts first, then Sandbox channels
+  const targets = waiting.map((c) => destinationFor(c)).filter((d): d is Destination => !!d);
+  const real = targets.some((d) => d.real);
+  const names = Array.from(
+    new Set([...targets.filter((d) => d.real), ...targets.filter((d) => !d.real)].map((d) => d.channelName))
+  );
   const toCheck = waiting.filter((c) => c.notInProfile.length > 0).length;
   const [progress, setProgress] = useState<number | null>(null);
   const [result, setResult] = useState<{ ok: number; failed: { caption: Caption; reason: string }[] } | null>(null);

@@ -38,6 +38,10 @@ export const PLATFORMS: Record<Caption['platform'], { label: string }> = {
   discord: { label: 'Discord' },
 };
 
+// "a Facebook channel", "an Instagram channel", "an X channel"
+export const aPlatform = (platform: Caption['platform']) =>
+  `${/^[aeiou]|^x$/i.test(PLATFORMS[platform].label) ? 'an' : 'a'} ${PLATFORMS[platform].label}`;
+
 const NOTE_MAX = 300;
 
 export const SecondaryButton: FC<{
@@ -510,7 +514,7 @@ export const CaptionCard: FC<{
             )}
             {!destination && canConnect && (
               <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-no-channel">
-                Connect a {platform.label} channel from your calendar to approve this post.
+                Connect {aPlatform(caption.platform)} channel from your calendar to approve this post.
               </span>
             )}
           </div>

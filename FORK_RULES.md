@@ -93,6 +93,7 @@ Run from the repo root unless stated. Details in `ours/README.md`.
 - AI cost per step, from the cost log: `DATABASE_URL="…" node ours/scripts/ai-cost-summary.mjs` (options `--days N`, `--org <id>`)
 - Our browser tests (stack running, `SANDBOX_CHANNEL_ENABLED=true`, `OURS_BILLING_MODE=test`, `OURS_CRAWLER_ALLOW_PRIVATE=true`, no `ANTHROPIC_API_KEY`): `cd ours/e2e && pnpm install --ignore-workspace && pnpm exec playwright test`. To use an already-installed Chromium, set `E2E_CHROMIUM_PATH`.
 - Sandbox-off browser test: start the stack with `SANDBOX_CHANNEL_ENABLED=false` in front of the run command, then `cd ours/e2e && E2E_SANDBOX_EXPECTED=off pnpm exec playwright test sandbox-disabled`
+- Real-channel browser test (weekly posts onto the business's own channels): start the stack with `OURS_REAL_CHANNEL_POSTS=true` added to the usual browser-test settings, then `cd ours/e2e && E2E_REAL_CHANNELS=on pnpm exec playwright test real-channels`
 - Deploy the live site to Cloudflare (Docker running, Wrangler logged in): `cd ours/deploy/cloudflare && pnpm install --ignore-workspace && pnpm run deploy`. Secrets and details in `ours/deploy/cloudflare/README.md`.
 - Deploy the kanosena.com homepage: run the "Deploy homepage (ours)" workflow, or `cd ours/site && npx wrangler@4.162.0 deploy`. Details in `ours/site/README.md`.
 - Upstream's `pnpm test` currently fails before running anything (its jest config needs `@nx/jest`, which upstream does not install) and upstream ships no test files.
