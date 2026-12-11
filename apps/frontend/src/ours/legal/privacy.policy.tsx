@@ -268,6 +268,104 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             public favourite, boost, reply and quote counts of those posts.
           </li>
         </List>
+        <p className="font-[600]">
+          Information from Tumblr, Reddit, Slack, Twitch, Kick, Dribbble, MeWe
+          and Whop
+        </p>
+        <p>
+          If you connect one of these, we receive an access token, the ID of
+          and link to each post we publish for you, and:
+        </p>
+        <List>
+          <li>
+            <strong>Tumblr:</strong> your Tumblr username, and the name, title,
+            web address and picture of your blogs, so you can choose one. We
+            use your permission to publish the posts you approve to that blog,
+            and read the like, reblog and note counts of those posts.
+          </li>
+          <li>
+            <strong>Reddit:</strong> your Reddit username, ID and picture. We
+            use your permission to search communities (subreddits) by name and
+            read their rules and post flairs, so you can choose where to post,
+            to publish the posts and comments you approve, to find the link to
+            each post in your recent posts, and to read the score, comment
+            count and upvote ratio of those posts.
+          </li>
+          <li>
+            <strong>Slack:</strong> the name and picture of our app in your
+            workspace, and the names of your workspace&apos;s public channels,
+            so you can choose one. Our app joins the channel you choose and
+            publishes the posts you approve there. It does not read the
+            messages in your workspace.
+          </li>
+          <li>
+            <strong>Twitch:</strong> your Twitch user ID, display name, login
+            name and profile picture. We use your permission to publish the
+            messages you approve to your own channel&apos;s chat, as a chat
+            message or an announcement. We do not read or keep your chat.
+          </li>
+          <li>
+            <strong>Kick:</strong> your Kick user ID, name and profile picture,
+            and your channel&apos;s details. We use your permission to publish
+            the messages you approve to your own channel&apos;s chat. We do not
+            read or keep your chat.
+          </li>
+          <li>
+            <strong>Dribbble:</strong> your Dribbble user ID, name, username
+            and picture, and the teams you belong to. We use your permission to
+            publish the shots (images) you approve.
+          </li>
+          <li>
+            <strong>MeWe:</strong> your MeWe user ID, name and handle, and the
+            names of your groups, so you can choose where to post. We use your
+            permission to publish the posts you approve to your timeline or
+            the group you choose.
+          </li>
+          <li>
+            <strong>Whop:</strong> your Whop user ID, name, username and
+            picture, and the names of the companies you run on Whop and their
+            forums, so you can choose one. We use your permission to publish
+            the posts you approve, with any replies you wrote, to that forum.
+            Whop also shares your email address when you sign in; we do not
+            store it.
+          </li>
+        </List>
+        <p className="font-[600]">
+          Information from DEV, WordPress and Listmonk
+        </p>
+        <p>
+          These connect with a key or password that you create for us on that
+          service, not by signing in on its page. We store it encrypted and use
+          it only for the things below. You can delete the key or password on
+          that service at any time.
+        </p>
+        <List>
+          <li>
+            <strong>DEV (dev.to):</strong> your API key, your DEV user ID,
+            name, username and picture, the organisations you have published
+            under, and the list of tags, so you can choose them. We use the key
+            to publish the articles you approve and read their view, reaction
+            and comment counts.
+          </li>
+          <li>
+            <strong>WordPress:</strong> your site&apos;s address, your
+            WordPress username and an application password (never your main
+            password), your user ID, name and picture on that site, and its
+            post types, categories and tags, so you can choose them. We use
+            them to upload the pictures and publish the posts you approve on
+            your site.
+          </li>
+          <li>
+            <strong>Listmonk:</strong> the address of your Listmonk server and
+            the API user name and token you create for us, your Listmonk
+            site&apos;s name and logo, and the names of your mailing lists and
+            templates, so you can choose them. We use them to create and send
+            the email campaigns you approve, and to read how many were sent,
+            viewed, clicked and bounced. We do not read your subscribers&apos;
+            details. You are the controller of your subscriber list (see
+            section 9).
+          </li>
+        </List>
         <p>
           Section 5 explains the limits we put on how we use this information.
         </p>
@@ -469,8 +567,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             Everything in this section applies equally to what we receive from
-            Threads, YouTube, Pinterest, Bluesky, X, Telegram, Discord and
-            Mastodon.
+            Threads, YouTube, Pinterest, Bluesky, X, Telegram, Discord,
+            Mastodon, Tumblr, Reddit, Slack, Twitch, Kick, Dribbble, MeWe, Whop,
+            DEV, WordPress and Listmonk.
           </li>
         </List>
         <div id="google-user-data" className="flex flex-col gap-[8px]">
@@ -655,6 +754,76 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </a>
           .
         </p>
+        <p>
+          Nor are we affiliated with, endorsed by or supported by Tumblr,
+          Reddit, Slack, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress or
+          Listmonk. {name} uses the Tumblr API, but was not built or endorsed
+          by Tumblr. Each service&apos;s own privacy policy covers what it does
+          with your posts once they are published: see{' '}
+          <a
+            href="https://www.tumblr.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Tumblr
+          </a>
+          ,{' '}
+          <a
+            href="https://www.reddit.com/policies/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Reddit
+          </a>
+          ,{' '}
+          <a
+            href="https://slack.com/trust/privacy/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Slack
+          </a>
+          ,{' '}
+          <a
+            href="https://legal.twitch.com/legal/privacy-notice/"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Twitch
+          </a>
+          ,{' '}
+          <a
+            href="https://kick.com/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Kick
+          </a>
+          ,{' '}
+          <a
+            href="https://dribbble.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Dribbble
+          </a>
+          ,{' '}
+          <a
+            href="https://support.mewe.com/hc/en-us/articles/360052731074-mewe-s-Privacy-Policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            MeWe
+          </a>
+          ,{' '}
+          <a
+            href="https://whop.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Whop
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://dev.to/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            DEV
+          </a>
+          . Your WordPress site and Listmonk server are run by you or your host.
+        </p>
       </Section>
 
       <Section id="sharing" title="6. Who we share it with">
@@ -751,7 +920,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'While your account is open. Deleted within 30 days after you close it or ask us to delete it',
             ],
             [
-              'Access tokens and other data from Facebook, Instagram, LinkedIn, Google and TikTok',
+              'Access tokens, keys and other data from Facebook, Instagram, LinkedIn, Google, TikTok and the other platforms you connect',
               'Only while we need them to provide the service. Deleted promptly when you close your account, ask us to, or the platform asks us to',
             ],
             [

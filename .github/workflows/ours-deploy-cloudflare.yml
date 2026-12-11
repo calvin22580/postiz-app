@@ -92,6 +92,25 @@ jobs:
           # ours/docs/platform-review/x.md.
           WORKER_X_API_KEY: ${{ secrets.X_API_KEY }}
           WORKER_X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          # More channels (11/12/2026): each stays hidden (HIDDEN_PROVIDERS)
+          # until its developer app exists and Calvin says go. Names are the
+          # ones upstream's providers read. See
+          # ours/docs/platform-review/more-platforms.md.
+          WORKER_TUMBLR_CLIENT_ID: ${{ secrets.TUMBLR_CLIENT_ID }}
+          WORKER_TUMBLR_CLIENT_SECRET: ${{ secrets.TUMBLR_CLIENT_SECRET }}
+          WORKER_TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          WORKER_TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+          WORKER_KICK_CLIENT_ID: ${{ secrets.KICK_CLIENT_ID }}
+          WORKER_KICK_SECRET: ${{ secrets.KICK_SECRET }}
+          WORKER_DRIBBBLE_CLIENT_ID: ${{ secrets.DRIBBBLE_CLIENT_ID }}
+          WORKER_DRIBBBLE_CLIENT_SECRET: ${{ secrets.DRIBBBLE_CLIENT_SECRET }}
+          WORKER_MEWE_APP_ID: ${{ secrets.MEWE_APP_ID }}
+          WORKER_MEWE_API_KEY: ${{ secrets.MEWE_API_KEY }}
+          WORKER_WHOP_CLIENT_ID: ${{ secrets.WHOP_CLIENT_ID }}
+          WORKER_REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          WORKER_REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          WORKER_SLACK_ID: ${{ secrets.SLACK_ID }}
+          WORKER_SLACK_SECRET: ${{ secrets.SLACK_SECRET }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           jq -n 'env | with_entries(select((.key | startswith("WORKER_")) and .value != "") | .key |= ltrimstr("WORKER_"))' > "$secrets_file"

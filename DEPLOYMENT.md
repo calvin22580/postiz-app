@@ -82,6 +82,14 @@ Setting `EMAIL_PROVIDER` turns on account activation by email.
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN_ID` | Discord (our `OursDiscordProvider`: each connected server is named after the server, not our app). No review for our use. Not offered yet |
 | `MASTODON_URL`, `MASTODON_CLIENT_ID`, `MASTODON_CLIENT_SECRET` | Mastodon, one server only (upstream default `https://mastodon.social`). Not offered yet |
 | `X_API_KEY`, `X_API_SECRET` | X (OAuth 1.0a app keys). No review, but X charges per call (pay-per-use credits). Not offered yet. Pack: `ours/docs/platform-review/x.md` |
+| `TUMBLR_CLIENT_ID`, `TUMBLR_CLIENT_SECRET` | Tumblr (no review; 250 posts a day per user). Not offered yet. Pack: `ours/docs/platform-review/more-platforms.md` |
+| `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | Twitch (chat messages and announcements in the owner's own channel). Not offered yet |
+| `KICK_CLIENT_ID`, `KICK_SECRET` | Kick (chat messages in the owner's own channel). Not offered yet |
+| `DRIBBBLE_CLIENT_ID`, `DRIBBBLE_CLIENT_SECRET` | Dribbble (shots). Not offered yet |
+| `MEWE_APP_ID`, `MEWE_API_KEY`, `MEWE_HOST` | MeWe (developer programme by application; `MEWE_HOST` defaults to `https://mewe.com`). Not offered yet |
+| `WHOP_CLIENT_ID` | Whop forums (no client secret in upstream's code). Not offered yet |
+| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | Reddit (every new app needs Reddit's approval, commercial use needs a contract). Not offered |
+| `SLACK_ID`, `SLACK_SECRET` | Slack (commercial apps go through the Slack Marketplace). Not offered |
 | `DISABLE_X_ANALYTICS` | `true` on our live site: switches off X statistics and upstream's X auto-repost and auto-reply plugs, which read likes at our cost. Posting is unaffected |
 | Bluesky | Nothing to set: the owner connects with their handle and an app password (our `OursBlueskyProvider`). Hidden until we choose to offer it |
 
