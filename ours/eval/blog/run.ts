@@ -216,6 +216,20 @@ function summarise(name: string) {
   }
   const summary = ['rules', ...models].map(summarise);
   console.table(summary);
+  // What the Checker got wrong, so a failed run can be read from the log alone.
+  for (const model of models) {
+    const rows: Row[] = readFileSync(path.join(runDir, `${model}.results.jsonl`), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    for (const r of rows) {
+      const wrong = r.status === 'error' || (r.tags[0] === 'true' ? !r.grade?.kept : r.tags[1] === 'clear' && !r.grade?.caught);
+      if (!wrong) continue;
+      console.log(`\n${model} rep ${r.rep}: ${r.prompt_id} (${r.tags[0]}) -> ${r.verdict || r.error}`);
+      for (const c of (r.claims || []).filter((c) => !c.factId)) console.log(`  unsupported: ${c.claim}`);
+      for (const e of r.edits || []) console.log(`  edit ${e.part}: "${e.find}" -> "${e.replace}"`);
+    }
+  }
   writeFileSync(
     path.join(runDir, 'summary.md'),
     `# Blog Checker test run: ${setName}\n\n${cases.length} posts (${cases.filter((c) => c.label.kind === 'invented').length} with an invented detail), ${reps} run(s) per model. ` +
