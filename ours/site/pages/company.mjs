@@ -99,7 +99,8 @@ export const platforms = [
   },
   {
     name: 'X',
-    status: 'next',
+    note: 'For posts you write or schedule yourself. The posts we write each week don’t include X yet.',
+    status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
     does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
   },
@@ -187,6 +188,13 @@ export const platforms = [
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '11/12/2026',
+    iso: '2026-12-11',
+    title: 'X is open',
+    bodyHtml:
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
   {
     date: '10/12/2026',
     iso: '2026-12-10',
