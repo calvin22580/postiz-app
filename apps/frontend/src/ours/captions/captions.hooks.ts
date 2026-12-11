@@ -126,14 +126,48 @@ export const useCaptionWeek = () => {
   );
 };
 
+// A channel a post can be approved onto
+export interface CaptionChannel {
+  id: string;
+  name: string;
+  picture?: string | null;
+  identifier: string;
+  // the platform it posts to, or null for a Sandbox channel, which takes
+  // posts for any platform
+  platform: Caption['platform'] | null;
+  // something the owner picks before approving (a Discord channel, a
+  // Pinterest board), from the channel's own list
+  choose: { list: string; label: string } | null;
+}
+
 export const useCaptionChannels = () => {
   const fetch = useFetch();
-  return useSWR<{ sandboxEnabled: boolean; channels: { id: string; name: string }[] }>(
+  return useSWR<{ sandboxEnabled: boolean; realEnabled: boolean; channels: CaptionChannel[] }>(
     'ours-caption-channels',
     async () => {
       const res = await fetch('/ours/captions/channels');
       if (!res.ok) throw new Error('load failed');
       return res.json();
+    },
+    { revalidateOnFocus: false }
+  );
+};
+
+// The channel's own list for a choice (its Discord channels, its Pinterest
+// boards), from the same provider function upstream's post settings use.
+export const useChannelChoices = (channelId: string | null, list: string | null) => {
+  const fetch = useFetch();
+  return useSWR<{ id: string; name: string }[]>(
+    channelId && list ? `ours-channel-choices-${channelId}-${list}` : null,
+    async () => {
+      const res = await fetch('/integrations/function', {
+        method: 'POST',
+        body: JSON.stringify({ id: channelId, name: list }),
+      });
+      const data = res.ok ? await res.json() : null;
+      // the channel answers false when it needs connecting again
+      if (!Array.isArray(data)) throw new Error('load failed');
+      return data.map((d: { id: string | number; name: string }) => ({ id: String(d.id), name: d.name }));
     },
     { revalidateOnFocus: false }
   );

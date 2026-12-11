@@ -395,10 +395,16 @@ const makeService = () => {
   };
   const posts = {
     // upstream sets __type from the stored channel and validates the DTO
-    mapTypeToPost: vi.fn(async (body: any) => ({
-      ...body,
-      posts: body.posts.map((p: any) => ({ ...p, settings: { ...p.settings, __type: 'sandbox' } })),
-    })),
+    mapTypeToPost: vi.fn(async (body: any) => {
+      const channels: any[] = await integrations.getIntegrationsList();
+      return {
+        ...body,
+        posts: body.posts.map((p: any) => ({
+          ...p,
+          settings: { ...p.settings, __type: channels.find((c) => c.id === p.integration.id)?.providerIdentifier },
+        })),
+      };
+    }),
     validatePosts: vi.fn(async () => [{ valid: true, errors: true, tooLong: false, emptyContent: false }]),
     createPost: vi.fn(async () => [{ postId: 'post-1', integration: 'sbx' }]),
   };
@@ -427,7 +433,7 @@ const makeService = () => {
   // Content engine E4: brand memory is off unless a test says otherwise
   const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (): Promise<string> => '') };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never);
-  return { service, repo, usage, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
+  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
 };
 
 describe('CaptionService.runWriting', () => {
@@ -592,7 +598,8 @@ describe('CaptionService.approve', () => {
     const { service, repo, posts } = makeService();
     repo.getDraft.mockResolvedValue(draft());
     posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: 'too many hashtags', tooLong: false, emptyContent: false }] as never);
-    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('couldn’t schedule');
+    // the owner is told what the channel's rules said
+    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('Sandbox · Cafe can’t take this post: too many hashtags');
     expect(posts.createPost).not.toHaveBeenCalled();
     expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1');
   });
@@ -609,7 +616,8 @@ describe('CaptionService.approve', () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({
       sandboxEnabled: true,
-      channels: [{ id: 'sbx', name: 'Sandbox · Cafe' }],
+      realEnabled: false,
+      channels: [{ id: 'sbx', name: 'Sandbox · Cafe', identifier: 'sandbox', platform: null, choose: null }],
     });
   });
 });
@@ -1648,5 +1656,164 @@ describe('every channel', () => {
       expect(CAPTION_SYSTEM_PROMPT).not.toContain(p.style);
     }
     expect(CAPTION_SYSTEM_PROMPT).not.toContain('Instagram');
+  });
+});
+
+describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    status: 'PENDING_APPROVAL',
+    platform: 'facebook',
+    scheduledFor: new Date('2030-01-07T12:30:00Z'),
+    text: 'Fresh bread every morning at Harbour Lane Bakery',
+    facts: [],
+    graphicLayout: 'none',
+    ...over,
+  });
+  const channel = (id: string, providerIdentifier: string, over: Record<string, unknown> = {}) => ({
+    id,
+    name: `${id} channel`,
+    picture: `https://example.com/${id}.png`,
+    providerIdentifier,
+    disabled: false,
+    inBetweenSteps: false,
+    refreshNeeded: false,
+    token: 'secret',
+    refreshToken: 'secret',
+    ...over,
+  });
+  const CHANNELS = [
+    channel('sbx', 'sandbox'),
+    channel('fb', 'facebook'),
+    channel('ig', 'instagram-standalone'),
+    channel('x', 'x'),
+    channel('dc', 'discord'),
+    channel('pin', 'pinterest'),
+    channel('yt', 'youtube'),
+    channel('li', 'linkedin-page', { refreshNeeded: true }),
+    channel('th', 'threads', { disabled: true }),
+    channel('bs', 'bluesky', { inBetweenSteps: true }),
+  ];
+  const setup = () => {
+    const made = makeService();
+    made.repo.getDraft.mockResolvedValue(draft());
+    made.integrations.getIntegrationsList.mockResolvedValue(CHANNELS as never);
+    return made;
+  };
+  beforeEach(() => {
+    process.env.OURS_REAL_CHANNEL_POSTS = 'true';
+    process.env.SANDBOX_CHANNEL_ENABLED = 'true';
+  });
+  afterEach(() => {
+    delete process.env.OURS_REAL_CHANNEL_POSTS;
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+  });
+
+  it('lists working channels on the platforms we write for, with Sandbox, and never tokens', async () => {
+    const { service } = setup();
+    const { sandboxEnabled, realEnabled, channels } = await service.getChannels('org-1');
+    expect([sandboxEnabled, realEnabled]).toEqual([true, true]);
+    expect(channels.map((c) => [c.id, c.platform])).toEqual([
+      ['sbx', null],
+      ['fb', 'facebook'],
+      ['ig', 'instagram'],
+      ['x', 'x'],
+      ['dc', 'discord'],
+      ['pin', 'pinterest'],
+    ]);
+    expect(channels[1]).toEqual({ id: 'fb', name: 'fb channel', picture: 'https://example.com/fb.png', identifier: 'facebook', platform: 'facebook', choose: null });
+    expect(channels[4].choose).toEqual({ setting: 'channel', list: 'channels', label: 'Discord channel' });
+    expect(JSON.stringify(channels)).not.toContain('secret');
+  });
+
+  it('lists only real channels when the Sandbox is off, and none when both are off', async () => {
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+    const { service } = setup();
+    expect((await service.getChannels('org-1')).channels.map((c) => c.id)).toEqual(['fb', 'ig', 'x', 'dc', 'pin']);
+    delete process.env.OURS_REAL_CHANNEL_POSTS;
+    expect(await service.getChannels('org-1')).toEqual({ sandboxEnabled: false, realEnabled: false, channels: [] });
+  });
+
+  it('schedules a Facebook post on the Facebook Page with upstream’s post settings', async () => {
+    const { service, posts, repo } = setup();
+    await service.approve('org-1', 'd1', 'fb');
+    const [, body, method] = posts.createPost.mock.calls[0] as unknown as [string, any, string];
+    expect(method).toBe('WEB');
+    expect(body.type).toBe('schedule');
+    expect(body.posts[0].integration).toEqual({ id: 'fb' });
+    expect(body.posts[0].settings).toEqual({ __type: 'facebook', post_type: 'post' });
+    expect(repo.claimForApproval).toHaveBeenCalledWith('org-1', 'd1', 'fb', expect.any(String));
+  });
+
+  it('fills in each platform’s required settings', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'x' }));
+    await service.approve('org-1', 'd1', 'x');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'x', who_can_reply_post: 'everyone' });
+  });
+
+  it('still takes any platform’s post on a Sandbox channel', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram' }));
+    await service.approve('org-1', 'd1', 'sbx');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'sandbox' });
+  });
+
+  it('refuses a channel on another platform, or one that isn’t working', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: null }));
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow(
+      'This post was written for Instagram. Choose one of your Instagram channels for it.'
+    );
+    await expect(service.approve('org-1', 'd1', 'yt')).rejects.toThrow('Choose one of your channels for this post.');
+    repo.getDraft.mockResolvedValue(draft({ platform: 'linkedin' }));
+    await expect(service.approve('org-1', 'd1', 'li')).rejects.toThrow('Choose one of your channels for this post.');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+  });
+
+  it('asks for a Discord channel or Pinterest board first, and sends the choice', async () => {
+    const { service, posts, repo, graphics } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'discord' }));
+    await expect(service.approve('org-1', 'd1', 'dc')).rejects.toThrow('Choose a Discord channel for this post first.');
+    await expect(service.approve('org-1', 'd1', 'dc', '  ')).rejects.toThrow('Choose a Discord channel for this post first.');
+    await service.approve('org-1', 'd1', 'dc', '1234567890');
+    let [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'discord', channel: '1234567890' });
+
+    repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'card' }));
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    await expect(service.approve('org-1', 'd1', 'pin')).rejects.toThrow('Choose a board for this post first.');
+    await service.approve('org-1', 'd1', 'pin', '987654');
+    [, body] = posts.createPost.mock.calls[1] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'pinterest', board: '987654' });
+    expect(body.posts[0].value[0].image).toHaveLength(1);
+  });
+
+  it('refuses an Instagram or Pinterest post without a picture, before anything is claimed', async () => {
+    const { service, posts, repo, plans } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'ig')).rejects.toThrow(
+      'Instagram posts need a picture. Choose a graphic for this post first.'
+    );
+    repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'pin', '987654')).rejects.toThrow('Pinterest posts need a picture.');
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('tells the owner what the channel’s own rules refused, and schedules nothing', async () => {
+    const { service, posts, repo, plans } = setup();
+    posts.validatePosts.mockResolvedValueOnce([
+      { valid: false, settingsError: 'Board is required', errors: true, tooLong: false, emptyContent: false },
+    ] as never);
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow('fb channel can’t take this post: Board is required');
+    posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: true, tooLong: true, emptyContent: false }] as never);
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow('it is too long for this channel');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.releaseApproval).toHaveBeenCalledTimes(2);
+    expect(plans.giveBack).toHaveBeenCalledTimes(2);
   });
 });

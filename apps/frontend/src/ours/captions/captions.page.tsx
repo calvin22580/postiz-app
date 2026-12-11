@@ -2,7 +2,8 @@
 // OURS: "Your posts for next week", the review screen. Captions written from
 // the business profile, grouped by day. Each one waits for the owner, who can
 // approve, edit, rewrite or reject it (Milestone 5). Nothing is scheduled
-// until they approve it, and for now only on a Sandbox channel.
+// until they approve it: on a Sandbox channel, or with OURS_REAL_CHANNEL_POSTS
+// on, on the business's own channel for each platform.
 import { FC, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
@@ -11,9 +12,11 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import {
   Caption,
+  CaptionChannel,
   CaptionWeek,
   useCaptionChannels,
   useCaptionWeek,
+  useChannelChoices,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
   readError,
@@ -27,6 +30,7 @@ import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
 import {
   CaptionCard,
+  Destination,
   PLATFORMS,
   PrimarySmallButton,
   SecondaryButton,
@@ -92,13 +96,128 @@ const LoadingState = () => (
   </div>
 );
 
+const SELECT_CLASS =
+  'h-[34px] max-w-full rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px]';
+
+// What a Sandbox channel is called in a list of real ones
+const channelLabel = (c: CaptionChannel) => (c.platform ? c.name : `${c.name} (test only)`);
+
+// The channels a platform's posts can go to: its own, then Sandbox ones
+const channelsFor = (channels: CaptionChannel[], platform: Caption['platform']) => [
+  ...channels.filter((c) => c.platform === platform),
+  ...channels.filter((c) => !c.platform),
+];
+
+// Picks from the channel's own list (its Discord channels, its Pinterest
+// boards) before its posts can be approved.
+const ChoiceSelect: FC<{
+  channel: CaptionChannel;
+  choose: { list: string; label: string };
+  value: string;
+  onChange: (value: string) => void;
+}> = ({ channel, choose, value, onChange }) => {
+  const { data, error, isLoading } = useChannelChoices(channel.id, choose.list);
+  if (isLoading) {
+    return <span className="text-textItemBlur">Loading…</span>;
+  }
+  if (error || !data) {
+    return (
+      <span className="text-textItemBlur">
+        We couldn’t load the {choose.label} list. Try connecting {channel.name} again from{' '}
+        <Link href="/launches" className="underline">
+          your calendar
+        </Link>
+        .
+      </span>
+    );
+  }
+  return (
+    <select
+      aria-label={`${channel.name}: ${choose.label}`}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={SELECT_CLASS}
+    >
+      <option value="">Choose a {choose.label}</option>
+      {data.map((d) => (
+        <option key={d.id} value={d.id}>
+          {d.name}
+        </option>
+      ))}
+    </select>
+  );
+};
+
+// OURS_REAL_CHANNEL_POSTS: where each platform's posts go, one choice per
+// platform in the week.
+const RealChannelBar: FC<{
+  platforms: Caption['platform'][];
+  channels: CaptionChannel[];
+  picked: Record<string, string>;
+  pick: (platform: Caption['platform'], channelId: string) => void;
+  choices: Record<string, string>;
+  choose: (channelId: string, value: string) => void;
+}> = ({ platforms, channels, picked, pick, choices, choose }) => (
+  <Notice testId="captions-channel-note">
+    <div className="flex flex-col gap-[10px]">
+      <span className="font-[600]">Where posts go</span>
+      {platforms.map((platform) => {
+        const options = channelsFor(channels, platform);
+        const channel = options.find((c) => c.id === picked[platform]);
+        return (
+          <div
+            key={platform}
+            className="flex flex-wrap items-center gap-[10px]"
+            data-testid={`captions-destination-${platform}`}
+          >
+            <span className="w-[180px] mobile:w-full">{PLATFORMS[platform].label}</span>
+            {options.length ? (
+              <select
+                aria-label={`${PLATFORMS[platform].label} posts go to`}
+                value={picked[platform] || ''}
+                onChange={(e) => pick(platform, e.target.value)}
+                className={SELECT_CLASS}
+              >
+                {options.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {channelLabel(c)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-textItemBlur">
+                Connect a {PLATFORMS[platform].label} channel from{' '}
+                <Link href="/launches" className="underline">
+                  your calendar
+                </Link>{' '}
+                to schedule these posts.
+              </span>
+            )}
+            {channel?.choose && (
+              <ChoiceSelect
+                channel={channel}
+                choose={channel.choose}
+                value={choices[channel.id] || ''}
+                onChange={(value) => choose(channel.id, value)}
+              />
+            )}
+          </div>
+        );
+      })}
+      <span className="text-textItemBlur">
+        Posts you approve on your own accounts are published for real at the times shown.
+      </span>
+    </div>
+  </Notice>
+);
+
 const ChannelBar: FC<{
   channelId: string | null;
   setChannelId: (id: string) => void;
 }> = ({ channelId, setChannelId }) => {
   const { data } = useCaptionChannels();
   if (!data) return null;
-  if (!data.sandboxEnabled) {
+  if (!data.sandboxEnabled && !data.realEnabled) {
     return (
       <Notice testId="captions-channel-note">
         These posts are saved for you to read through. Approving and scheduling
@@ -109,11 +228,24 @@ const ChannelBar: FC<{
   if (!data.channels.length) {
     return (
       <Notice testId="captions-channel-note">
-        To try approving and scheduling, connect the Sandbox test channel from{' '}
-        <Link href="/launches" className="underline">
-          your calendar
-        </Link>
-        . It never publishes anything.
+        {data.realEnabled ? (
+          <>
+            To approve and schedule these posts, connect your social media
+            channels from{' '}
+            <Link href="/launches" className="underline">
+              your calendar
+            </Link>
+            .
+          </>
+        ) : (
+          <>
+            To try approving and scheduling, connect the Sandbox test channel from{' '}
+            <Link href="/launches" className="underline">
+              your calendar
+            </Link>
+            . It never publishes anything.
+          </>
+        )}
       </Notice>
     );
   }
@@ -124,7 +256,7 @@ const ChannelBar: FC<{
         <select
           value={channelId || ''}
           onChange={(e) => setChannelId(e.target.value)}
-          className="h-[34px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px]"
+          className={SELECT_CLASS}
         >
           {data.channels.map((c) => (
             <option key={c.id} value={c.id}>
@@ -140,14 +272,23 @@ const ChannelBar: FC<{
 
 // Approving everything at once goes through the same approve call, one post
 // at a time, so each one is checked (and counted) exactly like a single click.
+// Posts with nowhere to go yet (no channel for their platform, or a Discord
+// channel or Pinterest board still to pick) are left waiting.
 const ApproveAll: FC<{
   waiting: Caption[];
-  channelId: string;
-  channelName: string | null;
+  destinationFor: (caption: Caption) => Destination | null;
   onChanged: () => void;
-}> = ({ waiting, channelId, channelName, onChanged }) => {
+}> = ({ waiting: allWaiting, destinationFor, onChanged }) => {
   const fetch = useFetch();
   const [confirming, setConfirming] = useState(false);
+  const ready = (c: Caption) => {
+    const to = destinationFor(c);
+    return !!to && (!to.chooseLabel || !!to.choice);
+  };
+  const waiting = allWaiting.filter(ready);
+  const leftOut = allWaiting.length - waiting.length;
+  const names = Array.from(new Set(waiting.map((c) => destinationFor(c)?.channelName || '')));
+  const real = waiting.some((c) => destinationFor(c)?.real);
   const toCheck = waiting.filter((c) => c.notInProfile.length > 0).length;
   const [progress, setProgress] = useState<number | null>(null);
   const [result, setResult] = useState<{ ok: number; failed: { caption: Caption; reason: string }[] } | null>(null);
@@ -161,9 +302,10 @@ const ApproveAll: FC<{
     let ok = 0;
     for (const [i, caption] of waiting.entries()) {
       setProgress(i + 1);
+      const to = destinationFor(caption);
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
-        body: JSON.stringify({ integrationId: channelId }),
+        body: JSON.stringify({ integrationId: to?.channelId, choice: to?.choice }),
       });
       if (res.ok) {
         ok++;
@@ -196,9 +338,12 @@ const ApproveAll: FC<{
       ) : confirming ? (
         <div className="flex flex-wrap items-center gap-[10px]" data-testid="captions-approve-all-confirm">
           <span className="text-[14px]">
-            Schedule {waiting.length} {waiting.length === 1 ? 'post' : 'posts'} on {channelName}?
+            Schedule {waiting.length} {waiting.length === 1 ? 'post' : 'posts'} on {listOf(names)}?
+            {real && ' Posts on your own accounts will be published for real at the times shown.'}
             {toCheck > 0 &&
               ` ${toCheck} ${toCheck === 1 ? 'has' : 'have'} details marked “Check before approving”.`}
+            {leftOut > 0 &&
+              ` ${leftOut} ${leftOut === 1 ? 'post has' : 'posts have'} nowhere to go yet and will keep waiting.`}
           </span>
           <PrimarySmallButton testId="captions-approve-all-yes" onClick={run}>
             Yes, approve {waiting.length === 1 ? 'it' : 'all'}
@@ -273,10 +418,9 @@ const ReviewBar: FC<{
   week: CaptionWeek;
   filter: Filter;
   setFilter: (f: Filter) => void;
-  channelId: string | null;
-  channelName: string | null;
+  destinationFor: (caption: Caption) => Destination | null;
   onChanged: () => void;
-}> = ({ week, filter, setFilter, channelId, channelName, onChanged }) => {
+}> = ({ week, filter, setFilter, destinationFor, onChanged }) => {
   const count = (status: Filter) =>
     status === 'all' ? week.captions.length : week.captions.filter((c) => c.status === status).length;
   const waiting = week.captions.filter(
@@ -309,8 +453,8 @@ const ReviewBar: FC<{
           </button>
         ))}
       </div>
-      {channelId && (
-        <ApproveAll waiting={waiting} channelId={channelId} channelName={channelName} onChanged={onChanged} />
+      {week.captions.some((c) => destinationFor(c)) && (
+        <ApproveAll waiting={waiting} destinationFor={destinationFor} onChanged={onChanged} />
       )}
     </div>
   );
@@ -320,11 +464,37 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => void }> = ({ week, onCh
   const { data: channels } = useCaptionChannels();
   const { data: brandKit } = useBrandKit();
   const brandVersion = brandKit ? `${brandKit.colour}-${brandKit.updatedAt}` : 'default';
+  // Sandbox only (as before real channels): one channel for every post
   const [channelId, setChannelId] = useState<string | null>(null);
   useEffect(() => {
     if (!channelId && channels?.channels.length) setChannelId(channels.channels[0].id);
   }, [channels, channelId]);
-  const channelName = channels?.channels.find((c) => c.id === channelId)?.name || null;
+  // OURS_REAL_CHANNEL_POSTS: a channel per platform (its own first), and
+  // what was picked from a channel's own list
+  const realMode = !!channels?.realEnabled && channels.channels.length > 0;
+  const platforms = Array.from(new Set(week.captions.map((c) => c.platform)));
+  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const channelFor = (platform: Caption['platform']) => {
+    const options = channelsFor(channels?.channels || [], platform);
+    return options.find((c) => c.id === picked[platform]) || options[0] || null;
+  };
+  const destinationFor = (caption: Caption): Destination | null => {
+    if (!channels) return null;
+    if (!realMode) {
+      const channel = channels.channels.find((c) => c.id === channelId);
+      return channel ? { channelId: channel.id, channelName: channel.name, real: false } : null;
+    }
+    const channel = channelFor(caption.platform);
+    if (!channel) return null;
+    return {
+      channelId: channel.id,
+      channelName: channel.name,
+      real: !!channel.platform,
+      chooseLabel: channel.choose?.label,
+      choice: channel.choose ? choices[channel.id] : undefined,
+    };
+  };
   const [filter, setFilter] = useState<Filter>('all');
 
   const days = week.captions.reduce((all, c) => {
@@ -389,13 +559,23 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => void }> = ({ week, onCh
       )}
       <BrandKitPanel />
       <UkDatesPanel />
-      <ChannelBar channelId={channelId} setChannelId={setChannelId} />
+      {realMode && channels ? (
+        <RealChannelBar
+          platforms={platforms}
+          channels={channels.channels}
+          picked={Object.fromEntries(platforms.map((p) => [p, channelFor(p)?.id || '']))}
+          pick={(platform, id) => setPicked((all) => ({ ...all, [platform]: id }))}
+          choices={choices}
+          choose={(id, value) => setChoices((all) => ({ ...all, [id]: value }))}
+        />
+      ) : (
+        <ChannelBar channelId={channelId} setChannelId={setChannelId} />
+      )}
       <ReviewBar
         week={week}
         filter={filter}
         setFilter={setFilter}
-        channelId={channelId}
-        channelName={channelName}
+        destinationFor={destinationFor}
         onChanged={onChanged}
       />
       {!shown.length && (
@@ -420,8 +600,8 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => void }> = ({ week, onCh
               key={c.id}
               caption={c}
               week={week}
-              channelId={channelId}
-              channelName={channelName}
+              destination={destinationFor(c)}
+              canConnect={realMode}
               brandVersion={brandVersion}
               onChanged={onChanged}
             />

@@ -35,6 +35,15 @@ export interface CaptionPlatformInfo {
   noLinks?: boolean;
   // no phone numbers or email addresses (the platform removes posts with them)
   noContactDetails?: boolean;
+  // Approving onto a real channel (OURS_REAL_CHANNEL_POSTS): the post
+  // settings a plain post needs there, checked by upstream's own settings
+  // rules before anything is scheduled
+  postSettings?: Readonly<Record<string, string | boolean>>;
+  // its posts must carry a picture (the post's graphic)
+  needsPicture?: boolean;
+  // something the owner picks for each channel before approving, from the
+  // channel's own list (an upstream provider function), sent as this setting
+  choose?: { setting: string; list: string; label: string };
 }
 
 // The order decides which platforms a week is written for when the plan
@@ -47,6 +56,7 @@ const PLATFORM_LIST = [
     maxLength: 2000,
     providers: ['facebook'],
     style: 'conversational, two to four short sentences, at most one or two emoji, no hashtags or at most one.',
+    postSettings: { post_type: 'post' },
   },
   {
     key: 'instagram',
@@ -57,6 +67,8 @@ const PLATFORM_LIST = [
     // Instagram allows five hashtags a post since December 2025
     style: 'a strong first line, short paragraphs, then three to five relevant hashtags on the last line.',
     maxHashtags: 5,
+    postSettings: { post_type: 'post' },
+    needsPicture: true,
   },
   {
     key: 'linkedin',
@@ -65,6 +77,7 @@ const PLATFORM_LIST = [
     maxLength: 3000,
     providers: ['linkedin', 'linkedin-page'],
     style: 'professional and helpful, three to five sentences, no more than two hashtags.',
+    postSettings: { post_as_images_carousel: false },
   },
   {
     key: 'x',
@@ -77,6 +90,7 @@ const PLATFORM_LIST = [
     style: 'one or two short sentences, at most one hashtag and no web addresses at all. Keep it under 260 characters: an emoji counts as two.',
     maxHashtags: 1,
     noLinks: true,
+    postSettings: { who_can_reply_post: 'everyone' },
   },
   {
     key: 'threads',
@@ -109,6 +123,7 @@ const PLATFORM_LIST = [
     maxHashtags: 0,
     noLinks: true,
     noContactDetails: true,
+    postSettings: { topicType: 'STANDARD' },
   },
   {
     key: 'pinterest',
@@ -119,6 +134,8 @@ const PLATFORM_LIST = [
     style: 'a helpful pin description: one to three sentences on what the picture is about and who it helps, using the words people would search for. No hashtags and no web addresses.',
     maxHashtags: 0,
     noLinks: true,
+    needsPicture: true,
+    choose: { setting: 'board', list: 'boards', label: 'board' },
   },
   {
     key: 'tumblr',
@@ -157,6 +174,7 @@ const PLATFORM_LIST = [
     providers: ['discord'],
     style: 'a friendly update for the community in the business’s Discord server, two to four sentences, no hashtags, and never @everyone or @here.',
     maxHashtags: 0,
+    choose: { setting: 'channel', list: 'channels', label: 'Discord channel' },
   },
 ] as const satisfies readonly CaptionPlatformInfo[];
 
@@ -166,6 +184,11 @@ export const CAPTION_PLATFORMS: readonly (CaptionPlatformInfo & { key: CaptionPl
 
 export const isCaptionPlatform = (key: string): key is CaptionPlatform =>
   CAPTION_PLATFORMS.some((p) => p.key === key);
+
+// The platform a channel type (provider identifier) posts to, if we write
+// for it.
+export const platformForProvider = (identifier: string) =>
+  CAPTION_PLATFORMS.find((p) => p.providers.includes(identifier));
 
 // The platforms a week is written for: as many as the plan includes, taking
 // the ones the business has connected channels for first, then the rest in
@@ -193,6 +216,11 @@ export const POSTING_DAYS = [
 ] as const;
 
 export const DEFAULT_TONE = 'friendly, clear and professional';
+
+// Approving AI posts onto real social media channels, not only Sandbox
+// ones. Off unless OURS_REAL_CHANNEL_POSTS is "true".
+export const isRealChannelPostsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
+  (env.OURS_REAL_CHANNEL_POSTS || '').trim().toLowerCase() === 'true';
 
 export const captionTimezone = () =>
   process.env.OURS_DEFAULT_TIMEZONE || 'Europe/London';

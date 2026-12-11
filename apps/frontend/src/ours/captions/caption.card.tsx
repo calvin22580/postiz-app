@@ -87,14 +87,27 @@ const describeDetails = (details: string[]) => {
 
 type Mode = 'view' | 'edit' | 'rewrite';
 
+// Where a post goes when the owner approves it
+export interface Destination {
+  channelId: string;
+  channelName: string;
+  // the owner's own account, not a Sandbox channel
+  real: boolean;
+  // what has to be picked from the channel's own list first ("Discord
+  // channel", "board"), and what was picked
+  chooseLabel?: string;
+  choice?: string;
+}
+
 export const CaptionCard: FC<{
   caption: Caption;
   week: Pick<CaptionWeek, 'demoRewrites' | 'demo'>;
-  channelId: string | null;
-  channelName: string | null;
+  destination: Destination | null;
+  // real channels are on, so a post with no channel can say how to get one
+  canConnect: boolean;
   brandVersion: string;
   onChanged: () => void;
-}> = ({ caption, week, channelId, channelName, brandVersion, onChanged }) => {
+}> = ({ caption, week, destination, canConnect, brandVersion, onChanged }) => {
   const fetch = useFetch();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
@@ -149,7 +162,10 @@ export const CaptionCard: FC<{
     act(
       'approve',
       'approve',
-      { method: 'POST', body: JSON.stringify({ integrationId: channelId }) },
+      {
+        method: 'POST',
+        body: JSON.stringify({ integrationId: destination?.channelId, choice: destination?.choice }),
+      },
       'We couldn’t approve this post. Please try again.'
     );
 
@@ -448,9 +464,13 @@ export const CaptionCard: FC<{
       ) : (
         mode === 'view' && (
           <div className="flex gap-[10px] flex-wrap">
-            {channelId && (
-              <PrimarySmallButton testId="caption-approve" onClick={approve} disabled={!!busy}>
-                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${channelName}`}
+            {destination && (
+              <PrimarySmallButton
+                testId="caption-approve"
+                onClick={approve}
+                disabled={!!busy || (!!destination.chooseLabel && !destination.choice)}
+              >
+                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
               </PrimarySmallButton>
             )}
             <SecondaryButton
@@ -483,6 +503,16 @@ export const CaptionCard: FC<{
             >
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </SecondaryButton>
+            {destination?.chooseLabel && !destination.choice && (
+              <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-choose-first">
+                Choose a {destination.chooseLabel} under “Where posts go” to approve this post.
+              </span>
+            )}
+            {!destination && canConnect && (
+              <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-no-channel">
+                Connect a {platform.label} channel from your calendar to approve this post.
+              </span>
+            )}
           </div>
         )
       )}

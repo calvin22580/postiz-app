@@ -10,6 +10,13 @@ export class ApproveCaptionDto {
   @MinLength(1)
   @MaxLength(100)
   integrationId: string;
+
+  // what the owner picked from the channel's own list, for platforms that
+  // need it (a Discord channel, a Pinterest board)
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  choice?: string;
 }
 
 // Milestone 5: the owner's own wording. The longest platform limit is

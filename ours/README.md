@@ -299,8 +299,12 @@ approves each one. Screen: `/captions` (menu: "Weekly posts"). Code:
 How it works:
 
 1. **Plan** (`caption.plan.ts`): the week starting next Monday, one post a
-   weekday, each written for Facebook (12:30), Instagram (18:30) and LinkedIn
-   (08:30), in the organisation's time zone (`OURS_DEFAULT_TIMEZONE`, default
+   weekday, each written for as many platforms as the plan includes
+   (connected ones first) from the platform list `CAPTION_PLATFORMS`:
+   Facebook, Instagram, LinkedIn, X, Threads, Bluesky, Google Business
+   Profile, Pinterest, Tumblr, Mastodon, Telegram and Discord. Each has its
+   own posting time, style, character limit and hashtag, link and contact
+   rules, in the organisation's time zone (`OURS_DEFAULT_TIMEZONE`, default
    `Europe/London`). The facts are the profile's claims (website or owner),
    each with an id. Tone of voice comes from the profile, or "friendly, clear
    and professional" when it was not found.
@@ -314,9 +318,17 @@ How it works:
    in the profile. Anything else is dropped, and the screen says how many.
 4. **Approve**: each caption shows "Waiting for your approval". "Approve and
    schedule" creates one upstream post (`PostsService.createPost`, type
-   `schedule`) at the planned time. For now only Sandbox channels are
-   accepted, so nothing reaches a real platform. Captions that are not
-   approved are never scheduled.
+   `schedule`) at the planned time, after upstream's own checks
+   (`PostsService.validatePosts`). Only Sandbox channels are accepted unless
+   `OURS_REAL_CHANNEL_POSTS=true`. With it on, the screen shows "Where posts
+   go": one channel per platform in the week, the business's own first, and
+   a post is accepted only on a channel of its own platform (or a Sandbox
+   one). The platform list fills in the post settings upstream needs (for
+   example X's "who can reply"), Discord asks which Discord channel and
+   Pinterest which board (upstream's own lists, `POST
+   /integrations/function`), and Instagram and Pinterest posts need their
+   graphic. "Approve all" names the accounts and says real ones publish for
+   real. Captions that are not approved are never scheduled.
 
 Writing runs in the background in the backend process (like the profile
 build) and the screen polls it; a week stuck for 10 minutes is marked as
@@ -325,6 +337,7 @@ failed. Each AI call's cost is logged under the feature `captions`.
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `OURS_DEFAULT_TIMEZONE` | backend: caption posting times | `Europe/London` |
+| `OURS_REAL_CHANNEL_POSTS` | backend: approving onto the business's own channels, not only Sandbox ones | off (`true` turns it on) |
 
 ### Reviewing the week (Milestone 5)
 

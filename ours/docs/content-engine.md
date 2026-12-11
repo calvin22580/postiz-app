@@ -8,7 +8,7 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 
 1. **Our code runs the steps; models do one job each.** The engine is a fixed workflow, not an open-ended agent loop. Anthropic's guidance is to start with the simplest tier that works, and to use autonomous agents only for open-ended work. Our steps are known in advance, and the fact check and approval must sit between them.
 2. **Facts come only from the sourced business profile** (and our checked UK dates). Brand memory, results and owner signals change how we choose and phrase. They never add claims.
-3. **Nothing is published without the owner's approval.** No AI step can reach the scheduler. Approval stays in `CaptionService.approve` (and `BlogPostService.approve` for blog posts, which only marks the post approved for the owner to copy).
+3. **Nothing is published without the owner's approval.** No AI step can reach the scheduler. Approval stays in `CaptionService.approve` (and `BlogPostService.approve` for blog posts, which only marks the post approved for the owner to copy). It schedules on a Sandbox channel, or with `OURS_REAL_CHANNEL_POSTS=true` on the owner's own channel for the post's platform.
 4. **Every step follows the same shape:**
    - an adapter interface with an Anthropic version and a labelled demo version (like `CaptionWriter`), so the app and tests run with no key;
    - structured JSON output (`output_config.format`);
