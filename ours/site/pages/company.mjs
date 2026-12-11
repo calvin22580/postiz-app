@@ -101,7 +101,7 @@ export const platforms = [
     name: 'X',
     status: 'next',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
-    does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers or statistics.',
+    does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
   },
   {
     name: 'Telegram channels and groups',

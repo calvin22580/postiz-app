@@ -37,7 +37,7 @@ const OAUTH2_SCOPES = [
   'tweet.write',
   'users.read',
   'media.write',
-  'like.read',
+  ...(process.env.DISABLE_X_ANALYTICS ? [] : ['like.read']), // OURS (2026-12-11): was 'like.read' always; only the like-count plugs use it, and they are off when X statistics are off, so we don't ask to see an owner's likes
   'offline.access',
 ];
 

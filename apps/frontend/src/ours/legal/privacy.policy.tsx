@@ -245,7 +245,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             approve, with any replies you wrote under them. When you type @ and
             a name while writing a post, we look up matching public X accounts
             so you can mention one. We do not read your timeline, your
-            followers or statistics about your posts.
+            followers, the posts you have liked or statistics about your
+            posts.
           </li>
           <li>
             <strong>Telegram:</strong> the name, ID, public username and

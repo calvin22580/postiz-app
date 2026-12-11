@@ -202,7 +202,7 @@ describe('legal pages', () => {
     }
     expect(privacy).toContain('Information from X, Telegram, Discord and Mastodon');
     // X statistics are switched off (DISABLE_X_ANALYTICS), so we say we don't read them
-    expect(privacy).toContain('We do not read your timeline, your followers or statistics about your posts.');
+    expect(privacy).toContain('We do not read your timeline, your followers, the posts you have liked or statistics about your posts.');
     expect(privacy).toContain('We do not keep other messages from your chat.');
     expect(privacy).toContain('It does not read the messages in your server.');
     for (const url of [
