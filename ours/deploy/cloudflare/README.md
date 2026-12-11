@@ -15,7 +15,7 @@ container ─▶ R2 bucket tidepost-media-eu (media.kanosena.com for new uploads
 - **One container, on 24/7.** A cron trigger calls the Durable Object every minute. It starts the container if it isn't running (first deploy, crash, Cloudflare host restart). After a deploy, it replaces the container when the image or any var or secret has changed, so a rotated key takes effect within a minute or two.
 - **Nothing important lives on the container's disk.** The disk is wiped on every restart. Data lives in Postgres, scheduled posts in Temporal Cloud, and media in R2.
 - **Cold start:** about 2 to 5 minutes, covering the schema push and three Node apps. Until it's ready, visitors see a "Just a moment" page that refreshes itself.
-- **Size:** 1 vCPU, 4 GiB memory, 16 GB disk (`INSTANCE` in `src/index.ts`).
+- **Size:** 1 vCPU, 3 GiB memory, 16 GB disk (`INSTANCE` in `src/index.ts`). The app uses about 2 GiB of memory. The disk must be at least the image size (about 8 GB). Changing the size replaces the running container within a minute or two of the deploy, like a changed secret.
 - **Redis** holds a cache and short-lived upload sessions in memory. A restart only interrupts uploads that are in progress.
 - **Upstream sync:** the Dockerfile copies a fixed list of root files rather than everything, so a stray `.env` can never reach the image. When an upstream release changes `Dockerfile.dev` or adds a root file its build needs, update `Dockerfile` here to match.
 - **Upstream files:** none changed. `Dockerfile` here is our own copy of upstream's `Dockerfile.dev` steps. It adds Redis, copies only the folders the build needs, and rewrites one header in the copied `nginx.conf` at build time.
@@ -70,7 +70,7 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 
 ## Costs (estimate)
 
-About $34 a month for the container on 24/7, plus about $5–7 for PlanetScale and a few dollars for Temporal Cloud. See `deployment-plan.md`.
+About $26–29 a month for the container on 24/7 (memory is most of it), plus about $5–7 for PlanetScale and a few dollars for Temporal Cloud. See `deployment-plan.md`.
 
 ## Deploy from GitHub (no local Docker)
 

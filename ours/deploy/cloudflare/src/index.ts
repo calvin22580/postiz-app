@@ -24,7 +24,12 @@ const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const REQUEST_WAIT_MS = 20 * 1000;
 // Install, schema push and three Node apps can take a few minutes on first boot.
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
-const INSTANCE = { vcpu: 1, memoryMib: 4096, diskMb: 16000 };
+// Memory is most of the bill. The app uses about 2 GiB (2.5 GiB at most, at
+// start-up), so 3 GiB leaves room (cut from 4 GiB on 11/12/2026). The disk
+// stays at 16 GB because Cloudflare needs it to be at least the image size
+// (about 8 GB). CPU is billed only when used, so 1 vCPU costs no more than less.
+// The size is part of the fingerprint, so changing it replaces the container.
+const INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 16000 };
 
 type Env = {
   APP: DurableObjectNamespace<AppContainer>;
@@ -188,11 +193,12 @@ function containerEnv(env: Env): Record<string, string> {
   return out;
 }
 
-// A hash of the image and every value passed to the container, so a changed
-// secret restarts the container without the secret itself being stored.
+// A hash of the image, the instance size and every value passed to the
+// container, so a changed secret or size restarts the container without the
+// secret itself being stored.
 async function fingerprint(image: string, env: Record<string, string>): Promise<string> {
   const sorted = Object.keys(env).sort().map((key) => [key, env[key]]);
-  const data = new TextEncoder().encode(JSON.stringify([image, sorted]));
+  const data = new TextEncoder().encode(JSON.stringify([image, sorted, INSTANCE]));
   const digest = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
