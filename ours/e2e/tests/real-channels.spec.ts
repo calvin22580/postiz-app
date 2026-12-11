@@ -9,23 +9,8 @@
 // ANTHROPIC_API_KEY):
 //   E2E_REAL_CHANNELS=on pnpm exec playwright test real-channels
 import { expect, test } from '@playwright/test';
-import { Client } from 'pg';
-import { BACKEND, setUkDates, signUp } from './helpers';
+import { BACKEND, query, setUkDates, signUp } from './helpers';
 import { startTestSite } from './fixtures/test.site';
-
-const DATABASE_URL =
-  process.env.E2E_DATABASE_URL ||
-  'postgresql://postiz-local:postiz-local-pwd@localhost:5432/postiz-db-local';
-
-const query = async <T = any>(sql: string, params: unknown[]) => {
-  const client = new Client({ connectionString: DATABASE_URL });
-  await client.connect();
-  try {
-    return (await client.query(sql, params)).rows as T[];
-  } finally {
-    await client.end();
-  }
-};
 
 // A channel of another platform, copied from the organisation's Sandbox
 // channel row, so it has every column a connected channel has.

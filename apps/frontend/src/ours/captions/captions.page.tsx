@@ -553,8 +553,9 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => void }> = ({ week, onCh
       {week.droppedCount > 0 && (
         <Notice testId="captions-dropped-notice">
           We left out {week.droppedCount}{' '}
-          {week.droppedCount === 1 ? 'post that mentions' : 'posts that mention'}{' '}
-          details we couldn’t find in your business profile.
+          {week.droppedCount === 1 ? 'post that' : 'posts that'} didn’t pass our
+          checks: a detail we couldn’t find in your business profile, or a
+          platform’s own limits.
         </Notice>
       )}
       {Object.keys(days).length < 5 && (
