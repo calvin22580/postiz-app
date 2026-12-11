@@ -112,7 +112,8 @@ export const platforms = [
   },
   {
     name: 'Discord servers',
-    status: 'next',
+    note: 'For posts you write or schedule yourself. The posts we write each week don’t include Discord yet.',
+    status: 'now',
     sees: 'Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.',
     does: 'Publish the posts you approve to the channel you choose. Our bot doesn’t read the messages in your server.',
   },
@@ -189,6 +190,13 @@ export const platforms = [
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '11/12/2026',
+    iso: '2026-12-11',
+    title: 'Discord is open',
+    bodyHtml:
+      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. As with X and Tumblr, the posts we write each week don’t include Discord yet, so Discord posts are the ones you write or schedule yourself. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
   {
     date: '11/12/2026',
     iso: '2026-12-11',
