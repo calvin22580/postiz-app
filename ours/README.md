@@ -44,8 +44,12 @@ How it works, without editing upstream screens one by one:
   (`resolveAlias` in `with-ours.mjs`).
 - **Colour.** `brand.style.tsx` overrides upstream's CSS colour variables.
 - **Static assets.** `favicon.ico`, `favicon.png` and `postiz.svg` in
-  `apps/frontend/public` are replaced with the brand mark (asset swaps,
-  listed in `UPSTREAM_PATCHES.md`). Regenerate them if the brand changes.
+  `apps/frontend/public` are replaced with the brand mark, and
+  `apple-touch-icon.png` is added beside them (asset swaps, listed in
+  `UPSTREAM_PATCHES.md`). They are the plain butter K from
+  `ours/site/public/favicon.svg`; the touch icon is kanosena.com's. Regenerate
+  them if the brand changes. Where the logo lives on each platform:
+  `ours/docs/platform-review/README.md`, "The logo".
 
 - **Legal links.** Upstream's sign-up page links to upstream's own terms and
   privacy pages. The loader points them at `NEXT_PUBLIC_TERMS_URL` and

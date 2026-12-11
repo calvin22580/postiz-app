@@ -67,9 +67,13 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 2. Done 11/12/2026: upstream's OAuth 2.0 X commit `fe070b0af` is in PR 63 (Calvin's go to take it early). When upstream's release with it lands, the merge should be clean; keep our `like.read` line.
 3. Done 11/12/2026 (Calvin chose "Deploy and switch on X"): PR 63 merged and deployed, so the live legal pages name X.
 4. Done 11/12/2026: `x` removed from `HIDDEN_PROVIDERS` in the same deploy.
-5. **Check:** connect @kanosenaapp on the live site and schedule one post Calvin has approved. Never post anything to X without his approval.
+5. Done 11/12/2026: @kanosenaapp connected on the review account (X's screen: "Kanosena" by Steady Lamp Ltd; scopes tweet.read, tweet.write, users.read, media.write, offline.access; no likes). One Calvin-approved post published 11:49 UK: https://x.com/kanosenaapp/status/2131355709988028588 (keep it up). Never post anything to X without his approval.
+6. kanosena.com lists X as available (Connected accounts, homepage, updates entry 11/12/2026).
 
 ## Known gaps
+
+- Tidy-up found on the first connect (11/12/2026): X's permission screen shows a blank app icon (Developer Console > app > edit details > upload the teal K); X drops the commas from the app description there, so reword it without commas; @kanosenaapp has no picture or bio yet.
+- Upstream composer shows the X preview author as "Global Edit", and saved post links point to twitter.com (redirects to x.com). Upstream's, harmless.
 
 - Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Instagram and LinkedIn. X works from the calendar; adding it to the weekly posts needs a 280-character version of each caption, which is separate work.
 - Upstream's connect screen tip says the owner is "logged in into your current account". It is upstream's wording, shown only for X; fine to leave.

@@ -12,6 +12,7 @@ const optionalUrlRegex =
 
 export class TumblrDto {
   @IsOptional()
+  @ValidateIf((o) => o.title) // OURS (2026-12-11): the form sends "" for an empty Title box, which @IsOptional doesn't skip, so every untitled Tumblr post was refused
   @IsString()
   @MinLength(1)
   @MaxLength(4096)

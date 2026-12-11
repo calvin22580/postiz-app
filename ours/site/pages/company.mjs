@@ -99,7 +99,8 @@ export const platforms = [
   },
   {
     name: 'X',
-    status: 'next',
+    note: 'For posts you write or schedule yourself. The posts we write each week don’t include X yet.',
+    status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
     does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
   },
@@ -111,7 +112,8 @@ export const platforms = [
   },
   {
     name: 'Discord servers',
-    status: 'next',
+    note: 'For posts you write or schedule yourself. The posts we write each week don’t include Discord yet.',
+    status: 'now',
     sees: 'Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.',
     does: 'Publish the posts you approve to the channel you choose. Our bot doesn’t read the messages in your server.',
   },
@@ -124,7 +126,8 @@ export const platforms = [
   },
   {
     name: 'Tumblr',
-    status: 'next',
+    note: 'For posts you write or schedule yourself. The posts we write each week don’t include Tumblr yet.',
+    status: 'now',
     sees: 'Your Tumblr username, and the name, title, web address and picture of your blogs.',
     does: 'Publish the posts you approve to the blog you pick, and show you their likes, reblogs and notes.',
   },
@@ -187,6 +190,27 @@ export const platforms = [
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '11/12/2026',
+    iso: '2026-12-11',
+    title: 'Discord is open',
+    bodyHtml:
+      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. As with X and Tumblr, the posts we write each week don’t include Discord yet, so Discord posts are the ones you write or schedule yourself. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
+  {
+    date: '11/12/2026',
+    iso: '2026-12-11',
+    title: 'Tumblr is open',
+    bodyHtml:
+      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. As with X, the posts we write each week don’t include Tumblr yet, so Tumblr posts are the ones you write or schedule yourself. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
+  {
+    date: '11/12/2026',
+    iso: '2026-12-11',
+    title: 'X is open',
+    bodyHtml:
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
   {
     date: '10/12/2026',
     iso: '2026-12-10',

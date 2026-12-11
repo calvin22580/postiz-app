@@ -486,7 +486,7 @@ function aboutPage() {
     <div class="wrap narrow prose">
       <h2>What we do</h2>
       <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena reads your website, writes a week of posts with simple branded graphics in your colours, and publishes only the posts you approve, at the times you agree.</p>
-      <p>We are in early access: we are letting businesses in a few at a time and working closely with each one, and every business starts with a 14-day free trial. Facebook and Instagram are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>We are in early access: we are letting businesses in a few at a time and working closely with each one, and every business starts with a 14-day free trial. Facebook, Instagram, X, Tumblr and Discord are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -586,7 +586,7 @@ function accountsPage() {
     path: ACCOUNTS_PATH,
     name: 'Connected accounts',
     title: 'What we do with the accounts you connect | Kanosena',
-    description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook and Instagram now; LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky, X and more on the way.',
+    description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, X, Tumblr and Discord now; LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.',
     eyebrow: 'Connected accounts',
     h1Html: 'What we do with <span class="hl">your accounts</span>',
     lede: 'Kanosena publishes to the social media accounts you connect. Here is what each one lets us see, what we do with it, and how to take that access away.',
