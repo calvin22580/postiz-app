@@ -11,7 +11,7 @@ Everything needed to switch on X posting for Kanosena. X has no app review: the 
 | Step | State |
 |---|---|
 | Channel code | Done upstream: provider `x` (OAuth 2.0 when `X_OAUTH_VERSION=2`, from upstream commit `fe070b0af`; text up to 280 characters, or 4,000 for verified accounts; up to 4 images or 1 video; replies under a post; @mention search) |
-| Hidden on the live site | Yes: `x` is in `HIDDEN_PROVIDERS`. Leave it there until the keys are set and Calvin says go |
+| Hidden on the live site | No: `x` taken out of `HIDDEN_PROVIDERS` on 11/12/2026 with Calvin's go (PR 63) |
 | Deploy wiring | Done (11/12/2026): GitHub secrets `X_CLIENT_ID` / `X_CLIENT_SECRET` are sent with each deploy, and `X_OAUTH_VERSION=2` is set in `wrangler.jsonc` |
 | OAuth 2.0 code | Done 11/12/2026: X gives apps made from 01/12/2026 OAuth 2.0 only, so Calvin chose to take upstream commit `fe070b0af` (their main branch, 09/12/2026, not yet in a release; latest v2.26.4) ahead of a release. Cherry-picked unchanged, logged in `UPSTREAM_PATCHES.md`. It reads `X_OAUTH_VERSION`, `X_CLIENT_ID` and `X_CLIENT_SECRET`, keeps the callback `/integrations/social/x`, and stores a refresh token (X access tokens last 2 hours). Channels connected with OAuth 1.0a would keep working. One line of ours on top: `like.read` is asked for only when X statistics are on, because only the like-count plugs use it and `DISABLE_X_ANALYTICS` switches them off. Scopes we ask for: `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access` |
 | Cost switch | Done (11/12/2026): `DISABLE_X_ANALYTICS=true` in `wrangler.jsonc` (see "What it costs") |
@@ -65,8 +65,8 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 
 1. Done 11/12/2026: X account @kanosenaapp, developer account, app, GitHub secrets, credits.
 2. Done 11/12/2026: upstream's OAuth 2.0 X commit `fe070b0af` is in PR 63 (Calvin's go to take it early). When upstream's release with it lands, the merge should be clean; keep our `like.read` line.
-3. **Deploy** the PR with the legal wording and that code (Calvin's go), so the live legal pages name X.
-4. **Unhide:** remove `x` from `HIDDEN_PROVIDERS` and deploy with the "Deploy to Cloudflare (ours)" workflow (Calvin's go).
+3. Done 11/12/2026 (Calvin chose "Deploy and switch on X"): PR 63 merged and deployed, so the live legal pages name X.
+4. Done 11/12/2026: `x` removed from `HIDDEN_PROVIDERS` in the same deploy.
 5. **Check:** connect @kanosenaapp on the live site and schedule one post Calvin has approved. Never post anything to X without his approval.
 
 ## Known gaps
