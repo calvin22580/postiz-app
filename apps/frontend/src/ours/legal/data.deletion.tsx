@@ -81,6 +81,17 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             any Bluesky app password you gave us;
           </li>
           <li>
+            the access tokens, account, channel and server details and post
+            links we received from X, Telegram, Discord and Mastodon;
+          </li>
+          <li>
+            the access tokens, keys, passwords, account details, post links and
+            statistics we received from Tumblr, Reddit, Slack, Twitch, Kick,
+            Dribbble, MeWe, Whop, DEV, WordPress and Listmonk, including any
+            DEV API key, WordPress application password or Listmonk API token
+            you gave us;
+          </li>
+          <li>
             the access tokens, account and page details, post links and
             statistics we received from Facebook, Instagram, LinkedIn, Google
             and TikTok.
@@ -118,7 +129,10 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </p>
         <p>
           The same goes for posts on Threads, videos on YouTube, pins on
-          Pinterest and posts on Bluesky.
+          Pinterest and posts on Bluesky, X, Telegram, Discord and Mastodon.
+          It also goes for posts on Tumblr, Reddit, Slack, Twitch, Kick,
+          Dribbble, MeWe, Whop and DEV, articles on your WordPress site and
+          email campaigns already sent through Listmonk.
         </p>
       </Section>
 
@@ -158,6 +172,60 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>Bluesky:</strong> in Bluesky, open Settings, then Privacy
             and security, then App passwords, and delete the one you created
             for {name}.
+          </li>
+          <li>
+            <strong>X:</strong> in X, open Settings, then Apps and sessions
+            (Connected apps), choose {name} and revoke its access.
+          </li>
+          <li>
+            <strong>Telegram:</strong> open your channel or group&apos;s
+            settings and remove the {name} bot from its administrators and
+            members.
+          </li>
+          <li>
+            <strong>Discord:</strong> in your server&apos;s members list, kick
+            the {name} bot, then in User Settings open Authorized Apps and
+            deauthorise {name}.
+          </li>
+          <li>
+            <strong>Mastodon:</strong> on mastodon.social, open Preferences,
+            then Account, then Authorized apps, and revoke {name}.
+          </li>
+          <li>
+            <strong>Tumblr:</strong> in Tumblr, open Settings, then Apps, and
+            revoke {name}&apos;s access.
+          </li>
+          <li>
+            <strong>Reddit:</strong> in Reddit&apos;s preferences, open Apps,
+            find {name} among your authorised applications and revoke its
+            access.
+          </li>
+          <li>
+            <strong>Slack:</strong> a workspace admin opens Settings and
+            administration, then Manage apps, chooses {name} and removes it.
+          </li>
+          <li>
+            <strong>Twitch:</strong> in Twitch, open Settings, then
+            Connections, and disconnect {name} under Other connections.
+          </li>
+          <li>
+            <strong>DEV:</strong> in DEV, open Settings, then Extensions, and
+            revoke the API key you created for {name}.
+          </li>
+          <li>
+            <strong>WordPress:</strong> on your site, open Users, then your
+            profile, and revoke the application password you created for{' '}
+            {name}.
+          </li>
+          <li>
+            <strong>Listmonk:</strong> on your Listmonk server, open Admin,
+            then Users, and delete the API user you created for {name}.
+          </li>
+          <li>
+            <strong>Kick, Dribbble, MeWe and Whop:</strong> look in that
+            service&apos;s settings for connected or authorised apps and remove{' '}
+            {name}. You can also disconnect the channel in {name}, which stops
+            us publishing to it.
           </li>
           <li>
             <strong>Google:</strong> in your Google Account, open Security,

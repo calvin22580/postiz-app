@@ -38,7 +38,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('10/12/2026');
+    expect(facts.lastUpdated).toBe('11/12/2026');
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -170,7 +170,7 @@ describe('legal pages', () => {
     expect(privacy).toContain('within 7 days');
     // the limits in section 5 apply to them too
     expect(privacy).toContain(
-      'Everything in this section applies equally to what we receive from Threads, YouTube, Pinterest and Bluesky.'
+      'Everything in this section applies equally to what we receive from Threads, YouTube, Pinterest, Bluesky, X, Telegram, Discord, Mastodon, Tumblr, Reddit, Slack, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress and Listmonk.'
     );
     expect(privacy).toContain('We never ask for your main Bluesky password.');
     expect(privacy).toContain(
@@ -189,6 +189,92 @@ describe('legal pages', () => {
     expect(deletion).toContain(
       'Data we received from YouTube is deleted within 7 days'
     );
+  });
+
+  it('covers X, Telegram, Discord and Mastodon before they are offered', () => {
+    const platforms = ['X', 'Telegram', 'Discord', 'Mastodon'];
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    const deletion = render(DataDeletion, legalFacts({}));
+    for (const platform of platforms) {
+      // what we receive and what we do with it, then how to remove access
+      expect(privacy).toContain(`<strong>${platform}:</strong>`);
+      expect(deletion).toContain(`<strong>${platform}:</strong>`);
+    }
+    expect(privacy).toContain('Information from X, Telegram, Discord and Mastodon');
+    // X statistics are switched off (DISABLE_X_ANALYTICS), so we say we don't read them
+    expect(privacy).toContain('We do not read your timeline, your followers, the posts you have liked or statistics about your posts.');
+    expect(privacy).toContain('We do not keep other messages from your chat.');
+    expect(privacy).toContain('It does not read the messages in your server.');
+    for (const url of [
+      'https://x.com/en/privacy',
+      'https://telegram.org/privacy',
+      'https://discord.com/privacy',
+      'https://mastodon.social/privacy-policy',
+    ]) {
+      expect(privacy).toContain(`href="${url}"`);
+    }
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain(
+      'not affiliated with, endorsed by or supported by X, Telegram, Discord or Mastodon'
+    );
+    expect(deletion).toContain('X, Telegram, Discord and Mastodon');
+  });
+
+  it('covers every other platform we may offer before it is offered', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    const deletion = render(DataDeletion, legalFacts({}));
+    const terms = render(TermsOfService, legalFacts({}));
+    for (const platform of [
+      'Tumblr',
+      'Reddit',
+      'Slack',
+      'Twitch',
+      'Kick',
+      'Dribbble',
+      'MeWe',
+      'Whop',
+      'DEV (dev.to)',
+      'WordPress',
+      'Listmonk',
+    ]) {
+      // what we receive and what we do with it
+      expect(privacy).toContain(`<strong>${platform}:</strong>`);
+    }
+    for (const platform of [
+      'Tumblr',
+      'Reddit',
+      'Slack',
+      'Twitch',
+      'DEV',
+      'WordPress',
+      'Listmonk',
+      'Kick, Dribbble, MeWe and Whop',
+    ]) {
+      // how to remove our access on the platform
+      expect(deletion).toContain(`<strong>${platform}:</strong>`);
+    }
+    // Tumblr's API agreement: say we use Tumblr and that Tumblr did not build or endorse us
+    expect(privacy).toContain('uses the Tumblr API, but was not built or endorsed');
+    expect(terms).toContain('uses the Tumblr API, but was not built or endorsed');
+    // keys and passwords are never the main password, and are stored encrypted
+    expect(privacy).toContain('application password (never your main');
+    expect(privacy).toContain('We store it encrypted');
+    expect(privacy).toContain('We do not read your subscribers&#x27;');
+    expect(terms).toContain('such as a subreddit&#x27;s rules on self-promotion');
+    expect(deletion).toContain('WordPress application password or Listmonk API token');
+    for (const url of [
+      'https://www.tumblr.com/privacy',
+      'https://www.reddit.com/policies/privacy-policy',
+      'https://slack.com/trust/privacy/privacy-policy',
+      'https://legal.twitch.com/legal/privacy-notice/',
+      'https://kick.com/privacy-policy',
+      'https://dribbble.com/privacy',
+      'https://whop.com/privacy',
+      'https://dev.to/privacy',
+    ]) {
+      expect(privacy).toContain(`href="${url}"`);
+    }
   });
 
   it('covers Threads, with how to remove access in Threads', () => {

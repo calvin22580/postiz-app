@@ -99,6 +99,15 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `TELEGRAM_TOKEN` | `TELEGRAM_TOKEN` (bot token from @BotFather; once the bot exists, also add its username as a `TELEGRAM_BOT_NAME` var in `wrangler.jsonc`, see `ours/docs/platform-review/more-platforms.md`) |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` / `DISCORD_BOT_TOKEN_ID` | the same names (Discord application and its bot token) |
 | `MASTODON_CLIENT_ID` / `MASTODON_CLIENT_SECRET` | the same names (app registered on mastodon.social, upstream's default `MASTODON_URL`) |
+| `X_CLIENT_ID` / `X_CLIENT_SECRET` | the same names (the X app's OAuth 2.0 client ID and secret; X gives new apps OAuth 2.0 only, used with `X_OAUTH_VERSION=2`; see `ours/docs/platform-review/x.md`) |
+| `TUMBLR_CLIENT_ID` / `TUMBLR_CLIENT_SECRET` | the same names (OAuth consumer key and secret of the Kanosena app at tumblr.com/oauth/apps) |
+| `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | the same names (app in the Twitch developer console) |
+| `KICK_CLIENT_ID` / `KICK_SECRET` | the same names (app in Kick's developer settings) |
+| `DRIBBBLE_CLIENT_ID` / `DRIBBBLE_CLIENT_SECRET` | the same names (app in Dribbble's developer settings) |
+| `MEWE_APP_ID` / `MEWE_API_KEY` | the same names (MeWe developer programme, application only) |
+| `WHOP_CLIENT_ID` | the same name (Whop app; upstream uses no client secret) |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | the same names, only if Reddit approves the app |
+| `SLACK_ID` / `SLACK_SECRET` | the same names (Slack app client ID and secret), only if we decide to offer Slack |
 
 To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.
 

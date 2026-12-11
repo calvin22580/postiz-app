@@ -19,8 +19,9 @@ import { Tool } from '@gitroom/nestjs-libraries/integrations/tool.decorator';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { string } from 'yup';
+import { appUserAgent } from '@gitroom/nestjs-libraries/ours/brand/brand'; // OURS (2026-12-11): our name in requests to the customer's site
 
-const WORDPRESS_USER_AGENT = 'Postiz/1.0 (+https://postiz.com)';
+const WORDPRESS_USER_AGENT = appUserAgent(); // OURS (2026-12-11): was 'Postiz/1.0 (+https://postiz.com)'; our name, not Postiz's, in requests to the customer's site
 
 @Rules(
   'WordPress publishes the content as an article: pictures go inside the content as <img src="..."> where they should appear, the src must be a picture from the media library (upload it with uploadFromUrlTool first), attachments are not published, the cover picture is the main_image setting'

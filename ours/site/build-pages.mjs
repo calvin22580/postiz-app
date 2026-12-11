@@ -586,7 +586,7 @@ function accountsPage() {
     path: ACCOUNTS_PATH,
     name: 'Connected accounts',
     title: 'What we do with the accounts you connect | Kanosena',
-    description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook and Instagram now; LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads and Bluesky on the way.',
+    description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook and Instagram now; LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky, X and more on the way.',
     eyebrow: 'Connected accounts',
     h1Html: 'What we do with <span class="hl">your accounts</span>',
     lede: 'Kanosena publishes to the social media accounts you connect. Here is what each one lets us see, what we do with it, and how to take that access away.',

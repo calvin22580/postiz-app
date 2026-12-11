@@ -143,6 +143,23 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             endorsed by or supported by Pinterest or Bluesky.
           </li>
           <li>
+            It also applies to X, Telegram, Discord and Mastodon accounts,
+            channels, groups and servers you connect. {name} is not affiliated
+            with, endorsed by or supported by X, Telegram, Discord or Mastodon.
+          </li>
+          <li>
+            It also applies to Tumblr blogs, Reddit communities, Slack
+            workspaces, Twitch and Kick channels, and Dribbble, MeWe, Whop and
+            DEV accounts you connect, and to your own WordPress site or
+            Listmonk server. {name} is not affiliated with, endorsed by or
+            supported by any of them. {name} uses the Tumblr API, but was not
+            built or endorsed by Tumblr. You must have the right to post where
+            you connect, and you must follow each community&apos;s own rules,
+            such as a subreddit&apos;s rules on self-promotion. If you send
+            email campaigns through Listmonk, you are responsible for having
+            your subscribers&apos; consent.
+          </li>
+          <li>
             <strong>YouTube:</strong> {name} uses YouTube API Services. By
             connecting a YouTube channel to {name}, you agree to be bound by
             the{' '}

@@ -44,6 +44,7 @@ import { OursBlueskyProvider } from '@gitroom/nestjs-libraries/ours/bluesky/blue
 import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
 import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
 import { OursTiktokProvider } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.provider'; // OURS (2026-12-09): TikTok with fewer scopes and TikTok's posting rules
+import { OursDiscordProvider } from '@gitroom/nestjs-libraries/ours/discord/discord.provider'; // OURS (2026-12-11): Discord channel named after the owner's server
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -60,7 +61,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new TiktokBusinessProvider(),
   new PinterestProvider(),
   new DribbbleProvider(),
-  new DiscordProvider(),
+  new OursDiscordProvider(), // OURS (2026-12-11): was new DiscordProvider(); names the channel after the owner's server, not our app, and keeps our brand in its messages
   new SlackProvider(),
   new KickProvider(),
   new TwitchProvider(),
