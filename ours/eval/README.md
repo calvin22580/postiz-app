@@ -101,3 +101,22 @@ ANTHROPIC_API_KEY=… ours/eval/memory/run.sh writer --writer anthropic --from o
 ```
 
 The writer is the app's (Opus 5.5 by default, `--model` to change it). One run is six weeks of captions, about $0.40 to $0.60.
+
+## Photo touch-ups
+
+`ours/eval/photos/run.sh` is a live check of the photo editor, not a scored
+test set. It runs each of the four touch-ups once on a test photo, through
+the same editor and the same clean-up of the result as the app, and saves the
+touched-up photos next to `summary.md`, with each call's time and cost. The
+`sample` set draws a made-up test picture (a dim shelf with a mug and a small
+red box), so no real photo is committed; a set folder with a `photos/` folder
+of JPEG or PNG files uses those instead.
+
+```
+ours/eval/photos/run.sh --set sample                         # demo editor, free
+OURS_GEMINI_API_KEY=… ours/eval/photos/run.sh --set sample   # Nano Banana 3
+```
+
+With the key set, the four touch-ups cost about $0.25 in all. The run fails
+if any touch-up errors, which is how a wrong request shape would show up. Run
+it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.

@@ -1,0 +1,146 @@
+// OURS: photo touch-ups. A live check of the photo editor before the
+// feature goes on: each of the four touch-ups once on a test photo, through
+// the same editor (createPhotoEditor) and the same clean-up of the result
+// (cleanResult) as PhotoService.edit, with each call's tokens, cost and time.
+// The touched-up photos are saved next to the summary, so a person can look
+// at them. With OURS_GEMINI_API_KEY set it calls Google's Nano Banana 3
+// (about $0.05 to $0.08 a touch-up); without it the free demo editor runs,
+// which checks the plumbing.
+//   ours/eval/photos/run.sh --set sample
+// The "sample" set is a made-up test picture drawn here (a dim shelf with a
+// mug and a small red box), so no real photo is needed or committed. A set
+// folder with a photos/ folder of JPEG or PNG files uses those instead.
+// Fails (exit 1) when a touch-up errors, so a wrong request shape shows up
+// here rather than on the live site.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import { createPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { cleanResult, cleanUpload } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { PHOTO_EDIT_KEYS, PhotoEditKind } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
+import { PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
+import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
+import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+
+const arg = (name: string, fallback?: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i > -1 ? process.argv[i + 1] : fallback;
+};
+
+const setName = arg('set', 'sample')!;
+
+// run from the repo root (run.sh does)
+const evalRoot = path.join(process.cwd(), 'ours/eval/photos');
+const runDir = path.join(evalRoot, 'runs', `${new Date().toISOString().replace(/[:.]/g, '-')}-${setName}`);
+mkdirSync(runDir, { recursive: true });
+
+// what each touch-up is asked for, as an owner would
+const NOTE = 'the small red box on the right';
+const BACKGROUND = '#FFFFFF';
+
+// A dim, slightly blue test picture: a shelf, a mug and a small red box.
+const testPicture = () =>
+  sharp(
+    Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900">
+      <rect width="1200" height="900" fill="#3b4250"/>
+      <rect y="600" width="1200" height="300" fill="#5a4a3c"/>
+      <rect x="430" y="380" width="260" height="240" rx="24" fill="#d9dde3"/>
+      <rect x="680" y="430" width="70" height="120" rx="35" fill="none" stroke="#d9dde3" stroke-width="22"/>
+      <rect x="880" y="520" width="110" height="90" fill="#b3261e"/>
+    </svg>`)
+  )
+    .jpeg({ quality: 82 })
+    .toBuffer();
+
+const photos = async (): Promise<{ name: string; bytes: Buffer }[]> => {
+  const dir = path.join(evalRoot, 'sets', setName, 'photos');
+  if (existsSync(dir)) {
+    return readdirSync(dir)
+      .filter((f) => /\.(jpe?g|png)$/i.test(f))
+      .map((f) => ({ name: path.parse(f).name, bytes: readFileSync(path.join(dir, f)) }));
+  }
+  if (setName !== 'sample') throw new Error(`No photos in ${path.relative(process.cwd(), dir)}`);
+  return [{ name: 'test-picture', bytes: await testPicture() }];
+};
+
+interface Row {
+  photo: string;
+  kind: PhotoEditKind;
+  status: 'ok' | 'error';
+  model: string;
+  seconds: number;
+  size?: string;
+  usage?: AiCallUsage[];
+  costUsd: number;
+  error?: string;
+}
+
+(async () => {
+  const editor = createPhotoEditor();
+  console.log(`Editor: ${editor.name}`);
+  const rows: Row[] = [];
+  for (const photo of await photos()) {
+    // as the service stores an upload: re-encoded, no metadata, at most 2048 px
+    const clean = await cleanUpload(photo.bytes);
+    writeFileSync(path.join(runDir, `${photo.name}.original.jpg`), clean.jpeg);
+    for (const kind of PHOTO_EDIT_KEYS) {
+      const started = Date.now();
+      try {
+        const out = await editor.edit({
+          kind,
+          jpeg: clean.jpeg,
+          width: clean.width,
+          height: clean.height,
+          ...(kind === 'remove' ? { note: NOTE } : {}),
+          ...(kind === 'background' ? { background: BACKGROUND } : {}),
+        });
+        const result = await cleanResult(out.image, out.cutout ? BACKGROUND : '#FFFFFF');
+        writeFileSync(path.join(runDir, `${photo.name}.${kind}.jpg`), result.jpeg);
+        rows.push({
+          photo: photo.name,
+          kind,
+          status: 'ok',
+          model: out.model,
+          seconds: Math.round((Date.now() - started) / 100) / 10,
+          size: `${result.width}x${result.height}`,
+          usage: out.usages,
+          costUsd: out.usages.reduce((sum, u) => sum + costUsd(u), 0),
+        });
+      } catch (e) {
+        const usages = e instanceof PhotoEditorError ? e.usages : [];
+        rows.push({
+          photo: photo.name,
+          kind,
+          status: 'error',
+          model: editor.name,
+          seconds: Math.round((Date.now() - started) / 100) / 10,
+          usage: usages,
+          costUsd: usages.reduce((sum, u) => sum + costUsd(u), 0),
+          error: (e as Error).message,
+        });
+      }
+      const last = rows[rows.length - 1];
+      console.log(`${photo.name} ${kind}: ${last.status}${last.error ? ` (${last.error})` : ''} in ${last.seconds}s, $${last.costUsd.toFixed(4)}`);
+    }
+  }
+
+  const total = rows.reduce((sum, r) => sum + r.costUsd, 0);
+  writeFileSync(path.join(runDir, 'results.json'), JSON.stringify(rows, null, 2));
+  writeFileSync(
+    path.join(runDir, 'summary.md'),
+    `# Photo touch-up check: ${setName}\n\nEditor: ${editor.name}. The touched-up photos are in this run's folder.\n\n` +
+      `| Photo | Touch-up | Status | Model | Seconds | Size | Cost (USD) |\n| --- | --- | --- | --- | --- | --- | --- |\n` +
+      rows
+        .map(
+          (r) =>
+            `| ${r.photo} | ${r.kind} | ${r.status}${r.error ? `: ${r.error}` : ''} | ${r.model} | ${r.seconds} | ${r.size || ''} | ${Math.round(r.costUsd * 10000) / 10000} |`
+        )
+        .join('\n') +
+      `\n\nTotal cost: $${Math.round(total * 10000) / 10000}\n`
+  );
+  console.log(`Total cost: $${Math.round(total * 10000) / 10000}. Results in ${path.relative(process.cwd(), runDir)}`);
+  if (rows.some((r) => r.status === 'error')) {
+    console.error('A touch-up failed.');
+    process.exit(1);
+  }
+})();
