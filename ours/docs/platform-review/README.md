@@ -21,13 +21,32 @@ Everything needed to set up the developer apps and submit the reviews for Facebo
 | [chrome-linkedin.md](chrome-linkedin.md) | Prompt to paste into Claude in Chrome after logging in to LinkedIn |
 | [google-business-profile.md](google-business-profile.md) | Google Business Profile: API access rules, Cloud project and consent screen settings, application answers, steps after approval (09/12/2026) |
 | [tiktok.md](tiktok.md) | TikTok: app settings, scopes, review text, demo video script, audit answers (09/12/2026) |
-| `assets/app-icon-1024.png`, `assets/app-icon-300.png` | Kanosena app icon (Meta wants 1024×1024; LinkedIn wants a square logo) |
+| `assets/app-icon-1024.png`, `assets/app-icon-600.png`, `assets/app-icon-300.png`, `assets/profile-picture-1080.png` | Kanosena logo, the yellow K on violet, as square images (Meta wants 1024×1024, TikTok 600×600 with square corners, LinkedIn a square logo; the 1080 one is for profile pictures). See "The logo" below |
 | [more-platforms.md](more-platforms.md) | Which other platforms to offer and in what order (YouTube, Pinterest, Bluesky, X, Nextdoor, Telegram, Discord, Mastodon, WordPress, Tumblr, DEV, Twitch, Kick, Whop, Dribbble, Listmonk, MeWe), what each approval needs, Reddit and MeWe application answers, why Slack waits, which of upstream's channels stay hidden and why, Nextdoor application answers (09/12/2026, updated 11/12/2026) |
 | [youtube.md](youtube.md) | YouTube: Google OAuth verification of our three scopes, Cloud project and consent screen, justifications, YouTube's own rules, demo video script (09/12/2026) |
 | [pinterest.md](pinterest.md) | Pinterest: business account, app form text, Trial then Standard access, demo video script (09/12/2026) |
 | [x.md](x.md) | X: pay-per-use developer account (no review), app settings, what each post costs, go-live steps (11/12/2026) |
 
 **Meta status (19/11/2026):** app `Kanosena` (App ID `1614622909955028`) is set up, icon and URLs done, both test channels connected. Business Verification approved and the four screencasts recorded (19/11); App Review is ready to fill in. See "Submission state and plan" in `meta.md`; the fill-in prompt is `chrome-meta-app-review.txt`.
+
+## The logo (yellow K, since 11/12/2026)
+
+Kanosena's logo is the butter-yellow K sticker on violet (Story Mode). It replaces the white K on teal (`#1F5F5B`). Sources: `ours/site/public/favicon.svg` (plain K, for small sizes) and `assets/profile-picture-1080.png` (K on violet, for square icons and profile pictures; the `app-icon-*` files are this one resized).
+
+| Where | Logo now | What to do |
+|---|---|---|
+| kanosena.com (favicon, touch icon, share picture, `logo-512.png`) | Yellow K | Nothing |
+| app.kanosena.com sidebar, sign-in panel, emails | Yellow K | Nothing |
+| app.kanosena.com browser-tab icon, connect-link screen, iPhone home-screen icon | Yellow K from 11/12/2026 | Goes live with the next app deploy |
+| Facebook Page, Instagram `kanosena.app` | Yellow K (10/12/2026) | Nothing |
+| Google consent screen | Yellow K (`kanosena-google-logo-120.png`) | Nothing. Branding is under review: don't change it |
+| Meta app icon (shows on the Facebook and Instagram connect dialog) | Teal | Swap to `app-icon-1024.png` before the Threads review is sent, never while a Meta review is open |
+| Threads `@kanosena.app` picture | Teal | Swap to `profile-picture-1080.png` (or import it from Instagram) |
+| LinkedIn app logo, LinkedIn Page logo | Teal | Wait for the Vetting Appeal decision, then swap both together (`app-icon-300.png`, `profile-picture-1080.png`) |
+| TikTok app icon | Teal, as submitted | TikTok allows no changes while an app is in review. After approval, submit `app-icon-600.png` as its own change (TikTok reviews each change on its own; approved details stay live) |
+| X `@kanosenaapp` and the X app | Handled in the X go-live work (`x.md`) | |
+| Stripe Checkout branding | Not checked (test mode only) | Set the icon when Stripe goes live |
+| YouTube channel, Pinterest, Discord, Telegram and other new accounts | Not created yet | Use `profile-picture-1080.png` for pictures and `app-icon-*` for developer apps |
 
 ## The order
 
