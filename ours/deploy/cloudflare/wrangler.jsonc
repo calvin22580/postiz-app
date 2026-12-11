@@ -87,6 +87,11 @@
     // a post reaches N likes), which read likes every 6 hours at our cost.
     // Analytics is hidden for customers anyway. Posting is unaffected.
     "DISABLE_X_ANALYTICS": "true",
+    // X gives apps made from 01/12/2026 OAuth 2.0 only. Upstream's X channel
+    // uses OAuth 2.0 (X_CLIENT_ID / X_CLIENT_SECRET) when this is "2"; the
+    // code arrives with upstream commit fe070b0af (not in a release yet).
+    // Until then this setting does nothing and x stays hidden.
+    "X_OAUTH_VERSION": "2",
     "OURS_BILLING_MODE": "stripe",
     // Meta no longer offers Instagram Login to new apps (17/11/2026), so the
     // Instagram (Standalone) channel can't work for us. Instagram goes through

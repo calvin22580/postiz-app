@@ -81,7 +81,7 @@ Setting `EMAIL_PROVIDER` turns on account activation by email.
 | `TELEGRAM_TOKEN`, `TELEGRAM_BOT_NAME` | Telegram (a bot the owner adds to their channel). No review. Not offered yet, see `ours/docs/platform-review/more-platforms.md` |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN_ID` | Discord (our `OursDiscordProvider`: each connected server is named after the server, not our app). No review for our use. Not offered yet |
 | `MASTODON_URL`, `MASTODON_CLIENT_ID`, `MASTODON_CLIENT_SECRET` | Mastodon, one server only (upstream default `https://mastodon.social`). Not offered yet |
-| `X_API_KEY`, `X_API_SECRET` | X (OAuth 1.0a app keys). No review, but X charges per call (pay-per-use credits). Not offered yet. Pack: `ours/docs/platform-review/x.md` |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_OAUTH_VERSION` | X (OAuth 2.0 client ID and secret; `X_OAUTH_VERSION=2` switches upstream's X channel to OAuth 2.0, which X requires for apps made from 01/12/2026). No review, but X charges per call (pay-per-use credits). Not offered yet; needs upstream commit fe070b0af. Pack: `ours/docs/platform-review/x.md` |
 | `TUMBLR_CLIENT_ID`, `TUMBLR_CLIENT_SECRET` | Tumblr (no review; 250 posts a day per user). Not offered yet. Pack: `ours/docs/platform-review/more-platforms.md` |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | Twitch (chat messages and announcements in the owner's own channel). Not offered yet |
 | `KICK_CLIENT_ID`, `KICK_SECRET` | Kick (chat messages in the owner's own channel). Not offered yet |

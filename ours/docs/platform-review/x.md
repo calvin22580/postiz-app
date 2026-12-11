@@ -10,13 +10,14 @@ Everything needed to switch on X posting for Kanosena. X has no app review: the 
 
 | Step | State |
 |---|---|
-| Channel code | Done upstream, used unchanged: provider `x` (OAuth 1.0a; text up to 280 characters, or 4,000 for verified accounts; up to 4 images or 1 video; replies under a post; @mention search) |
+| Channel code | Done upstream, used unchanged: provider `x` (OAuth 1.0a in our fork today, OAuth 2.0 after upstream commit `fe070b0af`; text up to 280 characters, or 4,000 for verified accounts; up to 4 images or 1 video; replies under a post; @mention search) |
 | Hidden on the live site | Yes: `x` is in `HIDDEN_PROVIDERS`. Leave it there until the keys are set and Calvin says go |
-| Deploy wiring | Done (11/12/2026): GitHub secrets `X_API_KEY` / `X_API_SECRET` are sent with each deploy once set |
+| Deploy wiring | Done (11/12/2026): GitHub secrets `X_CLIENT_ID` / `X_CLIENT_SECRET` are sent with each deploy, and `X_OAUTH_VERSION=2` is set in `wrangler.jsonc` |
+| OAuth 2.0 code | **Missing.** X gives apps made from 01/12/2026 OAuth 2.0 only; our fork's X channel is OAuth 1.0a. Upstream added OAuth 2.0 in commit `fe070b0af` on their main branch (09/12/2026, switched on by `X_OAUTH_VERSION=2`), not yet in a release (latest v2.26.4). Card to Calvin 11/12/2026: take that commit now or wait for the release |
 | Cost switch | Done (11/12/2026): `DISABLE_X_ANALYTICS=true` in `wrangler.jsonc` (see "What it costs") |
 | Legal wording | Done (11/12/2026): privacy policy, terms and data deletion page name X |
-| X account for Kanosena | Not started. **[FILL IN: handle]** |
-| Developer account, app and credits | Not started |
+| X account for Kanosena | Done 11/12/2026: @kanosenaapp (support@kanosena.com), made by Calvin |
+| Developer account, app and credits | Done 11/12/2026: developer account Steady Lamp Ltd (Pay Per Use); app "Kanosena" (app ID 33731073), settings below; secrets `X_CLIENT_ID` (34 characters) and `X_CLIENT_SECRET` (50) set in GitHub from the Mac; US$20 balance (US$10 bought + US$10 free, which expires 11/03/2027). Billing cycle starts on the 11th. Auto recharge ended up on (US$25 at US$5) and the spend cap at US$100: Calvin asked to check both |
 
 ## What X requires
 
@@ -41,7 +42,7 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 
 - A busy customer posting five times a week, every post with a link, costs about £3 a month. Without links, about 25p.
 - `DISABLE_X_ANALYTICS=true` stops upstream reading statistics and likes (paid reads). Analytics is hidden for customers anyway.
-- Set a **spending limit** per billing cycle in the Developer Console, for example US$20, so a mistake can't run up a bill. X also gives US$20 of credits after the first purchase (new users, per the pricing page).
+- Set a **spending limit** per billing cycle in the Developer Console, for example US$20, so a mistake can't run up a bill. X gave US$10 of free credits after our first purchase (the pricing page said US$20). Keep auto recharge off until customers post to X; then turn it on so their posts don't fail when credits run out.
 - Upstream also has `STRIP_LINKS_FROM_X_POSTS`, which removes links from posts to avoid the 15p price. Leave it off: owners expect their links to go out.
 
 ## App settings
@@ -49,8 +50,8 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 | Field | Value |
 |---|---|
 | App name | `Kanosena` (if taken, `Kanosena app`) |
-| Description | "Kanosena is a social media service for UK small businesses. Owners connect their own X account, approve each post we draft from their website, and Kanosena publishes only the posts they approve, at the time they choose." |
-| User authentication | OAuth 1.0a |
+| Description | Shortened to 196 characters on 11/12/2026 (X allows 200), same meaning: "Kanosena is a social media service for UK small businesses. Owners connect their own X account, approve each post we draft from their website, and Kanosena publishes only the posts they approve, at the time they choose." |
+| User authentication | OAuth 2.0, confidential client (Web App). X no longer offers OAuth 1.0a to apps made from 01/12/2026, and the Developer Console says it retires for all apps on 31/03/2027 (a third-party guide says 01/01/2027) |
 | App permissions | **Read and write** (no direct messages) |
 | Type of app | Web App, Automated App or Bot |
 | Callback URI | `https://app.kanosena.com/integrations/social/x` (must match exactly) |
@@ -58,16 +59,15 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 | Terms of service | `https://kanosena.com/terms/` |
 | Privacy policy | `https://kanosena.com/privacy/` |
 | Organisation | Steady Lamp Ltd, `https://kanosena.com` |
-| Keys we need | **API Key and Secret** (also called consumer key and secret). Not the bearer token, and not OAuth 2.0 client ID/secret. Put them straight into GitHub secrets `X_API_KEY` and `X_API_SECRET`, never into chat |
+| Keys we need | **OAuth 2.0 Client ID and Client Secret** (shown once when the app is made). Put them straight into GitHub secrets `X_CLIENT_ID` and `X_CLIENT_SECRET`, never into chat. Done 11/12/2026 |
 
 ## Go-live steps
 
-1. **Calvin:** make an X account for Kanosena with support@kanosena.com, sign in on x.com in Chrome, then open the Developer Console. **[FILL IN: handle]**
-2. **Agent (Chrome on the Mac):** sign up for the developer account as Steady Lamp Ltd, create the app with the settings above, and set the keys as GitHub secrets from the Mac (`pbpaste | gh secret set X_API_KEY -R calvin22580/postiz-app`, the same for `X_API_SECRET`).
-3. **Calvin:** add a card, buy US$10 of credits, and set a US$20 spending limit.
-4. **Deploy** the PR with the legal wording (Calvin's go), so the live legal pages name X.
-5. **Unhide:** remove `x` from `HIDDEN_PROVIDERS` and deploy with the "Deploy to Cloudflare (ours)" workflow (Calvin's go).
-6. **Check:** connect Kanosena's own X account on the live site and schedule one post Calvin has approved. Never post anything to X without his approval.
+1. Done 11/12/2026: X account @kanosenaapp, developer account, app, GitHub secrets, credits.
+2. **Code:** bring upstream's OAuth 2.0 X commit `fe070b0af` into the fork (early, with Calvin's go as a fork-rule exception, or with upstream's next release). Check it reads `X_CLIENT_ID`, `X_CLIENT_SECRET` and `X_OAUTH_VERSION`, and uses the same callback.
+3. **Deploy** the PR with the legal wording and that code (Calvin's go), so the live legal pages name X.
+4. **Unhide:** remove `x` from `HIDDEN_PROVIDERS` and deploy with the "Deploy to Cloudflare (ours)" workflow (Calvin's go).
+5. **Check:** connect @kanosenaapp on the live site and schedule one post Calvin has approved. Never post anything to X without his approval.
 
 ## Known gaps
 

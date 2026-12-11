@@ -87,11 +87,12 @@ jobs:
           WORKER_DISCORD_BOT_TOKEN_ID: ${{ secrets.DISCORD_BOT_TOKEN_ID }}
           WORKER_MASTODON_CLIENT_ID: ${{ secrets.MASTODON_CLIENT_ID }}
           WORKER_MASTODON_CLIENT_SECRET: ${{ secrets.MASTODON_CLIENT_SECRET }}
-          # X (11/12/2026): pay-per-use API keys (consumer key and secret) of
-          # the Kanosena X app. Hidden until Calvin's go; see
-          # ours/docs/platform-review/x.md.
-          WORKER_X_API_KEY: ${{ secrets.X_API_KEY }}
-          WORKER_X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          # X (11/12/2026): OAuth 2.0 client ID and secret of the Kanosena X
+          # app (set 11/12/2026). X gives new apps OAuth 2.0 only, so these
+          # need upstream's OAuth 2.0 X code and X_OAUTH_VERSION=2. Hidden
+          # until Calvin's go; see ours/docs/platform-review/x.md.
+          WORKER_X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          WORKER_X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
           # More channels (11/12/2026): each stays hidden (HIDDEN_PROVIDERS)
           # until its developer app exists and Calvin says go. Names are the
           # ones upstream's providers read. See
