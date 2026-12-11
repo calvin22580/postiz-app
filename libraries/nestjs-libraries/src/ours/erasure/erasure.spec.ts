@@ -1,23 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const removeFile = vi.fn();
+// stands in for the storage's own check that a picture is one of its files
+const isStoredUrl = (url: string) =>
+  url.startsWith('/uploads/') || url.startsWith('https://media.example.test/');
 vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({
-  UploadFactory: { createStorage: () => ({ removeFile }) },
+  UploadFactory: { createStorage: () => ({ removeFile, isStoredUrl }) },
 }));
 
 import { ErasureService } from './erasure.service';
 import type { ErasureRepository } from './erasure.repository';
+
+type FakeChannel = {
+  id: string;
+  organizationId: string;
+  deletedAt?: Date;
+  // the platform's account id; erased channels have an erased_ one
+  internalId?: string;
+  picture?: string | null;
+};
 
 // An in-memory stand-in for the repository: pages of deleted organisations
 // and channels, and the set already erased.
 const fakeRepository = (state: {
   orgs: string[];
   liveOrgs?: string[];
-  channels: { id: string; organizationId: string; deletedAt?: Date }[];
+  channels: FakeChannel[];
   erased?: string[];
   files?: Record<string, string[]>;
   failOrg?: string;
+  picturesInUse?: string[];
 }) => {
+  const channels = state.channels.map((c) => ({
+    ...c,
+    internalId:
+      c.internalId ||
+      ((state.erased || []).includes(c.id) ? `erased_${c.id}` : `page-${c.id}`),
+  }));
   const erasedAt = new Map<string, Date>(
     (state.erased || []).map((id) => [id, new Date('2026-11-01T00:00:00Z')])
   );
@@ -31,7 +50,7 @@ const fakeRepository = (state: {
       ),
       deletedChannels: vi.fn(async (skip: number, orgId?: string) =>
         page(
-          state.channels.filter((c) => !orgId || c.organizationId === orgId),
+          channels.filter((c) => !orgId || c.organizationId === orgId),
           skip
         )
       ),
@@ -52,7 +71,25 @@ const fakeRepository = (state: {
           throw new Error('database down');
         }
       }),
-      eraseChannel: vi.fn(async () => true),
+      disconnectedChannel: vi.fn(async (orgId: string, id: string) => {
+        const channel = channels.find(
+          (c) => c.id === id && c.organizationId === orgId
+        );
+        return channel
+          ? {
+              internalId: channel.internalId,
+              rootInternalId: channel.internalId,
+              token: 'token',
+              profile: 'handle',
+              customInstanceDetails: null,
+              picture: channel.picture ?? null,
+            }
+          : null;
+      }),
+      pictureInUse: vi.fn(async (_orgId: string, _id: string, picture: string) =>
+        (state.picturesInUse || []).includes(picture)
+      ),
+      eraseChannel: vi.fn(async () => undefined),
     },
   };
 };
@@ -101,14 +138,20 @@ describe('erasure sweep', () => {
       channels: [
         // disconnected before the last erasure: nothing new
         { id: 'c1', organizationId: 'o1', deletedAt: new Date('2026-10-30T00:00:00Z') },
-        // disconnected again after it: erase again
-        { id: 'c2', organizationId: 'o1', deletedAt: new Date('2026-11-10T00:00:00Z') },
+        // disconnected again after it: erase again (only a channel erased
+        // before 11/12/2026 kept its account id, so only one can come back)
+        {
+          id: 'c2',
+          organizationId: 'o1',
+          deletedAt: new Date('2026-11-10T00:00:00Z'),
+          internalId: 'page-c2',
+        },
       ],
       erased: ['c1', 'c2'],
     });
     await service(repo).sweep();
     expect(repo.eraseChannel).toHaveBeenCalledTimes(1);
-    expect(repo.eraseChannel).toHaveBeenCalledWith('o1', 'c2');
+    expect(repo.eraseChannel.mock.calls[0].slice(0, 2)).toEqual(['o1', 'c2']);
   });
 
   it('never erases an organisation that is still in use', async () => {
@@ -168,7 +211,7 @@ describe('erasure sweep', () => {
     await service(repo).sweep('o1');
     expect(repo.deletedOrganisations).not.toHaveBeenCalled();
     expect(repo.eraseChannel).toHaveBeenCalledTimes(1);
-    expect(repo.eraseChannel).toHaveBeenCalledWith('o1', 'c1');
+    expect(repo.eraseChannel.mock.calls[0].slice(0, 2)).toEqual(['o1', 'c1']);
   });
 
   it('runs sweeps one after another, never two at once', async () => {
@@ -220,5 +263,81 @@ describe('erasure sweep', () => {
       delete process.env.STORAGE_PROVIDER;
       delete process.env.CLOUDFLARE_BUCKET_URL;
     }
+  });
+
+  it('erases again a channel erased before its name and account id were', async () => {
+    const { repo, erased } = fakeRepository({
+      orgs: [],
+      channels: [
+        // erased by the earlier version: still has the platform's account id
+        { id: 'c1', organizationId: 'o1', internalId: '1234567890' },
+        // erased by this version
+        { id: 'c2', organizationId: 'o1' },
+      ],
+      erased: ['c1', 'c2'],
+    });
+    await service(repo).sweep();
+    expect(repo.eraseChannel).toHaveBeenCalledTimes(1);
+    expect(repo.eraseChannel.mock.calls[0].slice(0, 2)).toEqual(['o1', 'c1']);
+    expect(erased.has('c1')).toBe(true);
+  });
+
+  it('only records a channel that is already erased', async () => {
+    const { repo, erased } = fakeRepository({
+      orgs: [],
+      // erased, but the record was never written (say, the database dropped)
+      channels: [{ id: 'c1', organizationId: 'o1', internalId: 'erased_abc' }],
+    });
+    await service(repo).sweep();
+    expect(repo.eraseChannel).not.toHaveBeenCalled();
+    expect(erased.has('c1')).toBe(true);
+  });
+
+  it('removes a channel\'s stored picture before erasing it, unless something else uses it', async () => {
+    const { repo, erased } = fakeRepository({
+      orgs: [],
+      channels: [
+        { id: 'c1', organizationId: 'o1', picture: '/uploads/c1.png' },
+        { id: 'c2', organizationId: 'o1', picture: '/uploads/login.png' },
+        { id: 'c3', organizationId: 'o1', picture: null },
+      ],
+      picturesInUse: ['/uploads/login.png'],
+    });
+    const order: string[] = [];
+    removeFile.mockImplementation(async (path: string) => {
+      order.push(`remove ${path}`);
+    });
+    repo.eraseChannel.mockImplementation(async (_org: string, id: string) => {
+      order.push(`erase ${id}`);
+    });
+    await service(repo).sweep();
+    expect(order).toEqual(['remove /uploads/c1.png', 'erase c1', 'erase c2', 'erase c3']);
+    expect(erased.ids().sort()).toEqual(['c1', 'c2', 'c3']);
+  });
+
+  it('a picture that cannot be removed does not stop the erasure', async () => {
+    removeFile.mockRejectedValueOnce(new Error('ENOENT'));
+    const { repo, erased } = fakeRepository({
+      orgs: [],
+      channels: [{ id: 'c1', organizationId: 'o1', picture: '/uploads/gone.png' }],
+    });
+    await service(repo).sweep();
+    expect(repo.eraseChannel).toHaveBeenCalledTimes(1);
+    expect(erased.has('c1')).toBe(true);
+  });
+
+  it('never removes a picture that is not a file of our storage', async () => {
+    const { repo } = fakeRepository({
+      orgs: [],
+      channels: [
+        // the platform's own address, kept when the upload failed
+        { id: 'c1', organizationId: 'o1', picture: 'https://elsewhere.test/p.png' },
+        { id: 'c2', organizationId: 'o1', picture: 'https://media.example.test/p.png' },
+      ],
+    });
+    await service(repo).sweep();
+    expect(removeFile.mock.calls.map((c) => c[0])).toEqual(['https://media.example.test/p.png']);
+    expect(repo.pictureInUse).toHaveBeenCalledTimes(1);
+    expect(repo.eraseChannel).toHaveBeenCalledTimes(2);
   });
 });

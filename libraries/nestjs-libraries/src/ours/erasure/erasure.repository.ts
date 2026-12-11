@@ -9,14 +9,38 @@
 // organisation; only the two "which ones still need erasing" lookups look
 // across organisations, because they run as a system sweep.
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 
 export type ErasureKind = 'organisation' | 'channel';
 
 // Same hashing upstream uses when it deletes an account
 // (IntegrationRepository.deleteIntegrationsForAccount).
 const hash = (value: string) => createHash('md5').update(value).digest('hex');
+const isHash = (value: string) => /^[0-9a-f]{32}$/.test(value);
+
+// An erased channel's platform account id is replaced with this prefix and a
+// random id. Before 11/12/2026 the erasure kept the account id and name, so a
+// disconnected channel without the prefix still needs erasing.
+const ERASED_CHANNEL_PREFIX = 'erased_';
+export const isErasedChannel = (internalId: string) =>
+  internalId.startsWith(ERASED_CHANNEL_PREFIX);
+const DISCONNECTED_CHANNEL_NAME = 'Disconnected channel';
+
+const DISCONNECTED_CHANNEL_SELECT = {
+  internalId: true,
+  rootInternalId: true,
+  token: true,
+  profile: true,
+  customInstanceDetails: true,
+  picture: true,
+} satisfies Prisma.IntegrationSelect;
+
+export type DisconnectedChannel = Prisma.IntegrationGetPayload<{
+  select: typeof DISCONNECTED_CHANNEL_SELECT;
+}>;
 
 const PAGE = 200;
 
@@ -84,7 +108,12 @@ export class ErasureRepository {
       orderBy: [{ deletedAt: 'asc' }, { id: 'asc' }],
       skip,
       take: PAGE,
-      select: { id: true, organizationId: true, deletedAt: true },
+      select: {
+        id: true,
+        organizationId: true,
+        internalId: true,
+        deletedAt: true,
+      },
     });
   }
 
@@ -145,26 +174,77 @@ export class ErasureRepository {
     return [...new Set(paths)];
   }
 
-  // A disconnected channel: its tokens, profile and picture are platform
-  // data. internalId and name stay: connecting the same page again revives
-  // this row through upstream's upsert, which sets new tokens but not the
-  // name. The refresh token is emptied, not hashed, so a reconnect that gets
-  // no new one is asked to reconnect rather than refreshing with garbage.
-  async eraseChannel(orgId: string, channelId: string) {
-    const channel = await this._upstream.model.integration.findFirst({
+  // A disconnected channel, while it is still disconnected.
+  disconnectedChannel(orgId: string, channelId: string) {
+    return this._upstream.model.integration.findFirst({
       where: { id: channelId, organizationId: orgId, deletedAt: { not: null } },
-      select: {
-        token: true,
-        profile: true,
-        customInstanceDetails: true,
-      },
+      select: DISCONNECTED_CHANNEL_SELECT,
     });
-    if (!channel) {
-      return false;
+  }
+
+  // Copies of one login's channel can show the same stored picture, and a
+  // Slack bot picture is chosen from the media library, so the file stays
+  // while anything else in the organisation uses it.
+  async pictureInUse(orgId: string, channelId: string, picture: string) {
+    const [channel, media] = await Promise.all([
+      this._upstream.model.integration.findFirst({
+        where: { organizationId: orgId, picture, id: { not: channelId } },
+        select: { id: true },
+      }),
+      this._upstream.model.media.findFirst({
+        where: {
+          organizationId: orgId,
+          OR: [{ path: picture }, { thumbnail: picture }],
+        },
+        select: { id: true },
+      }),
+    ]);
+    return !!channel || !!media;
+  }
+
+  // A disconnected channel: everything the platform told us about it is
+  // platform data, so it goes. Tokens, handle and picture are hashed or
+  // cleared, the name becomes "Disconnected channel", and the platform's
+  // account id is replaced with a random one. Connecting the same account
+  // again then makes a fresh channel with its current name and picture, as
+  // upstream already does for pages (checkForDeletedOnceAndUpdate), instead of
+  // reviving this row through its upsert, which would keep the placeholder
+  // name. The login id is kept only as the md5 hash upstream keeps for deleted
+  // accounts, which its free-trial check (checkPreviousConnections) matches;
+  // one upstream already hashed is left as it is. The refresh token is
+  // emptied, not hashed. The channel's posts (upstream deleted them with the
+  // channel) lose their links on the platform, and our results for them go.
+  async eraseChannel(
+    orgId: string,
+    channelId: string,
+    channel: DisconnectedChannel
+  ) {
+    const posts = { organizationId: orgId, integrationId: channelId };
+    const postIds = (
+      await this._upstream.model.post.findMany({
+        where: posts,
+        select: { id: true },
+      })
+    ).map((post) => post.id);
+    if (postIds.length) {
+      await this._ours.model.oursPostPerformance.deleteMany({
+        where: { organizationId: orgId, postId: { in: postIds } },
+      });
+      await this._upstream.model.post.updateMany({
+        where: posts,
+        data: { releaseURL: null, releaseId: null },
+      });
     }
     await this._upstream.model.integration.updateMany({
       where: { id: channelId, organizationId: orgId, deletedAt: { not: null } },
       data: {
+        name: DISCONNECTED_CHANNEL_NAME,
+        customName: null,
+        internalId: `${ERASED_CHANNEL_PREFIX}${makeId(20)}`,
+        rootInternalId:
+          channel.rootInternalId && !isHash(channel.rootInternalId)
+            ? hash(channel.rootInternalId)
+            : channel.rootInternalId,
         token: hash(channel.token),
         refreshToken: '',
         profile: channel.profile ? hash(channel.profile) : null,
@@ -172,9 +252,9 @@ export class ErasureRepository {
           ? hash(channel.customInstanceDetails)
           : null,
         picture: null,
+        additionalSettings: '[]',
       },
     });
-    return true;
   }
 
   // A deleted organisation: everything the business wrote or uploaded, every

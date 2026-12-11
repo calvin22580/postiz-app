@@ -71,6 +71,8 @@ jobs:
           WORKER_GOOGLE_GMB_CLIENT_SECRET: ${{ secrets.GOOGLE_GMB_CLIENT_SECRET }}
           WORKER_THREADS_APP_ID: ${{ secrets.THREADS_APP_ID }}
           WORKER_THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          WORKER_TIKTOK_CLIENT_ID: ${{ secrets.TIKTOK_CLIENT_ID }}
+          WORKER_TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
           WORKER_OURS_STRIPE_SECRET_KEY: ${{ secrets.OURS_STRIPE_SECRET_KEY }}
           # More platforms (09/12/2026). Each channel stays hidden with
           # HIDDEN_PROVIDERS until its review passes; see
@@ -85,6 +87,31 @@ jobs:
           WORKER_DISCORD_BOT_TOKEN_ID: ${{ secrets.DISCORD_BOT_TOKEN_ID }}
           WORKER_MASTODON_CLIENT_ID: ${{ secrets.MASTODON_CLIENT_ID }}
           WORKER_MASTODON_CLIENT_SECRET: ${{ secrets.MASTODON_CLIENT_SECRET }}
+          # X (11/12/2026): OAuth 2.0 client ID and secret of the Kanosena X
+          # app (set 11/12/2026). X gives new apps OAuth 2.0 only, so these
+          # need upstream's OAuth 2.0 X code and X_OAUTH_VERSION=2. Hidden
+          # until Calvin's go; see ours/docs/platform-review/x.md.
+          WORKER_X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          WORKER_X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          # More channels (11/12/2026): each stays hidden (HIDDEN_PROVIDERS)
+          # until its developer app exists and Calvin says go. Names are the
+          # ones upstream's providers read. See
+          # ours/docs/platform-review/more-platforms.md.
+          WORKER_TUMBLR_CLIENT_ID: ${{ secrets.TUMBLR_CLIENT_ID }}
+          WORKER_TUMBLR_CLIENT_SECRET: ${{ secrets.TUMBLR_CLIENT_SECRET }}
+          WORKER_TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          WORKER_TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+          WORKER_KICK_CLIENT_ID: ${{ secrets.KICK_CLIENT_ID }}
+          WORKER_KICK_SECRET: ${{ secrets.KICK_SECRET }}
+          WORKER_DRIBBBLE_CLIENT_ID: ${{ secrets.DRIBBBLE_CLIENT_ID }}
+          WORKER_DRIBBBLE_CLIENT_SECRET: ${{ secrets.DRIBBBLE_CLIENT_SECRET }}
+          WORKER_MEWE_APP_ID: ${{ secrets.MEWE_APP_ID }}
+          WORKER_MEWE_API_KEY: ${{ secrets.MEWE_API_KEY }}
+          WORKER_WHOP_CLIENT_ID: ${{ secrets.WHOP_CLIENT_ID }}
+          WORKER_REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+          WORKER_REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+          WORKER_SLACK_ID: ${{ secrets.SLACK_ID }}
+          WORKER_SLACK_SECRET: ${{ secrets.SLACK_SECRET }}
           # Photo touch-ups: only used once OURS_PHOTO_EDITS=true.
           WORKER_OURS_GEMINI_API_KEY: ${{ secrets.OURS_GEMINI_API_KEY }}
         run: |

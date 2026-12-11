@@ -1,7 +1,7 @@
 // OURS: data deletion instructions. Meta's app settings take either a data
 // deletion callback or the URL of a page like this one; LinkedIn's API Terms
-// (sections 4.4 and 5.1), Google's API Services User Data Policy and UK GDPR
-// (Article 17) also call for a clear way to ask. Sources are listed in
+// (sections 4.4 and 5.1), Google's API Services User Data Policy, TikTok's
+// developer terms and UK GDPR (Article 17) also call for a clear way to ask. Sources are listed in
 // SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
@@ -26,7 +26,7 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <p>
         You can ask us to delete the personal data {name} holds about you at
         any time, including everything we received from Facebook, Instagram,
-        LinkedIn and Google. You do not need to give a reason.
+        LinkedIn, Google and TikTok. You do not need to give a reason.
       </p>
 
       <Section id="yourself" title="Delete it yourself">
@@ -59,8 +59,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             We will reply to confirm we have your request, and email you again
             once deletion is complete. We complete requests within one month,
-            and data from Facebook, Instagram, LinkedIn and Google is deleted
-            as soon as we have confirmed the request.
+            and data from Facebook, Instagram, LinkedIn, Google and TikTok is
+            deleted as soon as we have confirmed the request.
           </li>
         </Steps>
         <p>
@@ -81,9 +81,20 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             any Bluesky app password you gave us;
           </li>
           <li>
+            the access tokens, account, channel and server details and post
+            links we received from X, Telegram, Discord and Mastodon;
+          </li>
+          <li>
+            the access tokens, keys, passwords, account details, post links and
+            statistics we received from Tumblr, Reddit, Slack, Twitch, Kick,
+            Dribbble, MeWe, Whop, DEV, WordPress and Listmonk, including any
+            DEV API key, WordPress application password or Listmonk API token
+            you gave us;
+          </li>
+          <li>
             the access tokens, account and page details, post links and
-            statistics we received from Facebook, Instagram, LinkedIn and
-            Google.
+            statistics we received from Facebook, Instagram, LinkedIn, Google
+            and TikTok.
           </li>
         </List>
         <p>Scheduled posts that have not gone out will not be published.</p>
@@ -113,12 +124,15 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="published-posts" title="Posts that are already published">
         <p>
           Deleting your {name} data does not remove posts that are already on
-          Facebook, Instagram, LinkedIn or your Google Business Profile.
-          Delete those on the platform itself.
+          Facebook, Instagram, LinkedIn, TikTok or your Google Business
+          Profile. Delete those on the platform itself.
         </p>
         <p>
           The same goes for posts on Threads, videos on YouTube, pins on
-          Pinterest and posts on Bluesky.
+          Pinterest and posts on Bluesky, X, Telegram, Discord and Mastodon.
+          It also goes for posts on Tumblr, Reddit, Slack, Twitch, Kick,
+          Dribbble, MeWe, Whop and DEV, articles on your WordPress site and
+          email campaigns already sent through Listmonk.
         </p>
       </Section>
 
@@ -160,15 +174,74 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             for {name}.
           </li>
           <li>
+            <strong>X:</strong> in X, open Settings, then Apps and sessions
+            (Connected apps), choose {name} and revoke its access.
+          </li>
+          <li>
+            <strong>Telegram:</strong> open your channel or group&apos;s
+            settings and remove the {name} bot from its administrators and
+            members.
+          </li>
+          <li>
+            <strong>Discord:</strong> in your server&apos;s members list, kick
+            the {name} bot, then in User Settings open Authorized Apps and
+            deauthorise {name}.
+          </li>
+          <li>
+            <strong>Mastodon:</strong> on mastodon.social, open Preferences,
+            then Account, then Authorized apps, and revoke {name}.
+          </li>
+          <li>
+            <strong>Tumblr:</strong> in Tumblr, open Settings, then Apps, and
+            revoke {name}&apos;s access.
+          </li>
+          <li>
+            <strong>Reddit:</strong> in Reddit&apos;s preferences, open Apps,
+            find {name} among your authorised applications and revoke its
+            access.
+          </li>
+          <li>
+            <strong>Slack:</strong> a workspace admin opens Settings and
+            administration, then Manage apps, chooses {name} and removes it.
+          </li>
+          <li>
+            <strong>Twitch:</strong> in Twitch, open Settings, then
+            Connections, and disconnect {name} under Other connections.
+          </li>
+          <li>
+            <strong>DEV:</strong> in DEV, open Settings, then Extensions, and
+            revoke the API key you created for {name}.
+          </li>
+          <li>
+            <strong>WordPress:</strong> on your site, open Users, then your
+            profile, and revoke the application password you created for{' '}
+            {name}.
+          </li>
+          <li>
+            <strong>Listmonk:</strong> on your Listmonk server, open Admin,
+            then Users, and delete the API user you created for {name}.
+          </li>
+          <li>
+            <strong>Kick, Dribbble, MeWe and Whop:</strong> look in that
+            service&apos;s settings for connected or authorised apps and remove{' '}
+            {name}. You can also disconnect the channel in {name}, which stops
+            us publishing to it.
+          </li>
+          <li>
             <strong>Google:</strong> in your Google Account, open Security,
             then your connections to third-party apps and services, choose{' '}
             {name} and remove its access.
           </li>
+          <li>
+            <strong>TikTok:</strong> in the TikTok app, open your profile, the
+            menu, then Settings and privacy, Security &amp; permissions, Apps
+            and services permissions. Choose {name} and remove its access.
+          </li>
         </List>
         <p>
-          Removing access stops us publishing for you. If Facebook, LinkedIn
-          or Google passes a deletion request on to us, we act on it as if you
-          had emailed us. To be sure the data we already hold is deleted, email us
+          Removing access stops us publishing for you. If Facebook, LinkedIn,
+          Google or TikTok passes a deletion request on to us, we act on it as
+          if you had emailed us. To be sure the data we already hold is deleted, email us
           as well.
         </p>
       </Section>

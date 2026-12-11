@@ -716,9 +716,19 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   renamed "Deleted organisation" and its API key cleared; tags, customer
   names, video clippings and OAuth app secrets are emptied too. Upstream already
   hashes the user's details and the channels' tokens.
-- **Channel disconnected**: its tokens, profile and picture are hashed or
-  cleared. Its name and internal id stay, so connecting the same page again
-  revives it cleanly; disconnecting it again erases it again.
+- **Channel disconnected**: everything the platform told us about it goes.
+  Its tokens and handle are hashed or cleared, its name becomes "Disconnected
+  channel", its platform account id is replaced with a random `erased_…` one,
+  its stored picture is removed from storage (unless another channel or the
+  media library still uses the same file), its provider settings are emptied, and its posts
+  (upstream deletes them with the channel) lose their links on the platform
+  and their results. Connecting the same account again makes a fresh channel.
+  Only the login id is kept, as the md5 hash upstream itself keeps for deleted
+  accounts, so upstream's free-trial check still recognises it. Channels
+  erased before 11/12/2026 (which kept the name and account id) are erased
+  again by the next sweep. Their stored pictures, and those of channels of
+  deleted accounts (upstream clears the link first), can't be found any more:
+  the files stay in storage under random names that nothing links to.
 - Kept: our AI cost log, plan and usage counters (billing records, no customer
   content), and the emptied upstream rows other rows point at.
 - When: straight after upstream's delete route answers (a global interceptor,

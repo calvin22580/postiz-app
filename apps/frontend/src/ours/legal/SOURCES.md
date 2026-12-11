@@ -4,13 +4,16 @@ The privacy policy, terms of service and data deletion page in this folder were
 written on 15/11/2026 and published as in force from 19/11/2026. On 09/12/2026
 they gained Google Business Profile wording (for Google's API access and brand
 verification), and the privacy policy now lists Cloudflare Email Sending, which
-has sent the app's service emails since 21/11/2026. On 10/12/2026 the terms'
+has sent the app's service emails since 21/11/2026. The same day they gained
+TikTok wording for TikTok's app review. On 10/12/2026 the terms'
 acceptable use gained an explicit ban on sexual or intimate images (Google's
 brand check asks apps to show they are not used for AI-generated intimate
 images), and the three pages are also published on kanosena.com
 (`/privacy/`, `/terms/`, `/data-deletion/`), built from these same components
 by `ours/site/build-pages.mjs`. A solicitor's
 review is still worth doing before paid launch. They are not legal advice.
+On 11/12/2026 all three gained X, Telegram, Discord and Mastodon wording, before
+any of them is offered.
 
 Pages: `/privacy.html`, `/terms.html`, `/data-deletion.html` (routes in
 `apps/frontend/src/app/(legal)/`). Company facts come from `legal.ts`
@@ -45,6 +48,14 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 | UK GDPR Articles 13 and 14: identity, contact, purposes and lawful basis, legitimate interests, recipients, transfers, retention, rights, complaint to the ICO, automated decisions | [ICO: what privacy information should we provide?](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide) | Privacy policy s.1–13 |
 | Complaints to the controller: accept them, acknowledge within 30 days, say so in privacy notices (in force 19/06/2026) | Data (Use and Access) Act 2025, summarised by [CMS](https://cms.law/en/gbr/legal-updates/data-use-and-access-act-2025-new-statutory-rules-on-handling-data-protection-complaints-from-19th-june-2026) | Privacy policy s.10 |
 | Processor terms where customers put others' personal data in | UK GDPR Article 28(3) | Terms s.10 |
+| TikTok: valid privacy policy and terms on the official website, linked without opening a menu; say what TikTok data is used and how to remove access (added 09/12/2026) | [TikTok app review guidelines](https://developers.tiktok.com/docs/en/app-review-guidelines); [TikTok Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) | Privacy policy s.3 (TikTok bullet) and s.5; terms s.1 and s.5; data deletion "Remove our access" |
+| X: show the privacy policy before people sign up, saying what we collect, how we use and share it, and how to contact us; get express consent before posting and show exactly what will be published; delete stored X content within 24 hours of it being deleted on X (added 11/12/2026) | [X Developer Policy](https://docs.x.com/developer-terms/policy) (checked 11/12/2026) | Privacy policy s.2 ("X") and s.5, linked from sign-up; every post waits for the owner's approval in the app, which shows the post as it will go out. We keep only the IDs and links of posts we published; the text is the owner's own draft |
+| Telegram: a privacy policy for the bot (set in @BotFather), minimal data, encryption at rest, deletion on request (added 11/12/2026) | [Telegram Bot Platform Developer Terms](https://telegram.org/tos/bot-developers) | Privacy policy s.2 ("Telegram"), s.5 and s.12; data deletion page. Set the bot's privacy policy URL in @BotFather when the bot is made |
+| Discord: use API data only for the stated function; no profiling, sale, ad networks or AI training on message content (added 11/12/2026) | [Discord Developer Policy](https://support-dev.discord.com/hc/en-us/articles/8563934450327) (checked 11/12/2026) | Privacy policy s.2 ("Discord") and s.5 |
+| Mastodon: no network-wide developer terms; the server's own rules and privacy policy apply (we use mastodon.social only) (added 11/12/2026) | [mastodon.social privacy policy](https://mastodon.social/privacy-policy) | Privacy policy s.2 ("Mastodon") and s.5; data deletion page |
+| Tumblr: say somewhere in the app that it uses resources from Tumblr, make sure users know Tumblr did not build or endorse it, give users a privacy policy that discloses what is collected, and get the user's affirmative permission before posting (added 11/12/2026) | Tumblr Application Developer and API License Agreement ([tumblr/policy](https://github.com/tumblr/policy), checked 11/12/2026) | Privacy policy s.2 ("Tumblr") and s.5 ("uses the Tumblr API, but was not built or endorsed by Tumblr"); terms s.5; every post waits for the owner's approval |
+| Reddit, Slack, Twitch, Kick, Dribbble, MeWe, Whop: each developer programme expects a public privacy policy that says what the app collects and does; Reddit also needs approval for every new app and a contract for commercial use, Slack needs Marketplace listing for commercial distribution, MeWe's developer programme is an application-only beta (added 11/12/2026) | Platform developer pages, summarised in ours/docs/platform-review/more-platforms.md (re-check each when its app is created) | Privacy policy s.2 (one bullet each) and s.5; terms s.5 (communities' own rules, e.g. subreddit self-promotion rules); data deletion page |
+| DEV, WordPress, Listmonk: connected with a key or password the owner creates; store it encrypted, never ask for a main password, say how to revoke it (added 11/12/2026) | UK GDPR Article 32 (security); WordPress [Application Passwords](https://make.wordpress.org/core/2020/11/05/application-passwords-integration-guide/) | Privacy policy s.2 ("DEV, WordPress and Listmonk") and s.12; data deletion "Remove our access". Listmonk: the owner is controller of their subscriber list (s.9); terms s.5 make them responsible for subscribers' consent |
 
 ## Facts checked in the code
 
@@ -52,14 +63,14 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 - Sign-up source: `UtmSaver` and `attribution.component.tsx` keep landing page, referrer and campaign tag in local storage and send them at sign-up.
 - Cookies: `auth` (1 year), `showorg` (1 year), `org` (2 days), `impersonate` (staff only), `i18next` (language).
 - Channel tokens are encrypted at rest when `ENCRYPTION_KEY` is set (DEPLOYMENT.md says to set it).
-- Upstream's `deleteChannel` and organisation/user deletes are **soft deletes**: rows and tokens stay in the database. See "Before launch" below.
+- Upstream's `deleteChannel` and organisation/user deletes are **soft deletes**: rows and tokens stay in the database. Our erasure (`libraries/nestjs-libraries/src/ours/erasure`, see `ours/README.md` "Deleting data") then erases the data straight after the delete, and a sweep at start-up and once a day catches anything missed.
 - Optional trackers in upstream's root layout (Plausible, Dub, Facebook pixel, Google Tag Manager, Datafast) are all off unless their environment variables are set. Note that Plausible and Dub switch on whenever `STRIPE_PUBLISHABLE_KEY` is set.
 
 ## Before launch (not done in this change)
 
 1. Add the ICO registration number (`NEXT_PUBLIC_LEGAL_ICO_NUMBER`) once the fee is paid, and set `NEXT_PUBLIC_LEGAL_REVIEWED=true` after a solicitor's review.
 2. Deletion must really happen. Today an emailed request has to be carried out by hand in the database, because upstream soft-deletes. A proper hard-delete job (account, profile, media, tokens) would make the promises in these pages easy to keep.
-3. Disconnecting a channel keeps its token (soft delete). LinkedIn's terms say to keep content only as long as necessary. Consider clearing tokens on disconnect.
+3. Done (16/11/2026, widened 11/12/2026): disconnecting a channel erases its tokens, handle, name, platform account id, stored picture and its posts' platform links and results straight after the disconnect. Only an md5 hash of the login id stays, for upstream's free-trial check. One leftover: picture files of channels erased before 11/12/2026, or of deleted accounts, stay in storage unlinked (see `ours/README.md` "Deleting data").
 4. LinkedIn's Data Storage Requirements limit how long member profile data (24 hours) and social activity (48 hours) may be cached. Check what upstream stores for LinkedIn channels before the LinkedIn review.
 5. Before billing (Milestone 7): add the payment provider to the policy, and decide on analytics consent, because `STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub.
 6. Sign LinkedIn's Data Processing Agreement (API Terms s.4.6) and check the AI provider's terms meet LinkedIn's AI policy s.V.

@@ -82,6 +82,16 @@
     // OURS_STRIPE_* secrets; without them the plan screen falls back to "email
     // us". A live Stripe key would also need OURS_STRIPE_ALLOW_LIVE=true.
     "SANDBOX_CHANNEL_ENABLED": "true",
+    // X charges per API call (pay-per-use, 11/12/2026). This switches off X
+    // statistics and upstream's two X "plugs" (auto repost / auto reply when
+    // a post reaches N likes), which read likes every 6 hours at our cost.
+    // Analytics is hidden for customers anyway. Posting is unaffected.
+    "DISABLE_X_ANALYTICS": "true",
+    // X gives apps made from 01/12/2026 OAuth 2.0 only. Upstream's X channel
+    // uses OAuth 2.0 (X_CLIENT_ID / X_CLIENT_SECRET) when this is "2"; that
+    // code is upstream commit fe070b0af, taken ahead of a release (see
+    // UPSTREAM_PATCHES.md). x stays hidden until Calvin's go.
+    "X_OAUTH_VERSION": "2",
     "OURS_BILLING_MODE": "stripe",
     // Meta no longer offers Instagram Login to new apps (17/11/2026), so the
     // Instagram (Standalone) channel can't work for us. Instagram goes through
@@ -100,7 +110,23 @@
     // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
     // off, so only our test accounts see it; until approval only the Threads
     // Tester can connect). See ours/docs/platform-review/threads.md.
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,x,reddit,youtube,gmb,tiktok,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
+    // tiktok is shown from its first deploy for the TikTok app review demo:
+    // the keys are the Sandbox "Kanosena demo" ones, so only its target user
+    // (@kanosena.app) can connect, and every post is "Only me" until
+    // OURS_TIKTOK_AUDITED=true. See ours/docs/platform-review/tiktok.md.
+    // x is shown from 11/12/2026 (Calvin's go): no platform review, OAuth 2.0
+    // app "Kanosena", pay per post. See ours/docs/platform-review/x.md.
+    // telegram, discord and mastodon are ready in code and wired for deploy
+    // (11/12/2026), with legal wording. None needs a platform review; each
+    // stays hidden until its developer app exists and Calvin says go. Steps:
+    // ours/docs/platform-review/more-platforms.md.
+    // tumblr, twitch, kick, dribbble, whop, mewe (MeWe by application),
+    // devto, wordpress and listmonk got the same treatment the same day;
+    // reddit and slack have legal wording and wiring but need Reddit's
+    // approval / the Slack Marketplace first. medium, skool, nostr, lemmy,
+    // wrapcast, vk, moltbook and hashnode stay hidden: they can't work or
+    // aren't safe for customers (reasons in more-platforms.md).
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
   },
   "secrets": {
     "required": [

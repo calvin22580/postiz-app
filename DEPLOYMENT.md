@@ -73,12 +73,24 @@ Setting `EMAIL_PROVIDER` turns on account activation by email.
 | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Facebook Pages and Instagram (Facebook Business) |
 | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | Instagram (Standalone). **Not used by us:** Meta no longer offers Instagram Login to new apps (17/11/2026), so this channel is hidden with `HIDDEN_PROVIDERS`. **Not in upstream `.env.example`**, but read by `instagram.standalone.provider.ts` |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | LinkedIn and LinkedIn Page |
+| `TIKTOK_CLIENT_ID`, `TIKTOK_CLIENT_SECRET` | TikTok (`tiktok` channel, our `OursTiktokProvider`). Hidden with `HIDDEN_PROVIDERS` until TikTok's app review and audit pass. Pack: `ours/docs/platform-review/tiktok.md` |
+| `OURS_TIKTOK_AUDITED` | `true` only once TikTok has approved our Content Posting API audit. Until then every TikTok post is "Only me" (TikTok's rule for unaudited apps) |
 | `HIDDEN_PROVIDERS` | Comma-separated identifiers to hide from the add-channel screen. Use it to show only the platforms we support, e.g. everything except `facebook,instagram,instagram-standalone,linkedin,linkedin-page` and the Sandbox |
 | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | YouTube (our `OursYoutubeProvider`: three scopes only). OAuth client from a Google Cloud project of its own (`kanosena-youtube`), so YouTube's sensitive-scope verification never holds up Google Business Profile. Hidden until Google verifies the scopes. Pack: `ours/docs/platform-review/youtube.md`. Note: `gmb` falls back to these if `GOOGLE_GMB_*` is unset, so keep `GOOGLE_GMB_*` set |
 | `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET` | Pinterest. Hidden until Pinterest grants Standard access (Trial pins are visible only to us). Pack: `ours/docs/platform-review/pinterest.md` |
 | `TELEGRAM_TOKEN`, `TELEGRAM_BOT_NAME` | Telegram (a bot the owner adds to their channel). No review. Not offered yet, see `ours/docs/platform-review/more-platforms.md` |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN_ID` | Discord. No review for our use. Not offered yet |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN_ID` | Discord (our `OursDiscordProvider`: each connected server is named after the server, not our app). No review for our use. Not offered yet |
 | `MASTODON_URL`, `MASTODON_CLIENT_ID`, `MASTODON_CLIENT_SECRET` | Mastodon, one server only (upstream default `https://mastodon.social`). Not offered yet |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_OAUTH_VERSION` | X (OAuth 2.0 client ID and secret; `X_OAUTH_VERSION=2` switches upstream's X channel to OAuth 2.0, which X requires for apps made from 01/12/2026). No review, but X charges per call (pay-per-use credits). Not offered yet; needs upstream commit fe070b0af. Pack: `ours/docs/platform-review/x.md` |
+| `TUMBLR_CLIENT_ID`, `TUMBLR_CLIENT_SECRET` | Tumblr (no review; 250 posts a day per user). Not offered yet. Pack: `ours/docs/platform-review/more-platforms.md` |
+| `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | Twitch (chat messages and announcements in the owner's own channel). Not offered yet |
+| `KICK_CLIENT_ID`, `KICK_SECRET` | Kick (chat messages in the owner's own channel). Not offered yet |
+| `DRIBBBLE_CLIENT_ID`, `DRIBBBLE_CLIENT_SECRET` | Dribbble (shots). Not offered yet |
+| `MEWE_APP_ID`, `MEWE_API_KEY`, `MEWE_HOST` | MeWe (developer programme by application; `MEWE_HOST` defaults to `https://mewe.com`). Not offered yet |
+| `WHOP_CLIENT_ID` | Whop forums (no client secret in upstream's code). Not offered yet |
+| `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` | Reddit (every new app needs Reddit's approval, commercial use needs a contract). Not offered |
+| `SLACK_ID`, `SLACK_SECRET` | Slack (commercial apps go through the Slack Marketplace). Not offered |
+| `DISABLE_X_ANALYTICS` | `true` on our live site: switches off X statistics and upstream's X auto-repost and auto-reply plugs, which read likes at our cost. Posting is unaffected |
 | Bluesky | Nothing to set: the owner connects with their handle and an app password (our `OursBlueskyProvider`). Hidden until we choose to offer it |
 
 How to get these: `PLATFORM_APPROVALS.md`.

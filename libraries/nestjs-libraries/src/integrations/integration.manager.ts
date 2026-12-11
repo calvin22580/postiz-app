@@ -43,6 +43,8 @@ import { OursYoutubeProvider } from '@gitroom/nestjs-libraries/ours/youtube/yout
 import { OursBlueskyProvider } from '@gitroom/nestjs-libraries/ours/bluesky/bluesky.provider'; // OURS (2026-12-09): Bluesky connect form asks for an app password
 import { oursSocialProviders } from '@gitroom/nestjs-libraries/ours/ours.social.providers'; // OURS (2026-11-15): our extra providers (Sandbox)
 import { OursLinkedinPageProvider } from '@gitroom/nestjs-libraries/ours/linkedin/linkedin.page.provider'; // OURS (2026-11-19): LinkedIn Page without OpenID Connect
+import { OursTiktokProvider } from '@gitroom/nestjs-libraries/ours/tiktok/tiktok.provider'; // OURS (2026-12-09): TikTok with fewer scopes and TikTok's posting rules
+import { OursDiscordProvider } from '@gitroom/nestjs-libraries/ours/discord/discord.provider'; // OURS (2026-12-11): Discord channel named after the owner's server
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -55,11 +57,11 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new ThreadsProvider(),
   new OursYoutubeProvider(), // OURS (2026-12-09): was new YoutubeProvider(); asks Google only for the three scopes we use (verification)
   new GmbProvider(),
-  new TiktokProvider(),
+  new OursTiktokProvider(), // OURS (2026-12-09): was new TiktokProvider(); 3 scopes, creator info, "Only me" until TikTok's audit
   new TiktokBusinessProvider(),
   new PinterestProvider(),
   new DribbbleProvider(),
-  new DiscordProvider(),
+  new OursDiscordProvider(), // OURS (2026-12-11): was new DiscordProvider(); names the channel after the owner's server, not our app, and keeps our brand in its messages
   new SlackProvider(),
   new KickProvider(),
   new TwitchProvider(),
