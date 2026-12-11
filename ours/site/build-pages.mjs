@@ -27,7 +27,7 @@ const APP_PATH = '/app/';
 const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
-const LASTMOD = '2026-12-10';
+const LASTMOD = '2026-12-11';
 const EARLY_ACCESS = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 
