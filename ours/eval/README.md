@@ -101,3 +101,15 @@ ANTHROPIC_API_KEY=… ours/eval/memory/run.sh writer --writer anthropic --from o
 ```
 
 The writer is the app's (Opus 5.5 by default, `--model` to change it). One run is six weeks of captions, about $0.40 to $0.60.
+
+## Weekly posts for every channel
+
+`ours/eval/platforms/run.sh` checks the posts written for the platforms added after Facebook, Instagram and LinkedIn. The app's caption writer writes one week for each fictional business in `checker/sets/unseen` (three businesses), three platforms at a time as a three-platform plan does: X, Threads and Bluesky; Google Business Profile, Pinterest and Tumblr; Mastodon, Telegram and Discord. The app's hard rules then check each caption, including each platform's length, hashtag, link and contact rules.
+
+```
+ours/eval/platforms/run.sh                                  # demo writer: free, checks the plumbing
+ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic
+ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic --groups "facebook,instagram,linkedin"
+```
+
+The run writes `runs/<time>/summary.md` (per platform: captions written, kept, the longest against the limit, the most hashtags against the limit, and every dropped caption with its reason) and `runs/<time>/captions.md` (every kept caption, to read for style). The writer is the app's (Opus 5.5 by default, `--model` to change it). The default run is nine weeks of captions, about $0.80 to $1.
