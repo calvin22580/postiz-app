@@ -22,7 +22,7 @@ Everything needed to set up the TikTok developer app, record the demo video and 
 | Developer account | support@kanosena.com |
 | App owner | Organisation **Steady Lamp Ltd** |
 | App name | `Kanosena` (must not mention TikTok or any other platform) |
-| App icon | `assets/app-icon-1024.png` (1024×1024 PNG, white K on teal) |
+| App icon | Submitted 11/12/2026 with `assets/app-icon-1024.png` (white K on teal). After the app review, swap to `assets/app-icon-600.png` (600×600 PNG, yellow K on violet, square corners as TikTok asks); TikTok allows no edits while an app is in review |
 | Category | Business (or the closest: Productivity) |
 | Description (shown on TikTok's consent screen) | `Kanosena helps UK small businesses plan and schedule social media posts. Nothing is posted until you approve it.` |
 | Terms of Service URL | `https://app.kanosena.com/terms.html` |
