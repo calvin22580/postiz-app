@@ -97,6 +97,7 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 
 - Upstream's channel works with one server (`MASTODON_URL`, default `https://mastodon.social`), so owners on other servers can't connect. Upstream's any-server version (`mastodon.custom.provider.ts`) is switched off upstream.
 - **Steps:** a mastodon.social account for Kanosena; Preferences, Development, New application named "Kanosena" with website `https://kanosena.com`, scopes `write:statuses`, `write:media`, `profile`, redirect `https://app.kanosena.com/integrations/social/mastodon`. GitHub secrets `MASTODON_CLIENT_ID` (client key), `MASTODON_CLIENT_SECRET`; unhide `mastodon`; deploy. The legal pages name Mastodon (mastodon.social) since 11/12/2026.
+- **11/12/2026:** mastodon.social account `kanosena` made by Calvin (support@kanosena.com), but its confirmation email never arrived (two resends; other mail reaches that iCloud address fine), so the app and keys wait. If it still doesn't arrive, change the account's email to another Kanosena address or ask mastodon.social's admins.
 - **Not done on purpose:** upstream's any-server channel (`mastodon.custom.provider.ts`) is switched off upstream and registers itself on each server as "Postiz". If customers on other servers ask, build our own version of it.
 
 ## WordPress
@@ -112,6 +113,7 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 - **Approval:** none. Register an app at tumblr.com/oauth/apps (signed in as a Kanosena Tumblr account). Tumblr's API agreement asks the app to say it uses Tumblr and that Tumblr did not build or endorse it (done in the privacy policy and terms), and to get the user's affirmative permission before posting (every post waits for the owner's approval). Limits: 250 posts a day per user, 5,000 API calls a day per app.
 - **App settings:** name "Kanosena", website `https://kanosena.com`, description from the Nextdoor answers above, contact support@kanosena.com, default callback and OAuth2 redirect `https://app.kanosena.com/integrations/social/tumblr`. Copy the OAuth consumer key and secret.
 - **Steps:** GitHub secrets `TUMBLR_CLIENT_ID` (consumer key), `TUMBLR_CLIENT_SECRET`; unhide `tumblr`; deploy. Requests now say `Kanosena/1.0`, not `Postiz/1.0`.
+- **Done 11/12/2026:** Tumblr account support@kanosena.com (made by Calvin), blog `kanosenaapp` ("kanosena" was taken), title Kanosena, yellow K picture; app "Kanosena" registered with the redirect above; GitHub secrets `TUMBLR_CLIENT_ID` and `TUMBLR_CLIENT_SECRET` (50 characters) set from the Mac; `tumblr` taken out of `HIDDEN_PROVIDERS` (Calvin's go needed to deploy).
 - **Check:** connect a test blog and post one approved post.
 
 ## DEV (dev.to)
