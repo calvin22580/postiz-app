@@ -109,12 +109,19 @@ test('disconnecting a channel and deleting the account erase the data', async ({
         timeout: 30_000,
       })
       .toBe(1);
-    const [gone] = await query(`select name, token, picture, "internalId" from "Integration" where id = $1`, [two.id]);
-    // the name stays, so connecting the same page again revives the row
-    expect(gone.name).toBe('Sandbox · Erase Cafe Two');
+    const [gone] = await query(
+      `select name, "customName", token, "refreshToken", picture, "internalId", "additionalSettings" from "Integration" where id = $1`,
+      [two.id]
+    );
+    // nothing the platform told us is left: connecting it again is a new channel
+    expect(gone.name).toBe('Disconnected channel');
+    expect(gone.customName).toBeNull();
+    expect(gone.internalId).toMatch(/^erased_/);
     expect(gone.token).not.toBe(two.token);
     expect(gone.token).toMatch(/^[0-9a-f]{32}$/);
+    expect(gone.refreshToken).toBe('');
     expect(gone.picture).toBeNull();
+    expect(gone.additionalSettings).toBe('[]');
     // the channel still connected is untouched
     const [kept] = await query(`select name, token from "Integration" where id = $1`, [one.id]);
     expect(kept).toEqual({ name: 'Sandbox · Erase Cafe One', token: one.token });
