@@ -143,6 +143,11 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             endorsed by or supported by Pinterest or Bluesky.
           </li>
           <li>
+            It also applies to X, Telegram, Discord and Mastodon accounts,
+            channels, groups and servers you connect. {name} is not affiliated
+            with, endorsed by or supported by X, Telegram, Discord or Mastodon.
+          </li>
+          <li>
             <strong>YouTube:</strong> {name} uses YouTube API Services. By
             connecting a YouTube channel to {name}, you agree to be bound by
             the{' '}

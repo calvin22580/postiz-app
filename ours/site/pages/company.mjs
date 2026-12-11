@@ -97,6 +97,31 @@ export const platforms = [
     sees: 'Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.',
     does: 'Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.',
   },
+  {
+    name: 'X',
+    status: 'next',
+    sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
+    does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers or statistics.',
+  },
+  {
+    name: 'Telegram channels and groups',
+    status: 'next',
+    sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
+    does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
+  },
+  {
+    name: 'Discord servers',
+    status: 'next',
+    sees: 'Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.',
+    does: 'Publish the posts you approve to the channel you choose. Our bot doesn’t read the messages in your server.',
+  },
+  {
+    name: 'Mastodon',
+    note: 'Accounts on mastodon.social.',
+    status: 'next',
+    sees: 'Your account ID, display name, username and picture on mastodon.social.',
+    does: 'Publish the posts you approve, with their pictures, and show you their favourites, boosts, replies and quotes.',
+  },
 ];
 
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,

@@ -99,6 +99,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `TELEGRAM_TOKEN` | `TELEGRAM_TOKEN` (bot token from @BotFather; once the bot exists, also add its username as a `TELEGRAM_BOT_NAME` var in `wrangler.jsonc`, see `ours/docs/platform-review/more-platforms.md`) |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` / `DISCORD_BOT_TOKEN_ID` | the same names (Discord application and its bot token) |
 | `MASTODON_CLIENT_ID` / `MASTODON_CLIENT_SECRET` | the same names (app registered on mastodon.social, upstream's default `MASTODON_URL`) |
+| `X_API_KEY` / `X_API_SECRET` | the same names (the X app's API key and secret, also called consumer key and secret; see `ours/docs/platform-review/x.md`) |
 
 To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.
 

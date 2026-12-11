@@ -81,6 +81,10 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             any Bluesky app password you gave us;
           </li>
           <li>
+            the access tokens, account, channel and server details and post
+            links we received from X, Telegram, Discord and Mastodon;
+          </li>
+          <li>
             the access tokens, account and page details, post links and
             statistics we received from Facebook, Instagram, LinkedIn, Google
             and TikTok.
@@ -118,7 +122,7 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </p>
         <p>
           The same goes for posts on Threads, videos on YouTube, pins on
-          Pinterest and posts on Bluesky.
+          Pinterest and posts on Bluesky, X, Telegram, Discord and Mastodon.
         </p>
       </Section>
 
@@ -158,6 +162,24 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>Bluesky:</strong> in Bluesky, open Settings, then Privacy
             and security, then App passwords, and delete the one you created
             for {name}.
+          </li>
+          <li>
+            <strong>X:</strong> in X, open Settings, then Apps and sessions
+            (Connected apps), choose {name} and revoke its access.
+          </li>
+          <li>
+            <strong>Telegram:</strong> open your channel or group&apos;s
+            settings and remove the {name} bot from its administrators and
+            members.
+          </li>
+          <li>
+            <strong>Discord:</strong> in your server&apos;s members list, kick
+            the {name} bot, then in User Settings open Authorized Apps and
+            deauthorise {name}.
+          </li>
+          <li>
+            <strong>Mastodon:</strong> on mastodon.social, open Preferences,
+            then Account, then Authorized apps, and revoke {name}.
           </li>
           <li>
             <strong>Google:</strong> in your Google Account, open Security,

@@ -229,6 +229,45 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             can delete the app password in Bluesky at any time.
           </li>
         </List>
+        <p className="font-[600]">
+          Information from X, Telegram, Discord and Mastodon
+        </p>
+        <p>
+          If you connect one of these, we receive an access token (for
+          Telegram, the ID of your channel or group instead), the ID of and
+          link to each post we publish for you, and:
+        </p>
+        <List>
+          <li>
+            <strong>X:</strong> your X user ID, name, username and profile
+            picture, and whether your account is verified, which sets how long
+            your posts can be. We use your permission to publish the posts you
+            approve, with any replies you wrote under them. When you type @ and
+            a name while writing a post, we look up matching public X accounts
+            so you can mention one. We do not read your timeline, your
+            followers or statistics about your posts.
+          </li>
+          <li>
+            <strong>Telegram:</strong> the name, ID, public username and
+            picture of the Telegram channel or group you add our bot to. Our
+            bot publishes the posts you approve there. While you connect, it
+            looks for the code you post in the chat, and deletes that message
+            if it is allowed to. We do not keep other messages from your chat.
+          </li>
+          <li>
+            <strong>Discord:</strong> your Discord user ID and username, the
+            ID, name and icon of the server you add our bot to, and the names of
+            its text channels, so you can choose where each post goes. Our bot
+            publishes the posts you approve to the channel you choose. It does
+            not read the messages in your server.
+          </li>
+          <li>
+            <strong>Mastodon:</strong> your account ID, display name, username
+            and profile picture on mastodon.social. We use your permission to
+            publish the posts you approve, with their pictures, and read the
+            public favourite, boost, reply and quote counts of those posts.
+          </li>
+        </List>
         <p>
           Section 5 explains the limits we put on how we use this information.
         </p>
@@ -430,7 +469,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             Everything in this section applies equally to what we receive from
-            Threads, YouTube, Pinterest and Bluesky.
+            Threads, YouTube, Pinterest, Bluesky, X, Telegram, Discord and
+            Mastodon.
           </li>
         </List>
         <div id="google-user-data" className="flex flex-col gap-[8px]">
@@ -582,6 +622,38 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             Bluesky&apos;s privacy policy
           </a>
           . Threads is part of Meta, and YouTube is part of Google.
+        </p>
+        <p>
+          We are not affiliated with, endorsed by or supported by X, Telegram,
+          Discord or Mastodon either. See{' '}
+          <a
+            href="https://x.com/en/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            X&apos;s privacy policy
+          </a>
+          ,{' '}
+          <a
+            href="https://telegram.org/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Telegram&apos;s privacy policy
+          </a>
+          ,{' '}
+          <a
+            href="https://discord.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Discord&apos;s privacy policy
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://mastodon.social/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            the privacy policy of mastodon.social
+          </a>
+          .
         </p>
       </Section>
 

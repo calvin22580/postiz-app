@@ -87,6 +87,11 @@ jobs:
           WORKER_DISCORD_BOT_TOKEN_ID: ${{ secrets.DISCORD_BOT_TOKEN_ID }}
           WORKER_MASTODON_CLIENT_ID: ${{ secrets.MASTODON_CLIENT_ID }}
           WORKER_MASTODON_CLIENT_SECRET: ${{ secrets.MASTODON_CLIENT_SECRET }}
+          # X (11/12/2026): pay-per-use API keys (consumer key and secret) of
+          # the Kanosena X app. Hidden until Calvin's go; see
+          # ours/docs/platform-review/x.md.
+          WORKER_X_API_KEY: ${{ secrets.X_API_KEY }}
+          WORKER_X_API_SECRET: ${{ secrets.X_API_SECRET }}
         run: |
           secrets_file="$RUNNER_TEMP/worker-secrets.json"
           jq -n 'env | with_entries(select((.key | startswith("WORKER_")) and .value != "") | .key |= ltrimstr("WORKER_"))' > "$secrets_file"

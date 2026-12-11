@@ -38,7 +38,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('10/12/2026');
+    expect(facts.lastUpdated).toBe('11/12/2026');
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -170,7 +170,7 @@ describe('legal pages', () => {
     expect(privacy).toContain('within 7 days');
     // the limits in section 5 apply to them too
     expect(privacy).toContain(
-      'Everything in this section applies equally to what we receive from Threads, YouTube, Pinterest and Bluesky.'
+      'Everything in this section applies equally to what we receive from Threads, YouTube, Pinterest, Bluesky, X, Telegram, Discord and Mastodon.'
     );
     expect(privacy).toContain('We never ask for your main Bluesky password.');
     expect(privacy).toContain(
@@ -189,6 +189,36 @@ describe('legal pages', () => {
     expect(deletion).toContain(
       'Data we received from YouTube is deleted within 7 days'
     );
+  });
+
+  it('covers X, Telegram, Discord and Mastodon before they are offered', () => {
+    const platforms = ['X', 'Telegram', 'Discord', 'Mastodon'];
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    const deletion = render(DataDeletion, legalFacts({}));
+    for (const platform of platforms) {
+      // what we receive and what we do with it, then how to remove access
+      expect(privacy).toContain(`<strong>${platform}:</strong>`);
+      expect(deletion).toContain(`<strong>${platform}:</strong>`);
+    }
+    expect(privacy).toContain('Information from X, Telegram, Discord and Mastodon');
+    // X statistics are switched off (DISABLE_X_ANALYTICS), so we say we don't read them
+    expect(privacy).toContain('We do not read your timeline, your followers or statistics about your posts.');
+    expect(privacy).toContain('We do not keep other messages from your chat.');
+    expect(privacy).toContain('It does not read the messages in your server.');
+    for (const url of [
+      'https://x.com/en/privacy',
+      'https://telegram.org/privacy',
+      'https://discord.com/privacy',
+      'https://mastodon.social/privacy-policy',
+    ]) {
+      expect(privacy).toContain(`href="${url}"`);
+    }
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain(
+      'not affiliated with, endorsed by or supported by X, Telegram, Discord or Mastodon'
+    );
+    expect(deletion).toContain('X, Telegram, Discord and Mastodon');
   });
 
   it('covers Threads, with how to remove access in Threads', () => {
