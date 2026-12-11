@@ -125,7 +125,8 @@ export const platforms = [
   },
   {
     name: 'Tumblr',
-    status: 'next',
+    note: 'For posts you write or schedule yourself. The posts we write each week don’t include Tumblr yet.',
+    status: 'now',
     sees: 'Your Tumblr username, and the name, title, web address and picture of your blogs.',
     does: 'Publish the posts you approve to the blog you pick, and show you their likes, reblogs and notes.',
   },
@@ -188,6 +189,13 @@ export const platforms = [
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '11/12/2026',
+    iso: '2026-12-11',
+    title: 'Tumblr is open',
+    bodyHtml:
+      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. As with X, the posts we write each week don’t include Tumblr yet, so Tumblr posts are the ones you write or schedule yourself. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+  },
   {
     date: '11/12/2026',
     iso: '2026-12-11',
