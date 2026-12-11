@@ -116,8 +116,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             <strong>Searches you watch:</strong> if you use &quot;Searches that
-            matter&quot;, the search phrases you choose to watch and their
-            monthly search figures.
+            matter&quot;, the search phrases we suggest and you choose to
+            watch, and their monthly search figures where we have them.
           </li>
           <li>
             <strong>Business details you add or correct</strong> in your
@@ -445,7 +445,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Contract',
             ],
             [
-              'Touch up the photos you choose, and look up figures for the searches you watch, when you use those features',
+              'Touch up the photos you choose, and look up how often people search for phrases built from your services and town, when you use those features',
               'Contract',
             ],
             [
@@ -504,8 +504,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             <strong>Photo touch-ups.</strong> If you ask for a touch-up, the
-            photo and the touch-up you chose are sent to Google&apos;s Gemini
-            API (see section 6), which returns an edited copy. Touch-ups are
+            photo, the touch-up you chose and your description of what to
+            remove, if any, are sent to Google&apos;s Gemini API (see section
+            6), which returns an edited copy. Touch-ups are
             told never to add people, objects or text. Google adds an invisible
             SynthID watermark to every image it edits, and posts that use a
             touched-up photo are marked as made with AI where the platform
@@ -902,7 +903,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'DataForSEO OÜ',
-              'Provides the monthly search figures for "Searches that matter". We send it search phrases and the country, not details about you',
+              'Provides the monthly search figures for "Searches that matter". We send it search phrases made from the services and town in your business profile, and the country and language, never your name, contact or account details',
               'European Union (Estonia)',
             ],
             [

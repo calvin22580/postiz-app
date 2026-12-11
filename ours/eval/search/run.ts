@@ -11,7 +11,7 @@
 // at all, so a wrong request shape shows up here rather than on the live site.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
+import { emptyFields, ProfileClaim } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
   chooseSuggestions,
   createSearchDataProvider,
@@ -45,7 +45,7 @@ const { businesses }: { businesses: Business[] } = JSON.parse(
 const runDir = path.join(evalRoot, 'runs', `${new Date().toISOString().replace(/[:.]/g, '-')}-${setName}`);
 mkdirSync(runDir, { recursive: true });
 
-const claim = (value: string) => ({ value, origin: 'website' as const, sources: [] });
+const claim = (value: string): ProfileClaim => ({ value, origin: 'website', sources: [] });
 
 interface Row {
   business: string;

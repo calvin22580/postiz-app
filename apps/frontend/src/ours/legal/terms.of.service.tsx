@@ -288,8 +288,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             <strong>What we do with it:</strong> storing it, drafting and
-            checking posts with AI, touching up photos you choose, and
-            publishing what you approve to the accounts you connect;
+            checking posts with AI, learning from your changes how you like
+            posts written, touching up photos you choose, and publishing what
+            you approve to the accounts you connect;
           </li>
           <li>
             <strong>Kinds of personal data:</strong> names, photos, contact

@@ -33,7 +33,7 @@ on:
         type: string
         default: '1'
       limit:
-        description: Only the first N cases (0 = all), for a pilot
+        description: "Blog and caption Checkers only: the first N cases (0 = all), for a pilot"
         type: string
         default: '0'
       set:
@@ -87,19 +87,25 @@ jobs:
         if: inputs.suite == 'blog-checker'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: ours/eval/blog/run.sh --set "${SET:-long}" --models "${MODELS:-claude-sonnet-5-5}" --reps "$REPS" --limit "$LIMIT"
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/blog/run.sh --set "${SET:-long}" --models "${MODELS:-claude-sonnet-5-5}" --reps "$REPS" --limit "$LIMIT"
 
       - name: Caption Checker
         if: inputs.suite == 'caption-checker'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: ours/eval/checker/run.sh --set "${SET:-personas}" --models "${MODELS:-claude-sonnet-5-5}" --reps "$REPS" --limit "$LIMIT"
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/checker/run.sh --set "${SET:-personas}" --models "${MODELS:-claude-sonnet-5-5}" --reps "$REPS" --limit "$LIMIT"
 
       - name: Memory keeper
         if: inputs.suite == 'memory'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: ours/eval/memory/run.sh --set "${SET:-hard}" --keepers "${MODELS:-plain}" --reps "$REPS"
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/memory/run.sh --set "${SET:-hard}" --keepers "${MODELS:-plain}" --reps "$REPS"
 
       - name: Search data
         if: inputs.suite == 'search'
@@ -107,7 +113,7 @@ jobs:
           OURS_DATAFORSEO_LOGIN: ${{ secrets.OURS_DATAFORSEO_LOGIN }}
           OURS_DATAFORSEO_PASSWORD: ${{ secrets.OURS_DATAFORSEO_PASSWORD }}
         run: |
-          [ -n "$OURS_DATAFORSEO_LOGIN" ] || { echo "The OURS_DATAFORSEO_LOGIN repository secret is not set"; exit 1; }
+          [ -n "$OURS_DATAFORSEO_LOGIN" ] && [ -n "$OURS_DATAFORSEO_PASSWORD" ] || { echo "The OURS_DATAFORSEO_LOGIN and OURS_DATAFORSEO_PASSWORD repository secrets must both be set"; exit 1; }
           ours/eval/search/run.sh --set "${SET:-sample}"
 
       - name: Photo touch-ups
