@@ -1,9 +1,10 @@
 'use client';
 // OURS: one post on the review screen. While it waits for the owner it can be
-// approved, edited, rewritten or rejected; a rejected post can be brought
-// back; an approved post is scheduled and no longer changes here, but its
-// card follows what happens to it in the calendar (moved, sent, deleted).
+// approved, edited, rewritten, rejected or copied; a rejected post can be
+// brought back; an approved post is scheduled and no longer changes here, but
+// its card follows what happens to it in the calendar (moved, sent, deleted).
 import { FC, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { countLength } from '@gitroom/helpers/utils/count.length';
@@ -91,6 +92,10 @@ const describeDetails = (details: string[]) => {
 
 type Mode = 'view' | 'edit' | 'rewrite';
 
+// "Copy text": the words that were copied, and whether the browser copied
+// them or the owner has to (no clipboard, or permission refused)
+type Copied = { text: string; outcome: 'copied' | 'manual' };
+
 // Where a post goes when the owner approves it
 export interface Destination {
   channelId: string;
@@ -143,6 +148,48 @@ export const CaptionCard: FC<{
   useEffect(() => {
     if (caption.status !== 'PENDING_APPROVAL') setMode('view');
   }, [caption.status]);
+
+  // "Copy text" puts the saved words, exactly as shown, on the clipboard for
+  // the owner to paste into a post in the calendar. It only touches the
+  // clipboard: nothing is sent, saved, approved or scheduled.
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const copyRun = useRef(0);
+  const [copied, setCopied] = useState<Copied | null>(null);
+  // a new version, an edit or rewrite, or a new status: an earlier copy says
+  // nothing about the words now on screen, even if it is still on its way
+  useEffect(() => {
+    copyRun.current++;
+    setCopied(null);
+  }, [caption.text, caption.status, mode]);
+  const copyShown = copied?.text === caption.text ? copied : null;
+  // on a real account, approving schedules the post; otherwise the owner
+  // schedules it in the calendar themselves
+  const inCalendar = !destination?.real;
+
+  // the browser wouldn't copy: select the words for the owner to copy
+  const selectText = () => {
+    const selection = window.getSelection?.();
+    if (!textRef.current || !selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(textRef.current);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  const copyText = async () => {
+    const text = caption.text;
+    const run = ++copyRun.current;
+    setCopied(null);
+    let outcome: Copied['outcome'] = 'copied';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      outcome = 'manual';
+    }
+    if (run !== copyRun.current) return;
+    if (outcome === 'manual') selectText();
+    setCopied({ text, outcome });
+  };
 
   const act = async (
     kind: NonNullable<typeof busy>,
@@ -352,7 +399,7 @@ export const CaptionCard: FC<{
               </span>
             </div>
           ) : (
-            <p className="whitespace-pre-wrap text-[15px] leading-[1.6]" data-testid="caption-text">
+            <p ref={textRef} className="whitespace-pre-wrap text-[15px] leading-[1.6]" data-testid="caption-text">
               {caption.text}
             </p>
           )}
@@ -477,6 +524,9 @@ export const CaptionCard: FC<{
                 {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
               </PrimarySmallButton>
             )}
+            <SecondaryButton testId="caption-copy" disabled={!!busy} onClick={copyText}>
+              Copy text
+            </SecondaryButton>
             <SecondaryButton
               testId="caption-edit"
               disabled={!!busy}
@@ -517,10 +567,44 @@ export const CaptionCard: FC<{
                 Connect {aPlatform(caption.platform)} channel from your calendar to approve this post.
               </span>
             )}
+            {/* always there, so screen readers hear what copying did */}
+            <p
+              role="status"
+              data-testid="caption-copy-status"
+              data-outcome={copyShown?.outcome}
+              className={copyShown ? 'basis-full text-[13px] leading-[1.5]' : 'sr-only'}
+            >
+              {copyShown && <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar} />}
+            </p>
           </div>
         )
       )}
     </article>
+  );
+};
+
+// What "Copy text" did. When approving won't schedule the post on the owner's
+// own account, it says how to schedule it in the calendar.
+const CopyNote: FC<{ outcome: Copied['outcome']; inCalendar: boolean }> = ({ outcome, inCalendar }) => {
+  const calendar = (
+    <Link href="/launches" className="underline">
+      your calendar
+    </Link>
+  );
+  if (outcome === 'copied') {
+    return inCalendar ? (
+      <>Copied. To share it, paste it into a new post in {calendar}, then choose an account and a time.</>
+    ) : (
+      <>Copied.</>
+    );
+  }
+  return inCalendar ? (
+    <>
+      Your browser didn’t let us copy it. Select the words above and copy them yourself, then paste them into a new
+      post in {calendar}.
+    </>
+  ) : (
+    <>Your browser didn’t let us copy it. Select the words above and copy them yourself.</>
   );
 };
 
