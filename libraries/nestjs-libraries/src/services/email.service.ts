@@ -153,16 +153,21 @@ export class EmailService {
           replyTo,
           headers
         );
-        if (!privateDelivery) console.log(sends); // OURS (2026-12-12)
+        if (!privateDelivery) console.log(sends); // OURS (2026-12-12): keep private recipients out of logs
         return;
       } catch (err) {
         lastErr = err;
-        if (!privateDelivery) console.log(`Email attempt ${attempt + 1}/3 failed:`, err); // OURS (2026-12-12)
+        if (!privateDelivery) console.log(`Email attempt ${attempt + 1}/3 failed:`, err); // OURS (2026-12-12): provider errors can contain addresses
         if (attempt < 2) {
           await timer(700);
         }
       }
     }
-    if (!privateDelivery) console.log(`Email to ${to} failed after 3 attempts:`, lastErr); // OURS (2026-12-12)
+    // OURS (2026-12-12): report the failure without naming the recipient.
+    if (privateDelivery) {
+      console.warn('Private email delivery failed after 3 attempts.');
+      return;
+    }
+    console.log(`Email to ${to} failed after 3 attempts:`, lastErr);
   }
 }

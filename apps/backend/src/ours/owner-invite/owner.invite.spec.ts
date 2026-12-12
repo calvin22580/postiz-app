@@ -13,6 +13,7 @@ import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
+import { NewsletterService } from '@gitroom/nestjs-libraries/newsletter/newsletter.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OwnerEmailDto, OwnerRegistrationDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -217,8 +218,28 @@ describe('invited workspace', () => {
     vi.mocked(AuthChecker.verifyJWT).mockReturnValue(claims);
     await expect(f.auth.activate('mock', '')).resolves.toBeTruthy();
     expect(f.users.activateUser).toHaveBeenCalledWith('owner');
+    expect(NewsletterService.register).not.toHaveBeenCalled();
     await expect(f.auth.activate('mock', '')).resolves.toBe(false);
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
+  });
+
+  it('rejects an expired verification link without activating or logging in', async () => {
+    const f = setup();
+    vi.mocked(AuthChecker.verifyJWT).mockImplementationOnce(() => { throw new Error('expired'); });
+    await expect(f.auth.activate('expired', '')).resolves.toBe(false);
+    expect(f.users.activateUser).not.toHaveBeenCalled();
+    expect(AuthChecker.signJWT).not.toHaveBeenCalled();
+  });
+
+  it('leaves the standard activation path alone for ordinary links', async () => {
+    const f = setup();
+    vi.stubEnv('OURS_OWNER_INVITE', undefined);
+    vi.mocked(AuthChecker.verifyJWT).mockReturnValueOnce({ id: 'ordinary', email: f.email, activated: false });
+    f.users.getUserByEmail.mockResolvedValueOnce({ id: 'ordinary', email: f.email, activated: false } as User);
+    f.users.activateUser.mockResolvedValueOnce(undefined);
+    await expect(f.auth.activate('ordinary', '')).resolves.toBeTruthy();
+    expect(f.users.activateUser).toHaveBeenCalledWith('ordinary');
+    expect(NewsletterService.register).toHaveBeenCalledTimes(1);
   });
 
   it('checks the exact address and code, expiry, revocation and one outstanding invitation', async () => {
@@ -302,11 +323,13 @@ describe('invited workspace', () => {
 
   it('keeps provider errors private and never activates on email failure', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const f = setup();
     f.sendEmail.mockRejectedValue(new Error(f.email));
     await f.register((await f.issue()).code);
     expect(f.sendEmail).toHaveBeenCalledTimes(3);
     expect(log).not.toHaveBeenCalled();
+    expect(warn.mock.calls).toEqual([['Private email delivery failed after 3 attempts.']]);
     await expect(f.login()).rejects.toThrow('not activated');
   });
 

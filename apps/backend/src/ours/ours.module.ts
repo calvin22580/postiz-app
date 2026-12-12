@@ -44,8 +44,8 @@ import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.r
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
-import { OwnerInviteAdminController, OwnerRegistrationController } from './owner-invite/owner.invite.controller';
-import { OwnerInviteService } from './owner-invite/owner.invite.service';
+import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
+import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
 import { ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 

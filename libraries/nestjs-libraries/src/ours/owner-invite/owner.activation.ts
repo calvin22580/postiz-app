@@ -19,6 +19,21 @@ export function ownerActivation(user: { id: string; email: string }) {
   }, { expiresIn: '24h' });
 }
 
+// Treat expired and invalid links like a link that has already been used.
+// This only verifies the signature. Account lookups still report failures.
+export function verifiedActivation(code: string) {
+  try {
+    return AuthService.verifyJWT(code) as {
+      id: string;
+      activated: boolean;
+      email?: string;
+      ownerActivation?: string;
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Accept previously sent verification links even after the pilot is off.
 // An address change or a credential switch invalidates the link.
 export async function activationOwner(

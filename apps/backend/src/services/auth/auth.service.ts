@@ -15,7 +15,7 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
-import { activationOwner, ownerActivation, ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
+import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
 @Injectable()
 export class AuthService {
@@ -355,26 +355,21 @@ export class AuthService {
   }
 
   async activate(code: string, tracking: string) {
-    let user = AuthChecker.verifyJWT(code) as {
-      id: string;
-      activated: boolean;
-      email: string;
-      ownerActivation?: string; // OURS (2026-12-12): signed account binding
-    };
-    // OURS (2026-12-12): resolve the email from the account instead of the URL.
-    if (user.ownerActivation) {
-      user = await activationOwner(user, this._userService);
-      if (!user) return false;
-    }
-    if (user.id && !user.activated) {
+    // OURS (2026-12-12): recognise expired links and resolve private invitations.
+    const link = verifiedActivation(code);
+    if (!link) return false;
+    const user = link.ownerActivation ? await activationOwner(link, this._userService) : link;
+    if (user?.id && user.email && !user.activated) {
       const getUserAgain = await this._userService.getUserByEmail(user.email);
-      if (getUserAgain.activated) {
+      if (!getUserAgain || getUserAgain.id !== user.id || getUserAgain.activated) { // OURS (2026-12-12): match the same inactive account
         return false;
       }
       await this._userService.activateUser(user.id);
       user.activated = true;
-      this._track('register', user.email, tracking).catch((err) => {});
-      await NewsletterService.register(user.email);
+      if (!link.ownerActivation) { // OURS (2026-12-12): a private verification is not a marketing opt-in
+        this._track('register', user.email, tracking).catch((err) => {});
+        await NewsletterService.register(user.email);
+      }
       return this.jwt(user as any);
     }
 
