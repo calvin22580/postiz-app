@@ -137,6 +137,7 @@ const StartForm: FC<{
       <div className="flex gap-[10px] mobile:flex-col">
         <input
           id="ours-website"
+          disabled={submitting}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => {
@@ -248,6 +249,7 @@ const OwnerForm: FC<{
           autoFocus
           required
           maxLength={200}
+          disabled={submitting}
           value={businessName}
           onChange={(e) => setBusinessName(e.target.value)}
           onKeyDown={(e) => {
@@ -267,6 +269,7 @@ const OwnerForm: FC<{
           id="ours-owner-service"
           required
           maxLength={600}
+          disabled={submitting}
           value={service}
           onChange={(e) => setService(e.target.value)}
           onKeyDown={(e) => {
@@ -693,10 +696,17 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
   const refresh = useCallback(async (reopen: boolean) => {
     if (!orgId || !active.current) return null;
     const seq = ++latestRead.current;
+    // A save can supersede a pending read. Keep the newer data and explain
+    // why the conflicted form is still open, even if the old read failed.
+    const savedBefore = ownSaves.current.size;
+    const superseded = () =>
+      reopen && active.current && ownSaves.current.size > savedBefore
+        ? 'Another change was saved while we were checking. Please try again to see the latest version.'
+        : null;
     setLoadFailed(false);
     try {
       const result = await loadLatest();
-      if (seq !== latestRead.current || !result) return null;
+      if (seq !== latestRead.current || !result) return superseded();
       if (reopen) {
         // Discard late saves from forms replaced by this explicit refresh.
         ownSaves.current.clear();
@@ -704,7 +714,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
       }
       setReady(true);
     } catch (err) {
-      if (seq !== latestRead.current) return null;
+      if (seq !== latestRead.current) return superseded();
       if (err instanceof BusinessSwitchedError) {
         setSwitchedBusiness(true);
         if (reopen) profileNavigation.reload();

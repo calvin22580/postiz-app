@@ -5,6 +5,8 @@
 // lands only on the business and profile version the screen was showing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { BuildBusinessProfileDto, UpdateProfileFieldDto } from './dtos/business.profile.dto';
 import { Prisma } from '@prisma/client';
 import { BusinessProfileRepository } from '@gitroom/nestjs-libraries/ours/profile/business.profile.repository';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
@@ -26,6 +28,18 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
+
+describe('profile context in older forms', () => {
+  it.each([
+    new BuildBusinessProfileDto(),
+    new UpdateProfileFieldDto(),
+  ])('allows a missing context but refuses an explicit null', async (form) => {
+    Object.assign(form, { values: ['Example'], url: 'workshop.example' });
+    expect(await validate(form)).toEqual([]);
+    Object.assign(form, { context: null });
+    expect((await validate(form)).map((issue) => issue.property)).toEqual(['context']);
+  });
+});
 
 const dnsCheck = vi.hoisted(() => ({
   hook: null as null | ((url: URL) => Promise<void>),

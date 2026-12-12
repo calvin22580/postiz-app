@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
-import type { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
+import { PROFILE_FIELD_KEYS, type ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 export type ProfileStatus = 'CRAWLING' | 'EXTRACTING' | 'READY' | 'FAILED';
 
@@ -54,12 +54,33 @@ export const isProfileResponse = (body: unknown): body is ProfileResponse => {
     return false;
   }
   if (candidate.profile === null) return true;
-  const profile = candidate.profile as Record<string, unknown> | undefined;
+  const profile = candidate.profile as BusinessProfile | undefined;
+  if (!profile || !['CRAWLING', 'EXTRACTING', 'READY', 'FAILED'].includes(profile.status)) {
+    return false;
+  }
+  const { fields, pages, progress } = profile;
   return (
-    !!profile &&
-    typeof profile.status === 'string' &&
-    !!profile.fields &&
-    typeof profile.fields === 'object'
+    typeof profile.websiteUrl === 'string' &&
+    (profile.errorMessage === null || typeof profile.errorMessage === 'string') &&
+    (progress === null ||
+      (typeof progress?.done === 'number' && typeof progress.total === 'number' &&
+        ['checking', 'reading', 'writing'].includes(progress.stage))) &&
+    Array.isArray(pages) &&
+    pages.every((p) => typeof p?.url === 'string' && typeof p.title === 'string') &&
+    PROFILE_FIELD_KEYS.every((key) => {
+      const claims = fields?.[key]?.claims;
+      return (
+        Array.isArray(claims) &&
+        claims.every((claim) =>
+          typeof claim?.value === 'string' &&
+          (claim.origin === 'owner' || claim.origin === 'website') &&
+          Array.isArray(claim.sources) &&
+          claim.sources.every((source) =>
+            typeof source?.quote === 'string' && typeof source.url === 'string'
+          )
+        )
+      );
+    })
   );
 };
 

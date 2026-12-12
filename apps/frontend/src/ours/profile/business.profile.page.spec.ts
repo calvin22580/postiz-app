@@ -645,6 +645,89 @@ describe('pending responses and open edits', () => {
     }
   );
 
+  it('waits for completed text before saving and locks that edit until its reply', async () => {
+    const late = holdResponse();
+    request
+      .mockResolvedValueOnce(named('org-a', 'First workshop'))
+      .mockReturnValueOnce(late.pending);
+    renderPage();
+    await screen.findByText('First workshop');
+    const card = within(screen.getByTestId('profile-field-phone'));
+    fireEvent.click(card.getByRole('button', { name: 'Add' }));
+    const field = card.getByRole('textbox') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'Example' } });
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(request).toHaveBeenCalledTimes(2);
+    const cancel = card.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
+    expect(cancel.disabled).toBe(true);
+    expect(field.disabled).toBe(true);
+    fireEvent.click(cancel);
+    await late.finish(conflict());
+    expect(card.getByRole('textbox')).toBe(field);
+    expect(field.value).toBe('Example');
+    expect(field.disabled).toBe(false);
+    expect(cancel.disabled).toBe(false);
+    expect(card.getByTestId('profile-show-latest')).toBeTruthy();
+  });
+
+  it('keeps the edit when an apparent success cannot be displayed safely', async () => {
+    const bad = [
+      { fields: {} },
+      { pages: null },
+      { pages: [{ url: 5 }] },
+      { status: 'unexpected' },
+      { fields: { ...emptyFields(), phone: { claims: [null] } } },
+      { fields: { ...emptyFields(), services: { claims: [{ value: 'A', origin: 'website', sources: [{}] }] } } },
+    ];
+    request.mockResolvedValueOnce(named('org-a', 'First workshop'));
+    for (const partial of bad) {
+      request.mockResolvedValueOnce(jsonResponse({
+        organizationId: 'org-a',
+        context: 'invalid',
+        profile: { ...makeProfile(), ...partial },
+      }));
+    }
+    renderPage();
+    await screen.findByText('First workshop');
+    const card = add();
+    for (let i = 0; i < bad.length; i++) {
+      if (i > 0) fireEvent.click(card.getByRole('button', { name: 'Save' }));
+      expect((await card.findByRole('alert')).textContent).toContain('couldn’t confirm');
+      expect((card.getByRole('textbox') as HTMLInputElement).value).toBe('Example');
+      expect(toast).not.toHaveBeenCalled();
+    }
+    expect(request).toHaveBeenCalledTimes(bad.length + 1);
+  });
+
+  it('explains how to refresh if another save finishes during Show latest', async () => {
+    const save = holdResponse();
+    const refresh = holdResponse();
+    request
+      .mockResolvedValueOnce(named('org-a', 'First workshop'))
+      .mockReturnValueOnce(save.pending)
+      .mockResolvedValueOnce(conflict())
+      .mockReturnValueOnce(refresh.pending)
+      .mockResolvedValueOnce(named('org-a', 'Latest version'));
+    renderPage();
+    await screen.findByText('First workshop');
+    add();
+    const other = add('email');
+    fireEvent.click(await other.findByTestId('profile-show-latest'));
+    await save.finish(named('org-a', 'Saved version'));
+    await refresh.finish(named('org-a', 'Older version'));
+    expect(screen.getByText('Saved version')).toBeTruthy();
+    expect(screen.queryByText('Older version')).toBeNull();
+    expect((other.getByRole('textbox') as HTMLInputElement).value).toBe('Example');
+    expect((await other.findByTestId('profile-refresh-error')).textContent).toContain('try again');
+    fireEvent.click(other.getByTestId('profile-show-latest'));
+    await screen.findByText('Latest version');
+    expect(screen.queryByTestId('profile-show-latest')).toBeNull();
+    expect(request).toHaveBeenCalledTimes(5);
+  });
+
   it('keeps an unfinished website address when another field saves', async () => {
     request
       .mockResolvedValueOnce(named('org-a', 'First workshop'))
@@ -788,6 +871,8 @@ describe('collapsible forms preserve state, busy guards, and 409 locks', () => {
     expect(wrapper.hidden).toBe(false);
     const savingBtn = screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement;
     expect(savingBtn.disabled).toBe(true);
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('One thing you do or sell') as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(savingBtn);
     fireEvent.keyDown(screen.getByLabelText('Business name'), { key: 'Enter' });
     fireEvent.keyDown(screen.getByLabelText('One thing you do or sell'), { key: 'Enter' });
@@ -806,6 +891,8 @@ describe('collapsible forms preserve state, busy guards, and 409 locks', () => {
 
     fireEvent.click(toggle);
     expect(wrapper.hidden).toBe(false);
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText('One thing you do or sell') as HTMLInputElement).disabled).toBe(false);
     const alert = screen.getByTestId('profile-owner-error');
     expect(alert.textContent).toContain('changed in another tab');
     const saveBtn = screen.getByRole('button', { name: 'Save my details' }) as HTMLButtonElement;
@@ -921,6 +1008,7 @@ describe('collapsible forms preserve state, busy guards, and 409 locks', () => {
     expect(wrapper.hidden).toBe(false);
     const startingBtn = screen.getByRole('button', { name: 'Starting…' }) as HTMLButtonElement;
     expect(startingBtn.disabled).toBe(true);
+    expect((screen.getByLabelText('Your website address') as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(startingBtn);
     fireEvent.keyDown(screen.getByLabelText('Your website address'), { key: 'Enter' });
     fireEvent.submit(form);
@@ -938,6 +1026,7 @@ describe('collapsible forms preserve state, busy guards, and 409 locks', () => {
 
     fireEvent.click(toggle);
     expect(wrapper.hidden).toBe(false);
+    expect((screen.getByLabelText('Your website address') as HTMLInputElement).disabled).toBe(false);
     const alert = screen.getByTestId('profile-error');
     expect(alert.textContent).toContain('changed in another tab');
     const readBtn = screen.getByRole('button', { name: 'Read my website' }) as HTMLButtonElement;

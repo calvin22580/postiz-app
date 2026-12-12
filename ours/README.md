@@ -314,10 +314,12 @@ entered their details) saves nothing and gives its read back. Browser test:
 **Saving onto the right profile.** `GET /ours/business-profile` and profile
 write responses also return `organizationId` and `context` (one opaque value for
 which business it is and which version of its profile, or that it has none yet).
-The screen's writes send `context` back, and the backend refuses with a 409 when
-either changed since, before anything else happens (no trial started, no
-allowance used, no newer read timed out). Required on `/manual` and `/keep`;
-optional on `/build` and `PUT /fields/:key`, so older screens still work.
+The screen sends `context` back on every write. If the backend sees a different
+business or version when it checks the request, it returns 409 before checking
+the plan or timing out a website read. The context is required on `/manual` and
+`/keep` and optional on `/build` and `PUT /fields/:key` for older screens.
+A later conflict during a first plan check can still start the trial clock.
+The website read itself is refunded if the conditional write loses that race.
 `POST /ours/business-profile/build` checks the stored version before and after
 DNS validation and starts the build conditionally (unique create when empty, or
 matching status and `updatedAt`), returning any claimed allowance ticket once on

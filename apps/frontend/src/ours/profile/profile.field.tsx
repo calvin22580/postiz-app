@@ -191,6 +191,7 @@ export const ProfileFieldCard: FC<{
           {multiple || long ? (
             <textarea
               autoFocus
+              disabled={saving}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               rows={multiple ? Math.max(3, draft.split('\n').length + 1) : 3}
@@ -200,9 +201,12 @@ export const ProfileFieldCard: FC<{
           ) : (
             <input
               autoFocus
+              disabled={saving}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
+                // Enter can confirm a character in an input method editor.
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   if (!problem?.changed) void save();
@@ -240,6 +244,7 @@ export const ProfileFieldCard: FC<{
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={() => setEditing(false)}
               className="h-[38px] px-[18px] rounded-[8px] text-[14px] text-textItemBlur hover:text-newTextColor"
             >

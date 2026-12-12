@@ -2,7 +2,7 @@
 import {
   ArrayMaxSize,
   IsArray,
-  IsOptional,
+  ValidateIf,
   IsString,
   MaxLength,
   MinLength,
@@ -18,7 +18,7 @@ export class BuildBusinessProfileDto {
   @MaxLength(500)
   url: string;
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MaxLength(128)
   context?: string;
@@ -31,7 +31,7 @@ export class UpdateProfileFieldDto {
   @MaxLength(600, { each: true })
   values: string[];
 
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsString()
   @MaxLength(128)
   context?: string;
