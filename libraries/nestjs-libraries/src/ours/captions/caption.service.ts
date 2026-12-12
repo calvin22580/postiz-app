@@ -78,7 +78,7 @@ import {
   NO_GRAPHIC,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
-import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { CalendarPost, PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/performance.insights';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
@@ -96,6 +96,7 @@ export const CAPTION_CHECK_FEATURE = 'caption-check';
 // only; after that the owner can still edit it themselves.
 export const MAX_REWRITES = 5;
 const STALE_AFTER_MS = 10 * 60 * 1000;
+const WRITING_ERROR = 'Something went wrong while writing your captions. Please try again.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
 
@@ -245,31 +246,34 @@ export class CaptionService {
 
     // Milestone 7: one week from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'captionWeeks');
-    let week;
-    let seasonal: CaptionFact[];
-    let preferences: WriterPreferences | null = null;
-    let platforms: CaptionPlatform[];
+    let week: StoredCaptionWeek | null = null;
     try {
-      platforms = await this.platformsForWeek(orgId);
-      week = await this._captionRepository.claimWeek(orgId, weekStart, tz);
-      // Milestone 6: UK dates that fit this week, if the owner wants them
-      seasonal = week ? await this.seasonalFacts(orgId, weekStart) : [];
-      // Milestone 8: kinds of post that clearly did better or worse before
-      preferences = week ? await this._performanceService.writerPreferences(orgId) : null;
-    } catch (e) {
-      await this._planService.giveBack(orgId, ticket);
-      throw e;
+      week = await this._captionRepository.claimWeek(orgId, weekStart, tz, ticket.period);
+    } finally {
+      // Only a failed claim or a lost race leaves the ticket with us.
+      // Once WRITING, the attempt owns it even if preparation fails.
+      if (!week) {
+        await this._planService.giveBack(orgId, ticket);
+      }
     }
     if (!week) {
-      // another request started (or finished) this week first
-      await this._planService.giveBack(orgId, ticket);
       return this.getWeek(orgId);
     }
-    // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, week, [...facts, ...seasonal], toneFromProfile(profile.fields), undefined, ticket, preferences, platforms).catch(
-      (e) =>
-        this._logger.error(`Caption writing crashed for org=${orgId}: ${e?.message}`)
-    );
+    try {
+      const platforms = await this.platformsForWeek(orgId);
+      // Milestone 6: UK dates that fit this week, if the owner wants them
+      const seasonal = await this.seasonalFacts(orgId, weekStart);
+      // Milestone 8: kinds of post that clearly did better or worse before
+      const preferences = await this._performanceService.writerPreferences(orgId);
+      // background: the request returns now, the screen polls for progress
+      this.runWriting(orgId, week, [...facts, ...seasonal], toneFromProfile(profile.fields), undefined, preferences, platforms).catch(
+        (e) =>
+          this._logger.error(`Caption writing crashed for org=${orgId}: ${e?.message}`)
+      );
+    } catch (e) {
+      await this._captionRepository.failWeek(orgId, week.id, WRITING_ERROR, week.startedAt);
+      throw e;
+    }
     return this.getWeek(orgId);
   }
 
@@ -279,7 +283,6 @@ export class CaptionService {
     facts: CaptionFact[],
     tone: string,
     writer: CaptionWriter = createCaptionWriter(),
-    ticket?: UsageTicket,
     preferences?: WriterPreferences | null,
     // the platforms the plan includes; all of them when not given
     platforms?: CaptionPlatform[],
@@ -345,8 +348,6 @@ export class CaptionService {
       }
       this._logger.warn(`Caption week ${week.id} for org=${orgId} was no longer being written; results discarded`);
     } catch (e) {
-      // a week that wasn't written doesn't count towards the plan
-      await this._planService.giveBack(orgId, ticket);
       const known = e instanceof CaptionWriterError;
       if (!known) {
         this._logger.error(`Caption writing failed for org=${orgId}: ${(e as Error)?.stack}`);
@@ -354,16 +355,10 @@ export class CaptionService {
       await this._captionRepository.failWeek(
         orgId,
         week.id,
-        known
-          ? (e as Error).message
-          : 'Something went wrong while writing your captions. Please try again.',
+        known ? (e as Error).message : WRITING_ERROR,
         week.startedAt
       );
-      return;
     }
-    // Discarded captions have already been logged for fair use. Return the
-    // week outside the writer's error handler so a refund is never retried.
-    await this._planService.giveBack(orgId, ticket);
   }
 
   // Milestone 7: a week is written only for as many platforms as the plan

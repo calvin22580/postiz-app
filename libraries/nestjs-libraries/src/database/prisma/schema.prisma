@@ -2028,6 +2028,8 @@ model OursCaptionWeek {
   // Milestone 8: the kinds of post this week leaned towards (or away from)
   // because of past results, and whether those results were simulated
   preferences    Json?
+  // OURS (2026-12-12): original captionWeeks allowance held while writing.
+  claimedPeriod  String?
   startedAt      DateTime              @default(now())
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt

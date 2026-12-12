@@ -101,8 +101,10 @@ export class CaptionRepository {
   // One week per organisation and start date. A failed week is reused for a
   // retry; two requests at once can only start one week (the unique index).
   // Returns null when the week is already being written or written.
-  async claimWeek(orgId: string, weekStart: string, timezone: string) {
-    const retry = await this._week.model.oursCaptionWeek.updateMany({
+  // Return the retry in the write itself. Losing a second read mustn't
+  // leave a WRITING row whose allowance the caller has already returned.
+  async claimWeek(orgId: string, weekStart: string, timezone: string, claimedPeriod: string) {
+    const [retry] = await this._week.model.oursCaptionWeek.updateManyAndReturn({
       where: {
         organizationId: orgId,
         weekStart,
@@ -110,17 +112,16 @@ export class CaptionRepository {
       },
       data: {
         status: OursCaptionWeekStatus.WRITING,
+        claimedPeriod,
         timezone,
         errorMessage: null,
         droppedCount: 0,
         startedAt: new Date(),
       },
+      select: WEEK_SELECT,
     });
-    if (retry.count === 1) {
-      return this._week.model.oursCaptionWeek.findFirst({
-        where: { organizationId: orgId, weekStart },
-        select: WEEK_SELECT,
-      });
+    if (retry) {
+      return retry;
     }
     try {
       return await this._week.model.oursCaptionWeek.create({
@@ -129,6 +130,7 @@ export class CaptionRepository {
           weekStart,
           timezone,
           status: OursCaptionWeekStatus.WRITING,
+          claimedPeriod,
         },
         select: WEEK_SELECT,
       });
@@ -173,6 +175,7 @@ export class CaptionRepository {
         },
         data: {
           status: OursCaptionWeekStatus.READY,
+          claimedPeriod: null,
           errorMessage: null,
           writer: body.writer,
           droppedCount: body.droppedCount,
@@ -195,14 +198,41 @@ export class CaptionRepository {
   }
 
   failWeek(orgId: string, weekId: string, errorMessage: string, startedAt: Date) {
-    return this._week.model.oursCaptionWeek.updateMany({
-      where: {
+    // The poller and the writer can both see a failure. Only the one that
+    // changes this attempt to FAILED can return its week. A counter error
+    // rolls back both changes so a later poll can still recover the week.
+    return this._transaction.model.$transaction(async (tx) => {
+      const where = {
         organizationId: orgId,
         id: weekId,
         startedAt,
         status: OursCaptionWeekStatus.WRITING,
-      },
-      data: { status: OursCaptionWeekStatus.FAILED, errorMessage },
+      };
+      const attempt = await tx.oursCaptionWeek.findFirst({
+        where,
+        select: { claimedPeriod: true },
+      });
+      if (!attempt) {
+        return { count: 0 };
+      }
+      const failed = await tx.oursCaptionWeek.updateMany({
+        where,
+        data: { status: OursCaptionWeekStatus.FAILED, errorMessage, claimedPeriod: null },
+      });
+      // Older rows have no proof of a claim. Never infer a period from
+      // today's plan, which may have renewed or replaced a trial.
+      if (failed.count === 1 && attempt.claimedPeriod) {
+        await tx.oursUsageCounter.updateMany({
+          where: {
+            organizationId: orgId,
+            period: attempt.claimedPeriod,
+            metric: 'captionWeeks',
+            used: { gt: 0 },
+          },
+          data: { used: { decrement: 1 } },
+        });
+      }
+      return failed;
     });
   }
 
