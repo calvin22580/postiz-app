@@ -23,38 +23,77 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 // again for them, and what they typed stays on screen until then.
 export const SaveProblemNotice: FC<{
   problem: SaveProblem;
-  onShowLatest: () => void;
+  onShowLatest: () => Promise<string | null> | void;
   typed?: boolean;
   testId?: string;
-}> = ({ problem, onShowLatest, typed, testId }) => (
-  <div
-    role="alert"
-    className="flex flex-col gap-[10px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[12px] text-[15px]"
-    data-testid={testId}
-  >
-    <div>
-      <PlanMessage text={problem.text} />
+}> = ({ problem, onShowLatest, typed, testId }) => {
+  const busy = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+
+  const showLatest = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      const failed = await onShowLatest();
+      if (failed) {
+        setRefreshError(failed);
+      }
+    } catch {
+      setRefreshError(
+        'We couldn’t load the latest version just now. Check your connection and try again.'
+      );
+    } finally {
+      busy.current = false;
+      setRefreshing(false);
+    }
+  };
+
+  return (
+    <div
+      role="alert"
+      className="flex flex-col gap-[10px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[12px] text-[15px]"
+      data-testid={testId}
+    >
+      <div>
+        <PlanMessage text={problem.text} />
+      </div>
+      {problem.changed && (
+        <>
+          {typed && (
+            <div className="text-[14px] leading-[1.5] text-textItemBlur">
+              Showing the latest version clears what you typed here, so copy
+              anything you want to keep first.
+            </div>
+          )}
+          {refreshError && (
+            <div
+              className="text-[14px] leading-[1.5] text-red-500"
+              data-testid="profile-refresh-error"
+            >
+              {refreshError}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={showLatest}
+            disabled={refreshing}
+            aria-busy={refreshing}
+            className={clsx(
+              'self-start h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] hover:border-btnPrimary',
+              refreshing && 'opacity-60'
+            )}
+            data-testid="profile-show-latest"
+          >
+            {refreshing ? 'Loading…' : 'Show the latest version'}
+          </button>
+        </>
+      )}
     </div>
-    {problem.changed && (
-      <>
-        {typed && (
-          <div className="text-[14px] leading-[1.5] text-textItemBlur">
-            Showing the latest version clears what you typed here, so copy
-            anything you want to keep first.
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={onShowLatest}
-          className="self-start h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] hover:border-btnPrimary"
-          data-testid="profile-show-latest"
-        >
-          Show the latest version
-        </button>
-      </>
-    )}
-  </div>
-);
+  );
+};
 
 export const pageLabel = (
   url: string,
@@ -82,14 +121,15 @@ export const ProfileFieldCard: FC<{
   long?: boolean;
   field: ProfileField;
   pages: BusinessProfile['pages'];
+  opened?: string;
   writes: ProfileWrites;
-}> = ({ fieldKey, label, multiple, long, field, pages, writes }) => {
+}> = ({ fieldKey, label, multiple, long, field, pages, opened, writes }) => {
   const fetch = useFetch();
   const toaster = useToaster();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   // the version of the profile this edit was started on
-  const [opened, setOpened] = useState<string | undefined>();
+  const [editOpened, setEditOpened] = useState<string | undefined>();
   const busy = useRef(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<SaveProblem | null>(null);
@@ -98,20 +138,20 @@ export const ProfileFieldCard: FC<{
   const startEdit = () => {
     setDraft(field.claims.map((c) => c.value).join('\n'));
     setProblem(null);
-    setOpened(writes.context);
+    setEditOpened(opened ?? writes.context);
     setEditing(true);
   };
 
   const save = async () => {
-    // one save at a time, however often it's pressed
-    if (busy.current) return;
+    // one save at a time, and never retry a stale edit until refreshed
+    if (busy.current || problem?.changed) return;
     busy.current = true;
     setSaving(true);
     setProblem(null);
     const values = multiple
       ? draft.split('\n').map((v) => v.trim()).filter(Boolean)
       : [draft.replace(/\s*\n\s*/g, ' ').trim()].filter(Boolean);
-    const sent = writes.latest(opened);
+    const sent = writes.latest(editOpened);
     const result = await sendProfileWrite(
       fetch,
       `/ours/business-profile/fields/${fieldKey}`,
@@ -165,7 +205,12 @@ export const ProfileFieldCard: FC<{
               autoFocus
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && !problem?.changed && save()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (!problem?.changed) void save();
+                }
+              }}
               aria-label={label}
               className="w-full h-[44px] rounded-[8px] border border-newBorder bg-newBgColor px-[14px] text-[15px] outline-none focus:border-btnPrimary"
             />

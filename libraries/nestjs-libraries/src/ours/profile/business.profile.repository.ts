@@ -41,20 +41,57 @@ export class BusinessProfileRepository {
     });
   }
 
-  startBuild(orgId: string, websiteUrl: string) {
+  // Starts a website read only when there is no profile yet (unique create)
+  // or when the stored row is still at the exact status and updatedAt the
+  // caller checked. Returns null if anything changed in between.
+  async startBuild(
+    orgId: string,
+    websiteUrl: string,
+    expected: {
+      status: OursProfileStatus;
+      updatedAt: Date;
+      buildStartedAt?: Date | null;
+    } | null
+  ) {
+    const now = Date.now();
+    const buildStartedAt =
+      expected?.buildStartedAt && now <= expected.buildStartedAt.getTime()
+        ? new Date(expected.buildStartedAt.getTime() + 1)
+        : new Date(now);
     const data = {
       websiteUrl,
       status: OursProfileStatus.CRAWLING,
       progress: { stage: 'checking', done: 0, total: 1 },
       errorMessage: null as string | null,
-      buildStartedAt: new Date(),
+      buildStartedAt,
     };
-    return this._profile.model.oursBusinessProfile.upsert({
-      where: { organizationId: orgId },
-      create: { organizationId: orgId, ...data },
-      update: data,
-      select: PROFILE_SELECT,
-    });
+    if (expected === null) {
+      try {
+        return await this._profile.model.oursBusinessProfile.create({
+          data: { organizationId: orgId, ...data },
+          select: PROFILE_SELECT,
+        });
+      } catch (e) {
+        if (
+          e instanceof Prisma.PrismaClientKnownRequestError &&
+          e.code === 'P2002'
+        ) {
+          return null;
+        }
+        throw e;
+      }
+    }
+    const [started] =
+      await this._profile.model.oursBusinessProfile.updateManyAndReturn({
+        where: {
+          organizationId: orgId,
+          status: expected.status,
+          updatedAt: expected.updatedAt,
+        },
+        data,
+        select: PROFILE_SELECT,
+      });
+    return started || null;
   }
 
   updateProgress(
@@ -150,10 +187,10 @@ export class BusinessProfileRepository {
     }
   }
 
-  // The same for a profile whose website read failed, only while nothing has
-  // changed it since the caller read it (a new read, another tab). Its website
-  // address, pages and earlier facts stay; given its own fields back, it is
-  // the profile as it was before that read. Returns null when it changed.
+  // After a first website read failed with nothing saved before: turn that
+  // empty failed row into a clean owner-entered profile, clearing the failed
+  // website address and build state. Only while it is still the failed version
+  // the caller read. Returns null when it changed.
   async readyFromOwner(
     orgId: string,
     seenUpdatedAt: Date,
@@ -167,10 +204,42 @@ export class BusinessProfileRepository {
           updatedAt: seenUpdatedAt,
         },
         data: {
+          websiteUrl: '',
           status: OursProfileStatus.READY,
           progress: Prisma.DbNull,
           errorMessage: null,
           fields,
+          pages: [],
+          extractor: null,
+          buildStartedAt: null,
+        },
+        select: PROFILE_SELECT,
+      });
+    return saved || null;
+  }
+
+  // After reading the website again failed when earlier details were already
+  // saved: return to READY with all earlier facts, pages and extractor
+  // untouched, restoring websiteUrl to the earlier source (or '' for a manual
+  // profile) so the failed address is never kept as the next target. Returns
+  // null when it changed.
+  async restoreSaved(
+    orgId: string,
+    seenUpdatedAt: Date,
+    websiteUrl: string
+  ) {
+    const [saved] =
+      await this._profile.model.oursBusinessProfile.updateManyAndReturn({
+        where: {
+          organizationId: orgId,
+          status: OursProfileStatus.FAILED,
+          updatedAt: seenUpdatedAt,
+        },
+        data: {
+          websiteUrl,
+          status: OursProfileStatus.READY,
+          progress: Prisma.DbNull,
+          errorMessage: null,
         },
         select: PROFILE_SELECT,
       });

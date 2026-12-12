@@ -8,6 +8,7 @@ import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { BusinessProfileRepository } from '@gitroom/nestjs-libraries/ours/profile/business.profile.repository';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
+import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { DemoProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/extractors/demo.profile.extractor';
@@ -25,6 +26,26 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
+
+const dnsCheck = vi.hoisted(() => ({
+  hook: null as null | ((url: URL) => Promise<void>),
+}));
+vi.mock('@gitroom/nestjs-libraries/ours/crawler/url.safety', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@gitroom/nestjs-libraries/ours/crawler/url.safety')
+  >();
+  return {
+    ...actual,
+    assertPublicUrl: async (url: URL, allowPrivate?: boolean) => {
+      if (dnsCheck.hook) {
+        const run = dnsCheck.hook;
+        dnsCheck.hook = null;
+        return run(url);
+      }
+      return actual.assertPublicUrl(url, allowPrivate);
+    },
+  };
+});
 
 // A stand-in for the profile table that applies the same conditions the
 // database would, so the repository's conditional writes are really tested.
@@ -136,20 +157,56 @@ const values = (field: { claims: { value: string }[] }) => field.claims.map((c) 
 const contextFor = async (service: BusinessProfileService, orgId = 'org-1') =>
   (await service.getProfileForScreen(orgId)).context;
 
+const startAny = async (
+  repo: BusinessProfileRepository,
+  orgId: string,
+  url: string
+) => {
+  const current = await repo.getProfile(orgId);
+  const started = await repo.startBuild(
+    orgId,
+    url,
+    current
+      ? {
+          status: current.status,
+          updatedAt: current.updatedAt,
+          buildStartedAt: current.buildStartedAt,
+        }
+      : null
+  );
+  if (!started) throw new Error('expected startBuild to succeed in test setup');
+  return started;
+};
+
 // A profile read from the fixture site, then a read again that failed.
-const failedAfterARead = async ({ repo, service }: ReturnType<typeof setup>) => {
-  const first = await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+const failedAfterARead = async (
+  { repo, service }: ReturnType<typeof setup>,
+  retryUrl = `${FIXTURE_ORIGIN}/`
+) => {
+  const first = await startAny(repo, 'org-1', `${FIXTURE_ORIGIN}/`);
   await service.runBuild('org-1', new URL(`${FIXTURE_ORIGIN}/`), null, new DemoProfileExtractor(), undefined, first.buildStartedAt);
-  const again = await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+  const again = await startAny(repo, 'org-1', retryUrl);
   await repo.failBuild('org-1', 'We could not reach your website.', again.buildStartedAt);
+};
+
+// A first website read that failed with nothing saved yet.
+const emptyFailedRead = async (
+  { repo }: ReturnType<typeof setup>,
+  orgId = 'org-1',
+  url = `${FIXTURE_ORIGIN}/`
+) => {
+  const first = await startAny(repo, orgId, url);
+  await repo.failBuild(orgId, 'We could not reach your website.', first.buildStartedAt);
 };
 
 beforeEach(() => {
   vi.stubEnv('ANTHROPIC_API_KEY', '');
   vi.stubEnv('OURS_CRAWLER_ALLOW_PRIVATE', 'true');
+  dnsCheck.hook = null;
 });
 
 afterEach(() => {
+  dnsCheck.hook = null;
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -211,7 +268,7 @@ describe('starting a profile from the owner’s own details', () => {
 
   it('leaves a website read in progress and an existing profile alone', async () => {
     const { table, repo, service } = setup();
-    await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+    await startAny(repo, 'org-1', `${FIXTURE_ORIGIN}/`);
     await expect(
       service.startFromOwner('org-1', 'Holloway Plumbing', 'Boiler servicing', await contextFor(service))
     ).rejects.toMatchObject({
@@ -253,50 +310,79 @@ describe('starting a profile from the owner’s own details', () => {
     expect(values(stored(table).fields.businessName)).toEqual(values(winner.fields.businessName));
   });
 
-  it('after a failed read again, keeps the earlier facts and their sources', async () => {
+  it('allows manual start over an empty failed initial read and clears the failed website', async () => {
     const context = setup();
-    const { table, service } = context;
-    await failedAfterARead(context);
-    const failed = structuredClone(stored(table));
-    expect(failed.status).toBe('FAILED');
+    const { table, plans, service } = context;
+    await emptyFailedRead(context, 'org-1', 'https://broken.example.invalid/');
+    expect(stored(table)).toMatchObject({
+      status: 'FAILED',
+      websiteUrl: 'https://broken.example.invalid/',
+    });
 
-    const { profile } = await service.startFromOwner(
+    const { profile, organizationId } = await service.startFromOwner(
       'org-1',
-      'Harbour Lane Bakery',
-      'Birthday cakes',
+      'Holloway Plumbing',
+      'Boiler servicing',
       await contextFor(service)
     );
 
-    expect(profile.status).toBe('READY');
-    // the same name keeps its website source; the new service goes first
-    expect(profile.fields.businessName.claims[0]).toMatchObject({ value: 'Harbour Lane Bakery', origin: 'website' });
-    expect(values(profile.fields.services)).toEqual([
-      'Birthday cakes',
-      'Sourdough loaves',
-      'Celebration cakes to order',
-      'Wholesale bread for local cafés',
-    ]);
-    expect(profile.fields.services.claims[1].sources.length).toBeGreaterThan(0);
-    // everything else from before is untouched
-    expect(profile.fields.email).toEqual(failed.fields.email);
-    expect(profile.fields.phone).toEqual(failed.fields.phone);
-    expect(profile.pages).toEqual(failed.pages);
-    expect(profile.websiteUrl).toBe(failed.websiteUrl);
-    // the earlier read was by the labelled demo reader, and still says so
-    expect(profile.demo).toBe(true);
+    expect(organizationId).toBe('org-1');
+    expect(profile).toMatchObject({
+      status: 'READY',
+      websiteUrl: '',
+      pages: [],
+      demo: false,
+      errorMessage: null,
+    });
+    expect(stored(table)).toMatchObject({
+      websiteUrl: '',
+      pages: [],
+      extractor: null,
+      buildStartedAt: null,
+    });
+    expect(values(profile.fields.businessName)).toEqual(['Holloway Plumbing']);
+    expect(values(profile.fields.services)).toEqual(['Boiler servicing']);
+    expect(plans.assertActive).toHaveBeenCalledWith('org-1');
+  });
+
+  it('refuses manual replacement after a failed re-read when prior details exist, never mixing facts or destroying them', async () => {
+    const context = setup();
+    const { table, plans, service } = context;
+    await failedAfterARead(context, 'https://different-site.example.invalid/');
+    // mark prior extraction as anthropic to ensure non-demo facts stay untouched
+    stored(table).extractor = 'anthropic';
+    const failed = structuredClone(stored(table));
+    expect(failed.status).toBe('FAILED');
+
+    await expect(
+      service.startFromOwner(
+        'org-1',
+        'Example Tile Repairs',
+        'Clay tile replacement',
+        await contextFor(service)
+      )
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/Keep my saved details/),
+    });
+
+    expect(stored(table)).toEqual(failed);
+    expect(JSON.stringify(stored(table).fields)).not.toContain('Example Tile Repairs');
+    expect(plans.assertActive).not.toHaveBeenCalled();
+    expect(plans.claim).not.toHaveBeenCalled();
   });
 
   it('refuses a stale write when the failed profile changed in the meantime', async () => {
     const context = setup();
     const { table, repo, plans, service } = context;
-    await failedAfterARead(context);
+    await emptyFailedRead(context);
 
     // another tab: a new read starts between our read and our write
     plans.assertActive.mockImplementationOnce(async () => {
-      await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+      await startAny(repo, 'org-1', `${FIXTURE_ORIGIN}/`);
     });
     await expect(
-      service.startFromOwner('org-1', 'Harbour Lane Bakery', 'Birthday cakes', await contextFor(service))
+      service.startFromOwner('org-1', 'Holloway Plumbing', 'Boiler servicing', await contextFor(service))
     ).rejects.toMatchObject({
       status: 409,
       message: expect.stringMatching(/changed a moment ago/),
@@ -307,12 +393,12 @@ describe('starting a profile from the owner’s own details', () => {
     const running = stored(table).buildStartedAt;
     await repo.failBuild('org-1', 'We could not reach your website.', running);
     plans.assertActive.mockImplementationOnce(async () => {
-      const again = await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+      const again = await startAny(repo, 'org-1', `${FIXTURE_ORIGIN}/`);
       await repo.failBuild('org-1', 'We could not reach your website.', again.buildStartedAt);
     });
     const before = stored(table).fields;
     const shown = await contextFor(service);
-    await expect(service.startFromOwner('org-1', 'Harbour Lane Bakery', 'Birthday cakes', shown)).rejects.toMatchObject({
+    await expect(service.startFromOwner('org-1', 'Holloway Plumbing', 'Boiler servicing', shown)).rejects.toMatchObject({
       status: 409,
     });
     expect(stored(table)).toMatchObject({ status: 'FAILED', fields: before });
@@ -323,7 +409,7 @@ describe('a website read the owner moved on from', () => {
   // A read that started 11 minutes ago, so the next look at the profile
   // counts it as failed, and the owner then enters their details.
   const timedOutRead = async (context: ReturnType<typeof setup>) => {
-    await context.repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+    await startAny(context.repo, 'org-1', `${FIXTURE_ORIGIN}/`);
     const startedAt = new Date(Date.now() - 11 * 60 * 1000);
     stored(context.table).buildStartedAt = startedAt;
     return startedAt;
@@ -398,7 +484,7 @@ describe('a website read the owner moved on from', () => {
     const old = await timedOutRead(context);
     await service.getProfile('org-1');
     expect(stored(table).status).toBe('FAILED');
-    const newer = await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+    const newer = await startAny(repo, 'org-1', `${FIXTURE_ORIGIN}/`);
 
     await service.runBuild('org-1', new URL(`${FIXTURE_ORIGIN}/`), null, new DemoProfileExtractor(), TICKET, old);
 
@@ -406,18 +492,14 @@ describe('a website read the owner moved on from', () => {
   });
 });
 
-describe('reading a website after starting from the owner’s details', () => {
-  it('keeps the owner’s details, even when they were saved just as the read started', async () => {
+describe('reading a website after starting from the owner’s details and concurrent reads', () => {
+  it('keeps the owner’s details when reading a website on top of an existing manual profile', async () => {
     const { table, plans, service } = setup();
-    // the website read checks the profile, then the owner's details land in
-    // another tab before the read takes its allowance and starts
-    plans.claim.mockImplementationOnce(async () => {
-      await service.startFromOwner('org-1', 'Harbour Lane Bakery', 'Birthday cakes', await contextFor(service));
-      return TICKET;
-    });
+    await service.startFromOwner('org-1', 'Harbour Lane Bakery', 'Birthday cakes', await contextFor(service));
     const run = vi.spyOn(service, 'runBuild').mockResolvedValue(undefined);
 
-    const { profile } = await service.startBuild('org-1', FIXTURE_ORIGIN);
+    const { profile, organizationId } = await service.startBuild('org-1', FIXTURE_ORIGIN, await contextFor(service));
+    expect(organizationId).toBe('org-1');
     expect(profile.status).toBe('CRAWLING');
     const [orgId, url, previous, , ticket, startedAt] = run.mock.calls[0];
     expect(previous?.businessName.ownerEdited).toBe(true);
@@ -435,6 +517,133 @@ describe('reading a website after starting from the owner’s details', () => {
     expect(done.pages.length).toBeGreaterThan(0);
     expect(done.demo).toBe(true);
     expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('refuses a slow website read waiting on DNS if another tab saved first, claiming nothing', async () => {
+    const { table, plans, crawler, service } = setup();
+    const empty = await contextFor(service);
+    const run = vi.spyOn(service, 'runBuild');
+    dnsCheck.hook = async () => {
+      await service.startFromOwner('org-1', 'Example Tile Repairs', 'Clay tile replacement', empty);
+    };
+
+    await expect(service.startBuild('org-1', FIXTURE_ORIGIN, empty)).rejects.toMatchObject({ status: 409 });
+
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(plans.giveBack).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(crawler.crawl).not.toHaveBeenCalled();
+    expect(stored(table)).toMatchObject({ status: 'READY', websiteUrl: '' });
+    expect(values(stored(table).fields.businessName)).toEqual(['Example Tile Repairs']);
+  });
+
+  it('refuses a slow website read waiting on claim if a manual profile landed, returning its ticket once', async () => {
+    const { table, plans, crawler, service } = setup();
+    const empty = await contextFor(service);
+    const run = vi.spyOn(service, 'runBuild');
+    plans.claim.mockImplementationOnce(async () => {
+      await service.startFromOwner('org-1', 'Example Tile Repairs', 'Clay tile replacement', empty);
+      return TICKET;
+    });
+
+    await expect(service.startBuild('org-1', FIXTURE_ORIGIN, empty)).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/changed a moment ago/),
+    });
+
+    expect(plans.claim).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledWith('org-1', TICKET);
+    expect(run).not.toHaveBeenCalled();
+    expect(crawler.crawl).not.toHaveBeenCalled();
+    expect(stored(table)).toMatchObject({ status: 'READY', websiteUrl: '' });
+    expect(values(stored(table).fields.businessName)).toEqual(['Example Tile Repairs']);
+  });
+
+  it('lets only one of two simultaneous reads from one empty screen start, returning the loser’s ticket once', async () => {
+    const { plans, service } = setup();
+    const empty = await contextFor(service);
+    let waiting = 0;
+    let release!: () => void;
+    const bothClaimed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    plans.claim.mockImplementation(async () => {
+      waiting += 1;
+      if (waiting === 2) release();
+      await bothClaimed;
+      return TICKET;
+    });
+    const run = vi.spyOn(service, 'runBuild').mockResolvedValue(undefined);
+
+    const results = await Promise.allSettled([
+      service.startBuild('org-1', FIXTURE_ORIGIN, empty),
+      service.startBuild('org-1', FIXTURE_ORIGIN, empty),
+    ]);
+
+    const won = results.filter((r) => r.status === 'fulfilled');
+    const lost = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(won).toHaveLength(1);
+    expect(lost).toHaveLength(1);
+    expect(lost[0].reason).toMatchObject({ status: 409 });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledWith('org-1', TICKET);
+  });
+
+  it('refuses a concurrent rebuild when an owner field edit lands during claim, returning the ticket once', async () => {
+    const context = setup();
+    const { table, plans, service } = context;
+    await readFromWebsite(context);
+    const shown = await contextFor(service);
+    const run = vi.spyOn(service, 'runBuild');
+    plans.claim.mockImplementationOnce(async () => {
+      await service.updateField('org-1', 'phone', ['01234 567890'], shown);
+      return TICKET;
+    });
+
+    await expect(service.startBuild('org-1', FIXTURE_ORIGIN, shown)).rejects.toMatchObject({
+      status: 409,
+    });
+
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledWith('org-1', TICKET);
+    expect(run).not.toHaveBeenCalled();
+    expect(stored(table).status).toBe('READY');
+    expect(values(stored(table).fields.phone)).toEqual(['01234 567890']);
+  });
+
+  it('never accidentally times out a newer read started while a slow request waited on DNS', async () => {
+    const { table, repo, plans, service } = setup();
+    const run = vi.spyOn(service, 'runBuild');
+    let newerStartedAt!: Date;
+    dnsCheck.hook = async () => {
+      const newer = await startAny(repo, 'org-1', `${FIXTURE_ORIGIN}/`);
+      // simulate the newer read looking older than STALE_AFTER_MS by the time DNS finishes
+      newerStartedAt = new Date(Date.now() - 11 * 60 * 1000);
+      stored(table).buildStartedAt = newerStartedAt;
+    };
+
+    // even without a context, the slow request saw null before DNS and must not settle or replace the newer read
+    await expect(service.startBuild('org-1', FIXTURE_ORIGIN)).rejects.toMatchObject({ status: 409 });
+
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(stored(table)).toMatchObject({ status: 'CRAWLING', buildStartedAt: newerStartedAt });
+  });
+
+  it('returns the claimed ticket once and starts nothing if saving the build row fails unexpectedly', async () => {
+    const { repo, plans, service } = setup();
+    const run = vi.spyOn(service, 'runBuild');
+    vi.spyOn(repo, 'startBuild').mockRejectedValueOnce(new Error('db unavailable'));
+
+    await expect(
+      service.startBuild('org-1', FIXTURE_ORIGIN, await contextFor(service))
+    ).rejects.toThrow('db unavailable');
+
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledWith('org-1', TICKET);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 
@@ -511,17 +720,35 @@ describe('a profile from the owner’s details in the weekly posts', () => {
 
 // A profile read from the fixture site, ready to check and edit.
 const readFromWebsite = async ({ repo, service }: ReturnType<typeof setup>) => {
-  const first = await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+  const first = await startAny(repo, 'org-1', `${FIXTURE_ORIGIN}/`);
   await service.runBuild('org-1', new URL(`${FIXTURE_ORIGIN}/`), null, new DemoProfileExtractor(), undefined, first.buildStartedAt);
 };
 
 // Reading the website again, which fails.
-const readAgainFails = async ({ repo }: ReturnType<typeof setup>) => {
-  const again = await repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
+const readAgainFails = async (
+  { repo }: ReturnType<typeof setup>,
+  url = `${FIXTURE_ORIGIN}/`
+) => {
+  const again = await startAny(repo, 'org-1', url);
   await repo.failBuild('org-1', 'We could not reach your website.', again.buildStartedAt);
 };
 
 describe('a write lands only on the business and profile the screen was showing', () => {
+  it('returns organizationId for the screen while leaving getProfile unchanged for other services', async () => {
+    const { service } = setup();
+    const screen = await service.getProfileForScreen('org-a');
+    expect(screen.organizationId).toBe('org-a');
+    expect(screen.profile).toBeNull();
+    expect(typeof screen.context).toBe('string');
+    expect(await service.getProfile('org-a')).toEqual({ profile: null });
+
+    const created = await service.startFromOwner('org-a', 'A Roofing Ltd', 'Roofing', screen.context);
+    expect(created.organizationId).toBe('org-a');
+    const updated = await service.updateField('org-a', 'phone', ['01234 567890'], created.context);
+    expect(updated.organizationId).toBe('org-a');
+    expect(Object.keys(await service.getProfile('org-a'))).toEqual(['profile']);
+  });
+
   it('refuses a form filled in for another business before starting a trial or saving anything', async () => {
     const { table, plans, service } = setup();
     // tab A shows business A's empty profile; tab B then switches the
@@ -560,10 +787,11 @@ describe('a write lands only on the business and profile the screen was showing'
     const context = setup();
     const { table, service } = context;
     await failedAfterARead(context);
-    // tab A opens the owner form on this failed profile...
+    // tab A opens on this failed profile...
     const olderForm = await contextFor(service);
-    // ...tab B saves the owner's details, then reading the website again fails too
-    await service.startFromOwner('org-1', 'Harbour Lane Bakery Ltd', 'Birthday cakes', await contextFor(service));
+    // ...tab B restores the saved details, edits the name, and reading the website again fails too
+    await service.keepSaved('org-1', await contextFor(service));
+    await service.updateField('org-1', 'businessName', ['Harbour Lane Bakery Ltd'], await contextFor(service));
     await readAgainFails(context);
     const newer = structuredClone(stored(table));
     expect(newer.status).toBe('FAILED');
@@ -574,7 +802,6 @@ describe('a write lands only on the business and profile the screen was showing'
     await expect(service.keepSaved('org-1', olderForm)).rejects.toMatchObject({ status: 409 });
     expect(stored(table)).toEqual(newer);
     expect(values(stored(table).fields.businessName)).toEqual(['Harbour Lane Bakery Ltd']);
-    expect(values(stored(table).fields.services)[0]).toBe('Birthday cakes');
   });
 
   it('refuses reading the website from an older screen before taking a read from the allowance', async () => {
@@ -617,10 +844,11 @@ describe('a field save that waited behind another change', () => {
     await readFromWebsite(context);
     const save = repo.saveFields.bind(repo);
     vi.spyOn(repo, 'saveFields').mockImplementationOnce(async (orgId, seenUpdatedAt, fields) => {
-      // while this save waits: reading the website again fails, and the
-      // owner types their details instead
+      // while this save waits: reading the website again fails, the owner
+      // keeps their saved details, and edits the name in another tab
       await readAgainFails(context);
-      await service.startFromOwner('org-1', 'Harbour Lane Bakery & Café', 'Birthday cakes', await contextFor(service));
+      await service.keepSaved('org-1', await contextFor(service));
+      await service.updateField('org-1', 'businessName', ['Harbour Lane Bakery & Café'], await contextFor(service));
       return save(orgId, seenUpdatedAt, fields);
     });
 
@@ -631,46 +859,87 @@ describe('a field save that waited behind another change', () => {
     const now = stored(table);
     expect(now.status).toBe('READY');
     expect(values(now.fields.businessName)).toEqual(['Harbour Lane Bakery & Café']);
-    expect(values(now.fields.services)[0]).toBe('Birthday cakes');
     expect(values(now.fields.audience)).not.toContain('Local families');
   });
 });
 
 describe('after reading the website again failed', () => {
-  it('goes back to every saved detail with nothing to type, using no read, AI or trial', async () => {
+  it('goes back to every saved detail unchanged and restores the earlier source website, using no read, AI or trial', async () => {
     const context = setup();
     const { table, plans, crawler, service } = context;
-    await failedAfterARead(context);
+    // re-read tried a different / mistyped website and failed
+    await failedAfterARead(context, 'https://mistyped-site.example.invalid/current');
     const failed = structuredClone(stored(table));
+    expect(failed.websiteUrl).toBe('https://mistyped-site.example.invalid/current');
     crawler.crawl.mockClear();
 
-    const { profile, context: next } = await service.keepSaved('org-1', await contextFor(service));
+    const { profile, context: next, organizationId } = await service.keepSaved('org-1', await contextFor(service));
 
+    expect(organizationId).toBe('org-1');
     expect(profile).toMatchObject({ status: 'READY', errorMessage: null });
     expect(stored(table).fields).toEqual(failed.fields);
     expect(stored(table).pages).toEqual(failed.pages);
-    expect(stored(table).websiteUrl).toBe(failed.websiteUrl);
+    // restored to the earlier source website, never the failed target
+    expect(profile.websiteUrl).toBe(`${FIXTURE_ORIGIN}/`);
+    expect(stored(table).websiteUrl).toBe(`${FIXTURE_ORIGIN}/`);
     expect(next).toBe(await contextFor(service));
     expect(plans.assertActive).not.toHaveBeenCalled();
     expect(plans.claim).not.toHaveBeenCalled();
     expect(crawler.crawl).not.toHaveBeenCalled();
   });
 
-  it('only goes back to a failed profile that has enough saved', async () => {
+  it('clears the failed website address when keeping an earlier manual profile', async () => {
+    const context = setup();
+    const { table, plans, service } = context;
+    await service.startFromOwner('org-1', 'Holloway Plumbing', 'Boiler servicing', await contextFor(service));
+    await readAgainFails(context, 'https://typo-site.example.invalid/');
+    expect(stored(table)).toMatchObject({ status: 'FAILED', websiteUrl: 'https://typo-site.example.invalid/' });
+    plans.assertActive.mockClear();
+
+    const { profile } = await service.keepSaved('org-1', await contextFor(service));
+
+    expect(profile).toMatchObject({ status: 'READY', websiteUrl: '', pages: [], errorMessage: null });
+    expect(values(profile.fields.businessName)).toEqual(['Holloway Plumbing']);
+    expect(values(profile.fields.services)).toEqual(['Boiler servicing']);
+    expect(plans.assertActive).not.toHaveBeenCalled();
+  });
+
+  it('recovers even partial saved details unchanged so they can be edited afterwards, and refuses an empty failed read', async () => {
     const context = setup();
     const { table, service } = context;
     // the first read failed: nothing saved yet to go back to
-    const first = await context.repo.startBuild('org-1', `${FIXTURE_ORIGIN}/`);
-    await context.repo.failBuild('org-1', 'We could not reach your website.', first.buildStartedAt);
+    await emptyFailedRead(context);
     await expect(service.keepSaved('org-1', await contextFor(service))).rejects.toMatchObject({ status: 400 });
     expect(stored(table).status).toBe('FAILED');
 
+    // a partial profile (only an email, no name or services) after a failed re-read
+    const partial = emptyFields();
+    partial.email = {
+      claims: [{ value: 'hello@partial.example', origin: 'website', sources: [{ url: 'https://partial.example/', quote: 'hello@partial.example' }] }],
+    };
+    stored(table).fields = partial;
+    stored(table).pages = [{ url: 'https://partial.example/', title: 'Partial' }];
+    stored(table).websiteUrl = 'https://broken-new.example/';
+
+    // manual replacement is disallowed when partial details exist
+    await expect(
+      service.startFromOwner('org-1', 'Other Business', 'Other work', await contextFor(service))
+    ).rejects.toMatchObject({ status: 409 });
+
+    // keeping recovers the partial details and original source website, then fields are editable
+    const kept = await service.keepSaved('org-1', await contextFor(service));
+    expect(kept.profile).toMatchObject({ status: 'READY', websiteUrl: 'https://partial.example/' });
+    expect(values(kept.profile.fields.email)).toEqual(['hello@partial.example']);
+
+    const edited = await service.updateField('org-1', 'businessName', ['Partial Co'], kept.context);
+    expect(values(edited.profile.fields.businessName)).toEqual(['Partial Co']);
+    expect(values(edited.profile.fields.email)).toEqual(['hello@partial.example']);
+
     // a profile that is ready already
-    await service.startFromOwner('org-1', 'Holloway Plumbing', 'Boiler servicing', await contextFor(service));
-    await expect(service.keepSaved('org-1', await contextFor(service))).rejects.toMatchObject({ status: 409 });
+    await expect(service.keepSaved('org-1', edited.context)).rejects.toMatchObject({ status: 409 });
   });
 
-  it('never drops a listed service to make room for a new one, and says what to do instead', async () => {
+  it('never drops any of 50 saved services on a failed re-read and recovers all 50 intact', async () => {
     const context = setup();
     const { table, plans, service } = context;
     await readFromWebsite(context);
@@ -681,17 +950,11 @@ describe('after reading the website again failed', () => {
 
     await expect(
       service.startFromOwner('org-1', 'Harbour Lane Bakery', 'Wedding cakes', await contextFor(service))
-    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/already lists 50 services/) });
+    ).rejects.toMatchObject({ status: 409 });
     expect(stored(table)).toEqual(failed);
     expect(plans.assertActive).not.toHaveBeenCalled();
 
-    // with one that's already listed, it saves and every service stays
-    const { profile } = await service.startFromOwner(
-      'org-1',
-      'Harbour Lane Bakery',
-      'service 50',
-      await contextFor(service)
-    );
+    const { profile } = await service.keepSaved('org-1', await contextFor(service));
     expect(values(profile.fields.services)).toHaveLength(50);
     expect(values(profile.fields.services)).toEqual(expect.arrayContaining(fifty));
   });

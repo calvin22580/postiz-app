@@ -43,10 +43,6 @@ import {
   ExtractionWithUsageError,
 } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
 import { DemoProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/extractors/demo.profile.extractor';
-import {
-  factsFromProfile,
-  hasEnoughToWrite,
-} from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 
 export const PROFILE_FEATURE = 'business_profile';
 const STALE_AFTER_MS = 10 * 60 * 1000;
@@ -65,6 +61,24 @@ const MAX_OWNER_VALUES = 50;
 
 const CHANGED_A_MOMENT_AGO =
   'Your profile changed a moment ago, so nothing was saved. Please check it and try again.';
+
+const storedPages = (raw: unknown): { url: string; title: string }[] =>
+  Array.isArray(raw) ? (raw as { url: string; title: string }[]) : [];
+
+const firstPageUrl = (raw: unknown): string | null => {
+  const url = storedPages(raw).find(
+    (p) => typeof p?.url === 'string' && p.url.trim().length > 0
+  )?.url;
+  return url || null;
+};
+
+// Any earlier saved details on a profile: even partial facts, an owner edit
+// or crawled pages count, so a failed re-read never drops or mixes them.
+const hasPriorDetails = (fields: ProfileFields, pages: unknown): boolean =>
+  storedPages(pages).length > 0 ||
+  Object.values(fields).some(
+    (field) => field.claims.length > 0 || !!field.ownerEdited
+  );
 
 // Which business a screen is showing and which version of its profile (or
 // that it has none yet), as one opaque value. Not a secret: it is only ever
@@ -113,7 +127,8 @@ export class BusinessProfileService {
     return { profile: profile ? this.present(profile) : null };
   }
 
-  // The profile screen: the profile, and the context its writes send back.
+  // The profile screen: the profile, which business it belongs to, and the
+  // context its writes send back.
   async getProfileForScreen(orgId: string) {
     const profile = await this.settle(
       orgId,
@@ -122,6 +137,7 @@ export class BusinessProfileService {
     return {
       profile: profile ? this.present(profile) : null,
       context: contextOf(orgId, profile),
+      organizationId: orgId,
     };
   }
 
@@ -162,11 +178,9 @@ export class BusinessProfileService {
   }
 
   async startBuild(orgId: string, rawUrl: string, context?: string) {
-    this.assertContext(
-      orgId,
-      await this._businessProfileRepository.getProfile(orgId),
-      context
-    );
+    // Capture the exact stored version before any DNS I/O or plan claim.
+    const initial = await this._businessProfileRepository.getProfile(orgId);
+    this.assertContext(orgId, initial, context);
 
     let url: URL;
     try {
@@ -179,26 +193,69 @@ export class BusinessProfileService {
       throw e;
     }
 
-    const current = await this.settle(
-      orgId,
-      await this._businessProfileRepository.getProfile(orgId)
-    );
+    // Re-check after DNS I/O so a slow request never settles a newer read,
+    // claims an allowance, or overwrites a concurrent change.
+    let current = await this._businessProfileRepository.getProfile(orgId);
+    this.assertContext(orgId, current, context);
+    if (
+      context === undefined &&
+      contextOf(orgId, current) !== contextOf(orgId, initial)
+    ) {
+      throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
+    }
+
     if (current && isBuilding(current.status)) {
-      return this.answer(orgId, current);
+      const staleStartedAt = current.buildStartedAt;
+      if (
+        !staleStartedAt ||
+        Date.now() - staleStartedAt.getTime() <= STALE_AFTER_MS
+      ) {
+        return this.answer(orgId, current);
+      }
+      const { count } = await this._businessProfileRepository.failBuild(
+        orgId,
+        'Reading your website took too long. Please try again.',
+        staleStartedAt
+      );
+      if (!count) {
+        throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
+      }
+      const failed = await this._businessProfileRepository.getProfile(orgId);
+      if (
+        !failed ||
+        failed.status !== OursProfileStatus.FAILED ||
+        failed.buildStartedAt?.getTime() !== staleStartedAt.getTime()
+      ) {
+        throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
+      }
+      current = failed;
     }
 
     // Milestone 7: one website read from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'profileBuilds');
-    let started;
+    let started: StoredBusinessProfile | null;
     try {
-      started = await this._businessProfileRepository.startBuild(orgId, url.toString());
+      started = await this._businessProfileRepository.startBuild(
+        orgId,
+        url.toString(),
+        current
+          ? {
+              status: current.status,
+              updatedAt: current.updatedAt,
+              buildStartedAt: current.buildStartedAt,
+            }
+          : null
+      );
     } catch (e) {
       await this._planService.giveBack(orgId, ticket);
       throw e;
     }
+    if (!started) {
+      await this._planService.giveBack(orgId, ticket);
+      throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
+    }
     // background: the request returns now, the screen polls for progress.
-    // Owner edits are taken from the row as this read started, so details
-    // saved a moment before it (in another tab) are kept too.
+    // Owner edits are taken from the row as this read started.
     this.runBuild(
       orgId,
       url,
@@ -309,11 +366,12 @@ export class BusinessProfileService {
     }
   }
 
-  // For a business without a website, or whose website we couldn't read: a
-  // profile from the owner's name and one thing they do or sell, in their own
-  // words. Nothing is fetched or written by AI, no allowance is used, and
-  // details kept from an earlier read stay. Only for the business and the
-  // version of its profile the form was filled in for.
+  // For a business without a website, or whose first website read failed with
+  // nothing saved yet: a clean profile from the owner's name and one thing
+  // they do or sell, in their own words. Nothing is fetched or written by AI
+  // and no allowance is used. When earlier details are already saved, manual
+  // replacement is refused so prior facts are never mixed or lost: the owner
+  // recovers them unchanged with keepSaved and edits on the profile instead.
   async startFromOwner(
     orgId: string,
     businessName: string,
@@ -344,31 +402,19 @@ export class BusinessProfileService {
         409
       );
     }
-    const fields = this.asFields(current?.fields);
-    fields.businessName = this.ownerField(
-      'businessName',
-      fields.businessName.claims,
-      [name]
-    );
-    const services = [offer, ...fields.services.claims.map((c) => c.value)];
-    fields.services = this.ownerField(
-      'services',
-      fields.services.claims,
-      services
-    );
-    // never drop a service they already have to make room for this one
-    const different = new Set(
-      services
-        .map((v) => v.trim())
-        .filter(Boolean)
-        .map((v) => normaliseForMatch(v))
-    );
-    if (fields.services.claims.length < different.size) {
+    if (
+      current &&
+      hasPriorDetails(this.asFields(current.fields), current.pages)
+    ) {
       throw new HttpException(
-        `Your profile already lists ${MAX_OWNER_VALUES} services, the most it can hold, so we can’t add another without losing one. Save with a service that’s already listed, then change the list on your profile.`,
-        400
+        'You already have saved details on your business profile. Choose “Keep my saved details” to go back to them, then edit anything you want to change there.',
+        409
       );
     }
+
+    const fields = emptyFields();
+    fields.businessName = this.ownerField('businessName', [], [name]);
+    fields.services = this.ownerField('services', [], [offer]);
 
     // the plan or trial must still be running, as for a website read
     await this._planService.assertActive(orgId);
@@ -387,26 +433,28 @@ export class BusinessProfileService {
     return this.answer(orgId, saved);
   }
 
-  // After reading the website again failed: back to the profile as it was,
-  // with nothing to type again, when it already has enough for a week of
-  // posts. Nothing is fetched, no allowance is used and no trial is started,
-  // so the owner can always get back to what they saved.
+  // After reading the website again failed when any earlier details exist
+  // (even partial): back to the profile as it was, unchanged, restoring the
+  // earlier source website (or '' for a manual profile) so the failed address
+  // is never shown as a source or next target. Nothing is fetched, no
+  // allowance is used and no trial is started.
   async keepSaved(orgId: string, context: string) {
     const current = await this._businessProfileRepository.getProfile(orgId);
     this.assertContext(orgId, current, context);
     if (!current || current.status !== OursProfileStatus.FAILED) {
       throw new HttpException('There is no earlier profile to go back to.', 409);
     }
-    if (!hasEnoughToWrite(factsFromProfile(this.asFields(current.fields)))) {
+    if (!hasPriorDetails(this.asFields(current.fields), current.pages)) {
       throw new HttpException(
-        'We don’t have your business name and what you do or sell yet. Please add them below.',
+        'There are no saved details to go back to yet. Enter your details below instead.',
         400
       );
     }
-    const saved = await this._businessProfileRepository.readyFromOwner(
+    const restoredWebsiteUrl = firstPageUrl(current.pages) ?? '';
+    const saved = await this._businessProfileRepository.restoreSaved(
       orgId,
       current.updatedAt,
-      current.fields as Prisma.InputJsonValue
+      restoredWebsiteUrl
     );
     if (!saved) {
       throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
@@ -486,11 +534,13 @@ export class BusinessProfileService {
     return fields;
   }
 
-  // A write's answer: the saved profile and the context to send next time.
+  // A write's answer: the saved profile, which business it belongs to, and
+  // the context to send next time.
   private answer(orgId: string, profile: StoredBusinessProfile) {
     return {
       profile: this.present(profile),
       context: contextOf(orgId, profile),
+      organizationId: orgId,
     };
   }
 
@@ -501,7 +551,7 @@ export class BusinessProfileService {
       progress: profile.progress,
       errorMessage: profile.errorMessage,
       fields: this.asFields(profile.fields),
-      pages: profile.pages,
+      pages: storedPages(profile.pages),
       demo: profile.extractor === 'demo',
       updatedAt: profile.updatedAt,
     };

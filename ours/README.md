@@ -297,35 +297,43 @@ The build runs in the background in the backend process and the screen polls
 it. A build stuck for more than 10 minutes (for example after a restart) is
 marked as failed so the owner can try again.
 
-**No website.** An owner without a website, or whose website we couldn't
-read, can choose "Enter my details instead" and type their business name and
-one thing they do or sell (`POST /ours/business-profile/manual`). Nothing is
-fetched, no AI is used and no website read is counted, but the plan or trial
-must still be running. Both details are saved as "Added by you", which is
-enough for a first week of posts, and a later website read keeps them. Such a
-profile has no website address (stored empty) and no pages, so the screen
-never calls it read or a demo. Over a failed read, everything found before
-stays. A read the owner has moved on from (it timed out, another started, or
-they entered their details) saves nothing and gives its read back. Browser
-test: `ours/e2e/tests/owner-profile.spec.ts`.
+**No website.** An owner with no profile yet, or whose first website read failed
+with nothing saved yet, can choose "Enter my details instead" and type their
+business name and one thing they do or sell (`POST /ours/business-profile/manual`).
+Nothing is fetched, no AI is used and no website read is counted, but the plan
+or trial must still be running. Both details are saved as "Added by you", which
+is enough for a first week of posts, and a later website read keeps them. Such a
+profile starts clean with no website address (stored empty) and no pages, so a
+failed initial address is never kept as a source or next target and the screen
+never calls it read or a demo. When earlier saved details already exist on a
+failed profile, manual replacement is refused so prior facts are never mixed or
+lost. A read the owner has moved on from (it timed out, another started, or they
+entered their details) saves nothing and gives its read back. Browser test:
+`ours/e2e/tests/owner-profile.spec.ts`.
 
-**Saving onto the right profile.** `GET /ours/business-profile` also returns a
-`context`: one opaque value for which business it is and which version of its
-profile (or that it has none yet). The screen's writes send it back, and the
-backend refuses with a 409 when either changed since, before anything else
-happens (no trial started, no allowance used). So a form filled in for one
-business can't save into another chosen in a different tab, and a form from
-an older version can't overwrite newer details. Required on `/manual` and
-`/keep`; optional on `/build` and `PUT /fields/:key`, so older screens still
-work. A field edit is also saved only onto the version it was based on, so a
-save that waited behind a website read or another tab can't put back old
-details. Forms keep the context they were opened on; only the owner choosing
-"Show the latest version" opens them afresh. When reading the website again
-fails and the profile already has a name and what the business does or
-sells, "Keep my saved details" (`POST /ours/business-profile/keep`) returns
-to it unchanged, with no allowance, AI or trial. Entering details by hand
-never drops a service to make room: with 50 already listed, a new one is
-refused with what to do instead.
+**Saving onto the right profile.** `GET /ours/business-profile` and profile
+write responses also return `organizationId` and `context` (one opaque value for
+which business it is and which version of its profile, or that it has none yet).
+The screen's writes send `context` back, and the backend refuses with a 409 when
+either changed since, before anything else happens (no trial started, no
+allowance used, no newer read timed out). Required on `/manual` and `/keep`;
+optional on `/build` and `PUT /fields/:key`, so older screens still work.
+`POST /ours/business-profile/build` checks the stored version before and after
+DNS validation and starts the build conditionally (unique create when empty, or
+matching status and `updatedAt`), returning any claimed allowance ticket once on
+conflict with no crawl or AI work. A field edit is also saved only onto the
+version it was based on. The screen fetches fresh state on mount, keys its SWR
+cache by the signed-in organisation with reconnect revalidation off, and fails
+closed (requiring a page reload) if another tab switched business on mount,
+polling or "Show the latest version". Forms (including "Read my website again")
+pin the context they opened on; at 409, retries on the stale form (including
+Enter submission) stay disabled until the owner explicitly chooses "Show the
+latest version", keeping typed input on screen if that refresh fails transiently.
+When reading the website again fails and any earlier details exist (even partial
+ones), "Keep my saved details" (`POST /ours/business-profile/keep`) returns to
+them unchanged — restoring the earlier source website address (or empty for a
+manual profile) so the failed address is never kept as the next target — with no
+allowance, AI or trial, and every field editable on the profile afterwards.
 
 | Variable | Used by | Default |
 |----------|---------|---------|

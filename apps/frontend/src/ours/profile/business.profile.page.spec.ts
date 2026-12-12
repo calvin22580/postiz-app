@@ -1,0 +1,577 @@
+// @vitest-environment jsdom
+// OURS (2026-12-12): browser-side business pinning, failed-read recovery,
+// transient network handling, and 409 stale-form retry lockout for /business-profile.
+import { createElement, type ReactNode } from 'react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SWRConfig } from 'swr';
+import { emptyFields, type ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
+import {
+  type BusinessProfile,
+  profileNavigation,
+  type ProfileResponse,
+  useBusinessProfile,
+} from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { BusinessProfilePage } from '@gitroom/frontend/ours/profile/business.profile.page';
+
+const request = vi.hoisted(() => vi.fn());
+const toast = vi.hoisted(() => vi.fn());
+const currentUser = vi.hoisted(() => ({
+  value: { orgId: 'org-a' } as { orgId?: string } | undefined,
+}));
+
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
+vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
+  useUser: () => currentUser.value,
+}));
+vi.mock('@gitroom/react/toaster/toaster', () => ({
+  useToaster: () => ({ show: toast }),
+}));
+vi.mock('next/link', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    default: ({
+      href,
+      children,
+      ...rest
+    }: {
+      href: string;
+      children: ReactNode;
+    }) => h('a', { href, ...rest }, children),
+  };
+});
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
+const makeProfile = (over: Partial<BusinessProfile> = {}): BusinessProfile => ({
+  websiteUrl: '',
+  status: 'READY',
+  progress: null,
+  errorMessage: null,
+  fields: emptyFields(),
+  pages: [],
+  demo: false,
+  updatedAt: '2026-12-12T10:00:00.000Z',
+  ...over,
+});
+
+const withFields = (patch: Partial<ProfileFields>): ProfileFields => ({
+  ...emptyFields(),
+  ...patch,
+});
+
+const responseFor = (
+  organizationId: string,
+  context: string,
+  profile: BusinessProfile | null = null
+): ProfileResponse => ({
+  organizationId,
+  context,
+  profile,
+});
+
+const renderPage = (cache = new Map()) =>
+  render(
+    createElement(
+      SWRConfig,
+      { value: { provider: () => cache } },
+      createElement(BusinessProfilePage)
+    )
+  );
+
+let reloadSpy: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  request.mockReset();
+  toast.mockReset();
+  currentUser.value = { orgId: 'org-a' };
+  reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+  reloadSpy.mockRestore();
+});
+
+describe('business-switch isolation (fail closed)', () => {
+  it('refuses to render or arm Business B on mount when UserContext is still Business A', async () => {
+    request.mockResolvedValueOnce(
+      jsonResponse(responseFor('org-b', 'ctx-b-empty', null))
+    );
+
+    renderPage();
+
+    const banner = await screen.findByTestId('profile-switched-business');
+    expect(banner.textContent).toContain('switched to another business');
+    expect(screen.queryByTestId('profile-start')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Enter my details instead' })).toBeNull();
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'Reload this page' }));
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed without fetching when UserContext has no orgId', () => {
+    currentUser.value = undefined;
+    renderPage();
+    expect(screen.getByTestId('profile-switched-business')).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+
+    cleanup();
+    currentUser.value = { orgId: '' };
+    renderPage();
+    expect(screen.getByTestId('profile-switched-business')).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('reloads and never arms Business B on "Show the latest version" after a 409', async () => {
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-1', null)))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { message: 'You switched to another business, so nothing was saved.' },
+          409
+        )
+      )
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-b', 'ctx-b-empty', null)));
+
+    renderPage();
+    await screen.findByTestId('profile-start');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter my details instead' }));
+    fireEvent.change(screen.getByLabelText('Business name'), {
+      target: { value: 'Business A Roofing' },
+    });
+    fireEvent.change(screen.getByLabelText('One thing you do or sell'), {
+      target: { value: 'Slate repairs' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my details' }));
+
+    const alert = await screen.findByTestId('profile-owner-error');
+    fireEvent.click(within(alert).getByTestId('profile-show-latest'));
+
+    await screen.findByTestId('profile-switched-business');
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('profile-owner-form')).toBeNull();
+    expect(screen.queryByTestId('profile-start')).toBeNull();
+  });
+
+  it('fails closed and stops polling if a build poll returns another business', async () => {
+    vi.useFakeTimers();
+    const crawling = makeProfile({
+      status: 'CRAWLING',
+      websiteUrl: 'https://site-a.example/',
+      progress: { stage: 'reading', done: 1, total: 4 },
+    });
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-crawl', crawling)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-b', 'ctx-b-empty', null)));
+
+    renderPage();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('profile-progress')).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1700);
+    });
+    expect(screen.getByTestId('profile-switched-business')).toBeTruthy();
+    expect(screen.queryByTestId('profile-start')).toBeNull();
+    expect(request).toHaveBeenCalledTimes(2);
+
+    // polling must not keep firing once a business switch is detected
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps Progress mounted when a background poll fails transiently', async () => {
+    vi.useFakeTimers();
+    const crawling = makeProfile({
+      status: 'CRAWLING',
+      websiteUrl: 'https://site-a.example/',
+      progress: { stage: 'reading', done: 1, total: 4 },
+    });
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-crawl', crawling)))
+      .mockRejectedValueOnce(new Error('transient network blip'));
+
+    renderPage();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('profile-progress')).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1700);
+    });
+    expect(screen.getByTestId('profile-progress')).toBeTruthy();
+    expect(screen.queryByTestId('profile-switched-business')).toBeNull();
+  });
+
+  it('pins "Read my website again" to opened context + own saves and targets pages[0].url', async () => {
+    const fields = withFields({
+      businessName: {
+        claims: [{ value: 'Harbour Bakery', origin: 'website', sources: [] }],
+      },
+      phone: { claims: [] },
+    });
+    const initial = makeProfile({
+      status: 'READY',
+      // mismatched websiteUrl vs displayed source page to verify pages[0].url wins
+      websiteUrl: 'https://wrong-old-target.example/',
+      pages: [{ url: 'https://harbour.example/', title: 'Harbour Bakery' }],
+      fields,
+    });
+    const afterPhone = makeProfile({
+      ...initial,
+      fields: {
+        ...fields,
+        phone: {
+          claims: [{ value: '01234 567890', origin: 'owner', sources: [] }],
+          ownerEdited: true,
+        },
+      },
+    });
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-1', initial)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-2', afterPhone)))
+      .mockResolvedValueOnce(
+        jsonResponse({ message: 'Your business profile changed in another tab.' }, 409)
+      );
+
+    renderPage();
+    await screen.findByTestId('profile-summary');
+
+    // own field save moves the pinned context from ctx-1 -> ctx-2
+    const phoneCard = screen.getByTestId('profile-field-phone');
+    fireEvent.click(within(phoneCard).getByRole('button', { name: 'Add' }));
+    fireEvent.change(within(phoneCard).getByLabelText('Phone'), {
+      target: { value: '01234 567890' },
+    });
+    fireEvent.click(within(phoneCard).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(phoneCard.textContent).toContain('01234 567890'));
+
+    const rebuildBtn = screen.getByRole('button', { name: 'Read my website again' });
+    fireEvent.click(rebuildBtn);
+
+    const err = await screen.findByTestId('profile-rebuild-error');
+    expect(err.textContent).toContain('changed in another tab');
+    const buildCall = request.mock.calls.find(([url]) => url === '/ours/business-profile/build');
+    expect(JSON.parse(buildCall![1].body)).toEqual({
+      url: 'https://harbour.example/',
+      context: 'ctx-2',
+    });
+
+    // stale rebuild button stays disabled until explicitly refreshed
+    expect((rebuildBtn as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(rebuildBtn);
+    expect(
+      request.mock.calls.filter(([url]) => url === '/ours/business-profile/build')
+    ).toHaveLength(1);
+  });
+});
+
+describe('failed-read recovery vs clean manual start', () => {
+  it('offers only KeepSaved + website retry (no manual replacement) when partial saved details exist', async () => {
+    const partial = makeProfile({
+      status: 'FAILED',
+      websiteUrl: 'https://mistyped.example/',
+      errorMessage: 'We could not reach your website.',
+      pages: [{ url: 'https://original.example/', title: 'Original' }],
+      fields: withFields({
+        email: {
+          claims: [
+            {
+              value: 'hello@original.example',
+              origin: 'website',
+              sources: [{ url: 'https://original.example/', quote: 'hello@original.example' }],
+            },
+          ],
+        },
+      }),
+    });
+    const restored = makeProfile({
+      ...partial,
+      status: 'READY',
+      websiteUrl: 'https://original.example/',
+      errorMessage: null,
+    });
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-failed', partial)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-restored', restored)));
+
+    renderPage();
+    const keepSection = await screen.findByTestId('profile-keep');
+    expect(screen.queryByRole('button', { name: 'Enter my details instead' })).toBeNull();
+
+    fireEvent.click(
+      within(keepSection).getByRole('button', { name: 'Keep my saved details' })
+    );
+    await screen.findByTestId('profile-summary');
+    expect(screen.getByTestId('profile-summary').textContent).toContain('original.example');
+    expect(screen.getByTestId('profile-field-email').textContent).toContain(
+      'hello@original.example'
+    );
+  });
+
+  it('offers manual start (and no KeepSaved) on an empty failed initial site read', async () => {
+    const emptyFailed = makeProfile({
+      status: 'FAILED',
+      websiteUrl: 'https://broken.example/',
+      errorMessage: 'We could not reach your website.',
+      pages: [],
+      fields: emptyFields(),
+    });
+    request.mockResolvedValueOnce(
+      jsonResponse(responseFor('org-a', 'ctx-empty-failed', emptyFailed))
+    );
+
+    renderPage();
+    await screen.findByTestId('profile-start');
+    expect(screen.queryByTestId('profile-keep')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Enter my details instead' })).toBeTruthy();
+  });
+});
+
+describe('network resilience, stale mount cache, and 409 stale-form lockout', () => {
+  it('waits for fresh load after navigating from another route with stale SWR cache', async () => {
+    const cache = new Map();
+    const OtherRoute = () => {
+      const { data } = useBusinessProfile();
+      return createElement('div', { 'data-testid': 'other-loaded' }, data?.context || 'loading');
+    };
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-stale-from-captions', null)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-fresh-on-profile', null)))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          responseFor(
+            'org-a',
+            'ctx-after-build',
+            makeProfile({ status: 'CRAWLING', websiteUrl: 'https://fresh.example/' })
+          )
+        )
+      );
+
+    // populate shared SWR cache via useBusinessProfile() as /captions does
+    const first = render(
+      createElement(SWRConfig, { value: { provider: () => cache } }, createElement(OtherRoute))
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('other-loaded').textContent).toBe('ctx-stale-from-captions')
+    );
+    first.unmount();
+
+    // navigate to /business-profile: must not pin ctx-stale-from-captions
+    renderPage(cache);
+    await screen.findByTestId('profile-start');
+    fireEvent.change(screen.getByLabelText('Your website address'), {
+      target: { value: 'https://fresh.example/' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Read my website' }));
+
+    await screen.findByTestId('profile-progress');
+    const buildCall = request.mock.calls.find(([url]) => url === '/ours/business-profile/build');
+    expect(JSON.parse(buildCall![1].body).context).toBe('ctx-fresh-on-profile');
+  });
+
+  it('does not revalidate or wipe typed form input on reconnect after an offline save error', async () => {
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-1', null)))
+      .mockRejectedValueOnce(new Error('offline'));
+
+    renderPage();
+    await screen.findByTestId('profile-start');
+    fireEvent.click(screen.getByRole('button', { name: 'Enter my details instead' }));
+
+    const name = screen.getByLabelText('Business name') as HTMLInputElement;
+    const service = screen.getByLabelText('One thing you do or sell') as HTMLInputElement;
+    fireEvent.change(name, { target: { value: 'Holloway Plumbing' } });
+    fireEvent.change(service, { target: { value: 'Boiler servicing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my details' }));
+
+    await screen.findByTestId('profile-owner-error');
+    const callsBeforeOnline = request.mock.calls.length;
+
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    // revalidateOnReconnect is off: no background GET and typed text stays intact
+    expect(request.mock.calls.length).toBe(callsBeforeOnline);
+    expect(name.value).toBe('Holloway Plumbing');
+    expect(service.value).toBe('Boiler servicing');
+    // transient network error keeps Save enabled for retry
+    expect(
+      (screen.getByRole('button', { name: 'Save my details' }) as HTMLButtonElement).disabled
+    ).toBe(false);
+  });
+
+  it('disables OwnerForm retries (click and Enter/submit) at 409 and handles transient Show-latest failure without unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const latestProfile = makeProfile({
+        status: 'READY',
+        fields: withFields({
+          businessName: {
+            claims: [{ value: 'Holloway Heating', origin: 'owner', sources: [] }],
+            ownerEdited: true,
+          },
+          services: {
+            claims: [{ value: 'Boiler repairs', origin: 'owner', sources: [] }],
+            ownerEdited: true,
+          },
+        }),
+      });
+      request
+        .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-1', null)))
+        .mockResolvedValueOnce(
+          jsonResponse({ message: 'Your business profile changed in another tab.' }, 409)
+        )
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-2', latestProfile)));
+
+      renderPage();
+      await screen.findByTestId('profile-start');
+      fireEvent.click(screen.getByRole('button', { name: 'Enter my details instead' }));
+
+      const name = screen.getByLabelText('Business name') as HTMLInputElement;
+      const service = screen.getByLabelText('One thing you do or sell') as HTMLInputElement;
+      const save = screen.getByRole('button', { name: 'Save my details' }) as HTMLButtonElement;
+      fireEvent.change(name, { target: { value: 'Holloway Plumbing' } });
+      fireEvent.change(service, { target: { value: 'Boiler servicing' } });
+      fireEvent.click(save);
+
+      const alert = await screen.findByTestId('profile-owner-error');
+      expect(alert.textContent).toContain('changed in another tab');
+      expect(save.disabled).toBe(true);
+      expect(name.value).toBe('Holloway Plumbing');
+      expect(service.value).toBe('Boiler servicing');
+
+      // retries via click, Enter key, and form submit are all blocked while stale
+      const countManual = () =>
+        request.mock.calls.filter(([url]) => url === '/ours/business-profile/manual').length;
+      expect(countManual()).toBe(1);
+      fireEvent.click(save);
+      fireEvent.keyDown(name, { key: 'Enter' });
+      fireEvent.keyDown(service, { key: 'Enter' });
+      fireEvent.submit(screen.getByTestId('profile-owner-form'));
+      expect(countManual()).toBe(1);
+
+      // transient failure on "Show the latest version" keeps typed form & shows inline error
+      const showLatest = within(alert).getByTestId('profile-show-latest');
+      fireEvent.click(showLatest);
+      const refreshErr = await screen.findByTestId('profile-refresh-error');
+      expect(refreshErr.textContent).toContain('couldn’t load the latest version');
+      expect(name.value).toBe('Holloway Plumbing');
+      expect(save.disabled).toBe(true);
+      expect(unhandled).toEqual([]);
+
+      // once connection returns, clicking "Show the latest version" loads the latest profile
+      fireEvent.click(showLatest);
+      await screen.findByTestId('profile-summary');
+      expect(screen.getByTestId('profile-field-businessName').textContent).toContain(
+        'Holloway Heating'
+      );
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+
+  it('disables StartForm, KeepSaved, and ProfileFieldCard retries (incl. Enter) at 409', async () => {
+    // 1) StartForm + KeepSaved on a failed profile with prior details
+    const failedSaved = makeProfile({
+      status: 'FAILED',
+      websiteUrl: 'https://site.example/',
+      errorMessage: 'Could not reach site.',
+      pages: [{ url: 'https://site.example/', title: 'Site' }],
+      fields: withFields({
+        businessName: {
+          claims: [{ value: 'Site Co', origin: 'website', sources: [] }],
+        },
+      }),
+    });
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-f1', failedSaved)))
+      .mockResolvedValueOnce(jsonResponse({ message: 'Changed elsewhere.' }, 409))
+      .mockResolvedValueOnce(jsonResponse({ message: 'Changed elsewhere.' }, 409));
+
+    renderPage();
+    await screen.findByTestId('profile-keep');
+
+    const readBtn = screen.getByRole('button', { name: 'Read my website' }) as HTMLButtonElement;
+    const urlInput = screen.getByLabelText('Your website address');
+    fireEvent.click(readBtn);
+    await screen.findByTestId('profile-error');
+    expect(readBtn.disabled).toBe(true);
+    fireEvent.keyDown(urlInput, { key: 'Enter' });
+    fireEvent.submit(screen.getByTestId('profile-start'));
+    expect(
+      request.mock.calls.filter(([url]) => url === '/ours/business-profile/build')
+    ).toHaveLength(1);
+
+    const keepBtn = screen.getByRole('button', {
+      name: 'Keep my saved details',
+    }) as HTMLButtonElement;
+    fireEvent.click(keepBtn);
+    await screen.findByTestId('profile-keep-error');
+    expect(keepBtn.disabled).toBe(true);
+    fireEvent.click(keepBtn);
+    expect(
+      request.mock.calls.filter(([url]) => url === '/ours/business-profile/keep')
+    ).toHaveLength(1);
+
+    // 2) ProfileFieldCard at 409
+    cleanup();
+    request.mockReset();
+    const ready = makeProfile({
+      status: 'READY',
+      fields: withFields({
+        businessName: {
+          claims: [{ value: 'Site Co', origin: 'owner', sources: [] }],
+          ownerEdited: true,
+        },
+        phone: { claims: [] },
+      }),
+    });
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-r1', ready)))
+      .mockResolvedValueOnce(jsonResponse({ message: 'Changed elsewhere.' }, 409));
+
+    renderPage();
+    await screen.findByTestId('profile-summary');
+    const phoneCard = screen.getByTestId('profile-field-phone');
+    fireEvent.click(within(phoneCard).getByRole('button', { name: 'Add' }));
+    const input = within(phoneCard).getByLabelText('Phone');
+    fireEvent.change(input, { target: { value: '01234 000000' } });
+    const fieldSave = within(phoneCard).getByRole('button', {
+      name: 'Save',
+    }) as HTMLButtonElement;
+    fireEvent.click(fieldSave);
+    await within(phoneCard).findByTestId('profile-show-latest');
+    expect(fieldSave.disabled).toBe(true);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.click(fieldSave);
+    expect(
+      request.mock.calls.filter(([url]) => url === '/ours/business-profile/fields/phone')
+    ).toHaveLength(1);
+  });
+});

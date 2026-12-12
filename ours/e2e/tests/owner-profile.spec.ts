@@ -145,9 +145,19 @@ test('a form from before a change in another tab saves nothing until the owner c
   });
   expect(other.ok()).toBeTruthy();
 
-  await page.getByRole('button', { name: 'Save my details' }).click();
+  let manualPosts = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/ours/business-profile/manual')) manualPosts += 1;
+  });
+
+  const save = page.getByRole('button', { name: 'Save my details' });
+  await save.click();
   const problem = page.getByTestId('profile-owner-error');
   await expect(problem).toContainText('changed in another tab or window');
+  // stale form cannot be retried by clicking Save or pressing Enter until refreshed
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Business name').press('Enter');
+  expect(manualPosts).toBe(1);
   // nothing re-sent or swapped in: what they typed is still there
   await expect(page.getByLabel('Business name')).toHaveValue('Holloway Plumbing');
 
@@ -173,6 +183,8 @@ test('after reading the website again fails, the owner goes back to everything s
     const keep = page.getByTestId('profile-keep');
     await expect(keep).toBeVisible({ timeout: 90_000 });
     await expect(page.getByTestId('profile-error')).toBeVisible();
+    // manual replacement is not offered when earlier saved details exist
+    await expect(page.getByRole('button', { name: 'Enter my details instead' })).toHaveCount(0);
 
     await keep.getByRole('button', { name: 'Keep my saved details' }).click();
     await expect(page.getByTestId('profile-summary')).toContainText('Built from 4 pages');

@@ -1,7 +1,9 @@
 'use client';
 // OURS: data for the business profile screen.
+import { useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import type { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 export type ProfileStatus = 'CRAWLING' | 'EXTRACTING' | 'READY' | 'FAILED';
@@ -17,33 +19,87 @@ export interface BusinessProfile {
   updatedAt: string;
 }
 
-// The profile, and which business and version of it this is ("context").
-// A write sends the context back, so it can't land on another business
-// (switched in another tab) or on a version the owner hasn't seen.
+// The profile, which business it belongs to, and which version of it this is
+// ("context"). A write sends the context back, so it can't land on another
+// business (switched in another tab) or on a version the owner hasn't seen.
 export interface ProfileResponse {
   profile: BusinessProfile | null;
   context?: string;
+  organizationId?: string;
 }
 
-export type SavedProfile = { profile: BusinessProfile; context: string };
+export type SavedProfile = {
+  profile: BusinessProfile;
+  context: string;
+  organizationId: string;
+};
 
 export const isBuilding = (p?: BusinessProfile | null) =>
   p?.status === 'CRAWLING' || p?.status === 'EXTRACTING';
 
-export const useBusinessProfile = () => {
+// Wrapper so browser reload can be verified in tests without mutating Location.
+export const profileNavigation = {
+  reload: () => window.location.reload(),
+};
+
+export const isProfileResponse = (body: unknown): body is ProfileResponse => {
+  if (!body || typeof body !== 'object') return false;
+  const candidate = body as Record<string, unknown>;
+  if (
+    typeof candidate.context !== 'string' ||
+    !candidate.context ||
+    typeof candidate.organizationId !== 'string' ||
+    !candidate.organizationId
+  ) {
+    return false;
+  }
+  if (candidate.profile === null) return true;
+  const profile = candidate.profile as Record<string, unknown> | undefined;
+  return (
+    !!profile &&
+    typeof profile.status === 'string' &&
+    !!profile.fields &&
+    typeof profile.fields === 'object'
+  );
+};
+
+export class BusinessSwitchedError extends Error {
+  constructor() {
+    super('switched business');
+  }
+}
+
+const SWITCHED_ERROR = new BusinessSwitchedError();
+
+export const useBusinessProfile = (options?: { revalidateOnMount?: boolean }) => {
   const fetch = useFetch();
-  return useSWR<ProfileResponse>(
-    'ours-business-profile',
+  const user = useUser();
+  const orgId =
+    typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
+  const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
+  const switched = !!orgId && switchedOrg === orgId;
+  const swr = useSWR<ProfileResponse>(
+    orgId && !switched ? `ours-business-profile:${orgId}` : null,
     async () => {
       const res = await fetch('/ours/business-profile');
       if (!res.ok) throw new Error('load failed');
-      return res.json();
+      const body = await res.json();
+      if (!isProfileResponse(body)) throw new Error('load failed');
+      if (body.organizationId !== orgId) {
+        setSwitchedOrg(orgId);
+        throw new BusinessSwitchedError();
+      }
+      return body;
     },
     {
-      refreshInterval: (data) => (isBuilding(data?.profile) ? 1500 : 0),
+      refreshInterval: (data) =>
+        isBuilding(data?.profile) && data?.organizationId === orgId ? 1500 : 0,
       revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      revalidateOnMount: options?.revalidateOnMount ?? true,
     }
   );
+  return switched ? { ...swr, error: SWITCHED_ERROR } : swr;
 };
 
 export const readError = async (res: Response) => {
@@ -64,7 +120,7 @@ export interface ProfileWrites {
   context?: string;
   latest: (opened?: string) => string | undefined;
   onSaved: (sent: string | undefined, saved: SavedProfile) => void;
-  onShowLatest: () => void;
+  onShowLatest: () => Promise<string | null>;
 }
 
 // Why a write from the profile screen didn't go through. "changed": the
@@ -103,12 +159,7 @@ export const sendProfileWrite = async (
   }
   try {
     const body = await res.json();
-    if (
-      body?.profile &&
-      typeof body.profile.status === 'string' &&
-      body.profile.fields &&
-      typeof body.context === 'string'
-    ) {
+    if (isProfileResponse(body) && body.profile) {
       return { saved: body as SavedProfile };
     }
   } catch {
