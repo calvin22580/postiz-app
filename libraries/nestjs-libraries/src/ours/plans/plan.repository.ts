@@ -1,23 +1,40 @@
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
+import { createHash } from 'crypto';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { keepsBillingDate, PAID_PLANS, TRIAL_PLAN_KEY } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import { keepsBillingDate, LOCAL_PAYMENT_PROVIDERS, PAID_PLANS, TRIAL_PLAN_KEY } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import type { BillingUpdate, CheckoutOutcome } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const isUniqueClash = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
+// all we keep of the provider's id for a payment page
+// (ours_checkout_reservation.sessionDigest)
+const checkoutDigest = (checkoutId: string) => createHash('sha256').update(checkoutId).digest('hex');
+
+// No account closure attempt holds the plan row at this time: none took it
+// (closingBy empty), or its hold lapsed (closingUntil passed). A hold with no
+// closingUntil is one whose cancellation call may still be running, and
+// never lapses by itself (ours/erasure/account.deletion.ts).
+const notHeld = (now: Date) => ({ OR: [{ closingBy: null }, { closingUntil: { lte: now } }] });
+
 // a paid-up or ended decision from a payment provider
 export type BillingDecision = Exclude<BillingUpdate, { state: 'ignore' }>;
 
-// What applying a decision did, for PlanService's log.
-export type BillingResult =
+// What applying a decision did, for PlanService's log. pages: our records of
+// payment pages that completed with this subscription and settled with this
+// decision (never the provider's ids for them).
+export type BillingResult = BillingOutcome & { pages?: string[] };
+type BillingOutcome =
   // the plan is now on this subscription (other: the live one it replaced)
   | { result: 'started'; other?: string }
   // a renewal, or the same decision again
   | { result: 'unchanged' }
+  // refused: account closure took the organisation before this confirmation;
+  // the subscription is on record, and the plan isn't given back
+  | { result: 'closed' }
   // the plan ended with this subscription
   | { result: 'ended' }
   // the end is kept, though the plan isn't on this subscription
@@ -30,7 +47,11 @@ export type BillingResult =
   // plan is left as if the end had come after this
   | { result: 'ended-before' }
   // refused: the subscription is on record for another organisation
-  | { result: 'other-organisation' };
+  | { result: 'other-organisation' }
+  // refused: the plan is on another of the provider's subscriptions (other),
+  // which is on record for another organisation, so it can't be kept on
+  // record for this one; the plan stays on it until a person looks
+  | { result: 'held'; other: string };
 
 const planSelect = {
   plan: true,
@@ -48,6 +69,7 @@ const recordSelect = {
   liveRevision: true,
   endedRevision: true,
   latestEndedAt: true,
+  decided: true,
 } as const;
 type BillingRecord = Prisma.OursBillingSubscriptionGetPayload<{ select: typeof recordSelect }>;
 
@@ -91,6 +113,66 @@ const endWith = (
     : null;
 };
 
+const closureSelect = {
+  plan: true,
+  trialEndsAt: true,
+  paymentProvider: true,
+  externalId: true,
+  closedAt: true,
+  closingBy: true,
+  closingUntil: true,
+} as const;
+
+type ClosurePlan = Prisma.OursPlanSubscriptionGetPayload<{ select: typeof closureSelect }>;
+
+// What account closure checks for one organisation
+// (ours/erasure/account.deletion.ts): its plan row (null: it never had one),
+// every subscription decision on record for it, how many payment pages
+// opened for it haven't been settled by their own outcome yet, and how many
+// other owners have a membership that isn't disabled and an account that
+// isn't deleted but isn't activated yet (activating would let them look
+// after it).
+export type ClosureBilling = {
+  organizationId: string;
+  plan: ClosurePlan | null;
+  subscriptions: { paymentProvider: string; externalId: string; state: string; terminal: boolean }[];
+  openCheckouts: number;
+  inactiveOwners: number;
+};
+
+// What account closure found for the organisations a user owns
+// (UserOrganization role SUPERADMIN). Another owner only counts while they
+// can look after the business: their membership isn't disabled and their
+// account is activated and not deleted.
+export type AccountClosure = {
+  // no other owner counts, or account closure already closed it: it closes
+  // with the account, after the billing check
+  sole: ClosureBilling[];
+  // another owner counts: the user leaves it, and it carries on
+  shared: string[];
+  // the user isn't one of its owners any more: ownership changed since the
+  // organisations were read
+  lost: string[];
+};
+
+// What settling a payment page's record did, for PlanService's log. page:
+// our record's id, never the provider's id for the page.
+export type CheckoutResult =
+  // it no longer holds account closure
+  | { result: 'settled'; page: string }
+  // settled before: a repeat
+  | { result: 'already'; page: string }
+  // no page recorded for this organisation and provider has this id (opened
+  // before records were kept, never tied to its id, or not ours): nothing settled
+  | { result: 'unknown' }
+  // completed, and tied to its subscription, but no decision about that
+  // subscription has been applied for the organisation yet: the decision
+  // settles it (applyBillingUpdate)
+  | { result: 'waiting'; page: string }
+  // completed, but its record is already tied to another subscription: left
+  // open for a person to check
+  | { result: 'unconfirmed'; page: string };
+
 @Injectable()
 export class PlanRepository {
   constructor(
@@ -129,14 +211,16 @@ export class PlanRepository {
   // externalId: the provider's subscription id (Stripe), left as it is when
   // not given. startedAt: when the allowance month starts (the billing
   // date); not given keeps the one on record (a change of plan on the same
-  // subscription).
-  setPlan(orgId: string, plan: string, paymentProvider: string, externalId?: string, startedAt?: Date) {
-    return this._plan.model.oursPlanSubscription.upsert({
-      where: { organizationId: orgId },
-      create: { organizationId: orgId, plan, paymentProvider, externalId, ...(startedAt ? { startedAt } : {}) },
-      update: { plan, paymentProvider, externalId, trialEndsAt: null, ...(startedAt ? { startedAt } : {}) },
-      select: planSelect,
+  // subscription). Only while account closure hasn't taken the organisation
+  // and doesn't hold it, in one conditional update: false (nothing set)
+  // otherwise, so a plan set by hand (test mode) can't give a closing
+  // business a plan. The plan row must exist (PlanService.current makes it).
+  async setPlan(orgId: string, plan: string, paymentProvider: string, externalId?: string, startedAt?: Date) {
+    const { count } = await this._plan.model.oursPlanSubscription.updateMany({
+      where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
+      data: { plan, paymentProvider, externalId, trialEndsAt: null, ...(startedAt ? { startedAt } : {}) },
     });
+    return count === 1;
   }
 
   // Where the organisation's billing stands: one more each time a payment
@@ -210,7 +294,13 @@ export class PlanRepository {
   // on this exact plan at the latest revision with no tentative end evidence,
   // a duplicate retried live read coalesces into an applied unchanged update
   // (still advancing billingRevision and liveRevision together) instead of
-  // invalidating concurrent live deliveries into retries.
+  // invalidating concurrent live deliveries into retries. Only a repeat of a
+  // decision already applied (decided) coalesces, and never once account
+  // closure has taken the organisation, so a sighting that was never applied
+  // can't become the decision that settles a payment page.
+  // A decision applied marks the subscription's record decided, and settles
+  // the record of a payment page that completed with that subscription for
+  // the organisation (settleCheckout tied it), in the same step.
   applyBillingUpdate(
     paymentProvider: string,
     update: BillingDecision,
@@ -221,15 +311,16 @@ export class PlanRepository {
     const { orgId, externalId } = update;
     const live = update.state === 'live';
     return this._transaction.model.$transaction(async (tx): Promise<BillingResult> => {
-      const { billingRevision, ...before } = await tx.oursPlanSubscription.update({
+      const { billingRevision, closedAt, ...before } = await tx.oursPlanSubscription.update({
         where: { organizationId: orgId },
         data: { updatedAt: new Date() },
-        select: { billingRevision: true, ...planSelect },
+        select: { billingRevision: true, closedAt: true, ...planSelect },
       });
       let coalesced: BillingRecord | null = null;
       if (readFrom !== undefined && readFrom !== billingRevision) {
         if (
           coalesceLive &&
+          !closedAt &&
           update.state === 'live' &&
           before.paymentProvider === paymentProvider &&
           before.externalId === externalId &&
@@ -243,6 +334,7 @@ export class PlanRepository {
             });
             if (
               existing &&
+              existing.decided &&
               existing.state === 'live' &&
               !existing.terminal &&
               existing.liveRevision === billingRevision &&
@@ -284,6 +376,7 @@ export class PlanRepository {
               state: update.state,
               terminal: !live && update.terminal === true,
               observedAt,
+              decided: true,
               ...(live
                 ? { liveRevision: saved }
                 : {
@@ -306,11 +399,18 @@ export class PlanRepository {
           return { result: 'other-organisation' };
         }
       }
+      // on record for this organisation: the decision is applied, once
       await tx.oursPlanSubscription.update({
         where: { organizationId: orgId },
         data: { billingRevision: saved },
         select: { id: true },
       });
+      // applied: a payment page that completed with this subscription for
+      // the organisation settles with it
+      const decided = async (done: BillingOutcome): Promise<BillingResult> => {
+        const pages = await this.settleCompleted(tx, orgId, paymentProvider, externalId);
+        return pages.length ? { ...done, pages } : done;
+      };
       let endedAt = live ? null : endedBefore || update.endedAt;
       // a paid-up read of it was kept for this organisation before: a live
       // decision, or a read that couldn't be applied (keepSighting). Its
@@ -321,7 +421,9 @@ export class PlanRepository {
           // the provider never makes it live again, so this was read before
           // the end, however it came to be saved after it
           await this.endOn(tx, orgId, paymentProvider, externalId, known.endedAt!, true);
-          return { result: 'ended-before' };
+          // only a decision applied ends it for good, so a page that
+          // completed with it settles
+          return decided({ result: 'ended-before' });
         }
         wasLive = known.liveRevision > 0;
         const end = live ? null : endWith(known, update.endedAt, billingRevision, true)!;
@@ -329,11 +431,12 @@ export class PlanRepository {
         await tx.oursBillingSubscription.updateMany({
           where: { id: known.id, organizationId: orgId },
           data: live
-            ? { state: 'live', observedAt, liveRevision: saved, endedAt: null, endedRevision: null, latestEndedAt: null }
+            ? { state: 'live', observedAt, decided: true, liveRevision: saved, endedAt: null, endedRevision: null, latestEndedAt: null }
             : {
                 state: 'ended',
                 terminal: known.terminal || update.terminal === true,
                 observedAt,
+                decided: true,
                 liveRevision: known.liveRevision,
                 ...end,
                 latestEndedAt: update.endedAt,
@@ -344,13 +447,18 @@ export class PlanRepository {
         // one seen paid up ends a free trial it replaced, as if that
         // confirmation had been saved first
         const ends = await this.endOn(tx, orgId, paymentProvider, externalId, endedAt!, wasLive);
-        return { result: ends ? 'ended' : 'recorded' };
+        return decided({ result: ends ? 'ended' : 'recorded' });
+      }
+      if (closedAt) {
+        // account closure took the organisation first: the subscription stays
+        // on record for a person to cancel and refund, and no plan comes back
+        return decided({ result: 'closed' });
       }
       const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
       if (row?.paymentProvider === paymentProvider && row.externalId === externalId && row.plan === update.planKey) {
         // a renewal, or the same event twice: keep startedAt, which the
         // fair-use month counts from
-        return { result: 'unchanged' };
+        return decided({ result: 'unchanged' });
       }
       // read after every decision saved, so it wins over the subscription
       // the plan is on; a paid plan on another one may mean paying twice.
@@ -359,6 +467,10 @@ export class PlanRepository {
         row && row.plan !== TRIAL_PLAN_KEY && row.paymentProvider === paymentProvider && row.externalId !== externalId
           ? row.externalId
           : null;
+      if (row && !(await this.keepReplaced(tx, orgId, row, paymentProvider, externalId, observedAt))) {
+        // this subscription's decision is on record, though the plan stays
+        return decided({ result: 'held', other: row.externalId! });
+      }
       await tx.oursPlanSubscription.update({
         where: { organizationId: orgId },
         data: {
@@ -370,8 +482,57 @@ export class PlanRepository {
         },
         select: { id: true },
       });
-      return other ? { result: 'started', other } : { result: 'started' };
+      return decided(other ? { result: 'started', other } : { result: 'started' });
     });
+  }
+
+  // Before the plan moves onto another subscription: keeps the provider's
+  // subscription it leaves (a paid plan, or one that ended on it) on record
+  // for the organisation, unless it is already. Plans from before
+  // 12/12/2026 have none, and that subscription can still renew, or be
+  // unpaid or paused, so it goes on record as not over for good, and account
+  // closure waits until the provider says it is. A record already there is
+  // left as it is. False when it is on record for another organisation
+  // instead: it can't be kept for this one, so the plan mustn't move off it.
+  private async keepReplaced(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    row: { plan: string; trialEndsAt: Date | null; paymentProvider: string; externalId: string | null },
+    paymentProvider: string,
+    externalId: string,
+    observedAt: Date
+  ) {
+    if (
+      !row.externalId ||
+      LOCAL_PAYMENT_PROVIDERS.includes(row.paymentProvider) ||
+      (row.paymentProvider === paymentProvider && row.externalId === externalId)
+    ) {
+      return true;
+    }
+    const ended = row.plan === TRIAL_PLAN_KEY;
+    const { count } = await tx.oursBillingSubscription.createMany({
+      data: [
+        {
+          organizationId: orgId,
+          paymentProvider: row.paymentProvider,
+          externalId: row.externalId,
+          state: ended ? 'ended' : 'live',
+          terminal: false,
+          // a record only: the provider wasn't read for it
+          observedAt,
+          ...(ended && row.trialEndsAt ? { endedAt: row.trialEndsAt, latestEndedAt: row.trialEndsAt } : {}),
+        },
+      ],
+      skipDuplicates: true,
+    });
+    if (count) {
+      return true;
+    }
+    const known = await tx.oursBillingSubscription.findFirst({
+      where: { organizationId: orgId, paymentProvider: row.paymentProvider, externalId: row.externalId },
+      select: { id: true },
+    });
+    return !!known;
   }
 
   // A read saved after another decision for the organisation (stale), or a
@@ -405,7 +566,8 @@ export class PlanRepository {
   //   for the next decision without changing state, terminal, billingRevision
   //   or the plan's active status.
   // Nothing about the plan's active status changes (no access is granted or
-  // revoked from a stale read alone).
+  // revoked from a stale read alone), and the record is never marked
+  // decided, so a sighting settles no payment page.
   // Returns the organisation's billingRevision after this call.
   private async keepSighting(
     tx: Prisma.TransactionClient,
@@ -511,6 +673,282 @@ export class PlanRepository {
       }
     }
     return billingRevision;
+  }
+
+  // Right before a payment page that can start a subscription opens: records
+  // it, unless account closure has taken the organisation or holds it
+  // (holdAccount). Takes the plan row first with a conditional update, so it
+  // waits while a closure or a billing decision holds the row and then sees
+  // what that wrote. Answers the record's id, or null when the organisation
+  // is closed or held (or has no plan row): open no page.
+  openCheckout(orgId: string, paymentProvider: string) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const { count } = await tx.oursPlanSubscription.updateMany({
+        where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
+        data: { updatedAt: new Date() },
+      });
+      if (count !== 1) {
+        return null;
+      }
+      const { id } = await tx.oursCheckoutReservation.create({
+        data: { organizationId: orgId, paymentProvider },
+        select: { id: true },
+      });
+      return id;
+    });
+  }
+
+  // Ties a recorded payment page to the provider's id for it, once the page
+  // exists and before its link is given out; only a digest of the id is
+  // kept. Throws when it can't, and then the link mustn't be given out: the
+  // record stays open, and account closure waits until a person checks.
+  async bindCheckout(orgId: string, reservationId: string, checkoutId: string) {
+    if (!checkoutId) {
+      throw new Error('The payment page has no id');
+    }
+    const { count } = await this._transaction.model.$transaction((tx) =>
+      tx.oursCheckoutReservation.updateMany({
+        where: { id: reservationId, organizationId: orgId, sessionDigest: null, settledAt: null },
+        data: { sessionDigest: checkoutDigest(checkoutId) },
+      })
+    );
+    if (count !== 1) {
+      throw new Error('The payment page record could not be tied to the page');
+    }
+  }
+
+  // Settles the record of a payment page the provider says is over: only the
+  // one tied to that page's own id, opened for the same organisation with
+  // the same provider. An expired page started nothing, so it settles now.
+  // A completed one is tied to the subscription its signed completion names,
+  // once (a record already tied to another stays open for a person), and
+  // settles when a decision about that subscription has been applied for
+  // the organisation: now, if one already was, or with that decision
+  // (applyBillingUpdate), whichever is saved second. A record kept from a
+  // read that couldn't be applied, or of a subscription the plan moved off,
+  // is no decision. Takes the plan row first, so it waits its turn with the
+  // organisation's decisions and closure. Once only: a repeat finds it
+  // settled. Leaves the plan alone, so it is as safe after account closure
+  // as before it.
+  settleCheckout(paymentProvider: string, checkout: CheckoutOutcome) {
+    const { orgId, subscription } = checkout;
+    const sessionDigest = checkoutDigest(checkout.checkoutId);
+    return this._transaction.model.$transaction(async (tx): Promise<CheckoutResult> => {
+      await tx.oursPlanSubscription.updateMany({ where: { organizationId: orgId }, data: { updatedAt: new Date() } });
+      const page = await tx.oursCheckoutReservation.findFirst({
+        where: { organizationId: orgId, paymentProvider, sessionDigest },
+        select: { id: true, settledAt: true, externalId: true },
+      });
+      if (!page) {
+        return { result: 'unknown' };
+      }
+      if (page.settledAt) {
+        return { result: 'already', page: page.id };
+      }
+      if (!subscription) {
+        const { count } = await tx.oursCheckoutReservation.updateMany({
+          where: { id: page.id, organizationId: orgId, settledAt: null, externalId: null },
+          data: { settledAt: new Date(), outcome: 'expired' },
+        });
+        return count ? { result: 'settled', page: page.id } : { result: 'unconfirmed', page: page.id };
+      }
+      if (page.externalId !== subscription) {
+        const { count } = await tx.oursCheckoutReservation.updateMany({
+          where: { id: page.id, organizationId: orgId, settledAt: null, externalId: null },
+          data: { externalId: subscription },
+        });
+        if (!count) {
+          return { result: 'unconfirmed', page: page.id };
+        }
+      }
+      const settled = await this.settleCompleted(tx, orgId, paymentProvider, subscription);
+      return settled.includes(page.id) ? { result: 'settled', page: page.id } : { result: 'waiting', page: page.id };
+    });
+  }
+
+  // Settles the records of payment pages that completed with this
+  // subscription for the organisation, once a decision about it has been
+  // applied for the organisation (decided). Answers their ids.
+  private async settleCompleted(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    paymentProvider: string,
+    externalId: string
+  ) {
+    const decided = await tx.oursBillingSubscription.count({
+      where: { organizationId: orgId, paymentProvider, externalId, decided: true },
+    });
+    if (!decided) {
+      return [];
+    }
+    const pages = await tx.oursCheckoutReservation.findMany({
+      where: { organizationId: orgId, paymentProvider, externalId, settledAt: null, sessionDigest: { not: null } },
+      select: { id: true },
+    });
+    if (!pages.length) {
+      return [];
+    }
+    const ids = pages.map(({ id }) => id);
+    await tx.oursCheckoutReservation.updateMany({
+      where: { id: { in: ids }, organizationId: orgId, settledAt: null },
+      data: { settledAt: new Date(), outcome: 'completed' },
+    });
+    return ids;
+  }
+
+  // Account closure's view of the organisations a user owns: who owns them
+  // and their billing, without changing anything (the preview).
+  accountClosure(userId: string, orgIds: string[]) {
+    return this._transaction.model.$transaction((tx) => this.readClosure(tx, userId, orgIds, false));
+  }
+
+  // The check right before each of upstream's cancellations, all or none.
+  // Takes the plan row of every organisation the user owns, in a fixed order
+  // (making a missing one, as closeAccount does), reads who owns them and
+  // their billing, and runs check on that; check throwing changes nothing.
+  // Otherwise, in the same step, the ones that go are held for one closure
+  // attempt (attempt: its own token, never the user's id, so two tabs of the
+  // same account are two attempts): no payment page opens for them and no
+  // plan is set by hand while upstream cancels, and closeAccount or
+  // releaseAccount lets go. until: when the hold lapses, or null while one of
+  // upstream's cancellation calls may be running, so it never lapses by
+  // itself then. check decides whether another attempt's hold stops this
+  // one. Nothing outside the database runs while the rows are taken.
+  holdAccount(
+    userId: string,
+    attempt: string,
+    orgIds: string[],
+    trialEndsAt: Date,
+    until: Date | null,
+    check: (closure: AccountClosure) => void
+  ) {
+    const ids = [...new Set(orgIds)].sort();
+    return this._transaction.model.$transaction(async (tx) => {
+      await tx.oursPlanSubscription.createMany({
+        data: ids.map((organizationId) => ({ organizationId, plan: TRIAL_PLAN_KEY, trialEndsAt })),
+        skipDuplicates: true,
+      });
+      const closure = await this.readClosure(tx, userId, ids, true);
+      check(closure);
+      const sole = closure.sole.map(({ organizationId }) => organizationId);
+      if (sole.length) {
+        await tx.oursPlanSubscription.updateMany({
+          where: { organizationId: { in: sole } },
+          data: { closingBy: attempt, closingUntil: until },
+        });
+      }
+      return closure;
+    });
+  }
+
+  // Lets go of one closure attempt's hold on these organisations (it stopped
+  // before the last check, and none of its cancellation calls is running).
+  // Only that attempt's: another attempt's hold is left as it is. A closed
+  // one stays closed.
+  async releaseAccount(attempt: string, orgIds: string[]) {
+    // an empty filter would match every hold
+    if (!attempt) {
+      return;
+    }
+    await this._plan.model.oursPlanSubscription.updateMany({
+      where: { organizationId: { in: [...new Set(orgIds)] }, closingBy: attempt },
+      data: { closingBy: null, closingUntil: null },
+    });
+  }
+
+  // The last check of an account closure, all or none. Takes the plan row of
+  // every organisation the user owns, in a fixed order, first making a
+  // missing one (the trial a first visit would start, ending at
+  // trialEndsAt), so payment pages, billing decisions and another owner's
+  // closure for any of them wait. Only then reads who owns them and their
+  // billing, and runs check on that; check throwing changes nothing.
+  // Otherwise, in the same step, the user leaves the shared ones and the sole
+  // ones are marked closed, so two owners closing their accounts at once
+  // can't each leave the business to the other. After this, openCheckout
+  // refuses the closed ones, which no longer need a hold: the closure
+  // attempt that held them (attempt, which check has found still holds every
+  // one) lets go in the same step. Another attempt's hold is left as it is.
+  closeAccount(
+    userId: string,
+    orgIds: string[],
+    trialEndsAt: Date,
+    check: (closure: AccountClosure) => void,
+    attempt?: string
+  ) {
+    const ids = [...new Set(orgIds)].sort();
+    return this._transaction.model.$transaction(async (tx) => {
+      await tx.oursPlanSubscription.createMany({
+        data: ids.map((organizationId) => ({ organizationId, plan: TRIAL_PLAN_KEY, trialEndsAt })),
+        skipDuplicates: true,
+      });
+      const closure = await this.readClosure(tx, userId, ids, true);
+      check(closure);
+      if (closure.shared.length) {
+        await tx.userOrganization.deleteMany({
+          where: { organizationId: { in: closure.shared }, userId, role: Role.SUPERADMIN },
+        });
+      }
+      const sole = closure.sole.map(({ organizationId }) => organizationId);
+      if (sole.length) {
+        await tx.oursPlanSubscription.updateMany({
+          where: { organizationId: { in: sole }, closedAt: null },
+          data: { closedAt: new Date() },
+        });
+        if (attempt) {
+          await tx.oursPlanSubscription.updateMany({
+            where: { organizationId: { in: sole }, closingBy: attempt },
+            data: { closingBy: null, closingUntil: null },
+          });
+        }
+      }
+      return closure;
+    });
+  }
+
+  // lock: take each plan row (it must exist) in the order given before
+  // reading anything else, so the owners read are the ones after any closure
+  // that held a row first
+  private async readClosure(tx: Prisma.TransactionClient, userId: string, orgIds: string[], lock: boolean) {
+    const plans: (ClosurePlan | null)[] = [];
+    for (const organizationId of orgIds) {
+      plans.push(
+        lock
+          ? await tx.oursPlanSubscription.update({
+              where: { organizationId },
+              data: { updatedAt: new Date() },
+              select: closureSelect,
+            })
+          : await tx.oursPlanSubscription.findUnique({ where: { organizationId }, select: closureSelect })
+      );
+    }
+    const owners = await tx.userOrganization.findMany({
+      where: { organizationId: { in: orgIds }, role: Role.SUPERADMIN },
+      select: {
+        organizationId: true,
+        userId: true,
+        disabled: true,
+        user: { select: { activated: true, deletedAt: true } },
+      },
+    });
+    const closure: AccountClosure = { sole: [], shared: [], lost: [] };
+    for (const [index, organizationId] of orgIds.entries()) {
+      const plan = plans[index];
+      const others = owners.filter((owner) => owner.organizationId === organizationId && owner.userId !== userId);
+      if (!owners.some((owner) => owner.organizationId === organizationId && owner.userId === userId)) {
+        closure.lost.push(organizationId);
+      } else if (!plan?.closedAt && others.some((o) => !o.disabled && o.user.activated && !o.user.deletedAt)) {
+        closure.shared.push(organizationId);
+      } else {
+        const subscriptions = await tx.oursBillingSubscription.findMany({
+          where: { organizationId },
+          select: { paymentProvider: true, externalId: true, state: true, terminal: true },
+        });
+        const openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
+        const inactiveOwners = others.filter((o) => !o.disabled && !o.user.deletedAt && !o.user.activated).length;
+        closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners });
+      }
+    }
+    return closure;
   }
 
   // A paid subscription is over: back to an ended trial, so new work stops

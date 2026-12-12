@@ -24,7 +24,7 @@ import {
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { BillingUpdate, paymentProviderFor } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import { BillingUpdate, CheckoutOutcome, paymentProviderFor } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -396,14 +396,35 @@ export class PlanService {
       );
     }
     const { row } = await this.current(orgId);
-    const result = await provider.changePlan(orgId, plan, row, email);
-    if (result.status === 'changed') {
-      await this._planRepository.setPlan(
+    // a payment page that can start a subscription is recorded before it
+    // opens, so account closure waits for what comes of it; none opens once
+    // closure has taken the organisation. The record is tied to the page's
+    // own id as soon as it exists, so only that page's outcome settles it.
+    const openCheckout = async () => {
+      const reservation = await this._planRepository.openCheckout(orgId, provider.name);
+      if (!reservation) {
+        throw new HttpException(
+          'This business is being closed, so a plan can’t be started. If you want to keep it, please get in touch.',
+          409
+        );
+      }
+      return (checkoutId: string) => this._planRepository.bindCheckout(orgId, reservation, checkoutId);
+    };
+    const result = await provider.changePlan(orgId, plan, row, email, openCheckout);
+    if (
+      result.status === 'changed' &&
+      !(await this._planRepository.setPlan(
         orgId,
         plan.key,
         provider.name,
         undefined,
         keepsBillingDate(row, provider.name, row.externalId) ? undefined : new Date()
+      ))
+    ) {
+      // account closure took or holds the business: no plan for it
+      throw new HttpException(
+        'This business is being closed, so a plan can’t be started. If you want to keep it, please get in touch.',
+        409
       );
     }
     return { ...(await this.overview(orgId, canManage)), ...(result.status === 'redirect' ? { redirect: result.url } : {}) };
@@ -441,6 +462,10 @@ export class PlanService {
       if (!webhook) {
         return { ok: false, retry: false };
       }
+      // the payment page the event says is over, first: an expired one
+      // settles, and a completed one is tied to its subscription, so it
+      // settles with the decision about it whichever is saved first
+      await this.settleCheckout(provider.name, webhook.checkout);
       let orgId = webhook.orgId;
       // a paid-up read of this delivery made without knowing where its
       // organisation's billing stood: kept when the next read notes it, so
@@ -461,6 +486,8 @@ export class PlanService {
         const observedAt = new Date();
         const update = await webhook.read();
         if (update.state === 'ignore') {
+          // nothing for the plan (an expired payment page, or a subscription
+          // whose first payment hasn't gone through yet)
           return { ok: true, retry: false };
         }
         if (readFrom === undefined || update.orgId !== orgId) {
@@ -521,6 +548,11 @@ export class PlanService {
       : await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);
     const what = `${update.state} decision for ${providerName} ${externalId}`;
     switch (done.result) {
+      case 'closed':
+        // account closure took the business first: someone may be paying for a
+        // business that's gone, so a person needs to cancel and refund
+        this._logger.error(`org=${orgId} was closed, but ${providerName} ${externalId} is live: cancel it and check for a refund`);
+        break;
       case 'started':
         if (done.other) {
           // two paid subscriptions for one organisation: someone may be
@@ -542,8 +574,53 @@ export class PlanService {
         // a subscription moved between organisations: a person needs to look
         this._logger.error(`org=${orgId}: ${providerName} ${externalId} belongs to another organisation, ${what} ignored`);
         break;
+      case 'held':
+        // the plan's subscription is on record for another organisation, so
+        // moving off it would lose track of it: a person needs to look
+        this._logger.error(
+          `org=${orgId}: the plan is on ${providerName} ${done.other}, on record for another organisation, so ${what} wasn't applied`
+        );
+        break;
+    }
+    if (done.pages?.length) {
+      this._logger.log(`org=${orgId} payment page ${done.pages.join(', ')} completed with ${providerName} ${externalId}, now decided`);
     }
     return done;
+  }
+
+  // A payment page the provider says completed or expired: only the record
+  // tied to that page settles, so account closure stops waiting for it (see
+  // PlanRepository.settleCheckout). Only called from paymentWebhook, before
+  // the provider is read. An expired page started nothing, so it settles. A
+  // completed one is tied to the subscription it started and settles once a
+  // decision about that subscription has been applied for the organisation
+  // it was opened for: now, or when that decision is. Logs our record's id,
+  // never the provider's id for the page.
+  private async settleCheckout(providerName: string, checkout?: CheckoutOutcome) {
+    if (!checkout) {
+      return;
+    }
+    const { orgId, subscription } = checkout;
+    const outcome = subscription ? `completed with ${providerName} ${subscription}` : 'expired';
+    const done = await this._planRepository.settleCheckout(providerName, checkout);
+    switch (done.result) {
+      case 'settled':
+        this._logger.log(`org=${orgId} payment page ${done.page} ${outcome}`);
+        return;
+      case 'already':
+        return;
+      case 'unknown':
+        this._logger.warn(`org=${orgId}: a ${providerName} payment page ${outcome}, but none recorded for it has that id`);
+        return;
+      case 'waiting':
+        // the decision about its subscription settles it
+        this._logger.log(`org=${orgId} payment page ${done.page} ${outcome}, waiting for a decision about it`);
+        return;
+      case 'unconfirmed':
+        // its record keeps account closure waiting until a person checks
+        this._logger.warn(`org=${orgId} payment page ${done.page} ${outcome}, but its record says otherwise: left open`);
+        return;
+    }
   }
 
   private assertUsable(row: { trialEndsAt: Date | null }, status: PlanStatus) {

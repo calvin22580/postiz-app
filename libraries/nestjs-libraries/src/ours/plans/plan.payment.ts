@@ -30,11 +30,21 @@ export type BillingUpdate =
   // (unpaid, paused) paying or resuming can make it live again.
   | { state: 'ended'; orgId: string; externalId: string; endedAt: Date; terminal: boolean };
 
+// A payment page that can start a subscription (Stripe: a Checkout Session)
+// a webhook says is over, so account closure stops waiting for it. orgId: the
+// organisation the page was opened for. checkoutId: the provider's id for the
+// page, only ever stored as a digest, never logged or shown. subscription:
+// the one it started when it completed; none when it expired unpaid.
+export type CheckoutOutcome = { orgId: string; checkoutId: string; subscription?: string };
+
 // A webhook the provider has checked came from it
 export interface BillingWebhook {
   // the organisation the signed event names, when it names one, so PlanService
   // can note where its billing stands before the first read
   orgId?: string;
+  // the payment page the signed event says completed or expired, if any; its
+  // record is settled only once the decision it needs has been applied
+  checkout?: CheckoutOutcome;
   // what the event means for the plan, from the provider's current state,
   // read fresh on every call
   read(): Promise<BillingUpdate>;
@@ -44,11 +54,19 @@ export interface PlanPaymentProvider {
   // stored on the plan row as paymentProvider
   name: string;
   // email: the signed-in admin's, for the provider's customer and receipts
+  // openCheckout: called right before opening a page that can start a new
+  // subscription, never after it; it records the page (so account closure
+  // waits for the outcome) or throws when the organisation is closing, and
+  // then no page may open. What it returns is called with the provider's id
+  // for the page as soon as the page exists, before its link is given out, so
+  // only that page's own outcome settles the record; if it throws, the link
+  // isn't given out
   changePlan(
     orgId: string,
     plan: PlanDefinition,
     current: CurrentBilling | null,
-    email?: string
+    email?: string,
+    openCheckout?: () => Promise<(checkoutId: string) => Promise<void>>
   ): Promise<PlanChangeResult>;
   // a page where the owner manages payment details, invoices and cancelling;
   // null when there's nothing to manage yet

@@ -2125,10 +2125,57 @@ model OursPlanSubscription {
   // before reading the provider and its decision is only applied if it hasn't
   // moved, so decisions are applied in the order the provider was read.
   billingRevision Int       @default(0)
+  // Pre-launch (12/12/2026): when its owner's account closure took the
+  // organisation. Account closure and payment pages agree on this row
+  // (ours/plans/plan.repository.ts): no payment page opens after it.
+  closedAt        DateTime?
+  // Pre-launch (12/12/2026): account closure's hold, taken by the check just
+  // before upstream's cancellation and let go by the last check, a refusal
+  // or a failed cancellation of the same attempt. closingBy: that closure
+  // attempt's own random token (not the account's id, so two tabs of one
+  // account are two attempts). While held, no payment page opens and no plan
+  // is set by hand. It lapses at closingUntil, so a closure that stopped
+  // before any cancellation call can't hold the business for good. Empty
+  // closingUntil with closingBy set: a cancellation call may still be
+  // running, so the hold never lapses by itself (ours/README.md says how a
+  // person lets go of one left behind).
+  closingBy       String?
+  closingUntil    DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@map("ours_plan_subscription")
+}
+
+// Pre-launch (12/12/2026): each payment page opened that can start a
+// subscription (ours/plans/plan.repository.ts). Made before the page exists,
+// tied to a digest of the provider's id for that page before its link is
+// given out, and settled only by that page's own outcome: it completed and a
+// decision about its subscription was applied for the same organisation, or
+// it expired. Until then, account closure waits. Billing records with no
+// customer content.
+model OursCheckoutReservation {
+  id              String    @id @default(uuid())
+  organizationId  String
+  paymentProvider String
+  // SHA-256 (hex) of the provider's id for the page (Stripe: the Checkout
+  // Session id); the id itself is never stored. Null until the page exists,
+  // and for good if opening it failed: a person checks those
+  sessionDigest   String?
+  // "completed" or "expired" (or what a person who checked wrote)
+  outcome         String?
+  // the subscription a completed page started (Stripe: sub_...), from that
+  // page's own signed completion, kept before it settles: the decision about
+  // that subscription for the same organisation settles it
+  externalId      String?
+  // when the outcome was recorded: it no longer holds account closure
+  settledAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([paymentProvider, sessionDigest])
+  @@index([organizationId, settledAt])
+  @@map("ours_checkout_reservation")
 }
 
 model OursUsageCounter {
@@ -2375,8 +2422,10 @@ model OursTrackedSearch {
 // later, remembers an end that arrives before the subscription's first
 // confirmation is saved, keeps a subscription that ended for good from ever
 // giving the plan back, and dates an end the same whichever order its
-// deliveries finish in. Billing records with no customer content, kept like
-// ours_plan_subscription.
+// deliveries finish in. A subscription the plan moves off is kept here too,
+// as not over for good unless it already is, so account closure waits until
+// the provider says it is over. Billing records with no customer content,
+// kept like ours_plan_subscription.
 model OursBillingSubscription {
   id              String    @id @default(uuid())
   organizationId  String
@@ -2401,6 +2450,10 @@ model OursBillingSubscription {
   endedRevision   Int?
   // the end date of the latest decision applied
   latestEndedAt   DateTime?
+  // a decision about it was applied for the organisation. False while it is
+  // only on record from a paid-up read that couldn't be applied, or as the
+  // subscription a plan moved off: then it settles no payment page
+  decided         Boolean   @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

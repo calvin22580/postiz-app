@@ -25,6 +25,7 @@ import {
 import type {
   BillingUpdate,
   BillingWebhook,
+  CheckoutOutcome,
   CurrentBilling,
   PlanChangeResult,
   PlanPaymentProvider,
@@ -49,8 +50,12 @@ export const TERMINAL_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = ['ca
 // Stripe events that can change a subscription. Each one is handled by
 // reading the subscription fresh, so the order they arrive in doesn't matter;
 // the plan repository makes sure the order they finish in doesn't either.
+// The two checkout.session ones also settle the record of their own payment
+// page (checkoutOutcomeFor); expired has to be switched on for the webhook
+// endpoint in Stripe (ours/README.md).
 export const STRIPE_PLAN_EVENTS = [
   'checkout.session.completed',
+  'checkout.session.expired',
   'customer.subscription.created',
   'customer.subscription.updated',
   'customer.subscription.deleted',
@@ -117,7 +122,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     orgId: string,
     plan: PlanDefinition,
     current: CurrentBilling | null,
-    email?: string
+    email?: string,
+    openCheckout?: () => Promise<(checkoutId: string) => Promise<void>>
   ): Promise<PlanChangeResult> {
     const price = await this.priceFor(plan);
     try {
@@ -143,6 +149,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       }
       const metadata = { organizationId: orgId, plan: plan.key };
       const vat = pricingDisplay().vatRegistered;
+      // recorded before the page exists, so a closure never misses it
+      const bind = await openCheckout?.();
       const session = await this._stripe.checkout.sessions.create({
         mode: 'subscription',
         customer: customer!,
@@ -157,11 +165,18 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         success_url: appUrl('/plan?checkout=success'),
         cancel_url: appUrl('/plan?checkout=cancelled'),
       });
+      // tied to this page before its link is given out, so only this page's
+      // own outcome settles the record
+      await bind?.(session.id);
       if (!session.url) {
         throw new Error('Checkout session has no url');
       }
       return { status: 'redirect', url: session.url };
     } catch (e) {
+      // openCheckout's own answer (the organisation is closing)
+      if (e instanceof HttpException) {
+        throw e;
+      }
       this._logger.error(`Stripe checkout failed for org=${orgId}: ${(e as Error).message}`);
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
@@ -192,8 +207,11 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     }
     // the subscription and the checkout session both carry it (changePlan)
     const orgId = (event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined)?.metadata?.organizationId;
+    // from the signed event itself, so every read settles the same page
+    const checkout = checkoutOutcomeFor(event);
     return {
       ...(typeof orgId === 'string' && orgId ? { orgId } : {}),
+      ...(checkout ? { checkout } : {}),
       read: async () => {
         if (!STRIPE_PLAN_EVENTS.includes(event.type)) {
           return { state: 'ignore' };
@@ -446,6 +464,27 @@ export const billingUpdateFor = (subscription: Stripe.Subscription, now: Date = 
     };
   }
   return { state: 'ignore' };
+};
+
+// The payment page a verified Checkout event says is over, from the event
+// itself: its own id, the organisation it was opened for
+// (client_reference_id) and, when it completed, the subscription it started.
+// An expired page can't have started one. Anything else gives null, so no
+// page record is settled by it.
+export const checkoutOutcomeFor = (event: Stripe.Event): CheckoutOutcome | null => {
+  if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.expired') {
+    return null;
+  }
+  const session = event.data.object as Stripe.Checkout.Session;
+  const orgId = session.client_reference_id;
+  if (session.object !== 'checkout.session' || !session.id || !orgId) {
+    return null;
+  }
+  const subscription = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
+  if (event.type === 'checkout.session.completed') {
+    return session.status === 'complete' && subscription ? { orgId, checkoutId: session.id, subscription } : null;
+  }
+  return session.status === 'expired' && !subscription ? { orgId, checkoutId: session.id } : null;
 };
 
 const customerId = (subscription: Stripe.Subscription) =>

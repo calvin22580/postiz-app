@@ -180,6 +180,10 @@ export const keepsBillingDate = (
   row.paymentProvider === providerName &&
   (row.externalId || null) === (externalId || null);
 
+// Payment providers that keep no subscription of their own: no plan yet
+// (none), plans set by hand (manual) and simulated payments (test)
+export const LOCAL_PAYMENT_PROVIDERS = ['none', 'manual', 'test'];
+
 // How prices are shown. Steady Lamp Ltd may not be VAT registered yet, so VAT
 // is only added when OURS_VAT_REGISTERED=true.
 export const pricingDisplay = (env: NodeJS.ProcessEnv = process.env) => {

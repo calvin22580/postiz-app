@@ -30,6 +30,12 @@ const matches = (row: Row, where: Row): boolean =>
     if (want && typeof want === 'object' && !(want instanceof Date) && 'not' in want) {
       return !same(row[key], (want as Row).not);
     }
+    if (want && typeof want === 'object' && !(want instanceof Date) && 'in' in want) {
+      return ((want as Row).in as unknown[]).some((w) => same(row[key], w));
+    }
+    if (want && typeof want === 'object' && !(want instanceof Date) && 'lte' in want) {
+      return row[key] instanceof Date && (row[key] as Date) <= ((want as Row).lte as Date);
+    }
     return same(row[key], want);
   });
 const pick = (row: Row | undefined, select?: Row) =>
@@ -41,10 +47,11 @@ const pick = (row: Row | undefined, select?: Row) =>
 // back. Hooks pause the next transaction before it starts, or once it holds
 // the lock; failNext makes a later call to one method fail.
 const memoryDb = () => {
-  let tables: Record<string, Row[]> = { oursPlanSubscription: [], oursBillingSubscription: [] };
+  let tables: Record<string, Row[]> = { oursPlanSubscription: [], oursBillingSubscription: [], oursCheckoutReservation: [] };
   const unique: Record<string, string[]> = {
     oursPlanSubscription: ['organizationId'],
     oursBillingSubscription: ['paymentProvider', 'externalId'],
+    oursCheckoutReservation: ['id'],
   };
   // the schema's defaults
   const defaults: Record<string, () => Row> = {
@@ -54,6 +61,9 @@ const memoryDb = () => {
       trialEndsAt: null,
       startedAt: new Date(),
       billingRevision: 0,
+      closedAt: null,
+      closingBy: null,
+      closingUntil: null,
     }),
     oursBillingSubscription: () => ({
       terminal: false,
@@ -61,6 +71,13 @@ const memoryDb = () => {
       liveRevision: 0,
       endedRevision: null,
       latestEndedAt: null,
+      decided: false,
+    }),
+    oursCheckoutReservation: () => ({
+      sessionDigest: null,
+      externalId: null,
+      settledAt: null,
+      outcome: null,
     }),
   };
   const failures: { call: string; skip: number }[] = [];
@@ -79,6 +96,9 @@ const memoryDb = () => {
   const table = (name: string) => ({
     findUnique: async ({ where, select }: Query) => pick(tables[name].find((r) => matches(r, where)), select),
     findFirst: async ({ where, select }: Query) => pick(tables[name].find((r) => matches(r, where)), select),
+    findMany: async ({ where, select }: Query) =>
+      tables[name].filter((r) => matches(r, where)).map((r) => pick(r, select)!),
+    count: async ({ where }: Query) => tables[name].filter((r) => matches(r, where)).length,
     upsert: async ({ where, create, update, select }: Query) => {
       const found = tables[name].find((r) => matches(r, where));
       return pick(found ? write(found, update) : insert(name, create!), select);
@@ -118,6 +138,7 @@ const memoryDb = () => {
   const db = {
     oursPlanSubscription: table('oursPlanSubscription'),
     oursBillingSubscription: table('oursBillingSubscription'),
+    oursCheckoutReservation: table('oursCheckoutReservation'),
     // the plan screen's usage and fair-use lookups
     oursUsageCounter: { findMany: async () => [] as Row[] },
     oursAiUsage: { aggregate: async () => ({ _sum: { costUsd: null } }) },
@@ -1698,6 +1719,63 @@ describe('a paid-up read that couldn’t be applied', () => {
     expect(store.plan('org-1')).toMatchObject({ plan: growth.key, externalId: 'sub_2' });
   });
 
+  // With account closure (12/12/2026): only a repeat of a decision already
+  // applied coalesces, never a paid-up read that was only kept, so a retry
+  // can't settle a completed payment page; and a business closure has taken
+  // never coalesces. billingRevision moves once per decision.
+  it('coalesces a retried live read only into a decision already applied, and never for a closed business', async () => {
+    vi.setSystemTime(at('10:00:00'));
+    const store = memoryDb();
+    const model = { model: store.db } as never;
+    const repo = new PlanRepository(model, model, model, model);
+    const plans = new PlanService(repo, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never);
+    const page = () =>
+      store.db.oursCheckoutReservation.findFirst({ where: { id: 'page-1' }, select: { settledAt: true, outcome: true } });
+
+    // a plan from before billing records were kept, a payment page that
+    // completed with its subscription, and a paid-up read of it kept but
+    // never applied
+    await plans.current('org-1');
+    expect(await repo.setPlan('org-1', starter.key, 'stripe', 'sub_1')).toBe(true);
+    await store.db.oursCheckoutReservation.createMany({
+      data: [{ id: 'page-1', organizationId: 'org-1', paymentProvider: 'stripe', sessionDigest: 'digest-1', externalId: 'sub_1' }],
+    });
+    expect(
+      await repo.billingRevision('org-1', {
+        paymentProvider: 'stripe',
+        update: { state: 'live', orgId: 'org-1', externalId: 'sub_1', planKey: starter.key },
+        observedAt: at('10:00:00'),
+      })
+    ).toBe(1);
+    expect(store.billing('sub_1')).toEqual([expect.objectContaining({ state: 'live', liveRevision: 1, decided: false })]);
+
+    // a retried read from before it doesn't coalesce into that sighting
+    expect(await plans.applyBillingUpdate('stripe', live('org-1'), at('10:00:01'), 0, true)).toEqual({ result: 'stale' });
+    expect(store.billing('sub_1')).toEqual([expect.objectContaining({ liveRevision: 2, decided: false })]);
+    expect(await page()).toEqual({ settledAt: null, outcome: null });
+
+    // a read at the current revision is the decision, and settles the page
+    expect(await plans.applyBillingUpdate('stripe', live('org-1'), at('10:00:02'), 2)).toEqual({
+      result: 'unchanged',
+      pages: ['page-1'],
+    });
+    expect(store.plan('org-1')!.billingRevision).toBe(3);
+    expect(await page()).toMatchObject({ outcome: 'completed' });
+
+    // a retried read now repeats that decision, moving billingRevision once
+    expect(await plans.applyBillingUpdate('stripe', live('org-1'), at('10:00:03'), 0, true)).toEqual({ result: 'unchanged' });
+    expect(store.plan('org-1')!.billingRevision).toBe(4);
+    expect(store.billing('sub_1')).toEqual([expect.objectContaining({ liveRevision: 4, decided: true })]);
+
+    // once account closure has taken the business, the same retry stays
+    // stale, and a read at the current revision is refused as closed
+    store.plan('org-1')!.closedAt = at('10:00:04');
+    expect(await plans.applyBillingUpdate('stripe', live('org-1'), at('10:00:05'), 0, true)).toEqual({ result: 'stale' });
+    const now = store.plan('org-1')!.billingRevision as number;
+    expect(await plans.applyBillingUpdate('stripe', live('org-1'), at('10:00:06'), now)).toEqual({ result: 'closed' });
+    expect(store.plan('org-1')!.billingRevision).toBe(now + 1);
+  });
+
   // Subscription A is paused or unpaid before London midnight, then cancelled
   // after midnight. When unrelated subscription B expires between A's first
   // read and its save, A's earlier end date is kept as tentative evidence on
@@ -1893,6 +1971,8 @@ describe('applying a billing update', () => {
     const anchor = new Date('2026-11-19T15:00:00Z');
     await apply(service, subscription({ billing_cycle_anchor: anchor.getTime() / 1000 }, growth));
     expect(store.plan('org-1')).toMatchObject({ plan: 'growth', externalId: 'sub_1', startedAt: anchor });
+    // the one it replaced stays on record, as not over, until Stripe says it is
+    expect(store.billing('sub_old')).toEqual([expect.objectContaining({ organizationId: 'org-1', state: 'live', terminal: false })]);
   });
 
   it('leaves a renewal alone, so the fair-use month isn’t restarted', async () => {
@@ -1973,6 +2053,80 @@ describe('applying a billing update', () => {
     expect(store.plan('org-1')).toMatchObject(paying('growth', 'sub_new'));
     expect((await service.current('org-1')).status).toBe('active');
     expect(store.billing('sub_old')).toEqual([expect.objectContaining({ state: 'ended', terminal: true })]);
+  });
+
+  // A plan row from before billing records were kept names a subscription
+  // nothing is on record about. It can still renew, or be unpaid or paused,
+  // so account closure must wait for it after the plan moves off it.
+  it.each([
+    ['paid for', false],
+    ['ended on', true],
+  ])('keeps a subscription the plan was %s on record when a new one replaces it, until Stripe says it is over', async (_, endedOnIt) => {
+    const trialEndsAt = endedOnIt ? endedBefore() : null;
+    const { service, store } = setup({ ...paying('growth', 'sub_old'), ...(trialEndsAt ? { plan: 'trial', trialEndsAt } : {}) });
+    await apply(service, subscription({}, growth));
+    expect(store.plan('org-1')).toMatchObject({ plan: 'growth', externalId: 'sub_1', trialEndsAt: null });
+    const kept = {
+      organizationId: 'org-1',
+      paymentProvider: 'stripe',
+      state: endedOnIt ? 'ended' : 'live',
+      terminal: false,
+      endedAt: trialEndsAt,
+    };
+    expect(store.billing('sub_old')).toEqual([expect.objectContaining(kept)]);
+    // a repeat or renewal of the new one leaves it as it is
+    await apply(service, subscription({}, growth));
+    expect(store.billing('sub_old')).toEqual([expect.objectContaining(kept)]);
+    // Stripe says it is over for good; the plan stays on the new one
+    await apply(service, subscription({ id: 'sub_old', status: 'canceled', ended_at: Math.floor(Date.now() / 1000) - 60 }));
+    expect(store.billing('sub_old')).toEqual([expect.objectContaining({ organizationId: 'org-1', state: 'ended', terminal: true })]);
+    expect(store.plan('org-1')).toMatchObject({ plan: 'growth', externalId: 'sub_1', trialEndsAt: null });
+  });
+
+  it('leaves the record of a subscription the plan moves off as it was, and keeps none for a plan with no provider subscription', async () => {
+    const { service, store } = setup(paying('growth', 'sub_old'));
+    const when = endedBefore();
+    const confirmed = {
+      organizationId: 'org-1',
+      paymentProvider: 'stripe',
+      externalId: 'sub_old',
+      state: 'ended',
+      terminal: true,
+      endedAt: when,
+      observedAt: when,
+    };
+    await store.db.oursBillingSubscription.createMany({ data: [confirmed] });
+    await apply(service, subscription({}, growth));
+    expect(store.plan('org-1')).toMatchObject({ externalId: 'sub_1' });
+    expect(store.billing('sub_old')).toEqual([expect.objectContaining(confirmed)]);
+    // manual and simulated plans aren't a provider's subscription
+    for (const provider of ['manual', 'test']) {
+      const local = setup({ ...paying('growth', `${provider}_1`), paymentProvider: provider });
+      await apply(local.service, subscription({}, growth));
+      expect(local.store.plan('org-1')).toMatchObject({ paymentProvider: 'stripe', externalId: 'sub_1' });
+      expect(local.store.billing(`${provider}_1`)).toEqual([]);
+    }
+  });
+
+  it('keeps the plan on its subscription when that is on record for another organisation, and says so', async () => {
+    const { service, store } = setup(paying('growth', 'sub_old'));
+    const theirs = {
+      organizationId: 'org-2',
+      paymentProvider: 'stripe',
+      externalId: 'sub_old',
+      state: 'live',
+      terminal: false,
+      observedAt: new Date(),
+    };
+    await store.db.oursBillingSubscription.createMany({ data: [theirs] });
+    expect(await apply(service, subscription({}, growth))).toEqual({ result: 'held', other: 'sub_old' });
+    expect(store.plan('org-1')).toMatchObject(paying('growth', 'sub_old'));
+    expect(store.billing('sub_old')).toEqual([expect.objectContaining(theirs)]);
+    // the new one is on record for this organisation, so account closure waits for it
+    expect(store.billing('sub_1')).toEqual([expect.objectContaining({ organizationId: 'org-1', state: 'live' })]);
+    expect(logs.error).toHaveBeenCalledWith(
+      expect.stringContaining('org=org-1: the plan is on stripe sub_old, on record for another organisation')
+    );
   });
 
   it('keeps an unpaid trial on the free-trial wording', () => {
