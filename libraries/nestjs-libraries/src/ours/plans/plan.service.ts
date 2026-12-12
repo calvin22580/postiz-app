@@ -447,6 +447,10 @@ export class PlanService {
       // an end of that subscription ends a free trial it replaced. A price
       // we don't know is never applied, so it isn't kept.
       let sighting: Parameters<PlanRepository['billingRevision']>[1];
+      // after a stale decision for this organisation, a fresh re-read seeing
+      // the same already-live plan can coalesce with concurrent live sightings
+      // instead of invalidating other live deliveries into retries
+      let retried = false;
       for (let read = 0; read < WEBHOOK_READS; read++) {
         // where the organisation's billing stands before the provider is
         // read: the decision is only applied if nothing was saved since, so
@@ -465,12 +469,14 @@ export class PlanService {
             sighting = { paymentProvider: provider.name, update, observedAt };
           }
           orgId = update.orgId;
+          retried = false;
           continue;
         }
-        const done = await this.applyBillingUpdate(provider.name, update, observedAt, readFrom);
+        const done = await this.applyBillingUpdate(provider.name, update, observedAt, readFrom, retried);
         if (done?.result !== 'stale') {
           return { ok: true, retry: false };
         }
+        retried = true;
       }
       if (sighting) {
         // the last read had nothing after it to keep it
@@ -495,7 +501,8 @@ export class PlanService {
     providerName: string,
     update: BillingUpdate,
     observedAt: Date = new Date(),
-    readFrom?: number
+    readFrom?: number,
+    coalesceLive = false
   ): Promise<BillingResult | null> {
     if (update.state === 'ignore') {
       return null;
@@ -509,7 +516,9 @@ export class PlanService {
     }
     // the plan row every decision for the organisation waits its turn on
     await this.current(orgId);
-    const done = await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);
+    const done = coalesceLive
+      ? await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom, true)
+      : await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);
     const what = `${update.state} decision for ${providerName} ${externalId}`;
     switch (done.result) {
       case 'started':

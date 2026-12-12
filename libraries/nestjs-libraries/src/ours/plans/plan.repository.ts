@@ -55,12 +55,15 @@ type BillingRecord = Prisma.OursBillingSubscriptionGetPayload<{ select: typeof r
 // is counted. from: the billing revision the read started at. A read that
 // started after the subscription was last seen live (from >= liveRevision)
 // is in the current end, which starts at the earliest such read's end date,
-// so an unpaid read and a cancellation date the end the same whichever is
-// saved first. endedRevision records the billing revision at which the first
-// end in this stretch was saved (never lowered by a later stale read), so a
-// live read with from > endedRevision is guaranteed to have started after
-// that end committed. latest: the read is the decision being applied, so it
-// is in the current end even when a live sighting saved late can't be placed
+// so an unpaid/paused read and a cancellation date the end the same
+// whichever is saved first — including when another subscription moved
+// billingRevision before the first end read saved, leaving tentative date
+// evidence on the still-live record for the next decision. endedRevision
+// records the billing revision at which the first end (or tentative end) in
+// this stretch was saved (never lowered by a later stale read), so a live
+// read with from > endedRevision is guaranteed to have started after that
+// end committed. latest: the read is the decision being applied, so it is
+// in the current end even when a live sighting saved late can't be placed
 // before or after it; the end is then dated from it alone, and counts as
 // read after that sighting, so later reads of the same end keep its date
 // until the subscription is seen live again. savedAt: the billing revision
@@ -74,7 +77,7 @@ const endWith = (
   savedAt: number = from
 ) => {
   const afterLive = from >= known.liveRevision;
-  if (known.state === 'ended' && afterLive && known.endedRevision !== null && known.endedRevision >= known.liveRevision) {
+  if (afterLive && known.endedRevision !== null && known.endedRevision >= known.liveRevision) {
     if (!latest && known.endedAt && known.endedAt <= endedAt) {
       return null;
     }
@@ -83,7 +86,7 @@ const endWith = (
       endedRevision: known.endedRevision,
     };
   }
-  return latest || (known.state === 'ended' && afterLive)
+  return latest || afterLive
     ? { endedAt, endedRevision: Math.max(savedAt, known.liveRevision) }
     : null;
 };
@@ -202,7 +205,19 @@ export class PlanRepository {
   // billingRevision) is kept on the subscription's record, once: it is never
   // applied as live, but an end of that subscription then ends a free trial
   // it replaced, as if that confirmation had been saved first.
-  applyBillingUpdate(paymentProvider: string, update: BillingDecision, observedAt: Date, readFrom?: number) {
+  // coalesceLive: true only after this delivery has already retried once
+  // following a stale read. When the plan and subscription are already live
+  // on this exact plan at the latest revision with no tentative end evidence,
+  // a duplicate retried live read coalesces into an applied unchanged update
+  // (still advancing billingRevision and liveRevision together) instead of
+  // invalidating concurrent live deliveries into retries.
+  applyBillingUpdate(
+    paymentProvider: string,
+    update: BillingDecision,
+    observedAt: Date,
+    readFrom?: number,
+    coalesceLive = false
+  ) {
     const { orgId, externalId } = update;
     const live = update.state === 'live';
     return this._transaction.model.$transaction(async (tx): Promise<BillingResult> => {
@@ -211,9 +226,37 @@ export class PlanRepository {
         data: { updatedAt: new Date() },
         select: { billingRevision: true, ...planSelect },
       });
+      let coalesced: BillingRecord | null = null;
       if (readFrom !== undefined && readFrom !== billingRevision) {
-        await this.keepSighting(tx, paymentProvider, update, readFrom, billingRevision, observedAt);
-        return { result: 'stale' };
+        if (
+          coalesceLive &&
+          update.state === 'live' &&
+          before.paymentProvider === paymentProvider &&
+          before.externalId === externalId &&
+          before.plan === update.planKey
+        ) {
+          const planKey = update.planKey;
+          if (PAID_PLANS.some((p) => p.key === planKey)) {
+            const existing = await tx.oursBillingSubscription.findFirst({
+              where: { organizationId: orgId, paymentProvider, externalId },
+              select: recordSelect,
+            });
+            if (
+              existing &&
+              existing.state === 'live' &&
+              !existing.terminal &&
+              existing.liveRevision === billingRevision &&
+              existing.endedAt === null &&
+              existing.endedRevision === null
+            ) {
+              coalesced = existing;
+            }
+          }
+        }
+        if (!coalesced) {
+          await this.keepSighting(tx, paymentProvider, update, readFrom, billingRevision, observedAt);
+          return { result: 'stale' };
+        }
       }
       // reads started from here on start after this one finished
       const saved = billingRevision + 1;
@@ -229,35 +272,39 @@ export class PlanRepository {
         before.trialEndsAt < update.endedAt
           ? before.trialEndsAt
           : null;
-      const { count } = await tx.oursBillingSubscription.createMany({
-        data: [
-          {
-            organizationId: orgId,
-            paymentProvider,
-            externalId,
-            state: update.state,
-            terminal: !live && update.terminal === true,
-            observedAt,
-            ...(live
-              ? { liveRevision: saved }
-              : {
-                  endedAt: endedBefore || update.endedAt,
-                  endedRevision: billingRevision,
-                  latestEndedAt: update.endedAt,
-                }),
-          },
-        ],
-        // already on record (for another organisation too): left as it is
-        skipDuplicates: true,
-      });
-      const known = count
-        ? null
-        : await tx.oursBillingSubscription.findFirst({
-            where: { organizationId: orgId, paymentProvider, externalId },
-            select: recordSelect,
-          });
-      if (!count && !known) {
-        return { result: 'other-organisation' };
+      let count = 0;
+      let known = coalesced;
+      if (!known) {
+        ({ count } = await tx.oursBillingSubscription.createMany({
+          data: [
+            {
+              organizationId: orgId,
+              paymentProvider,
+              externalId,
+              state: update.state,
+              terminal: !live && update.terminal === true,
+              observedAt,
+              ...(live
+                ? { liveRevision: saved }
+                : {
+                    endedAt: endedBefore || update.endedAt,
+                    endedRevision: billingRevision,
+                    latestEndedAt: update.endedAt,
+                  }),
+            },
+          ],
+          // already on record (for another organisation too): left as it is
+          skipDuplicates: true,
+        }));
+        known = count
+          ? null
+          : await tx.oursBillingSubscription.findFirst({
+              where: { organizationId: orgId, paymentProvider, externalId },
+              select: recordSelect,
+            });
+        if (!count && !known) {
+          return { result: 'other-organisation' };
+        }
       }
       await tx.oursPlanSubscription.update({
         where: { organizationId: orgId },
@@ -333,25 +380,32 @@ export class PlanRepository {
   // saw is still true of the time it was read, so it is kept, and the outcome
   // doesn't depend on which delivery finished first:
   // - seen live: whenever new live evidence is recorded (a new record, a
-  //   known active record on discovery or behind billingRevision, a
-  //   non-terminal ended record not already sighted at this revision, a
-  //   terminal ended record never seen live before, or a terminal ended
-  //   record where from > endedRevision proves a recovery after the first end
-  //   committed), liveRevision and the plan's billingRevision advance together
-  //   in this transaction. Earlier reads then retry instead of slipping
-  //   through, and overlapping reads started after the sighting know they
-  //   came after it (from >= liveRevision). A free trial the subscription
-  //   replaced ends with an ended record, as if this confirmation had been
-  //   saved before the end. Nothing is written and billingRevision does not
-  //   advance for an unsupported price, a subscription on record for another
-  //   organisation (blocked insert), a duplicate stale live read already at
-  //   billingRevision (prevents stale live reads invalidating each other), or
-  //   a pre-end/unplaced live read arriving after a terminal end already
-  //   known live (preserves the earlier end date without evidence of a
-  //   recovery);
-  // - seen ended, after it was last seen live: the current end can only
-  //   start earlier, without advancing billingRevision.
-  // Nothing about the plan's active status changes (no access is granted).
+  //   known live record — including when liveRevision already matches
+  //   billingRevision after another renewal, clearing any tentative end date
+  //   so an earlier in-flight unpaid read must retry even if the follow-up
+  //   read is interrupted — a non-terminal ended record not already sighted
+  //   at this revision, a terminal ended record never seen live before, or a
+  //   terminal ended record where from > endedRevision proves a recovery
+  //   after the first end committed), liveRevision and the plan's
+  //   billingRevision advance together in this transaction. Earlier reads
+  //   then retry instead of slipping through, and overlapping reads started
+  //   after the sighting know they came after it (from >= liveRevision). A
+  //   free trial the subscription replaced ends with an ended record, as if
+  //   this confirmation had been saved before the end. Nothing is written and
+  //   billingRevision does not advance for an unsupported price, a
+  //   subscription on record for another organisation (blocked insert), a
+  //   duplicate stale live sighting on a non-terminal ended record already at
+  //   billingRevision (prevents concurrent recovery sightings livelocking
+  //   each other), or a pre-end/unplaced live read arriving after a terminal
+  //   end already known live (preserves the earlier end date without evidence
+  //   of a recovery);
+  // - seen ended, after it was last seen live: on an ended record the
+  //   current end moves earlier (updating the plan's end date); on a still-
+  //   live record it keeps tentative date evidence (endedAt, endedRevision)
+  //   for the next decision without changing state, terminal, billingRevision
+  //   or the plan's active status.
+  // Nothing about the plan's active status changes (no access is granted or
+  // revoked from a stale read alone).
   // Returns the organisation's billingRevision after this call.
   private async keepSighting(
     tx: Prisma.TransactionClient,
@@ -391,15 +445,10 @@ export class PlanRepository {
         return seenLive;
       }
       if (known.state !== 'ended') {
-        if (from !== undefined && known.liveRevision > 0 && known.liveRevision === billingRevision) {
-          // already seen live at this revision: skip redundant writes and
-          // avoid a storm of stale live reads invalidating each other
-          return billingRevision;
-        }
         const liveRevision = Math.max(known.liveRevision, seenLive);
         await tx.oursBillingSubscription.updateMany({
           where: { id: known.id, organizationId: orgId },
-          data: { liveRevision },
+          data: { liveRevision, endedAt: null, endedRevision: null },
         });
         await tx.oursPlanSubscription.update({
           where: { organizationId: orgId },
@@ -422,7 +471,7 @@ export class PlanRepository {
       ) {
         // a live sighting on this non-terminal end is already on record at
         // this revision: avoid redundant writes and stale live reads
-        // invalidating each other
+        // invalidating each other while recovery is in flight
         return billingRevision;
       }
       const liveRevision = Math.max(known.liveRevision, seenLive);
@@ -457,7 +506,9 @@ export class PlanRepository {
     const end = endWith(known, update.endedAt, from, false, billingRevision);
     if (end) {
       await tx.oursBillingSubscription.updateMany({ where: { id: known.id, organizationId: orgId }, data: end });
-      await this.endOn(tx, orgId, paymentProvider, externalId, end.endedAt);
+      if (known.state === 'ended') {
+        await this.endOn(tx, orgId, paymentProvider, externalId, end.endedAt);
+      }
     }
     return billingRevision;
   }
