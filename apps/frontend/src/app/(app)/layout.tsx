@@ -28,6 +28,7 @@ import Script from 'next/script';
 import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.dir.client';
 import { BrandStyle } from '@gitroom/frontend/ours/brand/brand.style'; // OURS (2026-11-15): brand colour tokens
 import { bodyMode, MODE_COOKIE } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
+import { googleSignInHidden, registrationClosed } from '@gitroom/frontend/ours/sign-in/sign.in.config'; // OURS (2026-12-12): what the sign-in screens may offer
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
@@ -86,6 +87,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           telegramBotName={process.env.TELEGRAM_BOT_NAME!}
           neynarClientId={process.env.NEYNAR_CLIENT_ID!}
           appleClientId={process.env.APPLE_CLIENT_ID!}
+          /* OURS (2026-12-12): yes/no only, so our hosted sign-in screens leave Google out until it is switched on, and offer early access while sign-up is closed */
+          googleLoginHidden={googleSignInHidden()}
+          registrationClosed={registrationClosed()}
           isSecured={!process.env.NOT_SECURED}
           disableImageCompression={!!process.env.DISABLE_IMAGE_COMPRESSION}
           disableXAnalytics={!!process.env.DISABLE_X_ANALYTICS}
