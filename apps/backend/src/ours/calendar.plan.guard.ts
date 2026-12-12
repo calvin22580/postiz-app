@@ -55,7 +55,7 @@ export class CalendarPlanGuard implements CanActivate {
         if (post && !post.parentPostId && (post.state === 'DRAFT' || post.state === 'QUEUE')) {
           return true;
         }
-        // The drag handler reloads on a refusal but does not show its reason.
+        // Tell the calendar why the requested date was refused.
         throw new HttpException(
           { statusCode: PLAN_LIMIT_STATUS, message: error.message, planLimit: 'calendar-retry' },
           PLAN_LIMIT_STATUS
@@ -66,7 +66,7 @@ export class CalendarPlanGuard implements CanActivate {
       }
       if (request.body?.type === 'schedule' && Array.isArray(request.body.posts) && request.body.posts.length > 1) {
         throw new HttpException(
-          `${error.message} To edit scheduled posts, untick drafts and failed posts first.`,
+          `${error.message} If you’re editing scheduled posts, untick drafts and failed posts first.`,
           PLAN_LIMIT_STATUS
         );
       }
@@ -97,8 +97,9 @@ export class CalendarPlanGuard implements CanActivate {
       if (!root || root.parentPostId || root.integrationId !== post.integration?.id) {
         return false;
       }
-      // Adding a repeat would schedule more deliveries of the same row.
-      if (root.state === 'QUEUE' && body.inter && body.inter !== root.intervalInDays) {
+      // A recurring post can still run after its first publication. Keep
+      // its existing interval or stop it, but do not start a new repeat.
+      if (body.inter && body.inter !== root.intervalInDays) {
         return false;
       }
       // The editor sends "schedule" even when editing a queued post.

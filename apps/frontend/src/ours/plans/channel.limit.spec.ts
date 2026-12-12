@@ -1,5 +1,5 @@
 // OURS: when a retry is refused after expiry, tell the owner and allow
-// the calendar to refresh the date it changed optimistically.
+// the calendar to finish refreshing its saved dates.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { showChannelLimit } from './channel.limit';

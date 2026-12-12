@@ -916,7 +916,7 @@ export const CalendarColumn: FC<{
         action = whatToDo;
       }
 
-      if (!item.interval) {
+      if (!item.interval && action === 'update') { // OURS (2026-12-12): wait for the saved date before showing a reschedule
         changeDate(item.id, getDate);
       }
       const { status } = await fetch(`/posts/${item.id}/date`, {

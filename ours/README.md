@@ -517,7 +517,8 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
   also stops new schedules, immediate publication, retries and republishing.
   Existing scheduled posts still go out. Owners can save drafts, cancel, move
   or edit existing scheduled posts on the same channel. Adding a reply or
-  changing to a new repeat interval needs an active plan.
+  changing to a new repeat interval needs an active plan, even after the
+  first publication. A reschedule shows the date the calendar reads back.
 
 Settings (all optional):
 

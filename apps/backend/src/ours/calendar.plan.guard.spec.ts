@@ -102,6 +102,15 @@ describe('CalendarPlanGuard', () => {
     expect(getPostsRecursively).toHaveBeenCalledWith('unknown-or-other-org', false, org.id, true);
   });
 
+  it.each(['none', 'stripe'])('keeps a published repeat from speeding up after expiry (%s)', async (paymentProvider) => {
+    const { guard } = setup({ ...ended, paymentProvider });
+    const change = (inter?: number) =>
+      context(routes.createPost, 'POST', { type: 'update', posts: [post('PUBLISHED')], inter });
+    await expect(guard.canActivate(change(1))).rejects.toMatchObject({ status: 403 });
+    await expect(guard.canActivate(change(7))).resolves.toBe(true);
+    await expect(guard.canActivate(change())).resolves.toBe(true);
+  });
+
   it('keeps existing edits, including dragging drafts and queued posts', async () => {
     const { guard } = setup();
     for (const request of [
