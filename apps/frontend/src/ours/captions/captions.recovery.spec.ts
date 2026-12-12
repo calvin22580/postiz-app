@@ -498,12 +498,69 @@ describe('CaptionsPage writing next week for the right business', () => {
     renderPage();
     fireEvent.click(await writeButton());
 
-    expect((await screen.findByTestId('captions-error')).textContent).toContain(
-      'We couldn’t confirm whether your posts started.'
-    );
     await screen.findByTestId('captions-writing');
+    expect(screen.queryByTestId('captions-error')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
     expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  // The server can still be accepting the request when the first read runs.
+  // Reads may confirm the start, but must never start a second week.
+  const delayedStart = async (previous: CaptionWeek | null = null) => {
+    vi.useFakeTimers();
+    let result = weekResponse('org-a', previous);
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse('org-a', 'ctx-a', makeProfile()));
+      }
+      if (url === '/ours/captions') return jsonResponse(result);
+      if (url === '/ours/captions/write') throw new TypeError('Failed to fetch');
+      throw new Error(`unexpected request: ${url}`);
+    });
+    renderPage();
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await act(async () => { fireEvent.click(writeButtonNow()); });
+    expect(screen.getByTestId('captions-error').textContent).toContain(
+      'We couldn’t confirm whether your posts started.'
+    );
+    expect(callsFor('/ours/captions')).toBe(2);
+    return (week: CaptionWeek, org = 'org-a') => {
+      result = weekResponse(org, week);
+    };
+  };
+
+  it('checks again when a dropped reply precedes the week being claimed', async () => {
+    const publish = await delayedStart();
+    publish(makeWeek());
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(screen.getByTestId('captions-writing')).toBeTruthy();
+    expect(screen.queryByTestId('captions-error')).toBeNull();
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  it('stops automatic checks and lets the owner check again from an old week', async () => {
+    const publish = await delayedStart(makeWeek({ status: 'READY', weekStart: '2026-12-07' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(callsFor('/ours/captions')).toBe(4);
+    publish(makeWeek({ status: 'READY' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check for drafts' }));
+    });
+    expect(screen.queryByTestId('captions-error')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+    expect(callsFor('/ours/captions')).toBe(5);
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  it('stops checking if a delayed check returns a different business', async () => {
+    const publish = await delayedStart();
+    publish(makeWeek(), 'org-b');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(screen.getByTestId('captions-switched-business')).toBeTruthy();
+    expect(screen.queryByTestId('captions-writing')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(callsFor('/ours/captions')).toBe(3);
     expect(writeCalls()).toHaveLength(1);
   });
 

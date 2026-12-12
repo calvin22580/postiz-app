@@ -55,10 +55,39 @@ const FILTERS: { key: Filter; label: string }[] = [
 // weekStart is a calendar date (YYYY-MM-DD), not an instant
 const formatDay = (date: string) => newDayjs(date).format('dddd DD/MM/YYYY');
 
-// for a start whose answer never came, or wasn't a week: the page looks
-// again, and shows the week if it did start
-const START_UNCONFIRMED =
-  'We couldn’t confirm whether your posts started. Check your connection; this page will show them if they did.';
+// A lost response can precede the server claiming the week. Give it two
+// more reads after the immediate one. Never repeat the write. Unmounting
+// on confirmation, a business switch or a new attempt cancels the checks.
+const UnconfirmedStart: FC<{ org: string; checking: boolean }> = ({ org, checking }) => {
+  const { mutate } = useSWRConfig();
+  useEffect(() => {
+    let cancelled = false;
+    let timer = setTimeout(async () => {
+      await mutate(captionWeekKey(org));
+      if (!cancelled) {
+        timer = setTimeout(() => void mutate(captionWeekKey(org)), 3000);
+      }
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [mutate, org]);
+
+  return (
+    <div className="flex flex-col items-start gap-[4px]">
+      <span>We couldn’t confirm whether your posts started. Checking again won’t use another week.</span>
+      <button
+        type="button"
+        className="min-h-[44px] text-newTextColor underline"
+        onClick={() => void mutate(captionWeekKey(org))}
+        disabled={checking}
+      >
+        {checking ? 'Checking…' : 'Check for drafts'}
+      </button>
+    </div>
+  );
+};
 
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
@@ -641,7 +670,8 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
 export const CaptionsPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  const { data, error, isLoading, mutate, markSwitched } = useCaptionWeek(!profileSwitched);
+  const { data, error, isLoading, isValidating, mutate, markSwitched } =
+    useCaptionWeek(!profileSwitched);
   const switchedBusiness = profileSwitched || error instanceof BusinessSwitchedError;
   const memory = useBrandMemory();
   const fetch = useFetch();
@@ -650,7 +680,9 @@ export const CaptionsPage: FC = () => {
   const writing = useRef(false);
   // the business a start, or its error, is for: neither shows on another
   const [starting, setStarting] = useState<string | null>(null);
-  const [startError, setStartError] = useState<{ org: string; text: string } | null>(null);
+  const [startError, setStartError] = useState<
+    { org: string; text: string } | { org: string; unconfirmedFor: string; previousId?: string } | null
+  >(null);
   const viewedOrg = data?.organizationId;
 
   // Starts next week for the business this page shows, and says which one:
@@ -659,11 +691,15 @@ export const CaptionsPage: FC = () => {
   // business's week, however late it arrives.
   const write = async () => {
     const shown = viewedOrg;
-    if (writing.current || !shown) return;
+    if (writing.current || !shown || !data) return;
     writing.current = true;
     setStarting(shown);
     setStartError(null);
     const failed = (text: string) => setStartError({ org: shown, text });
+    const unconfirmed = () => {
+      setStartError({ org: shown, unconfirmedFor: data.nextWeekStart, previousId: data.week?.id });
+      void mutateWeek(captionWeekKey(shown));
+    };
     try {
       let res: Response;
       try {
@@ -672,9 +708,7 @@ export const CaptionsPage: FC = () => {
           body: JSON.stringify({ organizationId: shown }),
         });
       } catch {
-        // it may have started: look again rather than guess
-        failed(START_UNCONFIRMED);
-        mutateWeek(captionWeekKey(shown));
+        unconfirmed();
         return;
       }
       if (!res.ok) {
@@ -687,8 +721,7 @@ export const CaptionsPage: FC = () => {
       }
       const body = await res.json().catch((): null => null);
       if (!isCaptionWeekResponse(body)) {
-        failed(START_UNCONFIRMED);
-        mutateWeek(captionWeekKey(shown));
+        unconfirmed();
         return;
       }
       if (body.organizationId !== shown) {
@@ -786,6 +819,11 @@ export const CaptionsPage: FC = () => {
   const canWrite =
     week?.status !== 'WRITING' &&
     !(week?.status === 'READY' && week.weekStart === nextWeekStart);
+  const showStartError = startError && startError.org === viewedOrg && (
+    'text' in startError ||
+    (canWrite && startError.unconfirmedFor === nextWeekStart &&
+      (week?.status !== 'FAILED' || week.id === startError.previousId))
+  );
   const heading =
     week?.status === 'READY'
       ? `Your posts for the week of ${formatDay(week.weekStart)}`
@@ -829,10 +867,14 @@ export const CaptionsPage: FC = () => {
         )}
       </div>
 
-      {startError && startError.org === viewedOrg && (
+      {showStartError && (
         <div role="alert" data-testid="captions-error">
           <Notice>
-            <PlanMessage text={startError.text} />
+            {'text' in startError ? (
+              <PlanMessage text={startError.text} />
+            ) : (
+              <UnconfirmedStart org={startError.org} checking={isValidating} />
+            )}
           </Notice>
         </div>
       )}
