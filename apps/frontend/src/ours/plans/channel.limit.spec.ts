@@ -18,7 +18,7 @@ describe('Calendar and channel plan messages', () => {
     const response = refusal('calendar-retry');
     expect(await showChannelLimit(response)).toBe(false);
     expect(deleteDialog).toHaveBeenCalledWith(
-      message, 'Go to Plan and usage', 'This post wasn’t rescheduled', 'Back to calendar', false
+      message, 'View plan', 'This post wasn’t rescheduled', 'Close', false
     );
     expect(await response.json()).toMatchObject({ message });
   });

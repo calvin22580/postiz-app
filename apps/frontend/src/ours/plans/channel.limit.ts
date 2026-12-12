@@ -21,7 +21,7 @@ export const showChannelLimit = async (response: Response) => {
   if (planLimit === 'calendar-retry' && typeof message === 'string' && message) {
     // A refused drag must return to the old date, even if the owner
     // dismisses the dialog without choosing a button.
-    void deleteDialog(message, 'Go to Plan and usage', 'This post wasn’t rescheduled', 'Back to calendar', false)
+    void deleteDialog(message, 'View plan', 'This post wasn’t rescheduled', 'Close', false)
       .then((goToPlan) => {
         if (goToPlan) window.location.href = '/plan';
       });
