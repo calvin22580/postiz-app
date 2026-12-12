@@ -251,10 +251,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           scheduled still go out unless you cancel them.
         </p>
         <p>
-          Paid plans are not currently available to new customers. Any prices
-          shown are planned prices only. We will not take any payment without
-          first showing you the price and terms and getting your separate
-          agreement.
+          Paid plans are not currently available to new customers. Prices
+          shown for new plans are provisional. We will not charge you for a
+          new plan without first showing you the price and terms and getting
+          your separate agreement.
         </p>
       </Section>
 

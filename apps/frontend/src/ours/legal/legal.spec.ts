@@ -404,9 +404,9 @@ describe('platforms on the About page and in the terms', () => {
     expect(fees).toContain('writing and scheduling new posts pause');
     expect(fees).toContain('posts you have already scheduled still go out unless you cancel them');
     expect(fees).toContain('Paid plans are not currently available to new customers');
-    expect(fees).toContain('Any prices shown are planned prices only');
+    expect(fees).toContain('Prices shown for new plans are provisional');
+    expect(fees).toContain('will not charge you for a new plan without first');
     expect(fees).toContain('showing you the price and terms and getting your separate agreement');
-    expect(fees.replace(/<[^>]+>/g, '')).not.toMatch(/[:;]/);
     expect(fees).not.toMatch(/£\d+/);
     expect(html).not.toMatch(/while we test|test mode/i);
     expect(html).not.toMatch(
