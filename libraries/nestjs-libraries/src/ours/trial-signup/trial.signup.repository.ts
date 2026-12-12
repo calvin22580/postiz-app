@@ -22,12 +22,17 @@ const setting = (value: string | undefined, fallback: number) => {
   return Number.isInteger(n) && n > 0 && n <= 100000 ? n : fallback;
 };
 
+// What is being sent: a verification code (step one), or, while sign-up is
+// on, upstream's password reset or activation resend. Each has counters of
+// its own, with the same limits, so none can use up another's room.
+export type TrialAttemptKind = 'code' | 'forgot' | 'resend';
+
 export const trialAttemptLimits = (env: NodeJS.ProcessEnv = process.env) => [
   // one network, allowing for an office or a mobile network sharing an address
   { name: 'source', limit: setting(env.OURS_TRIAL_SOURCE_LIMIT, 10), seconds: HOUR },
   // one address: a typo or a resend, never a stream of emails to someone
   { name: 'email', limit: setting(env.OURS_TRIAL_EMAIL_LIMIT, 3), seconds: DAY },
-  // the whole service: a ceiling on verification emails
+  // the whole service: a ceiling on each kind of email
   { name: 'all', limit: setting(env.OURS_TRIAL_HOURLY_LIMIT, 60), seconds: HOUR },
 ];
 
@@ -118,12 +123,12 @@ const codes = (email: string) => `${PREFIX}:codes:${digest('codes', email)}`;
 @Injectable()
 export class TrialSignupRepository {
   // True when the attempt may go ahead. Fails closed without Redis.
-  async attempt(source: string, email: string) {
+  async attempt(kind: TrialAttemptKind, source: string, email: string) {
     const limits = trialAttemptLimits();
     const keys = [
-      `${PREFIX}:source:${digest('source', trialSource(source))}`,
-      `${PREFIX}:email:${digest('email', email)}`,
-      `${PREFIX}:all`,
+      `${PREFIX}:${kind}:source:${digest(`${kind}-source`, trialSource(source))}`,
+      `${PREFIX}:${kind}:email:${digest(`${kind}-email`, email)}`,
+      `${PREFIX}:${kind}:all`,
     ];
     return (await strictRedis(() => ioRedis.eval(
       TRIAL_ATTEMPT, keys.length, ...keys,

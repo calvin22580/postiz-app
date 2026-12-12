@@ -54,7 +54,7 @@ import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/o
 import { TrialSignupController } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
 import { TrialSignupService } from '@gitroom/backend/ours/trial-signup/trial.signup.service';
 import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
-import { TrialResendInterceptor } from '@gitroom/backend/ours/trial-signup/trial.resend.interceptor';
+import { TrialRecoveryInterceptor } from '@gitroom/backend/ours/trial-signup/trial.recovery.interceptor';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -139,9 +139,9 @@ const publicController = [
       provide: APP_INTERCEPTOR,
       useClass: ErasureInterceptor,
     },
-    // While the public trial sign-up is on, upstream's activation resend
-    // shares its limits and answers the same for every account
-    ...(publicTrialsOn() ? [{ provide: APP_INTERCEPTOR, useClass: TrialResendInterceptor }] : []),
+    // While the public trial sign-up is on, upstream's password reset and
+    // activation resend are limited and answer the same for every account
+    ...(publicTrialsOn() ? [{ provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor }] : []),
   ],
 })
 export class OursModule implements NestModule {

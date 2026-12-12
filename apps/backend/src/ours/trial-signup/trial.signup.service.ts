@@ -21,7 +21,7 @@ import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layo
 import { localOwnerReady, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
 import {
-  TRIAL_CODE_MINUTES, TrialSignupRepository,
+  TRIAL_CODE_MINUTES, TrialAttemptKind, TrialSignupRepository,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 
 const SEND_TIMEOUT = 10000;
@@ -43,8 +43,8 @@ export class TrialSignupService {
   }
 
   // Every request counts, whatever happens next.
-  private async count(source: string, email: string) {
-    if (!(await this.trials.attempt(source, email))) {
+  private async count(kind: TrialAttemptKind, source: string, email: string) {
+    if (!(await this.trials.attempt(kind, source, email))) {
       throw new ThrottlerException('Too many attempts. Please try again later.');
     }
   }
@@ -55,7 +55,7 @@ export class TrialSignupService {
   // usable.
   async request(email: string, source: string) {
     this.check(email);
-    await this.count(source, email);
+    await this.count('code', source, email);
     if (await this.taken(email)) return { sent: true };
     const code = await this.trials.issue(email);
     if (!(await this.deliver(email, code))) throw new ServiceUnavailableException();
@@ -95,15 +95,17 @@ export class TrialSignupService {
     return { created: true };
   }
 
-  // Upstream's activation resend, while sign-up is on: the same checks and
-  // limits as step one. TrialResendInterceptor then lets upstream's handler
-  // run and gives one answer for every account state.
-  async limitResend(email: unknown, source: string) {
-    const address = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    // Upstream's validation refuses anything else, and nothing is sent.
-    if (!isEmail(address)) return;
+  // Upstream's password reset and activation resend, while sign-up is on:
+  // the same readiness check and limits as step one, on counters of their
+  // own. TrialRecoveryInterceptor then lets upstream's handler run and gives
+  // one answer for every account state.
+  async limitUpstream(kind: Exclude<TrialAttemptKind, 'code'>, email: unknown, source: string) {
+    // Upstream's validation checks the address exactly as sent, untrimmed,
+    // and refuses anything else before sending: nothing to count.
+    if (typeof email !== 'string' || !isEmail(email)) return;
     if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
-    await this.count(source, address);
+    // Upstream finds the account whatever the letter case.
+    await this.count(kind, source, email.toLowerCase());
   }
 
   // Not sendEmailSync: it retries for seconds and cannot tell its caller

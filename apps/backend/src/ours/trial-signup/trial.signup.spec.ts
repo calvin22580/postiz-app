@@ -1,18 +1,23 @@
-// Exercise real Nest validation, auth, upstream's resend route and nested
-// create. No network, database, provider, signing key or saved credentials.
+// Exercise real Nest validation and route metadata, auth, upstream's
+// password reset and activation resend routes and nested create. No network,
+// database, provider, signing key or saved credentials.
 // The Redis scripts are modelled here. With OURS_TEST_REDIS_URL set (a
-// disposable local Redis), the last test checks the model against them.
+// disposable local Redis), the last tests check the model and the
+// repository's keys against them.
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException,
+  BadRequestException, ConflictException, NotFoundException, RequestMethod, ServiceUnavailableException,
   ValidationPipe,
 } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { ThrottlerException } from '@nestjs/throttler';
-import { defer, lastValueFrom } from 'rxjs';
+import { defer, lastValueFrom, of } from 'rxjs';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import type { Request } from 'express';
 import type { User } from '@prisma/client';
 import { AuthController } from '@gitroom/backend/api/routes/auth.controller';
@@ -20,6 +25,7 @@ import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
+import { ForgotPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot.password.dto';
 import { ResendActivationDto } from '@gitroom/nestjs-libraries/dtos/auth/resend-activation.dto';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
@@ -31,9 +37,10 @@ import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/tr
 import {
   TRIAL_ATTEMPT, TRIAL_CONSUME, TRIAL_ISSUE, TrialSignupRepository, trialAttemptLimits, trialSource,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { checkSignedOut } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { TrialSignupService } from './trial.signup.service';
 import { TrialSignupController } from './trial.signup.controller';
-import { TrialResendInterceptor } from './trial.resend.interceptor';
+import { TrialRecoveryInterceptor } from './trial.recovery.interceptor';
 
 const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), eval: vi.fn() }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
@@ -66,6 +73,13 @@ const req = (body: object, extra = {}) => ({
   body, is: () => true, headers: { origin }, cookies: {}, query: {}, ...extra,
 }) as unknown as Request;
 const other = (code: string) => String((Number(code) + 1) % 100_000_000).padStart(8, '0');
+// Team invitations as upstream's sign-in reads them: a live one, an expired
+// one, and anything else fails verification.
+const invitation = (token: string) => {
+  const until = token === 'live-invite' ? MINUTES_10 : token === 'expired-invite' ? -1000 : undefined;
+  if (until === undefined) throw new Error('invalid signature');
+  return { id: 'inviter', orgId: 'team', role: 'USER', timeLimit: new Date(Date.now() + until).toISOString() };
+};
 
 // Each Redis script call as one atomic step, line for line with the Lua.
 const counters = new Map<string, number>();
@@ -147,9 +161,9 @@ function setup() {
   const track = vi.fn(async () => {});
   const auth = new AuthService(users as any, organisations, mail, null as any, { lead } as any, { track } as any);
   const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail);
-  const controller = new TrialSignupController(service);
+  const controller = new TrialSignupController(service, auth);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
-  const interceptor = new TrialResendInterceptor(new Reflector(), service);
+  const interceptor = new TrialRecoveryInterceptor(new Reflector(), service);
 
   // The code in the latest email to an address.
   const codeFor = (to = email) => {
@@ -167,17 +181,23 @@ function setup() {
     const body = await pipe.transform(raw, { type: 'body', metatype: TrialCompleteDto }) as TrialCompleteDto;
     return controller.complete(req(raw, extra), body, from, 'test');
   }
-  // Upstream's POST /auth/resend-activation, as Nest runs it: interceptor,
-  // validation, then upstream's handler.
-  async function resend(value: unknown = email, from = ip) {
-    const request = { method: 'POST', body: { email: value }, headers: {}, ip: from };
-    const context = new ExecutionContextHost([request], AuthController, upstream.resendActivation);
+  // Upstream's POST /auth/forgot or /auth/resend-activation, as Nest runs
+  // them: interceptor, validation, then upstream's handler.
+  async function recover(handler: 'forgot' | 'resendActivation', body: Record<string, unknown>, extra = {}, from = ip) {
+    const request = Object.assign(req(body, extra), { method: 'POST', ip: from });
+    const context = new ExecutionContextHost([request], AuthController, upstream[handler]);
+    const metatype = handler === 'forgot' ? ForgotPasswordDto : ResendActivationDto;
     return lastValueFrom(await interceptor.intercept(context, {
-      handle: () => defer(async () => upstream.resendActivation(
-        await pipe.transform(request.body, { type: 'body', metatype: ResendActivationDto }) as ResendActivationDto
+      handle: () => defer(async () => upstream[handler](
+        await pipe.transform(request.body, { type: 'body', metatype }) as ForgotPasswordDto & ResendActivationDto
       )),
     }));
   }
+  // As upstream's app sends them.
+  const forgot = (value: unknown = email, from = ip, extra = {}) =>
+    recover('forgot', { email: value, provider: 'LOCAL' }, extra, from);
+  const resend = (value: unknown = email, from = ip, extra = {}) =>
+    recover('resendActivation', { email: value }, extra, from);
   const seed = (fields: Partial<User> = {}) => {
     accounts.push({ id: 'existing', email, providerName: 'LOCAL', activated: true, ...fields } as User);
   };
@@ -193,8 +213,8 @@ function setup() {
     ),
   };
   return {
-    send, complete, resend, direct, seed, login, signup, codeFor, email, password, create, count, sendEmail,
-    users, auth, mail, joins, lead, track, accounts,
+    send, complete, recover, forgot, resend, direct, seed, login, signup, codeFor, email, password, create, count,
+    sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor,
   };
 }
 
@@ -215,6 +235,7 @@ beforeEach(() => {
     JWT_SECRET: 'mocked', NOT_SECURED: '', POSTIZ_GENERIC_OAUTH: '', POSTIZ_OAUTH_CLIENT_ID: '', DISALLOW_PLUS: '',
   })) vi.stubEnv(key, value);
   vi.mocked(AuthChecker.signJWT).mockImplementation(() => randomUUID());
+  vi.mocked(AuthChecker.verifyJWT).mockImplementation(invitation as typeof AuthChecker.verifyJWT);
 });
 
 afterEach(() => {
@@ -460,9 +481,8 @@ describe('public trial sign-up', () => {
     quiet();
     const f = setup();
     const refusals = [
-      { cookies: { org: 'team' } }, { cookies: { showorg: 'other' } }, { cookies: { auth: 'session' } },
-      { cookies: { impersonate: 'other' } }, { headers: { origin, org: 'team' } }, { headers: { origin, auth: 'session' } },
-      { headers: { origin, showorg: 'other' } }, { query: { org: 'team' } },
+      { cookies: { org: 'live-invite' } }, { cookies: { auth: 'session' } },
+      { headers: { origin, org: 'live-invite' } }, { headers: { origin, auth: 'session' } }, { query: { org: 'team' } },
       { headers: { origin: 'https://other.example.invalid' } }, { headers: {} }, { is: () => false },
     ];
     for (const extra of refusals) {
@@ -479,7 +499,7 @@ describe('public trial sign-up', () => {
       { code: '1234567' }, { code: '123456789' }, { code: ' 12345678' }, { code: '1234567a' },
       { code: 12345678 }, { code: '１２３４５６７８' }, { code: undefined },
       { email: 'bad' }, { email: undefined }, { password: 'x'.repeat(11) }, { password: 'x'.repeat(65) },
-      { password: '€'.repeat(25) }, { password: 123456789012 }, { password: undefined },
+      { password: '\u00e9'.repeat(6) }, { password: '€'.repeat(25) }, { password: 123456789012 }, { password: undefined },
       { company: '  ab  ' }, { company: 'x'.repeat(129) }, { company: undefined },
     ]) await expect(f.complete({ code: '12345678', ...fields })).rejects.toThrow(BadRequestException);
     vi.stubEnv('DISALLOW_PLUS', 'true');
@@ -494,6 +514,92 @@ describe('public trial sign-up', () => {
     await expect(f.complete({ company: 'x'.repeat(128), password: '€'.repeat(24) }))
       .resolves.toEqual({ created: true });
     expect(f.create.mock.calls[0][0].data.name).toBe('x'.repeat(128));
+  });
+
+  it('checks the password on the step-two DTO itself: 12 to 64 characters, at most 72 bytes, untrimmed', async () => {
+    // The validators class-validator runs for the property, by name.
+    const failed = async (password: unknown) => {
+      const dto = plainToInstance(TrialCompleteDto, { email: address(), code: '12345678', company: 'Test business', password });
+      const errors = await validate(dto);
+      return Object.keys(errors.find(e => e.property === 'password')?.constraints ?? {}).sort();
+    };
+    // Six two-byte letters are 12 bytes but 6 characters. 65 ASCII
+    // characters fit in 72 bytes. Both fail on characters, as the form does.
+    expect(await failed('\u00e9'.repeat(6))).toEqual(['isLength']);
+    expect(await failed('x'.repeat(65))).toEqual(['isLength']);
+    expect(await failed('x'.repeat(11))).toEqual(['isByteLength', 'isLength']);
+    expect(await failed('€'.repeat(25))).toEqual(['isByteLength']);
+    expect(await failed(123456789012)).toEqual(['isByteLength', 'isLength', 'isString']);
+    expect(await failed(undefined)).toContain('isDefined');
+    for (const password of [
+      'x'.repeat(12), 'x'.repeat(64), '€'.repeat(24), '\u00e9'.repeat(12), '  ' + 'x'.repeat(10), 'x'.repeat(10) + '  ',
+    ]) expect(await failed(password)).toEqual([]);
+
+    // Through Nest's pipe and the controller: refused before any code is
+    // checked or spent, or any attempt counted.
+    const f = setup();
+    for (const password of ['\u00e9'.repeat(6), 'x'.repeat(65)]) {
+      await expect(f.complete({ code: '12345678', password })).rejects.toThrow(BadRequestException);
+    }
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  it('ignores an organisation choice or impersonation left after signing out, and never uses it', async () => {
+    quiet();
+    const f = setup();
+    const left = [
+      { cookies: { showorg: 'org-left-behind' } },
+      { cookies: { impersonate: 'user-left-behind' } },
+      { cookies: { showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
+      { headers: { origin, showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
+      // An invitation that has expired or does not verify, as upstream's sign-in ignores it.
+      { cookies: { org: 'expired-invite' } }, { cookies: { org: 'not-signed-by-us' } },
+      { headers: { origin, org: 'expired-invite' } },
+      { cookies: { org: 'expired-invite', showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
+    ];
+    for (const [i, extra] of left.entries()) {
+      const email = address();
+      await expect(f.send({ email }, extra, `198.51.100.${i}`)).resolves.toEqual({ sent: true });
+      await expect(f.complete({ email }, extra, `198.51.100.${i}`)).resolves.toEqual({ created: true });
+    }
+    expect(f.create).toHaveBeenCalledTimes(left.length);
+    // Each owns a new workspace only, and nothing joined a team.
+    for (const [{ data }] of f.create.mock.calls) {
+      expect(data.users.create.role).toBe('SUPERADMIN');
+      expect(data.users.create.user.create.isSuperAdmin).toBeUndefined();
+    }
+    for (const join of f.joins) expect(join).not.toHaveBeenCalled();
+    // Only an invitation is ever verified; the choices are not even read as tokens.
+    const verified = vi.mocked(AuthChecker.verifyJWT).mock.calls.map(([token]) => token);
+    expect(new Set(verified)).toEqual(new Set(['expired-invite', 'not-signed-by-us']));
+    expect(AuthChecker.signJWT).not.toHaveBeenCalled();
+  });
+
+  it('refuses a session or a live team invitation, as cookie or header, and keeps the owner invitation strict', async () => {
+    quiet();
+    const f = setup();
+    const refused = [
+      { cookies: { auth: 'session' } }, { headers: { origin, auth: 'session' } },
+      { cookies: { org: 'live-invite' } }, { headers: { origin, org: 'live-invite' } },
+      { cookies: { org: 'not-signed-by-us' }, headers: { origin, org: 'live-invite' } },
+      { cookies: { org: 'live-invite', showorg: 'org-left-behind' } },
+      { cookies: { auth: 'session', showorg: 'org-left-behind', impersonate: 'user-left-behind' } },
+    ];
+    for (const extra of refused) {
+      await expect(f.send({}, extra)).rejects.toThrow(BadRequestException);
+      await expect(f.complete({ code: '12345678' }, extra)).rejects.toThrow(BadRequestException);
+    }
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    for (const join of f.joins) expect(join).not.toHaveBeenCalled();
+
+    // The owner invitation still refuses any of the four, even left behind.
+    for (const extra of [
+      { cookies: { showorg: 'org-left-behind' } }, { cookies: { impersonate: 'user-left-behind' } },
+      { cookies: { org: 'expired-invite' } }, { headers: { origin, showorg: 'org-left-behind' } },
+    ]) expect(() => checkSignedOut(req({}, extra))).toThrow(BadRequestException);
+    expect(() => checkSignedOut(req({}))).not.toThrow();
   });
 
   it('limits sends per source, per address and for the whole service', async () => {
@@ -549,7 +655,9 @@ describe('public trial sign-up', () => {
     expect(count).toBe(3);
     expect(args.slice(3)).toEqual([10, 3, 60, 3600, 86400, 3600]);
     const keys = args.slice(0, 3) as string[];
-    expect(keys[2]).toBe('ours:trial-signup:v1:all');
+    expect(keys[0]).toMatch(/^ours:trial-signup:v1:code:source:[a-f0-9]{64}$/);
+    expect(keys[1]).toMatch(/^ours:trial-signup:v1:code:email:[a-f0-9]{64}$/);
+    expect(keys[2]).toBe('ours:trial-signup:v1:code:all');
     const [issued] = evals(TRIAL_ISSUE);
     const [spent] = evals(TRIAL_CONSUME);
     expect(issued[2]).toMatch(/^ours:trial-signup:v1:codes:[a-f0-9]{64}$/);
@@ -558,12 +666,24 @@ describe('public trial sign-up', () => {
     expect(issued[3]).toMatch(/^[a-f0-9]{64}$/);
     expect(issued[5] - issued[4]).toBe(MINUTES_10);
     expect(spent[5]).toBe(5);
+    // The reset and the resend: the same source and address, other keys.
+    await f.forgot();
+    await f.resend();
+    const [reset, resent] = evals(TRIAL_ATTEMPT).slice(1).map(call => call.slice(2, 5) as string[]);
+    expect(reset[0]).toMatch(/^ours:trial-signup:v1:forgot:source:[a-f0-9]{64}$/);
+    expect(reset[1]).toMatch(/^ours:trial-signup:v1:forgot:email:[a-f0-9]{64}$/);
+    expect(reset[2]).toBe('ours:trial-signup:v1:forgot:all');
+    expect(resent[0]).toMatch(/^ours:trial-signup:v1:resend:source:[a-f0-9]{64}$/);
+    expect(resent[1]).toMatch(/^ours:trial-signup:v1:resend:email:[a-f0-9]{64}$/);
+    expect(resent[2]).toBe('ours:trial-signup:v1:resend:all');
+    const digests = [keys, reset, resent].flatMap(group => group.slice(0, 2).map(key => key.split(':').at(-1)));
+    expect(new Set(digests).size).toBe(6);
     const everything = JSON.stringify(redis.eval.mock.calls);
     expect([f.email, code, f.password, ip, 'Test business'].some(value => everything.includes(value))).toBe(false);
     // Another signing key, the same source and address: other keys.
     vi.stubEnv('JWT_SECRET', randomUUID());
     await f.send();
-    const [source, email] = evals(TRIAL_ATTEMPT)[1].slice(2, 4);
+    const [source, email] = evals(TRIAL_ATTEMPT)[3].slice(2, 4);
     expect(source).not.toBe(keys[0]);
     expect(email).not.toBe(keys[1]);
     expect(trialSource('::ffff:203.0.113.7')).toBe('203.0.113.7');
@@ -657,7 +777,34 @@ describe('public trial sign-up', () => {
   });
 });
 
-describe("upstream's activation resend while trials are on", () => {
+describe("upstream's password reset and activation resend while trials are on", () => {
+  it("applies only to upstream's two routes, found by Nest's own metadata", async () => {
+    // Upstream's names: a rename upstream fails here rather than going unlimited.
+    expect(Reflect.getMetadata(PATH_METADATA, AuthController)).toBe('/auth');
+    expect(Reflect.getMetadata(PATH_METADATA, AuthController.prototype.forgot)).toBe('/forgot');
+    expect(Reflect.getMetadata(PATH_METADATA, AuthController.prototype.resendActivation)).toBe('/resend-activation');
+    for (const handler of [AuthController.prototype.forgot, AuthController.prototype.resendActivation]) {
+      expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(RequestMethod.POST);
+    }
+    const f = setup();
+    const handle = vi.fn(() => of('upstream'));
+    const run = async (controller: Function, handler: Function, type = 'http') => {
+      const context = new ExecutionContextHost(
+        [req({ email: f.email, other: 'x' }, { headers: {} })], controller as never, handler
+      );
+      context.setType(type);
+      return lastValueFrom(await f.interceptor.intercept(context, { handle }));
+    };
+    // Other routes, with an address in the body and from anywhere: untouched.
+    for (const [controller, handler] of [
+      [AuthController, AuthController.prototype.login], [AuthController, AuthController.prototype.forgotReturn],
+      [AuthController, AuthController.prototype.activate], [TrialSignupController, TrialSignupController.prototype.request],
+    ]) await expect(run(controller, handler)).resolves.toBe('upstream');
+    await expect(run(AuthController, AuthController.prototype.forgot, 'rpc')).resolves.toBe('upstream');
+    expect(handle).toHaveBeenCalledTimes(5);
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
   it('answers the same for every account and emails only an inactive one', async () => {
     quiet();
     const unknown = setup();
@@ -677,27 +824,124 @@ describe("upstream's activation resend while trials are on", () => {
     expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
   });
 
-  it('shares the sign-up limits and fails closed', async () => {
+  it("answers the same for every account, and the reset link stays upstream's", async () => {
+    const logs = quiet();
+    const unknown = setup();
+    await expect(unknown.forgot()).resolves.toEqual({ forgot: true });
+    expect(unknown.sendEmail).not.toHaveBeenCalled();
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+
+    const google = setup();
+    google.seed({ providerName: 'GOOGLE' });
+    await expect(google.forgot()).resolves.toEqual({ forgot: true });
+    expect(google.sendEmail).not.toHaveBeenCalled();
+
+    // A trial owner, an invited owner or anyone else with a local account,
+    // activated or not: upstream's own reset email and 20-minute link.
+    for (const activated of [true, false]) {
+      const owner = setup();
+      owner.seed({ activated });
+      vi.mocked(AuthChecker.signJWT).mockReturnValueOnce('reset-token');
+      await expect(owner.forgot(owner.email.toUpperCase())).resolves.toEqual({ forgot: true });
+      expect(AuthChecker.signJWT).toHaveBeenCalledWith(
+        { id: 'existing', type: 'forgot', expires: expect.any(String) }, { expiresIn: '20m' }
+      );
+      expect(owner.sendEmail).toHaveBeenCalledTimes(1);
+      const [to, subject, html] = owner.sendEmail.mock.calls[0] as unknown as string[];
+      expect(to === owner.email).toBe(true);
+      expect(subject).toBe('Reset your password');
+      expect(html).toContain(`${origin}/auth/forgot/reset-token`);
+    }
+
+    // A failed email or lookup looks the same too.
+    const failing = setup();
+    failing.seed();
+    failing.sendEmail.mockRejectedValue(new Error('provider down'));
+    await expect(failing.forgot()).resolves.toEqual({ forgot: true });
+    expect(failing.sendEmail).toHaveBeenCalledTimes(3);
+    failing.users.getUserByEmail.mockRejectedValueOnce(new Error('database down'));
+    await expect(failing.forgot()).resolves.toEqual({ forgot: true });
+  });
+
+  it('gives verification codes, resets and resends counters of their own', async () => {
     quiet();
     vi.stubEnv('OURS_TRIAL_EMAIL_LIMIT', '2');
     const f = setup();
-    await f.send();
-    await f.resend(f.email.toUpperCase(), '198.51.100.1');
-    await expect(f.resend(f.email, '198.51.100.2')).rejects.toThrow(ThrottlerException);
-    await expect(f.send({}, {}, '198.51.100.3')).rejects.toThrow(ThrottlerException);
+    await f.send({}, {}, '198.51.100.1');
+    await expect(f.complete()).resolves.toEqual({ created: true });
+    // The new, activated owner: two resets for the address, from any
+    // network, whatever the letter case.
+    await expect(f.forgot(f.email, '198.51.100.2')).resolves.toEqual({ forgot: true });
+    await expect(f.forgot(f.email.toUpperCase(), '198.51.100.3')).resolves.toEqual({ forgot: true });
+    await expect(f.forgot(f.email, '198.51.100.4')).rejects.toThrow(ThrottlerException);
+    expect(f.sendEmail.mock.calls.filter(call => call[1] === 'Reset your password')).toHaveLength(2);
+    // The resend has its own two, and the codes their one left.
+    await expect(f.resend(f.email, '198.51.100.5')).resolves.toEqual({ success: true });
+    await expect(f.resend(f.email, '198.51.100.6')).resolves.toEqual({ success: true });
+    await expect(f.resend(f.email, '198.51.100.7')).rejects.toThrow(ThrottlerException);
+    await expect(f.send({}, {}, '198.51.100.8')).resolves.toEqual({ sent: true });
+    await expect(f.send({}, {}, '198.51.100.9')).rejects.toThrow(ThrottlerException);
 
+    vi.stubEnv('OURS_TRIAL_SOURCE_LIMIT', '1');
+    const g = setup();
+    await g.send({ email: address() });
+    await expect(g.send({ email: address() })).rejects.toThrow(ThrottlerException);
+    await expect(g.forgot(address())).resolves.toEqual({ forgot: true });
+    await expect(g.forgot(address())).rejects.toThrow(ThrottlerException);
+    await expect(g.resend(address())).resolves.toEqual({ success: true });
+    await expect(g.resend(address())).rejects.toThrow(ThrottlerException);
+
+    counters.clear();
+    vi.stubEnv('OURS_TRIAL_SOURCE_LIMIT', '');
+    vi.stubEnv('OURS_TRIAL_HOURLY_LIMIT', '1');
+    const h = setup();
+    await h.send({ email: address() }, {}, '198.51.100.20');
+    await expect(h.send({ email: address() }, {}, '198.51.100.21')).rejects.toThrow(ThrottlerException);
+    await expect(h.forgot(address(), '198.51.100.22')).resolves.toEqual({ forgot: true });
+    await expect(h.forgot(address(), '198.51.100.23')).rejects.toThrow(ThrottlerException);
+    await expect(h.resend(address(), '198.51.100.24')).resolves.toEqual({ success: true });
+    await expect(h.resend(address(), '198.51.100.25')).rejects.toThrow(ThrottlerException);
+  });
+
+  it("takes our app's own requests only, and counts nothing upstream would refuse", async () => {
+    quiet();
+    const f = setup();
+    f.seed({ activated: false });
+    for (const call of [f.forgot, f.resend]) {
+      for (const extra of [
+        { headers: { origin: 'https://other.example.invalid' } }, { headers: {} }, { is: () => false },
+        { query: { email: f.email } },
+      ]) await expect(call(f.email, ip, extra)).rejects.toThrow(BadRequestException);
+      // Upstream's validation refuses these, before sending anything.
+      for (const value of ['bad', ' ' + f.email, f.email + ' ', 123, undefined, [f.email]]) {
+        await expect(call(value)).rejects.toThrow(BadRequestException);
+      }
+    }
+    await expect(f.recover('forgot', { email: f.email, password: 'x' })).rejects.toThrow(BadRequestException);
+    await expect(f.recover('resendActivation', { email: f.email, provider: 'LOCAL' })).rejects.toThrow(BadRequestException);
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    // The app's own reset form also sends the provider; other clients may not.
+    await expect(f.forgot()).resolves.toEqual({ forgot: true });
+    await expect(f.recover('forgot', { email: f.email })).resolves.toEqual({ forgot: true });
+    await expect(f.resend()).resolves.toEqual({ success: true });
+    expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
+  });
+
+  it('fails closed without Redis or a ready email setup, before reading any account', async () => {
+    quiet();
     const g = setup();
     g.seed({ activated: false });
     redis.status = 'reconnecting';
-    await expect(g.resend()).rejects.toThrow(ServiceUnavailableException);
+    for (const call of [g.forgot, g.resend]) await expect(call()).rejects.toThrow(ServiceUnavailableException);
+    redis.status = 'ready';
+    redis.eval.mockRejectedValueOnce(new Error(g.email));
+    await expect(g.forgot()).rejects.toThrow(ServiceUnavailableException);
+    vi.stubEnv('EMAIL_HOST', '');
+    for (const call of [g.forgot, g.resend]) await expect(call()).rejects.toThrow(ServiceUnavailableException);
     expect(g.users.getUserByEmail).not.toHaveBeenCalled();
     expect(g.sendEmail).not.toHaveBeenCalled();
-    redis.status = 'ready';
-
-    // Upstream's own validation still refuses a bad address, uncounted.
-    redis.eval.mockClear();
-    await expect(g.resend('bad')).rejects.toThrow(BadRequestException);
-    expect(redis.eval).not.toHaveBeenCalled();
   });
 
   it('is unchanged when trials are off', async () => {
@@ -705,6 +949,11 @@ describe("upstream's activation resend while trials are on", () => {
     vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
     const f = setup();
     await expect(f.resend()).resolves.toEqual({ success: false, message: 'User not found' });
+    // From anywhere and with any fields, as upstream takes them.
+    f.seed();
+    await expect(f.recover('forgot', { email: f.email, other: 'x' }, { headers: {}, query: { x: '1' } }))
+      .resolves.toEqual({ forgot: true });
+    expect(f.sendEmail).toHaveBeenCalledTimes(1);
     expect(redis.eval).not.toHaveBeenCalled();
   });
 });
@@ -716,6 +965,8 @@ describe.runIf(!!process.env.OURS_TEST_REDIS_URL)('the Redis scripts on a real R
     const id = randomUUID();
     const codes = `ours:trial-signup:test:${id}:codes`;
     const limits = [`ours:trial-signup:test:${id}:a`, `ours:trial-signup:test:${id}:b`];
+    // Another kind's counters, untouched by the first's.
+    const others = [`ours:trial-signup:test:${id}:c`, `ours:trial-signup:test:${id}:d`];
     const state = async () => {
       const fields = await real.hgetall(codes);
       return Object.keys(fields).length ? fields : undefined;
@@ -723,6 +974,8 @@ describe.runIf(!!process.env.OURS_TEST_REDIS_URL)('the Redis scripts on a real R
     const steps: [string, string[], (string | number)[]][] = [
       [TRIAL_ATTEMPT, limits, [2, 1, 60, 60]],
       [TRIAL_ATTEMPT, limits, [2, 1, 60, 60]],
+      [TRIAL_ATTEMPT, others, [2, 1, 60, 60]],
+      [TRIAL_ATTEMPT, others, [2, 1, 60, 60]],
       [TRIAL_ISSUE, [codes], ['a', 1000, 601000, MINUTES_10]],
       [TRIAL_ISSUE, [codes], ['b', 2000, 602000, MINUTES_10]],
       [TRIAL_CONSUME, [codes], ['x', 3000, 5]],
@@ -744,9 +997,44 @@ describe.runIf(!!process.env.OURS_TEST_REDIS_URL)('the Redis scripts on a real R
         const modelled = hashes.get(codes);
         expect(await state()).toEqual(modelled ? Object.fromEntries(modelled.fields) : undefined);
       }
-      expect(await real.mget(...limits)).toEqual(limits.map(key => String(counters.get(key))));
+      expect(await real.mget(...limits, ...others)).toEqual([...limits, ...others].map(key => String(counters.get(key))));
+      // Every counter expires with its window.
+      for (const key of [...limits, ...others]) {
+        const ttl = await real.ttl(key);
+        expect(ttl > 0 && ttl <= 60).toBe(true);
+      }
     } finally {
-      await real.del(codes, ...limits);
+      await real.del(codes, ...limits, ...others);
+      real.disconnect();
+    }
+  });
+
+  it("keep each kind of email to its own counters, through the repository's own keys", async () => {
+    const { Redis } = await import('ioredis');
+    const real = new Redis(process.env.OURS_TEST_REDIS_URL!);
+    // A new signing key: this run's source and address keys are its own.
+    vi.stubEnv('JWT_SECRET', randomUUID());
+    vi.stubEnv('OURS_TRIAL_EMAIL_LIMIT', '1');
+    vi.stubEnv('OURS_TRIAL_HOURLY_LIMIT', '100000');
+    redis.eval.mockImplementation((script: string, count: number, ...args: (string | number)[]) =>
+      real.eval(script, count, ...args));
+    const repository = new TrialSignupRepository();
+    const email = address();
+    try {
+      for (const kind of ['code', 'forgot', 'resend'] as const) {
+        await expect(repository.attempt(kind, ip, email)).resolves.toBe(true);
+        await expect(repository.attempt(kind, ip, email)).resolves.toBe(false);
+      }
+      const keys = [...new Set(evals(TRIAL_ATTEMPT).flatMap(call => call.slice(2, 5) as string[]))];
+      expect(keys).toHaveLength(9);
+      for (const key of keys) {
+        const ttl = await real.ttl(key);
+        expect(ttl > 0 && ttl <= (key.includes(':email:') ? 86400 : 3600)).toBe(true);
+      }
+    } finally {
+      // The service-wide counters are shared: they expire within the hour.
+      const own = new Set(evals(TRIAL_ATTEMPT).flatMap(call => call.slice(2, 4) as string[]));
+      if (own.size) await real.del(...own);
       real.disconnect();
     }
   });

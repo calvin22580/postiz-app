@@ -17,7 +17,7 @@ Same-origin JSON with exactly `{"email": "..."}` and nothing in the query. The a
 
 Same-origin JSON with exactly `{"email", "code", "company", "password"}` and nothing in the query.
 
-- `email` as in step one. `code` is a string of exactly 8 digits, not trimmed. `company` is trimmed and must be 3–128 characters. `password` is not trimmed and must be 12–64 characters and at most 72 bytes in UTF-8 (bcrypt ignores anything longer). Invalid details are refused before the code is checked, and do not use it up.
+- `email` as in step one. `code` is a string of exactly 8 digits, not trimmed. `company` is trimmed and must be 3–128 characters. `password` is not trimmed and must be a string of 12–64 characters, counted as the form counts them, and at most 72 bytes in UTF-8 (bcrypt ignores anything longer). So 6 two-byte letters (12 bytes) and 65 ASCII characters are both refused. The step-two DTO states all three password checks itself: class-validator drops a parent class's checks on a property once the subclass adds its own. Invalid details are refused before the code is checked or any attempt is counted, and do not use the code up.
 - The code is checked and spent in one Redis step, so of any simultaneous requests only one succeeds. Success spends every code sent to that address.
 - Then the server creates one local account that owns a new workspace, through upstream's own nested create. The account is stored activated in the same write. Nothing joins a team, sends an activation email, starts tracking or the newsletter, records attribution, or calls another service. No cookie, session or token is returned.
 - Success is `200 {"created": true}`. The page then signs in through the normal `POST /auth/login` with the same address and password.
@@ -31,7 +31,7 @@ A code lasts 10 minutes. Every wrong code for an address counts one wrong guess 
 | Status | Step one | Step two |
 |---|---|---|
 | 200 | `{"sent": true}`, for new and existing addresses alike | `{"created": true}` |
-| 400 | Invalid address, extra fields, query data, wrong origin, a session or team invitation | The same, invalid details, or a wrong, expired, used or voided code (one answer for all) |
+| 400 | Invalid address, extra fields, query data, wrong origin, a session or a live team invitation | The same, invalid details, or a wrong, expired, used or voided code (one answer for all) |
 | 404 | Sign-up is off | Sign-up is off |
 | 409 | — | The code was right, but the address has an account (made since the code was sent) |
 | 429 | Too many attempts. Try again later | — |
@@ -39,11 +39,25 @@ A code lasts 10 minutes. Every wrong code for an address counts one wrong guess 
 
 Validation errors keep Nest's usual 400 body, which names the field that failed. A wrong code gets a plain 400 without detail. Only someone holding a valid code for the address can see a 409.
 
-A browser carrying a session, a team invitation or an organisation choice (`auth`, `org`, `showorg`, `impersonate` as cookie or header, if not empty) is refused with 400. The app's signed-out requests send none of them. Its fetch helper sends JSON with credentials, and an `auth` header only when it can read one.
+Both steps are for signed-out browsers that are not joining a team:
 
-## Upstream's activation resend
+- A session (`auth`, as cookie or header, if not empty) is refused with 400.
+- A team invitation (`org`, as cookie or header) is refused with 400 when upstream's own check (`AuthService.getOrgFromCookie`) accepts it: correctly signed and not expired, so that upstream's sign-in would still join that team. The check only reads it; nothing joins a team. An invitation that has expired or does not verify is ignored, as upstream's sign-in ignores it.
+- An organisation choice (`showorg`) or impersonation (`impersonate`), as cookie or header, is ignored. Both mean something only with a session, and logging out can leave the httpOnly cookies behind where the page cannot clear them. The sign-up never uses, honours or clears them.
 
-While sign-up is on, upstream's `POST /auth/resend-activation` would otherwise say whether an address has an account and email any inactive account without a limit. A global interceptor (`trial.resend.interceptor.ts`, registered only with the sign-up) puts it behind the same checks and the same attempt limits (shared with step one, so the two routes together send no more), then lets upstream's handler run and answers `{"success": true}` whatever the account's state. Upstream's own validation errors still answer 400. Trial accounts are never inactive, so they never need this route. With sign-up off, the route is exactly upstream's, and the owner invitation's verification and resends are unchanged.
+The app's fetch helper sends JSON with credentials, and an `auth` header only when it can read one. The private owner invitation (`POST /auth/owner-invite`) is unchanged and stricter: any of the four, if not empty, is refused.
+
+## Upstream's password reset and activation resend
+
+Upstream's `POST /auth/forgot` emails a reset link to any local account, activated or not, and `POST /auth/resend-activation` emails any inactive account and says whether an address has one. Neither has a limit, and every trial account can use the reset. While sign-up is on, a global interceptor (`trial.recovery.interceptor.ts`, registered only with the sign-up) finds the two routes by Nest's own route metadata on upstream's `AuthController` and, for each request:
+
+1. Takes same-origin JSON from the app only, with no query data and no fields beyond the app's own: `email` and `provider` for the reset, `email` for the resend. Anything else is refused with 400, uncounted.
+2. Leaves an address upstream's validation would refuse (checked exactly as sent, untrimmed) to upstream's 400, uncounted.
+3. Answers 503 if the email setup is not ready (as for step one), then counts the request against the route's own limits (below), before upstream reads any account: 429 when full, 503 without Redis.
+4. Lets upstream's handler do the work unchanged: the same lookup, reset link, 20-minute token, activation link and email.
+5. Answers `{"forgot": true}` or `{"success": true}` whatever happened: unknown address, another sign-in method, already activated, sent, or failed.
+
+Trial accounts are never inactive, so they never need the resend. With sign-up off, both routes are exactly upstream's, and the owner invitation's verification and resends are unchanged. Other clients (anything but the app's own forms, such as a mobile app) cannot use these two routes while sign-up is on.
 
 ## Switches
 
@@ -63,7 +77,9 @@ To close sign-up, remove `OURS_PUBLIC_TRIALS` and redeploy. Accounts already cre
 
 ## Attempt limits
 
-Every step-one request and every activation resend that passes the checks counts once against all three limits before any database work. A refused attempt counts against none. Each window starts with its first attempt. Step two is not limited by network: a code, once sent, can be used from anywhere, bounded by the wrong-guess rule.
+There are three kinds of email, each with its own three counters: verification codes (step one), password resets and activation resends. They share the settings below but never each other's room: using up the resets for an address, a network or the service leaves the codes and resends untouched, and the other way round.
+
+Every step-one request, reset and resend that passes the checks counts once against its kind's three counters, before any account is read, whether or not an account exists or an email is then sent or delivered. A request refused before counting (400, 404, 503) or by a full counter (429) counts against none. Step two is not limited by network: a code, once sent, can be used from anywhere, bounded by the wrong-guess rule.
 
 | Limit | Default | Window | Setting |
 |---|---|---|---|
@@ -71,11 +87,13 @@ Every step-one request and every activation resend that passes the checks counts
 | Per address | 3 | 24 hours | `OURS_TRIAL_EMAIL_LIMIT` |
 | Whole service | 60 | 1 hour | `OURS_TRIAL_HOURLY_LIMIT` |
 
-Settings take whole numbers from 1 to 100000; anything else keeps the default. The source is Cloudflare's `CF-Connecting-IP` when present, otherwise the address upstream's `RealIP` reads (Express's own for the resend).
+Settings take whole numbers from 1 to 100000; anything else keeps the default, and each applies to every kind. The source is Cloudflare's `CF-Connecting-IP` when present, otherwise the address upstream's `RealIP` reads (Express's own for the reset and the resend). Each window starts with its first attempt and ends with its key, so up to twice a limit can pass in a short time around the end of a window.
+
+Counters live in the Redis behind `REDIS_URL`, so they are shared by every app instance using that Redis and by nothing else: instances with a Redis each would each allow the full limits.
 
 ## What Redis holds
 
-- `ours:trial-signup:v1:source:<digest>`, `ours:trial-signup:v1:email:<digest>`, `ours:trial-signup:v1:all`: attempt counts.
+- `ours:trial-signup:v1:<kind>:source:<digest>`, `ours:trial-signup:v1:<kind>:email:<digest>`, `ours:trial-signup:v1:<kind>:all`, where `<kind>` is `code`, `forgot` or `resend`: attempt counts. The digests are keyed per kind, so the same address or network has different keys in each.
 - `ours:trial-signup:v1:codes:<digest>`: one hash per address. Each field is a digest of the address and one code; its value is `<expiry in ms>:<wrong guesses>`. The key expires with its newest code and is deleted when a code is spent or the last one is voided.
 
 The digests are HMACs keyed with `JWT_SECRET`, so no address, IP, code or password is stored, and a copy of Redis cannot be checked against guesses. Codes, addresses and passwords never appear in a URL, a log line or an error answer. If Redis is not configured, not ready, fails or answers after 3 seconds, the route answers 503 and creates nothing. Upstream's in-memory stand-in is never used.
@@ -84,10 +102,12 @@ To reset a limit, wait for its window to end. In an emergency, delete the matchi
 
 ## Limits to know
 
-- **Restart:** the live app runs Redis inside the container without persistence. A container restart or redeploy clears every count and every code, so the limits bound bursts, not lifetime totals, and a code sent just before a restart stops working.
-- **Anti-abuse:** there is no CAPTCHA or bot check. The per-source limit can be avoided by an attacker with many addresses; outside Cloudflare, the source header can be set by the client. The service-wide ceiling is the hard bound on emails. An attacker can use it to block real sign-ups for up to an hour, use up one address's three sends for a day, or void someone's live codes with five wrong guesses (a new code then works, if that address has sends left).
+- **Restart:** the live app runs Redis inside the container without persistence. A container restart or redeploy clears every count of every kind and every code, so the limits bound bursts, not lifetime totals, and a code sent just before a restart stops working. Reset links and activation links are signed tokens, not stored in Redis, and keep working.
+- **Recovery needs Redis while sign-up is on:** with Redis down or the email setup incomplete, password resets and activation resends answer 503 instead of being sent without a limit. With sign-up off they are upstream's again, with no limit.
+- **Anti-abuse:** there is no CAPTCHA or bot check. The per-source limit can be avoided by an attacker with many addresses; outside Cloudflare, the source header can be set by the client. The service-wide ceilings are the hard bound on emails of each kind. An attacker can use them to block real sign-ups, password resets or activation resends for up to an hour, use up one address's three of a kind for a day (including a real owner's resets), or void someone's live codes with five wrong guesses (a new code then works, if that address has sends left). The same-origin rule on the reset and resend is a check on browsers only: a script can send any `Origin`.
 - **Guessing:** with the default limits an address has at most 3 codes a day, each allowing at most 5 guesses: well under one chance in a million a day of guessing a code.
 - **Timing:** an existing address answers faster than a new one, which waits for the email. During an email outage a new address gets 503 and an existing one still gets 200. Upstream's `/auth/register` still answers "Email already exists" before "Registration is disabled", so it can tell whether a local account exists; that route is upstream's and unchanged here.
 - **Email:** the code email is sent once, with a 10-second limit, through the configured provider with our usual frame, not through `sendEmailSync` (which retries for seconds and cannot report a failure). A provider accepting the message is not proof of delivery. A late send can still arrive after a 503; its code then works as normal.
+- **Reset and resend email failures are private:** both use upstream's `sendEmailSync`, which tries three times and never tells its caller whether it worked. The answer is the same either way, so a person whose reset email failed is not told; they can ask again within the limits. The attempt is counted even so. The reset email is upstream's and unchanged here: its logs can include the provider's reply and, if every attempt fails, the address. The resend keeps the address out of its logs only while the owner invitation is on. A reset for an existing account takes longer to answer than one for an unknown address, as upstream's always has.
 - **Other sign-in methods:** only local (email) accounts are checked for an existing address, as in upstream registration.
-- **Upstream email paths:** password reset, team invitations, activation resends (beyond the limits above) and the orchestrator's queued emails are unchanged.
+- **Upstream email paths:** password reset and activation resends (beyond the checks, limits and answers above), team invitations and the orchestrator's queued emails are unchanged.
