@@ -40,12 +40,17 @@ const DEMO_VOICE: Record<CaptionPlatform, keyof Captions> = {
 
 interface Idea {
   theme: string;
+  // names this idea had before, so a saved post under one can still be
+  // rewritten
+  formerThemes?: string[];
   facts: CaptionFact[];
   // the first version is used for the week; the others for rewrites
   versions: Captions[];
 }
 
 const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+// a place as it reads mid-sentence, without a full stop of its own
+const place = (s: string) => s.trim().replace(/[.!?]+$/, '');
 const hashtag = (s: string) =>
   `#${s.replace(/&/g, 'and').replace(/[^A-Za-z]+(.)?/g, (_, c) => (c ? c.toUpperCase() : '')).replace(/^./, (c) => c.toUpperCase())}`;
 
@@ -93,7 +98,7 @@ const ideasFrom = (facts: CaptionFact[]): Idea[] => {
         {
           facebook: `Hello from ${name.value}! ${sentence(intro.value)} If you have any questions, just send us a message.`,
           instagram: `${sentence(intro.value)}\n\nSay hello in the comments, we would love to hear from you.\n\n${tag}`,
-          linkedin: `A quick introduction to ${name.value}. ${sentence(intro.value)} We are always happy to talk to new customers and local businesses.`,
+          linkedin: `A quick introduction to ${name.value}. ${sentence(intro.value)} We are always happy to talk to new customers.`,
         },
         {
           facebook: `New here? Welcome! This is ${name.value}. ${sentence(intro.value)}`,
@@ -117,7 +122,7 @@ const ideasFrom = (facts: CaptionFact[]): Idea[] => {
         {
           facebook: `In the spotlight this week at ${name.value}: ${service.value}. Get in touch to find out more.`,
           instagram: `Spotlight on ${service.value}.\n\nAsk us anything about it in the comments or by message.\n\n${tag}`,
-          linkedin: `Something you can come to ${name.value} for: ${service.value}. If this could help you or your business, we would be glad to hear from you.`,
+          linkedin: `Something you can turn to ${name.value} for: ${service.value}. If this could help you or your business, we would be glad to hear from you.`,
         },
         {
           facebook: `From ${name.value}: ${service.value}. Send us a message and we will tell you all about it.`,
@@ -127,7 +132,7 @@ const ideasFrom = (facts: CaptionFact[]): Idea[] => {
         {
           facebook: `Asking about ${service.value}? ${name.value} can help. Just get in touch.`,
           instagram: `Today we are talking about ${service.value}.\n\nMessage ${name.value} to find out more.\n\n${tag}`,
-          linkedin: `${sentence(service.value)} It is part of what ${name.value} does every day. We would be happy to tell you more.`,
+          linkedin: `${sentence(service.value)} It is part of what ${name.value} does. We would be happy to tell you more.`,
         },
       ],
     });
@@ -152,21 +157,47 @@ const ideasFrom = (facts: CaptionFact[]): Idea[] => {
     });
   }
 
-  const where = one('location') || one('serviceArea');
-  if (where) {
+  // Where the business is based and the area it serves are different facts:
+  // a base says nothing about the area served, and the area served says
+  // nothing about where the business is. Neither one says customers can
+  // visit, so the posts never invite them in or say the business is nearby.
+  const based = one('location');
+  const serves = one('serviceArea');
+  if (based) {
+    const town = place(based.value);
     ideas.push({
       theme: 'Where to find us',
-      facts: [name, where],
+      facts: [name, based],
       versions: [
         {
-          facebook: `${name.value} is here for you in ${where.value}. Pop in or get in touch.`,
-          instagram: `Local and proud: ${name.value}, ${where.value}.\n\n${tag}`,
-          linkedin: `${name.value} works with customers in ${where.value}. Get in touch if you are nearby.`,
+          facebook: `${name.value} is based in ${town}. If you have any questions, just send us a message.`,
+          instagram: `${name.value} is based in ${town}.\n\nThanks for following along.\n\n${tag}`,
+          linkedin: `${name.value} is based in ${town}. If you would like to know more about what we do, we would be glad to hear from you.`,
         },
         {
-          facebook: `Looking for us? You will find ${name.value} in ${where.value}. We would love to see you.`,
-          instagram: `Find us in ${where.value}.\n\nCome and say hello to ${name.value}.\n\n${tag}`,
-          linkedin: `Based in ${where.value}? ${name.value} is close by. We would be happy to hear from you.`,
+          facebook: `A quick note from ${name.value}: we are based in ${town}.`,
+          instagram: `Where we are based: ${town}.\n\nThanks for following ${name.value}.\n\n${tag}`,
+          linkedin: `A little background on ${name.value}: we are based in ${town}. Do get in touch if you would like to know more.`,
+        },
+      ],
+    });
+  } else if (serves) {
+    const area = place(serves.value);
+    ideas.push({
+      theme: 'The area we serve',
+      // a week written before this idea had its own name
+      formerThemes: ['Where to find us'],
+      facts: [name, serves],
+      versions: [
+        {
+          facebook: `${name.value} serves customers in ${area}. Send us a message to find out more.`,
+          instagram: `Serving customers in ${area}.\n\nQuestions for ${name.value}? Drop us a message.\n\n${tag}`,
+          linkedin: `${name.value} works with customers in ${area}. Do get in touch if you would like to know more.`,
+        },
+        {
+          facebook: `The area ${name.value} serves: ${area}. Get in touch to find out more.`,
+          instagram: `The area we serve: ${area}.\n\nThanks for following ${name.value}.\n\n${tag}`,
+          linkedin: `A note on the area ${name.value} serves: ${area}. We would be happy to hear from you.`,
         },
       ],
     });
@@ -289,7 +320,9 @@ export class DemoCaptionWriter implements CaptionWriter {
   // Another version of the same idea. The demo writer can't follow the
   // owner's note; the screen says so in demo mode.
   async rewrite(input: CaptionRewriteInput): Promise<CaptionWriterOutput> {
-    const idea = ideasFrom(input.facts).find((i) => i.theme === input.theme);
+    const idea = ideasFrom(input.facts).find(
+      (i) => i.theme === input.theme || !!i.formerThemes?.includes(input.theme)
+    );
     const others = (idea?.versions || [])
       .map((v) => captionFor(v, input.platform))
       .filter((text) => text.trim() !== input.current.trim());
@@ -299,6 +332,7 @@ export class DemoCaptionWriter implements CaptionWriter {
       );
     }
     const text = others[input.attempt % others.length];
-    return { raw: planFor(0, idea, { [input.platform]: text }), usages: [] };
+    // the post keeps the name it was saved under
+    return { raw: planFor(0, { ...idea, theme: input.theme }, { [input.platform]: text }), usages: [] };
   }
 }
