@@ -53,6 +53,10 @@
     "CLOUDFLARE_BUCKET_URL": "https://media.kanosena.com",
     "ENCRYPTION_PROVIDER": "local",
     "DISABLE_REGISTRATION": "true",
+    // Protect the no-card cutover. Opening a test requires a separate review.
+    "OURS_TRIAL_ONLY": "true",
+    "OURS_PUBLIC_TRIALS": "false",
+    "OURS_PUBLIC_TRIAL_CAP": "0",
     "API_LIMIT": "30",
     // Assistant connector: owners connect Claude, ChatGPT and other MCP apps at
     // /api/connector, and everything those apps save waits for the owner's
