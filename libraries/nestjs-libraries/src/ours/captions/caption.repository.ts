@@ -158,15 +158,17 @@ export class CaptionRepository {
         text: string;
         facts: Prisma.InputJsonValue;
       }[];
-    }
+    },
+    startedAt: Date
   ) {
-    // all or nothing, and only while the week is still being written (a week
-    // that timed out stays failed)
+    // A retry reuses the week ID. Only the attempt that claimed it may
+    // finish or fail it, even when an older worker eventually returns.
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursCaptionWeek.updateMany({
         where: {
           organizationId: orgId,
           id: weekId,
+          startedAt,
           status: OursCaptionWeekStatus.WRITING,
         },
         data: {
@@ -192,11 +194,12 @@ export class CaptionRepository {
     });
   }
 
-  failWeek(orgId: string, weekId: string, errorMessage: string) {
+  failWeek(orgId: string, weekId: string, errorMessage: string, startedAt: Date) {
     return this._week.model.oursCaptionWeek.updateMany({
       where: {
         organizationId: orgId,
         id: weekId,
+        startedAt,
         status: OursCaptionWeekStatus.WRITING,
       },
       data: { status: OursCaptionWeekStatus.FAILED, errorMessage },
