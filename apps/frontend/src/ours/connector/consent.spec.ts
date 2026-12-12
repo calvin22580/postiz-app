@@ -1,12 +1,51 @@
-// OURS: the consent screen names the place upstream really sends the owner
-// back to, whatever the link says.
+// OURS (2026-12-12): the consent screen describes the access being granted
+// and names the place upstream really sends the owner back to.
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams() }));
-vi.mock('@gitroom/frontend/components/new-layout/logo', () => ({ Logo: () => null }));
+const status = vi.hoisted(() => ({ on: true, profileShared: false }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('client_id=pca_test&response_type=code&redirect_uri=https://wrong.invalid'),
+}));
+vi.mock('swr', () => ({
+  default: () => ({ data: { app: { name: 'Sample & Co', redirectUrl: 'https://app.invalid/callback' } } }),
+}));
+vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
+  useConnectorStatus: () => ({ data: status }),
+}));
+vi.mock('@gitroom/frontend/components/new-layout/logo', () => ({ Logo: (): null => null }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => fetch }));
 
-import { returnAddress, returnPlace, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
+import { ConsentPage, returnAddress, returnPlace, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
+
+describe('consent screen permissions', () => {
+  const render = (profileShared: boolean) => {
+    status.profileShared = profileShared;
+    return renderToStaticMarkup(createElement(ConsentPage, { logged: true }));
+  };
+
+  it('identifies the requesting app and explains access across the current workspace', () => {
+    const html = render(false);
+    expect(html).toContain('Sample &amp; Co');
+    expect(html).toContain('app.invalid');
+    expect(html).not.toContain('wrong.invalid');
+    expect(html).toMatch(/current .*workspace/i);
+    expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
+    expect(html).toMatch(/pictures and videos from public links/i);
+    expect(html).toMatch(/delete drafts saved by any connected assistant[^<]*awaiting approval/i);
+    expect(html).toContain('publish or schedule');
+    expect(html).toContain('change or delete scheduled or published posts');
+    expect(html).toContain('approve each post');
+  });
+
+  it('mentions checked facts, sources and writing preferences only when shared', () => {
+    const shared = render(true);
+    expect(shared).toContain('checked business facts, their sources and any writing preferences');
+    expect(shared).toContain('change your business profile');
+    expect(render(false)).not.toMatch(/business facts|sources|writing preferences|business profile/i);
+  });
+});
 
 describe('consent screen return address', () => {
   it('uses the checked address of an app that registered itself', () => {

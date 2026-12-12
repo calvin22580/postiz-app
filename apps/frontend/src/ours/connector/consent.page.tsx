@@ -1,5 +1,5 @@
 'use client';
-// OURS: the consent screen of the assistant connector. Claude (or another MCP
+// OURS (2026-12-12): the consent screen of the assistant connector. Claude (or another MCP
 // app) sends the owner here to sign in and allow access. It says plainly what
 // the app can and can't do, and where the owner goes back to. It uses
 // upstream's OAuth endpoints (GET /oauth/authorize to check the request,
@@ -161,36 +161,37 @@ const SignedIn: FC<{
 
   return (
     <Frame>
-      <h1 className="text-[22px] font-[600] leading-[1.3]" data-testid="consent-heading">
-        Connect {appName} to {brand.name}
+      <h1 className="text-[22px] font-[600] leading-[1.3] [overflow-wrap:anywhere]" data-testid="consent-heading">
+        Connect <bdi>{appName}</bdi> to your current {brand.name} workspace?
       </h1>
-      <div className="flex flex-col gap-[8px]">
-        <p className="text-[15px] font-[600]">{appName} will be able to:</p>
-        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
-          <li>see your connected channels and your media library</li>
-          <li>add pictures to your media library from a link</li>
-          <li>save posts as drafts that wait for your approval</li>
-          <li>delete posts it saved that are still waiting</li>
-          {connector.profileShared && <li>read your business profile, so posts use your real details</li>}
-        </ul>
-      </div>
-      <div className="flex flex-col gap-[8px]">
-        <p className="text-[15px] font-[600]">It can’t:</p>
-        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">
-          <li>publish or schedule anything. You approve every post in {brand.name} first.</li>
-          <li>change or delete your scheduled or published posts</li>
-          <li>change your business profile</li>
-          <li>see your password or payment details</li>
-        </ul>
-      </div>
       {back.host && (
         <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="consent-return">
-          After you choose, you’ll go back to <span className="font-[600] text-newTextColor">{back.host}</span>.
+          After you choose, you’ll return to <bdi className="font-[600] text-newTextColor [overflow-wrap:anywhere]">{back.host}</bdi>.
           {back.loopback && ' Only allow this if you started connecting from an app on this computer just now.'}
         </p>
       )}
+      <div className="flex flex-col gap-[8px]">
+        <p className="text-[15px] font-[600]">This app can</p>
+        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
+          <li>view your connected channels and media library</li>
+          <li>read draft, scheduled, published and failed posts in your calendar, including their settings</li>
+          {connector.profileShared && <li>read checked business facts, their sources and any writing preferences</li>}
+          <li>upload pictures and videos from public links to your media library</li>
+          <li>save new drafts for your approval</li>
+          <li>delete drafts saved by any connected assistant, but only while they’re awaiting approval</li>
+        </ul>
+      </div>
+      <div className="flex flex-col gap-[8px]">
+        <p className="text-[15px] font-[600]">This app can’t</p>
+        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">
+          <li>publish or schedule posts. You approve each post in {brand.name} first.</li>
+          <li>change or delete scheduled or published posts</li>
+          {connector.profileShared && <li>change your business profile</li>}
+          <li>see your password or payment details</li>
+        </ul>
+      </div>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        You can disconnect it at any time on “AI assistants” in {brand.name}.
+        You can disconnect this app at any time under “AI assistants” in {brand.name}.
       </p>
       {error && (
         <p className="text-[14px] text-red-500" role="alert">
@@ -230,15 +231,15 @@ export const ConsentPage: FC<{ logged: boolean }> = ({ logged }) => {
     );
   }
 
-  const appName = data.app?.name || 'This app';
+  const appName = data.app?.name?.trim() || 'this app';
   if (!logged) {
     return (
       <Frame>
-        <h1 className="text-[22px] font-[600] leading-[1.3]" data-testid="consent-heading">
-          Connect {appName} to {brand.name}
+        <h1 className="text-[22px] font-[600] leading-[1.3] [overflow-wrap:anywhere]" data-testid="consent-heading">
+          Connect <bdi>{appName}</bdi> to {brand.name}
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          Sign in first. You’ll come straight back here to see what {appName} can do before you allow it.
+          Sign in first. You’ll come straight back here to see what this app can do before you allow access.
         </p>
         <div className="flex">
           <button

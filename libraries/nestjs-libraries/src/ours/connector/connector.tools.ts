@@ -1,11 +1,11 @@
-// OURS: the tools the assistant connector offers (connector.config.ts).
+// OURS (2026-12-12): the tools the assistant connector offers (connector.config.ts).
 // Mostly upstream's own MCP tools (libraries/nestjs-libraries/src/chat/tools),
 // picked and, where needed, wrapped:
 // - integrationSchedulePostTool always saves drafts: every post waits for the
 //   owner's approval in the app. Our M8 gate in PostsService.createPost
 //   refuses anything else from MCP anyway; this makes it the only option the
 //   assistant is offered, and says so.
-// - deletePostTool only deletes a post the assistant saved that still waits.
+// - deletePostTool only deletes a waiting draft saved by an assistant in this workspace.
 // - the rest keep their behaviour, in words that name this app rather than
 //   upstream's product, CLI and docs (inOwnWords).
 // - businessProfileTool (ours) reads the checked business profile.
@@ -101,28 +101,45 @@ export const draftWarnings = async (
   return warnings;
 };
 
+const SAVE_GUIDANCE =
+  'Use integrationSchedulePostTool to save new drafts for approval. Do not call it when asked only to publish, skip approval or change a scheduled post.';
+
+// Calendar timestamps omit the UTC suffix. Validate inside a refinement so
+// clients don't enforce JSON Schema's stricter date-time format on them.
+const draftTime = z.string().datetime({ local: true, offset: true });
+
 const saveForApprovalTool = (deps: ConnectorToolDeps) => {
   const upstream = deps.upstream.integrationSchedulePostTool;
   const name = connectorName(deps.env);
   const shape = (upstream.inputSchema as unknown as z.AnyZodObject).shape;
   const item = (shape.socialPost as z.ZodArray<z.AnyZodObject>).element;
+  const part = (item.shape.postsAndComments as z.ZodArray<z.AnyZodObject>).element;
+  const draft = item.omit({ type: true }).extend({
+    date: (item.shape.date as z.ZodString)
+      .refine(
+        // Zod checks the calendar and clock, Date.parse also checks the offset.
+        (value) => draftTime.safeParse(value).success && Number.isFinite(Date.parse(value)),
+        'Use a valid date and time in UTC, for example 2026-12-15T10:00:00Z'
+      )
+      .describe('Proposed publication time in UTC, for example 2026-12-15T10:00:00Z'),
+    postsAndComments: z
+      .array(
+        part.extend({
+          content: part.shape.content.describe(
+            'Plain text or HTML. For HTML use p for paragraphs, h1, h2, h3, li, ul, u or strong (do not combine u and strong). Use img only for channels that require inline pictures and span only for mentions in the exact format returned by the channel.'
+          ),
+        })
+      )
+      .min(1)
+      .describe('The post first, followed by any comments'),
+  });
   return createTool({
     id: 'integrationSchedulePostTool',
     description: `
-Use this when the user wants to create social media posts on their connected channels. Every post is saved as a draft waiting for the owner's approval: nothing is published until the owner approves it in ${name}.
-"date" is when the post should go out once approved, in UTC. Check each channel's rules and settings with the integrationSchema tool first.
-Examples of the input shape:
-
-A single LinkedIn post with one comment
-- socialPost array length will be one
-- postsAndComments array length will be two (one for the post, one for the comment)
-
-5 Facebook posts each on individual days without comments
-- socialPost array length will be 5
-- postsAndComments array length will be one
-
-Do not use this to update or delete existing posts.
-On success, each item in output has the post id and a previewUrl, and approveAt is the page where the owner approves the posts. warnings lists anything the owner must fix before a post can be approved (for example a post that is too long for the platform).
+${SAVE_GUIDANCE}
+This tool cannot publish, schedule, update or delete posts. The owner approves each draft in ${name}.
+Check the channel's rules and settings with integrationSchema first. Supply one socialPost item per post per channel, with a proposed UTC date and time. Put the post first in postsAndComments, then any comments.
+Each saved draft has a postId and previewUrl. Send the owner to approveAt for review and explain any warnings to fix before approval.
 `,
     mcp: {
       annotations: {
@@ -134,7 +151,7 @@ On success, each item in output has the post id and a previewUrl, and approveAt 
       },
     },
     inputSchema: z.object({
-      socialPost: z.array(item.omit({ type: true })).describe('One item per post on one channel'),
+      socialPost: z.array(draft).min(1).describe('One item per post on one channel'),
     }),
     outputSchema: z.object({
       output: z
@@ -191,10 +208,10 @@ const deleteWaitingTool = (deps: ConnectorToolDeps) => {
   return createTool({
     id: 'deletePostTool',
     description: `
-Use this when the user wants to delete a post that is still waiting for the owner's approval (a draft saved with integrationSchedulePostTool).
-Find the post first with postsListTool (its state is DRAFT) and pass its "id".
+Use this when the user asks to delete a draft. It can delete drafts saved by any connected assistant in this workspace while they await the owner's approval.
+Find the main post with postsListTool and pass its "id". The DRAFT state alone does not show who saved it.
 It deletes the post on that one channel together with its comments.
-Scheduled and published posts can't be deleted here: the owner manages them in ${name}.
+This tool cannot delete scheduled or published posts. The owner manages them in ${name}.
 The deletion cannot be undone. If the post cannot be deleted, the result contains output.errors explaining why.
 `,
     mcp: {
@@ -281,6 +298,8 @@ const inOwnWords = (
   });
 
 const ownDescriptions = (name: string): Partial<Record<string, string>> => ({
+  integrationList: 'List connected channels in this workspace. Omit the group filter to list them all.',
+  integrationSchema: 'Check a channel’s rules, character limit and settings before drafting a post. Use triggerTool for lookups listed in tools, including IDs and mentions.',
   mediaStatusTool: `Check whether a media uploaded with adjust set to true finished adjusting to the platforms' limits, using the media id returned by uploadFromUrlTool.
 Only a media with the status "processing" needs checking: wait about 10 seconds and call again. Don't save a post with its path until it is "ready": a post that goes out while it is processing uses the original, unadjusted file.
 "ready" means the adjusted file is in place at the same path. "ready" with a warning means the adjustment failed and the original file was kept and will be used.`,
@@ -340,10 +359,14 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
   const name = connectorName(deps.env);
   const descriptions = ownDescriptions(name);
   const picked = Object.fromEntries(
-    CONNECTOR_UPSTREAM_TOOLS.filter((key) => deps.upstream[key]).map((key) => [
-      key,
-      inOwnWords(deps.upstream[key], name, { description: descriptions[key] }),
-    ])
+    CONNECTOR_UPSTREAM_TOOLS.filter((key) => deps.upstream[key]).map((key) => {
+      const tool = deps.upstream[key];
+      const schema = tool.inputSchema as unknown as z.AnyZodObject;
+      const inputSchema = key === 'integrationList' && schema.shape.group
+        ? schema.extend({ group: schema.shape.group.describe('Optional customer group ID, if already known') })
+        : undefined;
+      return [key, inOwnWords(tool, name, { description: descriptions[key], inputSchema })];
+    })
   );
   return {
     ...picked,
@@ -357,8 +380,8 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
 // Told to the assistant when it connects (MCP server instructions).
 export const connectorInstructions = (profileOn: boolean, env: NodeJS.ProcessEnv = process.env) => {
   const name = connectorName(env);
-  return `${name} plans and schedules social media posts for a business. Posts saved through this connector wait for the owner's approval in ${name}; nothing is published until the owner approves it there.
-Channels: integrationList. Each channel's rules and settings: integrationSchema.${
-    profileOn ? ' Checked facts about the business: businessProfileTool.' : ''
-  } Saving posts: integrationSchedulePostTool. Dates are in UTC.`;
+  return `${SAVE_GUIDANCE} Drafts cannot be scheduled here and nothing is published until the owner approves them in ${name}. Dates are in UTC.
+Use integrationList for connected channels and integrationSchema for their rules and settings.${
+    profileOn ? ' Use businessProfileTool for checked business facts, their sources and any writing preferences.' : ''
+  }`;
 };
