@@ -501,11 +501,19 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
 - **What's counted each month** (the billing month: from the day the paid plan
   started, so it resets on the customer's billing date, as upstream does; a
   change between paid plans keeps the date):
-  weeks of posts written, posts scheduled (approvals), AI rewrites, website
-  reads for the profile. Connected channels (including disabled ones) are
-  counted as they stand. A week, website read or post that fails is given
-  back; an AI rewrite counts once it is written, even if it isn't kept. Graphics are drawn locally at no cost and come
-  with each scheduled post, so they have no separate limit.
+  weeks of posts written, posts scheduled, AI rewrites and website reads
+  for the profile. Each new schedule counts once per channel, including
+  its replies. Weekly approval uses its own single place. Editing or
+  moving a queued post on the same channel is free. So are drafts and
+  cancellations. Cancelling does not restore the original place.
+  Scheduling again or retrying a failed publication takes another place.
+  A calendar save reserves all new places before writing. Each channel
+  commits separately. A failed save returns its unused places, while
+  channels already saved keep theirs. Connected channels (including
+  disabled ones) count as they stand. Failed writing and website reads
+  give their places back. A rewrite counts once written, even if the
+  owner discards it. Graphics are drawn locally at no cost and have no
+  separate limit.
 - **Platforms**: a week of posts is written for as many platforms as the plan
   includes (`platforms`: Starter 1, Growth 2, Pro 3, trial 3), taking the ones
   the business has connected first, then Facebook, Instagram, LinkedIn.

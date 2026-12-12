@@ -40,7 +40,7 @@ const channel = (id?: string, integration = 'a', ...replies: string[]) => ({
 const body = (type: string, ...posts: ReturnType<typeof channel>[]) =>
   ({ type, date, tags: [] as never[], shortLink: false, posts, organizationId: 'ignored' });
 const stored = (id: string, state: State, parentPostId: string | null = null) => ({
-  id, organizationId: org.id, state, integrationId: 'a', parentPostId, deletedAt: null as Date | null,
+  id, organizationId: org.id, state, group: id + '-group', integrationId: 'a', parentPostId, deletedAt: null as Date | null,
   updatedAt: new Date(0), integration: { providerIdentifier: 'sandbox' }, batchId: '',
 });
 
@@ -73,7 +73,14 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
       ),
       findUnique: async ({ where }: any) => {
         const row = target.get(where.id);
-        return row && Object.entries(where).every(([k, v]) => row[k as keyof typeof row] === v) ? row : null;
+        if (!row) return null;
+        const same = Object.entries(where).every(([key, value]) => {
+          const storedValue = row[key as keyof typeof row];
+          return value instanceof Date && storedValue instanceof Date
+            ? storedValue.getTime() === value.getTime()
+            : storedValue === value;
+        });
+        return same ? row : null;
       },
       findFirst: async (): Promise<null> => null,
       count: async ({ where }: any) => [...target.values()].filter(
@@ -86,7 +93,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
         // A new editor ID is the upsert lookup key, not the created row's ID.
         const row = {
           ...(old || stored('generated-' + ++serial, 'QUEUE')),
-          integrationId: data.integration.connect.id, state: data.state ?? old?.state ?? 'QUEUE',
+          group: data.group, integrationId: data.integration.connect.id, state: data.state ?? old?.state ?? 'QUEUE',
           parentPostId: data.parentPost?.connect?.id ?? null, batchId: data.batchId,
           publishDate: data.publishDate, updatedAt: new Date(),
         };
@@ -99,7 +106,16 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
         target.set(where.id, row);
         return row;
       },
-      updateMany: vi.fn(),
+      updateMany: async ({ where, data }: any) => {
+        let count = 0;
+        for (const [id, row] of target) {
+          if (row.organizationId !== where.organizationId || row.group !== where.group || row.deletedAt) continue;
+          if (where.integrationId && where.integrationId !== row.integrationId) continue;
+          target.set(id, { ...row, ...data });
+          count++;
+        }
+        return { count };
+      },
     },
     tagsPosts: { deleteMany: vi.fn() },
     comments: { findMany: async (): Promise<never[]> => [] },
@@ -198,6 +214,26 @@ describe('signed-in calendar scheduling', () => {
     expect(app.rows.get(result[1].postId)).toMatchObject({ publishDate: new Date(date) });
     expect(new Set([...app.rows.values()].map((p) => p.batchId)).size).toBe(1);
     expect(app.workflow).toHaveBeenCalledTimes(3);
+  });
+
+  // The editor uses the original group for a newly added channel. It can
+  // save that channel first or on its own, leaving the original unticked.
+  it.each(['draft', 'schedule'])('keeps the original when adding a channel via %s', async (type) => {
+    for (const order of ['original first', 'new first', 'new only']) {
+      const previous = { ...stored('original', 'QUEUE'), group: 'editor-group' };
+      const reply = { ...stored('old-reply', 'QUEUE', 'original'), group: previous.group };
+      const app = setup(1, previous, reply);
+      const extra = channel('new', 'b');
+      const edit = channel('original');
+      const chosen = order === 'new only' ? [extra] : order === 'new first' ? [extra, edit] : [edit, extra];
+      await app.save(body(type, ...chosen));
+      const roots = [...app.rows.values()].filter((p) => !p.parentPostId && !p.deletedAt);
+      expect(roots.map((p) => p.integrationId).sort()).toEqual(['a', 'b']);
+      expect(app.rows.get('original')?.deletedAt).toBeNull();
+      // A reply omitted by an actual edit still belongs to that edit's cleanup.
+      expect(!!app.rows.get('old-reply')?.deletedAt).toBe(order !== 'new only');
+      expect(app.used()).toBe(type === 'draft' ? 1 : 2);
+    }
   });
 
   it('counts draft approval and genuine retries once, then treats a second move as a queued edit', async () => {

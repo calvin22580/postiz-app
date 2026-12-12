@@ -1041,12 +1041,16 @@ export class PostsRepository {
       }
     }
 
+    // OURS (2026-12-12): the editor gives new channels the original group
+    // for batching. Only replace the channel being saved.
+    const editedChannel = creationMethod === 'WEB' ? { integrationId: body.integration.id } : {};
     const previousPost = body.group
       ? (
           await postModel.findFirst({
             where: {
               organizationId: orgId,
               group: body.group,
+              ...editedChannel,
               deletedAt: null,
               parentPostId: null,
             },
@@ -1062,6 +1066,7 @@ export class PostsRepository {
         where: {
           organizationId: orgId,
           group: body.group,
+          ...editedChannel,
           deletedAt: null,
         },
         data: {
