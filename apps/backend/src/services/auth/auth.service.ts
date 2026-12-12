@@ -15,7 +15,7 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
-import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
+import { activationOwner, ownerActivation, privateActivations, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
 @Injectable()
 export class AuthService {
@@ -387,18 +387,18 @@ export class AuthService {
       throw new Error('Account is already activated');
     }
 
-    // OURS (2026-12-12): invitations and resends use the existing activation flow.
-    const privateActivation = ownerInvitesOn();
+    // OURS (2026-12-12): invitations, trial sign-ups and resends use the existing activation flow.
+    const privateActivation = privateActivations();
     const jwt = privateActivation ? ownerActivation(user) : await this.jwt(user);
 
-    await this._emailService.sendEmailSync(
+    const sent = await this._emailService.sendEmailSync( // OURS (2026-12-12): a private delivery reports failure
       user.email,
       'Activate your account',
       `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">here</a> to activate your account`,
       undefined, privateActivation // OURS (2026-12-12): suppress raw delivery logs
     );
 
-    return true;
+    return sent !== false; // OURS (2026-12-12): false only after a failed private delivery
   }
 
   oauthLink(provider: string, query?: any) {

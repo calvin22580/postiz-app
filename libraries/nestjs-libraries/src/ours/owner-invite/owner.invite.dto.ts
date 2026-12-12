@@ -1,5 +1,6 @@
-// OURS: inherit the local registration rules. The transport accepts only
-// email, company, password and code. No provider, tracking or team fields.
+// OURS: inherit the local registration rules. The transports accept only
+// email, company and password, plus the code for an invitation. No
+// provider, tracking or team fields.
 import { Transform } from 'class-transformer';
 import { IsEmail, IsString, Length, Matches } from 'class-validator';
 import { Provider } from '@prisma/client';
@@ -14,7 +15,8 @@ export class OwnerEmailDto {
   email: string;
 }
 
-export class OwnerRegistrationDto extends CreateOrgUserDto {
+// A new local owner, for the invitation and the public trial sign-up.
+export class LocalOwnerDto extends CreateOrgUserDto {
   override provider = Provider.LOCAL;
 
   @Transform(normalise)
@@ -26,7 +28,9 @@ export class OwnerRegistrationDto extends CreateOrgUserDto {
 
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   declare company: string;
+}
 
+export class OwnerRegistrationDto extends LocalOwnerDto {
   @IsString()
   @Matches(/^[a-f0-9]{64}$/)
   code: string;

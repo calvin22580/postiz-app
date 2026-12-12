@@ -21,44 +21,45 @@ const REVOKE = `
   return redis.call('del', KEYS[1])
 `;
 
+// Also used by the public trial sign-up's attempt limits.
+export async function strictRedis<T>(command: () => Promise<T>) {
+  // Upstream's in-memory mock ignores NX and expiry. Never use it, or
+  // queue requests on a disconnected client.
+  if (!process.env.REDIS_URL || ioRedis.status !== 'ready') {
+    throw new ServiceUnavailableException();
+  }
+  // The shared client can retry indefinitely if the connection drops
+  // mid-command. Never continue to account creation on a late reply.
+  let timer: NodeJS.Timeout;
+  try {
+    return await Promise.race([
+      command(),
+      new Promise<never>((_, reject) => { timer = setTimeout(reject, 3000); }),
+    ]);
+  } catch {
+    throw new ServiceUnavailableException();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 @Injectable()
 export class OwnerInviteRepository {
-  private async run<T>(command: () => Promise<T>) {
-    // Upstream's in-memory mock ignores NX and expiry. Never use it, or
-    // queue requests on a disconnected client.
-    if (!process.env.REDIS_URL || ioRedis.status !== 'ready') {
-      throw new ServiceUnavailableException();
-    }
-    // The shared client can retry indefinitely if the connection drops
-    // mid-command. Never continue to account creation on a late reply.
-    let timer: NodeJS.Timeout;
-    try {
-      return await Promise.race([
-        command(),
-        new Promise<never>((_, reject) => { timer = setTimeout(reject, 3000); }),
-      ]);
-    } catch {
-      throw new ServiceUnavailableException();
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
   async issue(email: string) {
     const code = randomBytes(32).toString('hex');
-    const saved = await this.run(() =>
+    const saved = await strictRedis(() =>
       ioRedis.set(SLOT, digest(email, code), 'EX', DAY, 'NX')
     );
     return saved === 'OK' ? code : null;
   }
 
   async spend(email: string, code: string) {
-    return (await this.run(() =>
+    return (await strictRedis(() =>
       ioRedis.eval(SPEND, 1, SLOT, digest(email, code), DAY)
     )) === 1;
   }
 
   async revoke() {
-    return (await this.run(() => ioRedis.eval(REVOKE, 1, SLOT))) === 1;
+    return (await strictRedis(() => ioRedis.eval(REVOKE, 1, SLOT))) === 1;
   }
 }

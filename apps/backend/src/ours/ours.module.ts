@@ -50,7 +50,10 @@ import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/co
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
-import { ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { TrialSignupController } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
+import { TrialSignupService } from '@gitroom/backend/ours/trial-signup/trial.signup.service';
+import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -71,6 +74,7 @@ const authenticatedController = [
 const publicController = [
   StripeWebhookController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
+  ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
 
 @Global()
@@ -80,6 +84,7 @@ const publicController = [
   controllers: [...authenticatedController, ...publicController],
   providers: [
     ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
+    ...(publicTrialsOn() ? [TrialSignupService, TrialSignupRepository] : []),
     BusinessProfileService,
     BusinessProfileRepository,
     AiUsageService,
