@@ -22,11 +22,11 @@ export const trades = [
     short: 'Specials, bookings, events and the drinks advertising rules.',
     title: 'Social media for restaurants, cafés and pubs | Kanosena',
     description:
-      'What to post, when to post it and the advertising rules worth knowing for UK restaurants, cafés and pubs. Plus how Kanosena writes a week of posts for you to approve.',
+      'What to post, when to post it and the advertising rules worth knowing for UK restaurants, cafés and pubs. Plus how Kanosena writes weekly social drafts for you to review.',
     eyebrow: 'For restaurants, cafés and pubs',
     h1Html: '<span class="hl">Social media</span> for restaurants, cafés and pubs',
     lede:
-      'Before they book, plenty of people look you up on Instagram or Facebook. Here is what is worth posting through the year, the rules that apply to food and drink posts, and how Kanosena can write a week of posts from your own website for you to approve.',
+      'Before they book, plenty of people look you up on Instagram or Facebook. Here is what is worth posting through the year, the rules that apply to food and drink posts, and how Kanosena writes weekly social drafts from your business details — and your website if you have one.',
     ideasIntro: 'Posts that give people a reason to visit, and a reason to come back.',
     ideas: [
       ['Specials and new dishes', 'Show the plate, say what is in it and when it is on. A weekly special gives people a reason to come back and a reason to follow you.'],
@@ -73,9 +73,9 @@ export const trades = [
       ],
     },
     faq: [
-      ['Will you post offers or prices I haven’t mentioned?', 'No. Posts are written from what your own website says. If a price or an offer isn’t there, it won’t appear in a post. You can add details to your business profile at any time.'],
+      ['Will you post offers or prices I haven’t mentioned?', 'No. Drafts are written from your business profile and website if you share one. If a price or an offer isn’t there, it won’t appear in a post. You can update your business profile at any time.'],
       ['Can I change a post before it goes out?', 'Yes. Edit any word, reject a post or ask for a new version. Scheduling is a separate step. You can change or cancel a scheduled post before it goes out.'],
-      ['Do I need to take photos?', 'No. Each post comes with a simple branded graphic in your own colours, so you have something to post every week even when there is no time for photos.'],
+      ['Do I need to take photos?', 'No. Each draft comes with a simple branded graphic in your own colours, so you have something ready to review even when there is no time for photos.'],
     ],
   },
 
@@ -85,11 +85,11 @@ export const trades = [
     short: 'Your work, free appointments, vouchers and the Botox advertising rule.',
     title: 'Social media for hair and beauty salons | Kanosena',
     description:
-      'What to post through the year, the advertising rules that catch salons out, and how Kanosena writes a week of posts for UK hair salons, barbers, nail and beauty salons.',
+      'What to post through the year, the advertising rules that catch salons out, and how Kanosena writes weekly social drafts for UK hair salons, barbers, nail and beauty salons.',
     eyebrow: 'For hair salons, barbers, nail and beauty salons',
     h1Html: '<span class="hl">Social media</span> for hair and beauty salons',
     lede:
-      'Your work is visual and your clients like to see it. Here is what to post through the year, the advertising rules that catch salons out, and how Kanosena can write a week of posts from your own website for you to approve.',
+      'Your work is visual and your clients like to see it. Here is what to post through the year, the advertising rules that catch salons out, and how Kanosena writes weekly social drafts from your business details — and your website if you have one.',
     ideasIntro: 'Posts that fill the book and keep clients coming back.',
     ideas: [
       ['Recent work, with permission', 'A fresh cut, a colour, a set of nails. Ask the client before you post, and say which service it was.'],
@@ -135,7 +135,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['Will you mention treatments I don’t offer?', 'No. Posts are written from your own website and the business profile you check. If a treatment isn’t there, it won’t appear in a post.'],
+      ['Will you mention treatments I don’t offer?', 'No. Drafts are written from the business profile you check (and your website if you share one). If a treatment isn’t there, it won’t appear in a post.'],
       ['Will you use photos of my clients?', 'No. Each post comes with a simple branded graphic in your colours. If you post photos of clients yourself, get their agreement first.'],
       ['Can I stop a post at the last minute?', 'Yes. You can change or cancel a scheduled post at any time before it goes out.'],
     ],
@@ -200,7 +200,7 @@ export const trades = [
     },
     faq: [
       ['I’m out on jobs all day. How much time does this take?', 'You can review one draft at a time between jobs. If you want to share it, copy the words into your calendar and choose a time.'],
-      ['Will you say I’m registered with a scheme?', 'Only if your website says so. Posts are written from your own website, and you check every post before it goes out.'],
+      ['Will you say I’m registered with a scheme?', 'Only if your business profile or website says so. Drafts are written from your profile, and you check every draft before sharing it.'],
       ['Can I post to my business Facebook Page?', 'Yes. Choose your connected Facebook Page in the calendar and set a time. You can also use an Instagram professional account linked to a Facebook Page.'],
     ],
   },
@@ -211,11 +211,11 @@ export const trades = [
     short: 'Listings, local guides and the material information rules.',
     title: 'Social media for estate agents | Kanosena',
     description:
-      'What to post, when to post it and the material information rules for property posts, for UK estate and letting agents. Plus how Kanosena writes a week of posts for you to approve.',
+      'What to post, when to post it and the material information rules for property posts, for UK estate and letting agents. Plus how Kanosena writes weekly social drafts for you to review.',
     eyebrow: 'For estate and letting agents',
     h1Html: '<span class="hl">Social media</span> for estate and letting agents',
     lede:
-      'Your listings live on the portals, but your social media shows sellers and landlords who you are. Here is what to post through the year, the material information rules for property posts, and how Kanosena can write a week of posts from your own website for you to approve.',
+      'Your listings live on the portals, but your social media shows sellers and landlords who you are. Here is what to post through the year, the material information rules for property posts, and how Kanosena writes weekly social drafts from your business details — and your website if you have one.',
     ideasIntro: 'Posts that win valuations and instructions, not just likes.',
     ideas: [
       ['New listings and price changes', 'Include the price or rent, the council tax band and the tenure, so the post works as a proper listing.'],
@@ -262,8 +262,8 @@ export const trades = [
       ],
     },
     faq: [
-      ['Do you replace the property portals?', 'No. The portals are where buyers and tenants search. Kanosena keeps your own Facebook Page and Instagram account active with posts you approve.'],
-      ['Will you make claims about our results?', 'No. Posts are written from what your own website says. We don’t invent figures, reviews or awards.'],
+      ['Do you replace the property portals?', 'No. The portals are where buyers and tenants search. Kanosena drafts posts you can review, edit and copy or schedule separately on your connected Facebook Page or Instagram account.'],
+      ['Will you make claims about our results?', 'No. Drafts are written from your business profile and website if you share one. We don’t invent figures, reviews or awards.'],
       ['Do you post to LinkedIn too?', 'LinkedIn Pages are on the way. We’ll add them once LinkedIn has approved our app and we’ve tested it.'],
     ],
   },
@@ -304,7 +304,7 @@ export const trades = [
     rules: [
       {
         h: '“Chartered Accountants” is a controlled description',
-        p: 'ICAEW and the other institutes have regulations on which firms may describe themselves as “Chartered Accountants”. Posts are written from your website, so they describe your firm the way your website does.',
+        p: 'ICAEW and the other institutes have regulations on which firms may describe themselves as “Chartered Accountants”. Drafts are written from your business profile (and your website if you share one), so they describe your firm the way you do.',
         src: ['Regulations on the “Chartered Accountants” description (ICAEW)', 'https://www.icaew.com/regulation/regulations-governing-the-use-of-the-description-of-chartered-accountants'],
       },
       {
@@ -331,7 +331,7 @@ export const trades = [
     },
     faq: [
       ['Is LinkedIn included?', 'It is on the way. We add LinkedIn Pages once LinkedIn has approved our app and we have tested it. You can already schedule a post for a Facebook Page or a linked Instagram professional account.'],
-      ['Will posts give tax advice?', 'Posts explain dates and changes in general terms, written from your own website, and invite people to get in touch. You approve every post before it goes out.'],
+      ['Will posts give tax advice?', 'Drafts explain dates and changes in general terms, written from your business profile, and invite people to get in touch. You review every draft before sharing it.'],
       ['Can I add my own news?', 'Yes. You can edit any post, and the business profile we write from can be updated at any time.'],
     ],
   },
@@ -342,7 +342,7 @@ export const trades = [
     short: 'New patients, oral health tips and what the GDC expects.',
     title: 'Social media for dental practices | Kanosena',
     description:
-      'What to post through the year and what the GDC expects from dental advertising, for UK dental practices. Plus how Kanosena writes a week of posts for you to approve.',
+      'What to post through the year and what the GDC expects from dental advertising, for UK dental practices. Plus how Kanosena writes weekly social drafts for you to review.',
     eyebrow: 'For dental practices',
     h1Html: '<span class="hl">Social media</span> for dental practices',
     lede:
@@ -395,7 +395,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['Will posts call our dentists specialists?', 'Only if your website does. Posts are written from your own website, and you check every post before it goes out.'],
+      ['Will posts call our dentists specialists?', 'Only if your business profile or website says so. Drafts are written from your profile, and you check every draft before sharing it.'],
       ['Will you post before-and-after photos?', 'No. Each post comes with a simple branded graphic in your colours. We don’t create or alter clinical photos.'],
       ['Which platforms do you post to?', 'You can schedule posts for a Facebook Page, a linked Instagram professional account, X, Tumblr or a Discord server. LinkedIn Pages are on the way.'],
     ],
@@ -410,5 +410,5 @@ export const hub = {
   eyebrow: 'Guides for UK small businesses',
   h1Html: '<span class="hl">Social media</span> for your trade',
   lede:
-    'What to post, when to post it, and the rules worth knowing in your line of work. Each guide also shows how Kanosena can write a week of posts from your own website for you to approve.',
+    'What to post, when to post it, and the rules worth knowing in your line of work. Each guide also shows how Kanosena writes weekly social drafts from your business details — and your website if you have one.',
 };

@@ -393,13 +393,31 @@ describe('platforms on the About page and in the terms', () => {
   });
 
   // the app gives every business a 14-day trial (OURS_TRIAL_DAYS); the terms
-  // must say so, and what happens when it ends, without "testing" wording
-  it('explains the free trial and what happens when it ends', () => {
+  // must explain the no-card trial, expiry pause, and unavailable paid plans
+  // without test-payment placeholder text, upgrading or plan-page pricing claims
+  it('explains the no-card free trial and what happens when it ends', () => {
     const html = render(TermsOfService, facts);
-    expect(html).toContain('free trial of 14 days');
-    expect(html).toContain('posts you have already scheduled still go out');
-    expect(html).toContain('any payment screen you see takes no real money');
-    expect(html).not.toMatch(/while we test|test mode/);
+    const fees = html.match(/<section id="fees"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(fees).toContain('14-day free trial');
+    expect(fees).toContain('do not need a payment card');
+    expect(fees).toContain('will not charge you automatically or move you to a paid plan');
+    expect(fees).toContain('writing and scheduling new posts pause');
+    expect(fees).toContain('posts you have already scheduled still go out unless you cancel them');
+    expect(fees).toContain('Paid plans are not currently available to new customers');
+    expect(fees).toContain('Prices shown for new plans are provisional');
+    expect(fees).toContain('will not charge you for a new plan without first');
+    expect(fees).toContain('showing you the price and terms and getting your separate agreement');
+    expect(fees).not.toMatch(/£\d+/);
+    expect(html).not.toMatch(/while we test|test mode/i);
+    expect(html).not.toMatch(
+      /payment screen|takes no real money|not taking payments yet|early access|test payment|contact you before you can pay/i
+    );
+    expect(html).not.toMatch(
+      /until you choose a paid plan|choose a paid plan|choose a plan|upgrade|upgrading|buy a plan|pay for a plan/i
+    );
+    expect(html).not.toMatch(
+      /Plan and usage|monthly prices are shown|plans and monthly prices/i
+    );
   });
 });
 

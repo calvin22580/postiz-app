@@ -28,7 +28,12 @@ const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
 const LASTMOD = '2026-12-12';
-const EARLY_ACCESS = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
+// Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
+// identical while Google's OAuth branding human review (submitted 10/12/2026) is open.
+const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+const CLOSING_LINE =
+  'Start a 14-day free trial with no card needed and no automatic charge. Verify your email, add your business details (website optional), and review your weekly drafts.';
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 
 const esc = (s) =>
@@ -78,7 +83,7 @@ function head({ title, description, path, type = 'article' }) {
 <link rel="stylesheet" href="/site.css">`;
 }
 
-const header = `<a class="skip" href="#main">Skip to content</a>
+const renderHeader = (ctaHref, desktopLabel, mobileLabel) => `<a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
@@ -86,10 +91,12 @@ const header = `<a class="skip" href="#main">Skip to content</a>
       <a class="hide-sm" href="/#how">How it works</a>
       <a class="hide-sm" href="/#pricing">Pricing</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="${EARLY_ACCESS}"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <a class="btn btn-butter btn-sm" href="${ctaHref}"><span class="hide-xs">${desktopLabel}</span><span class="show-xs">${mobileLabel}</span></a>
     </nav>
   </div>
 </header>`;
+
+const header = renderHeader(TRIAL_URL, 'Start free trial', 'Free trial');
 
 const footer = `<footer>
   <div class="wrap">
@@ -135,12 +142,20 @@ function crumbs(items) {
   return { html: `<nav class="crumbs" aria-label="Breadcrumb"><ol>${html}</ol></nav>`, data };
 }
 
-const closing = (line, how) => `<section class="closing">
+const closing = (
+  line,
+  how,
+  {
+    heading = '<span class="hl">Try your first week</span><br><span class="hl w">of drafts</span>',
+    ctaHref = TRIAL_URL,
+    ctaLabel = 'Start free trial',
+  } = {},
+) => `<section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Get your first week</span><br><span class="hl w">of posts</span></h2>
+      <h2>${heading}</h2>
       <p>${esc(line)}</p>
       <div class="ctas">
-        <a class="btn btn-butter" href="${EARLY_ACCESS}">Request early access</a>
+        <a class="btn btn-butter" href="${ctaHref}">${esc(ctaLabel)}</a>
         <a class="btn btn-ghost" href="${how}">See how it works</a>
       </div>
     </div>
@@ -224,10 +239,10 @@ ${header}
       <h1>${t.h1Html}</h1>
       <p class="lede">${esc(t.lede)}</p>
       <div class="ctas">
-        <a class="btn btn-butter" href="${EARLY_ACCESS}">Request early access</a>
-        <a class="btn btn-ghost" href="${t.slug === 'tradespeople' ? '/sample-week/' : '#example'}">${t.slug === 'tradespeople' ? 'Try a roofer’s week' : 'See an example week'}</a>
+        <a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>
+        <a class="btn btn-ghost" href="${t.slug === 'tradespeople' ? '/sample-week/' : '#example'}">${t.slug === 'tradespeople' ? 'Try a sample week' : 'See example drafts'}</a>
       </div>
-      <p class="small">We invite a few businesses at a time. Each starts with a 14-day free trial, no card needed.</p>
+      <p class="small">14-day free trial, no card needed and no automatic charge. Verify your email, then add your business details (website optional).</p>
     </div>
   </div>
 
@@ -279,8 +294,8 @@ ${header}
   <section id="example">
     <div class="wrap">
       <div class="section-head">
-        <h2>A week of posts, <span class="hl">ready to approve</span></h2>
-        <p>Kanosena reads your website and writes a week of posts with branded graphics in your colours. This is what a week could look like for a made-up business.</p>
+        <h2>Weekly drafts, <span class="hl">ready to review</span></h2>
+        <p>Kanosena writes weekly social drafts with branded graphics in your colours, based on your business details and your website if you have one. Here is how a few drafts could look for a made-up business.</p>
       </div>
       <div class="week" aria-label="Example of the weekly approval screen for a made-up business">
         <div class="week-top">
@@ -290,7 +305,7 @@ ${header}
         <div class="cards">
         ${t.example.cards.map(card).join('\n        ')}
         </div>
-        <p class="week-note">Every post shows where its facts came from on your own website. Edit any word before you approve it, or ask for a new version.</p>
+        <p class="week-note">Drafts are built from your business profile — and show the source page when pulled from your website. Edit any word before you approve it, or ask for a new version.</p>
       </div>
     </div>
   </section>
@@ -302,10 +317,10 @@ ${header}
         <p>We draft. You decide.</p>
       </div>
       <ul class="helps">
-        <li><b>We read your website</b><span>We build a short profile of your business, and every fact shows where it came from. You can edit any of it.</span></li>
-        <li><b>We write your week</b><span>Posts and simple branded graphics in your colours, written only from your profile, with UK dates and seasons in mind.</span></li>
-        <li><b>You review each draft</b><span>Keep the words you like, make changes, reject a draft or ask for a new version.</span></li>
-        <li><b>You choose when to share</b><span>Approving a weekly draft doesn’t schedule it. Copy the words you like into your calendar and choose a time. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
+        <li><b>Share your business details</b><span>Verify your email, then add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
+        <li><b>We draft your posts</b><span>We write from your profile and add simple graphics in your colours. A short profile can mean fewer drafts.</span></li>
+        <li><b>You review and edit</b><span>Keep the words you like, edit any draft, reject it or ask for a new version.</span></li>
+        <li><b>You choose what to share</b><span>Approving a weekly draft doesn’t schedule it. Copy the text you want, or separately schedule posts in your calendar on supported connected channels where available. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
       </ul>
     </div>
   </section>
@@ -328,7 +343,7 @@ ${header}
     </div>
   </section>
 
-  ${closing('Tell us your web address and we’ll draft a week of posts for you to review. Nothing is published until you approve it.', '#how')}
+  ${closing(CLOSING_LINE, '#how')}
 </main>
 
 ${footer}`;
@@ -377,6 +392,11 @@ ${header}
       <span class="eyebrow">${esc(hub.eyebrow)}</span>
       <h1>${hub.h1Html}</h1>
       <p class="lede">${esc(hub.lede)}</p>
+      <div class="ctas">
+        <a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>
+        <a class="btn btn-ghost" href="/sample-week/">Try a sample week</a>
+      </div>
+      <p class="small">14-day free trial, no card needed and no automatic charge.</p>
     </div>
   </div>
 
@@ -395,19 +415,31 @@ ${header}
   <section id="not-listed">
     <div class="wrap narrow prose">
       <h2>Don’t see your trade?</h2>
-      <p>Kanosena writes from your own website, so it isn’t limited to these trades. It is made for UK businesses with 1 to 20 staff that want to post regularly on Facebook, Instagram or LinkedIn without writing the posts themselves.</p>
-      <p>Ask for early access and tell us what you do. We’ll tell you honestly whether it’s a good fit.</p>
+      <p>Kanosena drafts from your business details — and your website if you have one — so it isn’t limited to these trades. It is made for UK businesses with 1 to 20 staff that want weekly social drafts to review, edit and copy or schedule on <a href="${ACCOUNTS_PATH}">supported connected channels</a>.</p>
+      <p>Start a 14-day free trial with no card needed to try it for your own business, or email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> if you have a question.</p>
     </div>
   </section>
 
-  ${closing('Tell us your web address and we’ll draft a week of posts for you to review. Nothing is published until you approve it.', '/#how')}
+  ${closing(CLOSING_LINE, '/#how')}
 </main>
 
 ${footer}`;
 }
 
 // Company pages: About us, Connected accounts, Updates (pages/company.mjs).
-function companyPage({ path, name, title, description, eyebrow, h1Html, lede, body, pageType = 'WebPage' }) {
+function companyPage({
+  path,
+  name,
+  title,
+  description,
+  eyebrow,
+  h1Html,
+  lede,
+  body,
+  pageType = 'WebPage',
+  pageHeader = header,
+  pageClosing = closing(CLOSING_LINE, '/#how'),
+}) {
   const bc = crumbs([
     ['Home', '/'],
     [name, path],
@@ -436,7 +468,7 @@ ${ld(graph)}
 </script>
 </head>
 <body>
-${header}
+${pageHeader}
 
 <main id="main">
   <div class="hero">
@@ -450,7 +482,7 @@ ${header}
 
   ${body}
 
-  ${closing('Tell us your web address and we’ll draft a week of posts for you to review. Nothing is published until you approve it.', '/#how')}
+  ${pageClosing}
 </main>
 
 ${footer}`;
@@ -485,8 +517,8 @@ function aboutPage() {
   <section id="what">
     <div class="wrap narrow prose">
       <h2>What we do</h2>
-      <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena uses your website to draft a week of posts with simple graphics in your colours. Approving a weekly draft doesn’t schedule it. You can copy the words into your calendar and choose where and when to share them.</p>
-      <p>We are in early access: we are letting businesses in a few at a time and working closely with each one, and every business starts with a 14-day free trial. Facebook, Instagram, X, Tumblr and Discord are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena uses your business details — and your website if you have one — to draft weekly social posts with simple graphics in your colours. Approving a weekly draft doesn’t schedule it. You can copy the text or separately schedule posts in your calendar on supported connected channels where available.</p>
+      <p>Every business can start with a 14-day free trial, with no card needed and no automatic charge when it ends. Facebook, Instagram, X, Tumblr and Discord are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -517,7 +549,7 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     eyebrow: 'About us',
     h1Html: '<span class="hl">About</span> Kanosena',
-    lede: 'Kanosena turns your website into a week of social media drafts. You choose which ones to share.',
+    lede: 'Kanosena turns your business details — and your website if you have one — into weekly social media drafts. You choose what to copy or share.',
     body,
   });
 }
@@ -649,6 +681,16 @@ function appPage() {
     h1Html: '<span class="hl">Kanosena</span>',
     lede: 'Kanosena is a social media service for UK small businesses. It drafts posts from your website. You can schedule posts separately in the calendar.',
     body,
+    pageHeader: renderHeader(APP_REVIEW_CTA, 'Request early access', 'Early access'),
+    pageClosing: closing(
+      'Tell us your web address and we’ll draft a week of posts for you to review. Nothing is published until you approve it.',
+      '/#how',
+      {
+        heading: '<span class="hl">Get your first week</span><br><span class="hl w">of posts</span>',
+        ctaHref: APP_REVIEW_CTA,
+        ctaLabel: 'Request early access',
+      },
+    ),
   });
 }
 

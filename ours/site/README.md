@@ -21,11 +21,11 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   the guides, About and the terms ("8. Fees") all describe the app's 14-day
   free trial (`OURS_TRIAL_DAYS`); change them together if the trial changes,
   and update "8. Fees" when real payments start.
-- **Links:** "Request early access" emails support@kanosena.com, log in goes
-  to `https://app.kanosena.com/auth/login`, and the footer links our About us,
-  Connected accounts and Updates pages, our copies of the legal pages
-  (`/privacy/`, `/terms/`, `/data-deletion/`), the support address, our
-  LinkedIn Page and the source code.
+- **Links:** "Start free trial" links to `https://app.kanosena.com/auth/trial`
+  (plain link, no tracking), log in goes to `https://app.kanosena.com/auth/login`,
+  and the footer links our About us, Connected accounts and Updates pages, our
+  copies of the legal pages (`/privacy/`, `/terms/`, `/data-deletion/`), the
+  support address, our LinkedIn Page and the source code.
 - **Google section** (`#google`): what Kanosena will do with a Google Business
   Profile, the "no sexual or intimate images" line and the Limited Use
   sentence. Google's brand check (10/12/2026) asked for exactly this on the
@@ -36,9 +36,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 Like the homepage, `public/sample-week/index.html` is hand-written. Keep its
 five fictional drafts readable without JavaScript. The shorter alternatives
-live in `data-short`. The script keeps choices in memory only. The email link
-has a fixed subject and must never include edits. All pages use the K logo
-for link previews. Weekly drafts and calendar scheduling are separate steps.
+live in `data-short`. The script keeps choices in memory only. The trial link
+is a plain URL to `https://app.kanosena.com/auth/trial` and must never include
+edits or tracking parameters. All pages use the K logo for link previews.
+Weekly drafts and calendar scheduling are separate steps.
 
 Update the hand-written pages’ dates in `sitemap()` in `build-pages.mjs` when
 their content changes. Run `pnpm exec vitest run --config ours/vitest.config.mts ours/site/pages`
@@ -57,7 +58,9 @@ user data" block.
 
 The name "Kanosena" must stay in the main heading of both the homepage and
 this page, and in the `application-name` tag: Google compares the consent
-screen's app name with the page.
+screen's app name with the page. While Google's OAuth branding human review
+(submitted 10/12/2026) is open, `appPage()` keeps its frozen header and closing
+so `public/app/index.html` stays byte-for-byte unchanged.
 
 ## Legal pages (privacy, terms, data deletion)
 
