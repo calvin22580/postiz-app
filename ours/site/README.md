@@ -32,6 +32,18 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   homepage. Keep it true to `gmb.provider.ts` and the privacy policy; when
   Google Business Profile goes live, change "on the way" here too.
 
+## Sample week (`/sample-week/`)
+
+Like the homepage, `public/sample-week/index.html` is hand-written. Keep its
+five fictional drafts readable without JavaScript. The shorter alternatives
+live in `data-short`. The script keeps choices in memory only. The email link
+has a fixed subject and must never include edits. All pages use the K logo
+for link previews. Weekly drafts and calendar scheduling are separate steps.
+
+Update the hand-written pages’ dates in `sitemap()` in `build-pages.mjs` when
+their content changes. Run `pnpm exec vitest run --config ours/vitest.config.mts ours/site/pages`
+from the repo root to check the sample, brand and legal pages.
+
 ## The app page (`/app/`)
 
 `public/app/` is one plain page about the app itself: what it does, which
@@ -105,7 +117,7 @@ and footer as the guides.
   explain why we ask for Google data, which is why the page carries the
   Limited Use sentence. Move a platform from `next` to `now` only once
   customers can connect it on the live app, and change the homepage's
-  "Where your posts go" and "On the way" lists in the same commit.
+  "Accounts you can connect" and "On the way" lists in the same commit.
 - **Updates** is a short dated log of real changes (newest first). Add an
   entry when something changes that a customer would care about: a new
   platform, a new feature switched on, a price change. Never backdate, never
@@ -113,10 +125,9 @@ and footer as the guides.
 
 ## Trust and search files
 
-- `og-image.png` (1200×630), `logo-512.png` and `apple-touch-icon.png` are the
-  share picture, the logo for search engines (`Organization.logo`) and the
-  phone home-screen icon. Rendered from the Story Mode brand mark with
-  Playwright; regenerate them if the brand changes.
+- The 512px K logo is the share image and the logo for search engines.
+  The Apple touch icon is for phone home screens. Keep the old 1200×630
+  image out of page metadata because it promises automatic posting.
 - `.well-known/security.txt` tells people how to report a security problem
   (RFC 9116). **Renew `Expires` before 09/12/2027.**
 - `a0940c10b256476da72cb234a1832db6.txt` is the IndexNow key (public by

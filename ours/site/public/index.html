@@ -9,22 +9,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
-<title>Kanosena: social media for small businesses. You approve, we handle the rest.</title>
-<meta name="description" content="Kanosena reads your website, writes a week of social media posts with branded graphics, and schedules them to Facebook and Instagram once you have approved them, with LinkedIn and more on the way. For UK businesses with 1 to 20 staff.">
+<title>Kanosena | A week of social media drafts for UK small businesses</title>
+<meta name="description" content="Kanosena turns your website into a week of social media drafts with branded graphics. Try five example posts without an account or email us for early access.">
 <link rel="canonical" href="https://kanosena.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Kanosena: you approve, we handle the rest">
-<meta property="og:description" content="Social media posts for UK small businesses, written from your own website and published only when you approve them.">
+<meta property="og:title" content="Kanosena | We draft. You decide.">
+<meta property="og:description" content="A week of social media drafts for UK small businesses, written from your own website. Try a sample week without an account.">
 <meta property="og:url" content="https://kanosena.com/">
-<meta property="og:image" content="https://kanosena.com/og-image.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Kanosena: you approve, we handle the rest.">
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="https://kanosena.com/logo-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="Kanosena">
+<meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#6B3BFF">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
@@ -84,8 +84,9 @@ nav .btn-butter{color:var(--k-ink)}
 nav .btn-butter:hover{text-decoration:none}
 @media (max-width:760px){nav .hide-sm{display:none}nav{gap:14px}}
 .show-xs{display:none}
-@media (max-width:440px){.hide-xs{display:none}.show-xs{display:inline}}
+@media (max-width:470px){.hide-xs{display:none}.show-xs{display:inline}}
 @media (max-width:400px){.brand{font-size:18px;gap:8px}.brand svg{width:30px;height:30px}nav{gap:10px}nav .btn-butter{padding-left:14px;padding-right:14px}}
+@media (max-width:370px){.bar{padding-inline:12px;gap:6px}.bar .brand{font-size:16px;gap:4px}.bar nav a{font-size:14px}.bar .btn-butter{padding-inline:10px}}
 
 /* hero */
 .hero{background:var(--k-violet);color:#fff;padding:56px 0 84px;overflow:hidden}
@@ -208,6 +209,9 @@ footer .brand{color:#fff}
   .cards .card:nth-child(3){display:none}
 }
 @media (max-width:680px){
+  .hero{padding-top:28px}
+  .hero .lede{margin:18px 0 22px;font-size:17px}
+  .hero .ctas .btn{flex:1}
   section{padding:64px 0}
   .steps,.promises,.plans,.cards{grid-template-columns:1fr}
   .cards .card:nth-child(3){display:flex}
@@ -240,13 +244,13 @@ footer .brand{color:#fff}
     <div class="wrap hero-grid">
       <div>
         <span class="eyebrow">For UK businesses with 1 to 20 staff</span>
-        <h1><span class="name">Kanosena</span><span class="hl">You approve.</span><br><span class="hl w">We handle</span><br><span class="hl w">the rest.</span></h1>
-        <p class="lede">Kanosena is a social media service for UK small businesses. It reads your website, writes a week of social media posts with branded graphics in your own colours, and schedules them to Facebook and Instagram, with LinkedIn, Google Business Profile and more on the way. Nothing goes out until you have said yes.</p>
+        <h1><span class="name">Kanosena</span><span class="hl">We draft.</span><br><span class="hl w">You decide.</span></h1>
+        <p class="lede">Kanosena turns your website into a week of social media posts with graphics in your colours. Read the drafts, change a few words and keep the ones that sound like you.</p>
         <div class="ctas">
-          <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
-          <a class="btn btn-ghost" href="#how">See how it works</a>
+          <a class="btn btn-butter" href="/sample-week/">Try a sample week</a>
+          <a class="btn btn-ghost" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
         </div>
-        <p class="small">Every business starts with a 14-day free trial, no card needed. Ask for early access and we'll be in touch.</p>
+        <p class="small">Try five drafts for a fictional roofer without an account. For early access, email us and we’ll be in touch about your 14-day free trial. No card needed.</p>
       </div>
       <div aria-label="Example posts for four made-up businesses">
         <div class="sheet" id="sheet"></div>
@@ -258,13 +262,13 @@ footer .brand{color:#fff}
   <section id="week">
     <div class="wrap">
       <div class="section-head">
-        <h2>Your week, <span class="hl">ready to go</span></h2>
-        <p>Each week you get a short list of posts to look at. Approve the ones you like, edit anything you want to change, and we post them at the right time.</p>
+        <h2>Your week, <span class="hl">ready to review</span></h2>
+        <p>Here’s how a bakery’s week might look. Want to make the choices yourself? <a href="/sample-week/">Review five posts for a roofer</a>.</p>
       </div>
-      <div class="week" aria-label="Example of the weekly approval screen">
+      <div class="week" aria-label="Illustration of a fictional bakery’s drafts">
         <div class="week-top">
           <div><h3>This week's posts</h3><div class="segs" aria-hidden="true"><i class="on"></i><i></i><i></i></div></div>
-          <small>Example bakery · 1 of 3 approved</small>
+          <small>Fictional bakery · 1 of 3 approved · Nothing scheduled</small>
         </div>
         <div class="cards" id="cards"></div>
         <p class="week-note">Every post shows where its facts came from on your own website. Edit any word before you approve it, or ask for a new version.</p>
@@ -276,13 +280,13 @@ footer .brand{color:#fff}
     <div class="wrap">
       <div class="section-head">
         <h2>How it works</h2>
-        <p>Four steps. The only one that needs you each week is the third.</p>
+        <p>Request early access by email. We’ll reply with the next steps.</p>
       </div>
       <ol class="steps">
         <li><h3>We read your website</h3><p>Give us your web address. We build a short profile of your business, and every fact shows where it came from. You can edit any of it.</p></li>
         <li><h3>We write your week</h3><p>A week of posts and simple branded graphics, in your colours, written only from your profile. UK dates and seasons are taken into account.</p></li>
-        <li><h3>You approve</h3><p>Approve, edit, reject or ask for a new version of each post. Only the posts you approve are scheduled.</p></li>
-        <li><h3>We post and report back</h3><p>Approved posts go out at the planned time to the accounts you connected, and we show you how they did.</p></li>
+        <li><h3>You review</h3><p>Approve, edit, reject or ask for a new version of each post.</p></li>
+        <li><h3>You choose what to share</h3><p>Approving a weekly draft doesn’t schedule it or post it to your accounts. You decide what to share and when.</p></li>
       </ol>
     </div>
   </section>
@@ -300,7 +304,7 @@ footer .brand{color:#fff}
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your data isn't for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></div></li>
       </ul>
       <div style="margin-top:40px">
-        <p style="font-weight:700">Where your posts go</p>
+        <p style="font-weight:700">Accounts you can connect</p>
         <div class="platforms"><span>Facebook Pages</span><span>Instagram business accounts</span><span>X</span><span>Tumblr</span><span>Discord</span></div>
         <p style="font-weight:700;margin-top:24px">On the way</p>
         <div class="platforms soon"><span>LinkedIn Pages</span><span>Google Business Profile</span><span>YouTube</span><span>TikTok</span><span>Pinterest</span><span>Threads</span><span>Bluesky</span><span>Telegram</span><span>Mastodon</span><span>and more</span></div>
@@ -403,7 +407,7 @@ footer .brand{color:#fff}
   <section class="closing">
     <div class="wrap">
       <h2><span class="hl">Get your first week</span><br><span class="hl w">of posts</span></h2>
-      <p>Tell us your web address and we'll draft a week of posts for you to review. Nothing is published until you approve it.</p>
+      <p>Email us your web address to request early access. We’ll get in touch about a week of drafts for your business.</p>
       <div class="ctas">
         <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
         <a class="btn btn-ghost" href="mailto:support@kanosena.com">Email us a question</a>
@@ -468,7 +472,7 @@ footer .brand{color:#fff}
   ];
   document.getElementById('cards').innerHTML = cards.map(function (p) {
     var act = p.ok
-      ? '<span class="stk ok">Approved!</span><span class="goes">Goes out Mon 23/11 at 07:30</span>'
+      ? '<span class="stk ok">Approved</span><span class="goes">Not scheduled</span>'
       : '<span class="stk wait">Waiting for you</span><span class="btns">' + EDIT + '<span class="btn btn-violet">Approve</span></span>';
     return '<article class="card"><div class="art" role="img" aria-label="Example bakery post">' + art(p.k) + '</div><div class="bd"><span class="wh">' + p.wh + '</span><p class="cp">' + p.cp + '</p><span class="src">' + p.src + '</span></div><div class="act" aria-hidden="true">' + act + '</div></article>';
   }).join('');
