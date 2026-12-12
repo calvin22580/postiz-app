@@ -232,6 +232,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   });
   afterAll(async () => {
     if (main) {
+      await main.db.oursCheckoutReservation.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursBillingSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursPlanSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
     }
@@ -1286,6 +1287,408 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       expect(await status(org)).toBe('ended');
       expect(await trialEndsAt(org)).toEqual(laterCancel);
       expect(formatDay(laterCancel, 'Europe/London')).toBe('22/05/2030');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Legacy currently paid plan (exact same provider and subscription, with no
+  // ours_billing_subscription row yet): an unpaid read made stale by an
+  // unrelated checkout expiring keeps the earlier tentative end date on
+  // PostgreSQL without revoking access early, advancing billingRevision, or
+  // confirming a waiting checkout (decided stays false). True recovery clears it.
+  it.each([false, true])(
+    'keeps the earlier end across London midnight for a legacy currently paid plan when an unrelated checkout expires on PostgreSQL (recovery: %s)',
+    async (recovery) => {
+      const beforeMidnight = new Date('2030-05-21T22:59:59Z');
+      const afterMidnight = new Date('2030-05-21T23:00:01Z');
+      const laterCancel = new Date('2030-05-22T10:00:00Z');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        const subExpired = `sub_${randomUUID()}`;
+        const other = plansOn();
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        await main.plans.current(org);
+        await main.db.oursPlanSubscription.update({
+          where: { organizationId: org },
+          data: { plan: 'starter', paymentProvider: 'stripe', externalId: sub, trialEndsAt: null, startedAt: new Date() },
+          select: { id: true },
+        });
+        const page = await main.db.oursCheckoutReservation.create({
+          data: {
+            organizationId: org,
+            paymentProvider: 'stripe',
+            sessionDigest: `digest-${randomUUID()}`,
+            externalId: sub,
+          },
+          select: { id: true },
+        });
+        expect(await records(sub)).toEqual([]);
+
+        vi.setSystemTime(beforeMidnight);
+        stripe.set(org, sub, { status: 'unpaid' });
+        stripe.set(org, subExpired, { status: 'incomplete_expired', ended_at: inSeconds(beforeMidnight) });
+
+        const holdUnpaid = stripe.hold('after');
+        const delivery = deliver(main.plans, org, sub);
+        let secondRead: ReturnType<typeof stripe.hold> | undefined;
+        try {
+          await holdUnpaid.reached;
+          expect(await deliver(other.plans, org, subExpired)).toEqual(OK);
+          expect(await revision(org)).toBe(1);
+
+          secondRead = stripe.hold('before');
+          holdUnpaid.release();
+          await secondRead.reached;
+
+          // stale end seeds tentative evidence without revoking access or confirming checkout
+          expect(await status(org)).toBe('active');
+          await expect(other.plans.assertActive(org)).resolves.toBeUndefined();
+          expect(await revision(org)).toBe(1);
+          expect(await trialEndsAt(org)).toBeNull();
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: {
+                state: true,
+                terminal: true,
+                decided: true,
+                liveRevision: true,
+                endedAt: true,
+                endedRevision: true,
+                latestEndedAt: true,
+              },
+            })
+          ).toEqual({
+            state: 'live',
+            terminal: false,
+            decided: false,
+            liveRevision: 0,
+            endedAt: beforeMidnight,
+            endedRevision: 1,
+            latestEndedAt: null,
+          });
+          expect(
+            await main.db.oursCheckoutReservation.findUniqueOrThrow({
+              where: { id: page.id },
+              select: { settledAt: true, outcome: true },
+            })
+          ).toEqual({ settledAt: null, outcome: null });
+
+          vi.setSystemTime(afterMidnight);
+          stripe.set(
+            org,
+            sub,
+            recovery ? { status: 'active' } : { status: 'canceled', ended_at: inSeconds(afterMidnight) }
+          );
+        } finally {
+          holdUnpaid.release();
+          secondRead?.release();
+        }
+
+        expect(await delivery).toEqual(OK);
+        if (recovery) {
+          expect(await status(org)).toBe('active');
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, terminal: true, decided: true, endedAt: true, endedRevision: true },
+            })
+          ).toEqual({ state: 'live', terminal: false, decided: true, endedAt: null, endedRevision: null });
+          expect(
+            await main.db.oursCheckoutReservation.findUniqueOrThrow({
+              where: { id: page.id },
+              select: { outcome: true },
+            })
+          ).toEqual({ outcome: 'completed' });
+
+          vi.setSystemTime(laterCancel);
+          stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(laterCancel) });
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          expect(await status(org)).toBe('ended');
+          expect(await trialEndsAt(org)).toEqual(laterCancel);
+          expect(formatDay(laterCancel, 'Europe/London')).toBe('22/05/2030');
+        } else {
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          expect(await status(org)).toBe('ended');
+          await expect(other.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+          expect(await trialEndsAt(org)).toEqual(beforeMidnight);
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, terminal: true, decided: true, endedAt: true, latestEndedAt: true },
+            })
+          ).toEqual({
+            state: 'ended',
+            terminal: true,
+            decided: true,
+            endedAt: beforeMidnight,
+            latestEndedAt: afterMidnight,
+          });
+          expect(
+            await main.db.oursCheckoutReservation.findUniqueOrThrow({
+              where: { id: page.id },
+              select: { outcome: true },
+            })
+          ).toEqual({ outcome: 'completed' });
+          expect(formatDay(beforeMidnight, 'Europe/London')).toBe('21/05/2030');
+          expect(formatDay(afterMidnight, 'Europe/London')).toBe('22/05/2030');
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('never creates a tentative record on a stale end read for non-matching legacy plans or another organisation’s subscription on PostgreSQL', async () => {
+    // 1. legacy paid plan on subLegacy: stale end for unrelated subOther creates nothing
+    const orgLegacy = newOrg();
+    const subLegacy = `sub_${randomUUID()}`;
+    const subOther = `sub_${randomUUID()}`;
+    await main.plans.current(orgLegacy);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgLegacy },
+      data: { plan: 'starter', paymentProvider: 'stripe', externalId: subLegacy, trialEndsAt: null, billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgLegacy, subOther, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subOther)).toEqual([]);
+    expect(await records(subLegacy)).toEqual([]);
+    expect(await revision(orgLegacy)).toBe(1);
+
+    // 2. free trial org: stale end creates nothing
+    const orgTrial = newOrg();
+    const subTrial = `sub_${randomUUID()}`;
+    await main.plans.current(orgTrial);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgTrial },
+      data: { billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgTrial, subTrial, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subTrial)).toEqual([]);
+
+    // 3. legacy ended plan (plan: 'trial' on stripe): stale end creates no live tentative row
+    const orgEnded = newOrg();
+    const subEnded = `sub_${randomUUID()}`;
+    await main.plans.current(orgEnded);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgEnded },
+      data: { plan: 'trial', paymentProvider: 'stripe', externalId: subEnded, trialEndsAt: t(0), billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgEnded, subEnded, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subEnded)).toEqual([]);
+
+    // 4. local provider ('test'): stale end creates nothing
+    const orgLocal = newOrg();
+    const subLocal = `sub_${randomUUID()}`;
+    await main.plans.current(orgLocal);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgLocal },
+      data: { plan: 'starter', paymentProvider: 'test', externalId: subLocal, trialEndsAt: null, billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('test', ended(orgLocal, subLocal, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgLocal, subLocal, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subLocal)).toEqual([]);
+
+    // 5. subscription already on record for another organisation: skipDuplicates leaves it untouched
+    const [orgOwner, orgOther] = [newOrg(), newOrg()];
+    const subShared = `sub_${randomUUID()}`;
+    await main.plans.applyBillingUpdate('stripe', live(orgOwner, subShared, 'growth'), t(0));
+    await main.plans.current(orgOther);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgOther },
+      data: { plan: 'starter', paymentProvider: 'stripe', externalId: subShared, trialEndsAt: null, billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgOther, subShared, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subShared)).toEqual([{ organizationId: orgOwner, state: 'live', terminal: false }]);
+    expect(await status(orgOwner)).toBe('active');
+    expect(await revision(orgOther)).toBe(1);
+  });
+
+  // Outdated live snapshot held from before the first unpaid date (stale read
+  // or org discovery with no starting revision) preserves tentative end
+  // evidence while advancing liveRevision and billingRevision together across
+  // processes; only real recovery clears it.
+  it.each([
+    ['stale-snapshot', false],
+    ['stale-snapshot', true],
+    ['discovery', false],
+    ['discovery', true],
+  ] as const)(
+    'preserves tentative end across an outdated live sighting and clears it on real recovery on PostgreSQL (mode: %s, recovery: %s)',
+    async (mode, recovery) => {
+      const preUnpaid = new Date('2030-05-21T22:59:58Z');
+      const first = new Date('2030-05-21T22:59:59Z');
+      const last = new Date('2030-05-21T23:00:01Z');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        const subExpired = `sub_${randomUUID()}`;
+        const [two, three] = [plansOn(), plansOn()];
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        stripe.set(org, sub);
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+        vi.setSystemTime(preUnpaid);
+        const holdLive = stripe.hold('after');
+        const liveDelivery =
+          mode === 'stale-snapshot' ? deliver(main.plans, org, sub) : deliverCheckout(main.plans, sub);
+        let holdUnpaid: ReturnType<typeof stripe.hold> | undefined;
+        let unpaidSecondRead: ReturnType<typeof stripe.hold> | undefined;
+        let liveSecondRead: ReturnType<typeof stripe.hold> | undefined;
+        let unpaidDelivery: Promise<{ ok: boolean; retry: boolean }> | undefined;
+        try {
+          await holdLive.reached;
+
+          vi.setSystemTime(first);
+          stripe.set(org, sub, { status: 'unpaid' });
+          holdUnpaid = stripe.hold('after');
+          unpaidDelivery = deliver(two.plans, org, sub);
+          await holdUnpaid.reached;
+
+          stripe.set(org, subExpired, { status: 'incomplete_expired', ended_at: inSeconds(first) });
+          expect(await deliver(three.plans, org, subExpired)).toEqual(OK);
+          expect(await revision(org)).toBe(2);
+
+          unpaidSecondRead = stripe.hold('before');
+          holdUnpaid.release();
+          await unpaidSecondRead.reached;
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+            })
+          ).toEqual({ state: 'live', liveRevision: 1, endedAt: first, endedRevision: 2 });
+
+          liveSecondRead = stripe.hold('before');
+          holdLive.release();
+          await liveSecondRead.reached;
+          expect(await revision(org)).toBe(3);
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+            })
+          ).toEqual({ state: 'live', liveRevision: 3, endedAt: first, endedRevision: 2 });
+          expect(await status(org)).toBe('active');
+
+          if (recovery) {
+            stripe.set(org, sub, { status: 'active' });
+            expect(await deliver(three.plans, org, sub)).toEqual(OK);
+            expect(
+              await main.db.oursBillingSubscription.findFirstOrThrow({
+                where: { organizationId: org, externalId: sub },
+                select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+              })
+            ).toEqual({ state: 'live', liveRevision: 4, endedAt: null, endedRevision: null });
+          }
+
+          vi.setSystemTime(last);
+          stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(last) });
+          liveSecondRead.release();
+          expect(await liveDelivery).toEqual(OK);
+          unpaidSecondRead.release();
+          expect(await unpaidDelivery).toEqual(OK);
+        } finally {
+          holdLive.release();
+          holdUnpaid?.release();
+          liveSecondRead?.release();
+          unpaidSecondRead?.release();
+        }
+
+        expect(await deliver(three.plans, org, sub)).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+        const expected = recovery ? last : first;
+        expect(await trialEndsAt(org)).toEqual(expected);
+        expect(formatDay((await trialEndsAt(org))!, 'Europe/London')).toBe(formatDay(expected, 'Europe/London'));
+        expect(formatDay(first, 'Europe/London')).not.toBe(formatDay(last, 'Europe/London'));
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('still forces an in-flight unpaid read to retry after an interrupted live sighting while preserving tentative end on PostgreSQL', async () => {
+    const first = new Date('2030-05-21T22:59:59Z');
+    const last = new Date('2030-05-21T23:00:01Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const org = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      const subExpired = `sub_${randomUUID()}`;
+      const other = plansOn();
+      const stripe = fakeStripe();
+      vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+      stripe.set(org, sub);
+      expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+      const preRecovery = stripe.hold('before');
+      const recoveryDelivery = deliver(other.plans, org, sub);
+      let holdInFlight: ReturnType<typeof pauseSave> | undefined;
+      let inFlightUnpaid: Promise<{ ok: boolean; retry: boolean }> | undefined;
+      try {
+        await preRecovery.reached;
+
+        vi.setSystemTime(first);
+        stripe.set(org, subExpired, { status: 'incomplete_expired', ended_at: inSeconds(first) });
+        expect(await deliver(main.plans, org, subExpired)).toEqual(OK);
+        expect(await main.plans.applyBillingUpdate('stripe', ended(org, sub, first, false), first, 1)).toEqual({
+          result: 'stale',
+        });
+
+        stripe.set(org, sub, { status: 'unpaid' });
+        holdInFlight = pauseSave();
+        inFlightUnpaid = deliver(main.plans, org, sub);
+        await holdInFlight.reached;
+
+        vi.setSystemTime(last);
+        stripe.set(org, sub, { status: 'active' });
+        stripe.reads.mockImplementationOnce(() => Promise.reject(new Error('Stripe unavailable')));
+        preRecovery.release();
+        expect(await recoveryDelivery).toEqual({ ok: false, retry: true });
+
+        expect(await revision(org)).toBe(3);
+        expect(
+          await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: org, externalId: sub },
+            select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+          })
+        ).toEqual({ state: 'live', liveRevision: 3, endedAt: first, endedRevision: 2 });
+      } finally {
+        preRecovery.release();
+        holdInFlight?.release();
+      }
+
+      expect(await inFlightUnpaid!).toEqual(OK);
+      expect(await status(org)).toBe('active');
+      await expect(other.plans.assertActive(org)).resolves.toBeUndefined();
+      expect(
+        await main.db.oursBillingSubscription.findFirstOrThrow({
+          where: { organizationId: org, externalId: sub },
+          select: { state: true, endedAt: true, endedRevision: true },
+        })
+      ).toEqual({ state: 'live', endedAt: null, endedRevision: null });
     } finally {
       vi.useRealTimers();
     }

@@ -612,11 +612,17 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   names, before Stripe is read again, so a later conflict, a failed read or
   a retry can't lose it. Recording new live evidence advances the
   subscription's `liveRevision` and the plan's `billingRevision` together
-  in the same transaction (without granting access, and clearing any
-  tentative end date on a live record), even when another renewal already
-  left `liveRevision` equal to `billingRevision`, so earlier unpaid reads
-  retry instead of slipping through if the follow-up read fails, and
-  overlapping reads started after the sighting keep the earliest end date.
+  in the same transaction (without granting access), even when another
+  renewal already left `liveRevision` equal to `billingRevision`, so earlier
+  unpaid reads retry instead of slipping through if the follow-up read fails,
+  and overlapping reads started after the sighting keep the earliest end
+  date. On a still-live record holding tentative end evidence (`endedAt`,
+  `endedRevision`), a stale or organisation-discovery (`from === undefined`)
+  live snapshot that cannot prove recovery (`from === undefined` or
+  `from <= endedRevision`) preserves that tentative date while still
+  advancing `liveRevision` and `billingRevision` together; only a fresh
+  consistent live decision or a stale live read started strictly after the
+  tentative end committed (`from > endedRevision`) clears it.
   After a delivery has already retried once, a fresh live read that matches
   the organisation's already-active plan at the latest revision with no
   tentative end coalesces into an applied unchanged decision (still
@@ -632,15 +638,30 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   a non-terminal ended record at the current revision, or an organisation
   with no plan row. A stale end read started after the subscription was
   last seen live (`from >= liveRevision`) keeps its earlier date as
-  tentative evidence (`endedAt`, `endedRevision`) on a still-live record
-  without revoking access or advancing `billingRevision`, so a following
-  cancellation keeps that earlier date even if another subscription expired
-  in between, while a real recovery clears it. Once a subscription already
-  seen live has ended for good (`terminal`), a stale live read only
-  restarts its end date when it started after the first end was saved, so
-  an old active read delayed past both an unpaid/paused end and
-  cancellation keeps the earlier date. One read is counted once when an end
-  is dated.
+  tentative evidence (`endedAt`, `endedRevision`) on a still-live record —
+  including a legacy currently paid plan matching the exact non-local
+  provider and subscription with no billing record yet, seeded via
+  `skipDuplicates` with `decided: false` — without revoking access,
+  confirming a waiting payment page, touching another business's record, or
+  advancing `billingRevision`, so a following cancellation keeps that
+  earlier date even if another subscription expired in between, while a real
+  recovery clears it. Once a subscription has ended for good (`terminal`),
+  a stale live read only restarts its end date when it started after the
+  first end was saved (`from > endedRevision`), so an old active read
+  delayed past both an unpaid/paused end and cancellation keeps the earlier
+  date (while still ending a replaced free trial when never seen live
+  before). One read is counted once when an end is dated.
+  Residual ordering trade-offs without wall-clock ordering or extra schema:
+  if a stale live sighting commits before a concurrent stale end read
+  started at the same earlier revision, the end read (`from < liveRevision`)
+  cannot be ordered after it and retries from the fresh read; because
+  tentative end evidence does not advance `billingRevision`, a live read
+  started at that same revision concurrently with the tentative end still
+  applies as fresh and clears the tentative date; on a non-terminal ended
+  record (`unpaid`/`paused`), an earlier stale live sighting still clears
+  `endedRevision` so an interrupted recovery forces in-flight unpaid reads
+  to retry; and Stripe keeps no `unpaid_at` timestamp, so an unpaid end is
+  dated only when observed before cancellation.
   It never throws; a failure answers 500 and Stripe retries. A second live
   subscription for one organisation, a subscription named by another
   organisation, or a price we don't know, is logged as an error for a person

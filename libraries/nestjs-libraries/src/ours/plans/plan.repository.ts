@@ -80,17 +80,20 @@ type BillingRecord = Prisma.OursBillingSubscriptionGetPayload<{ select: typeof r
 // so an unpaid/paused read and a cancellation date the end the same
 // whichever is saved first — including when another subscription moved
 // billingRevision before the first end read saved, leaving tentative date
-// evidence on the still-live record for the next decision. endedRevision
-// records the billing revision at which the first end (or tentative end) in
-// this stretch was saved (never lowered by a later stale read), so a live
-// read with from > endedRevision is guaranteed to have started after that
-// end committed. latest: the read is the decision being applied, so it is
-// in the current end even when a live sighting saved late can't be placed
-// before or after it; the end is then dated from it alone, and counts as
-// read after that sighting, so later reads of the same end keep its date
-// until the subscription is seen live again. savedAt: the billing revision
-// the write runs at (defaults to from). null: the read may be from before
-// the subscription was last live, or wouldn't move the end date earlier.
+// evidence on the still-live record (even if an outdated or discovery live
+// sighting later advanced liveRevision without clearing endedRevision).
+// endedRevision records the billing revision at which the first end (or
+// tentative end) in this stretch was saved (never raised or lowered by later
+// stale reads), so a live read with from > endedRevision is guaranteed to
+// have started after that end committed, and endedRevision is cleared only
+// when a recovery is causally proven (or on a non-terminal live sighting).
+// latest: the read is the decision being applied, so it is in the current
+// end even when a live sighting saved late can't be placed before or after
+// it; the end is then dated from it alone, and counts as read after that
+// sighting, so later reads of the same end keep its date until the
+// subscription is seen live again. savedAt: the billing revision the write
+// runs at (defaults to from). null: the read may be from before the
+// subscription was last live, or wouldn't move the end date earlier.
 const endWith = (
   known: BillingRecord,
   endedAt: Date,
@@ -99,7 +102,7 @@ const endWith = (
   savedAt: number = from
 ) => {
   const afterLive = from >= known.liveRevision;
-  if (afterLive && known.endedRevision !== null && known.endedRevision >= known.liveRevision) {
+  if (afterLive && known.endedRevision !== null) {
     if (!latest && known.endedAt && known.endedAt <= endedAt) {
       return null;
     }
@@ -346,7 +349,7 @@ export class PlanRepository {
           }
         }
         if (!coalesced) {
-          await this.keepSighting(tx, paymentProvider, update, readFrom, billingRevision, observedAt);
+          await this.keepSighting(tx, paymentProvider, update, readFrom, billingRevision, observedAt, before);
           return { result: 'stale' };
         }
       }
@@ -542,19 +545,24 @@ export class PlanRepository {
   // doesn't depend on which delivery finished first:
   // - seen live: whenever new live evidence is recorded (a new record, a
   //   known live record — including when liveRevision already matches
-  //   billingRevision after another renewal, clearing any tentative end date
-  //   so an earlier in-flight unpaid read must retry even if the follow-up
-  //   read is interrupted — a non-terminal ended record not already sighted
-  //   at this revision, a terminal ended record never seen live before, or a
-  //   terminal ended record where from > endedRevision proves a recovery
-  //   after the first end committed), liveRevision and the plan's
-  //   billingRevision advance together in this transaction. Earlier reads
-  //   then retry instead of slipping through, and overlapping reads started
-  //   after the sighting know they came after it (from >= liveRevision). A
-  //   free trial the subscription replaced ends with an ended record, as if
-  //   this confirmation had been saved before the end. Nothing is written and
-  //   billingRevision does not advance for an unsupported price, a
-  //   subscription on record for another organisation (blocked insert), a
+  //   billingRevision after another renewal, so an earlier in-flight unpaid
+  //   read must retry even if the follow-up read is interrupted — a
+  //   non-terminal ended record not already sighted at this revision, a
+  //   terminal ended record never seen live before, or a terminal ended
+  //   record where from > endedRevision proves a recovery after the first end
+  //   committed), liveRevision and the plan's billingRevision advance
+  //   together in this transaction. On a live record holding tentative end
+  //   evidence, only a read started after that evidence committed
+  //   (from > endedRevision) clears endedAt and endedRevision; an earlier or
+  //   unplaced (discovery) live snapshot preserves the tentative date while
+  //   still advancing both revisions together. Earlier reads then retry
+  //   instead of slipping through, and overlapping reads started after the
+  //   sighting know they came after it (from >= liveRevision). A free trial
+  //   the subscription replaced ends with an ended record, as if this
+  //   confirmation had been saved before the end (preserving an earlier end
+  //   date on a terminal record when recovery isn't proven). Nothing is
+  //   written and billingRevision does not advance for an unsupported price,
+  //   a subscription on record for another organisation (blocked insert), a
   //   duplicate stale live sighting on a non-terminal ended record already at
   //   billingRevision (prevents concurrent recovery sightings livelocking
   //   each other), or a pre-end/unplaced live read arriving after a terminal
@@ -562,9 +570,11 @@ export class PlanRepository {
   //   of a recovery);
   // - seen ended, after it was last seen live: on an ended record the
   //   current end moves earlier (updating the plan's end date); on a still-
-  //   live record it keeps tentative date evidence (endedAt, endedRevision)
-  //   for the next decision without changing state, terminal, billingRevision
-  //   or the plan's active status.
+  //   live record (or a legacy currently paid plan matching this exact
+  //   non-local provider and subscription with no billing record yet, seeded
+  //   via skipDuplicates with decided: false) it keeps tentative date
+  //   evidence (endedAt, endedRevision) for the next decision without
+  //   changing state, terminal, billingRevision or the plan's active status.
   // Nothing about the plan's active status changes (no access is granted or
   // revoked from a stale read alone), and the record is never marked
   // decided, so a sighting settles no payment page.
@@ -575,7 +585,8 @@ export class PlanRepository {
     update: BillingDecision,
     from: number | undefined,
     billingRevision: number,
-    observedAt: Date
+    observedAt: Date,
+    plan?: { plan: string; paymentProvider: string; externalId: string | null }
   ): Promise<number> {
     const { orgId, externalId } = update;
     if (update.state === 'live') {
@@ -608,9 +619,16 @@ export class PlanRepository {
       }
       if (known.state !== 'ended') {
         const liveRevision = Math.max(known.liveRevision, seenLive);
+        // Only a live read started after tentative end evidence committed
+        // proves recovery; an earlier or unplaced (discovery) snapshot keeps
+        // the tentative date while still advancing both revisions together.
+        const clearsTentative =
+          known.endedRevision === null || (from !== undefined && from > known.endedRevision);
         await tx.oursBillingSubscription.updateMany({
           where: { id: known.id, organizationId: orgId },
-          data: { liveRevision, endedAt: null, endedRevision: null },
+          data: clearsTentative
+            ? { liveRevision, endedAt: null, endedRevision: null }
+            : { liveRevision },
         });
         await tx.oursPlanSubscription.update({
           where: { organizationId: orgId },
@@ -619,14 +637,14 @@ export class PlanRepository {
         });
         return liveRevision;
       }
-      if (known.terminal && known.liveRevision > 0) {
-        // ended for good and already known live: only a read started after
-        // the first end committed proves a real recovery in between
-        if (from === undefined || known.endedRevision === null || from <= known.endedRevision) {
+      const provesRecovery = from !== undefined && known.endedRevision !== null && from > known.endedRevision;
+      if (known.terminal) {
+        if (known.liveRevision > 0 && !provesRecovery) {
+          // ended for good and already known live: only a read started after
+          // the first end committed proves a real recovery in between
           return billingRevision;
         }
       } else if (
-        !known.terminal &&
         from !== undefined &&
         known.liveRevision === billingRevision &&
         known.endedRevision === null
@@ -637,14 +655,23 @@ export class PlanRepository {
         return billingRevision;
       }
       const liveRevision = Math.max(known.liveRevision, seenLive);
-      // The sighting may be later than the start of the end on record, so
-      // the end is dated from the latest decision. One that ended for good
-      // can't be live after it, so it counts as read after the sighting and
-      // later reads of the same end join it; otherwise the next read dates it.
-      const endedAt = known.latestEndedAt || known.endedAt!;
+      // When the sighting may be later than the start of the end on record (a
+      // non-terminal end, or a terminal end with causal proof of recovery),
+      // the end is dated from the latest decision. On a terminal end never
+      // seen live before without proof of recovery, keep the earlier end date
+      // while recording that it was live so any free trial it replaced ends.
+      const endedAt =
+        known.terminal && !provesRecovery
+          ? known.endedAt || known.latestEndedAt!
+          : known.latestEndedAt || known.endedAt!;
+      const endedRevision = known.terminal
+        ? !provesRecovery && known.endedRevision !== null
+          ? known.endedRevision
+          : liveRevision
+        : null;
       await tx.oursBillingSubscription.updateMany({
         where: { id: known.id, organizationId: orgId },
-        data: { liveRevision, endedAt, endedRevision: known.terminal ? liveRevision : null },
+        data: { liveRevision, endedAt, endedRevision },
       });
       await this.endOn(tx, orgId, paymentProvider, externalId, endedAt, true);
       await tx.oursPlanSubscription.update({
@@ -662,7 +689,35 @@ export class PlanRepository {
       select: recordSelect,
     });
     if (!known) {
-      // an end has nothing to set it against: the next read records it
+      // Legacy currently paid plan (before billing records existed) on this
+      // exact non-local provider and subscription: seed tentative end
+      // evidence without ending access early, advancing billingRevision,
+      // confirming a checkout (decided stays false), or touching another
+      // organisation's record (skipDuplicates).
+      if (
+        plan &&
+        plan.plan !== TRIAL_PLAN_KEY &&
+        !LOCAL_PAYMENT_PROVIDERS.includes(paymentProvider) &&
+        plan.paymentProvider === paymentProvider &&
+        plan.externalId === externalId
+      ) {
+        await tx.oursBillingSubscription.createMany({
+          data: [
+            {
+              organizationId: orgId,
+              paymentProvider,
+              externalId,
+              state: 'live',
+              terminal: false,
+              observedAt,
+              endedAt: update.endedAt,
+              endedRevision: billingRevision,
+              decided: false,
+            },
+          ],
+          skipDuplicates: true,
+        });
+      }
       return billingRevision;
     }
     const end = endWith(known, update.endedAt, from, false, billingRevision);
