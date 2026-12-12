@@ -1,20 +1,35 @@
 // @vitest-environment jsdom
-// OURS: offline regression tests for self-service public trial sign-up
-// (/auth/trial and /auth), flag gating, strict request contract, validation,
-// keyboard accessibility, consent links, error handling and activation resend.
+// OURS: offline regression tests for two-step self-service public trial sign-up
+// (/auth/trial and /auth), flag gating, exact request/response contracts,
+// backend-compatible emoji & bcrypt length validation, privacy scrubbing,
+// pre-hydration safety, mobile touch targets, keyboard accessibility, resend,
+// stale-async isolation, duplicate/error recovery and secret hygiene.
 // No running app, network requests or secrets.
 import { act, createElement } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthPage from '@gitroom/frontend/app/(app)/auth/page';
 import TrialPage from '@gitroom/frontend/app/(app)/auth/trial/page';
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { TrialRegistration } from './trial.registration';
 import {
-  classifyTrialResponse,
+  classifyTrialCompleteResponse,
+  classifyTrialStartResponse,
   isValidEmail,
-  TRIAL_ERROR_MESSAGES,
-  validateTrialForm,
+  isValidTrialCode,
+  TRIAL_COMPLETE_ERROR_MESSAGES,
+  TRIAL_START_ERROR_MESSAGES,
+  utf8ByteLength,
+  validateTrialCompleteForm,
+  validateTrialStartForm,
+  validatorCharLength,
 } from './trial.validation';
 
 const mock = vi.hoisted(() => ({
@@ -36,7 +51,11 @@ vi.mock('@gitroom/react/translation/get.translation.service.backend', () => ({
 }));
 vi.mock('@gitroom/frontend/components/auth/register', () => ({
   Register: () =>
-    createElement('div', { 'data-testid': 'upstream-register' }, 'Upstream Register'),
+    createElement(
+      'div',
+      { 'data-testid': 'upstream-register' },
+      'Upstream Register'
+    ),
 }));
 vi.mock('@gitroom/frontend/components/auth/login.with.oidc', () => ({
   LoginWithOidc: () => null,
@@ -46,26 +65,55 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+type MockResponse = {
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+};
+
+const FORBIDDEN_COPY_RE =
+  /early access|email us|contact us|request a sample|recent job|pilot|invitation code|five days|5 days|automatic posting|auto-post|social posts|guaranteed|leads|newsletter|£|postiz/i;
+
 const enablePublicTrials = () => {
   vi.stubEnv('OURS_PUBLIC_TRIALS', 'true');
   vi.stubEnv('OURS_TRIAL_ONLY', 'true');
   vi.stubEnv('DISABLE_REGISTRATION', 'true');
 };
 
-const fillForm = (values: { company?: string; email?: string; password?: string }) => {
+const advanceToCompleteStep = async (email = 'owner@example.invalid') => {
+  mock.fetch.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    json: async () => ({ sent: true }),
+  });
+  render(createElement(TrialRegistration));
+  const emailInput = screen.getByLabelText('Email address') as HTMLInputElement;
+  fireEvent.change(emailInput, { target: { value: email } });
+  const form = screen.getByTestId('trial-signup').querySelector('form')!;
+  await act(async () => {
+    form.requestSubmit();
+  });
+  expect(screen.getByTestId('trial-complete')).toBeTruthy();
+};
+
+const fillCompleteForm = (values: {
+  code?: string;
+  company?: string;
+  password?: string;
+}) => {
+  const code = screen.getByLabelText('Verification code') as HTMLInputElement;
   const company = screen.getByLabelText('Business name') as HTMLInputElement;
-  const email = screen.getByLabelText('Email address') as HTMLInputElement;
   const password = screen.getByLabelText('Password') as HTMLInputElement;
+  if (values.code !== undefined) {
+    fireEvent.change(code, { target: { value: values.code } });
+  }
   if (values.company !== undefined) {
     fireEvent.change(company, { target: { value: values.company } });
-  }
-  if (values.email !== undefined) {
-    fireEvent.change(email, { target: { value: values.email } });
   }
   if (values.password !== undefined) {
     fireEvent.change(password, { target: { value: values.password } });
   }
-  return { company, email, password };
+  return { code, company, password };
 };
 
 beforeEach(() => {
@@ -73,10 +121,12 @@ beforeEach(() => {
   mock.fetch.mockReset();
   mock.internalFetch.mockReset();
   mock.notFound.mockClear();
+  window.history.replaceState(null, '', '/auth/trial');
 });
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, '', '/');
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -89,7 +139,11 @@ describe('flag gating for /auth/trial and /auth', () => {
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
     cleanup();
 
-    for (const flag of ['OURS_PUBLIC_TRIALS', 'OURS_TRIAL_ONLY', 'DISABLE_REGISTRATION']) {
+    for (const flag of [
+      'OURS_PUBLIC_TRIALS',
+      'OURS_TRIAL_ONLY',
+      'DISABLE_REGISTRATION',
+    ]) {
       for (const value of [undefined, '', 'false', '1', 'TRUE']) {
         enablePublicTrials();
         vi.stubEnv(flag, value);
@@ -114,13 +168,17 @@ describe('flag gating for /auth/trial and /auth', () => {
     mock.internalFetch.mockResolvedValue({
       json: async () => ({ register: false }),
     });
-    const element = await AuthPage({ searchParams: Promise.resolve({ provider: '' }) });
+    const element = await AuthPage({
+      searchParams: Promise.resolve({ provider: '' }),
+    });
     render(element);
 
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
     expect(screen.queryByTestId('registration-closed')).toBeNull();
     expect(screen.queryByTestId('upstream-register')).toBeNull();
-    expect(document.body.textContent?.toLowerCase()).not.toContain('early access');
+    expect(document.body.textContent?.toLowerCase()).not.toContain(
+      'early access'
+    );
     expect(document.body.innerHTML).not.toMatch(/mailto:/i);
   });
 
@@ -143,7 +201,9 @@ describe('flag gating for /auth/trial and /auth', () => {
     mock.internalFetch.mockResolvedValue({
       json: async () => ({ register: true }),
     });
-    const element = await AuthPage({ searchParams: Promise.resolve({ provider: '' }) });
+    const element = await AuthPage({
+      searchParams: Promise.resolve({ provider: '' }),
+    });
     render(element);
 
     expect(screen.getByTestId('upstream-register')).toBeTruthy();
@@ -157,7 +217,9 @@ describe('flag gating for /auth/trial and /auth', () => {
     mock.internalFetch.mockResolvedValue({
       json: async () => ({ register: false }),
     });
-    const element = await AuthPage({ searchParams: Promise.resolve({ provider: '' }) });
+    const element = await AuthPage({
+      searchParams: Promise.resolve({ provider: '' }),
+    });
     render(element);
 
     expect(screen.getByTestId('registration-closed')).toBeTruthy();
@@ -168,7 +230,9 @@ describe('flag gating for /auth/trial and /auth', () => {
     vi.stubEnv('OURS_PUBLIC_TRIALS', 'true');
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     vi.stubEnv('DISABLE_REGISTRATION', 'false');
-    const element = await AuthPage({ searchParams: Promise.resolve({ provider: '' }) });
+    const element = await AuthPage({
+      searchParams: Promise.resolve({ provider: '' }),
+    });
     render(element);
 
     expect(screen.getByTestId('upstream-register')).toBeTruthy();
@@ -177,62 +241,19 @@ describe('flag gating for /auth/trial and /auth', () => {
   });
 });
 
-describe('validation and response classification', () => {
-  it('validates trimmed company (3-128), valid trimmed email, and untrimmed password (12-64)', () => {
-    const validPassword = '  correct horse  ';
-    const valid = validateTrialForm({
-      company: '  Oak & Mortar Ltd  ',
-      email: '  owner+trial@example.co.uk  ',
-      password: validPassword,
-    });
-    expect(valid).toEqual({
+describe('validation, emoji/bcrypt limits and response classification', () => {
+  it('validates trimmed email for Step 1 and rejects malformed addresses', () => {
+    expect(
+      validateTrialStartForm({ email: '  owner+trial@example.co.uk  ' })
+    ).toEqual({
       ok: true,
-      payload: {
-        company: 'Oak & Mortar Ltd',
-        email: 'owner+trial@example.co.uk',
-        password: validPassword,
-      },
+      payload: { email: 'owner+trial@example.co.uk' },
     });
 
-    // Boundary lengths
-    expect(
-      validateTrialForm({
-        company: '  abc  ',
-        email: 'a@b.co',
-        password: 'p'.repeat(12),
-      }).ok
-    ).toBe(true);
-    expect(
-      validateTrialForm({
-        company: ' ' + 'a'.repeat(128) + ' ',
-        email: 'owner@sub.example.co.uk',
-        password: 'p'.repeat(64),
-      }).ok
-    ).toBe(true);
-
-    // Out-of-bounds lengths and malformed emails
-    const tooShort = validateTrialForm({
-      company: '  ab  ',
-      email: 'not-an-email',
-      password: 'p'.repeat(11),
-    });
-    expect(tooShort.ok).toBe(false);
-    if (!tooShort.ok) {
-      expect(tooShort.errors.company).toContain('at least 3');
-      expect(tooShort.errors.email).toContain('valid email');
-      expect(tooShort.errors.password).toContain('at least 12');
-    }
-
-    const tooLong = validateTrialForm({
-      company: 'a'.repeat(129),
-      email: 'a..b@example.com',
-      password: 'p'.repeat(65),
-    });
-    expect(tooLong.ok).toBe(false);
-    if (!tooLong.ok) {
-      expect(tooLong.errors.company).toContain('128');
-      expect(tooLong.errors.email).toContain('valid email');
-      expect(tooLong.errors.password).toContain('64');
+    const empty = validateTrialStartForm({ email: '   ' });
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) {
+      expect(empty.errors.email).toContain('Enter your email');
     }
 
     for (const badEmail of [
@@ -252,251 +273,953 @@ describe('validation and response classification', () => {
     }
   });
 
-  it('classifies 2xx activate, 400, 404/503, 429, and unexpected responses strictly', async () => {
-    expect(
-      await classifyTrialResponse({
-        ok: true,
-        status: 201,
-        json: async () => ({ activate: true }),
-      })
-    ).toEqual({ kind: 'activate' });
+  it('validates 8-digit string code (leading zeros valid), trimmed company (3-128), untrimmed password (12-64) and emoji/bcrypt 72-byte limits', () => {
+    const untrimmedPassword = '  correct horse  ';
+    const valid = validateTrialCompleteForm({
+      email: 'owner@example.invalid',
+      code: ' 0012 3456 ',
+      company: '  Oak & Mortar Ltd  ',
+      password: untrimmedPassword,
+    });
+    expect(valid).toEqual({
+      ok: true,
+      payload: {
+        email: 'owner@example.invalid',
+        code: '00123456',
+        company: 'Oak & Mortar Ltd',
+        password: untrimmedPassword,
+      },
+    });
 
-    for (const bad2xx of [
-      { ok: true, status: 200, json: async () => ({}) },
-      { ok: true, status: 200, json: async () => ({ activate: false }) },
-      { ok: true, status: 200, json: async () => ({ activate: 'true' }) },
-      { ok: true, status: 200, json: async () => { throw new SyntaxError('invalid json'); } },
+    // Leading zeros and code rejection cases
+    expect(isValidTrialCode('00000000')).toBe(true);
+    expect(isValidTrialCode('00123456')).toBe(true);
+    expect(isValidTrialCode(' 0012 3456 ')).toBe(true);
+    for (const badCode of [
+      '',
+      '   ',
+      '1234567',
+      '123456789',
+      '0012345a',
+      '0012-3456',
+      '٠١٢٣٤٥٦٧',
     ]) {
-      expect(await classifyTrialResponse(bad2xx)).toEqual({
+      expect(isValidTrialCode(badCode)).toBe(false);
+    }
+
+    // Backend-compatible length counting (surrogate pairs + variation selectors)
+    expect(validatorCharLength('😀😀')).toBe(2);
+    expect(validatorCharLength('😀😀😀')).toBe(3);
+    expect(validatorCharLength('☀️☀️')).toBe(2);
+    expect(validatorCharLength('😀'.repeat(6))).toBe(6);
+    expect(utf8ByteLength('😀'.repeat(18))).toBe(72);
+    expect(utf8ByteLength('😀'.repeat(19))).toBe(76);
+    expect(utf8ByteLength('é'.repeat(36))).toBe(72);
+    expect(utf8ByteLength('é'.repeat(37))).toBe(74);
+
+    // Company boundaries (including emoji)
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: '😀😀',
+        password: 'p'.repeat(12),
+      }).ok
+    ).toBe(false);
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: '☀️☀️',
+        password: 'p'.repeat(12),
+      }).ok
+    ).toBe(false);
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: '😀😀😀',
+        password: 'p'.repeat(12),
+      }).ok
+    ).toBe(true);
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: ' ' + 'a'.repeat(128) + ' ',
+        password: 'p'.repeat(64),
+      }).ok
+    ).toBe(true);
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: 'a'.repeat(127) + '😀',
+        password: 'p'.repeat(12),
+      }).ok
+    ).toBe(true);
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: 'a'.repeat(129),
+        password: 'p'.repeat(12),
+      }).ok
+    ).toBe(false);
+
+    // Password boundaries: 12-64 chars + 72-byte bcrypt ceiling
+    const sixEmoji = validateTrialCompleteForm({
+      email: 'a@b.co',
+      code: '00123456',
+      company: 'Oak Ltd',
+      password: '😀'.repeat(6),
+    });
+    expect(sixEmoji.ok).toBe(false);
+    if (!sixEmoji.ok) {
+      expect(sixEmoji.errors.password).toContain('at least 12');
+    }
+
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: 'Oak Ltd',
+        password: '😀'.repeat(18),
+      }).ok
+    ).toBe(true);
+
+    const nineteenEmoji = validateTrialCompleteForm({
+      email: 'a@b.co',
+      code: '00123456',
+      company: 'Oak Ltd',
+      password: '😀'.repeat(19),
+    });
+    expect(nineteenEmoji.ok).toBe(false);
+    if (!nineteenEmoji.ok) {
+      expect(nineteenEmoji.errors.password).toContain('72 bytes');
+    }
+
+    expect(
+      validateTrialCompleteForm({
+        email: 'a@b.co',
+        code: '00123456',
+        company: 'Oak Ltd',
+        password: 'é'.repeat(36),
+      }).ok
+    ).toBe(true);
+
+    const thirtySevenAccented = validateTrialCompleteForm({
+      email: 'a@b.co',
+      code: '00123456',
+      company: 'Oak Ltd',
+      password: 'é'.repeat(37),
+    });
+    expect(thirtySevenAccented.ok).toBe(false);
+    if (!thirtySevenAccented.ok) {
+      expect(thirtySevenAccented.errors.password).toContain('72 bytes');
+    }
+
+    const sixtyFiveAscii = validateTrialCompleteForm({
+      email: 'a@b.co',
+      code: '00123456',
+      company: 'Oak Ltd',
+      password: 'p'.repeat(65),
+    });
+    expect(sixtyFiveAscii.ok).toBe(false);
+    if (!sixtyFiveAscii.ok) {
+      expect(sixtyFiveAscii.errors.password).toContain('64');
+    }
+  });
+
+  it('classifies POST /auth/trial responses strictly (200 {sent:true}, 400, 404, 429 neutral, 503, unexpected)', async () => {
+    expect(
+      await classifyTrialStartResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({ sent: true }),
+      })
+    ).toEqual({ kind: 'sent' });
+
+    for (const badSuccess of [
+      { ok: true, status: 201, json: async () => ({ sent: true }) },
+      { ok: true, status: 200, json: async () => ({}) },
+      { ok: true, status: 200, json: async () => ({ sent: false }) },
+      { ok: true, status: 200, json: async () => ({ sent: 'true' }) },
+      { ok: true, status: 200, json: async () => ({ activate: true }) },
+      {
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new SyntaxError('invalid json');
+        },
+      },
+    ]) {
+      expect(await classifyTrialStartResponse(badSuccess)).toEqual({
         kind: 'unexpected',
-        message: TRIAL_ERROR_MESSAGES.unexpected,
+        message: TRIAL_START_ERROR_MESSAGES.unexpected,
       });
     }
 
     expect(
-      await classifyTrialResponse({ ok: false, status: 400, json: async () => ({}) })
-    ).toEqual({ kind: 'validation', message: TRIAL_ERROR_MESSAGES.validation });
+      await classifyTrialStartResponse({
+        ok: false,
+        status: 400,
+        json: async () => ({ message: 'raw detail' }),
+      })
+    ).toEqual({
+      kind: 'validation',
+      message: TRIAL_START_ERROR_MESSAGES.validation,
+    });
 
-    for (const status of [404, 503]) {
+    expect(
+      await classifyTrialStartResponse({
+        ok: false,
+        status: 404,
+        json: async () => ({}),
+      })
+    ).toEqual({
+      kind: 'disabled',
+      message: TRIAL_START_ERROR_MESSAGES.disabled,
+    });
+
+    const throttled = await classifyTrialStartResponse({
+      ok: false,
+      status: 429,
+      json: async () => ({}),
+    });
+    expect(throttled).toEqual({
+      kind: 'throttled',
+      message: TRIAL_START_ERROR_MESSAGES.throttled,
+    });
+    expect(TRIAL_START_ERROR_MESSAGES.throttled).not.toMatch(
+      /connection|this email|ip/i
+    );
+
+    expect(
+      await classifyTrialStartResponse({
+        ok: false,
+        status: 503,
+        json: async () => ({}),
+      })
+    ).toEqual({
+      kind: 'unavailable',
+      message: TRIAL_START_ERROR_MESSAGES.unavailable,
+    });
+
+    // Step 1 must never expose duplicate existence even if 409 ever occurs
+    for (const status of [409, 500]) {
       expect(
-        await classifyTrialResponse({ ok: false, status, json: async () => ({}) })
-      ).toEqual({ kind: 'unavailable', message: TRIAL_ERROR_MESSAGES.unavailable });
+        await classifyTrialStartResponse({
+          ok: false,
+          status,
+          json: async () => ({}),
+        })
+      ).toEqual({
+        kind: 'unexpected',
+        message: TRIAL_START_ERROR_MESSAGES.unexpected,
+      });
+    }
+  });
+
+  it('classifies POST /auth/trial/complete responses strictly (200 {created:true}, 400, 409 duplicate, 404, 429 neutral, 503, unexpected)', async () => {
+    expect(
+      await classifyTrialCompleteResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({ created: true }),
+      })
+    ).toEqual({ kind: 'created' });
+
+    for (const badSuccess of [
+      { ok: true, status: 201, json: async () => ({ created: true }) },
+      { ok: true, status: 200, json: async () => ({}) },
+      { ok: true, status: 200, json: async () => ({ created: false }) },
+      { ok: true, status: 200, json: async () => ({ created: 'true' }) },
+      { ok: true, status: 200, json: async () => ({ activate: true }) },
+      {
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new SyntaxError('invalid json');
+        },
+      },
+    ]) {
+      expect(await classifyTrialCompleteResponse(badSuccess)).toEqual({
+        kind: 'unexpected',
+        message: TRIAL_COMPLETE_ERROR_MESSAGES.unexpected,
+      });
     }
 
     expect(
-      await classifyTrialResponse({ ok: false, status: 429, json: async () => ({}) })
-    ).toEqual({ kind: 'throttled', message: TRIAL_ERROR_MESSAGES.throttled });
+      await classifyTrialCompleteResponse({
+        ok: false,
+        status: 400,
+        json: async () => ({ message: 'raw bad code' }),
+      })
+    ).toEqual({
+      kind: 'validation',
+      message: TRIAL_COMPLETE_ERROR_MESSAGES.validation,
+    });
 
     expect(
-      await classifyTrialResponse({ ok: false, status: 500, json: async () => ({}) })
-    ).toEqual({ kind: 'unexpected', message: TRIAL_ERROR_MESSAGES.unexpected });
+      await classifyTrialCompleteResponse({
+        ok: false,
+        status: 409,
+        json: async () => ({}),
+      })
+    ).toEqual({
+      kind: 'duplicate',
+      message: TRIAL_COMPLETE_ERROR_MESSAGES.duplicate,
+    });
+
+    expect(
+      await classifyTrialCompleteResponse({
+        ok: false,
+        status: 404,
+        json: async () => ({}),
+      })
+    ).toEqual({
+      kind: 'disabled',
+      message: TRIAL_COMPLETE_ERROR_MESSAGES.disabled,
+    });
+
+    expect(
+      await classifyTrialCompleteResponse({
+        ok: false,
+        status: 429,
+        json: async () => ({}),
+      })
+    ).toEqual({
+      kind: 'throttled',
+      message: TRIAL_COMPLETE_ERROR_MESSAGES.throttled,
+    });
+    expect(TRIAL_COMPLETE_ERROR_MESSAGES.throttled).not.toMatch(
+      /connection|this email|ip/i
+    );
+
+    expect(
+      await classifyTrialCompleteResponse({
+        ok: false,
+        status: 503,
+        json: async () => ({}),
+      })
+    ).toEqual({
+      kind: 'unavailable',
+      message: TRIAL_COMPLETE_ERROR_MESSAGES.unavailable,
+    });
+
+    expect(
+      await classifyTrialCompleteResponse({
+        ok: false,
+        status: 500,
+        json: async () => ({}),
+      })
+    ).toEqual({
+      kind: 'unexpected',
+      message: TRIAL_COMPLETE_ERROR_MESSAGES.unexpected,
+    });
   });
 });
 
-describe('TrialRegistration form, copy, consent, keyboard and submission behaviour', () => {
-  it('renders honest British English copy, consent links, sign-in/resend links, and only 3 inputs', () => {
+describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobile touch targets', () => {
+  it('blocks native form submission before React hydrates and enables submit after hydration', () => {
+    const ssrHtml = renderToStaticMarkup(createElement(TrialRegistration));
+    expect(ssrHtml).toContain('method="post"');
+    expect(ssrHtml).toMatch(
+      /<button[^>]*type="submit"[^>]*disabled[^>]*>Send my code<\/button>/
+    );
+
+    render(createElement(TrialRegistration));
+    const submit = screen.getByRole('button', {
+      name: 'Send my code',
+    }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+  });
+
+  it('renders a minimal mobile-first email step with 14 days free / no card, Send my code, Sign in, 44px+ targets and no /auth/activate or password fields', () => {
     render(createElement(TrialRegistration));
     const section = screen.getByTestId('trial-signup');
     const form = section.querySelector('form')!;
 
+    expect(section.className).toContain('min-w-0');
     expect(form.method).toBe('post');
     expect(form.noValidate).toBe(true);
     expect(form.getAttribute('action')).toBeNull();
 
-    // Captures strictly only business name, email and password
-    const inputNames = Array.from(form.querySelectorAll('input')).map((el) => el.name);
-    expect(inputNames).toEqual(['company', 'email', 'password']);
+    // Captures strictly only email on Step 1 (never password or company before inbox proof)
+    const inputNames = Array.from(form.querySelectorAll('input')).map(
+      (el) => el.name
+    );
+    expect(inputNames).toEqual(['email']);
 
-    // Allowed copy and forbidden claims guardrails
+    const emailInput = screen.getByLabelText('Email address') as HTMLInputElement;
+    expect(emailInput.type).toBe('email');
+    expect(emailInput.getAttribute('inputmode')).toBe('email');
+    expect(emailInput.className).toContain('min-h-[48px]');
+    expect(emailInput.className).toContain('text-base');
+
+    const submit = screen.getByRole('button', {
+      name: 'Send my code',
+    }) as HTMLButtonElement;
+    expect(submit.className).toContain('min-h-[52px]');
+
+    const signIn = screen.getByRole('link', { name: 'Sign in' });
+    expect(signIn.getAttribute('href')).toBe('/auth/login');
+    expect(signIn.className).toContain('min-h-[44px]');
+
     const text = section.textContent || '';
     expect(text).toContain('14 days free. No card needed.');
-    expect(text).toContain('Nothing is published without your approval');
-    expect(text).toContain('ends after 14 days without charging you');
-    expect(text).not.toMatch(
-      /early access|email us|contact us|request a sample|pilot|invitation code|five days|5 days|automatic posting|auto-post|guaranteed|leads|£|postiz/i
-    );
-    expect(section.innerHTML).not.toMatch(/mailto:|postiz\.com/i);
-
-    // Terms and privacy consent notice
-    const consent = screen.getByTestId('trial-consent');
-    expect(consent.textContent).toContain('agree to our');
-    const terms = screen.getByRole('link', { name: /Terms of service/i });
-    const privacy = screen.getByRole('link', { name: /Privacy policy/i });
-    expect(terms.getAttribute('href')).toBe('/terms.html');
-    expect(privacy.getAttribute('href')).toBe('/privacy.html');
-    expect(terms.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(privacy.getAttribute('rel')).toBe('noopener noreferrer');
-
-    // Sign-in and activation resend links
-    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
-    expect(
-      screen.getByRole('link', { name: 'Resend activation email' }).getAttribute('href')
-    ).toBe('/auth/activate');
+    expect(text).not.toMatch(FORBIDDEN_COPY_RE);
+    expect(section.innerHTML).not.toMatch(/mailto:|postiz\.com|\/auth\/activate/i);
+    expect(screen.queryByRole('button', { name: /resend/i })).toBeNull();
   });
 
-  it('supports keyboard validation focus, aria-invalid/describedby, and non-submitting password toggle', async () => {
+  it('scrubs ad click parameters and returnUrl from URL and localStorage on mount without sending them', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/auth/trial?gclid=test-gclid&fbclid=test-fbclid&utm_source=meta&returnUrl=https%3A%2F%2Fapp.kanosena.com%2Flaunches'
+    );
+    const removeItem = vi.fn();
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', {
+      getItem: () => 'https://app.kanosena.com/launches',
+      removeItem,
+      setItem,
+    });
+
+    render(createElement(TrialRegistration));
+
+    expect(window.location.pathname).toBe('/auth/trial');
+    expect(window.location.search).toBe('');
+    expect(removeItem).toHaveBeenCalledWith('returnUrl');
+    expect(removeItem).toHaveBeenCalledWith('attribution');
+    expect(removeItem).toHaveBeenCalledWith('utm');
+    expect(removeItem).toHaveBeenCalledWith('landingUrl');
+    expect(removeItem).toHaveBeenCalledWith('referrer');
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('focuses email on invalid Step 1 submit, wires aria-invalid/describedby, and clears on edit', async () => {
     render(createElement(TrialRegistration));
     const form = screen.getByTestId('trial-signup').querySelector('form')!;
-    const company = screen.getByLabelText('Business name') as HTMLInputElement;
-    const email = screen.getByLabelText('Email address') as HTMLInputElement;
-    const password = screen.getByLabelText('Password') as HTMLInputElement;
-    const toggle = screen.getByRole('button', { name: 'Show password' }) as HTMLButtonElement;
+    const emailInput = screen.getByLabelText('Email address') as HTMLInputElement;
 
-    // Show/hide password toggle uses type="button" and never submits
-    expect(toggle.type).toBe('button');
-    expect(password.type).toBe('password');
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(toggle);
-    expect(password.type).toBe('text');
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(toggle.getAttribute('aria-label')).toBe('Hide password');
-    expect(mock.fetch).not.toHaveBeenCalled();
-
-    // Empty submit focuses Business name first and wires aria-invalid + aria-describedby
     await act(async () => {
       form.requestSubmit();
     });
     expect(mock.fetch).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(company);
-    expect(company.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(company.getAttribute('aria-describedby')!)?.textContent).toContain(
-      'business name'
-    );
+    expect(document.activeElement).toBe(emailInput);
+    expect(emailInput.getAttribute('aria-invalid')).toBe('true');
+    expect(
+      document.getElementById(emailInput.getAttribute('aria-describedby')!)
+        ?.textContent
+    ).toContain('email');
 
-    // Fixing business name clears its error and next invalid submit focuses Email
-    fireEvent.change(company, { target: { value: 'North Street Bakery' } });
-    expect(company.getAttribute('aria-invalid')).toBeNull();
-    await act(async () => {
-      form.requestSubmit();
-    });
-    expect(document.activeElement).toBe(email);
-    expect(email.getAttribute('aria-invalid')).toBe('true');
-
-    // Fixing email and submitting with short password focuses Password
-    fireEvent.change(email, { target: { value: 'owner@example.invalid' } });
-    fireEvent.change(password, { target: { value: 'short' } });
-    await act(async () => {
-      form.requestSubmit();
-    });
-    expect(document.activeElement).toBe(password);
-    expect(password.getAttribute('aria-invalid')).toBe('true');
-    expect(password.getAttribute('aria-describedby')).toContain('trial-password-error');
-    expect(mock.fetch).not.toHaveBeenCalled();
+    fireEvent.change(emailInput, { target: { value: 'owner@example.invalid' } });
+    expect(emailInput.getAttribute('aria-invalid')).toBeNull();
   });
+});
 
-  it('POSTs strict JSON {company, email, password} to /auth/trial, clears returnUrl, and shows check-inbox with sign-in and /auth/activate resend', async () => {
+describe('Two-step happy path, resend, Change email, Step 3 confirmation and secret hygiene', () => {
+  it('completes POST /auth/trial {email} -> Step 2 (8-digit code, 10-min expiry, Sign in, Forgot password, consent, no /auth/activate) -> POST /auth/trial/complete {email,code,company,password} -> Step 3 confirmation without auto sign-in', async () => {
     const removeItem = vi.fn();
+    const setItem = vi.fn();
     vi.stubGlobal('localStorage', {
       getItem: () => 'https://app.kanosena.com/?org=stale',
       removeItem,
+      setItem,
     });
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
+    const secretCode = '00123456';
     const secretPassword = '  long test passphrase 2026  ';
+
     mock.fetch.mockResolvedValueOnce({
       ok: true,
-      status: 201,
-      json: async () => ({ activate: true }),
+      status: 200,
+      json: async () => ({ sent: true }),
     });
 
     render(createElement(TrialRegistration));
-    fillForm({
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: '  Owner@Example.Invalid  ' },
+    });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+
+    // Strict Step 1 contract: POST /auth/trial with exact JSON { email }
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+    expect(mock.fetch.mock.calls[0][0]).toBe('/auth/trial');
+    expect(mock.fetch.mock.calls[0][1].method).toBe('POST');
+    const step1Body = JSON.parse(mock.fetch.mock.calls[0][1].body);
+    expect(Object.keys(step1Body)).toEqual(['email']);
+    expect(step1Body).toEqual({ email: 'Owner@Example.Invalid' });
+
+    // Step 2 screen: heading focused, 8-digit + 10-minute expiry explained, Sign in & Forgot password visible, no /auth/activate
+    const completeSection = screen.getByTestId('trial-complete');
+    const step2Heading = screen.getByRole('heading', {
+      name: 'Enter your verification code',
+    });
+    expect(document.activeElement).toBe(step2Heading);
+    const step2Text = completeSection.textContent || '';
+    expect(step2Text).toContain('Owner@Example.Invalid');
+    expect(step2Text).toContain('8-digit');
+    expect(step2Text).toContain('10 minutes');
+    expect(step2Text).not.toMatch(FORBIDDEN_COPY_RE);
+    expect(completeSection.innerHTML).not.toMatch(
+      /\/auth\/activate|mailto:|postiz\.com/i
+    );
+
+    const existingOwner = screen.getByTestId('trial-existing-owner');
+    const step2SignIn = within(existingOwner).getByRole('link', {
+      name: 'Sign in',
+    });
+    const step2Forgot = within(existingOwner).getByRole('link', {
+      name: 'Forgot password',
+    });
+    expect(step2SignIn.getAttribute('href')).toBe('/auth/login');
+    expect(step2Forgot.getAttribute('href')).toBe('/auth/forgot');
+    expect(step2SignIn.className).toContain('min-h-[44px]');
+    expect(step2Forgot.className).toContain('min-h-[44px]');
+
+    // Step 2 form: strictly 3 inputs, numeric one-time-code attributes, 44px+ password toggle, Terms & Privacy before final submit
+    const form = completeSection.querySelector('form')!;
+    expect(form.method).toBe('post');
+    expect(form.noValidate).toBe(true);
+    expect(form.getAttribute('action')).toBeNull();
+    expect(
+      Array.from(form.querySelectorAll('input')).map((el) => el.name)
+    ).toEqual(['code', 'company', 'password']);
+
+    const codeInput = screen.getByLabelText(
+      'Verification code'
+    ) as HTMLInputElement;
+    expect(codeInput.type).toBe('text');
+    expect(codeInput.getAttribute('inputmode')).toBe('numeric');
+    expect(codeInput.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(codeInput.className).toContain('min-h-[48px]');
+    expect(codeInput.className).toContain('text-base');
+
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+    const toggle = screen.getByRole('button', {
+      name: 'Show password',
+    }) as HTMLButtonElement;
+    expect(toggle.type).toBe('button');
+    expect(toggle.className).toContain('min-h-[44px]');
+    expect(passwordInput.type).toBe('password');
+    fireEvent.click(toggle);
+    expect(passwordInput.type).toBe('text');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('Hide password');
+    fireEvent.click(toggle);
+    expect(passwordInput.type).toBe('password');
+
+    const consent = screen.getByTestId('trial-consent');
+    const terms = within(consent).getByRole('link', {
+      name: /Terms of service/i,
+    });
+    const privacy = within(consent).getByRole('link', {
+      name: /Privacy policy/i,
+    });
+    expect(terms.getAttribute('href')).toBe('/terms.html');
+    expect(privacy.getAttribute('href')).toBe('/privacy.html');
+    expect(terms.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(privacy.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(terms.className).toContain('min-h-[44px]');
+    expect(privacy.className).toContain('min-h-[44px]');
+    expect(form.querySelector('input[type="checkbox"]')).toBeNull();
+
+    // Fill Step 2 with leading-zero code, whitespace-padded company, untrimmed password
+    fillCompleteForm({
+      code: secretCode,
       company: '  North Street Bakery  ',
-      email: '  owner@example.invalid  ',
       password: secretPassword,
     });
 
-    const form = screen.getByTestId('trial-signup').querySelector('form')!;
+    mock.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ created: true }),
+    });
+
     await act(async () => {
       form.requestSubmit();
     });
 
-    expect(mock.fetch).toHaveBeenCalledTimes(1);
-    expect(mock.fetch.mock.calls[0][0]).toBe('/auth/trial');
-    expect(mock.fetch.mock.calls[0][1].method).toBe('POST');
-    const sent = JSON.parse(mock.fetch.mock.calls[0][1].body);
-    expect(Object.keys(sent).sort()).toEqual(['company', 'email', 'password']);
-    expect(sent).toEqual({
+    // Strict Step 2 contract: POST /auth/trial/complete with exact JSON { email, code, company, password }
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(mock.fetch.mock.calls[1][0]).toBe('/auth/trial/complete');
+    expect(mock.fetch.mock.calls[1][1].method).toBe('POST');
+    const step2Body = JSON.parse(mock.fetch.mock.calls[1][1].body);
+    expect(Object.keys(step2Body).sort()).toEqual([
+      'code',
+      'company',
+      'email',
+      'password',
+    ]);
+    expect(step2Body).toEqual({
+      email: 'Owner@Example.Invalid',
+      code: '00123456',
       company: 'North Street Bakery',
-      email: 'owner@example.invalid',
       password: secretPassword,
     });
+
+    // Step 3 confirmation: heading focused, prominent Sign in, no automatic sign-in, no secrets anywhere
+    const createdSection = screen.getByTestId('trial-created');
+    const createdHeading = screen.getByRole('heading', {
+      name: 'Your 14-day free trial is ready',
+    });
+    expect(document.activeElement).toBe(createdHeading);
+    expect(createdSection.querySelector('form')).toBeNull();
+    expect(createdSection.textContent).not.toContain(secretCode);
+    expect(createdSection.textContent).not.toContain(secretPassword);
+    expect(createdSection.innerHTML).not.toMatch(/\/auth\/activate/i);
+
+    const createdSignIn = within(createdSection).getByRole('link', {
+      name: 'Sign in',
+    });
+    expect(createdSignIn.getAttribute('href')).toBe('/auth/login');
+    expect(createdSignIn.className).toContain('min-h-[52px]');
+
+    // No automatic sign-in request; secrets never in URL, storage or console
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(window.location.href).not.toContain(secretCode);
+    expect(window.location.href).not.toContain(secretPassword);
+    expect(setItem).not.toHaveBeenCalled();
     expect(removeItem).toHaveBeenCalledWith('returnUrl');
-
-    // Never logged password
     for (const spy of [logSpy, errSpy, warnSpy]) {
-      expect(JSON.stringify(spy.mock.calls)).not.toContain(secretPassword);
+      const joined = JSON.stringify(spy.mock.calls);
+      expect(joined).not.toContain(secretCode);
+      expect(joined).not.toContain(secretPassword);
     }
-
-    // Check-inbox screen: generic wording, focus moved to heading, sign-in & resend links
-    const inbox = screen.getByTestId('trial-check-inbox');
-    const heading = screen.getByRole('heading', { name: 'Check your inbox' });
-    expect(document.activeElement).toBe(heading);
-    expect(inbox.textContent).toContain('If that address is new');
-    expect(inbox.textContent).toContain('Already have a');
-    expect(inbox.textContent).not.toContain(secretPassword);
-    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
-    expect(
-      screen.getByRole('link', { name: 'Resend activation email' }).getAttribute('href')
-    ).toBe('/auth/activate');
-
-    // Returning to edit clears the password and focuses the email field
-    fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }));
-    const emailAfter = screen.getByLabelText('Email address') as HTMLInputElement;
-    const passwordAfter = screen.getByLabelText('Password') as HTMLInputElement;
-    expect(document.activeElement).toBe(emailAfter);
-    expect(emailAfter.value).toBe('  owner@example.invalid  ');
-    expect(passwordAfter.value).toBe('');
   });
 
-  it('disables inputs and prevents double submits while a request is in flight', async () => {
-    let finish!: (response: { ok: boolean; status: number; json: () => Promise<unknown> }) => void;
+  it('supports keyboard validation focus order on Step 2 (code -> company -> password)', async () => {
+    await advanceToCompleteStep('owner@example.invalid');
+    const form = screen.getByTestId('trial-complete').querySelector('form')!;
+    const code = screen.getByLabelText('Verification code') as HTMLInputElement;
+    const company = screen.getByLabelText('Business name') as HTMLInputElement;
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+
+    await act(async () => {
+      form.requestSubmit();
+    });
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(code);
+    expect(code.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(code, { target: { value: '00123456' } });
+    expect(code.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.change(company, { target: { value: '😀😀' } });
+    await act(async () => {
+      form.requestSubmit();
+    });
+    expect(document.activeElement).toBe(company);
+    expect(company.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(company, { target: { value: 'North Street Bakery' } });
+    fireEvent.change(password, { target: { value: '😀'.repeat(19) } });
+    await act(async () => {
+      form.requestSubmit();
+    });
+    expect(document.activeElement).toBe(password);
+    expect(password.getAttribute('aria-invalid')).toBe('true');
+    expect(password.getAttribute('aria-describedby')).toContain(
+      'trial-password-error'
+    );
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('resends via email-only POST /auth/trial, preserves typed Step 2 fields, and handles shared 429 rate-limits', async () => {
+    await advanceToCompleteStep('owner@example.invalid');
+    const { code, company, password } = fillCompleteForm({
+      code: '00998877',
+      company: 'Meadow Brook Florist',
+      password: 'typed-before-resend-password',
+    });
+
+    const resend = screen.getByRole('button', {
+      name: 'Resend code',
+    }) as HTMLButtonElement;
+    expect(resend.type).toBe('button');
+    expect(resend.className).toContain('min-h-[44px]');
+
+    // Successful resend via POST /auth/trial with exact { email }
+    mock.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ sent: true }),
+    });
+    await act(async () => {
+      fireEvent.click(resend);
+    });
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(mock.fetch.mock.calls[1][0]).toBe('/auth/trial');
+    expect(mock.fetch.mock.calls[1][1].method).toBe('POST');
+    expect(JSON.parse(mock.fetch.mock.calls[1][1].body)).toEqual({
+      email: 'owner@example.invalid',
+    });
+
+    const status = screen.getByTestId('trial-resend-status');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toContain('8-digit code');
+    expect(status.textContent).toContain('10 minutes');
+
+    // Typed fields preserved across resend
+    expect(code.value).toBe('00998877');
+    expect(company.value).toBe('Meadow Brook Florist');
+    expect(password.value).toBe('typed-before-resend-password');
+
+    // Shared 429 rate-limit on resend preserves fields and shows neutral slow-down
+    mock.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      json: async () => ({ message: 'raw limiter bucket info' }),
+    });
+    await act(async () => {
+      fireEvent.click(resend);
+    });
+    const alert = screen.getByTestId('trial-submit-error');
+    expect(alert.textContent).toContain(TRIAL_START_ERROR_MESSAGES.throttled);
+    expect(alert.textContent).not.toContain('raw limiter bucket info');
+    expect(code.value).toBe('00998877');
+    expect(company.value).toBe('Meadow Brook Florist');
+    expect(password.value).toBe('typed-before-resend-password');
+  });
+
+  it('safely resets code, company and password when clicking Change email and focuses the email field', async () => {
+    await advanceToCompleteStep('typo@example.invalid');
+    fillCompleteForm({
+      code: '00123456',
+      company: 'Oak & Mortar Ltd',
+      password: 'sensitive-password-value',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+    const emailInput = screen.getByLabelText('Email address') as HTMLInputElement;
+    expect(document.activeElement).toBe(emailInput);
+    expect(emailInput.value).toBe('typo@example.invalid');
+
+    // Moving forward with corrected email starts with cleared code, company and password
+    fireEvent.change(emailInput, { target: { value: 'fixed@example.invalid' } });
+    mock.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ sent: true }),
+    });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+
+    expect(
+      (screen.getByLabelText('Verification code') as HTMLInputElement).value
+    ).toBe('');
+    expect(
+      (screen.getByLabelText('Business name') as HTMLInputElement).value
+    ).toBe('');
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe(
+      ''
+    );
+  });
+});
+
+describe('Double-submit protection and stale async isolation', () => {
+  it('prevents double submits on Step 1 and Step 2 while requests are in flight', async () => {
+    let finishStep1!: (response: MockResponse) => void;
     mock.fetch.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = resolve;
+      new Promise<MockResponse>((resolve) => {
+        finishStep1 = resolve;
       })
     );
 
     render(createElement(TrialRegistration));
-    const { company, email, password } = fillForm({
-      company: 'Holloway Roofing',
-      email: 'owner@example.invalid',
-      password: 'twelve-or-more-characters',
-    });
-    const form = screen.getByTestId('trial-signup').querySelector('form')!;
-    const submit = screen.getByRole('button', {
-      name: 'Start 14-day free trial',
-    }) as HTMLButtonElement;
-    const toggle = screen.getByRole('button', {
-      name: 'Show password',
+    const emailInput = screen.getByLabelText('Email address') as HTMLInputElement;
+    fireEvent.change(emailInput, { target: { value: 'owner@example.invalid' } });
+    const step1Form = screen.getByTestId('trial-signup').querySelector('form')!;
+    const step1Submit = screen.getByRole('button', {
+      name: 'Send my code',
     }) as HTMLButtonElement;
 
-    // Synchronous double submit fires only one network call
     act(() => {
-      form.requestSubmit();
-      form.requestSubmit();
+      step1Form.requestSubmit();
+      step1Form.requestSubmit();
     });
     expect(mock.fetch).toHaveBeenCalledTimes(1);
-    expect(submit.disabled).toBe(true);
-    expect(submit.getAttribute('aria-busy')).toBe('true');
-    expect(company.disabled).toBe(true);
-    expect(email.disabled).toBe(true);
-    expect(password.disabled).toBe(true);
-    expect(toggle.disabled).toBe(true);
+    expect(step1Submit.disabled).toBe(true);
+    expect(step1Submit.getAttribute('aria-busy')).toBe('true');
 
-    // Clicking while disabled does not submit again
-    fireEvent.click(submit);
-    fireEvent.submit(form);
+    fireEvent.click(step1Submit);
+    fireEvent.submit(step1Form);
     expect(mock.fetch).toHaveBeenCalledTimes(1);
 
     await act(async () => {
-      finish({ ok: true, status: 200, json: async () => ({ activate: true }) });
+      finishStep1({ ok: true, status: 200, json: async () => ({ sent: true }) });
     });
-    expect(screen.getByTestId('trial-check-inbox')).toBeTruthy();
+    expect(screen.getByTestId('trial-complete')).toBeTruthy();
+
+    // Now test Step 2 double-submit prevention
+    let finishStep2!: (response: MockResponse) => void;
+    mock.fetch.mockReturnValueOnce(
+      new Promise<MockResponse>((resolve) => {
+        finishStep2 = resolve;
+      })
+    );
+
+    const { code, company, password } = fillCompleteForm({
+      code: '00123456',
+      company: 'Holloway Roofing',
+      password: 'twelve-or-more-characters',
+    });
+    const step2Form = screen
+      .getByTestId('trial-complete')
+      .querySelector('form')!;
+    const step2Submit = screen.getByRole('button', {
+      name: 'Start 14-day free trial',
+    }) as HTMLButtonElement;
+    const resendButton = screen.getByRole('button', {
+      name: 'Resend code',
+    }) as HTMLButtonElement;
+
+    act(() => {
+      step2Form.requestSubmit();
+      step2Form.requestSubmit();
+    });
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(step2Submit.disabled).toBe(true);
+    expect(step2Submit.getAttribute('aria-busy')).toBe('true');
+    expect(resendButton.disabled).toBe(true);
+    expect(code.disabled).toBe(true);
+    expect(company.disabled).toBe(true);
+    expect(password.disabled).toBe(true);
+
+    fireEvent.click(step2Submit);
+    fireEvent.click(resendButton);
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      finishStep2({
+        ok: true,
+        status: 200,
+        json: async () => ({ created: true }),
+      });
+    });
+    expect(screen.getByTestId('trial-created')).toBeTruthy();
   });
 
+  it('ignores stale Step 2 resend and complete responses after Change email switches to a new address', async () => {
+    await advanceToCompleteStep('first@example.invalid');
+
+    let finishOldComplete!: (response: MockResponse) => void;
+    mock.fetch.mockReturnValueOnce(
+      new Promise<MockResponse>((resolve) => {
+        finishOldComplete = resolve;
+      })
+    );
+
+    fillCompleteForm({
+      code: '00123456',
+      company: 'First Business',
+      password: 'first-secret-password-123',
+    });
+    act(() => {
+      screen.getByTestId('trial-complete').querySelector('form')!.requestSubmit();
+    });
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+
+    // User clicks Change email while old complete request is still in flight
+    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+
+    // Start a fresh flow for a second email
+    mock.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ sent: true }),
+    });
+    fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'second@example.invalid' },
+    });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    expect(screen.getByTestId('trial-complete').textContent).toContain(
+      'second@example.invalid'
+    );
+
+    // Old complete response arrives late with 200 { created: true } — must NOT advance second email!
+    await act(async () => {
+      finishOldComplete({
+        ok: true,
+        status: 200,
+        json: async () => ({ created: true }),
+      });
+    });
+    expect(screen.queryByTestId('trial-created')).toBeNull();
+    expect(screen.getByTestId('trial-complete').textContent).toContain(
+      'second@example.invalid'
+    );
+
+    // Start a slow resend for second email, then change email before it resolves with 429
+    let finishOldResend!: (response: MockResponse) => void;
+    mock.fetch.mockReturnValueOnce(
+      new Promise<MockResponse>((resolve) => {
+        finishOldResend = resolve;
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Resend code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+
+    await act(async () => {
+      finishOldResend({ ok: false, status: 429, json: async () => ({}) });
+    });
+    expect(screen.queryByTestId('trial-submit-error')).toBeNull();
+    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+  });
+
+  it('ignores stale Step 1 async response if the email input changes before resolution', async () => {
+    let finishFirstStart!: (response: MockResponse) => void;
+    mock.fetch.mockReturnValueOnce(
+      new Promise<MockResponse>((resolve) => {
+        finishFirstStart = resolve;
+      })
+    );
+
+    render(createElement(TrialRegistration));
+    const emailInput = screen.getByLabelText('Email address') as HTMLInputElement;
+    fireEvent.change(emailInput, { target: { value: 'first@example.invalid' } });
+    act(() => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+
+    // Email changes before the first response arrives
+    fireEvent.change(emailInput, { target: { value: 'second@example.invalid' } });
+    const submitButton = screen.getByRole('button', {
+      name: 'Send my code',
+    }) as HTMLButtonElement;
+    expect(submitButton.disabled).toBe(false);
+
+    await act(async () => {
+      finishFirstStart({
+        ok: true,
+        status: 200,
+        json: async () => ({ sent: true }),
+      });
+    });
+
+    // Must remain on Step 1 with the new email rather than advancing for the stale address
+    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+    expect(screen.queryByTestId('trial-complete')).toBeNull();
+    expect(emailInput.value).toBe('second@example.invalid');
+    expect(submitButton.disabled).toBe(false);
+  });
+});
+
+describe('Error handling, verified duplicates, typing preservation and retry recovery', () => {
   it.each<{
     label: string;
     setup: () => void;
@@ -504,46 +1227,58 @@ describe('TrialRegistration form, copy, consent, keyboard and submission behavio
     expectSignInInAlert: boolean;
   }>([
     {
-      label: 'missing network',
-      setup: () => mock.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch')),
-      expectedText: TRIAL_ERROR_MESSAGES.network,
+      label: 'Step 1 ambiguous network failure',
+      setup: () =>
+        mock.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch')),
+      expectedText: TRIAL_START_ERROR_MESSAGES.network,
       expectSignInInAlert: false,
     },
     {
-      label: 'unexpected 200 body without activate:true',
+      label: 'Step 1 unexpected 200 without sent:true',
       setup: () =>
         mock.fetch.mockResolvedValueOnce({
           ok: true,
           status: 200,
-          json: async () => ({ activate: false }),
+          json: async () => ({ sent: false }),
         }),
-      expectedText: TRIAL_ERROR_MESSAGES.unexpected,
+      expectedText: TRIAL_START_ERROR_MESSAGES.unexpected,
       expectSignInInAlert: true,
     },
     {
-      label: '400 validation error',
+      label: 'Step 1 400 validation error',
       setup: () =>
         mock.fetch.mockResolvedValueOnce({
           ok: false,
           status: 400,
-          json: async () => ({ message: 'raw internal validation detail' }),
+          json: async () => ({ message: 'raw start error detail' }),
         }),
-      expectedText: TRIAL_ERROR_MESSAGES.validation,
+      expectedText: TRIAL_START_ERROR_MESSAGES.validation,
       expectSignInInAlert: true,
     },
     {
-      label: '404 unavailable registration',
+      label: 'Step 1 404 disabled',
       setup: () =>
         mock.fetch.mockResolvedValueOnce({
           ok: false,
           status: 404,
-          json: async () => ({}),
+          json: async () => ({ message: 'raw 404 detail' }),
         }),
-      expectedText: TRIAL_ERROR_MESSAGES.unavailable,
+      expectedText: TRIAL_START_ERROR_MESSAGES.disabled,
       expectSignInInAlert: true,
     },
     {
-      label: '503 unavailable registration',
+      label: 'Step 1 429 neutral slow-down',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          json: async () => ({ message: 'raw rate limit bucket' }),
+        }),
+      expectedText: TRIAL_START_ERROR_MESSAGES.throttled,
+      expectSignInInAlert: false,
+    },
+    {
+      label: 'Step 1 503 temporary unavailability',
       setup: () =>
         mock.fetch.mockResolvedValueOnce({
           ok: false,
@@ -552,31 +1287,20 @@ describe('TrialRegistration form, copy, consent, keyboard and submission behavio
             throw new Error('html error page');
           },
         }),
-      expectedText: TRIAL_ERROR_MESSAGES.unavailable,
+      expectedText: TRIAL_START_ERROR_MESSAGES.unavailable,
       expectSignInInAlert: true,
     },
-    {
-      label: '429 throttled',
-      setup: () =>
-        mock.fetch.mockResolvedValueOnce({
-          ok: false,
-          status: 429,
-          json: async () => ({}),
-        }),
-      expectedText: TRIAL_ERROR_MESSAGES.throttled,
-      expectSignInInAlert: false,
-    },
   ])(
-    'handles $label, preserves input values, re-enables controls, and allows retry',
+    'handles $label, preserves email, echoes no raw server text, and allows retry',
     async ({ setup, expectedText, expectSignInInAlert }) => {
       setup();
       render(createElement(TrialRegistration));
-      const values = {
-        company: 'Meadow Brook Florist',
-        email: 'owner@example.invalid',
-        password: 'safe-retry-password-1234',
-      };
-      const { company, email, password } = fillForm(values);
+      const emailInput = screen.getByLabelText(
+        'Email address'
+      ) as HTMLInputElement;
+      fireEvent.change(emailInput, {
+        target: { value: '  owner@example.invalid  ' },
+      });
       const form = screen.getByTestId('trial-signup').querySelector('form')!;
 
       await act(async () => {
@@ -586,30 +1310,178 @@ describe('TrialRegistration form, copy, consent, keyboard and submission behavio
       const alert = screen.getByTestId('trial-submit-error');
       expect(alert.getAttribute('role')).toBe('alert');
       expect(alert.textContent).toContain(expectedText);
-      expect(alert.textContent).not.toContain('raw internal validation detail');
+      expect(alert.textContent).not.toMatch(/raw |html error page/i);
       if (expectSignInInAlert) {
         expect(alert.querySelector('a[href="/auth/login"]')).toBeTruthy();
       }
 
-      // Form inputs preserved and re-enabled for retry
-      expect(company.value).toBe(values.company);
-      expect(email.value).toBe(values.email);
-      expect(password.value).toBe(values.password);
-      expect(company.disabled).toBe(false);
-      expect(email.disabled).toBe(false);
-      expect(password.disabled).toBe(false);
+      // Preserves typed email and re-enables controls for retry
+      const submitButton = screen.getByRole('button', {
+        name: 'Send my code',
+      }) as HTMLButtonElement;
+      expect(emailInput.value).toBe('  owner@example.invalid  ');
+      expect(emailInput.disabled).toBe(false);
+      expect(submitButton.disabled).toBe(false);
 
-      // Retry succeeds cleanly with preserved inputs
       mock.fetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({ activate: true }),
+        json: async () => ({ sent: true }),
       });
       await act(async () => {
         form.requestSubmit();
       });
       expect(mock.fetch).toHaveBeenCalledTimes(2);
-      expect(screen.getByTestId('trial-check-inbox')).toBeTruthy();
+      expect(screen.getByTestId('trial-complete')).toBeTruthy();
+    }
+  );
+
+  it.each<{
+    label: string;
+    setup: () => void;
+    expectedText: string;
+    expectSignInInAlert: boolean;
+    expectForgotInAlert: boolean;
+  }>([
+    {
+      label: 'Step 2 ambiguous network failure',
+      setup: () =>
+        mock.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch')),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.network,
+      expectSignInInAlert: true,
+      expectForgotInAlert: false,
+    },
+    {
+      label: 'Step 2 unexpected 200 without created:true',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ created: false }),
+        }),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.unexpected,
+      expectSignInInAlert: true,
+      expectForgotInAlert: false,
+    },
+    {
+      label: 'Step 2 400 invalid/expired code or bad details',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          json: async () => ({ message: 'raw code mismatch detail' }),
+        }),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.validation,
+      expectSignInInAlert: false,
+      expectForgotInAlert: false,
+    },
+    {
+      label: 'Step 2 409 verified duplicate account',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 409,
+          json: async () => ({ message: 'raw userId duplicate detail' }),
+        }),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.duplicate,
+      expectSignInInAlert: true,
+      expectForgotInAlert: true,
+    },
+    {
+      label: 'Step 2 404 disabled',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          json: async () => ({ message: 'raw disabled detail' }),
+        }),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.disabled,
+      expectSignInInAlert: true,
+      expectForgotInAlert: false,
+    },
+    {
+      label: 'Step 2 429 neutral slow-down',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          json: async () => ({ message: 'raw throttle detail' }),
+        }),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.throttled,
+      expectSignInInAlert: false,
+      expectForgotInAlert: false,
+    },
+    {
+      label: 'Step 2 503 temporary unavailability',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          json: async () => {
+            throw new Error('html gateway error');
+          },
+        }),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.unavailable,
+      expectSignInInAlert: true,
+      expectForgotInAlert: false,
+    },
+  ])(
+    'handles $label, preserves typed code/company/password, echoes no raw server text, and allows retry',
+    async ({
+      setup,
+      expectedText,
+      expectSignInInAlert,
+      expectForgotInAlert,
+    }) => {
+      await advanceToCompleteStep('owner@example.invalid');
+      setup();
+
+      const values = {
+        code: '00123456',
+        company: 'Meadow Brook Florist',
+        password: 'safe-retry-password-1234',
+      };
+      const { code, company, password } = fillCompleteForm(values);
+      const form = screen.getByTestId('trial-complete').querySelector('form')!;
+
+      await act(async () => {
+        form.requestSubmit();
+      });
+
+      const alert = screen.getByTestId('trial-submit-error');
+      expect(alert.getAttribute('role')).toBe('alert');
+      expect(alert.textContent).toContain(expectedText);
+      expect(alert.textContent).not.toMatch(/raw |html gateway error/i);
+      if (expectSignInInAlert) {
+        expect(alert.querySelector('a[href="/auth/login"]')).toBeTruthy();
+      }
+      if (expectForgotInAlert) {
+        expect(alert.querySelector('a[href="/auth/forgot"]')).toBeTruthy();
+      }
+
+      // Preserves all typed values and re-enables controls for retry
+      const submitButton = screen.getByRole('button', {
+        name: 'Start 14-day free trial',
+      }) as HTMLButtonElement;
+      expect(code.value).toBe(values.code);
+      expect(company.value).toBe(values.company);
+      expect(password.value).toBe(values.password);
+      expect(code.disabled).toBe(false);
+      expect(company.disabled).toBe(false);
+      expect(password.disabled).toBe(false);
+      expect(submitButton.disabled).toBe(false);
+
+      // Retry succeeds cleanly with preserved inputs
+      mock.fetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ created: true }),
+      });
+      await act(async () => {
+        form.requestSubmit();
+      });
+      expect(mock.fetch).toHaveBeenCalledTimes(3);
+      expect(screen.getByTestId('trial-created')).toBeTruthy();
     }
   );
 });
