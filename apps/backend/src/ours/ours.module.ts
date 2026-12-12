@@ -22,7 +22,6 @@ import { SeasonalRepository } from '@gitroom/nestjs-libraries/ours/seasonal/seas
 import { PlanController } from '@gitroom/backend/ours/plan.controller';
 import { StripeWebhookController } from '@gitroom/backend/ours/stripe.webhook.controller';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { ChannelLimitGuard } from '@gitroom/backend/ours/channel.limit.guard';
 import { PerformanceController } from '@gitroom/backend/ours/performance.controller';
 import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
@@ -92,7 +91,8 @@ const publicController = [
     SeasonalService,
     SeasonalRepository,
     PlanService,
-    PlanRepository,
+    // PlanRepository comes from DatabaseModule (12/12/2026), which shares it
+    // with UsersService for account closure
     CalendarService,
     CalendarRepository,
     PerformanceService,

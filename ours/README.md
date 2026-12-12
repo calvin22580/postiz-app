@@ -580,7 +580,9 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   (`GET /ours/plan/billing`).
 - **Cancelled or unpaid:** at the end of the paid period the plan ends. New
   work stops with "Your plan ended on DD/MM/YYYY…", and posts already
-  scheduled still go out (same as an ended trial).
+  scheduled still go out (same as an ended trial). An unpaid or paused
+  subscription comes back when it is paid or resumed; a cancelled one never
+  does.
 - **Prices** are found by lookup key `ours_plan_<key>_monthly` (`starter`,
   `growth`, `pro`). Checkout refuses if Stripe's amount, currency or interval
   differs from `plans.config.ts`, so a customer is never charged a price we
@@ -589,22 +591,349 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
 - **Webhook:** `POST <backend>/ours/stripe/webhook` (on the live site
   `https://app.kanosena.com/api/ours/stripe/webhook`). Events:
   `checkout.session.completed`, `customer.subscription.created`,
-  `customer.subscription.updated`, `customer.subscription.deleted`.
+  `customer.subscription.updated`, `customer.subscription.deleted`. The
+  code also handles `checkout.session.expired`, but the endpoint isn't
+  subscribed to it (see "What stays manual" below).
   Each is checked against `OURS_STRIPE_WEBHOOK_SECRET`, and the
   subscription is read fresh from Stripe, so order and repeats don't matter.
+  Deliveries handled at the same time, by any number of processes, are
+  applied one at a time per organisation, in the order Stripe was read. Each
+  notes the organisation's `billingRevision` before reading Stripe, and is
+  applied only if no other decision was saved in the meantime. Otherwise it
+  reads Stripe again, at most three times, then answers 500 so Stripe sends
+  it again. So one read earlier never overrides one read later, whatever the
+  servers' clocks say. `ours_billing_subscription` keeps the latest decision
+  for each subscription, so a cancellation that finishes before the first
+  confirmation is saved still ends the plan. An older subscription read
+  before its replacement ended can't reopen the plan. A paid-up read that
+  can't be applied (the event names no organisation, or another one, or a
+  decision was saved meanwhile) is never applied as live. It is kept once,
+  on that subscription's record for the organisation the subscription
+  names, before Stripe is read again, so a later conflict, a failed read or
+  a retry can't lose it. Recording new live evidence advances the
+  subscription's `liveRevision` and the plan's `billingRevision` together
+  in the same transaction (without granting access), even when another
+  renewal already left `liveRevision` equal to `billingRevision`, so earlier
+  unpaid reads retry instead of slipping through if the follow-up read fails,
+  and overlapping reads started after the sighting keep the earliest end
+  date. On a still-live record holding tentative end evidence (`endedAt`,
+  `endedRevision`), a stale or organisation-discovery (`from === undefined`)
+  live snapshot that cannot prove recovery (`from === undefined` or
+  `from <= endedRevision`) preserves that tentative date while still
+  advancing `liveRevision` and `billingRevision` together; only a fresh
+  consistent live decision or a stale live read started strictly after the
+  tentative end committed (`from > endedRevision`) clears it.
+  After a delivery has already retried once, a fresh live read that matches
+  the organisation's already-active plan at the latest revision with no
+  tentative end coalesces into an applied unchanged decision (still
+  advancing both revisions together), so concurrent live deliveries don't
+  invalidate each other into 500s. Only a repeat of a decision already
+  applied (`decided`) coalesces, and never for a closed business, so a
+  paid-up read kept without being applied can't settle a payment page by
+  coalescing. Any end of that subscription saved for
+  that organisation, by this delivery or another, then ends the free trial
+  it replaced. Nothing is kept and `billingRevision` does not advance for a
+  pending checkout, a price we don't know, a subscription on record for
+  another organisation, a duplicate stale live sighting already recorded on
+  a non-terminal ended record at the current revision, or an organisation
+  with no plan row. A stale end read started after the subscription was
+  last seen live (`from >= liveRevision`) keeps its earlier date as
+  tentative evidence (`endedAt`, `endedRevision`) on a still-live record —
+  including a legacy currently paid plan matching the exact non-local
+  provider and subscription with no billing record yet, seeded via
+  `skipDuplicates` with `decided: false` — without revoking access,
+  confirming a waiting payment page, touching another business's record, or
+  advancing `billingRevision`, so a following cancellation keeps that
+  earlier date even if another subscription expired in between, while a real
+  recovery clears it. Once a subscription has ended for good (`terminal`),
+  a stale live read only restarts its end date when it started after the
+  first end was saved (`from > endedRevision`), so an old active read
+  delayed past both an unpaid/paused end and cancellation keeps the earlier
+  date (while still ending a replaced free trial when never seen live
+  before). One read is counted once when an end is dated.
+  Residual ordering trade-offs without wall-clock ordering or extra schema:
+  if a stale live sighting commits before a concurrent stale end read
+  started at the same earlier revision, the end read (`from < liveRevision`)
+  cannot be ordered after it and retries from the fresh read; because
+  tentative end evidence does not advance `billingRevision`, a live read
+  started at that same revision concurrently with the tentative end still
+  applies as fresh and clears the tentative date; on a non-terminal ended
+  record (`unpaid`/`paused`), an earlier stale live sighting still clears
+  `endedRevision` so an interrupted recovery forces in-flight unpaid reads
+  to retry; and Stripe keeps no `unpaid_at` timestamp, so an unpaid end is
+  dated only when observed before cancellation.
   It never throws; a failure answers 500 and Stripe retries. A second live
-  subscription for one organisation, or a price we don't know, is logged as
-  an error for a person to check.
+  subscription for one organisation, a subscription named by another
+  organisation, or a price we don't know, is logged as an error for a person
+  to check.
 - **One Stripe customer per organisation**, tagged
   `metadata.organizationId`. A new checkout first looks for it and its live
   subscription, so a second click or tab opens the portal instead of a
   second subscription. Paused, cancelled and unpaid subscriptions end the
-  plan on the date Stripe ended them.
+  plan on the date Stripe ended them: `ended_at`, or `canceled_at` once
+  cancelled, or `trial_end` once paused. Stripe keeps no date for unpaid, so
+  that end dates from the first read that saw it, and the date stays the
+  same whichever delivery is saved first. Later reads of the same end, a
+  cancellation after an unpaid month included, keep its first date until
+  the subscription is paid for or resumed. A plan that ended before
+  `ours_billing_subscription` existed (12/12/2026) keeps its end date the
+  same way.
+- **Legacy subscription ownership (plans from before 12/12/2026):** before
+  claiming a first `ours_billing_subscription` row for any business — on an
+  applied live or ended decision, a stale or discovery live sighting, a stale
+  tentative legacy end, or a subscription the plan moves off — the repository
+  checks inside the transaction, under the caller's plan-row lock, whether
+  another business's `ours_plan_subscription` row already names that exact
+  `(paymentProvider, externalId)` (including legacy active, ended or closed
+  plans). Only a boolean conflict check runs: no other business's id or plan
+  data is read, returned or logged. A misdirected delivery naming another
+  business is refused (`other-organisation`, `held`, or an ignored sighting),
+  grants no access, leaves `billingRevision` unchanged, binds no history row,
+  settles no waiting payment page, and never stops the legacy owner from
+  renewing, replacing or cancelling its subscription. Missing
+  `ours_plan_subscription` rows are created lazily inside `applyBillingUpdate`'s
+  own transaction (using `trialDays()`) and rolled back on ownership failure or
+  a stale read before any plan row existed, so a misdirected notification
+  (against a legacy plan row, an existing billing record, or replacement
+  history) or a losing first-notification race never creates a plan row or
+  starts an unopened business's free trial early. Subscriptions that share
+  an `externalId` under distinct `paymentProvider` values do not conflict.
+- **A subscription the plan moves off** (a second subscription for the same
+  business, or a plan from before 12/12/2026 naming one nothing else knows
+  about) goes on record in `ours_billing_subscription` as not over for good,
+  unless a record of it is already there, which is left as it is. It can
+  still renew, or be unpaid or paused, so deleting the account waits until
+  Stripe says it is cancelled or expired. If that subscription is on record
+  (or named on a legacy plan row) for another business instead, the plan stays
+  on it and an error is logged ("on record for another organisation") for a
+  person to work out which business it belongs to.
+- **Deleting an account** (Settings, Delete account) is refused while a
+  business that goes with it has a payment page whose own outcome hasn't
+  come back, a subscription that is live, unpaid or paused (one the plan
+  moved off included), or an ended plan not on record as cancelled for good
+  (including plans that ended before 12/12/2026). Each Checkout page gets a
+  row in `ours_checkout_reservation` just before it opens, tied to a SHA-256
+  digest of its Checkout Session id before the owner gets the link (the id
+  itself is never stored or logged). A signed `checkout.session.expired` for
+  that session settles the row. A signed `checkout.session.completed` for it,
+  naming the same business, ties the row to the subscription it started
+  (`externalId`, once), and the row settles when a decision about that
+  subscription, read fresh from Stripe, has been applied for the same
+  business (`decided` on its `ours_billing_subscription` row): at once if
+  one already was, or with that decision, in whichever order they arrive,
+  across restarts. A first payment still going through (`incomplete`) or a
+  price we don't know leaves the row waiting until Stripe's later event
+  for that subscription (paid up, cancelled or expired) is applied. A
+  subscription event on its own settles only a row a completion tied to
+  it; a paid-up read kept without being applied, or a subscription the plan
+  moved off, settles none. The last check marks the businesses closed
+  (`closedAt`) in the same step, and no payment page opens for them after
+  that. A subscription confirmed for a closed business gives it no plan and
+  is logged as an error: cancel it and refund.
+- **Which businesses go with an account:** each one the owner owns, unless
+  another owner can still look after it: their membership isn't disabled and
+  their account is activated and not deleted. Ordinary members don't count,
+  and the owner's own membership counts even if it is disabled. The last
+  check takes the plan row of every business the owner owns, then reads the
+  owners and billing, and in one step closes the ones that go and takes the
+  owner out of the ones that stay, or does neither. So two owners deleting
+  their accounts at once can't each leave the business to the other. If the
+  businesses that would go aren't the ones upstream cancelled its own
+  billing for a moment earlier (another owner left meanwhile), deletion is
+  refused with "We couldn't check billing" and the owner tries again; the
+  retry checks the business as theirs alone. A deletion that failed after
+  the last check counts the closed businesses as going, so trying again
+  finishes it.
+- **Before upstream's cancellation** (its inherited billing, called once per
+  business that goes) the same check runs again under the same locks, and
+  refuses before any cancellation unless the businesses that go are exactly
+  the ones the preview found and nothing about their billing stops them. It
+  then holds them for this closure attempt alone (`closingBy` on
+  `ours_plan_subscription` is the attempt's own random token, not the
+  account's id, so two tabs of one account are two attempts): while held, no
+  payment page opens, test mode sets no plan, and any other attempt, the
+  same account's included, is refused ("We couldn't check billing"), from
+  the preview on. Before each of upstream's cancellation calls the check
+  runs again and the hold must still be this attempt's, so nothing more is
+  cancelled once anything changed. An attempt lets go of, or closes with,
+  only its own hold: the last check, a refusal or a failed cancellation lets
+  go. A hold lapses after 10 minutes (`closingUntil`) only if no cancellation
+  call has started; from the first call it has no `closingUntil` and never
+  lapses by itself, since a call that is slow or never answers may still be
+  running (see "A business stuck as being closed" below). A business that
+  would go but has another owner who isn't activated yet (membership not
+  disabled, account not deleted) is refused here and by the preview ("hasn't
+  activated their account yet"), so checking again tells the owner the same,
+  because activating during upstream's cancellation would leave a business
+  with a co-owner and a cancellation. Disabled owner memberships and deleted
+  accounts can't come back in the app, so they don't stop it, and a business
+  already closed by an earlier attempt goes either way.
+- **A business stuck as being closed** (its owner can't pay, and deleting
+  the account says "We couldn't check billing"): its plan row has
+  `closingBy` set and no `closingUntil`. (One with a `closingUntil` lapses
+  by itself then.) That attempt stopped part-way, and one of upstream's
+  cancellation calls may still have been running, so nothing lets go of it
+  by itself. Before letting go, make sure no request from before is still
+  running: every backend instance has restarted or been redeployed since the
+  row's `updatedAt` (which is at or after when the hold was taken);
+  otherwise wait for that. Check that business's customer in Stripe (and in
+  upstream's own billing, if it is ever switched on) in the right mode, and
+  reconcile anything left open as below. Then let go of that one hold only,
+  in one conditional update: set `closingBy` and `closingUntil` to null on
+  that row where `closingBy` is still the token you read, so a newer
+  attempt's hold is never cleared. Leave `closedAt` as it is (a closed
+  business goes with the next deletion). The owner can then delete their
+  account again, or pay. Write down what was checked.
+- **What stays manual:** the webhook endpoint isn't subscribed to
+  `checkout.session.expired`. The code handles it, but subscribing the
+  endpoint to it changes Stripe's configuration and needs separate approval
+  first. Until then a page left unpaid holds deletion until a person checks.
+  Nothing here assumes a page has expired after any set time: Stripe decides
+  how long each one stays open, and it can be paid until it closes. Pages
+  opened before this release, a page Stripe failed to open or whose row
+  couldn't be tied to it (no `sessionDigest`), and one completed with a
+  subscription that never gets a decision for that business (named by
+  another business, or a price we don't know that never changes; logged)
+  also wait for a person. So does a subscription the plan moved off that
+  Stripe already shows as cancelled or expired: Stripe sends no new event
+  for it.
+- **Before switching this on (operator prerequisite):** payment pages opened
+  before this release have no row in `ours_checkout_reservation`, and plans
+  from before 12/12/2026 can name subscriptions nothing is on record about,
+  so deletion can't see either of them yet. Nothing in the code pauses
+  payments or deletion, so during the cutover stop both on every running
+  instance (for example by taking the backend out of service, or refusing
+  `PUT /ours/plan` and `POST /user/delete-account` in front of it). Then, in
+  Stripe test mode and in live mode, go through every Checkout session that
+  is still open or has completed, and every subscription that isn't
+  cancelled, and match each to its business: a completed session's
+  subscription and every subscription that isn't cancelled must be on record
+  for that business (`decided` true once confirmed against Stripe), and a
+  session still open must be closed or wait until it is. Also check
+  `ours_plan_subscription` for any preexisting duplicate rows naming the same
+  non-local `(paymentProvider, externalId)` across more than one business and
+  reconcile them (see "Preexisting duplicate legacy subscriptions" below),
+  since unconfirmed duplicates fail closed for all affected businesses. Check
+  any business left over by hand (below) before its owner can delete their
+  account. Only then let payment pages and deletion run again.
+- **Closing an account by hand** (the owner emails us): prefer the normal
+  path. Confirm the business, its Stripe customer and whether the objects
+  are in test or live mode (the key the app runs with decides which one it
+  reads; ids from the other mode read as missing). If the owner wants to
+  stop paying, cancel the subscription in Stripe (or have them do it in the
+  portal), then let the webhook apply it: Stripe's `customer.subscription`
+  event is read fresh and, in one step, ends the plan, records the end date
+  and the end for good, and settles a payment page that completed with that
+  subscription. If the event was missed, have Stripe deliver that
+  subscription's latest event to the endpoint again rather than editing
+  rows. Never edit only `ours_billing_subscription`: marking a subscription
+  `terminal` alone leaves the plan row on the paid plan, so the business
+  still has its plan and deletion stays refused, and leaves the end
+  undated. If a row must be changed by hand (a subscription the plan moved
+  off that Stripe already ended, an existing `ours_billing_subscription` row
+  recorded with `decided` false from a sighting or replacement, or one from
+  the other mode), reconcile all four against Stripe for that one business,
+  together, in one transaction that updates that business's plan row first
+  (adding one to `billingRevision` so any in-flight webhook re-reads), and only
+  after Stripe shows the subscription cancelled or expired: the
+  `ours_billing_subscription` row (`state` `ended`, `terminal` true, `decided`
+  true once confirmed against Stripe so any completed payment page settles,
+  `observedAt` now, and `endedAt` and `latestEndedAt` set to Stripe's
+  `ended_at`); the plan row,
+  if it is on that subscription (`plan` `trial`, `trialEndsAt` the same end
+  date, `paymentProvider` and `externalId` unchanged); every
+  `ours_checkout_reservation` row with no `settledAt`, each matched to a
+  Checkout session Stripe shows as expired, or completed with that
+  subscription (`settledAt` now, `outcome` `checked`); and nothing open
+  left in Stripe for that customer. Write down what was checked. Delete no
+  rows. A row whose session can't be found stays as it is and the
+  deletion waits, with one exception: a row with no `sessionDigest` (Stripe
+  failed to open the page, or the row couldn't be tied to it) can't be
+  matched to a session by id. Settle it only after confirming in Stripe, in
+  the right mode, that no Checkout session for that business (its
+  `client_reference_id` or `metadata.organizationId` is the organisation's
+  id) was created from a few minutes before the row's `createdAt` onwards
+  that isn't already matched to another row (compare the SHA-256 of each
+  session id with `sessionDigest`, for example `printf %s cs_... | shasum -a
+  256`), and that no subscription for that business exists that isn't on
+  record for it. If any such session or subscription exists, it may be this
+  page's: reconcile it first. Only then set `settledAt` now and `outcome`
+  `checked`. During the cutover (above), do this only after payments and
+  deletion are paused. If a deletion failed part-way, the business stays
+  closed to new payments: deleting again finishes it, or clear `closedAt` to
+  keep the business.
+- **A plan that ended before 12/12/2026** names a subscription with no
+  `ours_billing_subscription` row, so deletion is refused ("We couldn't
+  check billing") and there is no row to edit. Once Stripe shows that
+  subscription cancelled or expired, add its record in one atomic upsert on
+  its unique key (`paymentProvider` `stripe`, `externalId` the subscription
+  id), never a read followed by an insert, since a webhook for the same
+  subscription can write it at the same moment, and with its update half
+  limited to a row for the same organisation (in SQL, `INSERT … ON CONFLICT
+  ("paymentProvider", "externalId") DO UPDATE … WHERE` the existing row's
+  `organizationId` is that business): `organizationId` that business,
+  `state` `ended`, `terminal` true, `decided` true (a decision for that
+  business, so a payment page that completed with it settles), `observedAt`
+  now, and `endedAt` and `latestEndedAt` Stripe's `ended_at`. The plan row
+  stays on that subscription as an ended trial. If a row already exists for
+  another organisation, change nothing and work out which business it
+  belongs to. Do it in one transaction that updates that business's plan row
+  first (adding one to `billingRevision`), which takes the same lock
+  webhooks wait on and makes a webhook that read Stripe before it read
+  again. During the cutover, do this only while payments and deletion are
+  paused.
+- **Preexisting duplicate legacy subscriptions (manual support response):** if
+  two or more legacy `ours_plan_subscription` rows already name the same
+  `(paymentProvider, externalId)` with no `ours_billing_subscription` row yet,
+  no business can claim the subscription automatically. The existing plan
+  can still give access until the records are reconciled. Payment pages
+  stay pending and closure is refused. The service logs an ownership error
+  for a refused decision or replacement without naming the other business.
+  A stale or discovery read can be refused silently.
+  1. Confirm in Stripe (in the right mode: test or live) which single business
+     owns the subscription (`metadata.organizationId`, customer
+     `metadata.organizationId`, Checkout session `client_reference_id`,
+     invoices and email).
+  2. For the confirmed owner, in one transaction that updates its
+     `ours_plan_subscription` row first (adding one to `billingRevision`),
+     atomically upsert its `ours_billing_subscription` row on
+     `("paymentProvider", "externalId")` (with the update half limited to
+     `organizationId` equal to that confirmed owner). Use a fresh confirmed
+     decision from `billingUpdateFor` in `plan.stripe.ts`. Record `observedAt`
+     at the time of the check and `decided` true only for a confirmed decision.
+     If the owner or status is uncertain, a live price is unrecognised,
+     or the result is `ignore`, leave the records unchanged and keep
+     closure on hold.
+     - For a live decision, set `state` to `live`, `terminal` to false and
+       `liveRevision` to the new `billingRevision`. Never reopen a record
+       already confirmed as terminal.
+     - For `paused` or `unpaid`, set `state` to `ended` and `terminal` to
+       false. The subscription can recover. Keep account closure blocked.
+     - Only `canceled` and `incomplete_expired` are permanent. Set `state`
+       to `ended` and `terminal` to true only for those two statuses.
+
+     For an end, use the date returned by the provider adapter. Preserve
+     earlier confirmed end evidence as in `endWith` in `plan.repository.ts`.
+     Align the confirmed owner's plan and settle only matching, confirmed
+     `ours_checkout_reservation` rows. Request a fresh subscription event
+     after reconciliation and check that the plan and history agree.
+  3. For every non-owner business whose legacy `ours_plan_subscription` row
+     wrongly named that subscription, in a transaction locking its plan row
+     (adding one to `billingRevision`), remove the wrong subscription link
+     (`paymentProvider` `none`, `externalId` null, and the appropriate trial or
+     ended state), and check Stripe for any separate customer, subscription or
+     open `ours_checkout_reservation` that belongs to that business.
+  4. Write down what was checked and delete no billing or checkout history
+     rows. During cutover, do this while payments and deletion are paused.
 - **VAT:** with `OURS_VAT_REGISTERED=true`, Checkout adds VAT with Stripe Tax
   (`automatic_tax`), so Stripe Tax must be set up with the UK registration
   first. Prices in Stripe stay before VAT ("exclusive").
 - **Going live:** rows still hold test subscription ids; they're treated as
-  "none" when Stripe says they don't exist, so nothing needs clearing.
+  "none" when Stripe says they don't exist, so nothing needs clearing for
+  payments. Test subscriptions on record in `ours_billing_subscription` still
+  stop that business's account being deleted until a person checks them
+  against Stripe's test mode and reconciles them as above. Don't clear them
+  in bulk: a test row and a live row look the same in the database.
 - **Setup for a new Stripe account or sandbox:** one product per plan with a
   monthly GBP price at the plan's amount and its lookup key; a webhook
   endpoint with the events above; the customer portal switched on, with
