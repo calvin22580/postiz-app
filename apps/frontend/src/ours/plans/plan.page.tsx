@@ -455,8 +455,10 @@ export const PlanPage: FC = () => {
   const waiting = (returned === 'success' || returned === 'updated') && !waitedEnough;
   const { data, error, mutate } = usePlanOverview(
     waiting
-      ? (latest?: PlanOverview) =>
-          returned === 'success' && (latest?.billing.trialOnly || latest?.plan.status === 'active') ? 0 : 3000
+      ? (latest?: PlanOverview) => {
+          if (latest?.billing.trialOnly && (returned === 'success' || !latest.billing.canManage)) return 0;
+          return returned === 'success' && latest?.plan.status === 'active' ? 0 : 3000;
+        }
       : 0
   );
   useEffect(() => {
@@ -519,7 +521,7 @@ export const PlanPage: FC = () => {
           {!trialOnly && returned === 'cancelled' && (
             <Notice testId="plan-checkout-cancelled">Payment cancelled. Nothing was charged.</Notice>
           )}
-          {returned === 'updated' && (
+          {returned === 'updated' && (!trialOnly || data.billing.canManage) && (
             <Notice testId="plan-billing-updated">
               {trialOnly
                 ? 'Your billing is up to date. Any change from your billing page shows here as soon as Stripe confirms it.'

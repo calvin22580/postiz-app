@@ -29,7 +29,7 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanOverview: (refreshInterval?: unknown) => {
     state.refreshInterval = refreshInterval;
-    return { data: state.overview ?? undefined, error: undefined, mutate: state.mutate };
+    return { data: state.overview ?? undefined, mutate: state.mutate };
   },
 }));
 
@@ -145,6 +145,16 @@ describe('PlanPage under trialOnly=true', () => {
       expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
       expect(container.textContent).not.toMatch(/£79|£149|£299|Use a test card|switching plan here is free|email us|get in touch/i);
     }
+  });
+
+  it('never confirms a billing update for a new trial from a return link alone', () => {
+    state.search = '?billing=updated';
+    state.overview = makeOverview({
+      billing: { mode: 'stripe', trialOnly: true, canChange: false, canManage: false, testPayments: false },
+    });
+    render(createElement(PlanPage));
+    expect(screen.queryByTestId('plan-billing-updated')).toBeNull();
+    expect((state.refreshInterval as (latest?: PlanOverview) => number)(state.overview)).toBe(0);
   });
 
   it('shows plain British English expiry copy for an expired trial with no upgrade or contact prompts', () => {

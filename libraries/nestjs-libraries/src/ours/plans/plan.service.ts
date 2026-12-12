@@ -367,16 +367,21 @@ export class PlanService {
     const provider = paymentProviderFor(mode);
     const trialOnly = trialOnlyMode();
     const metrics = shownMetrics();
+    let summary = plan.summary;
+    if (status === 'ended') {
+      summary = trialOnly
+        ? 'Your plan has ended.'
+        : 'Your plan has ended. Choose one below to keep going.';
+    } else if (trialOnly && plan.key === TRIAL_PLAN_KEY) {
+      summary = status === 'trial-ended'
+        ? 'You can still review your saved posts.'
+        : 'Your drafts use the details in your business profile. The number of drafts can vary.';
+    }
     return {
       plan: {
         key: plan.key,
         name: status === 'ended' ? 'No plan' : plan.name,
-        summary:
-          status === 'ended'
-            ? trialOnly
-              ? 'Your plan has ended.'
-              : 'Your plan has ended. Choose one below to keep going.'
-            : plan.summary,
+        summary,
         monthlyPence: plan.monthlyPence,
         status,
         trialEndsAt: row.trialEndsAt ? dayjs(row.trialEndsAt).tz(captionTimezone()).format('YYYY-MM-DD') : null,

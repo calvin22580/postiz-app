@@ -1,6 +1,6 @@
 # Trial-only checkout switch (`OURS_TRIAL_ONLY`)
 
-Opt-in backend switch to stop all new in-app plan upgrades and checkouts while
+Opt-in backend switch to stop all in-app plan changes and new checkouts while
 keeping existing trials, limits, plan grants, signed webhooks, billing
 management and cancellations working. Default is **off** (unchanged unless
 `OURS_TRIAL_ONLY=true`).
@@ -49,8 +49,8 @@ webhooks (`POST /ours/stripe/webhook`) and billing portal management
   `POST /payment/:provider`.
 - **Existing subscriber management and cancellation**: `GET /ours/plan/billing`
   ("Card, invoices and cancelling" button on `/plan`), `?billing=updated` return
-  handling, and upstream `GET /billing/portal`, `GET /billing/invoices`,
-  `GET /billing/renewal`, `GET /billing/`, `POST /billing/cancel`.
+  handling. Upstream billing routes use separate configuration. They are not
+  the route a Kanosena subscriber uses to manage billing.
 
 ## Out-of-scope paths checked and deliberately untouched
 
@@ -76,18 +76,18 @@ webhooks (`POST /ours/stripe/webhook`) and billing portal management
   (`ours/deploy/cloudflare/`), auth/registration screens, owner invitations and
   legal pages (`ours/legal/`) are untouched.
 
-## Sibling branch compatibility
+## Before opening trials
 
-Kept independent from `07ac4c4c` (cancellation evidence) and `9122f162`
-(account closure):
+Keep the existing billing provider available to subscribers. Confirm the
+billing portal lets them see invoices and cancel. Check that its plan changes
+match the intended offer. The switch stops both upgrades and downgrades in
+the app.
 
-- `plans.config.ts`: `trialOnlyMode()` sits after `billingMode()`, away from
-  `9122f162`'s `LOCAL_PAYMENT_PROVIDERS` addition.
-- `plan.service.ts`: `changePlan()` guard sits at the top of the method, above
-  `9122f162`'s `openCheckout` reservation block; `paymentWebhook()` and
-  `applyBillingUpdate()` are untouched.
-- `ours.module.ts`: `TrialOnlyCheckoutGuard` sits at the end of the `APP_GUARD`
-  list, away from `9122f162`'s `PlanRepository` provider edit.
-- Documentation lives in this dedicated file instead of `ours/README.md`, and
-  new tests live in dedicated spec files (`plan.trial-only.spec.ts`,
-  `trial.only.checkout.guard.spec.ts`, `plan.page.spec.ts`).
+Review previously opened payment pages separately. Switching off new checkouts
+does not invalidate links already issued. Reconcile outstanding sessions and
+their subscriptions before opening access. Verify the trial length and
+payment wording in the app, on the website and in the terms before release.
+
+The checkout switch alone does not open registration. Keep it on while making
+public sign-up available and while closing sign-up again, so the latter
+cannot accidentally turn checkout back on.

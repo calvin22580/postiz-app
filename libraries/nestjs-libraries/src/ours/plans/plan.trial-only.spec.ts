@@ -247,6 +247,8 @@ describe('PlanService overview, trial, limits and existing subscriber care under
     });
     const testView = await active.service.overview('org-1', true);
     expect(testView.plan).toMatchObject({ key: 'trial', name: 'Free trial', status: 'trial' });
+    expect(testView.plan.summary).toContain('The number of drafts can vary.');
+    expect(testView.plan.summary).not.toMatch(/full week|every platform/i);
     expect(testView.plans).toEqual([]);
     expect(testView.billing).toEqual({
       mode: 'test',
@@ -265,6 +267,7 @@ describe('PlanService overview, trial, limits and existing subscriber care under
     });
     const stripeView = await expired.service.overview('org-1', true);
     expect(stripeView.plan).toMatchObject({ key: 'trial', status: 'trial-ended', trialEndsAt: '2025-12-01' });
+    expect(stripeView.plan.summary).toBe('You can still review your saved posts.');
     expect(stripeView.plans).toEqual([]);
     expect(stripeView.billing).toEqual({
       mode: 'stripe',
