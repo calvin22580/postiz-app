@@ -433,7 +433,7 @@ const makeService = () => {
   // Content engine E1: owner signals are recorded, never block an action
   const signals = { record: vi.fn(async () => ({ id: 'sig-1' })) };
   // Content engine E4: brand memory is off unless a test says otherwise
-  const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (): Promise<string> => '') };
+  const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (_org: string, _only?: string[]): Promise<string> => '') };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never);
   return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
 };
@@ -444,6 +444,7 @@ describe('CaptionService.runWriting', () => {
   it('saves only checked captions as drafts waiting for approval and logs the cost', async () => {
     const { service, repo, usage } = makeService();
     const writer = {
+      rewrite: vi.fn(),
       name: 'anthropic' as const,
       write: async () => ({
         raw: {
@@ -498,7 +499,7 @@ describe('CaptionService.runWriting', () => {
 
   it('fails the week with a readable message when nothing survives the checks', async () => {
     const { service, repo } = makeService();
-    const writer = { name: 'anthropic' as const, write: async () => ({ raw: { posts: [] }, usages: [] }) };
+    const writer = { rewrite: vi.fn(), name: 'anthropic' as const, write: async () => ({ raw: { posts: [] }, usages: [] }) };
     await service.runWriting('org-1', week, FACTS, 'warm', writer);
     expect(repo.finishWeek).not.toHaveBeenCalled();
     expect(repo.failWeek).toHaveBeenCalledWith('org-1', 'w1', expect.stringContaining('Add more detail to your profile'), week.startedAt);
@@ -507,6 +508,7 @@ describe('CaptionService.runWriting', () => {
   it('logs the cost of a billed call that failed', async () => {
     const { service, repo, usage } = makeService();
     const writer = {
+      rewrite: vi.fn(),
       name: 'anthropic' as const,
       write: async () => {
         throw new CaptionWriterWithUsageError('The AI declined to write these captions. Please try again.', [
@@ -1274,6 +1276,19 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     expect(repo.failWeek).not.toHaveBeenCalled();
   });
 
+  it('does not try to return the same week twice if the allowance service rejects', async () => {
+    const { service, repo, plans } = makeService();
+    const ticket = { metric: 'captionWeeks' as const, period: 'trial' };
+    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', startedAt: new Date(0) };
+    repo.finishWeek.mockResolvedValueOnce(false);
+    plans.giveBack.mockRejectedValueOnce(new Error('counter unavailable'));
+    await expect(service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), ticket))
+      .rejects.toThrow('counter unavailable');
+    expect(repo.finishWeek).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(repo.failWeek).not.toHaveBeenCalled();
+  });
+
   it('never lets a late result or an error from the old attempt change a retry', async () => {
     const old = new Date('2026-11-14T08:00:00Z');
     const retry = new Date('2026-11-14T08:15:00Z');
@@ -1305,6 +1320,8 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     repo.failWeek.mockResolvedValueOnce({ count: 0 });
     const { week } = await service.getWeek('org-1');
     expect(repo.failWeek).toHaveBeenCalledWith('org-1', 'w1', expect.any(String), stale.startedAt);
+    expect(repo.latestWeek).toHaveBeenCalledTimes(2);
+    expect(repo.latestWeek).toHaveBeenLastCalledWith('org-1');
     expect(week?.status).toBe('WRITING');
   });
 
