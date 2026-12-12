@@ -11,6 +11,12 @@ name: "Deploy to Cloudflare (ours)"
 
 on:
   workflow_dispatch:
+    inputs:
+      confirm_controlled_access:
+        description: "I verified that only the designated tester can reach the trial form and both trial API paths"
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ours-deploy-cloudflare
@@ -21,7 +27,7 @@ permissions:
 
 jobs:
   deploy:
-    if: github.repository == 'calvin22580/postiz-app'
+    if: github.repository == 'calvin22580/postiz-app' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -60,6 +66,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Worker secret name (after WORKER_) <- repository secret. Unset
           # repository secrets are empty and left out of the file.
+          PRIVATE_TEST_CONFIRMED: ${{ inputs.confirm_controlled_access }}
+          WORKER_OURS_TRIAL_TEST_EMAIL_SHA256: ${{ secrets.OURS_TRIAL_TEST_EMAIL_SHA256 }}
           WORKER_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           WORKER_EMAIL_PASS: ${{ secrets.EMAIL_SMTP_TOKEN }}
           WORKER_DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -118,7 +126,16 @@ jobs:
           WORKER_SLACK_ID: ${{ secrets.SLACK_ID }}
           WORKER_SLACK_SECRET: ${{ secrets.SLACK_SECRET }}
         run: |
-          secrets_file="$RUNNER_TEMP/worker-secrets.json"
+          set -euo pipefail
+          stage="$(python3 -B check-controlled-trial.py)"
+          case "$stage" in
+            closed) unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
+            controlled) ;;
+            *) exit 1 ;;
+          esac
+          secrets_dir="$(mktemp -d "$RUNNER_TEMP/worker-secrets.XXXXXXXX")"
+          secrets_file="$secrets_dir/worker-secrets.json"
+          trap 'rm -f "$secrets_file"; rmdir "$secrets_dir"' EXIT
           jq -n 'env | with_entries(select((.key | startswith("WORKER_")) and .value != "") | .key |= ltrimstr("WORKER_"))' > "$secrets_file"
           for name in $(jq -r 'keys[]' "$secrets_file"); do echo "Sending Worker secret $name"; done
           unset "${!WORKER_@}"
@@ -127,4 +144,3 @@ jobs:
           else
             pnpm run deploy
           fi
-          rm -f "$secrets_file"
