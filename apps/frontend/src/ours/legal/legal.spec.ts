@@ -354,6 +354,9 @@ describe('about page', () => {
       expect(html).toContain(platform);
     }
     expect(html).toContain('Nothing is published until the business owner has');
+    expect(html).toContain('Approving a weekly draft doesn’t schedule it');
+    expect(html).toContain('calendar');
+    expect(html).not.toMatch(/we handle the rest|approved posts go out|only approved posts are scheduled/i);
   });
 });
 
@@ -367,7 +370,13 @@ describe('platforms on the About page and in the terms', () => {
     const waiting = html.indexOf('Waiting for the platform');
     expect(available).toBeGreaterThan(-1);
     expect(waiting).toBeGreaterThan(available);
-    for (const platform of ['Facebook Page', 'Instagram professional account']) {
+    for (const platform of [
+      'Facebook Page',
+      'Instagram professional account',
+      'X account',
+      'Tumblr blog',
+      'Discord server',
+    ]) {
       const at = html.indexOf(platform);
       expect(at).toBeGreaterThan(available);
       expect(at).toBeLessThan(waiting);

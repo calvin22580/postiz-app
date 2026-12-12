@@ -51,8 +51,11 @@ export const OursRegistrationClosed = () => {
   return (
     <div className="mt-[20px] flex flex-col items-center gap-[10px] text-center" data-testid="registration-closed">
       <p className="text-[15px] leading-[1.5]">
-        {brand.name} is in early access, so we’re letting businesses in a few
-        at a time. Ask us and we’ll be in touch.
+        {brand.name} is in early access. We invite a few businesses at a time.
+      </p>
+      <p className="text-[15px] leading-[1.5]">
+        For a sample, email us your public website and a line about a recent
+        job. Leave out customer details and passwords.
       </p>
       <a
         href={`mailto:${email}?subject=${encodeURIComponent(`Early access to ${brand.name}`)}`}
@@ -61,6 +64,7 @@ export const OursRegistrationClosed = () => {
       >
         Ask for early access
       </a>
+      <span className="select-text text-[14px] [overflow-wrap:anywhere]">{email}</span>
     </div>
   );
 };
@@ -76,15 +80,15 @@ export const OursAuthPanel = () => (
       <StickerK size={72} />
       <h2 className="k-display flex flex-col items-center gap-[6px] text-[34px] leading-[1.15]">
         <span className="rounded-[6px] bg-[#FFE15A] px-[10px] py-[2px] text-[#121212]">
-          You approve.
+          We draft.
         </span>
         <span className="rounded-[6px] bg-white px-[10px] py-[2px] text-[#121212]">
-          We handle the rest.
+          You decide.
         </span>
       </h2>
       <p className="text-[18px] leading-[1.5]">
-        {brand.name} plans and schedules your social media posts. Nothing goes
-        out until you have said yes.
+        {brand.name} writes a week of social posts from your business profile.
+        You choose what to share and when in the calendar.
       </p>
       <span className="k-hand -rotate-2 text-[26px] leading-none text-[#FFE15A]" aria-hidden="true">
         you’re always in charge
