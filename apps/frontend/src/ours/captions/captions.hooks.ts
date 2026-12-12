@@ -1,7 +1,10 @@
 'use client';
 // OURS: data for the weekly captions screen.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 
 export type CaptionWeekStatus = 'WRITING' | 'READY' | 'FAILED';
 export type CaptionStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
@@ -105,25 +108,99 @@ export const approvedState = (
   return { state: 'scheduled', at };
 };
 
+// The week, and which business it belongs to (the signed-in session's). The
+// screen sends organizationId back when it starts a week, so nothing starts
+// for a business it wasn't showing.
 export interface CaptionWeekResponse {
   week: CaptionWeek | null;
   nextWeekStart: string;
+  organizationId: string;
 }
 
-export const useCaptionWeek = () => {
+// One cache entry per business, so one business's week (or a late answer
+// for it) never shows as another's.
+export const captionWeekKey = (orgId: string) => `ours-caption-week:${orgId}`;
+
+export const isCaptionWeekResponse = (body: unknown): body is CaptionWeekResponse => {
+  if (!body || typeof body !== 'object') return false;
+  const candidate = body as Record<string, unknown>;
+  return (
+    typeof candidate.organizationId === 'string' &&
+    !!candidate.organizationId &&
+    typeof candidate.nextWeekStart === 'string' &&
+    (candidate.week === null || (!!candidate.week && typeof candidate.week === 'object'))
+  );
+};
+
+// A refusal to start a week because the session is on another business
+// than the screen showed (switched in another tab or window).
+export const isBusinessSwitchedRefusal = async (res: Response) => {
+  if (res.status !== 409) return false;
+  try {
+    const body = await res.clone().json();
+    return body?.businessSwitched === true;
+  } catch {
+    return false;
+  }
+};
+
+const SWITCHED_ERROR = new BusinessSwitchedError();
+
+// The week of the business this page is on (the user's orgId). An answer for
+// another business is never shown or kept as this one's: the page asks for
+// a reload instead, as the profile screen does.
+export const useCaptionWeek = (enabled = true) => {
   const fetch = useFetch();
-  return useSWR<CaptionWeekResponse>(
-    'ours-caption-week',
-    async () => {
-      const res = await fetch('/ours/captions');
-      if (!res.ok) throw new Error('load failed');
-      return res.json();
-    },
+  const user = useUser();
+  const orgId =
+    typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
+  const currentOrg = useRef(orgId);
+  useEffect(() => {
+    currentOrg.current = orgId;
+  }, [orgId]);
+  const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
+  const switched = !!orgId && switchedOrg === orgId;
+  const load = useCallback(async (): Promise<CaptionWeekResponse> => {
+    const res = await fetch('/ours/captions');
+    if (!res.ok) throw new Error('load failed');
+    const body = await res.json();
+    if (!isCaptionWeekResponse(body)) throw new Error('load failed');
+    if (body.organizationId !== orgId) throw new BusinessSwitchedError();
+    return body;
+  }, [fetch, orgId]);
+  const swr = useSWR<CaptionWeekResponse>(
+    enabled && orgId && !switched ? captionWeekKey(orgId) : null,
+    load,
     {
-      refreshInterval: (data) => (data?.week?.status === 'WRITING' ? 1500 : 0),
+      onError: (error) => {
+        if (
+          orgId &&
+          currentOrg.current === orgId &&
+          error instanceof BusinessSwitchedError
+        ) {
+          setSwitchedOrg(orgId);
+        }
+      },
+      refreshInterval:
+        enabled && !switched
+          ? (data?: CaptionWeekResponse) =>
+              data?.week?.status === 'WRITING' && data.organizationId === orgId
+                ? 1500
+                : 0
+          : 0,
       revalidateOnFocus: false,
     }
   );
+  // a write's answer showed the session is on another business than `org`;
+  // ignored once this page has moved on to another business itself
+  const markSwitched = useCallback((org: string) => {
+    if (currentOrg.current === org) setSwitchedOrg(org);
+  }, []);
+  return {
+    ...swr,
+    error: switched ? SWITCHED_ERROR : swr.error,
+    markSwitched,
+  };
 };
 
 // A channel a post can be approved onto

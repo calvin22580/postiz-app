@@ -16,6 +16,7 @@ import {
   EditCaptionDto,
   RejectReasonDto,
   RewriteCaptionDto,
+  WriteCaptionsDto,
 } from '@gitroom/nestjs-libraries/ours/captions/dtos/caption.dto';
 import { GraphicLayoutDto } from '@gitroom/nestjs-libraries/ours/graphics/dtos/brand.kit.dto';
 
@@ -24,14 +25,17 @@ import { GraphicLayoutDto } from '@gitroom/nestjs-libraries/ours/graphics/dtos/b
 export class CaptionsController {
   constructor(private _captionService: CaptionService) {}
 
+  // the week, and which business it belongs to
   @Get('/')
   getWeek(@GetOrgFromRequest() org: Organization) {
-    return this._captionService.getWeek(org.id);
+    return this._captionService.getWeekForScreen(org.id);
   }
 
+  // the screen sends the business it was showing: nothing starts when the
+  // session has moved to another business since
   @Post('/write')
-  write(@GetOrgFromRequest() org: Organization) {
-    return this._captionService.startWriting(org.id);
+  write(@GetOrgFromRequest() org: Organization, @Body() body: WriteCaptionsDto) {
+    return this._captionService.startWritingFromScreen(org.id, body.organizationId);
   }
 
   @Get('/channels')

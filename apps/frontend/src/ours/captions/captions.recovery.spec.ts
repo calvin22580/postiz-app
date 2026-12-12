@@ -1,0 +1,643 @@
+// @vitest-environment jsdom
+// OURS (2026-12-12): switched-business recovery vs transient retry on /captions.
+// Offline render checks only; no running app, AI calls or network requests.
+import { createElement, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SWRConfig, type Cache } from 'swr';
+import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
+import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
+import { captionWeekKey, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import {
+  type BusinessProfile,
+  profileNavigation,
+  type ProfileResponse,
+  useBusinessProfile,
+} from '@gitroom/frontend/ours/profile/business.profile.hooks';
+
+const request = vi.hoisted(() => vi.fn());
+const currentUser = vi.hoisted(() => ({
+  value: { orgId: 'org-a' } as { orgId?: string } | undefined,
+}));
+
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
+vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
+  useUser: () => currentUser.value,
+}));
+vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
+  useBrandKit: () => ({}),
+}));
+vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
+  useBrandMemory: () => ({}),
+}));
+vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({
+  BrandKitPanel: (): null => null,
+}));
+vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({
+  UkDatesPanel: (): null => null,
+}));
+vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({
+  BlogPostsPanel: (): null => null,
+}));
+vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({
+  CaptionGraphic: (): null => null,
+}));
+vi.mock('next/link', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    default: ({
+      href,
+      children,
+      prefetch,
+      ...rest
+    }: {
+      href: string;
+      children: ReactNode;
+      prefetch?: boolean;
+    }) => {
+      void prefetch;
+      return h('a', { href, ...rest }, children);
+    },
+  };
+});
+
+import { CaptionsPage } from '@gitroom/frontend/ours/captions/captions.page';
+
+const NEXT_WEEK_START = '2026-12-14';
+
+const jsonResponse = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+
+const makeProfile = (over: Partial<BusinessProfile> = {}): BusinessProfile => ({
+  websiteUrl: '',
+  status: 'READY',
+  progress: null,
+  errorMessage: null,
+  fields: emptyFields(),
+  pages: [],
+  demo: false,
+  updatedAt: '2026-12-12T10:00:00.000Z',
+  ...over,
+});
+
+const profileResponse = (
+  organizationId: string,
+  context: string,
+  profile: BusinessProfile | null = null
+): ProfileResponse => ({
+  organizationId,
+  context,
+  profile,
+});
+
+const makeWeek = (over: Partial<CaptionWeek> = {}): CaptionWeek => ({
+  id: 'week-1',
+  weekStart: NEXT_WEEK_START,
+  timezone: 'Europe/London',
+  status: 'WRITING',
+  errorMessage: null,
+  demo: false,
+  droppedCount: 0,
+  preferences: null,
+  demoRewrites: false,
+  maxRewrites: 5,
+  minLeadMs: 300_000,
+  captions: [],
+  ...over,
+});
+
+// GET /ours/captions and POST /ours/captions/write say which business the
+// week belongs to (the signed-in session's)
+const weekResponse = (organizationId: string, week: CaptionWeek | null = null) => ({
+  week,
+  nextWeekStart: NEXT_WEEK_START,
+  organizationId,
+});
+
+const callsFor = (url: string) =>
+  request.mock.calls.filter(([calledUrl]) => calledUrl === url).length;
+
+const renderPage = (cache = new Map()) =>
+  render(
+    createElement(
+      SWRConfig,
+      { value: { provider: () => cache } },
+      createElement(CaptionsPage)
+    )
+  );
+
+let reloadSpy: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  setUserTimezone('Europe/London');
+  request.mockReset();
+  currentUser.value = { orgId: 'org-a' };
+  reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+  reloadSpy.mockRestore();
+});
+
+describe('CaptionsPage switched-business recovery vs transient retry', () => {
+  it('shows the switched-business recovery banner with Reload this page on BusinessSwitchedError and suppresses further captions requests', async () => {
+    vi.useFakeTimers();
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse('org-b', 'ctx-b', null));
+      }
+      if (url === '/ours/captions') {
+        return jsonResponse(weekResponse('org-b', makeWeek({ status: 'WRITING' })));
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+
+    renderPage();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+
+    const alert = screen.getByTestId('captions-switched-business');
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toContain(
+      'You switched to another business in another tab or window.'
+    );
+    expect(alert.textContent).toContain(
+      'Reload this page before making any changes, so everything goes onto the right business.'
+    );
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByText('We couldn’t load your posts just now.')).toBeNull();
+
+    const profileCalls = callsFor('/ours/business-profile');
+    const captionsCalls = callsFor('/ours/captions');
+    expect(profileCalls).toBe(1);
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reload this page' }));
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(callsFor('/ours/business-profile')).toBe(profileCalls);
+    expect(callsFor('/ours/captions')).toBe(captionsCalls);
+
+    // no further captions polling or reconnect revalidation while switched
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(callsFor('/ours/business-profile')).toBe(profileCalls);
+    expect(callsFor('/ours/captions')).toBe(captionsCalls);
+  });
+
+  it('does not fetch captions when the shared profile cache already holds a BusinessSwitchedError', async () => {
+    vi.useFakeTimers();
+    const cache = new Map();
+    const OtherRoute = () => {
+      const { error } = useBusinessProfile();
+      return createElement('div', { 'data-testid': 'other-err' }, error ? 'switched' : 'loading');
+    };
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse('org-b', 'ctx-b', null));
+      }
+      if (url === '/ours/captions') {
+        return jsonResponse(weekResponse('org-b', makeWeek({ status: 'WRITING' })));
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+
+    const first = render(
+      createElement(SWRConfig, { value: { provider: () => cache } }, createElement(OtherRoute))
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('other-err').textContent).toBe('switched');
+    first.unmount();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+
+    renderPage(cache);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    expect(screen.getByTestId('captions-switched-business')).toBeTruthy();
+    expect(callsFor('/ours/captions')).toBe(0);
+    expect(callsFor('/ours/business-profile')).toBe(2);
+  });
+
+  it('stops both profile and captions polling when a background profile poll detects a business switch', async () => {
+    vi.useFakeTimers();
+    let profileFetches = 0;
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        profileFetches += 1;
+        if (profileFetches === 1) {
+          return jsonResponse(
+            profileResponse('org-a', 'ctx-a-crawl', makeProfile({ status: 'CRAWLING' }))
+          );
+        }
+        return jsonResponse(profileResponse('org-b', 'ctx-b', null));
+      }
+      if (url === '/ours/captions') {
+        return jsonResponse(weekResponse('org-a', makeWeek({ status: 'WRITING' })));
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+
+    renderPage();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('captions-writing')).toBeTruthy();
+    expect(callsFor('/ours/business-profile')).toBe(1);
+    expect(callsFor('/ours/captions')).toBe(1);
+
+    // past SWR's 2000ms dedupe window, the next 1500ms poll runs and detects org-b
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3200);
+    });
+    expect(screen.getByTestId('captions-switched-business')).toBeTruthy();
+    const profileAfterSwitch = callsFor('/ours/business-profile');
+    const captionsAfterSwitch = callsFor('/ours/captions');
+    expect(profileAfterSwitch).toBe(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6000);
+    });
+    expect(callsFor('/ours/business-profile')).toBe(profileAfterSwitch);
+    expect(callsFor('/ours/captions')).toBe(captionsAfterSwitch);
+  });
+
+  it('preserves generic error and Try again retry on a genuine profile network failure', async () => {
+    let failProfile = true;
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        if (failProfile) throw new Error('offline');
+        return jsonResponse(
+          profileResponse('org-a', 'ctx-a-ready', makeProfile({ status: 'READY' }))
+        );
+      }
+      if (url === '/ours/captions') {
+        return jsonResponse(weekResponse('org-a'));
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+
+    renderPage();
+    await screen.findByText('We couldn’t load your posts just now.');
+    expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reload this page' })).toBeNull();
+
+    failProfile = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await screen.findByRole('button', { name: 'Write next week’s posts' });
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(callsFor('/ours/business-profile')).toBeGreaterThanOrEqual(2);
+  });
+
+  it('preserves generic error and Try again retry on a genuine captions network failure', async () => {
+    let failCaptions = true;
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(
+          profileResponse('org-a', 'ctx-a-ready', makeProfile({ status: 'READY' }))
+        );
+      }
+      if (url === '/ours/captions') {
+        if (failCaptions) return new Response('server error', { status: 500 });
+        return jsonResponse(weekResponse('org-a'));
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+
+    renderPage();
+    await screen.findByText('We couldn’t load your posts just now.');
+    expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reload this page' })).toBeNull();
+
+    failCaptions = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await screen.findByRole('button', { name: 'Write next week’s posts' });
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect(callsFor('/ours/captions')).toBeGreaterThanOrEqual(2);
+  });
+});
+
+// OURS (2026-12-12): "Write next week's posts" names the business the page
+// showed, and only that business's answer is shown or kept, however late.
+describe('CaptionsPage writing next week for the right business', () => {
+  // the business the signed-in session is on; GETs answer for it
+  const session = { org: 'org-a' };
+  const writeCalls = () =>
+    request.mock.calls.filter(([url]) => url === '/ours/captions/write') as [string, RequestInit][];
+  const sentBody = (call: number) => JSON.parse(String(writeCalls()[call][1].body));
+  const serve = (write: () => Promise<Response> | Response) =>
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse(session.org, `ctx-${session.org}`, makeProfile()));
+      }
+      if (url === '/ours/captions') return jsonResponse(weekResponse(session.org));
+      if (url === '/ours/captions/write') return write();
+      throw new Error(`unexpected request: ${url}`);
+    });
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  };
+  const writeButton = () => screen.findByRole('button', { name: 'Write next week’s posts' });
+  const writeButtonNow = () =>
+    screen.getByRole('button', { name: 'Write next week’s posts' }) as HTMLButtonElement;
+  // this tab moves on to business B (as after its user is read again)
+  const moveTabTo = (view: ReturnType<typeof render>, cache: Cache, org: string) => {
+    session.org = org;
+    currentUser.value = { orgId: org };
+    view.rerender(
+      createElement(SWRConfig, { value: { provider: () => cache } }, createElement(CaptionsPage))
+    );
+  };
+  const cachedWeek = (cache: Map<string, { data?: { week: CaptionWeek | null } }>, org: string) =>
+    cache.get(captionWeekKey(org))?.data;
+
+  beforeEach(() => {
+    session.org = 'org-a';
+  });
+
+  it('names the business it showed and shows the week it started', async () => {
+    serve(() => jsonResponse(weekResponse('org-a', makeWeek({ status: 'WRITING' }))));
+    renderPage();
+    fireEvent.click(await writeButton());
+
+    await screen.findByTestId('captions-writing');
+    expect(writeCalls()).toHaveLength(1);
+    expect(writeCalls()[0][1].method).toBe('POST');
+    expect(sentBody(0)).toEqual({ organizationId: 'org-a' });
+  });
+
+  it('asks for a reload, and keeps nothing, when the server says the session is on another business', async () => {
+    const cache = new Map();
+    serve(() =>
+      jsonResponse(
+        { statusCode: 409, message: 'You switched to another business in another tab or window.', businessSwitched: true },
+        409
+      )
+    );
+    renderPage(cache);
+    fireEvent.click(await writeButton());
+
+    const alert = await screen.findByTestId('captions-switched-business');
+    expect(screen.queryByTestId('captions-error')).toBeNull();
+    expect(cachedWeek(cache, 'org-a')?.week).toBeNull();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Reload this page' }));
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  it('never keeps a write answer for another business', async () => {
+    const cache = new Map();
+    serve(() => jsonResponse(weekResponse('org-b', makeWeek({ status: 'WRITING' }))));
+    renderPage(cache);
+    fireEvent.click(await writeButton());
+
+    await screen.findByTestId('captions-switched-business');
+    expect(cachedWeek(cache, 'org-a')?.week).toBeNull();
+    expect(cache.has(captionWeekKey('org-b'))).toBe(false);
+    expect(screen.queryByTestId('captions-writing')).toBeNull();
+  });
+
+  it.each([
+    [409, 'This week changed a moment ago. Please check it and try again.'],
+    [403, 'You’ve used all the weeks of posts in your plan this month.'],
+    [400, 'Next week’s captions are already written.'],
+  ])('shows a %i refusal as before, with the button to try again', async (status, message) => {
+    serve(() => jsonResponse({ statusCode: status, message }, status));
+    renderPage();
+    fireEvent.click(await writeButton());
+
+    expect((await screen.findByTestId('captions-error')).textContent).toContain(message);
+    expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+    expect(((await writeButton()) as HTMLButtonElement).disabled).toBe(false);
+    expect(reloadSpy).not.toHaveBeenCalled();
+  });
+
+  it('asks for a reload when the week shown would be another business’s', async () => {
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse('org-a', 'ctx-a', makeProfile()));
+      }
+      if (url === '/ours/captions') return jsonResponse(weekResponse('org-b', makeWeek({ status: 'READY' })));
+      throw new Error(`unexpected request: ${url}`);
+    });
+    renderPage();
+
+    await screen.findByTestId('captions-switched-business');
+    expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+    expect(screen.queryByTestId('captions-heading')).toBeNull();
+  });
+
+  it('shows no week, and offers no write, for an answer that does not say whose week it is', async () => {
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse('org-a', 'ctx-a', makeProfile()));
+      }
+      if (url === '/ours/captions') return jsonResponse({ week: null, nextWeekStart: NEXT_WEEK_START });
+      throw new Error(`unexpected request: ${url}`);
+    });
+    renderPage();
+
+    await screen.findByText('We couldn’t load your posts just now.');
+    expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+    expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+  });
+
+  it('sends one write for a double click', async () => {
+    const answer = deferred<Response>();
+    serve(() => answer.promise);
+    renderPage();
+    const button = await writeButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    const starting = await screen.findByRole('button', { name: 'Starting…' });
+    expect((starting as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(starting);
+    expect(writeCalls()).toHaveLength(1);
+
+    await act(async () => {
+      answer.resolve(jsonResponse(weekResponse('org-a', makeWeek({ status: 'WRITING' }))));
+    });
+    await screen.findByTestId('captions-writing');
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  it('says it could not confirm a start whose answer never came, then shows the week if it did start', async () => {
+    let started = false;
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse('org-a', 'ctx-a', makeProfile()));
+      }
+      if (url === '/ours/captions') {
+        return jsonResponse(weekResponse('org-a', started ? makeWeek({ status: 'WRITING' }) : null));
+      }
+      if (url === '/ours/captions/write') {
+        started = true;
+        throw new TypeError('Failed to fetch');
+      }
+      throw new Error(`unexpected request: ${url}`);
+    });
+    renderPage();
+    fireEvent.click(await writeButton());
+
+    await screen.findByTestId('captions-writing');
+    expect(screen.queryByTestId('captions-error')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+    expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  // The server can still be accepting the request when the first read runs.
+  // Reads may confirm the start, but must never start a second week.
+  const delayedStart = async (previous: CaptionWeek | null = null) => {
+    vi.useFakeTimers();
+    let result = weekResponse('org-a', previous);
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') {
+        return jsonResponse(profileResponse('org-a', 'ctx-a', makeProfile()));
+      }
+      if (url === '/ours/captions') return jsonResponse(result);
+      if (url === '/ours/captions/write') throw new TypeError('Failed to fetch');
+      throw new Error(`unexpected request: ${url}`);
+    });
+    renderPage();
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await act(async () => { fireEvent.click(writeButtonNow()); });
+    expect(screen.getByTestId('captions-error').textContent).toContain(
+      'We couldn’t confirm whether your posts started.'
+    );
+    expect(callsFor('/ours/captions')).toBe(2);
+    return (week: CaptionWeek, org = 'org-a') => {
+      result = weekResponse(org, week);
+    };
+  };
+
+  it('checks again when a dropped reply precedes the week being claimed', async () => {
+    const publish = await delayedStart();
+    publish(makeWeek());
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(screen.getByTestId('captions-writing')).toBeTruthy();
+    expect(screen.queryByTestId('captions-error')).toBeNull();
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  it('stops automatic checks and lets the owner check again from an old week', async () => {
+    const publish = await delayedStart(makeWeek({ status: 'READY', weekStart: '2026-12-07' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(callsFor('/ours/captions')).toBe(4);
+    publish(makeWeek({ status: 'READY' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check for drafts' }));
+    });
+    expect(screen.queryByTestId('captions-error')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+    expect(callsFor('/ours/captions')).toBe(5);
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  it('stops checking if a delayed check returns a different business', async () => {
+    const publish = await delayedStart();
+    publish(makeWeek(), 'org-b');
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(screen.getByTestId('captions-switched-business')).toBeTruthy();
+    expect(screen.queryByTestId('captions-writing')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(callsFor('/ours/captions')).toBe(3);
+    expect(writeCalls()).toHaveLength(1);
+  });
+
+  it('keeps a late write answer for business A under A only, after this tab moved on to business B', async () => {
+    const cache = new Map();
+    const answer = deferred<Response>();
+    serve(() => answer.promise);
+    const view = renderPage(cache);
+    fireEvent.click(await writeButton());
+    expect(sentBody(0)).toEqual({ organizationId: 'org-a' });
+
+    moveTabTo(view, cache, 'org-b');
+    await waitFor(() => expect(cachedWeek(cache, 'org-b')).toMatchObject({ organizationId: 'org-b', week: null }));
+    await writeButton();
+
+    await act(async () => {
+      answer.resolve(jsonResponse(weekResponse('org-a', makeWeek({ status: 'WRITING' }))));
+    });
+    await waitFor(() => expect(cachedWeek(cache, 'org-a')?.week?.status).toBe('WRITING'));
+    expect(cachedWeek(cache, 'org-b')?.week).toBeNull();
+    expect(screen.queryByTestId('captions-writing')).toBeNull();
+    expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+    await waitFor(() => expect(writeButtonNow().disabled).toBe(false));
+  });
+
+  it.each([
+    ['a refusal for another business', () => jsonResponse({ statusCode: 409, message: 'switched', businessSwitched: true }, 409)],
+    ['a plan refusal', () => jsonResponse({ statusCode: 403, message: 'You’ve used all the weeks of posts in your plan this month.' }, 403)],
+    ['a dropped connection', (): Response => { throw new TypeError('Failed to fetch'); }],
+  ])('shows nothing from %s for business A on business B', async (_name, late) => {
+    const cache = new Map();
+    const answer = deferred<void>();
+    serve(async () => {
+      await answer.promise;
+      return late();
+    });
+    const view = renderPage(cache);
+    fireEvent.click(await writeButton());
+
+    moveTabTo(view, cache, 'org-b');
+    await waitFor(() => expect(cachedWeek(cache, 'org-b')).toMatchObject({ organizationId: 'org-b' }));
+    await act(async () => {
+      answer.resolve();
+    });
+    await waitFor(() => expect(writeButtonNow().disabled).toBe(false));
+    expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+    expect(screen.queryByTestId('captions-error')).toBeNull();
+    expect(reloadSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(['org-a', 'org-b'])(
+    'never shows a late week read (answering for %s) from business A on business B',
+    async (answeredFor) => {
+      const cache = new Map();
+      const lateA = deferred<Response>();
+      request.mockImplementation(async (url: string) => {
+        if (url === '/ours/business-profile') {
+          return jsonResponse(profileResponse(session.org, `ctx-${session.org}`, makeProfile()));
+        }
+        if (url === '/ours/captions') {
+          return session.org === 'org-a' ? lateA.promise : jsonResponse(weekResponse(session.org));
+        }
+        throw new Error(`unexpected request: ${url}`);
+      });
+      const view = renderPage(cache);
+      await waitFor(() => expect(callsFor('/ours/captions')).toBe(1));
+
+      moveTabTo(view, cache, 'org-b');
+      await writeButton();
+      await act(async () => {
+        lateA.resolve(jsonResponse(weekResponse(answeredFor, makeWeek({ status: 'WRITING' }))));
+      });
+
+      expect(screen.queryByTestId('captions-writing')).toBeNull();
+      expect(screen.queryByTestId('captions-switched-business')).toBeNull();
+      expect(cachedWeek(cache, 'org-b')?.week).toBeNull();
+      expect(await writeButton()).toBeTruthy();
+    }
+  );
+});

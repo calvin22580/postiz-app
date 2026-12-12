@@ -5,6 +5,21 @@ import {
   RejectReason,
 } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 
+// A page from before the check below sends nothing: it starts nothing either.
+const RELOAD_FIRST =
+  'Reload this page, then try again, so your posts are written for the right business.';
+
+// Which business the weekly screen was showing, as GET /ours/captions gave
+// it. The signed-in session still decides the business; this only stops a
+// week starting (and using an allowance) for a business the owner wasn't
+// looking at, after a switch in another tab or window.
+export class WriteCaptionsDto {
+  @IsString({ message: RELOAD_FIRST })
+  @MinLength(1, { message: RELOAD_FIRST })
+  @MaxLength(128, { message: RELOAD_FIRST })
+  organizationId: string;
+}
+
 export class ApproveCaptionDto {
   @IsString()
   @MinLength(1)

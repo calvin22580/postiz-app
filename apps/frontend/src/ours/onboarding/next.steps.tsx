@@ -12,12 +12,13 @@ export const NEXT_STEPS_LABEL = 'What happens next';
 
 const STEPS = [
   {
-    title: 'Add your website',
-    text: 'We read it and build your business profile. You check it and fix anything we got wrong.',
+    title: 'Tell us about your business',
+    text: 'Add your website and we build your business profile from it, or type in your details if you don’t have one. You check it and fix anything that isn’t right.',
   },
   {
     title: 'We write your week',
-    text: 'A post for each weekday, written only from what your profile says.',
+    // one detail gives one idea per platform, so never promise a full week
+    text: 'Posts for the week ahead, written only from what your profile says. The more it says, the more we can write.',
   },
   {
     title: 'You approve',
@@ -67,7 +68,7 @@ export const OursOnboardingNextSteps: FC<{ onBack: () => void; onFinish: () => v
           onClick={start}
           className="h-[44px] px-[24px] rounded-full bg-btnPrimary text-white text-[15px] font-[600]"
         >
-          Start with your website
+          Set up your profile
         </button>
       </div>
     </div>

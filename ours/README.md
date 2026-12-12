@@ -297,6 +297,46 @@ The build runs in the background in the backend process and the screen polls
 it. A build stuck for more than 10 minutes (for example after a restart) is
 marked as failed so the owner can try again.
 
+**No website.** An owner with no profile yet, or whose first website read failed
+with nothing saved yet, can choose "Enter my details instead" and type their
+business name and one thing they do or sell (`POST /ours/business-profile/manual`).
+Nothing is fetched, no AI is used and no website read is counted, but the plan
+or trial must still be running. Both details are saved as "Added by you", which
+is enough for a first week of posts, and a later website read keeps them. Such a
+profile starts clean with no website address (stored empty) and no pages, so a
+failed initial address is never kept as a source or next target and the screen
+never calls it read or a demo. When earlier saved details already exist on a
+failed profile, manual replacement is refused so prior facts are never mixed or
+lost. A read the owner has moved on from (it timed out, another started, or they
+entered their details) saves nothing and gives its read back. Browser test:
+`ours/e2e/tests/owner-profile.spec.ts`.
+
+**Saving onto the right profile.** `GET /ours/business-profile` and profile
+write responses also return `organizationId` and `context` (one opaque value for
+which business it is and which version of its profile, or that it has none yet).
+The screen sends `context` back on every write. If the backend sees a different
+business or version when it checks the request, it returns 409 before checking
+the plan or timing out a website read. The context is required on `/manual` and
+`/keep` and optional on `/build` and `PUT /fields/:key` for older screens.
+A later conflict during a first plan check can still start the trial clock.
+The website read itself is refunded if the conditional write loses that race.
+`POST /ours/business-profile/build` checks the stored version before and after
+DNS validation and starts the build conditionally (unique create when empty, or
+matching status and `updatedAt`), returning any claimed allowance ticket once on
+conflict with no crawl or AI work. A field edit is also saved only onto the
+version it was based on. The screen fetches fresh state on mount, keys its SWR
+cache by the signed-in organisation with reconnect revalidation off, and fails
+closed (requiring a page reload) if another tab switched business on mount,
+polling or "Show the latest version". Forms (including "Read my website again")
+pin the context they opened on; at 409, retries on the stale form (including
+Enter submission) stay disabled until the owner explicitly chooses "Show the
+latest version", keeping typed input on screen if that refresh fails transiently.
+When reading the website again fails and any earlier details exist (even partial
+ones), "Keep my saved details" (`POST /ours/business-profile/keep`) returns to
+them unchanged — restoring the earlier source website address (or empty for a
+manual profile) so the failed address is never kept as the next target — with no
+allowance, AI or trial, and every field editable on the profile afterwards.
+
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `ANTHROPIC_API_KEY` | backend: AI extraction | empty (demo extractor) |
@@ -348,6 +388,24 @@ How it works:
 Writing runs in the background in the backend process (like the profile
 build) and the screen polls it; a week stuck for 10 minutes is marked as
 failed. Each AI call's cost is logged under the feature `captions`.
+
+**Starting a week for the right business.** `GET /ours/captions` and
+`POST /ours/captions/write` also return `organizationId`, the signed-in
+session's business. "Write next week's posts" sends the business the screen
+showed as `organizationId` (required); the session still decides the
+business. When the two differ (switched in another tab or window, even as the
+request is sent) the backend refuses with a 409 carrying
+`businessSwitched: true` before anything else happens: no profile read, no
+week of allowance used, no week claimed. A page from before this check sends
+no business and gets a 400 asking for a reload, so it starts nothing. The
+screen keys its SWR cache by the signed-in organisation, accepts a week only
+when its `organizationId` matches, keeps a write's answer only under the
+business it was sent for (however late it arrives, even after the tab moved
+on to another business), sends one write at a time, and on a mismatch shows
+"Reload this page" as the profile screen does. Other refusals (plan limits,
+a week already written) show as before. A start whose answer never arrives is
+not retried for the owner: the screen says it couldn't confirm, looks again,
+and shows the week if it started.
 
 | Variable | Used by | Default |
 |----------|---------|---------|
