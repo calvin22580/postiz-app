@@ -51,6 +51,7 @@ header nav .btn-butter:hover{text-decoration:none}
 .show-xs{display:none}
 @media (max-width:440px){.hide-xs{display:none}.show-xs{display:inline}}
 @media (max-width:400px){.brand{font-size:18px;gap:8px}.brand svg{width:30px;height:30px}header nav{gap:10px}header nav .btn-butter{padding-left:14px;padding-right:14px}}
+@media (max-width:370px){.bar{padding-inline:12px;gap:6px}.bar .brand{font-size:16px;gap:4px}.bar nav a{font-size:14px}.bar .btn-butter{padding-inline:10px}}
 
 /* page hero */
 .hero{background:var(--k-violet);color:#fff;padding:28px 0 72px}

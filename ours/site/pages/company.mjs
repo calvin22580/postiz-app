@@ -99,7 +99,7 @@ export const platforms = [
   },
   {
     name: 'X',
-    note: 'For posts you write or schedule yourself. The posts we write each week don’t include X yet.',
+    note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
     does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
@@ -112,7 +112,7 @@ export const platforms = [
   },
   {
     name: 'Discord servers',
-    note: 'For posts you write or schedule yourself. The posts we write each week don’t include Discord yet.',
+    note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.',
     does: 'Publish the posts you approve to the channel you choose. Our bot doesn’t read the messages in your server.',
@@ -126,7 +126,7 @@ export const platforms = [
   },
   {
     name: 'Tumblr',
-    note: 'For posts you write or schedule yourself. The posts we write each week don’t include Tumblr yet.',
+    note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Tumblr username, and the name, title, web address and picture of your blogs.',
     does: 'Publish the posts you approve to the blog you pick, and show you their likes, reblogs and notes.',
@@ -190,6 +190,13 @@ export const platforms = [
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '12/12/2026',
+    iso: '2026-12-12',
+    title: 'Weekly drafts for X, Tumblr and Discord',
+    bodyHtml:
+      'Kanosena can now draft posts for X, Tumblr and Discord as part of your week. Approving a weekly draft doesn’t schedule it. You can copy the words you like into your calendar and choose a time to share them.',
+  },
   {
     date: '11/12/2026',
     iso: '2026-12-11',

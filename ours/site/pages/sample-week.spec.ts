@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // OURS: run the same static markup and script the owner gets, with no app or network.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
@@ -21,6 +21,27 @@ it('offers a sample from the homepage and explains what approval does', () => {
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(
     /we handle the rest|schedules them|sign up now/i,
   );
+});
+
+it('keeps the same promise on every page and in link previews', () => {
+  const pages = readdirSync(join(__dirname, '..', 'public'), { recursive: true })
+    .filter((path): path is string => typeof path === 'string' && /(^|\/)index\.html$/.test(path));
+  expect(pages).toContain('app/index.html');
+  expect(pages).toContain('social-media-for/tradespeople/index.html');
+  for (const path of pages) {
+    const source = read(path);
+    expect(source, path).not.toMatch(
+      /we handle the rest|approved posts go out|only the posts you approve are scheduled|we schedule them|goes out Mon|og-image\.png/i,
+    );
+    const page = html(source);
+    expect(page.querySelector('meta[property="og:image"]')?.getAttribute('content'), path)
+      .toBe('https://kanosena.com/logo-512.png');
+    if (path === 'app/index.html' || path === 'about/index.html' || path.startsWith('social-media-for/') && page.querySelector('#how')) {
+      expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it');
+    }
+  }
+  const trade = html(read('social-media-for/tradespeople/index.html'));
+  expect(trade.querySelector('.hero a[href="/sample-week/"]')).toBeTruthy();
 });
 
 it('keeps five readable drafts and a plain email address without JavaScript', () => {

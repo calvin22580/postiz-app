@@ -37,8 +37,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 Like the homepage, `public/sample-week/index.html` is hand-written. Keep its
 five fictional drafts readable without JavaScript. The shorter alternatives
 live in `data-short`. The script keeps choices in memory only. The email link
-has a fixed subject and must never include edits. Both pages use the K logo
-for link previews while the shared image still carries the old slogan.
+has a fixed subject and must never include edits. All pages use the K logo
+for link previews. Weekly drafts and calendar scheduling are separate steps.
 
 Update the hand-written pages’ dates in `sitemap()` in `build-pages.mjs` when
 their content changes. Run `pnpm exec vitest run --config ours/vitest.config.mts ours/site/pages`
@@ -125,10 +125,9 @@ and footer as the guides.
 
 ## Trust and search files
 
-- `og-image.png` (1200×630), `logo-512.png` and `apple-touch-icon.png` are the
-  share picture, the logo for search engines (`Organization.logo`) and the
-  phone home-screen icon. Rendered from the Story Mode brand mark with
-  Playwright; regenerate them if the brand changes.
+- The 512px K logo is the share image and the logo for search engines.
+  The Apple touch icon is for phone home screens. Keep the old 1200×630
+  image out of page metadata because it promises automatic posting.
 - `.well-known/security.txt` tells people how to report a security problem
   (RFC 9116). **Renew `Expires` before 09/12/2027.**
 - `a0940c10b256476da72cb234a1832db6.txt` is the IndexNow key (public by
