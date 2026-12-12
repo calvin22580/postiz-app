@@ -17,6 +17,7 @@ import { NewsletterService } from '@gitroom/nestjs-libraries/newsletter/newslett
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OwnerEmailDto, OwnerRegistrationDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
+import { ownerActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { OwnerInviteService } from './owner.invite.service';
 import { OwnerInviteAdminController, OwnerRegistrationController } from './owner.invite.controller';
 
@@ -221,6 +222,24 @@ describe('invited workspace', () => {
     expect(NewsletterService.register).not.toHaveBeenCalled();
     await expect(f.auth.activate('mock', '')).resolves.toBe(false);
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
+  });
+
+  it('binds a private link to this installation as well as the account and address', () => {
+    const user = { id: 'owner', email: address() };
+    ownerActivation(user);
+    vi.stubEnv('JWT_SECRET', randomUUID());
+    ownerActivation(user);
+    const [first, second] = vi.mocked(AuthChecker.signJWT).mock.calls;
+    expect(first[0]).not.toEqual(second[0]);
+  });
+
+  it('refuses a link whose address now belongs to another account', async () => {
+    const f = setup();
+    vi.mocked(AuthChecker.verifyJWT).mockReturnValueOnce({ id: 'original', email: f.email, activated: false });
+    f.users.getUserByEmail.mockResolvedValueOnce({ id: 'other', email: f.email, activated: false } as User);
+    await expect(f.auth.activate('mismatch', '')).resolves.toBe(false);
+    expect(f.users.activateUser).not.toHaveBeenCalled();
+    expect(AuthChecker.signJWT).not.toHaveBeenCalled();
   });
 
   it('rejects an expired verification link without activating or logging in', async () => {
