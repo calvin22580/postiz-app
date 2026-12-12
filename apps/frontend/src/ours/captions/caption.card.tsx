@@ -57,7 +57,7 @@ export const SecondaryButton: FC<{
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'h-[38px] px-[16px] rounded-full border-[2px] border-newBorder text-[14px] font-[600] whitespace-nowrap hover:bg-newBgColorInner',
+      'min-h-[38px] py-[6px] px-[16px] rounded-full border-[2px] border-newBorder text-[14px] font-[600] leading-[1.4] [overflow-wrap:anywhere] hover:bg-newBgColorInner',
       disabled && 'opacity-60'
     )}
   >
@@ -77,7 +77,7 @@ export const PrimarySmallButton: FC<{
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'h-[38px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[600]',
+      'min-h-[38px] py-[6px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[600] [overflow-wrap:anywhere]',
       disabled && 'opacity-60'
     )}
   >
@@ -95,6 +95,9 @@ type Mode = 'view' | 'edit' | 'rewrite';
 // "Copy text": the words that were copied, and whether the browser copied
 // them or the owner has to (no clipboard, or permission refused)
 type Copied = { text: string; outcome: 'copied' | 'manual' };
+
+// Only one card can describe what the owner last copied in this week.
+export type CaptionCopy = { id: string; clear: () => void };
 
 // Where a post goes when the owner approves it
 export interface Destination {
@@ -115,8 +118,9 @@ export const CaptionCard: FC<{
   // real channels are on, so a post with no channel can say how to get one
   canConnect: boolean;
   brandVersion: string;
-  onChanged: () => void;
-}> = ({ caption, week, destination, canConnect, brandVersion, onChanged }) => {
+  latestCopy: { current: CaptionCopy | null };
+  onChanged: () => void | Promise<unknown>;
+}> = ({ caption, week, destination, canConnect, brandVersion, latestCopy, onChanged }) => {
   const fetch = useFetch();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
@@ -153,14 +157,15 @@ export const CaptionCard: FC<{
   // the owner to paste into a post in the calendar. It only touches the
   // clipboard: nothing is sent, saved, approved or scheduled.
   const textRef = useRef<HTMLParagraphElement>(null);
-  const copyRun = useRef(0);
   const [copied, setCopied] = useState<Copied | null>(null);
   // a new version, an edit or rewrite, or a new status: an earlier copy says
   // nothing about the words now on screen, even if it is still on its way
   useEffect(() => {
-    copyRun.current++;
     setCopied(null);
-  }, [caption.text, caption.status, mode]);
+    return () => {
+      if (latestCopy.current?.id === caption.id) latestCopy.current = null;
+    };
+  }, [latestCopy, caption.id, caption.text, caption.status, mode]);
   const copyShown = copied?.text === caption.text ? copied : null;
   // on a real account, approving schedules the post; otherwise the owner
   // schedules it in the calendar themselves
@@ -178,18 +183,28 @@ export const CaptionCard: FC<{
 
   const copyText = async () => {
     const text = caption.text;
-    const run = ++copyRun.current;
-    setCopied(null);
+    latestCopy.current?.clear();
+    const attempt = { id: caption.id, clear: () => setCopied(null) };
+    latestCopy.current = attempt;
     let outcome: Copied['outcome'] = 'copied';
     try {
       await navigator.clipboard.writeText(text);
     } catch {
       outcome = 'manual';
     }
-    if (run !== copyRun.current) return;
+    if (latestCopy.current !== attempt) return;
     if (outcome === 'manual') selectText();
     setCopied({ text, outcome });
   };
+
+  // Put the real next step first. A Sandbox approval only tests scheduling.
+  const CopyButton = inCalendar ? PrimarySmallButton : SecondaryButton;
+  const ApproveButton = inCalendar ? SecondaryButton : PrimarySmallButton;
+  const copyButton = (
+    <CopyButton testId="caption-copy" disabled={!!busy} onClick={copyText}>
+      Copy text
+    </CopyButton>
+  );
 
   const act = async (
     kind: NonNullable<typeof busy>,
@@ -199,14 +214,21 @@ export const CaptionCard: FC<{
   ) => {
     setBusy(kind);
     setError(null);
-    const res = await fetch(`/ours/captions/${caption.id}/${path}`, init);
-    setBusy(null);
-    if (!res.ok) {
-      setError((await readError(res)) || fallback);
+    try {
+      const res = await fetch(`/ours/captions/${caption.id}/${path}`, init);
+      if (!res.ok) {
+        setError((await readError(res)) || fallback);
+        return false;
+      }
+      // Keep the old words unavailable while the week reloads after a save.
+      await onChanged();
+      return true;
+    } catch {
+      setError('We couldn’t confirm the change. Reload this page to check your post.');
       return false;
+    } finally {
+      setBusy(null);
     }
-    onChanged();
-    return true;
   };
 
   const approve = () =>
@@ -399,7 +421,7 @@ export const CaptionCard: FC<{
               </span>
             </div>
           ) : (
-            <p ref={textRef} className="whitespace-pre-wrap text-[15px] leading-[1.6]" data-testid="caption-text">
+            <p ref={textRef} className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-[1.6]" data-testid="caption-text">
               {caption.text}
             </p>
           )}
@@ -432,7 +454,7 @@ export const CaptionCard: FC<{
               <span className="text-[13px] text-textItemBlur">
                 This is a new version. Approve it as usual, or go back to the earlier one:
               </span>
-              <p className="whitespace-pre-wrap text-[14px] leading-[1.5] text-textItemBlur" data-testid="caption-previous-text">
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-[1.5] text-textItemBlur" data-testid="caption-previous-text">
                 {caption.previousText}
               </p>
               <div>
@@ -515,18 +537,17 @@ export const CaptionCard: FC<{
       ) : (
         mode === 'view' && (
           <div className="flex gap-[10px] flex-wrap">
+            {inCalendar && copyButton}
             {destination && (
-              <PrimarySmallButton
+              <ApproveButton
                 testId="caption-approve"
                 onClick={approve}
                 disabled={!!busy || (!!destination.chooseLabel && !destination.choice)}
               >
                 {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
-              </PrimarySmallButton>
+              </ApproveButton>
             )}
-            <SecondaryButton testId="caption-copy" disabled={!!busy} onClick={copyText}>
-              Copy text
-            </SecondaryButton>
+            {!inCalendar && copyButton}
             <SecondaryButton
               testId="caption-edit"
               disabled={!!busy}
@@ -587,7 +608,7 @@ export const CaptionCard: FC<{
 // own account, it says how to schedule it in the calendar.
 const CopyNote: FC<{ outcome: Copied['outcome']; inCalendar: boolean }> = ({ outcome, inCalendar }) => {
   const calendar = (
-    <Link href="/launches" className="underline">
+    <Link href="/launches" prefetch={false} className="underline">
       your calendar
     </Link>
   );
