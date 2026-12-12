@@ -332,6 +332,9 @@ export class CaptionService {
       });
       if (!saved) {
         this._logger.warn(`Caption week ${week.id} for org=${orgId} was no longer being written; results discarded`);
+        // the owner was told it took too long and to try again: this week
+        // wasn't written, so it doesn't count towards the plan
+        await this._planService.giveBack(orgId, ticket);
       }
     } catch (e) {
       // a week that wasn't written doesn't count towards the plan

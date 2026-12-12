@@ -45,6 +45,7 @@ import {
   captionToHtml,
   MAX_REWRITES,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 // A made-up business, as it would come out of a finished profile.
 const profileFields = (): ProfileFields => {
@@ -1246,6 +1247,30 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     expect(plans.giveBack).not.toHaveBeenCalled();
   });
 
+  it('gives a week back when its captions arrive after the week was marked as taking too long', async () => {
+    const { service, repo, plans, usage } = makeService();
+    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London' };
+    const ticket = { metric: 'captionWeeks' as const, period: 'trial' };
+    // the screen failed the week after 10 minutes ("Please try again"), so
+    // the late captions are thrown away and the owner's retry takes a week
+    repo.finishWeek.mockResolvedValueOnce(false);
+    const writer = {
+      name: 'anthropic' as const,
+      write: async () => ({
+        raw: { posts: [{ day: 0, theme: 'Hello', captions: [{ platform: 'facebook', text: 'Hello from Harbour Lane Bakery', factIds: ['businessName.0'] }] }] },
+        usages: [{ provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 }],
+      }),
+    };
+    await service.runWriting('org-1', week, FACTS, 'warm', writer, ticket);
+    expect(repo.finishWeek).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledWith('org-1', ticket);
+    // the AI cost still counts towards fair use, and the week stays as the
+    // screen left it
+    expect(usage.logCall).toHaveBeenCalledWith('org-1', 'captions', expect.objectContaining({ inputTokens: 10 }));
+    expect(repo.failWeek).not.toHaveBeenCalled();
+  });
+
   it('starts no week when the plan has none left, and gives one back if another request won', async () => {
     const { service, repo, plans } = makeService();
     const claimWeek = vi.fn(async () => null);
@@ -1802,6 +1827,40 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
     await expect(service.approve('org-1', 'd1', 'pin', '987654')).rejects.toThrow('Pinterest posts need a picture.');
     expect(plans.claim).not.toHaveBeenCalled();
     expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('schedules nothing on a real channel once the free trial or a paid plan has ended', async () => {
+    const endedAt = new Date('2026-12-01T12:00:00Z');
+    const ended = [
+      {
+        row: { plan: 'trial', trialEndsAt: endedAt, paymentProvider: 'none', externalId: null, startedAt: new Date('2026-11-17T12:00:00Z') },
+        message: 'Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going.',
+      },
+      // a cancelled or unpaid subscription goes back to an ended trial (endPlan)
+      {
+        row: { plan: 'trial', trialEndsAt: endedAt, paymentProvider: 'stripe', externalId: 'sub_1', startedAt: new Date('2026-11-01T12:00:00Z') },
+        message: 'Your plan ended on 01/12/2026. Choose a plan on Plan and usage to keep going.',
+      },
+    ];
+    for (const { row, message } of ended) {
+      const { service, posts, repo, plans } = setup();
+      // the real plan rules over a stored plan row
+      const planRepo = {
+        getPlan: vi.fn(async () => row),
+        startTrial: vi.fn(),
+        claim: vi.fn(async () => true),
+        giveBack: vi.fn(),
+        aiSpendUsd: vi.fn(async () => 0),
+      };
+      const planService = new PlanService(planRepo as never, {} as never);
+      plans.claim.mockImplementation((orgId: string, metric: string) => planService.claim(orgId, metric as never));
+      const error = await service.approve('org-1', 'd1', 'fb').catch((e) => e);
+      expect(error.message).toBe(message);
+      expect(error.getStatus()).toBe(403);
+      expect(planRepo.claim).not.toHaveBeenCalled();
+      expect(repo.claimForApproval).not.toHaveBeenCalled();
+      expect(posts.createPost).not.toHaveBeenCalled();
+    }
   });
 
   it('tells the owner what the channel’s own rules refused, and schedules nothing', async () => {
