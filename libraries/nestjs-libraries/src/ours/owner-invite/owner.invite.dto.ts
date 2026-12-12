@@ -1,6 +1,6 @@
 // OURS: inherit the local registration rules. The transports accept only
-// email, company and password, plus the code for an invitation. No
-// provider, tracking or team fields.
+// email, company and password, plus the invitation's or the emailed trial
+// code. No provider, tracking or team fields.
 import { Transform } from 'class-transformer';
 import { IsEmail, IsString, Length, Matches } from 'class-validator';
 import { Provider } from '@prisma/client';

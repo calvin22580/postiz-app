@@ -21,7 +21,7 @@ const REVOKE = `
   return redis.call('del', KEYS[1])
 `;
 
-// Also used by the public trial sign-up's attempt limits.
+// Also used by the public trial sign-up's attempt limits and codes.
 export async function strictRedis<T>(command: () => Promise<T>) {
   // Upstream's in-memory mock ignores NX and expiry. Never use it, or
   // queue requests on a disconnected client.

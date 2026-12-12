@@ -1,32 +1,39 @@
-// Exercise real Nest validation, auth, notification and nested-create code.
-// No network, database, provider, signing key or saved credentials. The
-// Redis script is modelled here; run it against a real Redis separately.
+// Exercise real Nest validation, auth, upstream's resend route and nested
+// create. No network, database, provider, signing key or saved credentials.
+// The Redis scripts are modelled here. With OURS_TEST_REDIS_URL set (a
+// disposable local Redis), the last test checks the model against them.
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  BadRequestException, NotFoundException, ServiceUnavailableException, ValidationPipe,
+  BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException,
+  ValidationPipe,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { ThrottlerException } from '@nestjs/throttler';
+import { defer, lastValueFrom } from 'rxjs';
 import type { Request } from 'express';
 import type { User } from '@prisma/client';
+import { AuthController } from '@gitroom/backend/api/routes/auth.controller';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import { CreateOrgUserDto } from '@gitroom/nestjs-libraries/dtos/auth/create.org.user.dto';
 import { LoginUserDto } from '@gitroom/nestjs-libraries/dtos/auth/login.user.dto';
+import { ResendActivationDto } from '@gitroom/nestjs-libraries/dtos/auth/resend-activation.dto';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { NewsletterService } from '@gitroom/nestjs-libraries/newsletter/newsletter.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
-import { LocalOwnerDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
+import { OwnerEmailDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
+import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
 import {
-  ownerInvitesOn, privateActivations, publicTrialsOn,
-} from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
-import {
-  TrialSignupRepository, trialAttemptLimits, trialSource,
+  TRIAL_ATTEMPT, TRIAL_CONSUME, TRIAL_ISSUE, TrialSignupRepository, trialAttemptLimits, trialSource,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 import { TrialSignupService } from './trial.signup.service';
 import { TrialSignupController } from './trial.signup.controller';
+import { TrialResendInterceptor } from './trial.resend.interceptor';
 
 const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), eval: vi.fn() }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
@@ -34,12 +41,14 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => (
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/services/attribution/attribution.service', () => ({ AttributionService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/track/track.service', () => ({ TrackService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/social/farcaster.provider', () => ({ FarcasterProvider: class {} }));
+vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
 vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/sentry/initialize.sentry', () => ({ setSentryUserContext: vi.fn() }));
 vi.mock('@gitroom/helpers/auth/auth.service', () => ({
   AuthService: {
     signJWT: vi.fn(), verifyJWT: vi.fn(), fixedEncryption: vi.fn(), issuedBefore: () => false,
-    hashPassword: () => 'hashed', comparePassword: () => true,
+    hashPassword: vi.fn(() => 'hashed'), comparePassword: () => true,
   },
 }));
 vi.mock('@gitroom/nestjs-libraries/newsletter/newsletter.service', () => ({ NewsletterService: { register: vi.fn() } }));
@@ -50,89 +59,158 @@ vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: vi.fn() }));
 
 const origin = 'https://app.example.invalid';
 const ip = '203.0.113.7';
+const MINUTES_10 = 10 * 60 * 1000;
 const address = () => randomUUID() + '@example.invalid';
 const pipe = new ValidationPipe({ transform: true });
-const request = (body: object, extra = {}) => ({
+const req = (body: object, extra = {}) => ({
   body, is: () => true, headers: { origin }, cookies: {}, query: {}, ...extra,
 }) as unknown as Request;
+const other = (code: string) => String((Number(code) + 1) % 100_000_000).padStart(8, '0');
 
-// One Redis script call as one atomic step: count only if every key has room.
+// Each Redis script call as one atomic step, line for line with the Lua.
 const counters = new Map<string, number>();
-function modelAttempt(_script: string, count: number, ...args: (string | number)[]) {
-  const keys = args.slice(0, count) as string[];
-  const limits = args.slice(count, count * 2).map(Number);
-  if (keys.some((key, i) => (counters.get(key) || 0) >= limits[i])) return Promise.resolve(0);
-  for (const key of keys) counters.set(key, (counters.get(key) || 0) + 1);
-  return Promise.resolve(1);
+const hashes = new Map<string, { fields: Map<string, string>; until: number }>();
+function modelRedis(script: string, count: number, ...args: (string | number)[]): Promise<number> {
+  const keys = args.slice(0, count).map(String);
+  const argv = args.slice(count).map(String);
+  if (script === TRIAL_ATTEMPT) {
+    const limits = argv.slice(0, count).map(Number);
+    if (keys.some((key, i) => (counters.get(key) || 0) >= limits[i])) return Promise.resolve(0);
+    for (const key of keys) counters.set(key, (counters.get(key) || 0) + 1);
+    return Promise.resolve(1);
+  }
+  const stored = hashes.get(keys[0]);
+  const hash = stored && Date.now() < stored.until ? stored : undefined;
+  if (!hash) hashes.delete(keys[0]);
+  const now = Number(argv[1]);
+  if (script === TRIAL_ISSUE) {
+    const fields = hash?.fields ?? new Map<string, string>();
+    for (const [field, value] of [...fields]) {
+      const expires = /^(\d+):\d+$/.exec(value);
+      if (!expires || Number(expires[1]) <= now) fields.delete(field);
+    }
+    fields.set(argv[0], `${argv[2]}:0`);
+    hashes.set(keys[0], { fields, until: Date.now() + Number(argv[3]) });
+    return Promise.resolve(1);
+  }
+  if (script === TRIAL_CONSUME) {
+    if (!hash) return Promise.resolve(0);
+    for (const [field, value] of hash.fields) {
+      const expires = /^(\d+):\d+$/.exec(value);
+      if (field === argv[0] && expires && Number(expires[1]) > now) {
+        hashes.delete(keys[0]);
+        return Promise.resolve(1);
+      }
+    }
+    for (const [field, value] of [...hash.fields]) {
+      const parts = /^(\d+):(\d+)$/.exec(value);
+      if (!parts || Number(parts[1]) <= now || Number(parts[2]) + 1 >= Number(argv[2])) hash.fields.delete(field);
+      else hash.fields.set(field, `${parts[1]}:${Number(parts[2]) + 1}`);
+    }
+    if (!hash.fields.size) hashes.delete(keys[0]);
+    return Promise.resolve(0);
+  }
+  return Promise.reject(new Error('unknown script'));
 }
 
 function setup() {
   const email = address();
   const password = randomUUID();
-  const sendEmail = vi.fn().mockResolvedValue({ accepted: [email] });
+  const sendEmail = vi.fn(async (to: string, ..._rest: unknown[]) => ({ accepted: [to] }));
   const mail: EmailService = Object.assign(Object.create(EmailService.prototype), {
     emailService: { name: 'nodemailer', validateEnvKeys: ['EMAIL_HOST'], sendEmail },
   });
-  let account: User | undefined;
-  let accounts = 0;
+  const accounts: User[] = [];
+  const find = (value: string) => accounts.find(a => a.email.toLowerCase() === value.toLowerCase());
   const users = {
-    getUserByEmail: vi.fn(async (value: string) => account?.email === value ? { ...account } : undefined),
-    getUserById: vi.fn(async () => account && { ...account }),
-    activateUser: vi.fn(async () => { account!.activated = true; }),
+    getUserByEmail: vi.fn(async (value: string) => { const a = find(value); return a && { ...a }; }),
+    getUserById: vi.fn(async (id: string) => { const a = accounts.find(u => u.id === id); return a && { ...a }; }),
+    activateUser: vi.fn(async (id: string) => { accounts.find(u => u.id === id)!.activated = true; }),
   };
   // Only organisation.create and count exist: any other model, such as a
   // plan or usage row, would fail the sign-up.
   const create = vi.fn(async ({ data }) => {
     const user = data.users.create.user.create;
     // Prisma's unique constraint error names the address.
-    if (account?.email === user.email) throw new Error(`Unique constraint failed: ${user.email}`);
-    account = { id: 'owner', ...user };
-    accounts++;
-    return { id: 'new', users: [{ user: { ...account } }] };
+    if (find(user.email)) throw new Error(`Unique constraint failed: ${user.email}`);
+    const account = { id: 'owner-' + randomUUID(), ...user } as User;
+    accounts.push(account);
+    return { id: 'org-' + randomUUID(), users: [{ user: { ...account } }] };
   });
   const count = vi.fn(async () => 1);
   const repository = new OrganizationRepository(
-    { model: { organization: { create, count } } } as any, null, null
+    { model: { organization: { create, count } } } as any, null as any, null as any
   );
   const organisations = new OrganizationService(repository, { hasEmailProvider: () => mail.hasProvider() } as any);
-  const join = vi.spyOn(organisations, 'addUserToOrg');
+  const joins = [vi.spyOn(organisations, 'addUserToOrg'), vi.spyOn(repository, 'addUserToOrg')];
   const lead = vi.fn(async () => {});
   const track = vi.fn(async () => {});
-  const auth = new AuthService(users as any, organisations, mail, null, { lead } as any, { track } as any);
-  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, organisations, mail);
+  const auth = new AuthService(users as any, organisations, mail, null as any, { lead } as any, { track } as any);
+  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail);
   const controller = new TrialSignupController(service);
+  const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
+  const interceptor = new TrialResendInterceptor(new Reflector(), service);
 
-  async function dto(fields = {}) {
-    const raw = { email, password, company: ' Test business ', ...fields };
-    return { raw, body: await pipe.transform(raw, { type: 'body', metatype: LocalOwnerDto }) as LocalOwnerDto };
-  }
-  async function register(fields = {}, extra = {}, from = ip) {
-    const { raw, body } = await dto(fields);
-    return controller.register(request(raw, extra), body, from, 'test');
-  }
-  async function direct(fields = {}) {
-    return service.register((await dto(fields)).body, ip, ip, 'test');
-  }
-  const seed = (fields: Partial<User>) => {
-    account = { id: 'existing', email, providerName: 'LOCAL', activated: true, ...fields } as User;
+  // The code in the latest email to an address.
+  const codeFor = (to = email) => {
+    const html = sendEmail.mock.calls.filter(call => call[0] === to).at(-1)?.[2] as string;
+    return />(\d{8})<\/p>/.exec(html || '')?.[1] as string;
   };
-  const login = () => auth.routeAuth('LOCAL', Object.assign(new LoginUserDto(), { email, password }), '', '');
+  async function send(fields: Record<string, unknown> = {}, extra = {}, from = ip) {
+    const raw = { email, ...fields };
+    const body = await pipe.transform(raw, { type: 'body', metatype: OwnerEmailDto }) as OwnerEmailDto;
+    return controller.request(req(raw, extra), body, from);
+  }
+  async function complete(fields: Record<string, unknown> = {}, extra = {}, from = ip) {
+    const raw: Record<string, unknown> = { email, company: ' Test business ', password, ...fields };
+    if (!('code' in fields)) raw.code = codeFor(String(raw.email));
+    const body = await pipe.transform(raw, { type: 'body', metatype: TrialCompleteDto }) as TrialCompleteDto;
+    return controller.complete(req(raw, extra), body, from, 'test');
+  }
+  // Upstream's POST /auth/resend-activation, as Nest runs it: interceptor,
+  // validation, then upstream's handler.
+  async function resend(value: unknown = email, from = ip) {
+    const request = { method: 'POST', body: { email: value }, headers: {}, ip: from };
+    const context = new ExecutionContextHost([request], AuthController, upstream.resendActivation);
+    return lastValueFrom(await interceptor.intercept(context, {
+      handle: () => defer(async () => upstream.resendActivation(
+        await pipe.transform(request.body, { type: 'body', metatype: ResendActivationDto }) as ResendActivationDto
+      )),
+    }));
+  }
+  const seed = (fields: Partial<User> = {}) => {
+    accounts.push({ id: 'existing', email, providerName: 'LOCAL', activated: true, ...fields } as User);
+  };
+  const login = (value = email) => auth.routeAuth('LOCAL', Object.assign(new LoginUserDto(), { email: value, password }), '', '');
   const signup = () => auth.routeAuth('LOCAL', Object.assign(new CreateOrgUserDto(), {
     email: address(), password, provider: 'LOCAL', company: 'Normal registration',
   }), '', '');
-  return { register, direct, seed, login, signup, email, password, create, count, sendEmail,
-    users, auth, mail, join, lead, track, accounts: () => accounts, account: () => account };
+  // The service alone, without the controller's request checks.
+  const direct = {
+    send: () => service.request(email, ip),
+    complete: () => service.complete(
+      Object.assign(new TrialCompleteDto(), { email, code: '12345678', company: 'Test business', password }), ip, 'test'
+    ),
+  };
+  return {
+    send, complete, resend, direct, seed, login, signup, codeFor, email, password, create, count, sendEmail,
+    users, auth, mail, joins, lead, track, accounts,
+  };
 }
+
+const evals = (script: string) => redis.eval.mock.calls.filter(call => call[0] === script);
+const quiet = () => ['log', 'warn', 'error', 'info'].map(name => vi.spyOn(console, name as 'log').mockImplementation(() => {}));
 
 beforeEach(() => {
   vi.clearAllMocks();
   counters.clear();
+  hashes.clear();
   redis.status = 'ready';
-  redis.eval.mockImplementation(modelAttempt);
+  redis.eval.mockImplementation(modelRedis);
   for (const [key, value] of Object.entries({
     OURS_PUBLIC_TRIALS: 'true', OURS_TRIAL_ONLY: 'true', DISABLE_REGISTRATION: 'true',
     OURS_OWNER_INVITE: '', OURS_TRIAL_SOURCE_LIMIT: '', OURS_TRIAL_EMAIL_LIMIT: '', OURS_TRIAL_HOURLY_LIMIT: '',
-    REDIS_URL: 'mock', FRONTEND_URL: origin, EMAIL_FROM_NAME: 'Test',
+    REDIS_URL: 'mock', FRONTEND_URL: origin, EMAIL_FROM_NAME: 'Test', NEXT_PUBLIC_BRAND_NAME: '', OURS_EMAIL_LAYOUT: '',
     EMAIL_FROM_ADDRESS: address(), EMAIL_HOST: 'example.invalid',
     JWT_SECRET: 'mocked', NOT_SECURED: '', POSTIZ_GENERIC_OAUTH: '', POSTIZ_OAUTH_CLIENT_ID: '', DISALLOW_PLUS: '',
   })) vi.stubEnv(key, value);
@@ -171,7 +249,8 @@ describe('public trial sign-up', () => {
   ])('fails closed without the prerequisites (%s)', async (key, value, error) => {
     vi.stubEnv(key, value);
     const f = setup();
-    await expect(f.direct()).rejects.toThrow(error);
+    await expect(f.direct.send()).rejects.toThrow(error);
+    await expect(f.direct.complete()).rejects.toThrow(error);
     expect(redis.eval).not.toHaveBeenCalled();
     expect(f.count).not.toHaveBeenCalled();
     expect(f.create).not.toHaveBeenCalled();
@@ -181,182 +260,312 @@ describe('public trial sign-up', () => {
   it('refuses without an email provider, or before the first workspace exists', async () => {
     const f = setup();
     vi.spyOn(f.mail, 'hasProvider').mockReturnValueOnce(false);
-    await expect(f.register()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
     expect(redis.eval).not.toHaveBeenCalled();
     f.count.mockResolvedValueOnce(0);
-    await expect(f.register()).rejects.toThrow(ServiceUnavailableException);
-    expect(f.create).not.toHaveBeenCalled();
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
     expect(f.sendEmail).not.toHaveBeenCalled();
+
+    await f.send();
+    f.count.mockResolvedValueOnce(0);
+    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    expect(f.create).not.toHaveBeenCalled();
   });
 
-  it('creates one inactive local owner in a new workspace and sends only a private verification', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('emails an eight-digit code to the address and stores nothing else', async () => {
+    const logs = quiet();
     const fetch = vi.spyOn(globalThis, 'fetch');
     const f = setup();
-    await expect(f.register({ email: '  ' + f.email.toUpperCase() + ' ' })).resolves.toEqual({ activate: true });
-    expect(f.accounts()).toBe(1);
+    await expect(f.send({ email: '  ' + f.email.toUpperCase() + ' ' })).resolves.toEqual({ sent: true });
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.accounts).toHaveLength(0);
+    expect(f.sendEmail).toHaveBeenCalledTimes(1);
+    const [to, subject, html, fromName, fromAddress, replyTo, headers] = f.sendEmail.mock.calls[0] as unknown as string[];
+    expect(to === f.email).toBe(true);
+    expect(subject).toBe('Your Kanosena verification code');
+    expect([fromName, fromAddress]).toEqual([process.env.EMAIL_FROM_NAME, process.env.EMAIL_FROM_ADDRESS]);
+    expect(replyTo).toBeUndefined();
+    expect(headers).toBeUndefined();
+    const code = f.codeFor();
+    expect(code).toMatch(/^\d{8}$/);
+    expect(html).toContain('It expires in 10 minutes. Do not share it with anyone.');
+    expect(html).toContain('If you did not ask for this code, you can ignore this email.');
+    expect(html).not.toContain('/auth/');
+
+    // Redis holds only digests and expiry times.
+    const stored = JSON.stringify([redis.eval.mock.calls, [...counters], [...hashes].map(([k, v]) => [k, [...v.fields]])]);
+    expect([f.email, code, ip].some(value => stored.includes(value))).toBe(false);
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(f.login()).rejects.toThrow('Invalid user name or password');
+  });
+
+  it('creates one activated owner in a new workspace only with the code, without marketing or a session', async () => {
+    const logs = quiet();
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const f = setup();
+    await f.send();
+    const password = ' ' + f.password + ' ';
+    await expect(f.complete({ password })).resolves.toEqual({ created: true });
+    expect(f.create).toHaveBeenCalledTimes(1);
     const data = f.create.mock.calls[0][0].data;
     expect(data.name).toBe('Test business');
     expect(data.users.create.role).toBe('SUPERADMIN');
-    expect(data.users.create.user.create).toMatchObject({ providerName: 'LOCAL', activated: false, password: 'hashed' });
+    expect(data.users.create.user.create).toMatchObject({ providerName: 'LOCAL', activated: true, password: 'hashed' });
     expect(data.users.create.user.create.email === f.email).toBe(true);
     expect(data.users.create.user.create.isSuperAdmin).toBeUndefined();
-    expect(f.join).not.toHaveBeenCalled();
+    // The password is used exactly as typed.
+    expect(vi.mocked(AuthChecker.hashPassword)).toHaveBeenCalledWith(password);
+    for (const join of f.joins) expect(join).not.toHaveBeenCalled();
     expect(f.lead).not.toHaveBeenCalled();
     expect(f.track).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     expect(NewsletterService.register).not.toHaveBeenCalled();
+    // No activation email, link or session token.
     expect(f.sendEmail).toHaveBeenCalledTimes(1);
-    expect(f.sendEmail.mock.calls[0][0] === f.email).toBe(true);
-    const [claims] = vi.mocked(AuthChecker.signJWT).mock.calls[0];
-    expect(claims).toMatchObject({ id: 'owner', activated: false });
-    expect(typeof claims.ownerActivation).toBe('string');
-    expect(claims).not.toHaveProperty('email');
-    const stored = JSON.stringify([redis.eval.mock.calls, claims, f.sendEmail.mock.calls[0][2]]);
-    expect([f.email, f.password, ip].some(value => stored.includes(value))).toBe(false);
-    expect(log).not.toHaveBeenCalled();
-    await expect(f.login()).rejects.toThrow('not activated');
-
-    // The link still works, without marketing, after sign-up is switched off.
-    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
-    vi.mocked(AuthChecker.verifyJWT).mockReturnValue(claims);
-    await expect(f.auth.activate('mock', 'visitor')).resolves.toBeTruthy();
-    expect(f.users.activateUser).toHaveBeenCalledWith('owner');
-    expect(NewsletterService.register).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
-    await expect(f.auth.activate('mock', '')).resolves.toBe(false);
+    expect(AuthChecker.signJWT).not.toHaveBeenCalled();
+    expect(f.users.activateUser).not.toHaveBeenCalled();
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+    // The page then signs in as usual.
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
   });
 
-  it('keeps resends private after sign-up closes, and leaves other installations upstream', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('keeps earlier codes after a resend, and spends them all on success', async () => {
+    quiet();
     const f = setup();
-    await f.register();
-    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
-    expect(privateActivations()).toBe(true);
-    await expect(f.auth.resendActivationEmail(f.email)).resolves.toBe(true);
-    const [, resent] = vi.mocked(AuthChecker.signJWT).mock.calls;
-    expect(typeof resent[0].ownerActivation).toBe('string');
-    expect(resent[0]).not.toHaveProperty('email');
-    expect(log).not.toHaveBeenCalled();
-    vi.mocked(AuthChecker.verifyJWT).mockReturnValue(resent[0]);
-    await expect(f.auth.activate('mock', 'visitor')).resolves.toBeTruthy();
-    expect(NewsletterService.register).not.toHaveBeenCalled();
-
-    // Without our switches, upstream's resend is unchanged.
-    vi.stubEnv('OURS_PUBLIC_TRIALS', 'true');
-    const other = setup();
-    await other.register();
-    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
-    vi.stubEnv('OURS_TRIAL_ONLY', undefined);
-    expect(privateActivations()).toBe(false);
-    await expect(other.auth.resendActivationEmail(other.email)).resolves.toBe(true);
-    const upstream = vi.mocked(AuthChecker.signJWT).mock.calls.at(-1)![0];
-    expect(upstream).toMatchObject({ email: other.email });
-    expect(upstream).not.toHaveProperty('ownerActivation');
+    await f.send();
+    const first = f.codeFor();
+    await f.send();
+    const second = f.codeFor();
+    expect(f.sendEmail).toHaveBeenCalledTimes(2);
+    await expect(f.complete({ code: first })).resolves.toEqual({ created: true });
+    await expect(f.complete({ code: second })).rejects.toThrow(BadRequestException);
+    await expect(f.complete({ code: first })).rejects.toThrow(BadRequestException);
+    expect(f.create).toHaveBeenCalledTimes(1);
   });
 
-  it('answers the same for an existing address and never touches that account', async () => {
+  it('allows four wrong codes, voids every code at the fifth, from any network', async () => {
+    quiet();
     const f = setup();
-    const fresh = await f.register();
+    await f.send();
+    const code = f.codeFor();
+    for (let i = 0; i < 4; i++) {
+      await expect(f.complete({ code: other(code) }, {}, `198.51.100.${i}`)).rejects.toThrow(BadRequestException);
+    }
+    await expect(f.complete({ code })).resolves.toEqual({ created: true });
+
+    const g = setup();
+    await g.send();
+    const lost = g.codeFor();
+    for (let i = 0; i < 5; i++) {
+      await expect(g.complete({ code: other(lost) }, {}, `198.51.100.${i}`)).rejects.toThrow(BadRequestException);
+    }
+    await expect(g.complete({ code: lost })).rejects.toThrow(BadRequestException);
+    expect(g.create).not.toHaveBeenCalled();
+    // A new code starts again.
+    await g.send();
+    await expect(g.complete()).resolves.toEqual({ created: true });
+  });
+
+  it('expires a code after ten minutes', async () => {
+    quiet();
+    const now = vi.spyOn(Date, 'now');
+    const start = Date.now();
+    now.mockReturnValue(start);
+    const f = setup();
+    await f.send();
+    now.mockReturnValue(start + MINUTES_10 - 1);
+    await expect(f.complete()).resolves.toEqual({ created: true });
+
+    const g = setup();
+    now.mockReturnValue(start);
+    await g.send();
+    now.mockReturnValue(start + MINUTES_10);
+    await expect(g.complete()).rejects.toThrow(BadRequestException);
+    expect(g.create).not.toHaveBeenCalled();
+  });
+
+  it('answers the same for an existing address, and never emails, changes or reveals it', async () => {
+    quiet();
+    const f = setup();
+    const fresh = await f.send();
     for (const activated of [true, false]) {
       const g = setup();
       g.seed({ activated });
-      await expect(g.register()).resolves.toEqual(fresh);
-      expect(g.create).not.toHaveBeenCalled();
+      redis.eval.mockClear();
+      await expect(g.send()).resolves.toEqual(fresh);
       expect(g.sendEmail).not.toHaveBeenCalled();
+      expect(evals(TRIAL_ISSUE)).toHaveLength(0);
+      // Without a code there is nothing to tell apart from a wrong one.
+      await expect(g.complete({ code: '12345678' })).rejects.toThrow(BadRequestException);
+      expect(g.create).not.toHaveBeenCalled();
       expect(g.users.activateUser).not.toHaveBeenCalled();
-      expect(g.join).not.toHaveBeenCalled();
-      expect(g.account()).toMatchObject({ id: 'existing', activated });
+      for (const join of g.joins) expect(join).not.toHaveBeenCalled();
+      expect(g.accounts).toEqual([expect.objectContaining({ id: 'existing', activated })]);
     }
   });
 
-  it('creates one account for simultaneous duplicate submissions', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  it('answers 409 only after a valid code, and never passes on database details', async () => {
+    quiet();
     const f = setup();
-    const results = await Promise.all([f.register(), f.register({}, {}, '198.51.100.1')]);
-    expect(results).toEqual([{ activate: true }, { activate: true }]);
-    expect(f.accounts()).toBe(1);
-    expect(f.sendEmail).toHaveBeenCalledTimes(1);
-    expect(f.join).not.toHaveBeenCalled();
-    expect(log).not.toHaveBeenCalled();
+    await f.send();
+    // An account made for the address after the code was sent.
+    f.seed();
+    const refused = await f.complete().catch((e: Error) => e);
+    expect(refused).toBeInstanceOf(ConflictException);
+    expect(f.create).not.toHaveBeenCalled();
+
+    // Another sign-up wins the unique constraint during the create.
+    const g = setup();
+    await g.send();
+    g.create.mockImplementationOnce(async ({ data }) => {
+      g.seed();
+      throw new Error(`Unique constraint failed: ${data.users.create.user.create.email}`);
+    });
+    const raced = await g.complete().catch((e: Error) => e);
+    expect(raced).toBeInstanceOf(ConflictException);
+    expect(JSON.stringify((raced as ConflictException).getResponse())).not.toContain(g.email);
   });
 
-  it('refuses team inputs, sessions, other origins, extra fields and invalid details before counting', async () => {
+  it('spends a code once when it is submitted twice at the same time', async () => {
+    quiet();
     const f = setup();
-    for (const extra of [
+    await f.send();
+    const results = await Promise.allSettled([f.complete(), f.complete({}, {}, '198.51.100.1')]);
+    expect(results.filter(r => r.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: { created: true } }]);
+    const [failed] = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(failed.reason).toBeInstanceOf(BadRequestException);
+    expect(f.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps simultaneous sign-ups for different addresses apart', async () => {
+    quiet();
+    const f = setup();
+    const people = [address(), address(), address()].map((email, i) => ({ email, company: `Business ${i + 1}` }));
+    await Promise.all(people.map(({ email }, i) => f.send({ email }, {}, `198.51.100.${i}`)));
+    // One address's code does nothing for another.
+    await expect(f.complete({ email: people[1].email, code: f.codeFor(people[0].email) })).rejects.toThrow(BadRequestException);
+    await expect(Promise.all(people.map(person => f.complete(person, {}, '192.0.2.1'))))
+      .resolves.toEqual(people.map(() => ({ created: true })));
+    expect(f.create).toHaveBeenCalledTimes(3);
+    for (const { email, company } of people) {
+      const [call] = f.create.mock.calls.filter(([{ data }]) => data.name === company);
+      expect(call[0].data.users.create.user.create.email === email).toBe(true);
+    }
+    for (const join of f.joins) expect(join).not.toHaveBeenCalled();
+    await expect(Promise.all(people.map(({ email }) => f.login(email)))).resolves.toHaveLength(3);
+  });
+
+  it('refuses team inputs, sessions, other origins, extra fields and invalid details before counting or spending', async () => {
+    quiet();
+    const f = setup();
+    const refusals = [
       { cookies: { org: 'team' } }, { cookies: { showorg: 'other' } }, { cookies: { auth: 'session' } },
       { cookies: { impersonate: 'other' } }, { headers: { origin, org: 'team' } }, { headers: { origin, auth: 'session' } },
-      { query: { org: 'team' } }, { headers: { origin: 'https://other.example.invalid' } }, { headers: {} },
-      { is: () => false },
-    ]) await expect(f.register({}, extra)).rejects.toThrow(BadRequestException);
+      { headers: { origin, showorg: 'other' } }, { query: { org: 'team' } },
+      { headers: { origin: 'https://other.example.invalid' } }, { headers: {} }, { is: () => false },
+    ];
+    for (const extra of refusals) {
+      await expect(f.send({}, extra)).rejects.toThrow(BadRequestException);
+      await expect(f.complete({ code: '12345678' }, extra)).rejects.toThrow(BadRequestException);
+    }
     for (const fields of [
-      { provider: 'GOOGLE' }, { providerToken: 'x' }, { orgId: 'team' }, { role: 'ADMIN' }, { code: 'x' },
+      { password: f.password }, { company: 'Test business' }, { code: '12345678' }, { provider: 'LOCAL' },
+      { datafast_visitor_id: 'x' }, { email: 'bad' }, { email: undefined },
+    ]) await expect(f.send(fields)).rejects.toThrow(BadRequestException);
+    for (const fields of [
+      { provider: 'GOOGLE' }, { providerToken: 'x' }, { orgId: 'team' }, { role: 'ADMIN' },
       { datafast_visitor_id: 'x' }, { attribution: { gclid: 'x' } }, { trackSignup: true },
+      { code: '1234567' }, { code: '123456789' }, { code: ' 12345678' }, { code: '1234567a' },
+      { code: 12345678 }, { code: '１２３４５６７８' }, { code: undefined },
       { email: 'bad' }, { email: undefined }, { password: 'x'.repeat(11) }, { password: 'x'.repeat(65) },
-      { password: 123456789012 }, { company: '  ab  ' }, { company: 'x'.repeat(129) }, { company: undefined },
-    ]) await expect(f.register(fields)).rejects.toThrow(BadRequestException);
+      { password: '€'.repeat(25) }, { password: 123456789012 }, { password: undefined },
+      { company: '  ab  ' }, { company: 'x'.repeat(129) }, { company: undefined },
+    ]) await expect(f.complete({ code: '12345678', ...fields })).rejects.toThrow(BadRequestException);
     vi.stubEnv('DISALLOW_PLUS', 'true');
-    await expect(f.register({ email: 'owner+ads@example.invalid' })).rejects.toThrow(BadRequestException);
+    await expect(f.send({ email: 'owner+ads@example.invalid' })).rejects.toThrow(BadRequestException);
+    await expect(f.complete({ email: 'owner+ads@example.invalid', code: '12345678' })).rejects.toThrow(BadRequestException);
     expect(redis.eval).not.toHaveBeenCalled();
     expect(f.create).not.toHaveBeenCalled();
     vi.stubEnv('DISALLOW_PLUS', '');
-    await expect(f.register({ company: 'x'.repeat(128), password: 'x'.repeat(64) })).resolves.toEqual({ activate: true });
+
+    // The app's signed-out requests carry no session; an empty header is no session.
+    await expect(f.send({}, { headers: { origin, auth: '' } })).resolves.toEqual({ sent: true });
+    await expect(f.complete({ company: 'x'.repeat(128), password: '€'.repeat(24) }))
+      .resolves.toEqual({ created: true });
     expect(f.create.mock.calls[0][0].data.name).toBe('x'.repeat(128));
   });
 
-  it('limits attempts per source, per address and for the whole service', async () => {
+  it('limits sends per source, per address and for the whole service', async () => {
+    quiet();
     vi.stubEnv('OURS_TRIAL_SOURCE_LIMIT', '2');
     const f = setup();
-    await f.register({ email: address() });
-    await f.register({ email: address() });
-    await expect(f.register({ email: address() })).rejects.toThrow(ThrottlerException);
-    await expect(f.register({ email: address() }, {}, '198.51.100.1')).resolves.toEqual({ activate: true });
+    await f.send({ email: address() });
+    await f.send({ email: address() });
+    await expect(f.send({ email: address() })).rejects.toThrow(ThrottlerException);
+    await expect(f.send({ email: address() }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
 
     // Cloudflare's address counts, not one the client can set.
     const edge = (value: string) => ({ headers: { origin, 'cf-connecting-ip': value } });
-    await f.register({ email: address() }, edge('192.0.2.1'), '198.51.100.2');
-    await f.register({ email: address() }, edge('192.0.2.1'), '198.51.100.3');
-    await expect(f.register({ email: address() }, edge('192.0.2.1'), '198.51.100.4')).rejects.toThrow(ThrottlerException);
+    await f.send({ email: address() }, edge('192.0.2.1'), '198.51.100.2');
+    await f.send({ email: address() }, edge('192.0.2.1'), '198.51.100.3');
+    await expect(f.send({ email: address() }, edge('192.0.2.1'), '198.51.100.4')).rejects.toThrow(ThrottlerException);
 
     // An IPv6 /64 is one source.
-    await f.register({ email: address() }, {}, '2001:db8:1:2::1');
-    await f.register({ email: address() }, {}, '2001:db8:1:2:ffff::5');
-    await expect(f.register({ email: address() }, {}, '2001:db8:1:2:abcd::9')).rejects.toThrow(ThrottlerException);
-    await expect(f.register({ email: address() }, {}, '2001:db8:1:3::1')).resolves.toEqual({ activate: true });
+    await f.send({ email: address() }, {}, '2001:db8:1:2::1');
+    await f.send({ email: address() }, {}, '2001:db8:1:2:ffff::5');
+    await expect(f.send({ email: address() }, {}, '2001:db8:1:2:abcd::9')).rejects.toThrow(ThrottlerException);
+    await expect(f.send({ email: address() }, {}, '2001:db8:1:3::1')).resolves.toEqual({ sent: true });
 
+    // Resends count against the address, from any network, existing or not.
     vi.stubEnv('OURS_TRIAL_EMAIL_LIMIT', '2');
     const g = setup();
-    await g.register({}, {}, '198.51.100.10');
-    await g.register({ email: ' ' + g.email.toUpperCase() }, {}, '198.51.100.11');
-    await expect(g.register({}, {}, '198.51.100.12')).rejects.toThrow(ThrottlerException);
-    expect(g.sendEmail).toHaveBeenCalledTimes(1);
+    await g.send({}, {}, '198.51.100.10');
+    await g.send({ email: ' ' + g.email.toUpperCase() }, {}, '198.51.100.11');
+    await expect(g.send({}, {}, '198.51.100.12')).rejects.toThrow(ThrottlerException);
+    expect(g.sendEmail).toHaveBeenCalledTimes(2);
+    // Codes already sent still work once the sends are used up.
+    await expect(g.complete({}, {}, '198.51.100.13')).resolves.toEqual({ created: true });
 
     counters.clear();
     vi.stubEnv('OURS_TRIAL_HOURLY_LIMIT', '2');
     const h = setup();
-    await h.register({ email: address() }, {}, '198.51.100.20');
-    await h.register({ email: address() }, {}, '198.51.100.21');
-    const creates = h.create.mock.calls.length;
+    await h.send({ email: address() }, {}, '198.51.100.20');
+    await h.send({ email: address() }, {}, '198.51.100.21');
     const lookups = h.count.mock.calls.length;
-    await expect(h.register({ email: address() }, {}, '198.51.100.22')).rejects.toThrow(ThrottlerException);
-    expect(h.create.mock.calls.length).toBe(creates);
+    await expect(h.send({ email: address() }, {}, '198.51.100.22')).rejects.toThrow(ThrottlerException);
     expect(h.count.mock.calls.length).toBe(lookups);
+    expect(h.sendEmail).toHaveBeenCalledTimes(2);
   });
 
-  it('keys the limits by keyed digests, with tunable values', async () => {
+  it('keys Redis by keyed digests, with tunable limits', async () => {
+    quiet();
     const f = setup();
-    await f.register();
-    const [script, count, ...args] = redis.eval.mock.calls[0];
+    await f.send();
+    const code = f.codeFor();
+    await f.complete();
+    const [script, count, ...args] = evals(TRIAL_ATTEMPT)[0];
     expect(typeof script).toBe('string');
     expect(count).toBe(3);
     expect(args.slice(3)).toEqual([10, 3, 60, 3600, 86400, 3600]);
     const keys = args.slice(0, 3) as string[];
     expect(keys[2]).toBe('ours:trial-signup:v1:all');
-    expect(keys.some(key => key.includes(f.email) || key.includes(ip))).toBe(false);
+    const [issued] = evals(TRIAL_ISSUE);
+    const [spent] = evals(TRIAL_CONSUME);
+    expect(issued[2]).toMatch(/^ours:trial-signup:v1:codes:[a-f0-9]{64}$/);
+    expect(spent[2]).toBe(issued[2]);
+    expect(spent[3]).toBe(issued[3]);
+    expect(issued[3]).toMatch(/^[a-f0-9]{64}$/);
+    expect(issued[5] - issued[4]).toBe(MINUTES_10);
+    expect(spent[5]).toBe(5);
+    const everything = JSON.stringify(redis.eval.mock.calls);
+    expect([f.email, code, f.password, ip, 'Test business'].some(value => everything.includes(value))).toBe(false);
+    // Another signing key, the same source and address: other keys.
     vi.stubEnv('JWT_SECRET', randomUUID());
-    await f.register();
-    expect(redis.eval.mock.calls[1].slice(2, 4)).not.toEqual(keys.slice(0, 2));
+    await f.send();
+    const [source, email] = evals(TRIAL_ATTEMPT)[1].slice(2, 4);
+    expect(source).not.toBe(keys[0]);
+    expect(email).not.toBe(keys[1]);
     expect(trialSource('::ffff:203.0.113.7')).toBe('203.0.113.7');
     expect(trialSource('2001:0db8:0001:0002:ffff::5')).toBe(trialSource('2001:db8:1:2::1'));
     expect(trialSource('2001:db8:1:2:3:4:5:6')).toBe('2001:db8:1:2::/64');
@@ -368,69 +577,177 @@ describe('public trial sign-up', () => {
     expect(trialAttemptLimits({ OURS_TRIAL_HOURLY_LIMIT: '500' })[2].limit).toBe(500);
   });
 
-  it('fails closed when the limiter is unavailable, slow or failing', async () => {
+  it('fails closed when Redis is unavailable, slow or failing, at every step', async () => {
+    quiet();
     const f = setup();
     redis.status = 'reconnecting';
-    await expect(f.register()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.complete({ code: '12345678' })).rejects.toThrow(ServiceUnavailableException);
     redis.status = 'ready';
     redis.eval.mockRejectedValueOnce(new Error('NOSCRIPT'));
-    await expect(f.register()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
+    // The limit passed, storing the code failed: nothing is emailed.
+    redis.eval.mockImplementationOnce(modelRedis).mockRejectedValueOnce(new Error(f.email));
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+
     vi.useFakeTimers();
     redis.eval.mockImplementationOnce(() => new Promise(resolve => setTimeout(() => resolve(1), 5000)));
-    const late = expect(f.register()).rejects.toThrow(ServiceUnavailableException);
+    const late = f.send().catch((e: Error) => e);
     await vi.advanceTimersByTimeAsync(5100);
-    await late;
-    expect(f.count).not.toHaveBeenCalled();
+    expect(await late).toBeInstanceOf(ServiceUnavailableException);
+    vi.useRealTimers();
+
+    await f.send();
+    redis.eval.mockRejectedValueOnce(new Error('READONLY'));
+    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
     expect(f.create).not.toHaveBeenCalled();
-    expect(f.sendEmail).not.toHaveBeenCalled();
+    // The code was not spent.
+    await expect(f.complete()).resolves.toEqual({ created: true });
   });
 
   it('reports a database failure honestly without passing on its details', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const logs = quiet();
     const f = setup();
     f.users.getUserByEmail.mockRejectedValueOnce(new Error(f.email));
-    const refused = await f.register().catch((e: Error) => e);
+    const refused = await f.send().catch((e: Error) => e);
     expect(refused).toBeInstanceOf(ServiceUnavailableException);
     expect(JSON.stringify((refused as ServiceUnavailableException).getResponse())).not.toContain(f.email);
-    f.create.mockRejectedValueOnce(new Error(f.email));
-    await expect(f.register()).rejects.toThrow(ServiceUnavailableException);
-    expect(f.accounts()).toBe(0);
     expect(f.sendEmail).not.toHaveBeenCalled();
-    expect(log).not.toHaveBeenCalled();
+
+    await f.send();
+    f.create.mockRejectedValueOnce(new Error(f.email));
+    const failed = await f.complete().catch((e: Error) => e);
+    expect(failed).toBeInstanceOf(ServiceUnavailableException);
+    expect(JSON.stringify((failed as ServiceUnavailableException).getResponse())).not.toContain(f.email);
+    expect(f.accounts).toHaveLength(0);
+    // The code is spent: a new one is needed.
+    await expect(f.complete()).rejects.toThrow(BadRequestException);
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
   });
 
-  it('says so when the verification email was not delivered, and a resend can follow', async () => {
-    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('says so when the code email fails or times out, without retrying or logging', async () => {
+    const logs = quiet();
     const f = setup();
-    f.sendEmail.mockRejectedValue(new Error(f.email));
-    const refused = await f.register().catch((e: Error) => e);
+    f.sendEmail.mockRejectedValueOnce(new Error(f.email));
+    const refused = await f.send().catch((e: Error) => e);
     expect(refused).toBeInstanceOf(ServiceUnavailableException);
     expect(JSON.stringify((refused as ServiceUnavailableException).getResponse())).not.toContain(f.email);
-    expect(f.sendEmail).toHaveBeenCalledTimes(3);
-    expect(log).not.toHaveBeenCalled();
-    expect(warn.mock.calls).toEqual([['Private email delivery failed after 3 attempts.']]);
-    expect(f.account()).toMatchObject({ activated: false });
-    await expect(f.login()).rejects.toThrow('not activated');
+    expect(f.sendEmail).toHaveBeenCalledTimes(1);
 
-    // A repeated submit neither creates a second account nor reveals anything.
-    await expect(f.register()).resolves.toEqual({ activate: true });
-    expect(f.accounts()).toBe(1);
-    expect(f.sendEmail).toHaveBeenCalledTimes(3);
+    vi.useFakeTimers();
+    f.sendEmail.mockImplementationOnce(() => new Promise(() => {}));
+    const late = f.send().catch((e: Error) => e);
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(await late).toBeInstanceOf(ServiceUnavailableException);
+    vi.useRealTimers();
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
 
-    // The existing resend works once mail is back, even with sign-up closed.
-    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
-    f.sendEmail.mockResolvedValue({ accepted: [f.email] });
-    await expect(f.auth.resendActivationEmail(f.email)).resolves.toBe(true);
-    expect(f.sendEmail).toHaveBeenCalledTimes(4);
-    expect(log).not.toHaveBeenCalled();
+    // Mail is back: asking again sends a code that works.
+    await expect(f.send()).resolves.toEqual({ sent: true });
+    await expect(f.complete()).resolves.toEqual({ created: true });
   });
 
   it('leaves upstream registration closed while trials are on', async () => {
-    vi.spyOn(console, 'log').mockImplementation(() => {});
+    quiet();
     const f = setup();
     await expect(f.auth.canRegister('LOCAL')).resolves.toBe(false);
     await expect(f.signup()).rejects.toThrow('Registration is disabled');
     expect(f.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("upstream's activation resend while trials are on", () => {
+  it('answers the same for every account and emails only an inactive one', async () => {
+    quiet();
+    const unknown = setup();
+    await expect(unknown.resend()).resolves.toEqual({ success: true });
+    expect(unknown.sendEmail).not.toHaveBeenCalled();
+
+    const active = setup();
+    active.seed();
+    await expect(active.resend()).resolves.toEqual({ success: true });
+    expect(active.sendEmail).not.toHaveBeenCalled();
+
+    const inactive = setup();
+    inactive.seed({ activated: false });
+    await expect(inactive.resend()).resolves.toEqual({ success: true });
+    expect(inactive.sendEmail).toHaveBeenCalledTimes(1);
+    expect(inactive.sendEmail.mock.calls[0][1]).toBe('Activate your account');
+    expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
+  });
+
+  it('shares the sign-up limits and fails closed', async () => {
+    quiet();
+    vi.stubEnv('OURS_TRIAL_EMAIL_LIMIT', '2');
+    const f = setup();
+    await f.send();
+    await f.resend(f.email.toUpperCase(), '198.51.100.1');
+    await expect(f.resend(f.email, '198.51.100.2')).rejects.toThrow(ThrottlerException);
+    await expect(f.send({}, {}, '198.51.100.3')).rejects.toThrow(ThrottlerException);
+
+    const g = setup();
+    g.seed({ activated: false });
+    redis.status = 'reconnecting';
+    await expect(g.resend()).rejects.toThrow(ServiceUnavailableException);
+    expect(g.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(g.sendEmail).not.toHaveBeenCalled();
+    redis.status = 'ready';
+
+    // Upstream's own validation still refuses a bad address, uncounted.
+    redis.eval.mockClear();
+    await expect(g.resend('bad')).rejects.toThrow(BadRequestException);
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  it('is unchanged when trials are off', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
+    const f = setup();
+    await expect(f.resend()).resolves.toEqual({ success: false, message: 'User not found' });
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+});
+
+describe.runIf(!!process.env.OURS_TEST_REDIS_URL)('the Redis scripts on a real Redis', () => {
+  it('behave like the model above, step by step', async () => {
+    const { Redis } = await import('ioredis');
+    const real = new Redis(process.env.OURS_TEST_REDIS_URL!);
+    const id = randomUUID();
+    const codes = `ours:trial-signup:test:${id}:codes`;
+    const limits = [`ours:trial-signup:test:${id}:a`, `ours:trial-signup:test:${id}:b`];
+    const state = async () => {
+      const fields = await real.hgetall(codes);
+      return Object.keys(fields).length ? fields : undefined;
+    };
+    const steps: [string, string[], (string | number)[]][] = [
+      [TRIAL_ATTEMPT, limits, [2, 1, 60, 60]],
+      [TRIAL_ATTEMPT, limits, [2, 1, 60, 60]],
+      [TRIAL_ISSUE, [codes], ['a', 1000, 601000, MINUTES_10]],
+      [TRIAL_ISSUE, [codes], ['b', 2000, 602000, MINUTES_10]],
+      [TRIAL_CONSUME, [codes], ['x', 3000, 5]],
+      [TRIAL_CONSUME, [codes], ['x', 3000, 5]],
+      [TRIAL_CONSUME, [codes], ['x', 3000, 5]],
+      [TRIAL_CONSUME, [codes], ['x', 3000, 5]],
+      [TRIAL_ISSUE, [codes], ['c', 4000, 604000, MINUTES_10]],
+      [TRIAL_CONSUME, [codes], ['x', 4000, 5]],
+      [TRIAL_CONSUME, [codes], ['a', 5000, 5]],
+      [TRIAL_CONSUME, [codes], ['c', 700000, 5]],
+      [TRIAL_ISSUE, [codes], ['d', 800000, 1400000, MINUTES_10]],
+      [TRIAL_CONSUME, [codes], ['d', 800001, 5]],
+      [TRIAL_CONSUME, [codes], ['d', 800002, 5]],
+    ];
+    try {
+      for (const [script, keys, args] of steps) {
+        const expected = await modelRedis(script, keys.length, ...keys, ...args);
+        expect(await real.eval(script, keys.length, ...keys, ...args)).toBe(expected);
+        const modelled = hashes.get(codes);
+        expect(await state()).toEqual(modelled ? Object.fromEntries(modelled.fields) : undefined);
+      }
+      expect(await real.mget(...limits)).toEqual(limits.map(key => String(counters.get(key))));
+    } finally {
+      await real.del(codes, ...limits);
+      real.disconnect();
+    }
   });
 });

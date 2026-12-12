@@ -1,8 +1,9 @@
-// OURS: bounded attempts for the public trial sign-up, per source, per
-// address and for the whole service. Redis only sees keyed digests, never
-// an address or an IP. See ours/docs/trial-signup.md for tuning and reset.
+// OURS: Redis state for the public trial sign-up. Bounded attempts per
+// source, per address and for the whole service, and the emailed codes.
+// Redis only sees keyed digests and expiry times, never an address, an IP,
+// a code or a password. See ours/docs/trial-signup.md for tuning and reset.
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomInt } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { strictRedis } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -10,6 +11,10 @@ import { strictRedis } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.i
 const PREFIX = 'ours:trial-signup:v1';
 const HOUR = 60 * 60;
 const DAY = 24 * HOUR;
+
+// A code lasts 10 minutes and survives 4 wrong guesses: the 5th voids it.
+export const TRIAL_CODE_MINUTES = 10;
+export const TRIAL_CODE_GUESSES = 5;
 
 // Whole numbers from 1 to 100000. Anything else keeps the default.
 const setting = (value: string | undefined, fallback: number) => {
@@ -20,15 +25,15 @@ const setting = (value: string | undefined, fallback: number) => {
 export const trialAttemptLimits = (env: NodeJS.ProcessEnv = process.env) => [
   // one network, allowing for an office or a mobile network sharing an address
   { name: 'source', limit: setting(env.OURS_TRIAL_SOURCE_LIMIT, 10), seconds: HOUR },
-  // one address: a typo or a retry, never a stream of emails to someone
+  // one address: a typo or a resend, never a stream of emails to someone
   { name: 'email', limit: setting(env.OURS_TRIAL_EMAIL_LIMIT, 3), seconds: DAY },
-  // the whole service: a ceiling on new accounts and verification emails
+  // the whole service: a ceiling on verification emails
   { name: 'all', limit: setting(env.OURS_TRIAL_HOURLY_LIMIT, 60), seconds: HOUR },
 ];
 
 // Counts only when every limit has room, in one step. Each window starts at
 // its first attempt and ends with the key.
-const ATTEMPT = `
+export const TRIAL_ATTEMPT = `
   local n = #KEYS
   for i = 1, n do
     if tonumber(redis.call('get', KEYS[i]) or '0') >= tonumber(ARGV[i]) then return 0 end
@@ -38,6 +43,49 @@ const ATTEMPT = `
     if redis.call('ttl', KEYS[i]) < 0 then redis.call('expire', KEYS[i], ARGV[n + i]) end
   end
   return 1
+`;
+
+// One hash per address. Each field is a keyed digest of the address and one
+// code; its value is "<expiry in ms>:<wrong guesses>". A new code is added
+// beside the others: sending again never voids a code already sent. The key
+// lives as long as its newest code.
+// ARGV: code digest, now, expiry of the new code, lifetime in ms.
+export const TRIAL_ISSUE = `
+  local now = tonumber(ARGV[2])
+  local live = redis.call('hgetall', KEYS[1])
+  for i = 1, #live, 2 do
+    local expires = string.match(live[i + 1], '^(%d+):%d+$')
+    if not expires or tonumber(expires) <= now then redis.call('hdel', KEYS[1], live[i]) end
+  end
+  redis.call('hset', KEYS[1], ARGV[1], ARGV[3] .. ':0')
+  redis.call('pexpire', KEYS[1], ARGV[4])
+  return 1
+`;
+
+// Check and spend in one step, so only one of any simultaneous requests can
+// succeed. A live match deletes the whole hash: every code for the address
+// is spent. Otherwise each live code counts one wrong guess, whichever code
+// was meant, and is voided at the limit. No hash: nothing to count.
+// ARGV: code digest, now, guesses allowed per code.
+export const TRIAL_CONSUME = `
+  local now = tonumber(ARGV[2])
+  local live = redis.call('hgetall', KEYS[1])
+  for i = 1, #live, 2 do
+    local expires = string.match(live[i + 1], '^(%d+):%d+$')
+    if live[i] == ARGV[1] and expires and tonumber(expires) > now then
+      redis.call('del', KEYS[1])
+      return 1
+    end
+  end
+  for i = 1, #live, 2 do
+    local expires, wrong = string.match(live[i + 1], '^(%d+):(%d+)$')
+    if not expires or tonumber(expires) <= now or tonumber(wrong) + 1 >= tonumber(ARGV[3]) then
+      redis.call('hdel', KEYS[1], live[i])
+    else
+      redis.call('hset', KEYS[1], live[i], expires .. ':' .. (tonumber(wrong) + 1))
+    end
+  end
+  return 0
 `;
 
 // A household or a phone usually has a whole IPv6 /64: count it once.
@@ -56,18 +104,21 @@ export function trialSource(ip: string | undefined) {
   return groups.slice(0, 4).map(g => parseInt(g, 16).toString(16)).join(':') + '::/64';
 }
 
-// Keyed, so a copy of Redis cannot be matched against guessed addresses.
-const digest = (purpose: string, value: string) =>
-  createHmac('sha256', process.env.JWT_SECRET!)
-    .update(`kanosena-trial-${purpose}-v1\0`)
-    .update(value)
-    .digest('hex');
+// Keyed, so a copy of Redis cannot be matched against guessed addresses or
+// codes. Fails closed without the key.
+const digest = (purpose: string, ...values: string[]) => {
+  if (!process.env.JWT_SECRET?.trim()) throw new ServiceUnavailableException();
+  const hmac = createHmac('sha256', process.env.JWT_SECRET!).update(`kanosena-trial-${purpose}-v1\0`);
+  values.forEach((value, i) => hmac.update(i ? '\0' + value : value));
+  return hmac.digest('hex');
+};
+
+const codes = (email: string) => `${PREFIX}:codes:${digest('codes', email)}`;
 
 @Injectable()
 export class TrialSignupRepository {
   // True when the attempt may go ahead. Fails closed without Redis.
   async attempt(source: string, email: string) {
-    if (!process.env.JWT_SECRET?.trim()) throw new ServiceUnavailableException();
     const limits = trialAttemptLimits();
     const keys = [
       `${PREFIX}:source:${digest('source', trialSource(source))}`,
@@ -75,8 +126,29 @@ export class TrialSignupRepository {
       `${PREFIX}:all`,
     ];
     return (await strictRedis(() => ioRedis.eval(
-      ATTEMPT, keys.length, ...keys,
+      TRIAL_ATTEMPT, keys.length, ...keys,
       ...limits.map(l => l.limit), ...limits.map(l => l.seconds)
+    ))) === 1;
+  }
+
+  // A new random eight-digit code, stored only as a digest. Returned once,
+  // for the email.
+  async issue(email: string) {
+    const code = randomInt(0, 100_000_000).toString().padStart(8, '0');
+    const lifetime = TRIAL_CODE_MINUTES * 60 * 1000;
+    const now = Date.now();
+    await strictRedis(() => ioRedis.eval(
+      TRIAL_ISSUE, 1, codes(email),
+      digest('code', email, code), now, now + lifetime, lifetime
+    ));
+    return code;
+  }
+
+  // True once, for a live code sent to this address.
+  async consume(email: string, code: string) {
+    return (await strictRedis(() => ioRedis.eval(
+      TRIAL_CONSUME, 1, codes(email),
+      digest('code', email, code), Date.now(), TRIAL_CODE_GUESSES
     ))) === 1;
   }
 }

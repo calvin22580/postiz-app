@@ -163,10 +163,10 @@ export class EmailService {
         }
       }
     }
-    // OURS (2026-12-12): report the failure without naming the recipient, and tell the caller.
+    // OURS (2026-12-12): report the failure without naming the recipient.
     if (privateDelivery) {
       console.warn('Private email delivery failed after 3 attempts.');
-      return false;
+      return;
     }
     console.log(`Email to ${to} failed after 3 attempts:`, lastErr);
   }

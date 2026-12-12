@@ -19,14 +19,6 @@ export const publicTrialsOn = () =>
   process.env.OURS_TRIAL_ONLY === 'true' &&
   process.env.DISABLE_REGISTRATION === 'true';
 
-// Activation resends use address-free links that skip marketing enrolment.
-// OURS_TRIAL_ONLY stays on after public sign-up closes, so trial accounts
-// still waiting for verification keep the same treatment.
-export const privateActivations = () =>
-  ownerInvitesOn() ||
-  (process.env.OURS_TRIAL_ONLY === 'true' &&
-    process.env.DISABLE_REGISTRATION === 'true');
-
 // Never create a local owner that could not be verified by email, or on an
 // installation with a generic or insecure sign-in. Configuration only.
 export function localOwnerReady(mail: EmailService) {
