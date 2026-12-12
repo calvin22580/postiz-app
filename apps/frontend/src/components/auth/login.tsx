@@ -16,6 +16,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { FarcasterProvider } from '@gitroom/frontend/components/auth/providers/farcaster.provider';
 import WalletProvider from '@gitroom/frontend/components/auth/providers/wallet.provider';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { OursIfGoogleSignIn, OursIfSocialSignIn, OursSignUpLabel } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With", early access while sign-up is closed
 type Inputs = {
   email: string;
   password: string;
@@ -75,9 +76,12 @@ export function Login() {
               {t('sign_in', 'Sign In')}
             </h1>
           </div>
+          {/* OURS (2026-12-12): no heading with nothing to continue with */}
+          <OursIfSocialSignIn gap>
           <div className="text-[14px] mt-[32px] mb-[12px]">
             {t('continue_with', 'Continue With')}
           </div>
+          </OursIfSocialSignIn>
           <div className="flex flex-col">
             {isGeneral && genericOauth ? (
               <OauthProvider />
@@ -85,12 +89,14 @@ export function Login() {
               <GithubProvider />
             ) : (
               <div className="gap-[8px] flex">
-                <GoogleProvider />
+                <OursIfGoogleSignIn><GoogleProvider /></OursIfGoogleSignIn>{/* OURS (2026-12-12): left out on our hosted app until it is switched on */}
                 {!!appleClientId && <AppleProvider />}
                 {!!neynarClientId && <FarcasterProvider />}
                 {billingEnabled && <WalletProvider />}
               </div>
             )}
+            {/* OURS (2026-12-12): no "or" divider with nothing above it */}
+            <OursIfSocialSignIn>
             <div className="h-[20px] mb-[24px] mt-[24px] relative">
               <div className="absolute w-full h-[1px] bg-fifth top-[50%] -translate-y-[50%]" />
               <div
@@ -99,6 +105,7 @@ export function Login() {
                 <div className="px-[16px]">{t('or', 'or')}</div>
               </div>
             </div>
+            </OursIfSocialSignIn>
             <div className="flex flex-col gap-[12px]">
               <div className="text-textColor">
                 <Input
@@ -146,7 +153,7 @@ export function Login() {
                 <p className="mt-4 text-sm">
                   {t('don_t_have_an_account', "Don't Have An Account?")}&nbsp;
                   <Link href="/auth" className="underline cursor-pointer">
-                    {t('sign_up', 'Sign Up')}
+                    <OursSignUpLabel>{t('sign_up', 'Sign Up')}</OursSignUpLabel>{/* OURS (2026-12-12): "Ask for early access" while sign-up is closed */}
                   </Link>
                 </p>
                 <p className="mt-4 text-sm">

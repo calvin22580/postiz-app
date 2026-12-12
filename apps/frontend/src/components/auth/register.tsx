@@ -28,6 +28,7 @@ import { WalletUiProvider } from '@gitroom/frontend/components/auth/providers/pl
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import useCookie from 'react-use-cookie';
 import { useAttribution } from '@gitroom/frontend/components/auth/attribution.component';
+import { OursIfGoogleSignIn, OursIfSocialSignIn } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With"
 const WalletProvider = dynamic(
   () => import('@gitroom/frontend/components/auth/providers/wallet.provider'),
   {
@@ -173,9 +174,12 @@ export function RegisterAfter({
               {t('sign_up', 'Sign Up')}
             </h1>
           </div>
+          {/* OURS (2026-12-12): no heading with nothing to continue with */}
+          <OursIfSocialSignIn gap>
           <div className="text-[14px] mt-[32px] mb-[12px]">
             {t('continue_with', 'Continue With')}
           </div>
+          </OursIfSocialSignIn>
           <div className="flex flex-col text-[14px]">
             {!isAfterProvider &&
               (!isGeneral ? (
@@ -185,7 +189,7 @@ export function RegisterAfter({
                   {genericOauth && isGeneral ? (
                     <OauthProvider />
                   ) : (
-                    <GoogleProvider />
+                    <OursIfGoogleSignIn><GoogleProvider /></OursIfGoogleSignIn> // OURS (2026-12-12): left out on our hosted app until it is switched on
                   )}
                   {!!appleClientId && <AppleProvider />}
                   {!!neynarClientId && <FarcasterProvider />}
@@ -193,6 +197,8 @@ export function RegisterAfter({
                 </div>
               ))}
             {!isAfterProvider && (
+              /* OURS (2026-12-12): no "or" divider with nothing above it */
+              <OursIfSocialSignIn>
               <div className="h-[20px] mb-[24px] mt-[24px] relative">
                 <div className="absolute w-full h-[1px] bg-fifth top-[50%] -translate-y-[50%]" />
                 <div
@@ -201,6 +207,7 @@ export function RegisterAfter({
                   <div className="px-[16px]">{t('or', 'or')}</div>
                 </div>
               </div>
+              </OursIfSocialSignIn>
             )}
             <div className="flex flex-col gap-[12px]">
               <div className="text-textColor">
