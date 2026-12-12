@@ -674,26 +674,31 @@ describe('pending responses and open edits', () => {
     expect(card.getByRole('alert').textContent).toContain('all unsaved changes on this page');
   });
 
-  it('keeps the newest refresh when two field conflicts are refreshed out of order', async () => {
-    const late = holdResponse();
-    const cache = new Map();
-    request
-      .mockResolvedValueOnce(named('org-a', 'First workshop'))
-      .mockResolvedValueOnce(conflict())
-      .mockResolvedValueOnce(conflict())
-      .mockReturnValueOnce(late.pending)
-      .mockResolvedValueOnce(named('org-a', 'Latest version'));
-    renderPage(cache);
-    await screen.findByText('First workshop');
-    const phone = add();
-    const email = add('email');
-    fireEvent.click(await phone.findByTestId('profile-show-latest'));
-    fireEvent.click(await email.findByTestId('profile-show-latest'));
-    await screen.findByText('Latest version');
-    await late.finish(named('org-a', 'Previous version'));
-    expect(cache.get('ours-business-profile:org-a')?.data.context).toBe('Latest version');
-    expect(screen.getByText('Latest version')).toBeTruthy();
-  });
+  it.each(['org-a', 'org-b'])(
+    'keeps the newest refresh even if a late reply belongs to %s',
+    async (org) => {
+      const late = holdResponse();
+      const cache = new Map();
+      request
+        .mockResolvedValueOnce(named('org-a', 'First workshop'))
+        .mockResolvedValueOnce(conflict())
+        .mockResolvedValueOnce(conflict())
+        .mockReturnValueOnce(late.pending)
+        .mockResolvedValueOnce(named('org-a', 'Latest version'));
+      renderPage(cache);
+      await screen.findByText('First workshop');
+      const phone = add();
+      const email = add('email');
+      fireEvent.click(await phone.findByTestId('profile-show-latest'));
+      fireEvent.click(await email.findByTestId('profile-show-latest'));
+      await screen.findByText('Latest version');
+      await late.finish(named(org, 'Previous version'));
+      expect(cache.get('ours-business-profile:org-a')?.data.context).toBe('Latest version');
+      expect(screen.getByText('Latest version')).toBeTruthy();
+      expect(screen.queryByTestId('profile-switched-business')).toBeNull();
+      expect(reloadSpy).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('collapsible forms preserve state, busy guards, and 409 locks', () => {

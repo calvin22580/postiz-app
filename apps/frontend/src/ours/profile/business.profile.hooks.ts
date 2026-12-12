@@ -123,17 +123,12 @@ export const useBusinessProfile = (options?: {
   // Start the mutation *before* the request so SWR discards out-of-order
   // results, including an earlier poll, without reusing a cached response.
   const { mutate } = swr;
-  const loadLatest = useCallback(async () => {
-    if (!orgId || switched) return undefined;
-    try {
-      return await mutate(load, { revalidate: false });
-    } catch (err) {
-      if (currentOrg.current === orgId && err instanceof BusinessSwitchedError) {
-        setSwitchedOrg(orgId);
-      }
-      throw err;
-    }
-  }, [mutate, load, orgId, switched]);
+  // The page checks whether this explicit read is still the newest before
+  // handling a changed business. Changing the key here can cancel that check.
+  const loadLatest = useCallback(
+    () => (orgId && !switched ? mutate(load, { revalidate: false }) : undefined),
+    [mutate, load, orgId, switched]
+  );
   return { ...swr, error: switched ? SWITCHED_ERROR : swr.error, loadLatest };
 };
 
