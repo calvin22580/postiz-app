@@ -82,7 +82,13 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
         });
         return same ? row : null;
       },
-      findFirst: async (): Promise<null> => null,
+      findFirst: async ({ where }: any) => where.group
+        ? [...target.values()].find((row) =>
+            row.organizationId === where.organizationId && row.group === where.group &&
+            !row.deletedAt && !row.parentPostId &&
+            (!where.integrationId || where.integrationId === row.integrationId)
+          ) ?? null
+        : null,
       count: async ({ where }: any) => [...target.values()].filter(
         (p) => p.organizationId !== where.organizationId.not && where.id.in.includes(p.id)
       ).length,
@@ -216,8 +222,8 @@ describe('signed-in calendar scheduling', () => {
     expect(app.workflow).toHaveBeenCalledTimes(3);
   });
 
-  // The editor uses the original group for a newly added channel. It can
-  // save that channel first or on its own, leaving the original unticked.
+  // A request can reuse the original group when adding another channel.
+  // Save that channel first or on its own without deleting the original.
   it.each(['draft', 'schedule'])('keeps the original when adding a channel via %s', async (type) => {
     for (const order of ['original first', 'new first', 'new only']) {
       const previous = { ...stored('original', 'QUEUE'), group: 'editor-group' };
@@ -234,6 +240,20 @@ describe('signed-in calendar scheduling', () => {
       expect(!!app.rows.get('old-reply')?.deletedAt).toBe(order !== 'new only');
       expect(app.used()).toBe(type === 'draft' ? 1 : 2);
     }
+  });
+
+  it.each(['draft', 'schedule'])('removes omitted replies when moving the same root via %s', async (type) => {
+    const original = { ...stored('original', 'QUEUE'), group: 'editor-group' };
+    const reply = { ...stored('reply', 'QUEUE', 'original'), group: original.group };
+    const last = { ...stored('last', 'QUEUE', 'reply'), group: original.group };
+    const app = setup(1, original, reply, last);
+    await app.save(body(type, channel('original', 'b')));
+    expect(app.rows.get('original')).toMatchObject({ integrationId: 'b', deletedAt: null });
+    for (const id of ['reply', 'last']) {
+      expect(app.rows.get(id)?.deletedAt).toBeInstanceOf(Date);
+      expect(app.rows.get(id)?.parentPostId).toBeNull();
+    }
+    expect(app.used()).toBe(type === 'draft' ? 1 : 2);
   });
 
   it('counts draft approval and genuine retries once, then treats a second move as a queued edit', async () => {

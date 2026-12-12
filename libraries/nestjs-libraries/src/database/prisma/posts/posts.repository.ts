@@ -1041,32 +1041,28 @@ export class PostsRepository {
       }
     }
 
-    // OURS (2026-12-12): the editor gives new channels the original group
-    // for batching. Only replace the channel being saved.
-    const editedChannel = creationMethod === 'WEB' ? { integrationId: body.integration.id } : {};
-    const previousPost = body.group
-      ? (
-          await postModel.findFirst({
-            where: {
-              organizationId: orgId,
-              group: body.group,
-              ...editedChannel,
-              deletedAt: null,
-              parentPostId: null,
-            },
-            select: {
-              id: true,
-            },
-          })
-        )?.id!
+    // OURS (2026-12-12): a request can reuse another channel's group
+    // for batching. If its root still exists after the save, leave its
+    // thread alone. A moved root must still lose any omitted replies.
+    const remainingRoot = body.group
+      ? await postModel.findFirst({
+          where: {
+            organizationId: orgId,
+            group: body.group,
+            deletedAt: null,
+            parentPostId: null,
+          },
+          select: { id: true, integrationId: true },
+        })
       : undefined;
+    const otherChannel = creationMethod === 'WEB' && remainingRoot && remainingRoot.integrationId !== body.integration.id;
+    const previousPost = otherChannel ? undefined : remainingRoot?.id;
 
-    if (body.group && !keepGroup) {
+    if (body.group && !keepGroup && !otherChannel) {
       await postModel.updateMany({
         where: {
           organizationId: orgId,
           group: body.group,
-          ...editedChannel,
           deletedAt: null,
         },
         data: {
