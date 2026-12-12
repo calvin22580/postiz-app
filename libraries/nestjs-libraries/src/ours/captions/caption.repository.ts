@@ -307,11 +307,35 @@ export class CaptionRepository {
     });
   }
 
-  // Content engine E1: why the owner rejected it (optional, while rejected)
-  setRejectReason(orgId: string, id: string, reason: string) {
-    return this.whileStatus(orgId, id, OursCaptionStatus.REJECTED, {
-      rejectReason: reason,
+  // Content engine E1: why the owner rejected it (optional, while rejected).
+  // 'changed' only when the reason is new for this rejection: the update
+  // itself checks the reason differs, so of two identical answers at once
+  // only one can change it. 'same' when the post, still rejected, already
+  // has this reason (a retry); null when it isn't rejected. Prisma's `not`
+  // leaves out an empty reason, hence the OR.
+  async setRejectReason(orgId: string, id: string, reason: string) {
+    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
+      where: {
+        organizationId: orgId,
+        id,
+        status: OursCaptionStatus.REJECTED,
+        OR: [{ rejectReason: null }, { rejectReason: { not: reason } }],
+      },
+      data: { rejectReason: reason },
     });
+    if (count === 1) {
+      return 'changed' as const;
+    }
+    const same = await this._draft.model.oursCaptionDraft.findFirst({
+      where: {
+        organizationId: orgId,
+        id,
+        status: OursCaptionStatus.REJECTED,
+        rejectReason: reason,
+      },
+      select: { id: true },
+    });
+    return same ? ('same' as const) : null;
   }
 
   // Takes one of the caption's AI rewrites before the (billed) call is made,
