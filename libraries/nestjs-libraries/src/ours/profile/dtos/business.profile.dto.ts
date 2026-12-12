@@ -21,3 +21,17 @@ export class UpdateProfileFieldDto {
   @MaxLength(600, { each: true })
   values: string[];
 }
+
+// A profile from the owner's own details, for a business without a website
+// or whose website we couldn't read.
+export class StartProfileFromOwnerDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  businessName: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(600)
+  service: string;
+}

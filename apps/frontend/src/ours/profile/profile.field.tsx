@@ -147,7 +147,9 @@ export const ProfileFieldCard: FC<{
         <div className="text-[15px] text-textItemBlur" data-testid="not-found">
           {field.ownerEdited
             ? 'Left blank by you.'
-            : 'Not found on your website.'}
+            : pages.length
+            ? 'Not found on your website.'
+            : 'Not added yet.'}
         </div>
       ) : (
         <ul className="flex flex-col gap-[14px]">

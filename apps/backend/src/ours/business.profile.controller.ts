@@ -15,6 +15,7 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
   BuildBusinessProfileDto,
+  StartProfileFromOwnerDto,
   UpdateProfileFieldDto,
 } from '@gitroom/nestjs-libraries/ours/profile/dtos/business.profile.dto';
 import { isProfileFieldKey } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
@@ -35,6 +36,19 @@ export class BusinessProfileController {
     @Body() body: BuildBusinessProfileDto
   ) {
     return this._businessProfileService.startBuild(org.id, body.url);
+  }
+
+  // no website, or it couldn't be read: start from the owner's own details
+  @Post('/manual')
+  startFromOwner(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: StartProfileFromOwnerDto
+  ) {
+    return this._businessProfileService.startFromOwner(
+      org.id,
+      body.businessName,
+      body.service
+    );
   }
 
   @Put('/fields/:key')

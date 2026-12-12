@@ -21,6 +21,15 @@ export type StoredBusinessProfile = Prisma.OursBusinessProfileGetPayload<{
   select: typeof PROFILE_SELECT;
 }>;
 
+// Only the website read that started at startedAt may write its progress and
+// result. A read the owner has moved on from (it took too long, they started
+// another or entered their details themselves) changes nothing.
+const thisBuild = (orgId: string, startedAt?: Date | null) => ({
+  organizationId: orgId,
+  status: { in: [OursProfileStatus.CRAWLING, OursProfileStatus.EXTRACTING] },
+  ...(startedAt ? { buildStartedAt: startedAt } : {}),
+});
+
 @Injectable()
 export class BusinessProfileRepository {
   constructor(private _profile: PrismaRepository<'oursBusinessProfile'>) {}
@@ -51,12 +60,12 @@ export class BusinessProfileRepository {
   updateProgress(
     orgId: string,
     status: OursProfileStatus,
-    progress: Prisma.InputJsonValue
+    progress: Prisma.InputJsonValue,
+    startedAt?: Date | null
   ) {
-    return this._profile.model.oursBusinessProfile.update({
-      where: { organizationId: orgId },
+    return this._profile.model.oursBusinessProfile.updateMany({
+      where: thisBuild(orgId, startedAt),
       data: { status, progress },
-      select: { id: true },
     });
   }
 
@@ -66,10 +75,11 @@ export class BusinessProfileRepository {
       fields: Prisma.InputJsonValue;
       pages: Prisma.InputJsonValue;
       extractor: string;
-    }
+    },
+    startedAt?: Date | null
   ) {
-    return this._profile.model.oursBusinessProfile.update({
-      where: { organizationId: orgId },
+    return this._profile.model.oursBusinessProfile.updateMany({
+      where: thisBuild(orgId, startedAt),
       data: {
         status: OursProfileStatus.READY,
         progress: Prisma.DbNull,
@@ -78,19 +88,17 @@ export class BusinessProfileRepository {
         pages: body.pages,
         extractor: body.extractor,
       },
-      select: { id: true },
     });
   }
 
-  failBuild(orgId: string, errorMessage: string) {
-    return this._profile.model.oursBusinessProfile.update({
-      where: { organizationId: orgId },
+  failBuild(orgId: string, errorMessage: string, startedAt?: Date | null) {
+    return this._profile.model.oursBusinessProfile.updateMany({
+      where: thisBuild(orgId, startedAt),
       data: {
         status: OursProfileStatus.FAILED,
         progress: Prisma.DbNull,
         errorMessage,
       },
-      select: { id: true },
     });
   }
 
@@ -100,5 +108,57 @@ export class BusinessProfileRepository {
       data: { fields },
       select: PROFILE_SELECT,
     });
+  }
+
+  // A profile from details the owner typed, with no website read. Only when
+  // there is no profile yet: two requests at once can only create one (the
+  // unique index). Returns null when a profile already exists.
+  async createFromOwner(orgId: string, fields: Prisma.InputJsonValue) {
+    try {
+      return await this._profile.model.oursBusinessProfile.create({
+        data: {
+          organizationId: orgId,
+          // no website: never a made-up address
+          websiteUrl: '',
+          status: OursProfileStatus.READY,
+          fields,
+        },
+        select: PROFILE_SELECT,
+      });
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        return null;
+      }
+      throw e;
+    }
+  }
+
+  // The same for a profile whose website read failed, only while nothing has
+  // changed it since the caller read it (a new read, another tab). Its website
+  // address, pages and earlier facts stay. Returns null when it changed.
+  async readyFromOwner(
+    orgId: string,
+    seenUpdatedAt: Date,
+    fields: Prisma.InputJsonValue
+  ) {
+    const [saved] =
+      await this._profile.model.oursBusinessProfile.updateManyAndReturn({
+        where: {
+          organizationId: orgId,
+          status: OursProfileStatus.FAILED,
+          updatedAt: seenUpdatedAt,
+        },
+        data: {
+          status: OursProfileStatus.READY,
+          progress: Prisma.DbNull,
+          errorMessage: null,
+          fields,
+        },
+        select: PROFILE_SELECT,
+      });
+    return saved || null;
   }
 }

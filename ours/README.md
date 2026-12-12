@@ -297,6 +297,18 @@ The build runs in the background in the backend process and the screen polls
 it. A build stuck for more than 10 minutes (for example after a restart) is
 marked as failed so the owner can try again.
 
+**No website.** An owner without a website, or whose website we couldn't
+read, can choose "Enter my details instead" and type their business name and
+one thing they do or sell (`POST /ours/business-profile/manual`). Nothing is
+fetched, no AI is used and no website read is counted, but the plan or trial
+must still be running. Both details are saved as "Added by you", which is
+enough for a first week of posts, and a later website read keeps them. Such a
+profile has no website address (stored empty) and no pages, so the screen
+never calls it read or a demo. Over a failed read, everything found before
+stays. A read the owner has moved on from (it timed out, another started, or
+they entered their details) saves nothing and gives its read back. Browser
+test: `ours/e2e/tests/owner-profile.spec.ts`.
+
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `ANTHROPIC_API_KEY` | backend: AI extraction | empty (demo extractor) |
