@@ -57,6 +57,17 @@ describe('kanosena.com legal pages', () => {
     expect(app).toContain('href="/privacy/">Privacy policy</a>');
   });
 
+  it('updates only header CTA chrome on legal pages while keeping login link', () => {
+    for (const dir of ['privacy', 'terms', 'data-deletion'] as const) {
+      const page = committed(dir);
+      expect(page).toContain('<a href="https://app.kanosena.com/auth/login">Log in</a>');
+      expect(page).toContain(
+        '<a class="btn btn-butter btn-sm" href="https://app.kanosena.com/auth/trial"><span class="hide-xs">Start free trial</span><span class="show-xs">Free trial</span></a>',
+      );
+      expect(page).not.toContain('mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena');
+    }
+  });
+
   // every business starts on the app's 14-day trial, so no page may promise
   // early access is free with no end date
   it('every page describes the same 14-day free trial', () => {
