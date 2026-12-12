@@ -45,8 +45,8 @@ vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({ CaptionGraph
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
-    default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) =>
-      h('a', { href, ...rest }, children),
+    default: ({ href, children, prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) =>
+      h('a', { href, ...rest, 'data-prefetch': String(prefetch) }, children),
   };
 });
 
