@@ -44,6 +44,7 @@ export interface ConnectorToolDeps {
 type Attachment = string | { path: string; alt?: string; thumbnail?: string; thumbnailTimestamp?: number };
 interface SocialPostInput {
   integrationId: string;
+  date: string;
   settings: { key: string; value: any }[];
   postsAndComments: { content: string; attachments?: Attachment[] }[];
   [key: string]: any;
@@ -108,6 +109,10 @@ const SAVE_GUIDANCE =
 // clients don't enforce JSON Schema's stricter date-time format on them.
 const draftTime = z.string().datetime({ local: true, offset: true });
 
+// The calendar reports UTC without 'Z'. The post repository parses a bare
+// time in the server's local zone, which can move a draft across a clock change.
+const explicitTime = (date: string) => /(?:Z|[+-]\d{2}:?\d{2})$/i.test(date) ? date : date + 'Z';
+
 const saveForApprovalTool = (deps: ConnectorToolDeps) => {
   const upstream = deps.upstream.integrationSchedulePostTool;
   const name = connectorName(deps.env);
@@ -118,7 +123,7 @@ const saveForApprovalTool = (deps: ConnectorToolDeps) => {
     date: (item.shape.date as z.ZodString)
       .refine(
         // Zod checks the calendar and clock, Date.parse also checks the offset.
-        (value) => draftTime.safeParse(value).success && Number.isFinite(Date.parse(value)),
+        (value) => draftTime.safeParse(value).success && Number.isFinite(Date.parse(explicitTime(value))),
         'Use a valid date and time in UTC, for example 2026-12-15T10:00:00Z'
       )
       .describe('Proposed publication time in UTC, for example 2026-12-15T10:00:00Z'),
@@ -179,7 +184,7 @@ Each saved draft has a postId and previewUrl. Send the owner to approveAt for re
       }
       const socialPost = inputData.socialPost as SocialPostInput[];
       const result = (await upstream.execute!(
-        { socialPost: socialPost.map((p) => ({ ...p, type: 'draft' })) } as any,
+        { socialPost: socialPost.map((p) => ({ ...p, date: explicitTime(p.date), type: 'draft' })) } as any,
         context as any
       )) as any;
       if (!Array.isArray(result?.output)) {

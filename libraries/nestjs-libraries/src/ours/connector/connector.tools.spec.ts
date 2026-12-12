@@ -101,7 +101,23 @@ describe('assistant draft inputs', () => {
     expect(posts.createPost).not.toHaveBeenCalled();
   });
 
-  it('passes through existing dates, plain text and HTML as drafts only', async () => {
+  it.each([
+    ['2027-03-28T01:30:00', '2027-03-28T01:30:00Z'],
+    ['2027-06-08T09:00:00.239', '2027-06-08T09:00:00.239Z'],
+    ['2027-10-31T01:30:00', '2027-10-31T01:30:00Z'],
+    ['2027-06-08T10:00:00+01:00', '2027-06-08T10:00:00+01:00'],
+    ['2027-06-08T05:00:00-04:00', '2027-06-08T05:00:00-04:00'],
+  ])('keeps UTC calendar entries and explicit offsets unambiguous for %s', async (input, expected) => {
+    const { posts, execute } = setup();
+    await execute([{ ...post, date: input }]);
+    expect(posts.createPost).toHaveBeenCalledExactlyOnceWith(
+      'workspace',
+      expect.objectContaining({ type: 'draft', date: expected }),
+      'MCP'
+    );
+  });
+
+  it('preserves the proposed instant, plain text and HTML as drafts only', async () => {
     const { schema, posts, execute } = setup();
     const inputs = [
       { ...post, type: 'now' },
@@ -118,10 +134,11 @@ describe('assistant draft inputs', () => {
     await execute(inputs);
     expect(posts.createPost).toHaveBeenCalledTimes(inputs.length);
     inputs.forEach(({ date }, index) => {
+      const expected = index === 1 ? '2026-12-20T10:00:00Z' : date;
       expect(posts.createPost).toHaveBeenNthCalledWith(
         index + 1,
         'workspace',
-        expect.objectContaining({ type: 'draft', date }),
+        expect.objectContaining({ type: 'draft', date: expected }),
         'MCP'
       );
     });
