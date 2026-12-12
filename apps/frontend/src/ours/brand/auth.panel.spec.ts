@@ -3,7 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { OursAuthLinks, OursRegistrationClosed } from '@gitroom/frontend/ours/brand/auth.panel';
+import {
+  OursAuthLinks,
+  OursAuthPanel,
+  OursRegistrationClosed,
+} from '@gitroom/frontend/ours/brand/auth.panel';
 
 describe('OursAuthLinks', () => {
   it('links About, the legal pages and the source code', () => {
@@ -22,5 +26,19 @@ describe('OursRegistrationClosed', () => {
     expect(html).toContain('early access');
     expect(html).toContain('href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"');
     expect(html).toContain('Ask for early access');
+    expect(html).toContain('>support@kanosena.com<');
+    expect(html).toContain('public website');
+    expect(html).toContain('Leave out customer details');
+    expect(html).not.toMatch(/<form|[?&]body=|\/auth\/register|checkout/i);
+  });
+});
+
+describe('OursAuthPanel', () => {
+  it('explains that the business chooses what to share and when', () => {
+    const html = renderToStaticMarkup(createElement(OursAuthPanel));
+    expect(html).toContain('We draft.');
+    expect(html).toContain('You decide.');
+    expect(html).toContain('calendar');
+    expect(html).not.toMatch(/we handle the rest|we post it for you/i);
   });
 });
