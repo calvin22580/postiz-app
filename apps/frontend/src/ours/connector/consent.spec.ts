@@ -1,10 +1,17 @@
+// @vitest-environment jsdom
 // OURS (2026-12-12): the consent screen describes the access being granted
 // and names the place upstream really sends the owner back to.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const status = vi.hoisted(() => ({ on: true, profileShared: false }));
+const request = vi.hoisted(() => vi.fn());
+const status = vi.hoisted(() => ({
+  on: true,
+  profileShared: false,
+  workspace: { id: 'org-q', name: 'Demo & Co' } as { id: string; name: string } | undefined,
+}));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams('client_id=pca_test&response_type=code&redirect_uri=https://wrong.invalid'),
 }));
@@ -15,22 +22,44 @@ vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: status }),
 }));
 vi.mock('@gitroom/frontend/components/new-layout/logo', () => ({ Logo: (): null => null }));
-vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => fetch }));
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 
 import { ConsentPage, returnAddress, returnPlace, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
 
 describe('consent screen permissions', () => {
-  const render = (profileShared: boolean) => {
+  const renderConsent = (profileShared: boolean) => {
     status.profileShared = profileShared;
     return renderToStaticMarkup(createElement(ConsentPage, { logged: true }));
   };
 
+  it.each([
+    ['Allow access', 'approve'],
+    ['Cancel', 'deny'],
+  ])('can recover after the reply to %s is lost', async (name, action) => {
+    request.mockReset().mockRejectedValueOnce(new Error('offline'));
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      const choose = screen.getByRole('button', { name });
+      fireEvent.click(choose);
+      expect((await screen.findByRole('alert')).textContent).toContain('check Connected apps');
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0]).toBe('/oauth/authorize');
+      const sent = JSON.parse(request.mock.calls[0][1].body);
+      expect(sent.action).toBe(action);
+      expect(sent.organization_id).toBe(action === 'approve' ? 'org-q' : undefined);
+      expect(choose.hasAttribute('disabled')).toBe(false);
+    } finally {
+      page.unmount();
+    }
+  });
+
   it('identifies the requesting app and explains access across the current workspace', () => {
-    const html = render(false);
+    const html = renderConsent(false);
     expect(html).toContain('Sample &amp; Co');
     expect(html).toContain('app.invalid');
     expect(html).not.toContain('wrong.invalid');
-    expect(html).toMatch(/current .*workspace/i);
+    expect(html).toContain('Demo &amp; Co');
+    expect(html).toMatch(/look up .*boards.*people to mention/i);
     expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
     expect(html).toMatch(/pictures and videos from public links/i);
     expect(html).toMatch(/delete drafts saved by any connected assistant[^<]*awaiting approval/i);
@@ -39,11 +68,46 @@ describe('consent screen permissions', () => {
     expect(html).toContain('approve each post');
   });
 
+  it.each([undefined, { id: '', name: 'Demo' }, { id: 'other', name: '  ' }])(
+    'allows cancellation but refuses access without a named organisation (%j)',
+    (workspace) => {
+      const previous = status.workspace;
+      status.workspace = workspace;
+      request.mockReset();
+      const page = render(createElement(ConsentPage, { logged: true }));
+      try {
+        const allow = screen.getByRole('button', { name: 'Allow access' });
+        expect(allow.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(allow);
+        expect(request).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(false);
+      } finally {
+        status.workspace = previous;
+        page.unmount();
+      }
+    }
+  );
+
+  it('requires a fresh choice when another tab switches the business', async () => {
+    request.mockReset().mockResolvedValueOnce(new Response(null, { status: 409 }));
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      const allow = screen.getByRole('button', { name: 'Allow access' });
+      fireEvent.click(allow);
+      expect((await screen.findByRole('alert')).textContent).toContain('organisation changed');
+      expect(allow.hasAttribute('disabled')).toBe(true);
+      expect(JSON.parse(request.mock.calls[0][1].body).organization_id).toBe('org-q');
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      page.unmount();
+    }
+  });
+
   it('mentions checked facts, sources and writing preferences only when shared', () => {
-    const shared = render(true);
+    const shared = renderConsent(true);
     expect(shared).toContain('checked business facts, their sources and any writing preferences');
     expect(shared).toContain('change your business profile');
-    expect(render(false)).not.toMatch(/business facts|sources|writing preferences|business profile/i);
+    expect(renderConsent(false)).not.toMatch(/business facts|sources|writing preferences|business profile/i);
   });
 });
 

@@ -43,9 +43,10 @@ export interface ConnectorStatus {
   profileShared: boolean;
   // our OAuth issuer, added to every answer the consent screen sends back
   issuer?: string;
+  workspace?: { id: string; name: string };
 }
 
-// Only whether it is on (no database reads): for the menu and the consent screen.
+// Settings and the signed-in workspace for consent, with no additional database reads.
 export const useConnectorStatus = () => {
   const fetch = useFetch();
   return useSWR<ConnectorStatus>(

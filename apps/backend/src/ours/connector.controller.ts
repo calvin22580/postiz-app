@@ -21,8 +21,12 @@ export class ConnectorController {
   constructor(private _connectorService: ConnectorService) {}
 
   @Get('/status')
-  status() {
-    return this._connectorService.status();
+  status(@GetOrgFromRequest() org: Organization) {
+    const status = this._connectorService.status();
+    // Consent needs only the signed-in organisation. Never send the raw
+    // organisation, the user record or a list of other businesses.
+    if (!status.on || !org?.id || !org.name?.trim()) return status;
+    return { ...status, workspace: { id: org.id, name: org.name } };
   }
 
   @Get('/')
