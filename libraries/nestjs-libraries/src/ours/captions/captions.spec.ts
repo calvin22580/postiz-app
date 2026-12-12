@@ -377,7 +377,7 @@ const makeService = () => {
     editText: vi.fn(async () => true),
     reject: vi.fn(async () => true),
     restore: vi.fn(async () => true),
-    setRejectReason: vi.fn(async () => true),
+    setRejectReason: vi.fn(async (): Promise<'changed' | 'unchanged' | null> => 'changed'),
     claimRewrite: vi.fn(async () => true),
     saveRewrite: vi.fn(async () => true),
     keepPrevious: vi.fn(async () => true),
@@ -1003,8 +1003,16 @@ describe('owner signals (content engine E1)', () => {
     repo.getDraft.mockResolvedValueOnce(null);
     await expect(service.setRejectReason('org-1', 'd1', 'tone')).rejects.toThrow('Caption not found');
     repo.getDraft.mockResolvedValueOnce(draft());
-    repo.setRejectReason.mockResolvedValueOnce(false);
+    repo.setRejectReason.mockResolvedValueOnce(null);
     await expect(service.setRejectReason('org-1', 'd1', 'tone')).rejects.toThrow('only say why for a post you rejected');
+    expect(signals.record).not.toHaveBeenCalled();
+  });
+
+  it('accepts the same reason again for a post still rejected, without keeping it twice', async () => {
+    const { service, repo, signals } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ status: 'REJECTED', rejectReason: 'salesy' }));
+    repo.setRejectReason.mockResolvedValueOnce('unchanged');
+    await expect(service.setRejectReason('org-1', 'd1', 'salesy')).resolves.toEqual(expect.objectContaining({ week: null }));
     expect(signals.record).not.toHaveBeenCalled();
   });
 

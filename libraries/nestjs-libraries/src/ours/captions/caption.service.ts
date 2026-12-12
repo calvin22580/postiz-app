@@ -611,21 +611,25 @@ export class CaptionService {
   }
 
   // Content engine E1: the owner's optional one-tap reason, given after
-  // rejecting. Choosing again replaces the reason on the post; each choice
-  // is kept as a signal.
+  // rejecting. Choosing again replaces the reason on the post; each new
+  // choice is kept as a signal. The same answer again (a retry or a double
+  // tap) is fine, but is kept only once, so it can't count as more evidence.
   async setRejectReason(orgId: string, draftId: string, reason: RejectReason) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
       throw new HttpException('Caption not found', 404);
     }
-    if (!(await this._captionRepository.setRejectReason(orgId, draftId, reason))) {
+    const saved = await this._captionRepository.setRejectReason(orgId, draftId, reason);
+    if (!saved) {
       throw new HttpException('You can only say why for a post you rejected.', 400);
     }
-    await this._brandSignalService.record(orgId, {
-      kind: 'reject-reason',
-      ...signalTarget(draft),
-      reason,
-    });
+    if (saved === 'changed') {
+      await this._brandSignalService.record(orgId, {
+        kind: 'reject-reason',
+        ...signalTarget(draft),
+        reason,
+      });
+    }
     return this.getWeek(orgId);
   }
 

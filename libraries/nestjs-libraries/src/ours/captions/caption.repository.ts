@@ -310,11 +310,29 @@ export class CaptionRepository {
     });
   }
 
-  // Content engine E1: why the owner rejected it (optional, while rejected)
-  setRejectReason(orgId: string, id: string, reason: string) {
-    return this.whileStatus(orgId, id, OursCaptionStatus.REJECTED, {
-      rejectReason: reason,
+  // Content engine E1: why the owner rejected it (optional, while rejected).
+  // Only a changed reason adds evidence, even on simultaneous taps.
+  // Include empty reasons explicitly because Prisma excludes null from 'not'.
+  async setRejectReason(orgId: string, id: string, reason: string) {
+    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
+      where: {
+        organizationId: orgId,
+        id,
+        status: OursCaptionStatus.REJECTED,
+        OR: [{ rejectReason: null }, { rejectReason: { not: reason } }],
+      },
+      data: { rejectReason: reason },
     });
+    if (count === 1) {
+      return 'changed' as const;
+    }
+    // A retry that changed nothing may now see a newer answer from another
+    // tab. Refresh the week without overwriting it. Restored posts still fail.
+    const rejected = await this._draft.model.oursCaptionDraft.findFirst({
+      where: { organizationId: orgId, id, status: OursCaptionStatus.REJECTED },
+      select: { id: true },
+    });
+    return rejected ? ('unchanged' as const) : null;
   }
 
   // Takes one of the caption's AI rewrites before the (billed) call is made,
