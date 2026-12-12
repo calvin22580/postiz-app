@@ -377,7 +377,7 @@ const RETRY = { ok: false, retry: true };
 const owner = { role: 'SUPERADMIN', user: { id: 'owner' } };
 const otherOwner = { role: 'SUPERADMIN', user: { id: 'other' } };
 const member = { role: 'USER', user: { id: 'member' } };
-const org = (id: string, role = 'SUPERADMIN') => ({ id, users: [{ role }] });
+const org = (id: string, role = 'SUPERADMIN') => ({ id, users: [{ role, disabled: false }] });
 
 // The account routes and plan screen for one owner (userId), over a
 // database. A second call over the same database is the same app after a
