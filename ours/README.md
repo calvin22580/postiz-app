@@ -603,11 +603,16 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   servers' clocks say. `ours_billing_subscription` keeps the latest decision
   for each subscription, so a cancellation that finishes before the first
   confirmation is saved still ends the plan. An older subscription read
-  before its replacement ended can't reopen the plan. A live read that
+  before its replacement ended can't reopen the plan. A paid-up read that
   can't be applied (the event names no organisation, or another one, or a
-  decision was saved meanwhile) is never applied as live, but when the same
-  delivery then reads that subscription ended, for the same organisation,
-  the free trial it replaced ends too.
+  decision was saved meanwhile) is never applied as live. It is kept once,
+  on that subscription's record for the organisation the subscription
+  names, before Stripe is read again, so a later conflict, a failed read or
+  a retry can't lose it. Any end of that subscription saved for that
+  organisation, by this delivery or another, then ends the free trial it
+  replaced. Nothing is kept for a pending checkout, a price we don't know,
+  a subscription on record for another organisation, or an organisation
+  with no plan row. One read is counted once when an end is dated.
   It never throws; a failure answers 500 and Stripe retries. A second live
   subscription for one organisation, a subscription named by another
   organisation, or a price we don't know, is logged as an error for a person

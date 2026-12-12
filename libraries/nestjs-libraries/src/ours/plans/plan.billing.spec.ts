@@ -1039,6 +1039,222 @@ describe('the date a plan ended', () => {
   });
 });
 
+// A paid-up read that can't be applied (the event names no organisation, or
+// another one, or a decision is saved while it is out) is kept once, on its
+// subscription's record for the organisation the subscription names. It never
+// gives a plan, but an end of that subscription then ends the free trial it
+// replaced, whatever happens to the rest of the delivery, and the same read is
+// never counted twice when an end is dated.
+describe('a paid-up read that couldn’t be applied', () => {
+  beforeEach(stripeOn);
+  const checkout = (named?: string) => ({
+    object: 'checkout.session',
+    subscription: 'sub_1',
+    ...(named ? { metadata: { organizationId: named } } : {}),
+  });
+  const failing = () => Promise.reject(new Error('Stripe unavailable'));
+  const planNow = (store: MemoryDb) => {
+    const { plan, paymentProvider, externalId, trialEndsAt, startedAt, billingRevision } = store.plan('org-1')!;
+    return { plan, paymentProvider, externalId, trialEndsAt, startedAt, billingRevision };
+  };
+
+  // Checkout completes during the free trial and the delivery reads the new
+  // subscription live, but can't apply it. The owner cancels, and another
+  // process saves the cancellation while each later read is out, so the
+  // delivery asks Stripe to send it again; then only the end can be read.
+  it.each([
+    ['names no organisation', undefined, false],
+    ['names another organisation', 'org-other', false],
+    ['names its organisation while an abandoned checkout’s end is saved', 'org-1', true],
+  ])('ends the free trial when a checkout delivery that %s keeps meeting the cancellation', async (_, named, abandoned) => {
+    vi.setSystemTime(at('10:00:00'));
+    const store = memoryDb();
+    const [one, two] = [plansOver(store), plansOver(store)];
+    await one.current('org-1');
+    const stripe = fakeStripe();
+    stripe.set({ billing_cycle_anchor: seconds(at('10:00:00')) });
+    const first = stripe.hold('after');
+    const confirmation = deliver(one, 'checkout.session.completed', checkout(named));
+    await first.reached;
+    if (abandoned) {
+      stripe.set({ id: 'sub_2', status: 'incomplete_expired', ended_at: seconds(at('10:00:00')) });
+      expect(await deliver(two, 'customer.subscription.updated', subEvent('sub_2'))).toEqual(OK);
+      // a checkout never paid for leaves the free trial alone
+      expect((await two.current('org-1')).status).toBe('trial');
+    }
+    vi.setSystemTime(at('10:08:00'));
+    stripe.set({ status: 'canceled', ended_at: seconds(at('10:08:00')) });
+    let slow = stripe.hold('after');
+    first.release();
+    for (let read = 1; read < WEBHOOK_READS; read++) {
+      await slow.reached;
+      expect(await deliver(two, 'customer.subscription.deleted', subEvent())).toEqual(OK);
+      const out = slow;
+      if (read + 1 < WEBHOOK_READS) {
+        slow = stripe.hold('after');
+      }
+      out.release();
+    }
+    expect(await confirmation).toEqual({ ok: false, retry: true });
+    // Stripe sends it again, and now only the end can be read
+    expect(await deliver(two, 'checkout.session.completed', checkout(named))).toEqual(OK);
+    expect(store.plan('org-1')).toMatchObject({
+      plan: 'trial',
+      paymentProvider: 'stripe',
+      externalId: 'sub_1',
+      trialEndsAt: at('10:08:00'),
+    });
+    expect((await one.current('org-1')).status).toBe('ended');
+    await expect(two.assertActive('org-1')).rejects.toMatchObject({ status: 403 });
+    expect(store.billing('sub_1')).toEqual([
+      expect.objectContaining({ organizationId: 'org-1', state: 'ended', terminal: true }),
+    ]);
+    expect(store.plan('org-other')).toBeUndefined();
+    expect(logs.error).not.toHaveBeenCalled();
+  });
+
+  // The read after the live one fails: what the live one saw was kept before
+  // Stripe was read again
+  it('ends the free trial when the read after a live one it couldn’t place fails', async () => {
+    vi.setSystemTime(at('10:00:00'));
+    const store = memoryDb();
+    const [one, two] = [plansOver(store), plansOver(store)];
+    await one.current('org-1');
+    const stripe = fakeStripe();
+    stripe.set();
+    const slow = stripe.hold('after');
+    const confirmation = deliver(one, 'checkout.session.completed', checkout());
+    await slow.reached;
+    vi.setSystemTime(at('10:08:00'));
+    stripe.set({ status: 'canceled', ended_at: seconds(at('10:08:00')) });
+    expect(await deliver(two, 'customer.subscription.deleted', subEvent())).toEqual(OK);
+    expect((await two.current('org-1')).status).toBe('trial');
+    stripe.reads.mockImplementationOnce(failing);
+    slow.release();
+    expect(await confirmation).toEqual({ ok: false, retry: true });
+    expect((await two.current('org-1')).status).toBe('ended');
+    expect(await deliver(two, 'checkout.session.completed', checkout())).toEqual(OK);
+    expect(store.plan('org-1')).toMatchObject({
+      plan: 'trial',
+      paymentProvider: 'stripe',
+      externalId: 'sub_1',
+      trialEndsAt: at('10:08:00'),
+    });
+    expect(store.billing('sub_1')).toEqual([
+      expect.objectContaining({ organizationId: 'org-1', state: 'ended', terminal: true }),
+    ]);
+  });
+
+  it('gives no plan for a read it kept, keeps nothing pending or unknown, and applies a later confirmation', async () => {
+    vi.setSystemTime(at('10:00:00'));
+    const store = memoryDb();
+    const plans = plansOver(store);
+    await plans.current('org-1');
+    const trial = planNow(store);
+    const stripe = fakeStripe();
+    // pending, then a price we don't know: neither is kept
+    stripe.set({ status: 'incomplete' });
+    expect(await deliver(plans, 'checkout.session.completed', checkout())).toEqual(OK);
+    stripe.set({ items: { data: [{ id: 'si_1', price: { lookup_key: 'not_ours' } }] } });
+    expect(await deliver(plans, 'checkout.session.completed', checkout())).toEqual(OK);
+    expect(store.billing('sub_1')).toEqual([]);
+    // paid up, and the next read fails: kept as seen live, so account
+    // closure waits for it, but the plan is as it was
+    stripe.set();
+    stripe.reads.mockImplementationOnce(stripe.reads.getMockImplementation()!).mockImplementationOnce(failing);
+    expect(await deliver(plans, 'checkout.session.completed', checkout())).toEqual({ ok: false, retry: true });
+    expect(planNow(store)).toEqual(trial);
+    expect((await plans.current('org-1')).status).toBe('trial');
+    expect(store.billing('sub_1')).toEqual([
+      expect.objectContaining({ organizationId: 'org-1', state: 'live', terminal: false, liveRevision: 1 }),
+    ]);
+    // Stripe sends it again: the confirmation is applied as usual
+    expect(await deliver(plans, 'checkout.session.completed', checkout())).toEqual(OK);
+    expect(store.plan('org-1')).toMatchObject({ plan: starter.key, paymentProvider: 'stripe', externalId: 'sub_1', trialEndsAt: null });
+    expect(store.billing('sub_1')).toHaveLength(1);
+  });
+
+  it('keeps nothing for a business whose subscription is on record for another', async () => {
+    vi.setSystemTime(at('10:00:00'));
+    const store = memoryDb();
+    const plans = plansOver(store);
+    await plans.current('org-1');
+    await plans.applyBillingUpdate('stripe', live('org-2'), at('09:00:00'));
+    const stripe = fakeStripe();
+    stripe.set();
+    stripe.reads.mockImplementationOnce(stripe.reads.getMockImplementation()!).mockImplementationOnce(failing);
+    expect(await deliver(plans, 'checkout.session.completed', checkout())).toEqual({ ok: false, retry: true });
+    expect(store.billing('sub_1')).toEqual([expect.objectContaining({ organizationId: 'org-2', state: 'live' })]);
+    // its end, named for the business, leaves the free trial alone
+    stripe.set({ status: 'canceled', ended_at: seconds(at('10:00:00')) });
+    expect(await deliver(plans, 'customer.subscription.deleted', subEvent())).toEqual(OK);
+    expect(store.plan('org-1')).toMatchObject({ plan: 'trial', paymentProvider: 'none', externalId: null });
+    expect((await plans.current('org-1')).status).toBe('trial');
+    expect(logs.error).toHaveBeenCalledWith(expect.stringContaining('sub_1 belongs to another organisation'));
+  });
+
+  // One delivery reads the paid subscription, and its answer is saved after
+  // another process saved it unpaid (or paused) at 23:50 on 21/05 in London
+  // (summer time). While the delivery's next read is out, the same end is
+  // saved again, and maybe the cancellation at 00:10 on 22/05; then it reads
+  // the cancellation. That one live read is counted once, so the plan keeps
+  // the first day. The last case is the same without the repeat.
+  it.each([
+    ['unpaid', true, false],
+    ['paused', true, false],
+    ['unpaid', true, true],
+    ['paused', true, true],
+    ['paused', false, false],
+  ] as const)(
+    'keeps the first day when one live read saved late meets %s before midnight (saved again: %s, cancellation saved between: %s)',
+    async (why, repeated, cancelledBetween) => {
+      const firstEnd = new Date('2030-05-21T22:50:00Z');
+      const again = new Date('2030-05-21T22:55:00Z');
+      const cancelledAt = new Date('2030-05-21T23:10:00Z');
+      vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+      const store = memoryDb();
+      const [one, two] = [plansOver(store), plansOver(store)];
+      await one.applyBillingUpdate('stripe', live('org-1', 'sub_1', starter.key, new Date()));
+      const stripe = fakeStripe();
+      stripe.set();
+      const first = stripe.hold('after');
+      const late = deliver(one, 'customer.subscription.updated', subEvent());
+      await first.reached;
+      vi.setSystemTime(firstEnd);
+      stripe.set(why === 'unpaid' ? { status: 'unpaid' } : { status: 'paused', trial_end: seconds(firstEnd) });
+      expect(await deliver(two, 'customer.subscription.updated', subEvent())).toEqual(OK);
+      vi.setSystemTime(again);
+      const second = stripe.hold('after');
+      first.release();
+      await second.reached;
+      if (repeated) {
+        expect(await deliver(two, 'customer.subscription.updated', subEvent())).toEqual(OK);
+      }
+      vi.setSystemTime(cancelledAt);
+      stripe.set({ status: 'canceled', ended_at: seconds(cancelledAt) });
+      if (cancelledBetween) {
+        expect(await deliver(two, 'customer.subscription.deleted', subEvent())).toEqual(OK);
+      }
+      second.release();
+      expect(await late).toEqual(OK);
+      expect(await deliver(two, 'customer.subscription.deleted', subEvent())).toEqual(OK);
+      // an unpaid read dates its end when it is read; a paused one when its
+      // trial ran out
+      const endsOn = why === 'unpaid' && repeated ? again : firstEnd;
+      expect(store.plan('org-1')).toMatchObject({ plan: 'trial', externalId: 'sub_1', trialEndsAt: endsOn });
+      expect(formatDay(endsOn)).toBe(formatDay(firstEnd));
+      expect(formatDay(cancelledAt)).not.toBe(formatDay(firstEnd));
+      await expect(one.assertActive('org-1')).rejects.toMatchObject({
+        status: 403,
+        message: `Your plan ended on ${formatDay(firstEnd)}. Choose a plan on Plan and usage to keep going.`,
+      });
+      expect(store.billing('sub_1')).toEqual([
+        expect.objectContaining({ state: 'ended', terminal: true, endedAt: endsOn, latestEndedAt: cancelledAt }),
+      ]);
+    }
+  );
+});
+
 // moved from plan.stripe.spec.ts: what a Stripe subscription does to the plan row
 describe('applying a billing update', () => {
   const paying = (key = 'starter', externalId = 'sub_1') => ({

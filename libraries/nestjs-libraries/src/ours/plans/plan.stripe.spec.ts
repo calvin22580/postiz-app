@@ -748,15 +748,52 @@ describe('Stripe webhook', () => {
     expect(lookup).toHaveBeenCalledTimes(1);
     // with where the organisation's billing stood before Stripe was read, so
     // it isn't applied if another decision was saved meanwhile, and no
-    // earlier live read of this delivery to carry
-    expect(repo.billingRevision).toHaveBeenCalledWith('org-1');
+    // earlier read of this delivery to keep
+    expect(repo.billingRevision).toHaveBeenCalledWith('org-1', undefined);
     expect(repo.applyBillingUpdate).toHaveBeenCalledWith(
       'stripe',
       { state: 'live', orgId: 'org-1', externalId: 'sub_1', planKey: 'growth' },
       expect.any(Date),
-      7,
-      false
+      7
     );
+  });
+
+  // The event names no organisation, so the first read only says whose it
+  // is. A paid-up read is kept once, when the next read notes where that
+  // organisation's billing stands, before Stripe is read again; an end or a
+  // price we don't know is never kept.
+  it('keeps a paid-up read it couldn’t place once, before Stripe is read again', async () => {
+    const reads = [
+      subscription(),
+      subscription({ status: 'canceled', ended_at: 1_700_000_000 }),
+      subscription({ items: { data: [{ id: 'si_1', price: price(growth, { lookup_key: 'not_ours' }) }] } }),
+    ];
+    for (const [n, read] of reads.entries()) {
+      const lookup = vi.spyOn(StripePaymentProvider.prototype, 'subscriptionFor').mockResolvedValue(read);
+      const { service, repo } = makeService({ plan: 'trial', trialEndsAt: new Date(), paymentProvider: 'none', externalId: null });
+      const { body, header } = signed({
+        id: 'evt_1',
+        type: 'checkout.session.completed',
+        data: { object: { object: 'checkout.session', subscription: 'sub_1' } },
+      });
+      expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(repo.billingRevision.mock.calls).toEqual([
+        [
+          'org-1',
+          n === 0
+            ? {
+                paymentProvider: 'stripe',
+                update: expect.objectContaining({ state: 'live', orgId: 'org-1', externalId: 'sub_1', planKey: growth.key }),
+                observedAt: expect.any(Date),
+              }
+            : undefined,
+        ],
+      ]);
+      // only the read made after it can be applied
+      expect(repo.applyBillingUpdate).toHaveBeenCalledTimes(n === 2 ? 0 : 1);
+      lookup.mockRestore();
+    }
   });
 
   it('reads Stripe again when a decision was saved while it read, up to a limit', async () => {
