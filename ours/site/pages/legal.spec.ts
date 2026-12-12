@@ -82,4 +82,22 @@ describe('kanosena.com legal pages', () => {
       expect(html).not.toMatch(/free for our first businesses|free during early access|while we test/i);
     }
   });
+
+  it('terms section 8 matches the no-card trial launch without placeholder payment or plan-page claims', () => {
+    const terms = committed('terms');
+    const fees = terms.match(/<section id="fees">[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(fees).toContain('14-day free trial');
+    expect(fees).toContain('do not need a payment card');
+    expect(fees).toContain('will not charge you automatically or move you to a paid plan');
+    expect(fees).toContain('writing and scheduling new posts pause');
+    expect(fees).toContain('posts you have already scheduled still go out unless you cancel them');
+    expect(fees).toContain('Paid plans are not currently available to new customers');
+    expect(fees).toContain('Any prices shown are planned prices only');
+    expect(fees).toContain('showing you the price and terms and getting your separate agreement');
+    expect(fees.replace(/<[^>]+>/g, '')).not.toMatch(/[:;]/);
+    expect(fees).not.toMatch(/£\d+/);
+    expect(terms).not.toMatch(
+      /payment screen|takes no real money|not taking payments yet|early access|test payment|contact you before you can pay|choose a paid plan|choose a plan|upgrade|upgrading|buy a plan|pay for a plan|Plan and usage|monthly prices are shown|plans and monthly prices/i,
+    );
+  });
 });
