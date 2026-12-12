@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // OURS: render both entry points with the real SWR cache and no network.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SWRConfig } from 'swr';
@@ -18,10 +18,14 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
 }));
 vi.mock('@gitroom/frontend/components/ui/icons', () => ({ TrashIcon: (): null => null }));
 
+beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT_EMAIL', undefined);
+});
+
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
-  delete process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL;
+  vi.unstubAllEnvs();
 });
 
 const mount = (isLink = false) => render(createElement(

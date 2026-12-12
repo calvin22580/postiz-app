@@ -885,11 +885,11 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
 - **Preexisting duplicate legacy subscriptions (manual support response):** if
   two or more legacy `ours_plan_subscription` rows already name the same
   `(paymentProvider, externalId)` with no `ours_billing_subscription` row yet,
-  every automatic first-claim path fails closed for all affected businesses
-  (`other-organisation` on live or ended decisions, `held` on replacement, no
-  writes on stale or discovery sightings, waiting payment pages left open, and
-  account closure refused) and logs an error naming only the caller's
-  organisation and subscription. To reconcile by hand:
+  no business can claim the subscription automatically. The existing plan
+  can still give access until the records are reconciled. Payment pages
+  stay pending and closure is refused. The service logs an ownership error
+  for a refused decision or replacement without naming the other business.
+  A stale or discovery read can be refused silently.
   1. Confirm in Stripe (in the right mode: test or live) which single business
      owns the subscription (`metadata.organizationId`, customer
      `metadata.organizationId`, Checkout session `client_reference_id`,
@@ -898,13 +898,25 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
      `ours_plan_subscription` row first (adding one to `billingRevision`),
      atomically upsert its `ours_billing_subscription` row on
      `("paymentProvider", "externalId")` (with the update half limited to
-     `organizationId` equal to that confirmed owner) to match Stripe's confirmed
-     state with `decided` true (`state` `live` and `liveRevision` set to the
-     new `billingRevision` if live, or `state` `ended`, `terminal` true,
-     `endedAt` and `latestEndedAt` set to Stripe's `ended_at` if ended, with
-     `observedAt` now). Align the confirmed owner's plan row if needed (or have
-     Stripe replay the subscription's latest event once reconciled) and settle
-     any matching confirmed `ours_checkout_reservation` rows.
+     `organizationId` equal to that confirmed owner). Use a fresh confirmed
+     decision from `billingUpdateFor` in `plan.stripe.ts`. Record `observedAt`
+     at the time of the check and `decided` true only for a confirmed decision.
+     If the owner or status is uncertain, a live price is unrecognised,
+     or the result is `ignore`, leave the records unchanged and keep
+     closure on hold.
+     - For a live decision, set `state` to `live`, `terminal` to false and
+       `liveRevision` to the new `billingRevision`. Never reopen a record
+       already confirmed as terminal.
+     - For `paused` or `unpaid`, set `state` to `ended` and `terminal` to
+       false. The subscription can recover. Keep account closure blocked.
+     - Only `canceled` and `incomplete_expired` are permanent. Set `state`
+       to `ended` and `terminal` to true only for those two statuses.
+
+     For an end, use the date returned by the provider adapter. Preserve
+     earlier confirmed end evidence as in `endWith` in `plan.repository.ts`.
+     Align the confirmed owner's plan and settle only matching, confirmed
+     `ours_checkout_reservation` rows. Request a fresh subscription event
+     after reconciliation and check that the plan and history agree.
   3. For every non-owner business whose legacy `ours_plan_subscription` row
      wrongly named that subscription, in a transaction locking its plan row
      (adding one to `billingRevision`), remove the wrong subscription link
