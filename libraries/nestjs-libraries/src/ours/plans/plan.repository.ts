@@ -2,10 +2,35 @@
 // (Milestone 7). Every query is scoped by organizationId.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { keepsBillingDate, TRIAL_PLAN_KEY } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const isUniqueClash = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+
+// a paid-up or ended decision from a payment provider
+export type BillingDecision = Exclude<BillingUpdate, { state: 'ignore' }>;
+
+// What applying a decision did, for PlanService's log.
+export type BillingResult =
+  // the plan is now on this subscription (other: the live one it replaced)
+  | { result: 'started'; other?: string }
+  // a renewal, or the same decision again
+  | { result: 'unchanged' }
+  // the plan ended with this subscription
+  | { result: 'ended' }
+  // the end is kept, though the plan isn't on this subscription
+  | { result: 'recorded' }
+  // not applied: another decision for the organisation was saved after this
+  // one was read, so the provider may have changed since. What the read saw
+  // is kept (keepSighting); the caller reads the provider again.
+  | { result: 'stale' }
+  // refused: the subscription ended for good, so it can't be live again; the
+  // plan is left as if the end had come after this
+  | { result: 'ended-before' }
+  // refused: the subscription is on record for another organisation
+  | { result: 'other-organisation' };
 
 const planSelect = {
   plan: true,
@@ -15,12 +40,44 @@ const planSelect = {
   startedAt: true,
 } as const;
 
+const recordSelect = {
+  id: true,
+  state: true,
+  terminal: true,
+  endedAt: true,
+  liveRevision: true,
+  endedRevision: true,
+  latestEndedAt: true,
+} as const;
+type BillingRecord = Prisma.OursBillingSubscriptionGetPayload<{ select: typeof recordSelect }>;
+
+// When a subscription's current end started, once a read that saw it ended
+// is counted. from: the billing revision the read started at. A read that
+// started after the subscription was last seen live (from >= liveRevision)
+// is in the current end, which starts at the earliest such read's end date,
+// so an unpaid read and a cancellation date the end the same whichever is
+// saved first. latest: the read is the decision being applied, so it is in
+// the current end even when a live sighting saved late can't be placed
+// before or after it; the end is then dated from it alone. null: the read
+// may be from before the subscription was last live, and changes nothing.
+const endWith = (known: BillingRecord, endedAt: Date, from: number, latest: boolean) => {
+  const afterLive = from >= known.liveRevision;
+  if (known.state === 'ended' && afterLive && known.endedRevision !== null && known.endedRevision >= known.liveRevision) {
+    return {
+      endedAt: known.endedAt && known.endedAt < endedAt ? known.endedAt : endedAt,
+      endedRevision: Math.min(known.endedRevision, from),
+    };
+  }
+  return latest || (known.state === 'ended' && afterLive) ? { endedAt, endedRevision: from } : null;
+};
+
 @Injectable()
 export class PlanRepository {
   constructor(
     private _plan: PrismaRepository<'oursPlanSubscription'>,
     private _usage: PrismaRepository<'oursUsageCounter'>,
-    private _aiUsage: PrismaRepository<'oursAiUsage'>
+    private _aiUsage: PrismaRepository<'oursAiUsage'>,
+    private _transaction: PrismaTransaction
   ) {}
 
   getPlan(orgId: string) {
@@ -62,16 +119,213 @@ export class PlanRepository {
     });
   }
 
-  // A paid subscription is over: back to an ended trial, so new work stops
-  // until the owner picks a plan. Only the subscription we have on record can
-  // end it, so a late event about an older one changes nothing.
-  async endPlan(orgId: string, externalId: string, endedAt: Date) {
-    const { count } = await this._plan.model.oursPlanSubscription.updateMany({
-      // already ended: a repeated event doesn't move the date
-      where: { organizationId: orgId, externalId, plan: { not: 'trial' } },
-      data: { plan: 'trial', trialEndsAt: endedAt },
+  // Where the organisation's billing stands: one more each time a payment
+  // provider's decision is applied. 0 before its plan row exists, which
+  // starts at 0.
+  async billingRevision(orgId: string) {
+    const row = await this._plan.model.oursPlanSubscription.findUnique({
+      where: { organizationId: orgId },
+      select: { billingRevision: true },
     });
-    return count === 1;
+    return row?.billingRevision ?? 0;
+  }
+
+  // Applies a payment provider's decision about one subscription. Webhooks
+  // can be handled at the same time, in more than one process, and their
+  // reads of the provider can come back in any order, so:
+  // - every decision for the organisation takes its plan row first: the next
+  //   one waits there until this one commits, then reads what it wrote;
+  // - readFrom is the organisation's billingRevision noted before the
+  //   provider was read. The decision is applied only if it hasn't moved, so
+  //   no decision is applied after one read later. Otherwise it is 'stale':
+  //   nothing is applied, and the caller reads again. No clock decides the
+  //   order. Without readFrom the caller vouches that it read the provider
+  //   after every decision saved so far;
+  // - each subscription keeps the latest decision applied to it
+  //   (ours_billing_subscription), and an end is kept even when the plan
+  //   isn't on that subscription yet, so a first confirmation saved after it
+  //   can't start the plan.
+  // observedAt: when the provider was read, kept as a record and as the
+  // allowance month's start when the provider gives none. The plan row must
+  // exist (PlanService.current makes it).
+  applyBillingUpdate(paymentProvider: string, update: BillingDecision, observedAt: Date, readFrom?: number) {
+    const { orgId, externalId } = update;
+    const live = update.state === 'live';
+    return this._transaction.model.$transaction(async (tx): Promise<BillingResult> => {
+      const { billingRevision } = await tx.oursPlanSubscription.update({
+        where: { organizationId: orgId },
+        data: { updatedAt: new Date() },
+        select: { billingRevision: true },
+      });
+      if (readFrom !== undefined && readFrom !== billingRevision) {
+        await this.keepSighting(tx, paymentProvider, update, readFrom, billingRevision);
+        return { result: 'stale' };
+      }
+      // reads started from here on start after this one finished
+      const saved = billingRevision + 1;
+      await tx.oursPlanSubscription.update({
+        where: { organizationId: orgId },
+        data: { billingRevision: saved },
+        select: { id: true },
+      });
+      const { count } = await tx.oursBillingSubscription.createMany({
+        data: [
+          {
+            organizationId: orgId,
+            paymentProvider,
+            externalId,
+            state: update.state,
+            terminal: !live && update.terminal === true,
+            observedAt,
+            ...(live
+              ? { liveRevision: saved }
+              : { endedAt: update.endedAt, endedRevision: billingRevision, latestEndedAt: update.endedAt }),
+          },
+        ],
+        // already on record (for another organisation too): left as it is
+        skipDuplicates: true,
+      });
+      let endedAt = live ? null : update.endedAt;
+      if (!count) {
+        const known = await tx.oursBillingSubscription.findFirst({
+          where: { organizationId: orgId, paymentProvider, externalId },
+          select: recordSelect,
+        });
+        if (!known) {
+          return { result: 'other-organisation' };
+        }
+        if (live && known.terminal) {
+          // the provider never makes it live again, so this was read before
+          // the end, however it came to be saved after it
+          await this.endOn(tx, orgId, paymentProvider, externalId, known.endedAt!, true);
+          return { result: 'ended-before' };
+        }
+        const end = live ? null : endWith(known, update.endedAt, billingRevision, true)!;
+        endedAt = end?.endedAt || null;
+        await tx.oursBillingSubscription.updateMany({
+          where: { id: known.id, organizationId: orgId },
+          data: live
+            ? { state: 'live', observedAt, liveRevision: saved, endedAt: null, endedRevision: null, latestEndedAt: null }
+            : { state: 'ended', terminal: known.terminal || update.terminal === true, observedAt, ...end, latestEndedAt: update.endedAt },
+        });
+      }
+      if (update.state === 'ended') {
+        return { result: (await this.endOn(tx, orgId, paymentProvider, externalId, endedAt!)) ? 'ended' : 'recorded' };
+      }
+      const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
+      if (row?.paymentProvider === paymentProvider && row.externalId === externalId && row.plan === update.planKey) {
+        // a renewal, or the same event twice: keep startedAt, which the
+        // fair-use month counts from
+        return { result: 'unchanged' };
+      }
+      // read after every decision saved, so it wins over the subscription
+      // the plan is on; a paid plan on another one may mean paying twice.
+      // A plan that ended (back on "trial") is no second payment.
+      const other =
+        row && row.plan !== TRIAL_PLAN_KEY && row.paymentProvider === paymentProvider && row.externalId !== externalId
+          ? row.externalId
+          : null;
+      await tx.oursPlanSubscription.update({
+        where: { organizationId: orgId },
+        data: {
+          plan: update.planKey,
+          paymentProvider,
+          externalId,
+          trialEndsAt: null,
+          ...(keepsBillingDate(row, paymentProvider, externalId) ? {} : { startedAt: update.billingAnchor || observedAt }),
+        },
+        select: { id: true },
+      });
+      return other ? { result: 'started', other } : { result: 'started' };
+    });
+  }
+
+  // A read saved after another decision for the organisation (stale) isn't
+  // applied: the provider may have changed since. What it saw is still true
+  // of the time it was read, so it is kept, and the outcome doesn't depend on
+  // which delivery finished first:
+  // - seen live: it may be later than the end on record, so that end is
+  //   dated from the latest decision only, until a read known to come after
+  //   the sighting dates it; and a free trial the subscription replaced ends
+  //   with it, as if this confirmation had been saved before the end;
+  // - seen ended, after it was last seen live: the current end can only
+  //   start earlier.
+  // Nothing about the plan changes otherwise, and billingRevision doesn't
+  // move: a sighting isn't a decision.
+  private async keepSighting(
+    tx: Prisma.TransactionClient,
+    paymentProvider: string,
+    update: BillingDecision,
+    from: number,
+    billingRevision: number
+  ) {
+    const { orgId, externalId } = update;
+    const known = await tx.oursBillingSubscription.findFirst({
+      where: { organizationId: orgId, paymentProvider, externalId },
+      select: recordSelect,
+    });
+    if (!known) {
+      // nothing to set it against: the next read records it
+      return;
+    }
+    if (update.state === 'live') {
+      // a read started before the next decision is saved may have started
+      // before this one finished
+      const liveRevision = Math.max(known.liveRevision, billingRevision + 1);
+      if (known.state !== 'ended') {
+        await tx.oursBillingSubscription.updateMany({ where: { id: known.id, organizationId: orgId }, data: { liveRevision } });
+        return;
+      }
+      // The sighting may be later than the start of the end on record, so
+      // the end is dated from the latest decision. One that ended for good
+      // can't be live after it, so it counts as read after the sighting and
+      // later reads of the same end join it; otherwise the next read dates it.
+      const endedAt = known.latestEndedAt || known.endedAt!;
+      await tx.oursBillingSubscription.updateMany({
+        where: { id: known.id, organizationId: orgId },
+        data: { liveRevision, endedAt, endedRevision: known.terminal ? liveRevision : null },
+      });
+      await this.endOn(tx, orgId, paymentProvider, externalId, endedAt, true);
+      return;
+    }
+    const end = endWith(known, update.endedAt, from, false);
+    if (end) {
+      await tx.oursBillingSubscription.updateMany({ where: { id: known.id, organizationId: orgId }, data: end });
+      await this.endOn(tx, orgId, paymentProvider, externalId, end.endedAt);
+    }
+  }
+
+  // A paid subscription is over: back to an ended trial, so new work stops
+  // until the owner picks a plan. Only the subscription the plan is on can
+  // end it, so a late event about an older one changes nothing. A plan that
+  // already ended with this subscription takes the end's date, which can
+  // move when a delivery read earlier is saved later. orFreeTrial: a free
+  // trial the subscription replaced ends with it too, for a confirmation
+  // saved after the end. True when a paid plan (or that free trial) ended.
+  private async endOn(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    paymentProvider: string,
+    externalId: string,
+    endedAt: Date,
+    orFreeTrial = false
+  ) {
+    // the plan row is already held by this transaction
+    const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
+    const onIt = row?.paymentProvider === paymentProvider && row.externalId === externalId;
+    // "none": never had a paid plan
+    const ends =
+      (onIt && row.plan !== TRIAL_PLAN_KEY) ||
+      (orFreeTrial && row?.plan === TRIAL_PLAN_KEY && row.paymentProvider === 'none');
+    const moves = onIt && row.plan === TRIAL_PLAN_KEY && row.trialEndsAt?.getTime() !== endedAt.getTime();
+    if (ends || moves) {
+      await tx.oursPlanSubscription.update({
+        where: { organizationId: orgId },
+        data: { plan: TRIAL_PLAN_KEY, paymentProvider, externalId, trialEndsAt: endedAt },
+        select: { id: true },
+      });
+    }
+    return ends;
   }
 
   async getUsage(orgId: string, period: string) {

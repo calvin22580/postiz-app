@@ -580,7 +580,9 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   (`GET /ours/plan/billing`).
 - **Cancelled or unpaid:** at the end of the paid period the plan ends. New
   work stops with "Your plan ended on DD/MM/YYYY…", and posts already
-  scheduled still go out (same as an ended trial).
+  scheduled still go out (same as an ended trial). An unpaid or paused
+  subscription comes back when it is paid or resumed; a cancelled one never
+  does.
 - **Prices** are found by lookup key `ours_plan_<key>_monthly` (`starter`,
   `growth`, `pro`). Checkout refuses if Stripe's amount, currency or interval
   differs from `plans.config.ts`, so a customer is never charged a price we
@@ -592,14 +594,28 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   `customer.subscription.updated`, `customer.subscription.deleted`.
   Each is checked against `OURS_STRIPE_WEBHOOK_SECRET`, and the
   subscription is read fresh from Stripe, so order and repeats don't matter.
+  Deliveries handled at the same time, by any number of processes, are
+  applied one at a time per organisation, in the order Stripe was read. Each
+  notes the organisation's `billingRevision` before reading Stripe, and is
+  applied only if no other decision was saved in the meantime. Otherwise it
+  reads Stripe again, at most three times, then answers 500 so Stripe sends
+  it again. So one read earlier never overrides one read later, whatever the
+  servers' clocks say. `ours_billing_subscription` keeps the latest decision
+  for each subscription, so a cancellation that finishes before the first
+  confirmation is saved still ends the plan. An older subscription read
+  before its replacement ended can't reopen the plan.
   It never throws; a failure answers 500 and Stripe retries. A second live
-  subscription for one organisation, or a price we don't know, is logged as
-  an error for a person to check.
+  subscription for one organisation, a subscription named by another
+  organisation, or a price we don't know, is logged as an error for a person
+  to check.
 - **One Stripe customer per organisation**, tagged
   `metadata.organizationId`. A new checkout first looks for it and its live
   subscription, so a second click or tab opens the portal instead of a
   second subscription. Paused, cancelled and unpaid subscriptions end the
-  plan on the date Stripe ended them.
+  plan on the date Stripe ended them: `ended_at`, or `canceled_at` once
+  cancelled, or `trial_end` once paused. Stripe keeps no date for unpaid, so
+  that end dates from the first read that saw it, and the date stays the
+  same whichever delivery is saved first.
 - **VAT:** with `OURS_VAT_REGISTERED=true`, Checkout adds VAT with Stripe Tax
   (`automatic_tax`), so Stripe Tax must be set up with the UK registration
   first. Prices in Stripe stay before VAT ("exclusive").

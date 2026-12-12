@@ -25,7 +25,20 @@ export type BillingUpdate =
   // billingAnchor: when the subscription's billing month starts
   | { state: 'live'; orgId: string; externalId: string; planKey: string; billingAnchor?: Date }
   // over: new work stops until the owner picks a plan again
-  | { state: 'ended'; orgId: string; externalId: string; endedAt: Date };
+  // terminal: over for good (cancelled, or never paid for and expired), so
+  // nothing later about this subscription can give the plan back. Otherwise
+  // (unpaid, paused) paying or resuming can make it live again.
+  | { state: 'ended'; orgId: string; externalId: string; endedAt: Date; terminal: boolean };
+
+// A webhook the provider has checked came from it
+export interface BillingWebhook {
+  // the organisation the signed event names, when it names one, so PlanService
+  // can note where its billing stands before the first read
+  orgId?: string;
+  // what the event means for the plan, from the provider's current state,
+  // read fresh on every call
+  read(): Promise<BillingUpdate>;
+}
 
 export interface PlanPaymentProvider {
   // stored on the plan row as paymentProvider
@@ -40,9 +53,9 @@ export interface PlanPaymentProvider {
   // a page where the owner manages payment details, invoices and cancelling;
   // null when there's nothing to manage yet
   manageUrl?(orgId: string, current: CurrentBilling | null): Promise<string | null>;
-  // checks a webhook came from the provider (null when it didn't) and says
-  // what it means for the plan
-  readWebhook?(rawBody: Buffer | undefined, signature: string | undefined): Promise<BillingUpdate | null>;
+  // checks a webhook came from the provider (null when it didn't); reading
+  // what it means is separate, so it can be read again
+  openWebhook?(rawBody: Buffer | undefined, signature: string | undefined): BillingWebhook | null;
   // payments in the provider's test mode: no real money moves
   isTest?(): boolean;
 }

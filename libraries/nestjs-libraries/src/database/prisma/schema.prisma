@@ -2120,6 +2120,11 @@ model OursPlanSubscription {
   paymentProvider String    @default("none")
   externalId      String?
   startedAt       DateTime  @default(now())
+  // Pre-launch (12/12/2026): one more each time a payment provider's
+  // decision is applied (ours/plans/plan.repository.ts). A webhook notes it
+  // before reading the provider and its decision is only applied if it hasn't
+  // moved, so decisions are applied in the order the provider was read.
+  billingRevision Int       @default(0)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -2361,4 +2366,45 @@ model OursTrackedSearch {
   @@unique([organizationId, keyword])
   @@index([organizationId, status])
   @@map("ours_tracked_search")
+}
+
+// Pre-launch (12/12/2026): the latest billing decision we applied for each
+// payment provider subscription (ours/plans/plan.repository.ts). Webhooks can
+// be handled at the same time and finish in any order; with the plan row's
+// billingRevision this keeps a decision read earlier from overriding one read
+// later, remembers an end that arrives before the subscription's first
+// confirmation is saved, keeps a subscription that ended for good from ever
+// giving the plan back, and dates an end the same whichever order its
+// deliveries finish in. Billing records with no customer content, kept like
+// ours_plan_subscription.
+model OursBillingSubscription {
+  id              String    @id @default(uuid())
+  organizationId  String
+  paymentProvider String
+  // the provider's subscription id (Stripe: sub_...)
+  externalId      String
+  // "live" or "ended"
+  state           String
+  // ended for good (Stripe: canceled, incomplete_expired): never live again
+  terminal        Boolean   @default(false)
+  // when the provider's state behind the latest decision was read (a record
+  // only: billingRevision decides the order)
+  observedAt      DateTime
+  // when the current end started: the earliest end date read since the
+  // subscription was last seen live
+  endedAt         DateTime?
+  // billing revisions (see ours_plan_subscription): a read that started at
+  // liveRevision or later started after it was last seen live; endedRevision
+  // is where the earliest read in the current end started (null: no read is
+  // known to be in it)
+  liveRevision    Int       @default(0)
+  endedRevision   Int?
+  // the end date of the latest decision applied
+  latestEndedAt   DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([paymentProvider, externalId])
+  @@index([organizationId])
+  @@map("ours_billing_subscription")
 }

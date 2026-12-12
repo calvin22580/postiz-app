@@ -24,6 +24,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type {
   BillingUpdate,
+  BillingWebhook,
   CurrentBilling,
   PlanChangeResult,
   PlanPaymentProvider,
@@ -41,9 +42,13 @@ export const ENDED_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = [
   'incomplete_expired',
   'paused',
 ];
+// ended subscriptions Stripe never makes live again. An unpaid one becomes
+// active when its invoice is paid, and a paused one when it is resumed.
+export const TERMINAL_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = ['canceled', 'incomplete_expired'];
 
 // Stripe events that can change a subscription. Each one is handled by
-// reading the subscription fresh, so the order they arrive in doesn't matter.
+// reading the subscription fresh, so the order they arrive in doesn't matter;
+// the plan repository makes sure the order they finish in doesn't either.
 export const STRIPE_PLAN_EVENTS = [
   'checkout.session.completed',
   'customer.subscription.created',
@@ -180,16 +185,23 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     }
   }
 
-  async readWebhook(rawBody: Buffer | undefined, signature: string | undefined): Promise<BillingUpdate | null> {
+  openWebhook(rawBody: Buffer | undefined, signature: string | undefined): BillingWebhook | null {
     const event = this.parseWebhook(rawBody, signature);
     if (!event) {
       return null;
     }
-    if (!STRIPE_PLAN_EVENTS.includes(event.type)) {
-      return { state: 'ignore' };
-    }
-    const subscription = await this.subscriptionFor(event);
-    return subscription ? billingUpdateFor(subscription) : { state: 'ignore' };
+    // the subscription and the checkout session both carry it (changePlan)
+    const orgId = (event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined)?.metadata?.organizationId;
+    return {
+      ...(typeof orgId === 'string' && orgId ? { orgId } : {}),
+      read: async () => {
+        if (!STRIPE_PLAN_EVENTS.includes(event.type)) {
+          return { state: 'ignore' };
+        }
+        const subscription = await this.subscriptionFor(event);
+        return subscription ? billingUpdateFor(subscription) : { state: 'ignore' };
+      },
+    };
   }
 
   // Checks a webhook really came from Stripe. Returns null when it didn't.
@@ -414,8 +426,24 @@ export const billingUpdateFor = (subscription: Stripe.Subscription, now: Date = 
     };
   }
   if (ENDED_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
-    const endedAt = subscription.ended_at || subscription.canceled_at;
-    return { state: 'ended', orgId, externalId: subscription.id, endedAt: endedAt ? new Date(endedAt * 1000) : now };
+    const terminal = TERMINAL_SUBSCRIPTION_STATUSES.includes(subscription.status);
+    // Stripe's own date where it keeps one: when the subscription ended, or
+    // when the trial a paused one paused at ran out. canceled_at only stands
+    // in for a cancelled one: on one that hasn't ended it is when a
+    // cancellation was asked for. Stripe keeps no date for becoming unpaid, so
+    // that end is when we read it.
+    const pausedAt =
+      subscription.status === 'paused' && subscription.trial_end && subscription.trial_end * 1000 <= now.getTime()
+        ? subscription.trial_end
+        : null;
+    const endedAt = subscription.ended_at || (terminal ? subscription.canceled_at : pausedAt);
+    return {
+      state: 'ended',
+      orgId,
+      externalId: subscription.id,
+      endedAt: endedAt ? new Date(endedAt * 1000) : now,
+      terminal,
+    };
   }
   return { state: 'ignore' };
 };

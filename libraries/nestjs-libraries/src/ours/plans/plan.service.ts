@@ -7,13 +7,14 @@ import { HttpException, Injectable, Logger } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
-import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { BillingResult, PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
   AI_METRICS,
   billingMode,
   findPlan,
+  keepsBillingDate,
   METRICS,
   MeteredKey,
   PAID_PLANS,
@@ -27,6 +28,11 @@ import { BillingUpdate, paymentProviderFor } from '@gitroom/nestjs-libraries/our
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
+
+// How many times one webhook delivery reads the payment provider before
+// asking it to send the event again, while other decisions for the
+// organisation keep being saved as it reads
+export const WEBHOOK_READS = 3;
 
 // HTTP status for "your plan doesn't allow this". Not 402: upstream's screens
 // answer 402 by sending the owner to upstream's own billing page.
@@ -89,18 +95,8 @@ export const allowancePeriod = (
   return { ...month, spendFrom };
 };
 
-// Moving between paid plans on the same subscription keeps the billing date
-// (Stripe keeps it when the price changes), so the allowance month carries on
-// from the same day. A first paid plan, or a new subscription, starts afresh.
-export const keepsBillingDate = (
-  row: { plan: string; paymentProvider?: string; externalId?: string | null } | null,
-  providerName: string,
-  externalId?: string | null
-) =>
-  !!row &&
-  row.plan !== TRIAL_PLAN_KEY &&
-  row.paymentProvider === providerName &&
-  (row.externalId || null) === (externalId || null);
+// in plans.config.ts so the plan repository can use it too
+export { keepsBillingDate };
 
 // A calendar date for a message, in the configured locale (DD/MM/YYYY for
 // en-GB).
@@ -436,61 +432,96 @@ export class PlanService {
     signature: string | undefined
   ): Promise<{ ok: boolean; retry: boolean }> {
     const provider = paymentProviderFor(billingMode());
-    if (!provider?.readWebhook || provider.name !== providerName) {
+    if (!provider?.openWebhook || provider.name !== providerName) {
       this._logger.warn(`A ${providerName} webhook arrived, but ${providerName} billing isn't switched on`);
       return { ok: false, retry: false };
     }
     try {
-      const update = await provider.readWebhook(rawBody, signature);
-      if (!update) {
+      const webhook = provider.openWebhook(rawBody, signature);
+      if (!webhook) {
         return { ok: false, retry: false };
       }
-      await this.applyBillingUpdate(provider.name, update);
-      return { ok: true, retry: false };
+      let orgId = webhook.orgId;
+      for (let read = 0; read < WEBHOOK_READS; read++) {
+        // where the organisation's billing stands before the provider is
+        // read: the decision is only applied if nothing was saved since, so
+        // decisions are applied in the order the provider was read, whichever
+        // process handles them (PlanRepository.applyBillingUpdate)
+        const readFrom = orgId ? await this._planRepository.billingRevision(orgId) : undefined;
+        const observedAt = new Date();
+        const update = await webhook.read();
+        if (update.state === 'ignore') {
+          return { ok: true, retry: false };
+        }
+        if (readFrom === undefined || update.orgId !== orgId) {
+          // read without knowing its organisation's billing: read again
+          orgId = update.orgId;
+          continue;
+        }
+        const done = await this.applyBillingUpdate(provider.name, update, observedAt, readFrom);
+        if (done?.result !== 'stale') {
+          return { ok: true, retry: false };
+        }
+      }
+      this._logger.warn(`${providerName} webhook for org=${orgId}: billing kept changing while it was read, asking for it again`);
+      return { ok: false, retry: true };
     } catch (e) {
       this._logger.error(`${providerName} webhook failed: ${(e as Error).message}`);
       return { ok: false, retry: true };
     }
   }
 
-  // Brings our plan row in line with what the payment provider says. Only
-  // called from paymentWebhook, which catches a failure and asks for a retry.
-  async applyBillingUpdate(providerName: string, update: BillingUpdate) {
+  // Brings our plan row in line with what the payment provider says.
+  // Called from paymentWebhook, which catches a failure and asks for a retry.
+  // observedAt: when the provider was read. readFrom: the organisation's
+  // billing revision noted before it was read; when another decision was
+  // saved since, nothing is applied and the result is 'stale' (read again).
+  // Without it, the caller vouches that it read the provider after every
+  // decision saved so far (see PlanRepository). null: nothing to apply.
+  async applyBillingUpdate(
+    providerName: string,
+    update: BillingUpdate,
+    observedAt: Date = new Date(),
+    readFrom?: number
+  ): Promise<BillingResult | null> {
     if (update.state === 'ignore') {
-      return;
+      return null;
     }
     const { orgId, externalId } = update;
-    if (update.state === 'ended') {
-      if (await this._planRepository.endPlan(orgId, externalId, update.endedAt)) {
-        this._logger.log(`org=${orgId} plan ended (${providerName} ${externalId})`);
-      }
-      return;
-    }
-    const plan = PAID_PLANS.find((p) => p.key === update.planKey);
-    if (!plan) {
+    const planKey = update.state === 'live' ? update.planKey : null;
+    if (planKey !== null && !PAID_PLANS.some((p) => p.key === planKey)) {
       // paid for but not ours to map: needs a person, so it's an error
-      this._logger.error(`org=${orgId}: ${providerName} ${externalId} has a plan we don't know (${update.planKey})`);
-      return;
+      this._logger.error(`org=${orgId}: ${providerName} ${externalId} has a plan we don't know (${planKey})`);
+      return null;
     }
-    const row = await this._planRepository.getPlan(orgId);
-    if (row?.paymentProvider === providerName && row.externalId === externalId && row.plan === plan.key) {
-      // nothing changed (a renewal, or the same event twice): keep
-      // startedAt, which the fair-use month counts from
-      return;
+    // the plan row every decision for the organisation waits its turn on
+    await this.current(orgId);
+    const done = await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);
+    const what = `${update.state} decision for ${providerName} ${externalId}`;
+    switch (done.result) {
+      case 'started':
+        if (done.other) {
+          // two paid subscriptions for one organisation: someone may be
+          // paying twice, so a person needs to look
+          this._logger.error(`org=${orgId} had ${providerName} ${done.other}, now ${externalId}: check for a double payment`);
+        }
+        this._logger.log(`org=${orgId} is on ${planKey} (${providerName} ${externalId})`);
+        break;
+      case 'ended':
+        this._logger.log(`org=${orgId} plan ended (${providerName} ${externalId})`);
+        break;
+      case 'stale':
+        this._logger.log(`org=${orgId}: billing changed while the ${what} was read, so it wasn't applied`);
+        break;
+      case 'ended-before':
+        this._logger.warn(`org=${orgId} ignored an older ${what} (${done.result})`);
+        break;
+      case 'other-organisation':
+        // a subscription moved between organisations: a person needs to look
+        this._logger.error(`org=${orgId}: ${providerName} ${externalId} belongs to another organisation, ${what} ignored`);
+        break;
     }
-    if (row?.paymentProvider === providerName && row.externalId && row.externalId !== externalId) {
-      // two paid subscriptions for one organisation: someone may be paying
-      // twice, so a person needs to look
-      this._logger.error(`org=${orgId} had ${providerName} ${row.externalId}, now ${externalId}: check for a double payment`);
-    }
-    await this._planRepository.setPlan(
-      orgId,
-      plan.key,
-      providerName,
-      externalId,
-      keepsBillingDate(row, providerName, externalId) ? undefined : update.billingAnchor || new Date()
-    );
-    this._logger.log(`org=${orgId} is on ${plan.key} (${providerName} ${externalId})`);
+    return done;
   }
 
   private assertUsable(row: { trialEndsAt: Date | null }, status: PlanStatus) {
