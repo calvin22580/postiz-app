@@ -48,11 +48,13 @@ export const OursIfSocialSignIn: FC<{ children: ReactNode; gap?: boolean }> = ({
   return gap ? <div className="h-[32px]" /> : null;
 };
 
-// While sign-up is closed the link under the sign-in form leads to the early
-// access page (OursRegistrationClosed on /auth), so it says so.
-export const OursSignUpLabel: FC<{ children: ReactNode }> = ({ children }) =>
-  useVariables().registrationClosed ? (
-    <>Ask for early access</>
-  ) : (
-    <>{children}</>
-  );
+// While public trials are on, the link under the sign-in form offers the free
+// trial (never "Ask for early access"). When public trials are off and sign-up
+// is closed, it still leads to the early access page (OursRegistrationClosed).
+export const OursSignUpLabel: FC<{ children: ReactNode }> = ({ children }) => {
+  const { publicTrials, registrationClosed } = useVariables();
+  if (publicTrials) {
+    return <>Start a free trial</>;
+  }
+  return registrationClosed ? <>Ask for early access</> : <>{children}</>;
+};

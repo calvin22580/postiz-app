@@ -13,6 +13,7 @@ import { Login } from '@gitroom/frontend/components/auth/login';
 import { RegisterAfter } from '@gitroom/frontend/components/auth/register';
 import {
   googleSignInHidden,
+  publicTrialsEnabled,
   registrationClosed,
 } from '@gitroom/frontend/ours/sign-in/sign.in.config';
 
@@ -57,6 +58,7 @@ const googleChannel: Env = {
 const signInVars = (env: Env): Vars => ({
   googleLoginHidden: googleSignInHidden(env),
   registrationClosed: registrationClosed(env),
+  publicTrials: publicTrialsEnabled(env),
 });
 
 const SignUp: FC = () => createElement(RegisterAfter, { token: '', provider: 'LOCAL' });
@@ -133,13 +135,63 @@ describe('registrationClosed', () => {
   });
 });
 
+describe('publicTrialsEnabled', () => {
+  it('is on only when all three server flags are strictly true, and never reads secrets', () => {
+    const read: string[] = [];
+    const env = new Proxy<Env>(
+      {
+        OURS_PUBLIC_TRIALS: 'true',
+        OURS_TRIAL_ONLY: 'true',
+        DISABLE_REGISTRATION: 'true',
+        ...googleChannel,
+      },
+      { get: (values, key: string) => (read.push(key), values[key]) }
+    );
+    expect(publicTrialsEnabled(env)).toBe(true);
+    expect(read.sort()).toEqual([
+      'DISABLE_REGISTRATION',
+      'OURS_PUBLIC_TRIALS',
+      'OURS_TRIAL_ONLY',
+    ]);
+
+    const allOn: Env = {
+      OURS_PUBLIC_TRIALS: 'true',
+      OURS_TRIAL_ONLY: 'true',
+      DISABLE_REGISTRATION: 'true',
+    };
+    for (const flag of ['OURS_PUBLIC_TRIALS', 'OURS_TRIAL_ONLY', 'DISABLE_REGISTRATION']) {
+      for (const value of [undefined, '', 'false', '1', 'yes', 'TRUE']) {
+        expect(publicTrialsEnabled({ ...allOn, [flag]: value })).toBe(false);
+      }
+    }
+  });
+});
+
 describe('what the server hands the sign-in screens', () => {
-  it('is two yes/no answers, with nothing of the Google channel in the page', () => {
+  it('is three yes/no answers, with nothing of the Google channel in the page', () => {
     const env = { FRONTEND_URL: 'https://social.example.test', ...googleChannel };
-    expect(signInVars(env)).toEqual({ googleLoginHidden: false, registrationClosed: false });
+    expect(signInVars(env)).toEqual({
+      googleLoginHidden: false,
+      registrationClosed: false,
+      publicTrials: false,
+    });
     expect(signInVars({ ...env, FRONTEND_URL: hosted, DISABLE_REGISTRATION: 'true' })).toEqual({
       googleLoginHidden: true,
       registrationClosed: true,
+      publicTrials: false,
+    });
+    expect(
+      signInVars({
+        ...env,
+        FRONTEND_URL: hosted,
+        DISABLE_REGISTRATION: 'true',
+        OURS_PUBLIC_TRIALS: 'true',
+        OURS_TRIAL_ONLY: 'true',
+      })
+    ).toEqual({
+      googleLoginHidden: true,
+      registrationClosed: true,
+      publicTrials: true,
     });
     for (const [, screen] of screens) {
       const html = draw(screen, signInVars(env));
@@ -258,6 +310,46 @@ describe('the link under the sign-in form', () => {
     expect(html).not.toContain('>Sign Up<');
     expect(html).not.toMatch(/\/auth\/register|mailto:/);
     expect(html).toContain('href="/auth/forgot"');
+  });
+
+  it.each([hosted, 'https://social.example.test'])('reads "Start a free trial" when public trials are on, and never mentions early access (%s)', (FRONTEND_URL) => {
+    const html = draw(
+      Login,
+      signInVars({
+        FRONTEND_URL,
+        DISABLE_REGISTRATION: 'true',
+        OURS_PUBLIC_TRIALS: 'true',
+        OURS_TRIAL_ONLY: 'true',
+      })
+    );
+    expect(html).toMatch(/<a [^>]*href="\/auth"[^>]*>Start a free trial<\/a>/);
+    expect(html.toLowerCase()).not.toContain('early access');
+    expect(html).not.toContain('>Sign Up<');
+    expect(html).not.toMatch(/\/auth\/register|mailto:/);
+    expect(html).toContain('href="/auth/forgot"');
+  });
+
+  it('keeps "Ask for early access" if only part of the public-trial flag set is enabled', () => {
+    const onlyPublic = draw(
+      Login,
+      signInVars({
+        FRONTEND_URL: hosted,
+        DISABLE_REGISTRATION: 'true',
+        OURS_PUBLIC_TRIALS: 'true',
+      })
+    );
+    const onlyTrialOnly = draw(
+      Login,
+      signInVars({
+        FRONTEND_URL: hosted,
+        DISABLE_REGISTRATION: 'true',
+        OURS_TRIAL_ONLY: 'true',
+      })
+    );
+    for (const html of [onlyPublic, onlyTrialOnly]) {
+      expect(html).toMatch(/<a [^>]*href="\/auth"[^>]*>Ask for early access<\/a>/);
+      expect(html).not.toContain('Start a free trial');
+    }
   });
 });
 
