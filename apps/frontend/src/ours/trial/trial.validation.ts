@@ -262,7 +262,7 @@ export async function classifyTrialStartResponse(
     };
   }
 
-  if (response.status === 404) {
+  if (response.status === 403 || response.status === 404) {
     return {
       kind: 'disabled',
       message: TRIAL_START_ERROR_MESSAGES.disabled,
@@ -317,7 +317,7 @@ export async function classifyTrialCompleteResponse(
     };
   }
 
-  if (response.status === 404) {
+  if (response.status === 403 || response.status === 404) {
     return {
       kind: 'disabled',
       message: TRIAL_COMPLETE_ERROR_MESSAGES.disabled,

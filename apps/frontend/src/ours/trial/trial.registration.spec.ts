@@ -1256,6 +1256,17 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
       expectSignInInAlert: true,
     },
     {
+      label: 'Step 1 403 trial places full',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 403,
+          json: async () => ({ message: 'raw 403 detail' }),
+        }),
+      expectedText: TRIAL_START_ERROR_MESSAGES.disabled,
+      expectSignInInAlert: true,
+    },
+    {
       label: 'Step 1 404 disabled',
       setup: () =>
         mock.fetch.mockResolvedValueOnce({
@@ -1390,6 +1401,18 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
       expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.duplicate,
       expectSignInInAlert: true,
       expectForgotInAlert: true,
+    },
+    {
+      label: 'Step 2 403 trial places full',
+      setup: () =>
+        mock.fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 403,
+          json: async () => ({ message: 'raw disabled detail' }),
+        }),
+      expectedText: TRIAL_COMPLETE_ERROR_MESSAGES.disabled,
+      expectSignInInAlert: true,
+      expectForgotInAlert: false,
     },
     {
       label: 'Step 2 404 disabled',
