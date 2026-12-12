@@ -1,16 +1,14 @@
 'use client';
-// OURS: "Use Kanosena in Claude and ChatGPT". How to add Kanosena to Claude,
-// ChatGPT or another AI assistant that takes an MCP address, the posts an
-// assistant saved that wait for the owner's approval, and the apps connected.
-// Nothing an assistant saves goes out until the owner approves it here or in
-// the calendar.
-import { FC, useState } from 'react';
-import Link from 'next/link';
+// OURS (2026-12-12): the assistant screen shows partial previews. The owner
+// opens the saved day and chooses the draft to review in the calendar editor.
+import { FC, useId, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
-import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
+import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
+import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import {
@@ -49,19 +47,19 @@ const secondary =
   'inline-flex items-center justify-center h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] font-[500] hover:bg-newBgLineColor disabled:opacity-50';
 const quiet = 'text-[14px] text-textItemBlur underline-offset-[3px] hover:text-newTextColor hover:underline disabled:opacity-50';
 
-const day = (date: string) => newDayjs(date).format('ddd DD/MM/YYYY');
-const time = (date: string) => newDayjs(date).format('HH:mm');
+// CalendarWeekProvider accepts a day range, including past dates. A fresh
+// navigation reads the signed-in calendar without carrying any draft data.
 const calendarLink = (date: string) => {
   const d = newDayjs(date).format('YYYY-MM-DD');
   return `/launches?display=day&startDate=${d}&endDate=${d}`;
 };
 
 // Sends a change and reloads the screen. Returns the error to show, if any.
-const useConnectorAction = () => {
+const useConnectorDelete = () => {
   const fetch = useFetch();
   const { mutate } = useConnector();
-  return async (path: string, method: 'POST' | 'DELETE') => {
-    const res = await fetch(`/ours/connector${path}`, { method });
+  return async (path: string) => {
+    const res = await fetch(`/ours/connector${path}`, { method: 'DELETE' });
     if (!res.ok) return (await readError(res)) || 'Something went wrong. Please try again.';
     await mutate();
     return null;
@@ -227,74 +225,82 @@ const ConnectSteps: FC<{ data: Extract<ConnectorOverview, { on: true }> }> = ({ 
         </div>
       )}
       <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="connector-what-it-can-do">
-        The assistant can see your connected channels and your media library, add pictures from a link, save posts
-        and delete the ones still waiting
-        {data.profileShared ? ', and read your business profile so it uses your real details' : ''}. It can’t publish
-        anything: every post it saves waits below for your approval.
+        The assistant can read your channels, calendar posts and media library, and add pictures and videos from
+        public links. It can save individual drafts and delete drafts saved by any connected assistant.
+        {data.profileShared && ' It can also read your business profile and writing preferences.'} It can’t schedule or publish.
       </p>
     </Card>
   );
 };
 
 const WaitingRow: FC<{ post: WaitingPost }> = ({ post }) => {
-  const act = useConnectorAction();
+  const detailsId = useId();
+  const removeFromConnector = useConnectorDelete();
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
-  const approve = async () => {
-    setBusy(true);
-    const problem = await act(`/posts/${post.group}/approve`, 'POST');
-    setBusy(false);
-    toaster.show(
-      problem || `Scheduled for ${day(post.publishDate)} at ${time(post.publishDate)}`,
-      problem ? 'warning' : 'success'
-    );
-  };
+  const suggested = newDayjs(post.publishDate);
   const remove = async () => {
-    if (!(await deleteDialog('Delete this post? It hasn’t been published, and this can’t be undone.', 'Delete post'))) {
+    if (!(await deleteDialog(
+      'Delete this draft and any replies? Close the draft in the calendar first. Deleting it can’t be undone.',
+      'Delete draft'
+    ))) {
       return;
     }
     setBusy(true);
-    const problem = await act(`/posts/${post.group}`, 'DELETE');
-    setBusy(false);
-    toaster.show(problem || 'Post deleted', problem ? 'warning' : 'success');
+    try {
+      const problem = await removeFromConnector(`/posts/${encodeURIComponent(post.group)}`);
+      toaster.show(problem || 'Draft deleted', problem ? 'warning' : 'success');
+    } catch {
+      toaster.show('We couldn’t confirm the deletion. Refresh the page to check.', 'warning');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <li className="flex gap-[14px] py-[16px] first:pt-0 last:pb-0" data-testid="connector-waiting-post">
       {post.image && (
-        <img src={post.image} alt="" className="w-[72px] h-[72px] rounded-[8px] object-cover shrink-0" />
+        <img src={post.image} alt="" className="w-[72px] h-[72px] mobile:w-[44px] mobile:h-[44px] rounded-[8px] object-cover shrink-0" />
       )}
       <div className="flex-1 min-w-0 flex flex-col gap-[8px]">
-        <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-[14px]">
+        <div id={detailsId} className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-[14px]">
           <img
             src={post.channel.picture || '/no-picture.jpg'}
             alt=""
             className="w-[22px] h-[22px] rounded-full object-cover"
           />
-          <span className="font-[600]">{post.channel.name}</span>
-          <span className="text-textItemBlur">
-            {day(post.publishDate)} at {time(post.publishDate)}
-          </span>
+          <PlatformIcon identifier={post.channel.identifier} size={18} />
+          <bdi className="font-[600] [overflow-wrap:anywhere]">{post.channel.name}</bdi>
+          <span>Suggested for {suggested.format('ddd DD/MM/YYYY')} at {suggested.format('HH:mm')} ({getTimezone()})</span>
         </div>
-        <p className="text-[15px] leading-[1.6] whitespace-pre-line break-words">{post.text || 'No words, only media.'}</p>
+        <SandboxCalendarMarker identifier={post.channel.identifier} display="day" />
+        <p className="text-[14px] font-[600]">Partial preview</p>
+        <p className="text-[15px] leading-[1.6] whitespace-pre-line break-words" dir="auto">
+          {post.text || 'No text to preview.'}
+        </p>
+        {suggested.valueOf() <= Date.now() && (
+          <p className="text-[14px]">This time has passed. Open the draft on the day shown and choose a future time.</p>
+        )}
         {post.channel.disabled && (
-          <p className="text-[14px] text-textItemBlur">This channel is switched off. Switch it on in the calendar to approve this post.</p>
+          <p className="text-[14px]">This channel is switched off. Switch it on before scheduling.</p>
         )}
         <div className="flex flex-wrap items-center gap-[16px]">
-          <button
-            type="button"
-            className={clsx(primary, 'h-[34px]')}
-            disabled={busy || post.channel.disabled}
-            onClick={approve}
-            data-testid="connector-approve"
-          >
-            Approve
-          </button>
-          <Link href={calendarLink(post.publishDate)} className={quiet}>
-            Edit in the calendar
-          </Link>
-          <button type="button" className={quiet} disabled={busy} onClick={remove} data-testid="connector-delete">
-            Delete
-          </button>
+          {busy ? (
+            <span role="status">Deleting draft…</span>
+          ) : (
+            <>
+              <a
+                href={calendarLink(post.publishDate)}
+                aria-describedby={detailsId}
+                className={clsx(primary, 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2')}
+                data-testid="connector-open-calendar"
+              >
+                Open in calendar
+              </a>
+              <button type="button" className={quiet} onClick={remove} data-testid="connector-delete">
+                Delete
+              </button>
+            </>
+          )}
         </div>
       </div>
     </li>
@@ -304,10 +310,11 @@ const WaitingRow: FC<{ post: WaitingPost }> = ({ post }) => {
 const Waiting: FC<{ posts: WaitingPost[]; total: number }> = ({ posts, total }) => (
   <Card testId="connector-waiting">
     <div className="flex flex-col gap-[4px]">
-      <h2 className="text-[17px] font-[600]">Waiting for your approval{total ? ` (${total})` : ''}</h2>
+      <h2 className="text-[17px] font-[600]">Drafts for review{total ? ` (${total})` : ''}</h2>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        Approve a post to schedule it for the time shown. To change the words, pictures or time, edit it in the
-        calendar and schedule it there.
+        Select the draft at the suggested time on the right channel. Use “Show more” if needed.
+        In the calendar editor, check every word, all replies, links and media, the destination account and
+        the time. You can schedule it only there. Opening the calendar won’t schedule or publish anything.
       </p>
     </div>
     {posts.length ? (
@@ -330,7 +337,7 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number }> = ({ posts, total }) 
 );
 
 const ConnectionRow: FC<{ connection: AssistantConnection }> = ({ connection }) => {
-  const act = useConnectorAction();
+  const removeFromConnector = useConnectorDelete();
   const toaster = useToaster();
   const disconnect = async () => {
     if (
@@ -341,7 +348,7 @@ const ConnectionRow: FC<{ connection: AssistantConnection }> = ({ connection }) 
     ) {
       return;
     }
-    const problem = await act(`/connections/${connection.id}`, 'DELETE');
+    const problem = await removeFromConnector(`/connections/${connection.id}`);
     toaster.show(problem || `${connection.name} disconnected`, problem ? 'warning' : 'success');
   };
   return (
@@ -384,8 +391,8 @@ export const ConnectorPage: FC = () => {
           Use {brand.name} in Claude and ChatGPT
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          Ask Claude, ChatGPT or another AI assistant to write your posts in a chat. Everything it saves waits here
-          for your approval: nothing is published until you approve it.
+          Ask your assistant to write posts in a chat. It saves each post as a draft. You review and schedule
+          drafts in the calendar editor, where you can also add replies.
         </p>
       </div>
       {error ? (

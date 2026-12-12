@@ -48,7 +48,7 @@ The styles go in the user message, only for the week's platforms, so the system 
 
 ## Entry points
 
-Every way a post can start goes through the same steps above and ends waiting for the owner's approval in the app.
+Each entry point requires the owner's decision in the app. The steps before review depend on where the draft came from.
 
 | Entry point | Status | Goes through | Notes |
 | --- | --- | --- | --- |
@@ -56,7 +56,7 @@ Every way a post can start goes through the same steps above and ends waiting fo
 | Rewrite on the review screen | Live (M5) | Rewriter, Checker (when on), hard rules | |
 | Blog post card on the weekly posts screen | Built, off (B1) | Blog writer, Blog Checker (when on), blog hard rules | Only with `OURS_BLOG_POSTS=true`. One post waits for approval at a time. Approved posts are copied to the website by the owner (HTML or plain text); publishing is B2 |
 | Upstream public API, MCP and CLI | Live, limited | None of ours | `assertDirectPostingAllowed` keeps these to upstream drafts; they never reach our review screen |
-| Claude or ChatGPT connector | Planned (E8) | Checker, hard rules; lands as a post waiting for approval | Our own small tool set: read the profile and this week's posts, add a post or idea. No tool can approve, schedule or publish. Exposing profile data through a connector needs a decision first |
+| Claude or ChatGPT connector | Drafts only | Connector input checks and calendar draft save | Each draft contains one post. The AI assistants page shows partial previews. The owner checks the words, replies, media, destination and time in the calendar editor and schedules there. No assistant tool can approve, schedule or publish. |
 
 ## Data
 

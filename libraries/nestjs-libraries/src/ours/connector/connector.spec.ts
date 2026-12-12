@@ -1,7 +1,5 @@
-// OURS: the assistant connector (MCP). Every post an assistant saves waits for
-// the owner's approval; it is offered only the tools we picked; its discovery
-// documents keep the backend's /api path; approving schedules the saved draft
-// as a signed-in action.
+// OURS (2026-12-12): the assistant connector offers draft-only saves and
+// a link to review drafts. Scheduling is confined to the calendar editor.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
@@ -25,17 +23,15 @@ import {
 import {
   connectorInstructions,
   connectorTools,
-  WAITING_FOR_APPROVAL,
+  type ConnectorToolDeps,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
 import {
   ConnectorService,
   NOT_WAITING,
   presentFacts,
   previewText,
-  TIME_PASSED,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 
-vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service', () => ({ OAuthService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
@@ -184,15 +180,20 @@ const toolDeps = (over: Record<string, any> = {}) => ({
     businessFacts: vi.fn(async () => ({ facts: { businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }] }, styleNotes: null })),
   },
   postsService: {
-    validatePosts: vi.fn(async () => [{ name: 'Instagram', valid: true, errors: true, tooLong: false, emptyContent: false }]),
-    getPostsRecursively: vi.fn(async () => [{ id: 'p1', group: 'g1', parentPostId: null }]),
+    validatePosts: vi.fn(async () => [{
+      id: 'int-1', identifier: 'instagram', name: 'Instagram', valid: true, errors: true as const,
+      settingsError: '', tooLong: false, maximumCharacters: 2200, emptyContent: false,
+    }]),
+    getPostsRecursively: vi.fn(async () => [
+      { id: 'p1', group: 'g1', parentPostId: null },
+    ]) as unknown as ConnectorToolDeps['postsService']['getPostsRecursively'],
   },
   profileOn: true,
   env: LIVE_ENV,
   ...over,
 });
 
-const asOrg = <T>(fn: () => Promise<T>) => runWithContext({ requestId: 'pos_x', auth: { id: 'org-1' } }, fn);
+const asOrg = <T>(fn: () => T) => runWithContext<T>({ requestId: 'pos_x', auth: { id: 'org-1' } }, fn);
 // what Mastra hands a tool: upstream's checkAuth puts the organisation in it
 const ctx = () => ({ requestContext: new Map<string, string>() });
 
@@ -202,8 +203,8 @@ const post = (type: string) => ({
   date: '2026-12-20T10:00:00',
   shortLink: false,
   type,
-  settings: [],
-  postsAndComments: [{ content: '<p>Hello</p>', attachments: [] }],
+  settings: [] as const,
+  postsAndComments: [{ content: '<p>Hello</p>', attachments: [] as const }],
 });
 
 describe('connector tools', () => {
@@ -230,7 +231,7 @@ describe('connector tools', () => {
 
   it('gives every tool a title and the right hints', () => {
     const tools = connectorTools(toolDeps()) as Record<string, any>;
-    expect(tools.integrationSchedulePostTool.mcp.annotations).toMatchObject({ title: 'Save posts for approval', readOnlyHint: false });
+    expect(tools.integrationSchedulePostTool.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false });
     expect(tools.deletePostTool.mcp.annotations).toMatchObject({ destructiveHint: true });
     expect(tools.businessProfileTool.mcp.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.uploadFromUrlTool.description).not.toMatch(/postiz/i);
@@ -263,7 +264,7 @@ describe('connector tools', () => {
     expect(Object.keys(tool.inputSchema.shape.socialPost.element.shape)).not.toContain('type');
   });
 
-  it('saves every post as a draft waiting for approval, even when asked to post now', async () => {
+  it('saves every post as a draft waiting for review, even when asked to post now', async () => {
     const deps = toolDeps();
     const tool = connectorTools(deps).integrationSchedulePostTool as any;
     const { type: _t, ...now } = post('now');
@@ -271,12 +272,15 @@ describe('connector tools', () => {
     expect(upstreamSchedule).toHaveBeenCalledTimes(1);
     const sent = upstreamSchedule.mock.calls[0][0] as any;
     expect(sent.socialPost.map((p: any) => p.type)).toEqual(['draft', 'draft']);
-    expect(result.output.map((p: any) => p.status)).toEqual([WAITING_FOR_APPROVAL, WAITING_FOR_APPROVAL]);
-    expect(result.approveAt).toBe('https://app.kanosena.com/connect-claude');
+    expect(result.output).toEqual([0, 1].map((i) => ({
+      postId: `post-${i}`, integration: 'int-1', status: 'waiting_for_review',
+    })));
+    expect(result.reviewAt).toBe('https://app.kanosena.com/connect-claude');
+    expect(result).not.toHaveProperty('approveAt');
     expect(deps.connectorService.assertCanSave).toHaveBeenCalledWith('org-1');
   });
 
-  it('says what the owner must fix before approving', async () => {
+  it('says what the owner must fix before scheduling', async () => {
     const deps = toolDeps();
     deps.postsService.validatePosts = vi.fn(async () => [
       { name: 'X', valid: true, errors: true, tooLong: true, maximumCharacters: 280, emptyContent: false },
@@ -326,46 +330,29 @@ describe('connector tools', () => {
     expect(result.facts.businessName[0].value).toBe('Kett Plumbing');
   });
 
-  it('tells the assistant that posts wait for approval', () => {
-    expect(connectorInstructions(true, LIVE_ENV)).toMatch(/nothing is published until the owner approves/);
+  it('directs the assistant to the calendar for owner review', () => {
+    expect(connectorInstructions(true, LIVE_ENV)).toMatch(/cannot approve, schedule or publish/);
     expect(connectorInstructions(false, LIVE_ENV)).not.toMatch(/businessProfileTool/);
   });
 });
 
 describe('ConnectorService', () => {
   const NOW = new Date('2026-12-09T12:00:00Z');
-  const LATER = new Date('2026-12-20T10:00:00Z');
 
-  const setup = (main: any = { id: 'p1', group: 'g1', state: 'DRAFT', creationMethod: 'MCP', publishDate: LATER }) => {
+  const setup = () => {
     const repo = {
-      mainPost: vi.fn(async () => main),
-      countNotDraftInGroup: vi.fn(async () => 0),
+      deleteDraft: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'p1' })),
       connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, oauthApp: { name: 'Claude' } }]),
       connection: vi.fn(async (_org: string, _user: string, id: string) => (id === 'auth-1' ? { id } : null)),
       waitingPosts: vi.fn(async () => []),
       countWaiting: vi.fn(async () => 0),
     };
-    const posts = {
-      getPostsByGroup: vi.fn(async () => ({
-        group: 'g1',
-        integration: 'int-1',
-        settings: { __type: 'facebook' },
-        posts: [
-          { id: 'p1', content: '<p>Hello</p>', delay: 0, image: [{ id: 'm1', path: 'https://media.kanosena.com/a.png' }] },
-          { id: 'c1', content: '<p>A comment</p>', delay: 0, image: [] },
-        ],
-      })),
-      mapTypeToPost: vi.fn(async (body: any) => body),
-      validatePosts: vi.fn(async () => [{ name: 'Facebook', valid: true, errors: true, tooLong: false, emptyContent: false }]),
-      createPost: vi.fn(async () => [{ postId: 'p1', integration: 'int-1' }]),
-      deletePost: vi.fn(async () => ({ id: 'p1' })),
-    };
     const oauth = { revokeApp: vi.fn(async () => ({ success: true })) };
     const plans = { assertActive: vi.fn(async () => undefined) };
     const profiles = { getProfile: vi.fn(async () => ({ profile: null })) };
     const memory = { brief: vi.fn(async () => '') };
-    const service = new ConnectorService(repo as never, posts as never, oauth as never, plans as never, profiles as never, memory as never);
-    return { service, repo, posts, oauth, plans, profiles, memory };
+    const service = new ConnectorService(repo as never, oauth as never, plans as never, profiles as never, memory as never);
+    return { service, repo, oauth, plans, profiles, memory };
   };
 
   const savedBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
@@ -386,67 +373,16 @@ describe('ConnectorService', () => {
     const { service, repo } = setup();
     expect(await service.overview('org-1', 'user-1')).toEqual({ on: false });
     expect(repo.connections).not.toHaveBeenCalled();
-    await expect(service.approve('org-1', 'g1', NOW)).rejects.toMatchObject({ status: 404 });
     await expect(service.deleteWaiting('org-1', 'g1')).rejects.toMatchObject({ status: 404 });
+    expect(repo.deleteDraft).not.toHaveBeenCalled();
   });
 
-  it('approves by scheduling the saved post and its comments as a signed-in action', async () => {
-    const { service, posts, plans } = setup();
-    expect(await service.approve('org-1', 'g1', NOW)).toEqual({ postId: 'p1' });
-    expect(plans.assertActive).toHaveBeenCalledWith('org-1', NOW);
-    const [org, body, method] = posts.createPost.mock.calls[0] as any;
-    expect(org).toBe('org-1');
-    expect(method).toBe('WEB');
-    expect(body.type).toBe('schedule');
-    expect(body.date).toBe('2026-12-20T10:00:00');
-    expect(body.posts[0].group).toBe('g1');
-    expect(body.posts[0].integration).toEqual({ id: 'int-1' });
-    // the same rows are updated, not copied
-    expect(body.posts[0].value.map((v: any) => v.id)).toEqual(['p1', 'c1']);
-    expect(body.posts[0].value[0].image).toEqual([{ id: 'm1', path: 'https://media.kanosena.com/a.png' }]);
-  });
-
-  it('only approves a draft an assistant saved', async () => {
-    for (const main of [
-      null,
-      { id: 'p1', group: 'g1', state: 'QUEUE', creationMethod: 'MCP', publishDate: LATER },
-      { id: 'p1', group: 'g1', state: 'DRAFT', creationMethod: 'WEB', publishDate: LATER },
-    ]) {
-      const { service, posts } = setup(main);
-      await expect(service.approve('org-1', 'g1', NOW)).rejects.toMatchObject({ message: NOT_WAITING });
-      expect(posts.createPost).not.toHaveBeenCalled();
-    }
-    const { service, repo, posts } = setup();
-    repo.countNotDraftInGroup.mockResolvedValue(1);
-    await expect(service.approve('org-1', 'g1', NOW)).rejects.toMatchObject({ message: NOT_WAITING });
-    expect(posts.createPost).not.toHaveBeenCalled();
-  });
-
-  it('asks for a new time when the suggested one has passed', async () => {
-    const { service, posts } = setup({ id: 'p1', group: 'g1', state: 'DRAFT', creationMethod: 'MCP', publishDate: new Date('2026-12-09T12:01:00Z') });
-    await expect(service.approve('org-1', 'g1', NOW)).rejects.toMatchObject({ message: TIME_PASSED });
-    expect(posts.createPost).not.toHaveBeenCalled();
-  });
-
-  it('sends the owner to the calendar when the post needs fixing', async () => {
-    const { service, posts } = setup();
-    posts.validatePosts.mockResolvedValue([
-      { name: 'Instagram', valid: true, errors: 'Instagram needs at least one image', tooLong: false, emptyContent: false } as any,
-    ]);
-    await expect(service.approve('org-1', 'g1', NOW)).rejects.toMatchObject({
-      message: 'Instagram needs at least one image Open it in the calendar to fix it, then schedule it there.',
-    });
-    expect(posts.createPost).not.toHaveBeenCalled();
-  });
-
-  it('deletes a waiting post by its group, and nothing else', async () => {
-    const { service, posts } = setup();
+  it('only reports deletion when the scoped draft was removed', async () => {
+    const { service, repo } = setup();
     expect(await service.deleteWaiting('org-1', 'g1')).toEqual({ postId: 'p1' });
-    expect(posts.deletePost).toHaveBeenCalledWith('org-1', 'g1');
-
-    const other = setup({ id: 'p1', group: 'g1', state: 'QUEUE', creationMethod: 'MCP', publishDate: LATER });
-    await expect(other.service.deleteWaiting('org-1', 'g1')).rejects.toMatchObject({ status: 409 });
-    expect(other.posts.deletePost).not.toHaveBeenCalled();
+    expect(repo.deleteDraft).toHaveBeenCalledExactlyOnceWith('org-1', 'g1');
+    repo.deleteDraft.mockResolvedValue(null);
+    await expect(service.deleteWaiting('org-1', 'g1')).rejects.toMatchObject({ status: 409, message: NOT_WAITING });
   });
 
   it('disconnects only this person’s connection to this business', async () => {
