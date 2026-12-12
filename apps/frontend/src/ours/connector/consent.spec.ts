@@ -62,10 +62,11 @@ describe('consent screen permissions', () => {
     expect(html).toMatch(/look up .*boards.*people to mention/i);
     expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
     expect(html).toMatch(/pictures and videos from public links/i);
-    expect(html).toMatch(/delete drafts saved by any connected assistant[^<]*awaiting approval/i);
+    expect(html).toContain('save individual posts as drafts, without replies');
+    expect(html).toMatch(/delete drafts saved by any connected assistant[^<]*replies/i);
     expect(html).toContain('publish or schedule');
     expect(html).toContain('change or delete scheduled or published posts');
-    expect(html).toContain('approve each post');
+    expect(html).toContain('schedule each draft in the calendar editor');
   });
 
   it.each([undefined, { id: '', name: 'Demo' }, { id: 'other', name: '  ' }])(

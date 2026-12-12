@@ -49,6 +49,8 @@ import {
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting'; // OURS (2026-11-16): approval gate, see UPSTREAM_PATCHES.md
+import type { CalendarWrite } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository'; // OURS (2026-12-12): calendar write boundary
+import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): calendar write boundary
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -1226,7 +1228,8 @@ export class PostsService {
     orgId: string,
     body: CreatePostDto,
     creationMethod: CreationMethod,
-    keepGroup = false
+    keepGroup = false,
+    calendar?: CalendarWrite<CreatePostDto['posts'][number]> // OURS (2026-12-12): calendar only
   ): Promise<any[]> {
     assertDirectPostingAllowed(creationMethod, body.type); // OURS (2026-11-16): posts from the API, CLI and MCP need the owner's approval (drafts only)
     const postList = [];
@@ -1282,7 +1285,7 @@ export class PostsService {
         content: removeLinks ? stripLinks(updateContent[i]) : updateContent[i],
       }));
 
-      const { posts } = await this._postRepository.createOrUpdatePost(
+      const write = (tx?: Prisma.TransactionClient) => this._postRepository.createOrUpdatePost( // OURS (2026-12-12): commit one channel
         body.type,
         orgId,
         body.type === 'now'
@@ -1293,8 +1296,10 @@ export class PostsService {
         creationMethod,
         body.inter,
         keepGroup,
-        batchId
+        batchId,
+        tx // OURS (2026-12-12): commit one channel
       );
+      const { posts } = calendar ? await calendar(post, write) : await write(); // OURS (2026-12-12): before any follow-up work
 
       if (!posts?.length) {
         return [] as any[];
@@ -1546,9 +1551,11 @@ export class PostsService {
     orgId: string,
     id: string,
     date: string,
-    action: 'schedule' | 'update' = 'schedule'
+    action: 'schedule' | 'update' = 'schedule',
+    calendar?: CalendarWrite<Post> // OURS (2026-12-12): signed-in reschedules
   ) {
     const getPostById = await this._postRepository.getPostById(id, orgId);
+    if (calendar && !getPostById) throw new NotFoundException('Post not found'); // OURS (2026-12-12): no retry outside this organisation
     const queued = getPostById.state === 'QUEUE';
 
     if (queued && action !== 'schedule' && dayjs(date).isBefore(dayjs())) {
@@ -1559,13 +1566,15 @@ export class PostsService {
 
     // schedule: Set status to QUEUE and change date (reschedule the post)
     // update: Just change the date without changing the status
-    const newDate = await this._postRepository.changeDate(
+    const write = (tx?: Prisma.TransactionClient) => this._postRepository.changeDate( // OURS (2026-12-12): use the same state as the retry check
       orgId,
       id,
       date,
       getPostById.state === 'DRAFT',
-      action
+      action,
+      tx // OURS (2026-12-12): signed-in reschedules
     );
+    const newDate = calendar ? await calendar(getPostById, write) : await write(); // OURS (2026-12-12): before starting a workflow
 
     // A scheduled post always waits for its new date
     if (action === 'schedule' || queued) {

@@ -1,9 +1,7 @@
-// OURS: what the "Use Kanosena in Claude and ChatGPT" screen reads. Every query is scoped
-// by organizationId. Reads upstream's Post and OAuthAuthorization tables with
-// a select of only the fields the screen needs (no tokens, no secrets).
-import { Injectable } from '@nestjs/common';
+// OURS (2026-12-12): assistant drafts and connections, scoped by organisation.
+import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 const WAITING_SELECT = {
   id: true,
@@ -32,7 +30,8 @@ export const WAITING_LIMIT = 50;
 export class ConnectorRepository {
   constructor(
     private _post: PrismaRepository<'post'>,
-    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>
+    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>,
+    private _transaction: PrismaTransaction
   ) {}
 
   // Posts an assistant saved that still wait for the owner: drafts created
@@ -45,7 +44,7 @@ export class ConnectorRepository {
         state: 'DRAFT',
         deletedAt: null,
         parentPostId: null,
-        integration: { deletedAt: null },
+        integration: { organizationId: orgId, deletedAt: null },
       },
       orderBy: { publishDate: 'asc' },
       take: WAITING_LIMIT,
@@ -61,24 +60,40 @@ export class ConnectorRepository {
         state: 'DRAFT',
         deletedAt: null,
         parentPostId: null,
-        integration: { deletedAt: null },
+        integration: { organizationId: orgId, deletedAt: null },
       },
     });
   }
 
-  // The main post of a group, to check what it is before acting on it.
-  mainPost(orgId: string, group: string) {
-    return this._post.model.post.findFirst({
-      where: { organizationId: orgId, group, deletedAt: null, parentPostId: null },
-      select: { id: true, group: true, state: true, creationMethod: true, publishDate: true },
-    });
-  }
-
-  // How many posts of a group are not drafts (a group is one post and its
-  // comments on one channel).
-  countNotDraftInGroup(orgId: string, group: string) {
-    return this._post.model.post.count({
-      where: { organizationId: orgId, group, deletedAt: null, state: { not: 'DRAFT' } },
+  // The calendar's general delete also cancels workflows. Here we can only
+  // soft-delete unchanged drafts, including replies on older groups. Check
+  // state again at the write and roll back if any part changed in between.
+  async deleteDraft(orgId: string, group: string) {
+    if (!orgId || !group) return null;
+    const scope: Prisma.PostWhereInput = { organizationId: orgId, group, deletedAt: null };
+    return this._transaction.model.$transaction(async (tx) => {
+      const rows = await tx.post.findMany({
+        where: scope,
+        select: { id: true, parentPostId: true, creationMethod: true, state: true, updatedAt: true },
+      });
+      const roots = rows.filter((p) => p.parentPostId === null);
+      if (roots.length !== 1 || roots[0].creationMethod !== 'MCP' || rows.some((p) => p.state !== 'DRAFT')) {
+        return null;
+      }
+      const { count } = await tx.post.updateMany({
+        where: {
+          ...scope,
+          state: 'DRAFT',
+          OR: rows.map(({ id, parentPostId, creationMethod, updatedAt }) => ({
+            id, parentPostId, creationMethod, updatedAt,
+          })),
+        },
+        data: { deletedAt: new Date() },
+      });
+      if (count !== rows.length) {
+        throw new ConflictException('This draft changed. Check the calendar before deleting it.');
+      }
+      return { id: roots[0].id };
     });
   }
 

@@ -1,8 +1,8 @@
 // OURS (2026-12-12): the tools the assistant connector offers (connector.config.ts).
 // Mostly upstream's own MCP tools (libraries/nestjs-libraries/src/chat/tools),
 // picked and, where needed, wrapped:
-// - integrationSchedulePostTool always saves drafts: every post waits for the
-//   owner's approval in the app. Our M8 gate in PostsService.createPost
+// - integrationSchedulePostTool only saves independent drafts for the owner
+//   to review in the calendar. Our M8 gate in PostsService.createPost
 //   refuses anything else from MCP anyway; this makes it the only option the
 //   assistant is offered, and says so.
 // - deletePostTool only deletes a waiting draft saved by an assistant in this workspace.
@@ -29,8 +29,6 @@ export const CONNECTOR_UPSTREAM_TOOLS = [
   'mediaListTool',
   'mediaStatusTool',
 ] as const;
-
-export const WAITING_FOR_APPROVAL = 'waiting_for_approval';
 
 export interface ConnectorToolDeps {
   // upstream's tools by name (LoadToolsService.loadTools())
@@ -64,7 +62,7 @@ const orgId = (inputData: unknown, context: unknown) => {
 
 const NO_ORG = 'This connection is not linked to a business. Connect again.';
 
-// What the owner will have to fix before a saved post can be approved, in the
+// What the owner will have to fix before a saved post can be scheduled, in the
 // same words upstream's schedule tool uses for scheduled posts. Drafts are
 // saved either way.
 export const draftWarnings = async (
@@ -103,7 +101,13 @@ export const draftWarnings = async (
 };
 
 const SAVE_GUIDANCE =
-  'Use integrationSchedulePostTool to save new drafts for approval. Do not call it when asked only to publish, skip approval or change a scheduled post.';
+  'Use integrationSchedulePostTool to save independent drafts for review. Do not call it when asked only to publish, skip approval or change a scheduled post. Each draft can contain one post only. The owner can add replies in the calendar editor. Never turn replies into separate posts.';
+
+const ONE_POST =
+  'Nothing was saved. Include exactly one post in each postsAndComments list. The owner can add replies in the calendar editor where supported.';
+
+const REVIEW_GUIDANCE =
+  'Previews are partial. Ask the owner to open each draft in the calendar editor, check all the words, replies, links, media, destination and time, and schedule it only there.';
 
 // Calendar timestamps omit the UTC suffix. Validate inside a refinement so
 // clients don't enforce JSON Schema's stricter date-time format on them.
@@ -113,7 +117,7 @@ const draftTime = z.string().datetime({ local: true, offset: true });
 // time in the server's local zone, which can move a draft across a clock change.
 const explicitTime = (date: string) => /(?:Z|[+-]\d{2}:?\d{2})$/i.test(date) ? date : date + 'Z';
 
-const saveForApprovalTool = (deps: ConnectorToolDeps) => {
+const saveDraftTool = (deps: ConnectorToolDeps) => {
   const upstream = deps.upstream.integrationSchedulePostTool;
   const name = connectorName(deps.env);
   const shape = (upstream.inputSchema as unknown as z.AnyZodObject).shape;
@@ -135,20 +139,23 @@ const saveForApprovalTool = (deps: ConnectorToolDeps) => {
           ),
         })
       )
-      .min(1)
-      .describe('The post first, followed by any comments'),
+      // The upstream writer saves each part separately. A reply could arrive
+      // after the owner opened the main draft. Validate the entire batch first.
+      .min(1, ONE_POST)
+      .max(1, ONE_POST)
+      .describe('Exactly one post. Replies and comments can only be added in the calendar editor.'),
   });
   return createTool({
     id: 'integrationSchedulePostTool',
     description: `
 ${SAVE_GUIDANCE}
-This tool cannot publish, schedule, update or delete posts. The owner approves each draft in ${name}.
-Check the channel's rules and settings with integrationSchema first. Supply one socialPost item per post per channel, with a proposed UTC date and time. Put the post first in postsAndComments, then any comments.
-Each saved draft has a postId and previewUrl. Send the owner to approveAt for review and explain any warnings to fix before approval.
+This tool cannot publish, schedule, update or delete posts. Check the channel's rules and settings with integrationSchema first.
+Supply one socialPost item per independent draft per channel, with a suggested UTC date and time. Put exactly one post in postsAndComments.
+Explain any warnings. Send the owner to reviewAt in ${name} to choose “Open in calendar”. ${REVIEW_GUIDANCE}
 `,
     mcp: {
       annotations: {
-        title: 'Save posts for approval',
+        title: 'Save drafts for calendar review',
         readOnlyHint: false,
         destructiveHint: false,
         idempotentHint: false,
@@ -164,12 +171,11 @@ Each saved draft has a postId and previewUrl. Send the owner to approveAt for re
           z.object({
             postId: z.string(),
             integration: z.string(),
-            previewUrl: z.string(),
-            status: z.string(),
+            status: z.literal('waiting_for_review'),
           })
         )
         .or(z.object({ errors: z.string() })),
-      approveAt: z.string().optional(),
+      reviewAt: z.string().optional(),
       warnings: z.array(z.string()).optional(),
     }),
     execute: async (inputData, context) => {
@@ -198,10 +204,9 @@ Each saved draft has a postId and previewUrl. Send the owner to approveAt for re
         output: result.output.map((p: any) => ({
           postId: p.postId,
           integration: p.integration,
-          previewUrl: p.previewUrl,
-          status: WAITING_FOR_APPROVAL,
+          status: 'waiting_for_review' as const,
         })),
-        approveAt: reviewUrl(deps.env),
+        reviewAt: reviewUrl(deps.env),
         ...(warnings.length ? { warnings } : {}),
       };
     },
@@ -213,15 +218,15 @@ const deleteWaitingTool = (deps: ConnectorToolDeps) => {
   return createTool({
     id: 'deletePostTool',
     description: `
-Use this when the user asks to delete a draft. It can delete drafts saved by any connected assistant in this workspace while they await the owner's approval.
+Use this when the user asks to delete a draft. It can delete posts saved by any connected assistant in this workspace while they are still drafts.
 Find the main post with postsListTool and pass its "id". The DRAFT state alone does not show who saved it.
-It deletes the post on that one channel together with its comments.
+It deletes the post on that one channel together with its comments. Ask the owner to close any open editor for that draft first.
 This tool cannot delete scheduled or published posts. The owner manages them in ${name}.
 The deletion cannot be undone. If the post cannot be deleted, the result contains output.errors explaining why.
 `,
     mcp: {
       annotations: {
-        title: 'Delete a post waiting for approval',
+        title: 'Delete an assistant draft',
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: true,
@@ -376,7 +381,7 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
   return {
     ...picked,
     ...(deps.upstream.uploadFromUrlTool ? { uploadFromUrlTool: uploadFromUrlTool(deps) } : {}),
-    integrationSchedulePostTool: saveForApprovalTool(deps),
+    integrationSchedulePostTool: saveDraftTool(deps),
     deletePostTool: deleteWaitingTool(deps),
     ...(deps.profileOn ? { businessProfileTool: businessProfileTool(deps) } : {}),
   } as Record<string, ToolReturn>;
@@ -385,7 +390,7 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
 // Told to the assistant when it connects (MCP server instructions).
 export const connectorInstructions = (profileOn: boolean, env: NodeJS.ProcessEnv = process.env) => {
   const name = connectorName(env);
-  return `${SAVE_GUIDANCE} Drafts cannot be scheduled here and nothing is published until the owner approves them in ${name}. Dates are in UTC.
+  return `${SAVE_GUIDANCE} You cannot approve, schedule or publish posts in ${name}. Dates are suggestions in UTC. ${REVIEW_GUIDANCE}
 Use integrationList for connected channels and integrationSchema for their rules and settings.${
     profileOn ? ' Use businessProfileTool for checked business facts, their sources and any writing preferences.' : ''
   }`;

@@ -2028,6 +2028,8 @@ model OursCaptionWeek {
   // Milestone 8: the kinds of post this week leaned towards (or away from)
   // because of past results, and whether those results were simulated
   preferences    Json?
+  // OURS (2026-12-12): original captionWeeks allowance held while writing.
+  claimedPeriod  String?
   startedAt      DateTime              @default(now())
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
@@ -2125,10 +2127,62 @@ model OursPlanSubscription {
   paymentProvider String    @default("none")
   externalId      String?
   startedAt       DateTime  @default(now())
+  // Pre-launch (12/12/2026): one more each time a payment provider's
+  // decision is applied (ours/plans/plan.repository.ts). A webhook notes it
+  // before reading the provider and its decision is only applied if it hasn't
+  // moved, so decisions are applied in the order the provider was read.
+  billingRevision Int       @default(0)
+  // Pre-launch (12/12/2026): when its owner's account closure took the
+  // organisation. Account closure and payment pages agree on this row
+  // (ours/plans/plan.repository.ts): no payment page opens after it.
+  closedAt        DateTime?
+  // Pre-launch (12/12/2026): account closure's hold, taken by the check just
+  // before upstream's cancellation and let go by the last check, a refusal
+  // or a failed cancellation of the same attempt. closingBy: that closure
+  // attempt's own random token (not the account's id, so two tabs of one
+  // account are two attempts). While held, no payment page opens and no plan
+  // is set by hand. It lapses at closingUntil, so a closure that stopped
+  // before any cancellation call can't hold the business for good. Empty
+  // closingUntil with closingBy set: a cancellation call may still be
+  // running, so the hold never lapses by itself (ours/README.md says how a
+  // person lets go of one left behind).
+  closingBy       String?
+  closingUntil    DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@map("ours_plan_subscription")
+}
+
+// Pre-launch (12/12/2026): each payment page opened that can start a
+// subscription (ours/plans/plan.repository.ts). Made before the page exists,
+// tied to a digest of the provider's id for that page before its link is
+// given out, and settled only by that page's own outcome: it completed and a
+// decision about its subscription was applied for the same organisation, or
+// it expired. Until then, account closure waits. Billing records with no
+// customer content.
+model OursCheckoutReservation {
+  id              String    @id @default(uuid())
+  organizationId  String
+  paymentProvider String
+  // SHA-256 (hex) of the provider's id for the page (Stripe: the Checkout
+  // Session id); the id itself is never stored. Null until the page exists,
+  // and for good if opening it failed: a person checks those
+  sessionDigest   String?
+  // "completed" or "expired" (or what a person who checked wrote)
+  outcome         String?
+  // the subscription a completed page started (Stripe: sub_...), from that
+  // page's own signed completion, kept before it settles: the decision about
+  // that subscription for the same organisation settles it
+  externalId      String?
+  // when the outcome was recorded: it no longer holds account closure
+  settledAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([paymentProvider, sessionDigest])
+  @@index([organizationId, settledAt])
+  @@map("ours_checkout_reservation")
 }
 
 model OursUsageCounter {
@@ -2411,4 +2465,51 @@ model OursPhoto {
 
   @@index([organizationId, createdAt])
   @@map("ours_photo")
+}
+
+// Pre-launch (12/12/2026): the latest billing decision we applied for each
+// payment provider subscription (ours/plans/plan.repository.ts). Webhooks can
+// be handled at the same time and finish in any order; with the plan row's
+// billingRevision this keeps a decision read earlier from overriding one read
+// later, remembers an end that arrives before the subscription's first
+// confirmation is saved, keeps a subscription that ended for good from ever
+// giving the plan back, and dates an end the same whichever order its
+// deliveries finish in. A subscription the plan moves off is kept here too,
+// as not over for good unless it already is, so account closure waits until
+// the provider says it is over. Billing records with no customer content,
+// kept like ours_plan_subscription.
+model OursBillingSubscription {
+  id              String    @id @default(uuid())
+  organizationId  String
+  paymentProvider String
+  // the provider's subscription id (Stripe: sub_...)
+  externalId      String
+  // "live" or "ended"
+  state           String
+  // ended for good (Stripe: canceled, incomplete_expired): never live again
+  terminal        Boolean   @default(false)
+  // when the provider's state behind the latest decision was read (a record
+  // only: billingRevision decides the order)
+  observedAt      DateTime
+  // when the current end started: the earliest end date read since the
+  // subscription was last seen live
+  endedAt         DateTime?
+  // billing revisions (see ours_plan_subscription): a read that started at
+  // liveRevision or later started after it was last seen live; endedRevision
+  // is where the earliest read in the current end started (null: no read is
+  // known to be in it)
+  liveRevision    Int       @default(0)
+  endedRevision   Int?
+  // the end date of the latest decision applied
+  latestEndedAt   DateTime?
+  // a decision about it was applied for the organisation. False while it is
+  // only on record from a paid-up read that couldn't be applied, or as the
+  // subscription a plan moved off: then it settles no payment page
+  decided         Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([paymentProvider, externalId])
+  @@index([organizationId])
+  @@map("ours_billing_subscription")
 }

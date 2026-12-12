@@ -218,8 +218,11 @@ describe('cost logging', () => {
   it('logs every generation against the organisation, and saves only sourced claims', async () => {
     const saved: any = {};
     const repo = {
-      updateProgress: vi.fn(async () => ({ id: 'p' })),
-      finishBuild: vi.fn(async (_org: string, body: any) => Object.assign(saved, body)),
+      updateProgress: vi.fn(async () => ({ count: 1 })),
+      finishBuild: vi.fn(async (_org: string, body: any) => {
+        Object.assign(saved, body);
+        return { count: 1 };
+      }),
       failBuild: vi.fn(),
     };
     const usageRepo = { logUsage: vi.fn(async () => ({ id: 'u' })) };
@@ -256,8 +259,11 @@ describe('cost logging', () => {
   it('keeps owner-edited fields when the profile is rebuilt', async () => {
     const saved: any = {};
     const repo = {
-      updateProgress: vi.fn(async () => ({})),
-      finishBuild: vi.fn(async (_o: string, body: any) => Object.assign(saved, body)),
+      updateProgress: vi.fn(async () => ({ count: 1 })),
+      finishBuild: vi.fn(async (_o: string, body: any) => {
+        Object.assign(saved, body);
+        return { count: 1 };
+      }),
       failBuild: vi.fn(),
     };
     const service = new BusinessProfileService(
@@ -277,8 +283,8 @@ describe('cost logging', () => {
   // Milestone 7: a website read that failed doesn't count towards the plan
   it('gives the website read back when the build fails, and keeps it when it works', async () => {
     const repo = {
-      updateProgress: vi.fn(async () => ({ id: 'p' })),
-      finishBuild: vi.fn(async () => ({})),
+      updateProgress: vi.fn(async () => ({ count: 1 })),
+      finishBuild: vi.fn(async () => ({ count: 1 })),
       failBuild: vi.fn(),
     };
     const plans = { giveBack: vi.fn(async () => undefined) };

@@ -6,6 +6,7 @@
 // on, on the business's own channel for each platform.
 import { FC, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSWRConfig } from 'swr';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -14,11 +15,16 @@ import {
   Caption,
   CaptionChannel,
   CaptionWeek,
+  captionWeekKey,
+  isBusinessSwitchedRefusal,
+  isCaptionWeekResponse,
   useCaptionChannels,
   useCaptionWeek,
   useChannelChoices,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
+  BusinessSwitchedError,
+  profileNavigation,
   readError,
   useBusinessProfile,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -49,6 +55,40 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 // weekStart is a calendar date (YYYY-MM-DD), not an instant
 const formatDay = (date: string) => newDayjs(date).format('dddd DD/MM/YYYY');
+
+// A lost response can precede the server claiming the week. Give it two
+// more reads after the immediate one. Never repeat the write. Unmounting
+// on confirmation, a business switch or a new attempt cancels the checks.
+const UnconfirmedStart: FC<{ org: string; checking: boolean }> = ({ org, checking }) => {
+  const { mutate } = useSWRConfig();
+  useEffect(() => {
+    let cancelled = false;
+    let timer = setTimeout(async () => {
+      await mutate(captionWeekKey(org));
+      if (!cancelled) {
+        timer = setTimeout(() => void mutate(captionWeekKey(org)), 3000);
+      }
+    }, 1500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [mutate, org]);
+
+  return (
+    <div className="flex flex-col items-start gap-[4px]">
+      <span>We couldn’t confirm whether your posts started. Checking again won’t use another week.</span>
+      <button
+        type="button"
+        className="min-h-[44px] text-newTextColor underline"
+        onClick={() => void mutate(captionWeekKey(org))}
+        disabled={checking}
+      >
+        {checking ? 'Checking…' : 'Check for drafts'}
+      </button>
+    </div>
+  );
+};
 
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
@@ -564,12 +604,13 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
       )}
       {Object.keys(days).length < 5 && (
         <Notice testId="captions-short-week-notice">
-          Your profile had enough for {Object.keys(days).length} of 5 weekdays.
-          Add more services or what sets you apart to your{' '}
+          This week covers {Object.keys(days).length} of 5 weekdays. That can
+          happen when your profile has fewer facts to draw on or when our checks
+          remove posts. Adding more services or details to your{' '}
           <Link href="/business-profile" className="underline">
             business profile
           </Link>{' '}
-          to fill the week next time.
+          may give us more to write about next time.
         </Notice>
       )}
       <BrandKitPanel />
@@ -631,23 +672,99 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
 
 export const CaptionsPage: FC = () => {
   const profile = useBusinessProfile();
-  const { data, error, isLoading, mutate } = useCaptionWeek();
+  const profileSwitched = profile.error instanceof BusinessSwitchedError;
+  const { data, error, isLoading, isValidating, mutate, markSwitched } =
+    useCaptionWeek(!profileSwitched);
+  const switchedBusiness = profileSwitched || error instanceof BusinessSwitchedError;
   const memory = useBrandMemory();
   const fetch = useFetch();
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
+  const { mutate: mutateWeek } = useSWRConfig();
+  // one start at a time, even from a quick double click
+  const writing = useRef(false);
+  // the business a start, or its error, is for: neither shows on another
+  const [starting, setStarting] = useState<string | null>(null);
+  const [startError, setStartError] = useState<
+    { org: string; text: string } | { org: string; unconfirmedFor: string; previousId?: string } | null
+  >(null);
+  const viewedOrg = data?.organizationId;
 
+  // Starts next week for the business this page shows, and says which one:
+  // the server starts nothing if the session has moved to another business.
+  // The answer is kept under that business only, and only if it is that
+  // business's week, however late it arrives.
   const write = async () => {
-    setStarting(true);
+    const shown = viewedOrg;
+    if (writing.current || !shown || !data) return;
+    writing.current = true;
+    setStarting(shown);
     setStartError(null);
-    const res = await fetch('/ours/captions/write', { method: 'POST' });
-    setStarting(false);
-    if (!res.ok) {
-      setStartError((await readError(res)) || 'We couldn’t start writing your posts. Please try again.');
-      return;
+    const failed = (text: string) => setStartError({ org: shown, text });
+    const unconfirmed = () => {
+      setStartError({ org: shown, unconfirmedFor: data.nextWeekStart, previousId: data.week?.id });
+      void mutateWeek(captionWeekKey(shown));
+    };
+    try {
+      let res: Response;
+      try {
+        res = await fetch('/ours/captions/write', {
+          method: 'POST',
+          body: JSON.stringify({ organizationId: shown }),
+        });
+      } catch {
+        unconfirmed();
+        return;
+      }
+      if (!res.ok) {
+        if (await isBusinessSwitchedRefusal(res)) {
+          markSwitched(shown);
+          return;
+        }
+        failed((await readError(res)) || 'We couldn’t start writing your posts. Please try again.');
+        return;
+      }
+      const body = await res.json().catch((): null => null);
+      if (!isCaptionWeekResponse(body)) {
+        unconfirmed();
+        return;
+      }
+      if (body.organizationId !== shown) {
+        markSwitched(shown);
+        return;
+      }
+      mutateWeek(captionWeekKey(shown), body, { revalidate: false });
+    } finally {
+      writing.current = false;
+      setStarting(null);
     }
-    mutate(await res.json(), { revalidate: false });
   };
+
+  if (switchedBusiness) {
+    return (
+      <Shell>
+        <h1 className="k-display text-[28px] leading-[1.15]">Your posts</h1>
+        <div
+          role="alert"
+          className="flex flex-col gap-[12px] rounded-[18px] border border-newBorder p-[24px]"
+          data-testid="captions-switched-business"
+        >
+          <div className="text-[16px] font-[600]">
+            You switched to another business in another tab or window.
+          </div>
+          <p className="text-[15px] leading-[1.6] text-textItemBlur">
+            Reload this page before making any changes, so everything goes onto
+            the right business.
+          </p>
+          <button
+            type="button"
+            onClick={() => profileNavigation.reload()}
+            className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]"
+          >
+            Reload this page
+          </button>
+        </div>
+      </Shell>
+    );
+  }
 
   if (isLoading || profile.isLoading) {
     return (
@@ -705,6 +822,11 @@ export const CaptionsPage: FC = () => {
   const canWrite =
     week?.status !== 'WRITING' &&
     !(week?.status === 'READY' && week.weekStart === nextWeekStart);
+  const showStartError = startError && startError.org === viewedOrg && (
+    'text' in startError ||
+    (canWrite && startError.unconfirmedFor === nextWeekStart &&
+      (week?.status !== 'FAILED' || week.id === startError.previousId))
+  );
   const heading =
     week?.status === 'READY'
       ? `Your posts for the week of ${formatDay(week.weekStart)}`
@@ -718,13 +840,26 @@ export const CaptionsPage: FC = () => {
             {heading}
           </h1>
           {!week && (
-            <p className="text-[16px] leading-[1.6] text-textItemBlur">
-              We’ll write a post for each weekday of the week starting{' '}
-              {formatDay(nextWeekStart)}, in a version for each channel your
-              plan includes, starting with the ones you’ve connected. We only
-              use details from your business profile, and nothing is posted
-              until you approve it.
-            </p>
+            <div className="flex flex-col gap-[8px]" data-testid="captions-first-week-note">
+              <p className="text-[16px] leading-[1.6] text-textItemBlur">
+                We’ll write posts for up to five weekdays in the week starting{' '}
+                {formatDay(nextWeekStart)}, in a version for each channel your
+                plan includes, starting with the ones you’ve connected. Nothing
+                is posted until you approve it.
+              </p>
+              <p className="text-[14px] leading-[1.6] text-textItemBlur">
+                We only use details from your business profile, so fewer
+                available facts can mean fewer days. A shorter finished week
+                still uses one week of your allowance.
+              </p>
+              <Link
+                href="/business-profile"
+                className="self-start text-[14px] text-newTextColor underline"
+                data-testid="captions-review-profile-link"
+              >
+                Review or add details in your business profile first
+              </Link>
+            </div>
           )}
           {/* E5: shown once brand memory is on; it learns from what you do here */}
           {memory.data?.on && (
@@ -737,8 +872,8 @@ export const CaptionsPage: FC = () => {
         </div>
         {canWrite && (
           <div className="shrink-0">
-            <PrimaryButton onClick={write} disabled={starting}>
-              {starting
+            <PrimaryButton onClick={write} disabled={starting !== null}>
+              {starting !== null && starting === viewedOrg
                 ? 'Starting…'
                 : week?.status === 'FAILED'
                 ? 'Try again'
@@ -748,10 +883,14 @@ export const CaptionsPage: FC = () => {
         )}
       </div>
 
-      {startError && (
+      {showStartError && (
         <div role="alert" data-testid="captions-error">
           <Notice>
-            <PlanMessage text={startError} />
+            {'text' in startError ? (
+              <PlanMessage text={startError.text} />
+            ) : (
+              <UnconfirmedStart org={startError.org} checking={isValidating} />
+            )}
           </Notice>
         </div>
       )}

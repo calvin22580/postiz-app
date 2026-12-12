@@ -1,12 +1,36 @@
-// OURS: keep the address out of the activation URL, including the readable
-// JWT payload. Upstream still verifies the signature, activates and signs in.
+// OURS: new local owners, from the invitation or the public trial sign-up.
+// Their switches and prerequisites, and activation links that keep the
+// address out of the URL, including the readable JWT payload. Upstream
+// still verifies the signature, activates and signs in.
 import { createHmac } from 'node:crypto';
+import { isEmail } from 'class-validator';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import type { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
+import type { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 
 export const ownerInvitesOn = () =>
   process.env.OURS_OWNER_INVITE === 'true' &&
   process.env.DISABLE_REGISTRATION === 'true';
+
+// The public trial sign-up needs all three, exactly. DISABLE_REGISTRATION
+// keeps upstream's unrestricted registration closed.
+export const publicTrialsOn = () =>
+  process.env.OURS_PUBLIC_TRIALS === 'true' &&
+  process.env.OURS_TRIAL_ONLY === 'true' &&
+  process.env.DISABLE_REGISTRATION === 'true';
+
+// Never create a local owner that could not be verified by email, or on an
+// installation with a generic or insecure sign-in. Configuration only.
+export function localOwnerReady(mail: EmailService) {
+  const env = process.env;
+  return !!(
+    mail.hasProvider() &&
+    mail.emailService.validateEnvKeys.every(key => env[key]?.trim()) &&
+    env.EMAIL_FROM_NAME?.trim() && isEmail(env.EMAIL_FROM_ADDRESS || '') &&
+    env.FRONTEND_URL?.startsWith('https://') && !env.NOT_SECURED &&
+    env.JWT_SECRET?.trim() && !env.POSTIZ_GENERIC_OAUTH && !env.POSTIZ_OAUTH_CLIENT_ID
+  );
+}
 
 // The signed payload is readable. A keyed binding stops it being used to
 // confirm guessed addresses. Reuse the signing configuration with a

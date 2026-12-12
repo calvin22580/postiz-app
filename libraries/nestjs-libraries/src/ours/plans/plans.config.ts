@@ -184,6 +184,23 @@ export const trialDays = (env: NodeJS.ProcessEnv = process.env) =>
 export const findPlan = (key: string | null | undefined) =>
   key === TRIAL_PLAN_KEY ? TRIAL_PLAN : PAID_PLANS.find((p) => p.key === key);
 
+// Moving between paid plans on the same subscription keeps the billing date
+// (Stripe keeps it when the price changes), so the allowance month carries on
+// from the same day. A first paid plan, or a new subscription, starts afresh.
+export const keepsBillingDate = (
+  row: { plan: string; paymentProvider?: string; externalId?: string | null } | null,
+  providerName: string,
+  externalId?: string | null
+) =>
+  !!row &&
+  row.plan !== TRIAL_PLAN_KEY &&
+  row.paymentProvider === providerName &&
+  (row.externalId || null) === (externalId || null);
+
+// Payment providers that keep no subscription of their own: no plan yet
+// (none), plans set by hand (manual) and simulated payments (test)
+export const LOCAL_PAYMENT_PROVIDERS = ['none', 'manual', 'test'];
+
 // How prices are shown. Steady Lamp Ltd may not be VAT registered yet, so VAT
 // is only added when OURS_VAT_REGISTERED=true.
 export const pricingDisplay = (env: NodeJS.ProcessEnv = process.env) => {
@@ -228,6 +245,12 @@ export const billingMode = (env: NodeJS.ProcessEnv = process.env): BillingMode =
   }
   return 'off';
 };
+
+// Opt-in switch (default off) independent from billingMode(): stops all new
+// in-app upgrades and checkouts while keeping existing subscribers' management
+// portal, cancellation and signed webhooks working.
+export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.OURS_TRIAL_ONLY === 'true';
 
 // The Stripe price for a plan is found by this lookup key, so price ids never
 // need copying into settings. ours/README.md has the setup.

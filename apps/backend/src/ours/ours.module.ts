@@ -1,6 +1,6 @@
 // OURS: our fork's API routes. Registered with one line in app.module.ts.
 // Same auth as upstream's signed-in routes (AuthMiddleware sets the org).
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthMiddleware } from '@gitroom/backend/services/auth/auth.middleware';
 import { BusinessProfileController } from '@gitroom/backend/ours/business.profile.controller';
@@ -22,13 +22,15 @@ import { SeasonalRepository } from '@gitroom/nestjs-libraries/ours/seasonal/seas
 import { PlanController } from '@gitroom/backend/ours/plan.controller';
 import { StripeWebhookController } from '@gitroom/backend/ours/stripe.webhook.controller';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { ChannelLimitGuard } from '@gitroom/backend/ours/channel.limit.guard';
 import { PerformanceController } from '@gitroom/backend/ours/performance.controller';
 import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
 import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
+import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
+import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
@@ -52,7 +54,11 @@ import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storag
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
-import { ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { TrialSignupController } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
+import { TrialSignupService } from '@gitroom/backend/ours/trial-signup/trial.signup.service';
+import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { TrialRecoveryInterceptor } from '@gitroom/backend/ours/trial-signup/trial.recovery.interceptor';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -74,13 +80,17 @@ const authenticatedController = [
 const publicController = [
   StripeWebhookController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
+  ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
 
+@Global()
 @Module({
   imports: [],
+  exports: [CalendarService],
   controllers: [...authenticatedController, ...publicController],
   providers: [
     ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
+    ...(publicTrialsOn() ? [TrialSignupService, TrialSignupRepository] : []),
     BusinessProfileService,
     BusinessProfileRepository,
     AiUsageService,
@@ -93,7 +103,10 @@ const publicController = [
     SeasonalService,
     SeasonalRepository,
     PlanService,
-    PlanRepository,
+    // PlanRepository comes from DatabaseModule (12/12/2026), which shares it
+    // with UsersService for account closure
+    CalendarService,
+    CalendarRepository,
     PerformanceService,
     PerformanceRepository,
     ErasureService,
@@ -129,12 +142,20 @@ const publicController = [
       provide: APP_GUARD,
       useClass: CalendarPlanGuard,
     },
+    // OURS (2026-12-12): opt-in OURS_TRIAL_ONLY=true stops in-app upgrades and checkout POSTs
+    {
+      provide: APP_GUARD,
+      useClass: TrialOnlyCheckoutGuard,
+    },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected
     {
       provide: APP_INTERCEPTOR,
       useClass: ErasureInterceptor,
     },
+    // While the public trial sign-up is on, upstream's password reset and
+    // activation resend are limited and answer the same for every account
+    ...(publicTrialsOn() ? [{ provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor }] : []),
   ],
 })
 export class OursModule implements NestModule {

@@ -1,18 +1,8 @@
-// OURS: the AI assistant connector (MCP), see connector.config.ts.
-// - The "Use Kanosena in Claude and ChatGPT" screen: the address, the install link, the
-//   apps connected, and the posts an assistant saved that wait for approval
-//   (approve, or delete).
-// - What the connector's own tools need: the plan check before saving, and
-//   the business facts the assistant may read.
-// Approving schedules the saved draft through upstream's PostsService as a
-// signed-in action (WEB), the same way the calendar's "Add to calendar" does.
-import { HttpException, Injectable, Logger } from '@nestjs/common';
-import { CreationMethod } from '@prisma/client';
-import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
-import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+// OURS (2026-12-12): the assistant connector lists partial previews,
+// manages draft deletion and connections, and checks access to saves.
+// Scheduling belongs to the signed-in calendar editor.
+import { HttpException, Injectable } from '@nestjs/common';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
-import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
@@ -33,18 +23,11 @@ import {
   issuerIfSet,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 
-dayjs.extend(utc);
-
-// An approved post needs a moment before its time to be scheduled safely
-// (the same lead the weekly posts screen uses).
-export const MIN_LEAD_MS = 2 * 60 * 1000;
 const PREVIEW_CHARS = 280;
 
 export const CONNECTOR_OFF = 'This feature is not switched on.';
 export const NOT_WAITING =
-  'This post is no longer waiting for approval. It may have been approved, changed or deleted already.';
-export const TIME_PASSED =
-  'The time suggested for this post has passed. Open it in the calendar to choose a new time.';
+  'This draft is no longer available to delete. Check the calendar for changes.';
 
 export const previewText = (html: string) => {
   const text = stripHtmlValidation('normal', html || '')
@@ -94,11 +77,8 @@ export const presentFacts = (fields: Record<string, ProfileField | undefined>) =
 
 @Injectable()
 export class ConnectorService {
-  private _logger = new Logger(ConnectorService.name);
-
   constructor(
     private _connectorRepository: ConnectorRepository,
-    private _postsService: PostsService,
     private _oauthService: OAuthService,
     private _planService: PlanService,
     private _businessProfileService: BusinessProfileService,
@@ -142,96 +122,14 @@ export class ConnectorService {
     };
   }
 
-  // A draft the assistant saved, still waiting: the main post of its group
-  // is an MCP draft and nothing in the group was scheduled.
-  private async waitingGroup(orgId: string, group: string) {
-    const main = await this._connectorRepository.mainPost(orgId, group);
-    if (
-      !main ||
-      main.state !== 'DRAFT' ||
-      main.creationMethod !== CreationMethod.MCP ||
-      (await this._connectorRepository.countNotDraftInGroup(orgId, group))
-    ) {
-      throw new HttpException(NOT_WAITING, 409);
-    }
-    return main;
-  }
-
-  // The owner approves: the draft is scheduled at the time it was saved with.
-  async approve(orgId: string, group: string, now: Date = new Date()) {
-    this.assertOn();
-    await this._planService.assertActive(orgId, now);
-    const main = await this.waitingGroup(orgId, group);
-    if (main.publishDate.getTime() < now.getTime() + MIN_LEAD_MS) {
-      throw new HttpException(TIME_PASSED, 400);
-    }
-
-    const editor = await this._postsService.getPostsByGroup(orgId, group);
-    const body = await this._postsService.mapTypeToPost(
-      {
-        type: 'schedule',
-        shortLink: false,
-        date: dayjs.utc(main.publishDate).format('YYYY-MM-DDTHH:mm:ss'),
-        tags: [],
-        posts: [
-          {
-            integration: { id: editor.integration },
-            group,
-            settings: editor.settings,
-            value: editor.posts.map((p: any) => ({
-              id: p.id,
-              content: p.content,
-              delay: p.delay || 0,
-              image: (p.image || []).map((m: any) => ({
-                id: m.id,
-                path: m.path,
-                ...(m.alt ? { alt: m.alt } : {}),
-                ...(m.thumbnail ? { thumbnail: m.thumbnail } : {}),
-                ...(m.thumbnailTimestamp !== undefined
-                  ? { thumbnailTimestamp: m.thumbnailTimestamp }
-                  : {}),
-              })),
-            })),
-          },
-        ],
-      } as unknown as CreatePostDto,
-      orgId
-    );
-
-    const [validation] = await this._postsService.validatePosts(orgId, body.posts);
-    const problem = !validation
-      ? 'This post can’t be checked.'
-      : validation.emptyContent
-      ? 'This post is empty.'
-      : !validation.valid
-      ? validation.settingsError || 'Some of this post’s settings need fixing.'
-      : validation.errors !== true
-      ? String(validation.errors)
-      : validation.tooLong
-      ? `This post is longer than ${validation.name} allows (${validation.maximumCharacters} characters).`
-      : '';
-    if (problem) {
-      throw new HttpException(`${problem} Open it in the calendar to fix it, then schedule it there.`, 400);
-    }
-
-    try {
-      const [created] = await this._postsService.createPost(orgId, body, CreationMethod.WEB);
-      return { postId: created?.postId || main.id };
-    } catch (e) {
-      this._logger.error(
-        `Approving assistant post failed for org=${orgId} group=${group}: ${(e as Error)?.message}`
-      );
-      throw new HttpException('We couldn’t schedule this post. Please try again.', 400);
-    }
-  }
-
-  // Delete a post the assistant saved that is still waiting. Used by the
-  // screen and by the connector's delete tool.
+  // Both the signed-in screen and the assistant use this draft-only delete.
   async deleteWaiting(orgId: string, group: string) {
     this.assertOn();
-    const main = await this.waitingGroup(orgId, group);
-    await this._postsService.deletePost(orgId, group);
-    return { postId: main.id };
+    const post = await this._connectorRepository.deleteDraft(orgId, group);
+    if (!post) {
+      throw new HttpException(NOT_WAITING, 409);
+    }
+    return { postId: post.id };
   }
 
   // Disconnect an app this person connected to this organisation.

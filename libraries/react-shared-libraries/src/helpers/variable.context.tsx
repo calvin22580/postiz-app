@@ -27,6 +27,8 @@ interface VariableContextInterface {
   telegramBotName: string;
   neynarClientId: string;
   appleClientId: string;
+  googleLoginHidden?: boolean; // OURS (2026-12-12): our hosted app leaves Google sign-in out until it is switched on (yes/no only)
+  registrationClosed?: boolean; // OURS (2026-12-12): sign-up is closed (DISABLE_REGISTRATION)
   isSecured: boolean;
   disableImageCompression: boolean;
   disableXAnalytics: boolean;

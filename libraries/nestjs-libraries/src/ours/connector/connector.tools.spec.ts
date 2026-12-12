@@ -63,6 +63,10 @@ describe('assistant connector tool guidance', () => {
     const { tools, schema } = setup();
     for (const text of [connectorInstructions(false), tools.integrationSchedulePostTool.description]) {
       expect(text).toMatch(/do not call .*only to publish, skip approval or change a scheduled post/i);
+      expect(text).toContain('one post only');
+      expect(text).toContain('Previews are partial');
+      expect(text).toMatch(/calendar editor.*words, replies, links, media, destination and time/);
+      expect(text).not.toContain('approveAt');
     }
     const content = schema.shape.socialPost.element.shape.postsAndComments.element.shape.content;
     expect(content.description).toMatch(/plain text/i);
@@ -71,6 +75,27 @@ describe('assistant connector tool guidance', () => {
 });
 
 describe('assistant draft inputs', () => {
+  it('rejects a thread anywhere in a batch before checking the plan or writing a post', async () => {
+    const { tools, assertCanSave, posts, execute } = setup();
+    const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });
+    const parts = 'properties.socialPost.items.properties.postsAndComments';
+    expect(schema).toHaveProperty(`${parts}.minItems`, 1);
+    expect(schema).toHaveProperty(`${parts}.maxItems`, 1);
+    const thread = {
+      ...post,
+      postsAndComments: [...post.postsAndComments, { ...post.postsAndComments[0], content: 'An unseen reply' }],
+    };
+    for (const batch of [[thread], [post, thread], [thread, post]]) {
+      expect(await execute(batch)).toMatchObject({
+        error: true,
+        message: expect.stringMatching(/Nothing was saved.*one post.*replies in the calendar editor/),
+      });
+    }
+    expect(assertCanSave).not.toHaveBeenCalled();
+    expect(posts.validatePosts).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('keeps calendar timestamps without a suffix valid in the schema shown to clients', () => {
     const { tools } = setup();
     const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });

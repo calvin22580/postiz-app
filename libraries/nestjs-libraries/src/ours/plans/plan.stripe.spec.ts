@@ -17,7 +17,7 @@ import {
   StripePaymentProvider,
   withOrgLock,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
-import { formatDay, planStatus, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import type { CurrentBilling } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const WEBHOOK_SECRET = 'whsec_test_secret';
@@ -638,12 +638,20 @@ describe('what a Stripe subscription means for the plan', () => {
     });
     expect(billingUpdateFor(subscription({ status: 'past_due' }))).toMatchObject({ state: 'live' });
     const endedAt = Date.UTC(2026, 10, 2, 10) / 1000;
-    for (const status of ['canceled', 'unpaid', 'incomplete_expired', 'paused']) {
+    // cancelled and expired ones are over for good; unpaid and paused ones
+    // come back when paid or resumed
+    for (const [status, terminal] of [
+      ['canceled', true],
+      ['unpaid', false],
+      ['incomplete_expired', true],
+      ['paused', false],
+    ] as const) {
       expect(billingUpdateFor(subscription({ status, ended_at: endedAt }))).toEqual({
         state: 'ended',
         orgId: 'org-1',
         externalId: 'sub_1',
         endedAt: new Date('2026-11-02T10:00:00Z'),
+        terminal,
       });
     }
     expect(billingUpdateFor(subscription({ status: 'incomplete' }))).toEqual({ state: 'ignore' });
@@ -651,29 +659,34 @@ describe('what a Stripe subscription means for the plan', () => {
     const unknown = subscription({ items: { data: [{ id: 'si_1', price: price(growth, { lookup_key: 'other' }) }] } });
     expect(billingUpdateFor(unknown)).toMatchObject({ state: 'live', planKey: 'stripe price other' });
   });
+
+  it('dates an end with Stripe’s own date where it keeps one', () => {
+    const now = new Date('2026-11-20T12:00:00Z');
+    const day = (d: number) => Date.UTC(2026, 10, d, 9) / 1000;
+    const endedAt = (over: Record<string, unknown>) =>
+      (billingUpdateFor(subscription(over), now) as { endedAt: Date }).endedAt.toISOString();
+    // a cancelled one: when it ended, or when it was cancelled without an end date
+    expect(endedAt({ status: 'canceled', ended_at: day(10), canceled_at: day(5) })).toBe('2026-11-10T09:00:00.000Z');
+    expect(endedAt({ status: 'canceled', ended_at: null, canceled_at: day(5) })).toBe('2026-11-05T09:00:00.000Z');
+    // unpaid: Stripe keeps no date for it, and a cancellation asked for
+    // earlier (cancel at period end) isn't when it stopped being paid
+    expect(endedAt({ status: 'unpaid', ended_at: null, canceled_at: day(5) })).toBe(now.toISOString());
+    // paused: when the trial it paused at ran out (never a date to come)
+    expect(endedAt({ status: 'paused', ended_at: null, trial_end: day(15) })).toBe('2026-11-15T09:00:00.000Z');
+    expect(endedAt({ status: 'paused', ended_at: null, trial_end: day(25) })).toBe(now.toISOString());
+  });
 });
 
-// PlanService with an in-memory plan row
+// PlanService over a plan row; what a decision does to the row is in
+// plan.billing.spec.ts
 const makeService = (row: Record<string, unknown> | null) => {
-  let plan = row;
   const repo = {
-    getPlan: vi.fn(async () => plan),
-    setPlan: vi.fn(async (_org: string, key: string, paymentProvider: string, externalId?: string) => {
-      plan = { plan: key, trialEndsAt: null, paymentProvider, externalId, startedAt: new Date() };
-      return plan;
-    }),
-    endPlan: vi.fn(async (_org: string, externalId: string, endedAt: Date) => {
-      if (plan?.externalId !== externalId || plan?.plan === 'trial') return false;
-      plan = { ...plan, plan: 'trial', trialEndsAt: endedAt };
-      return true;
-    }),
-    startTrial: vi.fn(),
-    aiSpendUsd: vi.fn(async () => 0),
-    claim: vi.fn(async () => true),
-    getUsage: vi.fn(async () => ({})),
+    getPlan: vi.fn(async () => row),
+    billingRevision: vi.fn(async () => 7),
+    applyBillingUpdate: vi.fn(async () => ({ result: 'started' })),
   };
   const service = new PlanService(repo as never, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never);
-  return { service, repo, row: () => plan };
+  return { service, repo };
 };
 
 const signed = (event: Record<string, unknown>) => {
@@ -718,7 +731,7 @@ describe('Stripe webhook', () => {
     ] as const) {
       expect(await service.paymentWebhook('stripe', raw, sig)).toEqual({ ok: false, retry: false });
     }
-    expect(repo.setPlan).not.toHaveBeenCalled();
+    expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
   });
 
   it('starts the plan when checkout completes, reading the subscription fresh', async () => {
@@ -729,12 +742,71 @@ describe('Stripe webhook', () => {
     const { body, header } = signed({
       id: 'evt_1',
       type: 'checkout.session.completed',
-      data: { object: { object: 'checkout.session', subscription: 'sub_1' } },
+      data: { object: { object: 'checkout.session', subscription: 'sub_1', metadata: { organizationId: 'org-1' } } },
     });
     expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
-    expect(lookup).toHaveBeenCalled();
-    // the first paid month starts now
-    expect(repo.setPlan).toHaveBeenCalledWith('org-1', 'growth', 'stripe', 'sub_1', expect.any(Date));
+    expect(lookup).toHaveBeenCalledTimes(1);
+    // with where the organisation's billing stood before Stripe was read, so
+    // it isn't applied if another decision was saved meanwhile, and no
+    // earlier read of this delivery to keep
+    expect(repo.billingRevision).toHaveBeenCalledWith('org-1', undefined);
+    expect(repo.applyBillingUpdate).toHaveBeenCalledWith(
+      'stripe',
+      { state: 'live', orgId: 'org-1', externalId: 'sub_1', planKey: 'growth' },
+      expect.any(Date),
+      7
+    );
+    expect(repo.getPlan).not.toHaveBeenCalled();
+  });
+
+  // The event names no organisation, so the first read only says whose it
+  // is. A paid-up read is kept once, when the next read notes where that
+  // organisation's billing stands, before Stripe is read again; an end or a
+  // price we don't know is never kept.
+  it('keeps a paid-up read it couldn’t place once, before Stripe is read again', async () => {
+    const reads = [
+      subscription(),
+      subscription({ status: 'canceled', ended_at: 1_700_000_000 }),
+      subscription({ items: { data: [{ id: 'si_1', price: price(growth, { lookup_key: 'not_ours' }) }] } }),
+    ];
+    for (const [n, read] of reads.entries()) {
+      const lookup = vi.spyOn(StripePaymentProvider.prototype, 'subscriptionFor').mockResolvedValue(read);
+      const { service, repo } = makeService({ plan: 'trial', trialEndsAt: new Date(), paymentProvider: 'none', externalId: null });
+      const { body, header } = signed({
+        id: 'evt_1',
+        type: 'checkout.session.completed',
+        data: { object: { object: 'checkout.session', subscription: 'sub_1' } },
+      });
+      expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(repo.billingRevision.mock.calls).toEqual([
+        [
+          'org-1',
+          n === 0
+            ? {
+                paymentProvider: 'stripe',
+                update: expect.objectContaining({ state: 'live', orgId: 'org-1', externalId: 'sub_1', planKey: growth.key }),
+                observedAt: expect.any(Date),
+              }
+            : undefined,
+        ],
+      ]);
+      // only the read made after it can be applied
+      expect(repo.applyBillingUpdate).toHaveBeenCalledTimes(n === 2 ? 0 : 1);
+      lookup.mockRestore();
+    }
+  });
+
+  it('reads Stripe again when a decision was saved while it read, up to a limit', async () => {
+    const lookup = vi.spyOn(StripePaymentProvider.prototype, 'subscriptionFor').mockResolvedValue(subscription());
+    const { service, repo } = makeService({ plan: 'starter', trialEndsAt: null, paymentProvider: 'stripe', externalId: 'sub_1' });
+    repo.applyBillingUpdate.mockResolvedValue({ result: 'stale' });
+    const { body, header } = signed({ id: 'evt_1', type: 'customer.subscription.updated', data: { object: subscription() } });
+    expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: false, retry: true });
+    expect(lookup).toHaveBeenCalledTimes(WEBHOOK_READS);
+    expect(repo.applyBillingUpdate).toHaveBeenCalledTimes(WEBHOOK_READS);
+    repo.applyBillingUpdate.mockResolvedValueOnce({ result: 'stale' }).mockResolvedValueOnce({ result: 'unchanged' });
+    expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
   });
 
   it('ignores events it doesn’t need', async () => {
@@ -748,81 +820,8 @@ describe('Stripe webhook', () => {
   it('never throws: a failure asks Stripe to send the event again', async () => {
     vi.spyOn(StripePaymentProvider.prototype, 'subscriptionFor').mockResolvedValue(subscription());
     const { service, repo } = makeService(null);
-    repo.getPlan.mockRejectedValueOnce(new Error('db down'));
+    repo.applyBillingUpdate.mockRejectedValueOnce(new Error('db down'));
     const { body, header } = signed({ id: 'evt_1', type: 'customer.subscription.updated', data: { object: subscription() } });
     await expect(service.paymentWebhook('stripe', body, header)).resolves.toEqual({ ok: false, retry: true });
-  });
-});
-
-describe('applying a billing update', () => {
-  const paying = (key = 'starter', externalId = 'sub_1') => ({
-    plan: key,
-    trialEndsAt: null as Date | null,
-    paymentProvider: 'stripe',
-    externalId,
-    startedAt: new Date('2026-11-02'),
-  });
-  const apply = (service: PlanService, sub: Stripe.Subscription) => service.applyBillingUpdate('stripe', billingUpdateFor(sub));
-
-  it('moves the plan when the subscription’s price changes, keeping the billing date', async () => {
-    const { service, repo } = makeService(paying('starter'));
-    await apply(service, subscription({}, growth));
-    expect(repo.setPlan).toHaveBeenCalledWith('org-1', 'growth', 'stripe', 'sub_1', undefined);
-  });
-
-  it('starts a new billing month for a new subscription, on the day Stripe bills', async () => {
-    const { service, repo } = makeService(paying('starter', 'sub_old'));
-    // the event arrives a day late: the allowance still starts on the billing date
-    const anchor = new Date('2026-11-19T15:00:00Z');
-    await apply(service, subscription({ billing_cycle_anchor: anchor.getTime() / 1000 }, growth));
-    expect(repo.setPlan).toHaveBeenCalledWith('org-1', 'growth', 'stripe', 'sub_1', anchor);
-  });
-
-  it('leaves a renewal alone, so the fair-use month isn’t restarted', async () => {
-    const { service, repo } = makeService(paying('growth'));
-    await apply(service, subscription({}, growth));
-    await apply(service, subscription({ status: 'past_due' }, growth));
-    expect(repo.setPlan).not.toHaveBeenCalled();
-  });
-
-  it('ignores subscriptions without an organisation, pending ones, and prices we don’t know', async () => {
-    const { service, repo } = makeService(paying('growth'));
-    await apply(service, subscription({ metadata: {} }));
-    await apply(service, subscription({ items: { data: [{ id: 'si_1', price: price(growth, { lookup_key: 'x' }) }] } }));
-    await apply(service, subscription({ status: 'incomplete' }));
-    expect(repo.setPlan).not.toHaveBeenCalled();
-    expect(repo.endPlan).not.toHaveBeenCalled();
-  });
-
-  it('ends the plan on the day Stripe ended it, and says so in plain words', async () => {
-    const { service, row } = makeService(paying('growth'));
-    const endedAt = new Date(Math.floor((Date.now() - 2 * 24 * 3600 * 1000) / 1000) * 1000);
-    await apply(service, subscription({ status: 'canceled', ended_at: endedAt.getTime() / 1000 }));
-    expect(row()).toMatchObject({ plan: 'trial', trialEndsAt: endedAt, paymentProvider: 'stripe' });
-    expect(planStatus(row() as never)).toBe('ended');
-    // the same event again doesn't move the date
-    await apply(service, subscription({ status: 'canceled', ended_at: endedAt.getTime() / 1000 + 3600 }));
-    expect(row()).toMatchObject({ trialEndsAt: endedAt });
-    await expect(service.claim('org-1', 'postsScheduled')).rejects.toThrow(
-      `Your plan ended on ${formatDay(endedAt)}. Choose a plan on Plan and usage to keep going.`
-    );
-    stripeOn();
-    const view = await service.overview('org-1', true);
-    stripeOff();
-    expect(view.plan).toMatchObject({ status: 'ended', name: 'No plan' });
-    expect(view.billing).toMatchObject({ mode: 'stripe', canChange: true, canManage: true, testPayments: true });
-  });
-
-  it('doesn’t let a late event about an older subscription end a newer one', async () => {
-    const { service, repo } = makeService(paying('growth', 'sub_new'));
-    await apply(service, subscription({ id: 'sub_old', status: 'canceled' }));
-    expect(repo.endPlan).toHaveBeenCalledWith('org-1', 'sub_old', expect.any(Date));
-    expect(repo.setPlan).not.toHaveBeenCalled();
-    expect((await service.current('org-1')).status).toBe('active');
-  });
-
-  it('keeps an unpaid trial on the free-trial wording', () => {
-    const ended = new Date('2026-11-01');
-    expect(planStatus({ plan: 'trial', trialEndsAt: ended, paymentProvider: 'none' }, new Date())).toBe('trial-ended');
   });
 });

@@ -8,6 +8,7 @@ import {
 import {
   CAPTION_PLATFORMS,
   CaptionPlatform,
+  captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
   nextWeekStart,
@@ -377,7 +378,7 @@ const makeService = () => {
     editText: vi.fn(async () => true),
     reject: vi.fn(async () => true),
     restore: vi.fn(async () => true),
-    setRejectReason: vi.fn(async () => true),
+    setRejectReason: vi.fn(async (): Promise<'changed' | 'unchanged' | null> => 'changed'),
     claimRewrite: vi.fn(async () => true),
     saveRewrite: vi.fn(async () => true),
     keepPrevious: vi.fn(async () => true),
@@ -496,7 +497,7 @@ describe('CaptionService.runWriting', () => {
       };
     });
     const check = vi.fn(async () => ({ results: [], usages: [] }));
-    await service.runWriting('org-1', week, FACTS, 'warm', { name: 'anthropic', write } as never, undefined, null, undefined, { name: 'anthropic', check } as never);
+    await service.runWriting('org-1', week, FACTS, 'warm', { name: 'anthropic', write } as never, null, undefined, { name: 'anthropic', check } as never);
     expect(order).toEqual(['learn', 'write']);
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ brief: 'How posts should sound:\n- No exclamation marks.' }));
     expect(memory.brief).toHaveBeenCalledWith('org-1', ['avoid', 'phrases']);
@@ -1109,8 +1110,16 @@ describe('owner signals (content engine E1)', () => {
     repo.getDraft.mockResolvedValueOnce(null);
     await expect(service.setRejectReason('org-1', 'd1', 'tone')).rejects.toThrow('Caption not found');
     repo.getDraft.mockResolvedValueOnce(draft());
-    repo.setRejectReason.mockResolvedValueOnce(false);
+    repo.setRejectReason.mockResolvedValueOnce(null);
     await expect(service.setRejectReason('org-1', 'd1', 'tone')).rejects.toThrow('only say why for a post you rejected');
+    expect(signals.record).not.toHaveBeenCalled();
+  });
+
+  it('accepts the same reason again for a post still rejected, without keeping it twice', async () => {
+    const { service, repo, signals } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ status: 'REJECTED', rejectReason: 'salesy' }));
+    repo.setRejectReason.mockResolvedValueOnce('unchanged');
+    await expect(service.setRejectReason('org-1', 'd1', 'salesy')).resolves.toEqual(expect.objectContaining({ week: null }));
     expect(signals.record).not.toHaveBeenCalled();
   });
 
@@ -1222,10 +1231,10 @@ describe('platforms in a week (Milestone 7)', () => {
     const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
     await service.startWriting('org-1');
     // the test org has a Sandbox channel and a Facebook Page
-    expect(run.mock.calls[0][7]).toEqual(['facebook']);
+    expect(run.mock.calls[0][6]).toEqual(['facebook']);
 
     run.mockRestore();
-    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), undefined, null, ['facebook']);
+    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), null, ['facebook']);
     const saved = (repo.finishWeek.mock.calls[0] as any[])[2].drafts;
     expect(saved.length).toBeGreaterThan(0);
     expect(saved.every((d: { platform: string }) => d.platform === 'facebook')).toBe(true);
@@ -1344,22 +1353,145 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     expect(plans.claim).toHaveBeenCalledWith('org-1', 'rewrites');
   });
 
-  it('gives a week back when writing it failed, never when it worked', async () => {
-    const { service, plans } = makeService();
-    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
-    const ticket = { metric: 'captionWeeks' as const, period: '2026-11' };
-    const failing = { name: 'anthropic' as const, write: vi.fn(async () => { throw new Error('boom'); }), rewrite: vi.fn() };
-    await service.runWriting('org-1', week, FACTS, 'warm', failing, ticket);
-    expect(plans.giveBack).toHaveBeenCalledWith('org-1', ticket);
-    plans.giveBack.mockClear();
-    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), ticket);
+  // Exercise the real claim and failure queries. Both timeout readers may
+  // see the same WRITING attempt, but only one conditional update can win.
+  const writing = (claimedPeriod: string | null = 'trial') => {
+    const context = makeService();
+    context.plans.claim.mockResolvedValue({ metric: 'captionWeeks', period: 'trial' });
+    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', status: 'WRITING', startedAt: new Date(0) };
+    const create = vi.fn().mockResolvedValue(week);
+    const updateManyAndReturn = vi.fn().mockResolvedValue([]);
+    const findFirst = vi.fn().mockResolvedValue({ claimedPeriod });
+    const updateMany = vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
+    const decrement = vi.fn();
+    const tx = { oursCaptionWeek: { findFirst, updateMany }, oursUsageCounter: { updateMany: decrement } };
+    const transaction = { model: { $transaction: (run: (client: typeof tx) => unknown) => run(tx) } };
+    const repository = new CaptionRepository(
+      { model: { oursCaptionWeek: { create, updateManyAndReturn } } } as never,
+      {} as never,
+      transaction as never
+    );
+    Object.assign(context.repo, {
+      claimWeek: repository.claimWeek.bind(repository),
+      failWeek: repository.failWeek.bind(repository),
+    });
+    return { ...context, week, create, updateManyAndReturn, findFirst, updateMany, decrement };
+  };
+
+  it('lets an owner at the two-week cap retry after a dead writer, even when two polls time out together', async () => {
+    const { service, repo, plans, week, create, updateManyAndReturn, updateMany, decrement, usage } = writing();
+    let used = 1;
+    const planService = new PlanService({
+      getPlan: async () => ({ plan: 'trial', startedAt: new Date(0), trialEndsAt: null }),
+      aiSpendUsd: async () => 0,
+      claim: async (_org: string, _period: string, _metric: string, limit: number) => {
+        if (used >= limit) return false;
+        used++;
+        return true;
+      },
+    } as never, {} as never);
+    plans.claim.mockImplementation((orgId) => planService.claim(orgId, 'captionWeeks'));
+    decrement.mockImplementation(async () => { used--; });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    await service.startWriting('org-1');
+    expect(used).toBe(2);
+    await expect(planService.claim('org-1', 'captionWeeks')).rejects.toMatchObject({ status: 403 });
+    expect(create.mock.calls[0][0].data).toMatchObject({ organizationId: 'org-1', status: 'WRITING', claimedPeriod: 'trial' });
+    expect(create.mock.calls[0][0].select).not.toHaveProperty('claimedPeriod');
+
+    repo.latestWeek.mockResolvedValueOnce(week as never).mockResolvedValueOnce(week as never);
+    await Promise.all([service.getWeek('org-1'), service.getWeek('org-1')]);
+    expect(updateMany).toHaveBeenCalledTimes(2);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', id: week.id, status: 'WRITING', startedAt: week.startedAt },
+      data: { status: 'FAILED', errorMessage: expect.stringContaining('too long'), claimedPeriod: null },
+    });
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(decrement).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', period: 'trial', metric: 'captionWeeks', used: { gt: 0 } },
+      data: { used: { decrement: 1 } },
+    });
+    expect(used).toBe(1);
+
+    const retry = { ...week, startedAt: new Date() };
+    updateManyAndReturn.mockResolvedValueOnce([retry]);
+    await service.startWriting('org-1');
+    expect(run.mock.calls[1][1]).toEqual(retry);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(used).toBe(2);
+
+    // The old writer eventually reports a billed failure. Its attempt
+    // can no longer fail the retry or return the retry's allowance.
+    run.mockRestore();
+    const cost = { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    await service.runWriting('org-1', week, FACTS, 'warm', {
+      name: 'anthropic', rewrite: vi.fn(),
+      write: async () => { throw new CaptionWriterWithUsageError('refused', [cost]); },
+    });
+    expect(usage.logCall).toHaveBeenCalledWith('org-1', 'captions', cost);
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(used).toBe(2);
     expect(plans.giveBack).not.toHaveBeenCalled();
   });
 
-  it('gives a week back when its captions arrive after the week was marked as taking too long', async () => {
+  it.each(['trial', '2026-11-14'])('returns only the original %s allowance after an upgrade or renewal', async (period) => {
+    const { service, repo, plans, week, updateManyAndReturn, decrement } = writing(period);
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    plans.claim.mockResolvedValueOnce({ metric: 'captionWeeks', period: '2026-12-14' });
+    updateManyAndReturn.mockResolvedValueOnce([{ ...week, startedAt: new Date() }]);
+    vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    await service.startWriting('org-1');
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(decrement.mock.calls[0][0].where.period).toBe(period);
+    expect(updateManyAndReturn.mock.calls[0][0]).toMatchObject({
+      where: { organizationId: 'org-1', status: 'FAILED' },
+      data: { status: 'WRITING', claimedPeriod: '2026-12-14', startedAt: expect.any(Date) },
+    });
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('fails an old week with no recorded claim and skips an erased week without crediting either', async () => {
+    const { service, repo, week, findFirst, updateMany, decrement } = writing(null);
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    expect((await service.getWeek('org-1')).week?.status).toBe('FAILED');
+    findFirst.mockResolvedValueOnce(null);
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    expect((await service.getWeek('org-1')).week).toBeNull();
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(decrement).not.toHaveBeenCalled();
+  });
+
+  it('returns a claimed week through the attempt alone when preparation fails', async () => {
+    const { service, plans, performance, decrement } = writing();
+    performance.writerPreferences.mockRejectedValueOnce(new Error('preparation failed'));
+    await expect(service.startWriting('org-1')).rejects.toThrow('preparation failed');
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('propagates a counter error out of the transaction without trying a second return', async () => {
+    const { service, plans, week, decrement } = writing();
+    decrement.mockRejectedValueOnce(new Error('counter unavailable'));
+    await expect(service.runWriting('org-1', week, FACTS, 'warm', {
+      name: 'demo', write: async () => { throw new Error('boom'); }, rewrite: vi.fn(),
+    })).rejects.toThrow('counter unavailable');
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('gives a week back when writing it failed, never when it worked', async () => {
+    const { service, plans, week, decrement } = writing();
+    const failing = { name: 'anthropic' as const, write: vi.fn(async () => { throw new Error('boom'); }), rewrite: vi.fn() };
+    await service.runWriting('org-1', week, FACTS, 'warm', failing);
+    expect(decrement).toHaveBeenCalledTimes(1);
+    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter());
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('logs late captions without returning a week that the timeout already returned', async () => {
     const { service, repo, plans, usage } = makeService();
     const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
-    const ticket = { metric: 'captionWeeks' as const, period: 'trial' };
     // the screen failed the week after 10 minutes ("Please try again"), so
     // the late captions are thrown away and the owner's retry takes a week
     repo.finishWeek.mockResolvedValueOnce(false);
@@ -1371,27 +1503,13 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
         usages: [{ provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 }],
       }),
     };
-    await service.runWriting('org-1', week, FACTS, 'warm', writer, ticket);
+    await service.runWriting('org-1', week, FACTS, 'warm', writer);
     expect(repo.finishWeek).toHaveBeenCalledTimes(1);
     expect(repo.finishWeek).toHaveBeenCalledWith('org-1', 'w1', expect.anything(), week.startedAt);
-    expect(plans.giveBack).toHaveBeenCalledTimes(1);
-    expect(plans.giveBack).toHaveBeenCalledWith('org-1', ticket);
+    expect(plans.giveBack).not.toHaveBeenCalled();
     // the AI cost still counts towards fair use, and the week stays as the
     // screen left it
     expect(usage.logCall).toHaveBeenCalledWith('org-1', 'captions', expect.objectContaining({ inputTokens: 10 }));
-    expect(repo.failWeek).not.toHaveBeenCalled();
-  });
-
-  it('does not try to return the same week twice if the allowance service rejects', async () => {
-    const { service, repo, plans } = makeService();
-    const ticket = { metric: 'captionWeeks' as const, period: 'trial' };
-    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', startedAt: new Date(0) };
-    repo.finishWeek.mockResolvedValueOnce(false);
-    plans.giveBack.mockRejectedValueOnce(new Error('counter unavailable'));
-    await expect(service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), ticket))
-      .rejects.toThrow('counter unavailable');
-    expect(repo.finishWeek).toHaveBeenCalledTimes(1);
-    expect(plans.giveBack).toHaveBeenCalledTimes(1);
     expect(repo.failWeek).not.toHaveBeenCalled();
   });
 
@@ -1403,7 +1521,7 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
       // The same row is writing again. An update without the attempt would win.
       count: !where.startedAt || where.startedAt.getTime() === retry.getTime() ? 1 : 0,
     }));
-    const model = { oursCaptionWeek: { updateMany }, oursCaptionDraft: { createMany } };
+    const model = { oursCaptionWeek: { updateMany, findFirst: async () => ({ claimedPeriod: 'trial' }) }, oursCaptionDraft: { createMany } };
     const transaction = { model: { $transaction: (run: (tx: typeof model) => unknown) => run(model) } };
     const repository = new CaptionRepository({ model } as never, {} as never, transaction as never);
     const body = { writer: 'demo', droppedCount: 0, drafts: [] };
@@ -1415,6 +1533,9 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
       expect(where).toMatchObject({ organizationId: 'org-1', id: 'w1', status: 'WRITING', startedAt: old });
     }
     expect(await repository.finishWeek('org-1', 'w1', body, retry)).toBe(true);
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'READY', claimedPeriod: null }),
+    }));
     expect(createMany).toHaveBeenCalledTimes(1);
   });
 
@@ -1449,6 +1570,67 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     claimWeek.mockRejectedValueOnce(new Error('db down'));
     await expect(service.startWriting('org-1')).rejects.toThrow('db down');
     expect(plans.giveBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+// OURS (2026-12-12): the weekly screen says which business it was showing
+// when it starts a week; the session decides the business.
+describe('CaptionService on the weekly screen (business switches)', () => {
+  it('says which business the week belongs to', async () => {
+    const { service } = makeService();
+    expect(await service.getWeekForScreen('org-1')).toEqual({
+      week: null,
+      nextWeekStart: expect.any(String),
+      organizationId: 'org-1',
+    });
+  });
+
+  it('starts nothing, and uses no allowance, for a business the screen was not showing', async () => {
+    const { service, repo, profiles, plans, performance } = makeService();
+    const claimWeek = vi.fn();
+    Object.assign(repo, { claimWeek });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    for (const shown of ['org-1', '']) {
+      await expect(service.startWritingFromScreen('org-2', shown)).rejects.toMatchObject({
+        status: 409,
+        response: { businessSwitched: true, message: expect.stringContaining('Reload this page') },
+      });
+    }
+    expect(profiles.getProfile).not.toHaveBeenCalled();
+    expect(repo.latestWeek).not.toHaveBeenCalled();
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(claimWeek).not.toHaveBeenCalled();
+    expect(performance.writerPreferences).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('starts the session business’s week and says which business it is', async () => {
+    const { service, repo, plans } = makeService();
+    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'WRITING', startedAt: new Date() };
+    const claimWeek = vi.fn(async () => week);
+    Object.assign(repo, { claimWeek });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    const answer = await service.startWritingFromScreen('org-1', 'org-1');
+    expect(plans.claim).toHaveBeenCalledExactlyOnceWith('org-1', 'captionWeeks');
+    expect(claimWeek).toHaveBeenCalledWith('org-1', expect.any(String), expect.any(String), '2026-11');
+    expect(run.mock.calls[0][0]).toBe('org-1');
+    expect(answer).toMatchObject({ organizationId: 'org-1', nextWeekStart: expect.any(String) });
+  });
+
+  it('keeps the usual refusals for the right business', async () => {
+    const { service, repo, plans } = makeService();
+    Object.assign(repo, { claimWeek: vi.fn() });
+    plans.claim.mockRejectedValueOnce(
+      Object.assign(new Error('You’ve used all the weeks of posts in your plan this month.'), { status: 403 })
+    );
+    await expect(service.startWritingFromScreen('org-1', 'org-1')).rejects.toMatchObject({ status: 403 });
+    repo.latestWeek.mockResolvedValueOnce({
+      id: 'w1', weekStart: nextWeekStart(captionTimezone()), timezone: 'Europe/London', status: 'READY', startedAt: new Date(),
+    } as never);
+    await expect(service.startWritingFromScreen('org-1', 'org-1')).rejects.toMatchObject({
+      status: 400,
+      message: 'Next week’s captions are already written.',
+    });
   });
 });
 
@@ -1672,7 +1854,7 @@ describe('the Checker (content engine E2)', () => {
       { key: '0:instagram', verdict: 'fix', claims: [{ claim: 'since 1985', factId: null }], text: 'Harbour Lane Bakery, a family bakery in Exampletown.' },
       { key: '0:linkedin', verdict: 'drop', claims: [{ claim: 'delivers vegan cakes', factId: null }] },
     ]);
-    await service.runWriting('org-1', week, FACTS, 'warm', writer(), undefined, null, undefined, check);
+    await service.runWriting('org-1', week, FACTS, 'warm', writer(), null, undefined, check);
     // each caption carries its posting day and time, for "tomorrow" or "open now"
     expect(check.check).toHaveBeenCalledWith({
       facts: FACTS,
@@ -1692,7 +1874,7 @@ describe('the Checker (content engine E2)', () => {
   it('still runs the hard rules on a fix', async () => {
     const { service, repo } = makeService();
     const check = checker([{ key: '0:facebook', verdict: 'fix', claims: [], text: 'Harbour Lane Bakery: 20% off this week!' }]);
-    await service.runWriting('org-1', week, FACTS, 'warm', writer(), undefined, null, undefined, check);
+    await service.runWriting('org-1', week, FACTS, 'warm', writer(), null, undefined, check);
     const [, , body] = repo.finishWeek.mock.calls[0] as unknown as [string, string, any];
     expect(body.drafts.map((d: any) => d.platform)).toEqual(['linkedin']);
   });
@@ -1705,7 +1887,7 @@ describe('the Checker (content engine E2)', () => {
         throw new CaptionCheckerError('The caption check stopped early (refusal).', [CHECK_USAGE]);
       }),
     };
-    await service.runWriting('org-1', week, FACTS, 'warm', writer(), undefined, null, undefined, failing);
+    await service.runWriting('org-1', week, FACTS, 'warm', writer(), null, undefined, failing);
     const [, , body] = repo.finishWeek.mock.calls[0] as unknown as [string, string, any];
     expect(body.drafts.map((d: any) => d.platform)).toEqual(['facebook', 'linkedin']);
     expect(usage.logCall).toHaveBeenCalledWith('org-1', 'caption-check', CHECK_USAGE);

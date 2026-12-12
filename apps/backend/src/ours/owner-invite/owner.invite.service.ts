@@ -4,13 +4,12 @@ import {
   BadRequestException, ConflictException, Injectable, NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { isEmail } from 'class-validator';
 import { Provider } from '@prisma/client';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
-import { ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { localOwnerReady, ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { OwnerRegistrationDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
 
@@ -26,15 +25,8 @@ export class OwnerInviteService {
 
   private check(email: string) {
     if (!ownerInvitesOn()) throw new NotFoundException();
-    const env = process.env;
-    if (
-      !this.mail.hasProvider() ||
-      !this.mail.emailService.validateEnvKeys.every(key => env[key]?.trim()) ||
-      !env.EMAIL_FROM_NAME?.trim() || !isEmail(env.EMAIL_FROM_ADDRESS || '') ||
-      !env.FRONTEND_URL?.startsWith('https://') || env.NOT_SECURED ||
-      !env.JWT_SECRET?.trim() || env.POSTIZ_GENERIC_OAUTH || env.POSTIZ_OAUTH_CLIENT_ID
-    ) throw new ServiceUnavailableException();
-    if (env.DISALLOW_PLUS && email.includes('+')) throw new BadRequestException();
+    if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
+    if (process.env.DISALLOW_PLUS && email.includes('+')) throw new BadRequestException();
   }
 
   private async canCreate(email: string) {

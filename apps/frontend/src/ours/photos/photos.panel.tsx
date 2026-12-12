@@ -11,7 +11,8 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
-import { CAPTION_WEEK_KEY } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { captionWeekKey } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import {
   editedLabel,
@@ -387,6 +388,8 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
 export const PhotosPanel: FC = () => {
   const { data, error, mutate } = usePhotos();
   const { mutate: mutateGlobal } = useSWRConfig();
+  const user = useUser();
+  const orgId = typeof user?.orgId === 'string' ? user.orgId : '';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const previous = useRef<string>('');
@@ -394,8 +397,8 @@ export const PhotosPanel: FC = () => {
   // posts using a photo redraw their preview when it changes
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';
   useEffect(() => {
-    if (previous.current && previous.current !== fingerprint) {
-      mutateGlobal(CAPTION_WEEK_KEY);
+    if (previous.current && previous.current !== fingerprint && orgId) {
+      mutateGlobal(captionWeekKey(orgId));
     }
     previous.current = fingerprint;
   }, [fingerprint]);

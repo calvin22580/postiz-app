@@ -1,0 +1,133 @@
+// OURS: verify TrialOnlyCheckoutGuard against the real NestJS route metadata
+// of PlanController, BillingController and webhook controllers. Offline only:
+// no database, Redis, Stripe or network calls.
+import 'reflect-metadata';
+import { Controller, HttpException, Post, type Type } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service', () => ({
+  SubscriptionService: class {},
+}));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({
+  NotificationService: class {},
+}));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => ({
+  UsersService: class {},
+}));
+vi.mock('@gitroom/nestjs-libraries/services/payment/payment.service', () => ({
+  PaymentService: class {},
+}));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({
+  IntegrationService: class {},
+}));
+
+import { BillingController } from '@gitroom/backend/api/routes/billing.controller';
+import { PaymentController } from '@gitroom/backend/api/routes/payment.controller';
+import { StripeController } from '@gitroom/backend/api/routes/stripe.controller';
+import { PlanController } from '@gitroom/backend/ours/plan.controller';
+import { StripeWebhookController } from '@gitroom/backend/ours/stripe.webhook.controller';
+import {
+  PLAN_LIMIT_STATUS,
+  TRIAL_ONLY_CHECKOUT_MESSAGE,
+} from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { TrialOnlyCheckoutGuard } from './trial.only.checkout.guard';
+
+const guard = new TrialOnlyCheckoutGuard(new Reflector());
+
+type RouteSpec = [Type<unknown>, (...args: any[]) => unknown, string];
+
+const ctx = (
+  controller: Type<unknown>,
+  handler: (...args: any[]) => unknown,
+  method: string
+) => new ExecutionContextHost([{ method }], controller, handler);
+
+const expectBlocked = (context: ExecutionContextHost) => {
+  let caught: unknown;
+  try {
+    guard.canActivate(context);
+  } catch (e) {
+    caught = e;
+  }
+  expect(caught).toBeInstanceOf(HttpException);
+  expect((caught as HttpException).getStatus()).toBe(PLAN_LIMIT_STATUS);
+  expect((caught as HttpException).message).toBe(TRIAL_ONLY_CHECKOUT_MESSAGE);
+};
+
+afterEach(() => {
+  delete process.env.OURS_TRIAL_ONLY;
+});
+
+describe('TrialOnlyCheckoutGuard', () => {
+  it('blocks in-app plan changes and direct upstream checkout POSTs when OURS_TRIAL_ONLY=true', () => {
+    process.env.OURS_TRIAL_ONLY = 'true';
+
+    expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'));
+    expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'put'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'POST'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'post'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.embedded, 'POST'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.finishTrial, 'POST'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.prorate, 'POST'));
+  });
+
+  it('keeps overview, billing management, invoices, cancellation, plan grants and webhooks open', () => {
+    process.env.OURS_TRIAL_ONLY = 'true';
+
+    const allowed: RouteSpec[] = [
+      [PlanController, PlanController.prototype.getOverview, 'GET'],
+      [PlanController, PlanController.prototype.manageBilling, 'GET'],
+      [StripeWebhookController, StripeWebhookController.prototype.webhook, 'POST'],
+      [StripeController, StripeController.prototype.stripe, 'POST'],
+      [PaymentController, PaymentController.prototype.webhook, 'POST'],
+      [BillingController, BillingController.prototype.cancel, 'POST'],
+      [BillingController, BillingController.prototype.modifyPayment, 'GET'],
+      [BillingController, BillingController.prototype.getInvoices, 'GET'],
+      [BillingController, BillingController.prototype.getRenewal, 'GET'],
+      [BillingController, BillingController.prototype.getCurrentBilling, 'GET'],
+      [BillingController, BillingController.prototype.addSubscription, 'POST'],
+      [BillingController, BillingController.prototype.cancelSubscription, 'POST'],
+    ];
+
+    for (const [controller, handler, method] of allowed) {
+      expect(guard.canActivate(ctx(controller, handler, method))).toBe(true);
+    }
+  });
+
+  it('leaves every route unchanged unless OURS_TRIAL_ONLY is explicitly "true"', () => {
+    const blockedWhenOn: RouteSpec[] = [
+      [PlanController, PlanController.prototype.changePlan, 'PUT'],
+      [BillingController, BillingController.prototype.subscribe, 'POST'],
+      [BillingController, BillingController.prototype.embedded, 'POST'],
+      [BillingController, BillingController.prototype.finishTrial, 'POST'],
+      [BillingController, BillingController.prototype.prorate, 'POST'],
+    ];
+
+    for (const value of [undefined, '', 'false', '1', 'yes', 'TRUE']) {
+      if (value === undefined) delete process.env.OURS_TRIAL_ONLY;
+      else process.env.OURS_TRIAL_ONLY = value;
+
+      for (const [controller, handler, method] of blockedWhenOn) {
+        expect(guard.canActivate(ctx(controller, handler, method)), String(value)).toBe(true);
+      }
+    }
+  });
+
+  it('ignores unrelated controllers and non-HTTP contexts', () => {
+    process.env.OURS_TRIAL_ONLY = 'true';
+
+    @Controller('/ours/captions')
+    class OtherController {
+      @Post('/subscribe')
+      subscribe() {}
+    }
+
+    expect(guard.canActivate(ctx(OtherController, OtherController.prototype.subscribe, 'POST'))).toBe(true);
+
+    const rpc = ctx(BillingController, BillingController.prototype.subscribe, 'POST');
+    rpc.setType('rpc');
+    expect(guard.canActivate(rpc)).toBe(true);
+  });
+});
