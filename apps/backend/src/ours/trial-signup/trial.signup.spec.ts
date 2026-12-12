@@ -8,8 +8,8 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  BadRequestException, ConflictException, NotFoundException, RequestMethod, ServiceUnavailableException,
-  ValidationPipe,
+  BadRequestException, ConflictException, ForbiddenException, NotFoundException, RequestMethod,
+  ServiceUnavailableException, ValidationPipe,
 } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
@@ -19,6 +19,7 @@ import { defer, lastValueFrom, of } from 'rxjs';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { Request } from 'express';
+import { Prisma } from '@prisma/client';
 import type { User } from '@prisma/client';
 import { AuthController } from '@gitroom/backend/api/routes/auth.controller';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
@@ -33,12 +34,15 @@ import { NewsletterService } from '@gitroom/nestjs-libraries/newsletter/newslett
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OwnerEmailDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
 import {
   TRIAL_ATTEMPT, TRIAL_CONSUME, TRIAL_ISSUE, TrialSignupRepository, trialAttemptLimits, trialSource,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 import { checkSignedOut } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
-import { TrialSignupService } from './trial.signup.service';
+import {
+  TRIAL_CAP_COUNTER, TRIAL_CAP_MAX, TrialSignupService, trialWorkspaceCap,
+} from './trial.signup.service';
 import { TrialSignupController } from './trial.signup.controller';
 import { TrialRecoveryInterceptor } from './trial.recovery.interceptor';
 
@@ -127,7 +131,11 @@ function modelRedis(script: string, count: number, ...args: (string | number)[])
   return Promise.reject(new Error('unknown script'));
 }
 
-function setup() {
+type UsageRow = { organizationId: string; period: string; metric: string; used: number };
+const usageKey = (organizationId: string, period: string, metric: string) =>
+  `${organizationId}\0${period}\0${metric}`;
+
+function setup(usageRows = new Map<string, UsageRow>()) {
   const email = address();
   const password = randomUUID();
   const sendEmail = vi.fn(async (to: string, ..._rest: unknown[]) => ({ accepted: [to] }));
@@ -141,8 +149,8 @@ function setup() {
     getUserById: vi.fn(async (id: string) => { const a = accounts.find(u => u.id === id); return a && { ...a }; }),
     activateUser: vi.fn(async (id: string) => { accounts.find(u => u.id === id)!.activated = true; }),
   };
-  // Only organisation.create and count exist: any other model, such as a
-  // plan or usage row, would fail the sign-up.
+  // Only organisation.create, organisation.count and oursUsageCounter exist:
+  // any other model, such as a plan subscription or AI usage row, would fail.
   const create = vi.fn(async ({ data }) => {
     const user = data.users.create.user.create;
     // Prisma's unique constraint error names the address.
@@ -155,12 +163,43 @@ function setup() {
   const repository = new OrganizationRepository(
     { model: { organization: { create, count } } } as any, null as any, null as any
   );
+  const usageModel = {
+    findMany: vi.fn(async ({ where }: { where: { organizationId: string; period: string } }) =>
+      [...usageRows.values()]
+        .filter(row => row.organizationId === where.organizationId && row.period === where.period)
+        .map(({ metric, used }) => ({ metric, used }))
+    ),
+    upsert: vi.fn(async ({ create: row }: { create: { organizationId: string; period: string; metric: string } }) => {
+      const key = usageKey(row.organizationId, row.period, row.metric);
+      if (!usageRows.has(key)) usageRows.set(key, { ...row, used: 0 });
+      return { id: key };
+    }),
+    updateMany: vi.fn(async ({ where, data }: {
+      where: { organizationId: string; period: string; metric: string; used: { lt?: number; gt?: number } };
+      data: { used: { increment?: number; decrement?: number } };
+    }) => {
+      const key = usageKey(where.organizationId, where.period, where.metric);
+      const row = usageRows.get(key);
+      if (!row) return { count: 0 };
+      if (where.used.lt !== undefined && !(row.used < where.used.lt)) return { count: 0 };
+      if (where.used.gt !== undefined && !(row.used > where.used.gt)) return { count: 0 };
+      row.used += (data.used.increment ?? 0) - (data.used.decrement ?? 0);
+      return { count: 1 };
+    }),
+  };
+  const plans = new PlanRepository(
+    null as any, { model: { oursUsageCounter: usageModel } } as any, null as any
+  );
+  const giveBack = vi.spyOn(plans, 'giveBack');
+  const capUsed = () => usageRows.get(
+    usageKey(TRIAL_CAP_COUNTER.organizationId, TRIAL_CAP_COUNTER.period, TRIAL_CAP_COUNTER.metric)
+  )?.used ?? 0;
   const organisations = new OrganizationService(repository, { hasEmailProvider: () => mail.hasProvider() } as any);
   const joins = [vi.spyOn(organisations, 'addUserToOrg'), vi.spyOn(repository, 'addUserToOrg')];
   const lead = vi.fn(async () => {});
   const track = vi.fn(async () => {});
   const auth = new AuthService(users as any, organisations, mail, null as any, { lead } as any, { track } as any);
-  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail);
+  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail, plans);
   const controller = new TrialSignupController(service, auth);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
   const interceptor = new TrialRecoveryInterceptor(new Reflector(), service);
@@ -214,7 +253,8 @@ function setup() {
   };
   return {
     send, complete, recover, forgot, resend, direct, seed, login, signup, codeFor, email, password, create, count,
-    sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor,
+    sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor, usageModel, usageRows, plans, giveBack,
+    capUsed,
   };
 }
 
@@ -234,6 +274,7 @@ beforeEach(() => {
     EMAIL_FROM_ADDRESS: address(), EMAIL_HOST: 'example.invalid',
     JWT_SECRET: 'mocked', NOT_SECURED: '', POSTIZ_GENERIC_OAUTH: '', POSTIZ_OAUTH_CLIENT_ID: '', DISALLOW_PLUS: '',
   })) vi.stubEnv(key, value);
+  vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
   vi.mocked(AuthChecker.signJWT).mockImplementation(() => randomUUID());
   vi.mocked(AuthChecker.verifyJWT).mockImplementation(invitation as typeof AuthChecker.verifyJWT);
 });
@@ -961,6 +1002,441 @@ describe("upstream's password reset and activation resend while trials are on", 
       .resolves.toEqual({ forgot: true });
     expect(f.sendEmail).toHaveBeenCalledTimes(1);
     expect(redis.eval).not.toHaveBeenCalled();
+  });
+});
+
+describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
+  it('stays off with no counter reads or writes when absent, and touches nothing in the constructor', async () => {
+    quiet();
+    expect(trialWorkspaceCap()).toBeNull();
+    for (const [trials, cap] of [
+      [undefined, undefined], [undefined, 'bad'], ['true', undefined], ['true', '0'], ['true', '5'], ['true', ''],
+    ] as const) {
+      vi.stubEnv('OURS_PUBLIC_TRIALS', trials);
+      vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', cap);
+      const booted = setup();
+      expect(redis.eval).not.toHaveBeenCalled();
+      expect(booted.usageModel.findMany).not.toHaveBeenCalled();
+      expect(booted.usageModel.upsert).not.toHaveBeenCalled();
+      expect(booted.usageModel.updateMany).not.toHaveBeenCalled();
+      expect(booted.count).not.toHaveBeenCalled();
+      expect(booted.create).not.toHaveBeenCalled();
+      expect(booted.sendEmail).not.toHaveBeenCalled();
+    }
+
+    // With sign-up off, 404 wins even if the cap is paused or invalid.
+    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
+    for (const cap of ['0', 'bad']) {
+      vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', cap);
+      const off = setup();
+      await expect(off.direct.send()).rejects.toThrow(NotFoundException);
+      await expect(off.direct.complete()).rejects.toThrow(NotFoundException);
+      expect(off.usageModel.findMany).not.toHaveBeenCalled();
+      expect(off.usageModel.upsert).not.toHaveBeenCalled();
+    }
+
+    // With sign-up on and OURS_PUBLIC_TRIAL_CAP absent: existing behaviour, no DB counter.
+    vi.stubEnv('OURS_PUBLIC_TRIALS', 'true');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
+    const f = setup();
+    for (const email of [address(), address()]) {
+      await expect(f.send({ email })).resolves.toEqual({ sent: true });
+      await expect(f.complete({ email })).resolves.toEqual({ created: true });
+    }
+    expect(f.create).toHaveBeenCalledTimes(2);
+    expect(f.usageModel.findMany).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.usageRows.size).toBe(0);
+  });
+
+  it('accepts only canonical non-negative integers in Prisma Int range and fails closed 503 on invalid values', async () => {
+    quiet();
+    expect(trialWorkspaceCap({})).toBeNull();
+    expect(trialWorkspaceCap({ OURS_PUBLIC_TRIAL_CAP: undefined })).toBeNull();
+    for (const [raw, expected] of [
+      ['0', 0], ['1', 1], ['25', 25], [String(TRIAL_CAP_MAX), TRIAL_CAP_MAX],
+    ] as const) {
+      expect(trialWorkspaceCap({ OURS_PUBLIC_TRIAL_CAP: raw })).toBe(expected);
+    }
+    const invalid = [
+      '', ' ', '\t', '-0', '-1', '+0', '+1', '00', '01', ' 5', '5 ', '5\n',
+      '1.0', '1.5', '1e3', '0x10', '1_000', '1,000', '１０', 'abc', 'NaN', 'Infinity',
+      'true', 'null', String(TRIAL_CAP_MAX + 1), '9007199254740991', '999999999999999999999999',
+    ];
+    for (const raw of invalid) {
+      expect(() => trialWorkspaceCap({ OURS_PUBLIC_TRIAL_CAP: raw })).toThrow(ServiceUnavailableException);
+    }
+
+    // End-to-end: fails closed 503 before Redis, DB or email, without spending a live code.
+    const f = setup();
+    await f.send();
+    redis.eval.mockClear();
+    f.sendEmail.mockClear();
+    for (const raw of ['', ' ', '-1', '01', '1.5', 'abc', String(TRIAL_CAP_MAX + 1)]) {
+      vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', raw);
+      await expect(f.send({ email: address() })).rejects.toThrow(ServiceUnavailableException);
+      await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    }
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.usageModel.findMany).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+
+    // Once fixed to a valid cap, the unspent code still completes cleanly.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '5');
+    await expect(f.complete()).resolves.toEqual({ created: true });
+    expect(f.capUsed()).toBe(1);
+  });
+
+  it('pauses at zero with the same 403 and no PII for every address, without mailing or writing a row', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '0');
+    const f = setup();
+    const freshEmail = address();
+    const activeEmail = address();
+    const inactiveEmail = address();
+    f.seed({ id: 'active', email: activeEmail, activated: true });
+    f.seed({ id: 'inactive', email: inactiveEmail, activated: false });
+
+    const freshErr = await f.send({ email: freshEmail }, {}, '198.51.100.1').catch((e: Error) => e);
+    expect(freshErr).toBeInstanceOf(ForbiddenException);
+    const expectedBody = (freshErr as ForbiddenException).getResponse();
+    expect(JSON.stringify(expectedBody)).not.toContain(freshEmail);
+
+    for (const [i, existing] of [activeEmail, inactiveEmail].entries()) {
+      const err = await f.send({ email: existing }, {}, `198.51.100.${i + 2}`).catch((e: Error) => e);
+      expect(err).toBeInstanceOf(ForbiddenException);
+      expect((err as ForbiddenException).getResponse()).toEqual(expectedBody);
+      expect(JSON.stringify((err as ForbiddenException).getResponse())).not.toContain(existing);
+    }
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(evals(TRIAL_ISSUE)).toHaveLength(0);
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.usageRows.size).toBe(0);
+
+    // A code issued before pausing to 0: wrong code is still 400, valid code is 403 and spent.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '5');
+    const preIssued = address();
+    await expect(f.send({ email: preIssued }, {}, '198.51.100.4')).resolves.toEqual({ sent: true });
+    const code = f.codeFor(preIssued);
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '0');
+    await expect(f.complete({ email: preIssued, code: other(code) })).rejects.toThrow(BadRequestException);
+    const paused = await f.complete({ email: preIssued, code }).catch((e: Error) => e);
+    expect(paused).toBeInstanceOf(ForbiddenException);
+    expect((paused as ForbiddenException).getResponse()).toEqual(expectedBody);
+    expect(JSON.stringify((paused as ForbiddenException).getResponse())).not.toContain(preIssued);
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.usageRows.size).toBe(0);
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '5');
+    await expect(f.complete({ email: preIssued, code })).rejects.toThrow(BadRequestException);
+  });
+
+  it('enforces a durable service-level cap isolated from real orgs across restarts, deletions and raises', async () => {
+    quiet();
+    expect(TRIAL_CAP_COUNTER).toEqual({
+      organizationId: 'ours:service:trial-signup',
+      period: 'lifetime',
+      metric: 'trialWorkspaces',
+    });
+    expect(TRIAL_CAP_COUNTER.organizationId).not.toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    );
+
+    const realOrgId = randomUUID();
+    const sharedUsage = new Map<string, UsageRow>([
+      [usageKey(realOrgId, 'trial', 'captionWeeks'), { organizationId: realOrgId, period: 'trial', metric: 'captionWeeks', used: 99 }],
+      [usageKey(realOrgId, TRIAL_CAP_COUNTER.period, TRIAL_CAP_COUNTER.metric), {
+        organizationId: realOrgId, period: TRIAL_CAP_COUNTER.period, metric: TRIAL_CAP_COUNTER.metric, used: 99,
+      }],
+    ]);
+
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    const f = setup(sharedUsage);
+    const [e1, e2, e3, e4] = [address(), address(), address(), address()];
+    for (const [i, email] of [e1, e2].entries()) {
+      await expect(f.send({ email }, {}, `198.51.100.${i + 1}`)).resolves.toEqual({ sent: true });
+      await expect(f.complete({ email })).resolves.toEqual({ created: true });
+    }
+    expect(f.capUsed()).toBe(2);
+    expect(sharedUsage.get(usageKey(realOrgId, 'trial', 'captionWeeks'))?.used).toBe(99);
+    expect(sharedUsage.get(usageKey(realOrgId, TRIAL_CAP_COUNTER.period, TRIAL_CAP_COUNTER.metric))?.used).toBe(99);
+
+    // At capacity: same 403 with no PII for new and existing addresses alike, and no extra mail.
+    f.sendEmail.mockClear();
+    f.users.getUserByEmail.mockClear();
+    const newAtCap = await f.send({ email: e3 }, {}, '198.51.100.3').catch((e: Error) => e);
+    const existingAtCap = await f.send({ email: e1 }, {}, '198.51.100.4').catch((e: Error) => e);
+    expect(newAtCap).toBeInstanceOf(ForbiddenException);
+    expect(existingAtCap).toBeInstanceOf(ForbiddenException);
+    expect((existingAtCap as ForbiddenException).getResponse()).toEqual((newAtCap as ForbiddenException).getResponse());
+    expect(JSON.stringify((newAtCap as ForbiddenException).getResponse())).not.toContain(e3);
+    expect(JSON.stringify((existingAtCap as ForbiddenException).getResponse())).not.toContain(e1);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+
+    // Survives Redis wipe, app restart and workspace deletion; lowering cap keeps blocking.
+    counters.clear();
+    hashes.clear();
+    f.accounts.length = 0;
+    const restarted = setup(sharedUsage);
+    await expect(restarted.send({ email: e3 }, {}, '198.51.100.5')).rejects.toThrow(ForbiddenException);
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    await expect(restarted.send({ email: e4 }, {}, '198.51.100.6')).rejects.toThrow(ForbiddenException);
+    expect(restarted.capUsed()).toBe(2);
+    expect(restarted.sendEmail).not.toHaveBeenCalled();
+
+    // Raising the cap permits additional admissions up to the new total.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '3');
+    await expect(restarted.send({ email: e3 }, {}, '198.51.100.7')).resolves.toEqual({ sent: true });
+    await expect(restarted.complete({ email: e3 })).resolves.toEqual({ created: true });
+    expect(restarted.capUsed()).toBe(3);
+    await expect(restarted.send({ email: e4 }, {}, '198.51.100.8')).rejects.toThrow(ForbiddenException);
+  });
+
+  it('never reserves a slot on non-creation paths, bad or expired codes, duplicates, invitations, or recovery', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    const f = setup();
+    const existing = address();
+    const inactive = address();
+    f.seed({ id: 'existing-owner', email: existing, activated: true });
+    f.seed({ id: 'inactive-owner', email: inactive, activated: false });
+
+    // Step one sends/resends for new or existing addresses never reserve.
+    const e1 = address();
+    await expect(f.send({ email: e1 }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    const firstCode = f.codeFor(e1);
+    await expect(f.send({ email: e1 }, {}, '198.51.100.2')).resolves.toEqual({ sent: true });
+    const secondCode = f.codeFor(e1);
+    await expect(f.send({ email: existing }, {}, '198.51.100.3')).resolves.toEqual({ sent: true });
+
+    // Wrong requests, sessions and live team invitations never reserve.
+    for (const extra of [
+      { cookies: { auth: 'session' } }, { cookies: { org: 'live-invite' } },
+      { headers: { origin: 'https://other.example.invalid' } }, { query: { a: '1' } },
+    ]) {
+      await expect(f.send({ email: address() }, extra)).rejects.toThrow(BadRequestException);
+      await expect(f.complete({ email: e1, code: '12345678' }, extra)).rejects.toThrow(BadRequestException);
+    }
+    await expect(f.complete({ email: e1, code: '12345678', password: 'short' })).rejects.toThrow(BadRequestException);
+    vi.stubEnv('DISALLOW_PLUS', 'true');
+    await expect(f.complete({ email: 'owner+ads@example.invalid', code: '12345678' })).rejects.toThrow(BadRequestException);
+    vi.stubEnv('DISALLOW_PLUS', '');
+
+    // Wrong and voided codes (and existing owners without a code) never reserve.
+    const badCode = other(secondCode) === firstCode ? other(firstCode) : other(secondCode);
+    for (let i = 0; i < 5; i++) {
+      await expect(f.complete({ email: e1, code: badCode })).rejects.toThrow(BadRequestException);
+    }
+    await expect(f.complete({ email: e1, code: secondCode })).rejects.toThrow(BadRequestException);
+    await expect(f.complete({ email: existing, code: '12345678' })).rejects.toThrow(BadRequestException);
+
+    // Expired codes never reserve.
+    const now = vi.spyOn(Date, 'now');
+    const start = Date.now();
+    now.mockReturnValue(start);
+    const e2 = address();
+    await expect(f.send({ email: e2 }, {}, '198.51.100.4')).resolves.toEqual({ sent: true });
+    now.mockReturnValue(start + MINUTES_10);
+    await expect(f.complete({ email: e2 })).rejects.toThrow(BadRequestException);
+    now.mockRestore();
+
+    // Duplicate address created after code was issued: 409 before reservation.
+    const e3 = address();
+    await expect(f.send({ email: e3 }, {}, '198.51.100.5')).resolves.toEqual({ sent: true });
+    f.seed({ id: 'dup', email: e3, activated: true });
+    await expect(f.complete({ email: e3 })).rejects.toThrow(ConflictException);
+
+    // Unbootstrapped installation (no first workspace): 503 before reservation.
+    const e4 = address();
+    await expect(f.send({ email: e4 }, {}, '198.51.100.6')).resolves.toEqual({ sent: true });
+    f.count.mockResolvedValueOnce(0);
+    await expect(f.complete({ email: e4 })).rejects.toThrow(ServiceUnavailableException);
+
+    // Password reset and activation resend never reserve.
+    await expect(f.forgot(existing, '198.51.100.7')).resolves.toEqual({ forgot: true });
+    await expect(f.resend(inactive, '198.51.100.8')).resolves.toEqual({ success: true });
+
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(0);
+    expect(f.create).not.toHaveBeenCalled();
+
+    // The single genuine new workspace still claims slot 1 of 1.
+    const winner = address();
+    await expect(f.send({ email: winner }, {}, '198.51.100.9')).resolves.toEqual({ sent: true });
+    await expect(f.complete({ email: winner })).resolves.toEqual({ created: true });
+    expect(f.capUsed()).toBe(1);
+    expect(f.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('admits only one workspace when simultaneous valid verifications race for the last slot', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    const f = setup();
+    const [e1, e2] = [address(), address()];
+    await expect(f.send({ email: e1 }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    await expect(f.send({ email: e2 }, {}, '198.51.100.2')).resolves.toEqual({ sent: true });
+
+    // Exercise PlanRepository.claim's P2002 handling when two parallel requests
+    // race to create the service counter row for the very first time.
+    const defaultUpsert = f.usageModel.upsert.getMockImplementation()!;
+    f.usageModel.upsert
+      .mockImplementationOnce(defaultUpsert)
+      .mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: '6.5.0' })
+      );
+
+    const results = await Promise.allSettled([f.complete({ email: e1 }), f.complete({ email: e2 })]);
+    expect(results.filter(r => r.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: { created: true } }]);
+    const [rejected] = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(rejected.reason).toBeInstanceOf(ForbiddenException);
+    const body = JSON.stringify((rejected.reason as ForbiddenException).getResponse());
+    expect(body).not.toContain(e1);
+    expect(body).not.toContain(e2);
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.accounts).toHaveLength(1);
+    expect(f.capUsed()).toBe(1);
+
+    // Same address submitted twice concurrently spends the code once and claims one slot only.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    const g = setup();
+    await g.send({}, {}, '198.51.100.3');
+    const dup = await Promise.allSettled([g.complete(), g.complete({}, {}, '198.51.100.4')]);
+    expect(dup.filter(r => r.status === 'fulfilled')).toEqual([{ status: 'fulfilled', value: { created: true } }]);
+    const [dupRejected] = dup.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(dupRejected.reason).toBeInstanceOf(BadRequestException);
+    expect(g.create).toHaveBeenCalledTimes(1);
+    expect(g.capUsed()).toBe(1);
+  });
+
+  it('fails closed 503 on database errors reading or reserving the cap without leaking details', async () => {
+    const logs = quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '5');
+    const f = setup();
+
+    f.usageModel.findMany.mockRejectedValueOnce(new Error('pg down: ' + f.email));
+    const stepOneErr = await f.send({}, {}, '198.51.100.1').catch((e: Error) => e);
+    expect(stepOneErr).toBeInstanceOf(ServiceUnavailableException);
+    expect(JSON.stringify((stepOneErr as ServiceUnavailableException).getResponse())).not.toContain(f.email);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(evals(TRIAL_ISSUE)).toHaveLength(0);
+
+    // DB error during paused (cap = 0) step-two check fails closed 503.
+    const e1 = address();
+    await expect(f.send({ email: e1 }, {}, '198.51.100.2')).resolves.toEqual({ sent: true });
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '0');
+    f.usageModel.findMany.mockRejectedValueOnce(new Error('pg down: ' + e1));
+    const pausedErr = await f.complete({ email: e1 }).catch((e: Error) => e);
+    expect(pausedErr).toBeInstanceOf(ServiceUnavailableException);
+    expect(JSON.stringify((pausedErr as ServiceUnavailableException).getResponse())).not.toContain(e1);
+
+    // Non-P2002 upsert error and updateMany error during claim fail closed 503 before create.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '5');
+    const [e2, e3] = [address(), address()];
+    await expect(f.send({ email: e2 }, {}, '198.51.100.3')).resolves.toEqual({ sent: true });
+    f.usageModel.upsert.mockRejectedValueOnce(new Error('connection reset: ' + e2));
+    const upsertErr = await f.complete({ email: e2 }).catch((e: Error) => e);
+    expect(upsertErr).toBeInstanceOf(ServiceUnavailableException);
+    expect(JSON.stringify((upsertErr as ServiceUnavailableException).getResponse())).not.toContain(e2);
+
+    await expect(f.send({ email: e3 }, {}, '198.51.100.4')).resolves.toEqual({ sent: true });
+    f.usageModel.updateMany.mockRejectedValueOnce(new Error('lock timeout: ' + e3));
+    const updateErr = await f.complete({ email: e3 }).catch((e: Error) => e);
+    expect(updateErr).toBeInstanceOf(ServiceUnavailableException);
+    expect(JSON.stringify((updateErr as ServiceUnavailableException).getResponse())).not.toContain(e3);
+
+    expect(f.create).not.toHaveBeenCalled();
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+  });
+
+  it('retains reserved slots on failed or uncertain creation with no automatic refunds, and counts only cap-era reservations', async () => {
+    quiet();
+    const f = setup();
+
+    // Workspaces created while the cap was absent are not added to the counter.
+    const preCap = address();
+    await expect(f.send({ email: preCap }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    await expect(f.complete({ email: preCap })).resolves.toEqual({ created: true });
+    expect(f.capUsed()).toBe(0);
+
+    // Uncertain DB failure after reservation: 503, no automatic refund, slot retained.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    const e1 = address();
+    await expect(f.send({ email: e1 }, {}, '198.51.100.2')).resolves.toEqual({ sent: true });
+    f.create.mockRejectedValueOnce(new Error('timeout after commit: ' + e1));
+    const uncertain = await f.complete({ email: e1 }).catch((e: Error) => e);
+    expect(uncertain).toBeInstanceOf(ServiceUnavailableException);
+    expect(JSON.stringify((uncertain as ServiceUnavailableException).getResponse())).not.toContain(e1);
+    expect(f.giveBack).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(1);
+    // Cap is now full because the uncertain slot was retained.
+    const e2 = address();
+    await expect(f.send({ email: e2 }, {}, '198.51.100.3')).rejects.toThrow(ForbiddenException);
+
+    // Post-reservation unique clash: 409, no automatic refund, slot retained.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    await expect(f.send({ email: e2 }, {}, '198.51.100.4')).resolves.toEqual({ sent: true });
+    f.create.mockImplementationOnce(async ({ data }) => {
+      f.seed({ id: 'raced', email: e2 });
+      throw new Error(`Unique constraint failed: ${data.users.create.user.create.email}`);
+    });
+    await expect(f.complete({ email: e2 })).rejects.toThrow(ConflictException);
+    expect(f.giveBack).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(2);
+
+    // Unexpected unactivated return: 503, no automatic refund, slot retained.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '3');
+    const e3 = address();
+    await expect(f.send({ email: e3 }, {}, '198.51.100.5')).resolves.toEqual({ sent: true });
+    f.create.mockResolvedValueOnce({ id: 'org-bad', users: [{ user: { id: 'u-bad', email: e3, activated: false } as User }] });
+    await expect(f.complete({ email: e3 })).rejects.toThrow(ServiceUnavailableException);
+    expect(f.giveBack).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(3);
+
+    // Raising the cap admits another workspace cleanly.
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '4');
+    const e4 = address();
+    await expect(f.send({ email: e4 }, {}, '198.51.100.6')).resolves.toEqual({ sent: true });
+    await expect(f.complete({ email: e4 })).resolves.toEqual({ created: true });
+    expect(f.giveBack).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(4);
+  });
+
+  it('never blocks existing sign-in, password reset or activation resend when the cap is full, zero or invalid', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    const f = setup();
+    const owner = address();
+    const inactive = address();
+    await expect(f.send({ email: owner }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    await expect(f.complete({ email: owner })).resolves.toEqual({ created: true });
+    expect(f.capUsed()).toBe(1);
+    f.seed({ id: 'inactive-owner', email: inactive, activated: false });
+
+    f.usageModel.findMany.mockClear();
+    f.usageModel.upsert.mockClear();
+    f.usageModel.updateMany.mockClear();
+
+    for (const [i, cap] of ['1', '0', 'invalid'].entries()) {
+      vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', cap);
+      await expect(f.login(owner)).resolves.toMatchObject({ addedOrg: false });
+      await expect(f.forgot(owner, `198.51.100.${i + 10}`)).resolves.toEqual({ forgot: true });
+      await expect(f.resend(inactive, `198.51.100.${i + 20}`)).resolves.toEqual({ success: true });
+    }
+    expect(f.sendEmail.mock.calls.filter(call => call[1] === 'Reset your password')).toHaveLength(3);
+    expect(f.sendEmail.mock.calls.filter(call => call[1] === 'Activate your account')).toHaveLength(3);
+    expect(f.usageModel.findMany).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(1);
   });
 });
 
