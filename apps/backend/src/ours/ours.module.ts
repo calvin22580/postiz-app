@@ -28,6 +28,7 @@ import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/p
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
 import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
+import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -126,6 +127,11 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: CalendarPlanGuard,
+    },
+    // OURS (2026-12-12): opt-in OURS_TRIAL_ONLY=true stops in-app upgrades and checkout POSTs
+    {
+      provide: APP_GUARD,
+      useClass: TrialOnlyCheckoutGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

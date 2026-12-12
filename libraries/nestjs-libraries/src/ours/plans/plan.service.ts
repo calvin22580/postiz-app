@@ -13,6 +13,7 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import {
   AI_METRICS,
   billingMode,
+  trialOnlyMode,
   findPlan,
   keepsBillingDate,
   METRICS,
@@ -37,6 +38,8 @@ export const WEBHOOK_READS = 3;
 // HTTP status for "your plan doesn't allow this". Not 402: upstream's screens
 // answer 402 by sending the owner to upstream's own billing page.
 export const PLAN_LIMIT_STATUS = 403;
+
+export const TRIAL_ONLY_CHECKOUT_MESSAGE = 'Upgrading or changing plan isn’t available right now.';
 
 // "ended": a paid plan was cancelled or stopped being paid for
 export type PlanStatus = 'trial' | 'trial-ended' | 'ended' | 'active';
@@ -139,12 +142,15 @@ const planPhrase = (plan: PlanDefinition) =>
 export const limitMessage = (
   plan: PlanDefinition,
   key: MeteredKey,
-  resetsOn: Date
+  resetsOn: Date,
+  trialOnly = trialOnlyMode()
 ) => {
   if (plan.key === TRIAL_PLAN_KEY) {
-    return `You’ve used ${usedAll(plan.limits[key], key)} included in your free trial. Choose a plan on Plan and usage to keep going.`;
+    return trialOnly
+      ? `You’ve used ${usedAll(plan.limits[key], key)} included in your free trial.`
+      : `You’ve used ${usedAll(plan.limits[key], key)} included in your free trial. Choose a plan on Plan and usage to keep going.`;
   }
-  const next = biggerPlan(plan, key);
+  const next = trialOnly ? undefined : biggerPlan(plan, key);
   return [
     `You’ve used ${usedAll(plan.limits[key], key)} included in ${planPhrase(plan)} this month.`,
     `It resets on ${formatDay(resetsOn)}.`,
@@ -154,13 +160,25 @@ export const limitMessage = (
     .join(' ');
 };
 
-export const fairUseMessage = (plan: PlanDefinition, resetsOn: Date) =>
+export const fairUseMessage = (
+  plan: PlanDefinition,
+  resetsOn: Date,
+  trialOnly = trialOnlyMode()
+) =>
   plan.key === TRIAL_PLAN_KEY
-    ? 'You’ve reached the fair-use limit for AI writing in your free trial. Choose a plan on Plan and usage to keep going.'
-    : `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}. If you need more before then, please get in touch.`;
+    ? trialOnly
+      ? 'You’ve reached the fair-use limit for AI writing in your free trial.'
+      : 'You’ve reached the fair-use limit for AI writing in your free trial. Choose a plan on Plan and usage to keep going.'
+    : trialOnly
+      ? `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}.`
+      : `You’ve reached this month’s fair-use limit for AI writing. It resets on ${formatDay(resetsOn)}. If you need more before then, please get in touch.`;
 
-export const channelLimitMessage = (plan: PlanDefinition, used: number) => {
-  const next = biggerPlan(plan, 'channels');
+export const channelLimitMessage = (
+  plan: PlanDefinition,
+  used: number,
+  trialOnly = trialOnlyMode()
+) => {
+  const next = trialOnly ? undefined : biggerPlan(plan, 'channels');
   const ask = next
     ? `Remove one to connect another, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : 'Remove one to connect another.';
@@ -169,9 +187,13 @@ export const channelLimitMessage = (plan: PlanDefinition, used: number) => {
 };
 
 // Too many pages picked at once, though the plan still has room for some
-export const pagesLimitMessage = (plan: PlanDefinition, used: number) => {
+export const pagesLimitMessage = (
+  plan: PlanDefinition,
+  used: number,
+  trialOnly = trialOnlyMode()
+) => {
   const left = Math.max(0, plan.limits.channels - used);
-  const next = biggerPlan(plan, 'channels');
+  const next = trialOnly ? undefined : biggerPlan(plan, 'channels');
   const ask = next
     ? `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}, or move to ${next.name} (${next.limits.channels} channels) on Plan and usage.`
     : `Pick ${left === 1 ? 'one page' : `up to ${left} pages`}.`;
@@ -179,8 +201,11 @@ export const pagesLimitMessage = (plan: PlanDefinition, used: number) => {
   return `${intro[0].toUpperCase()}${intro.slice(1)} includes ${plan.limits.channels} connected channels, and you’re using ${used}. ${ask}`;
 };
 
-export const trackedSearchLimitMessage = (plan: PlanDefinition) => {
-  const next = biggerPlan(plan, 'trackedSearches');
+export const trackedSearchLimitMessage = (
+  plan: PlanDefinition,
+  trialOnly = trialOnlyMode()
+) => {
+  const next = trialOnly ? undefined : biggerPlan(plan, 'trackedSearches');
   const ask = next
     ? `Remove one to add another, or move to ${next.name} (${next.limits.trackedSearches} searches) on Plan and usage.`
     : 'Remove one to add another.';
@@ -336,12 +361,23 @@ export class PlanService {
     ]);
     const mode = billingMode();
     const provider = paymentProviderFor(mode);
+    const trialOnly = trialOnlyMode();
     const metrics = shownMetrics();
+    let summary = plan.summary;
+    if (status === 'ended') {
+      summary = trialOnly
+        ? 'Your plan has ended.'
+        : 'Your plan has ended. Choose one below to keep going.';
+    } else if (trialOnly && plan.key === TRIAL_PLAN_KEY) {
+      summary = status === 'trial-ended'
+        ? 'You can still review your saved posts.'
+        : 'Your drafts use the details in your business profile. The number of drafts can vary.';
+    }
     return {
       plan: {
         key: plan.key,
         name: status === 'ended' ? 'No plan' : plan.name,
-        summary: status === 'ended' ? 'Your plan has ended. Choose one below to keep going.' : plan.summary,
+        summary,
         monthlyPence: plan.monthlyPence,
         status,
         trialEndsAt: row.trialEndsAt ? dayjs(row.trialEndsAt).tz(captionTimezone()).format('YYYY-MM-DD') : null,
@@ -355,7 +391,7 @@ export class PlanService {
       })),
       channels: { used: channels, limit: plan.limits.channels },
       fairUseReached: spent >= plan.limits.aiSpendUsd,
-      plans: PAID_PLANS.map((p) => ({
+      plans: (trialOnly ? [] : PAID_PLANS).map((p) => ({
         key: p.key,
         name: p.name,
         summary: p.summary,
@@ -369,18 +405,22 @@ export class PlanService {
       pricing: pricingDisplay(),
       billing: {
         mode,
+        trialOnly,
         // only admins change the plan, and only where the app can do it
-        canChange: mode !== 'off' && canManage,
+        canChange: !trialOnly && mode !== 'off' && canManage,
         // card details, invoices and cancelling, on the provider's own page
         canManage:
           canManage && !!provider?.manageUrl && row.paymentProvider === provider.name && !!row.externalId,
         // the provider's test mode: no real money moves, and the screen says so
-        testPayments: !!provider?.isTest?.(),
+        testPayments: !trialOnly && !!provider?.isTest?.(),
       },
     };
   }
 
   async changePlan(orgId: string, key: string, canManage: boolean, email?: string) {
+    if (trialOnlyMode()) {
+      throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
+    }
     const plan = PAID_PLANS.find((p) => p.key === key);
     if (!plan) {
       throw new HttpException('That plan doesn’t exist.', 400);
@@ -626,15 +666,20 @@ export class PlanService {
   }
 
   private assertUsable(row: { trialEndsAt: Date | null }, status: PlanStatus) {
+    const trialOnly = trialOnlyMode();
     if (status === 'ended') {
       throw new HttpException(
-        `Your plan ended on ${formatDay(row.trialEndsAt!)}. Choose a plan on Plan and usage to keep going.`,
+        trialOnly
+          ? `Your plan ended on ${formatDay(row.trialEndsAt!)}. New paid plans aren’t available right now, so new work is paused.`
+          : `Your plan ended on ${formatDay(row.trialEndsAt!)}. Choose a plan on Plan and usage to keep going.`,
         PLAN_LIMIT_STATUS
       );
     }
     if (status === 'trial-ended') {
       throw new HttpException(
-        `Your free trial ended on ${formatDay(row.trialEndsAt!)}. Choose a plan on Plan and usage to keep going.`,
+        trialOnly
+          ? `Your free trial ended on ${formatDay(row.trialEndsAt!)}. Paid plans aren’t available yet, so new work is paused.`
+          : `Your free trial ended on ${formatDay(row.trialEndsAt!)}. Choose a plan on Plan and usage to keep going.`,
         PLAN_LIMIT_STATUS
       );
     }
