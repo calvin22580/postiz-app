@@ -187,9 +187,11 @@ function setup(usageRows = new Map<string, UsageRow>()) {
       return { count: 1 };
     }),
   };
-  const plans = new PlanRepository(
-    null as any, { model: { oursUsageCounter: usageModel } } as any, null as any
-  );
+  // Only usage is exercised. The billing version also takes a transaction
+  // after the three stores. Both use the same real claim and read methods.
+  const plans: PlanRepository = Reflect.construct(PlanRepository, [
+    null, { model: { oursUsageCounter: usageModel } }, null, null,
+  ]);
   const giveBack = vi.spyOn(plans, 'giveBack');
   const capUsed = () => usageRows.get(
     usageKey(TRIAL_CAP_COUNTER.organizationId, TRIAL_CAP_COUNTER.period, TRIAL_CAP_COUNTER.metric)
@@ -1071,12 +1073,14 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     // End-to-end: fails closed 503 before Redis, DB or email, without spending a live code.
     const f = setup();
     await f.send();
+    const code = f.codeFor();
+    expect(code).toMatch(/^\d{8}$/);
     redis.eval.mockClear();
     f.sendEmail.mockClear();
     for (const raw of ['', ' ', '-1', '01', '1.5', 'abc', String(TRIAL_CAP_MAX + 1)]) {
       vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', raw);
       await expect(f.send({ email: address() })).rejects.toThrow(ServiceUnavailableException);
-      await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+      await expect(f.complete({ code })).rejects.toThrow(ServiceUnavailableException);
     }
     expect(redis.eval).not.toHaveBeenCalled();
     expect(f.usageModel.findMany).not.toHaveBeenCalled();
@@ -1087,7 +1091,7 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
 
     // Once fixed to a valid cap, the unspent code still completes cleanly.
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '5');
-    await expect(f.complete()).resolves.toEqual({ created: true });
+    await expect(f.complete({ code })).resolves.toEqual({ created: true });
     expect(f.capUsed()).toBe(1);
   });
 
