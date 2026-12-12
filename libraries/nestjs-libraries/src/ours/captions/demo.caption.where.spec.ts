@@ -99,7 +99,7 @@ describe('demo posts about the area served', () => {
   });
 
   it('rewrites every post, on every platform, with the same facts and no new claims', async () => {
-    for (const facts of [SERVES_ONLY, BASED_ONLY]) {
+    for (const facts of [SERVES_ONLY, BASED_ONLY, BOTH]) {
       for (const original of (await week(facts)).captions) {
         let current = original.text;
         const seen = new Set([current]);
@@ -128,6 +128,44 @@ describe('demo posts about the area served', () => {
         }
         expect(seen.size).toBeGreaterThan(1);
       }
+    }
+  });
+
+  it('keeps a saved service area after a base is added, and refuses to guess an area after it is removed', async () => {
+    const { captions } = await week(SERVES_ONLY);
+    const saved = captions.filter(about('serviceArea'));
+    expect(saved).toHaveLength(CAPTION_PLATFORMS.length);
+    for (const post of saved) {
+      const input = {
+        tone: 'warm',
+        day: 'Monday',
+        platform: post.platform,
+        theme: post.theme,
+        current: post.text,
+        attempt: 0,
+      };
+      const out = await writer.rewrite({ ...input, facts: BOTH });
+      const { captions: [fresh], reasons } = groundCaptions(out.raw, BOTH, 1);
+      expect(reasons).toEqual([]);
+      expect(factIds(fresh)).toEqual(factIds(post));
+      expect(fresh.theme).toBe(post.theme);
+      expect(fresh.text).not.toBe(post.text);
+      expect(fresh.text).toContain('Norwich');
+      expect(fresh.text).not.toContain('Wymondham');
+      expect(fresh.text).not.toMatch(BASED_WORDING);
+      expectNoClaims(fresh.text);
+      await expect(writer.rewrite({ ...input, facts: BASED_ONLY })).rejects.toThrow(
+        'Demo mode has no other version'
+      );
+    }
+  });
+
+  it('uses a single full stop after a place supplied with punctuation', async () => {
+    const { captions } = await week([NAME, SERVICE, fact('location', 'Norwich .')]);
+    const base = captions.filter(about('location'));
+    expect(base).toHaveLength(CAPTION_PLATFORMS.length);
+    for (const post of base) {
+      expect(post.text).toMatch(/Norwich\.(?!\.)/);
     }
   });
 

@@ -50,11 +50,12 @@ interface Idea {
 
 const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 // a place as it reads mid-sentence, without a full stop of its own
-const place = (s: string) => s.trim().replace(/[.!?]+$/, '');
+const place = (s: string) => s.trim().replace(/\s*[.!?]+$/, '');
+const AREA_THEME = 'The area we serve';
 const hashtag = (s: string) =>
   `#${s.replace(/&/g, 'and').replace(/[^A-Za-z]+(.)?/g, (_, c) => (c ? c.toUpperCase() : '')).replace(/^./, (c) => c.toUpperCase())}`;
 
-const ideasFrom = (facts: CaptionFact[]): Idea[] => {
+const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
   const all = (field: string) => facts.filter((f) => f.field === field);
   const one = (field: string) => all(field)[0];
   const name = one('businessName');
@@ -163,7 +164,9 @@ const ideasFrom = (facts: CaptionFact[]): Idea[] => {
   // visit, so the posts never invite them in or say the business is nearby.
   const based = one('location');
   const serves = one('serviceArea');
-  if (based) {
+  // A new week favours the base. A saved area post still needs its own
+  // fact if the owner has since added a base in a different town.
+  if (based && rewriteTheme !== AREA_THEME) {
     const town = place(based.value);
     ideas.push({
       theme: 'Where to find us',
@@ -184,7 +187,7 @@ const ideasFrom = (facts: CaptionFact[]): Idea[] => {
   } else if (serves) {
     const area = place(serves.value);
     ideas.push({
-      theme: 'The area we serve',
+      theme: AREA_THEME,
       // a week written before this idea had its own name
       formerThemes: ['Where to find us'],
       facts: [name, serves],
@@ -320,7 +323,7 @@ export class DemoCaptionWriter implements CaptionWriter {
   // Another version of the same idea. The demo writer can't follow the
   // owner's note; the screen says so in demo mode.
   async rewrite(input: CaptionRewriteInput): Promise<CaptionWriterOutput> {
-    const idea = ideasFrom(input.facts).find(
+    const idea = ideasFrom(input.facts, input.theme).find(
       (i) => i.theme === input.theme || !!i.formerThemes?.includes(input.theme)
     );
     const others = (idea?.versions || [])
