@@ -1,7 +1,7 @@
 'use client';
 // OURS: one field of the business profile: its value(s), where each one came
 // from on the owner's website, and an inline editor.
-import { FC, useState } from 'react';
+import { FC, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -11,8 +11,50 @@ import type {
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
   BusinessProfile,
-  readError,
+  ProfileWrites,
+  SaveProblem,
+  sendProfileWrite,
+  UNCONFIRMED,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
+
+// Why something wasn't saved. When the profile or the business changed, the
+// owner chooses when to see the latest version: nothing is reloaded or sent
+// again for them, and what they typed stays on screen until then.
+export const SaveProblemNotice: FC<{
+  problem: SaveProblem;
+  onShowLatest: () => void;
+  typed?: boolean;
+  testId?: string;
+}> = ({ problem, onShowLatest, typed, testId }) => (
+  <div
+    role="alert"
+    className="flex flex-col gap-[10px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[12px] text-[15px]"
+    data-testid={testId}
+  >
+    <div>
+      <PlanMessage text={problem.text} />
+    </div>
+    {problem.changed && (
+      <>
+        {typed && (
+          <div className="text-[14px] leading-[1.5] text-textItemBlur">
+            Showing the latest version clears what you typed here, so copy
+            anything you want to keep first.
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onShowLatest}
+          className="self-start h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] hover:border-btnPrimary"
+          data-testid="profile-show-latest"
+        >
+          Show the latest version
+        </button>
+      </>
+    )}
+  </div>
+);
 
 export const pageLabel = (
   url: string,
@@ -40,39 +82,49 @@ export const ProfileFieldCard: FC<{
   long?: boolean;
   field: ProfileField;
   pages: BusinessProfile['pages'];
-  onSaved: (profile: BusinessProfile) => void;
-}> = ({ fieldKey, label, multiple, long, field, pages, onSaved }) => {
+  writes: ProfileWrites;
+}> = ({ fieldKey, label, multiple, long, field, pages, writes }) => {
   const fetch = useFetch();
   const toaster = useToaster();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  // the version of the profile this edit was started on
+  const [opened, setOpened] = useState<string | undefined>();
+  const busy = useRef(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
   const empty = field.claims.length === 0;
 
   const startEdit = () => {
     setDraft(field.claims.map((c) => c.value).join('\n'));
-    setError(null);
+    setProblem(null);
+    setOpened(writes.context);
     setEditing(true);
   };
 
   const save = async () => {
+    // one save at a time, however often it's pressed
+    if (busy.current) return;
+    busy.current = true;
     setSaving(true);
-    setError(null);
+    setProblem(null);
     const values = multiple
       ? draft.split('\n').map((v) => v.trim()).filter(Boolean)
       : [draft.replace(/\s*\n\s*/g, ' ').trim()].filter(Boolean);
-    const res = await fetch(`/ours/business-profile/fields/${fieldKey}`, {
-      method: 'PUT',
-      body: JSON.stringify({ values }),
-    });
+    const sent = writes.latest(opened);
+    const result = await sendProfileWrite(
+      fetch,
+      `/ours/business-profile/fields/${fieldKey}`,
+      { method: 'PUT', body: JSON.stringify({ values, context: sent }) },
+      { failed: 'We could not save that. Please try again.', unconfirmed: UNCONFIRMED }
+    );
+    busy.current = false;
     setSaving(false);
-    if (!res.ok) {
-      setError((await readError(res)) || 'We could not save that. Please try again.');
+    if ('problem' in result) {
+      setProblem(result.problem);
       return;
     }
-    const { profile } = await res.json();
-    onSaved(profile);
+    writes.onSaved(sent, result.saved);
     setEditing(false);
     toaster.show(`${label} saved`, 'success');
   };
@@ -113,7 +165,7 @@ export const ProfileFieldCard: FC<{
               autoFocus
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && save()}
+              onKeyDown={(e) => e.key === 'Enter' && !problem?.changed && save()}
               aria-label={label}
               className="w-full h-[44px] rounded-[8px] border border-newBorder bg-newBgColor px-[14px] text-[15px] outline-none focus:border-btnPrimary"
             />
@@ -121,15 +173,26 @@ export const ProfileFieldCard: FC<{
           {multiple && (
             <div className="text-[13px] text-textItemBlur">One per line.</div>
           )}
-          {error && <div className="text-[14px] text-red-500">{error}</div>}
+          {problem &&
+            (problem.changed ? (
+              <SaveProblemNotice
+                problem={problem}
+                onShowLatest={writes.onShowLatest}
+                typed
+              />
+            ) : (
+              <div role="alert" className="text-[14px] text-red-500">
+                {problem.text}
+              </div>
+            ))}
           <div className="flex gap-[10px]">
             <button
               type="button"
               onClick={save}
-              disabled={saving}
+              disabled={saving || !!problem?.changed}
               className={clsx(
                 'h-[38px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[500]',
-                saving && 'opacity-60'
+                (saving || problem?.changed) && 'opacity-60'
               )}
             >
               {saving ? 'Saving…' : 'Save'}

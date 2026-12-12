@@ -17,7 +17,8 @@ const STEPS = [
   },
   {
     title: 'We write your week',
-    text: 'A post for each weekday, written only from what your profile says.',
+    // one detail gives one idea per platform, so never promise a full week
+    text: 'Posts for the week ahead, written only from what your profile says. The more it says, the more we can write.',
   },
   {
     title: 'You approve',

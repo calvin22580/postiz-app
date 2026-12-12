@@ -309,6 +309,24 @@ stays. A read the owner has moved on from (it timed out, another started, or
 they entered their details) saves nothing and gives its read back. Browser
 test: `ours/e2e/tests/owner-profile.spec.ts`.
 
+**Saving onto the right profile.** `GET /ours/business-profile` also returns a
+`context`: one opaque value for which business it is and which version of its
+profile (or that it has none yet). The screen's writes send it back, and the
+backend refuses with a 409 when either changed since, before anything else
+happens (no trial started, no allowance used). So a form filled in for one
+business can't save into another chosen in a different tab, and a form from
+an older version can't overwrite newer details. Required on `/manual` and
+`/keep`; optional on `/build` and `PUT /fields/:key`, so older screens still
+work. A field edit is also saved only onto the version it was based on, so a
+save that waited behind a website read or another tab can't put back old
+details. Forms keep the context they were opened on; only the owner choosing
+"Show the latest version" opens them afresh. When reading the website again
+fails and the profile already has a name and what the business does or
+sells, "Keep my saved details" (`POST /ours/business-profile/keep`) returns
+to it unchanged, with no allowance, AI or trial. Entering details by hand
+never drops a service to make room: with 50 already listed, a new one is
+refused with what to do instead.
+
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `ANTHROPIC_API_KEY` | backend: AI extraction | empty (demo extractor) |

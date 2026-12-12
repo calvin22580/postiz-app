@@ -1,18 +1,26 @@
 'use client';
 // OURS: "Your business profile". Enter a website, watch it being read, then
 // check and edit what we found. Every detail shows where it came from. No
-// website, or it couldn't be read: start from the owner's own details.
-import { FC, FormEvent, useState } from 'react';
+// website, or it couldn't be read: start from the owner's own details. Every
+// form saves only onto the business and profile version it was opened on.
+import { FC, FormEvent, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import {
   BusinessProfile,
   isBuilding,
-  readError,
+  ProfileWrites,
+  SaveProblem,
+  SavedProfile,
+  sendProfileWrite,
+  UNCONFIRMED,
   useBusinessProfile,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
-import { ProfileFieldCard } from '@gitroom/frontend/ours/profile/profile.field';
+import {
+  ProfileFieldCard,
+  SaveProblemNotice,
+} from '@gitroom/frontend/ours/profile/profile.field';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import type { ProfileFieldKey } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
@@ -63,6 +71,12 @@ const hostOf = (url: string) => {
   }
 };
 
+// Enough for a week of posts, as the writer needs: a name, and what the
+// business does or sells.
+const hasSavedDetails = (p: BusinessProfile) =>
+  p.fields.businessName.claims.length > 0 &&
+  (p.fields.services.claims.length > 0 || p.fields.whatTheyDo.claims.length > 0);
+
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
     <div className="max-w-[720px] mx-auto flex flex-col gap-[28px]">{children}</div>
@@ -72,32 +86,42 @@ const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
 const StartForm: FC<{
   initialUrl?: string;
   error?: string | null;
-  onStarted: (p: BusinessProfile) => void;
-}> = ({ initialUrl, error, onStarted }) => {
+  writes: ProfileWrites;
+}> = ({ initialUrl, error, writes }) => {
   const fetch = useFetch();
   const [url, setUrl] = useState(initialUrl || '');
+  // the business and profile version this form was opened on
+  const [opened] = useState(writes.context);
+  const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
     setSubmitting(true);
-    setFormError(null);
-    const res = await fetch('/ours/business-profile/build', {
-      method: 'POST',
-      body: JSON.stringify({ url }),
-    });
-    setSubmitting(false);
-    if (!res.ok) {
-      setFormError(
-        (await readError(res)) || 'We could not start reading that website. Please try again.'
-      );
+    setProblem(null);
+    const sent = writes.latest(opened);
+    const result = await sendProfileWrite(
+      fetch,
+      '/ours/business-profile/build',
+      { method: 'POST', body: JSON.stringify({ url, context: sent }) },
+      {
+        failed: 'We could not start reading that website. Please try again.',
+        unconfirmed:
+          'We couldn’t confirm that reading your website started. Check your connection and try again.',
+      }
+    );
+    if ('problem' in result) {
+      busy.current = false;
+      setSubmitting(false);
+      setProblem(result.problem);
       return;
     }
-    onStarted((await res.json()).profile);
+    writes.onSaved(sent, result.saved);
   };
 
-  const shown = formError || error;
   return (
     <form onSubmit={submit} className="flex flex-col gap-[14px]" data-testid="profile-start">
       <label htmlFor="ours-website" className="text-[14px] font-[500]">
@@ -111,7 +135,7 @@ const StartForm: FC<{
           placeholder="yourbusiness.co.uk"
           inputMode="url"
           autoComplete="url"
-          className="flex-1 h-[48px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] text-[16px] outline-none focus:border-btnPrimary"
+          className="flex-1 mobile:flex-none h-[48px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] text-[16px] outline-none focus:border-btnPrimary"
         />
         <button
           type="submit"
@@ -124,14 +148,23 @@ const StartForm: FC<{
           {submitting ? 'Starting…' : 'Read my website'}
         </button>
       </div>
-      {shown && (
-        <div
-          role="alert"
-          className="rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[12px] text-[15px]"
-          data-testid="profile-error"
-        >
-          <PlanMessage text={shown} />
-        </div>
+      {problem ? (
+        <SaveProblemNotice
+          problem={problem}
+          onShowLatest={writes.onShowLatest}
+          typed
+          testId="profile-error"
+        />
+      ) : (
+        error && (
+          <div
+            role="alert"
+            className="rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[12px] text-[15px]"
+            data-testid="profile-error"
+          >
+            <PlanMessage text={error} />
+          </div>
+        )
       )}
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
         We read your homepage and up to 10 other pages on the same site, and
@@ -148,40 +181,52 @@ const StartForm: FC<{
 // is read from the web and nothing is posted.
 const OwnerForm: FC<{
   profile?: BusinessProfile | null;
-  onSaved: (p: BusinessProfile) => void;
-  onChanged: () => void;
-}> = ({ profile, onSaved, onChanged }) => {
+  writes: ProfileWrites;
+}> = ({ profile, writes }) => {
   const fetch = useFetch();
-  // details kept from an earlier read start filled in
+  // details kept from an earlier read start filled in. All of it is taken as
+  // the form opens, with the business and profile version it belongs to: a
+  // newer profile arriving later never changes or re-targets what is typed.
   const [businessName, setBusinessName] = useState(
     profile?.fields.businessName.claims[0]?.value || ''
   );
   const [service, setService] = useState(
     profile?.fields.services.claims[0]?.value || ''
   );
+  const [opened] = useState(writes.context);
+  const [keepsEarlier] = useState(
+    () => !!profile && Object.values(profile.fields).some((f) => f.claims.length)
+  );
+  const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
   const complete = !!businessName.trim() && !!service.trim();
-  const keepsEarlier = !!profile && Object.values(profile.fields).some((f) => f.claims.length);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // one save at a time, however often it's pressed
+    if (busy.current) return;
+    busy.current = true;
     setSubmitting(true);
-    setFormError(null);
-    const res = await fetch('/ours/business-profile/manual', {
-      method: 'POST',
-      body: JSON.stringify({ businessName, service }),
-    });
-    setSubmitting(false);
-    if (!res.ok) {
-      setFormError((await readError(res)) || 'We could not save your details. Please try again.');
-      // the profile changed elsewhere (another tab, a website read): show it as it is now
-      if (res.status === 409) {
-        onChanged();
-      }
+    setProblem(null);
+    const sent = writes.latest(opened);
+    const result = await sendProfileWrite(
+      fetch,
+      '/ours/business-profile/manual',
+      {
+        method: 'POST',
+        body: JSON.stringify({ businessName, service, context: sent }),
+      },
+      { failed: 'We could not save your details. Please try again.', unconfirmed: UNCONFIRMED }
+    );
+    if ('problem' in result) {
+      busy.current = false;
+      setSubmitting(false);
+      setProblem(result.problem);
       return;
     }
-    onSaved((await res.json()).profile);
+    // the saved profile takes over the screen; nothing more is sent for them
+    writes.onSaved(sent, result.saved);
   };
 
   return (
@@ -227,20 +272,21 @@ const OwnerForm: FC<{
         Only add details you’re happy to see in your public posts. Please
         don’t include anything private, such as your home address or a
         personal phone number.
-        {keepsEarlier && ' Anything else we found before is kept.'}
+        {keepsEarlier &&
+          ' Anything else we found before is kept, so check it on your profile afterwards.'}
       </p>
-      {formError && (
-        <div
-          role="alert"
-          className="rounded-[10px] border border-newBorder bg-newBgColor px-[16px] py-[12px] text-[15px]"
-          data-testid="profile-owner-error"
-        >
-          <PlanMessage text={formError} />
-        </div>
+      {problem && (
+        <SaveProblemNotice
+          problem={problem}
+          onShowLatest={writes.onShowLatest}
+          typed
+          testId="profile-owner-error"
+        />
       )}
       <button
         type="submit"
         disabled={submitting || !complete}
+        aria-busy={submitting}
         className={clsx(
           'self-start h-[48px] px-[22px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
           (submitting || !complete) && 'opacity-60'
@@ -255,9 +301,8 @@ const OwnerForm: FC<{
 // The way in without a website, under the website form.
 const OwnerStart: FC<{
   profile?: BusinessProfile | null;
-  onSaved: (p: BusinessProfile) => void;
-  onChanged: () => void;
-}> = ({ profile, onSaved, onChanged }) => {
+  writes: ProfileWrites;
+}> = ({ profile, writes }) => {
   const [open, setOpen] = useState(false);
   return (
     <section className="flex flex-col gap-[12px] border-t border-newBorder pt-[24px]">
@@ -275,7 +320,75 @@ const OwnerStart: FC<{
       >
         Enter my details instead
       </button>
-      {open && <OwnerForm profile={profile} onSaved={onSaved} onChanged={onChanged} />}
+      {open && <OwnerForm profile={profile} writes={writes} />}
+    </section>
+  );
+};
+
+// After reading the website again failed, when the profile already has
+// enough for a week of posts: back to everything saved before, with nothing
+// to type again.
+const KeepSaved: FC<{ writes: ProfileWrites }> = ({ writes }) => {
+  const fetch = useFetch();
+  const [opened] = useState(writes.context);
+  const busy = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
+
+  const keep = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setSubmitting(true);
+    setProblem(null);
+    const sent = writes.latest(opened);
+    const result = await sendProfileWrite(
+      fetch,
+      '/ours/business-profile/keep',
+      { method: 'POST', body: JSON.stringify({ context: sent }) },
+      {
+        failed: 'We could not go back to your saved details. Please try again.',
+        unconfirmed:
+          'We couldn’t confirm that worked. Check your connection and try again.',
+      }
+    );
+    if ('problem' in result) {
+      busy.current = false;
+      setSubmitting(false);
+      setProblem(result.problem);
+      return;
+    }
+    writes.onSaved(sent, result.saved);
+  };
+
+  return (
+    <section
+      className="flex flex-col gap-[12px] rounded-[18px] border border-newBorder p-[24px] mobile:p-[16px]"
+      data-testid="profile-keep"
+    >
+      <h2 className="text-[18px] font-[600]">Your saved details are still here</h2>
+      <p className="text-[15px] leading-[1.6] text-textItemBlur">
+        Nothing you saved before has changed. Go back to your profile as it
+        was, and read your website again another time.
+      </p>
+      <button
+        type="button"
+        onClick={keep}
+        disabled={submitting}
+        aria-busy={submitting}
+        className={clsx(
+          'self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
+          submitting && 'opacity-60'
+        )}
+      >
+        {submitting ? 'Going back…' : 'Keep my saved details'}
+      </button>
+      {problem && (
+        <SaveProblemNotice
+          problem={problem}
+          onShowLatest={writes.onShowLatest}
+          testId="profile-keep-error"
+        />
+      )}
     </section>
   );
 };
@@ -344,22 +457,64 @@ const LoadingState = () => (
 export const BusinessProfilePage: FC = () => {
   const { data, error, isLoading, mutate } = useBusinessProfile();
   const fetch = useFetch();
-  const [rebuildError, setRebuildError] = useState<string | null>(null);
+  const [rebuildProblem, setRebuildProblem] = useState<SaveProblem | null>(null);
+  const [rebuilding, setRebuilding] = useState(false);
+  const rebuildBusy = useRef(false);
   const [addingWebsite, setAddingWebsite] = useState(false);
+  // forms are opened afresh, on the latest version, only when the owner asks
+  const [round, setRound] = useState(0);
+  // the versions this screen saved itself, each from the one it was sent on
+  const ownSaves = useRef(new Map<string, string>());
   const profile = data?.profile;
-  const setProfile = (p: BusinessProfile) => mutate({ profile: p }, { revalidate: false });
+
+  const writes: ProfileWrites = {
+    context: data?.context,
+    latest: (opened) => {
+      let context = opened;
+      const seen = new Set<string>();
+      while (context && ownSaves.current.has(context) && !seen.has(context)) {
+        seen.add(context);
+        context = ownSaves.current.get(context);
+      }
+      return context;
+    },
+    onSaved: (sent: string | undefined, saved: SavedProfile) => {
+      if (sent) {
+        ownSaves.current.set(sent, saved.context);
+      }
+      mutate(saved, { revalidate: false });
+    },
+    onShowLatest: async () => {
+      setRebuildProblem(null);
+      setAddingWebsite(false);
+      await mutate();
+      setRound((r) => r + 1);
+    },
+  };
 
   const rebuild = async () => {
-    setRebuildError(null);
-    const res = await fetch('/ours/business-profile/build', {
-      method: 'POST',
-      body: JSON.stringify({ url: profile!.websiteUrl }),
-    });
-    if (!res.ok) {
-      setRebuildError((await readError(res)) || 'We could not start reading your website again.');
+    if (rebuildBusy.current) return;
+    rebuildBusy.current = true;
+    setRebuilding(true);
+    setRebuildProblem(null);
+    const sent = data?.context;
+    const result = await sendProfileWrite(
+      fetch,
+      '/ours/business-profile/build',
+      { method: 'POST', body: JSON.stringify({ url: profile!.websiteUrl, context: sent }) },
+      {
+        failed: 'We could not start reading your website again.',
+        unconfirmed:
+          'We couldn’t confirm that reading your website started. Check your connection and try again.',
+      }
+    );
+    rebuildBusy.current = false;
+    setRebuilding(false);
+    if ('problem' in result) {
+      setRebuildProblem(result.problem);
       return;
     }
-    setProfile((await res.json()).profile);
+    writes.onSaved(sent, result.saved);
   };
 
   if (isLoading) {
@@ -389,22 +544,28 @@ export const BusinessProfilePage: FC = () => {
   }
 
   if (!profile || profile.status === 'FAILED') {
+    // reading the website again failed, but what was saved before is enough
+    const saved = !!profile && hasSavedDetails(profile);
     return (
       <Shell>
         <div className="flex flex-col gap-[10px]">
-          <h1 className="k-display text-[28px] leading-[1.15]">Let’s get to know your business</h1>
+          <h1 className="k-display text-[28px] leading-[1.15]">
+            {saved ? 'Your business profile' : 'Let’s get to know your business'}
+          </h1>
           <p className="text-[16px] leading-[1.6] text-textItemBlur">
-            Start with your website, if you have one. We’ll put together a short
-            profile of your business for you to check, so everything we write
-            later sounds like you and gets the facts right.
+            {saved
+              ? 'We couldn’t read your website this time. You can try again, or keep the details you saved before.'
+              : 'Start with your website, if you have one. We’ll put together a short profile of your business for you to check, so everything we write later sounds like you and gets the facts right.'}
           </p>
         </div>
+        {saved && <KeepSaved key={`keep-${round}`} writes={writes} />}
         <StartForm
+          key={`start-${round}`}
           initialUrl={profile?.websiteUrl}
           error={profile?.errorMessage}
-          onStarted={setProfile}
+          writes={writes}
         />
-        <OwnerStart profile={profile} onSaved={setProfile} onChanged={() => mutate()} />
+        <OwnerStart key={`owner-${round}`} profile={profile} writes={writes} />
       </Shell>
     );
   }
@@ -445,10 +606,15 @@ export const BusinessProfilePage: FC = () => {
           <button
             type="button"
             onClick={rebuild}
+            disabled={rebuilding}
+            aria-busy={rebuilding}
             title="Your own changes are kept"
-            className="shrink-0 h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] hover:border-btnPrimary"
+            className={clsx(
+              'shrink-0 h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] hover:border-btnPrimary',
+              rebuilding && 'opacity-60'
+            )}
           >
-            Read my website again
+            {rebuilding ? 'Starting…' : 'Read my website again'}
           </button>
         ) : (
           <button
@@ -463,12 +629,10 @@ export const BusinessProfilePage: FC = () => {
         )}
       </div>
       {!read && addingWebsite && (
-        <StartForm initialUrl={profile.websiteUrl} onStarted={setProfile} />
+        <StartForm key={`start-${round}`} initialUrl={profile.websiteUrl} writes={writes} />
       )}
-      {rebuildError && (
-        <div role="alert" className="rounded-[10px] border border-newBorder px-[16px] py-[12px] text-[15px]">
-          <PlanMessage text={rebuildError} />
-        </div>
+      {rebuildProblem && (
+        <SaveProblemNotice problem={rebuildProblem} onShowLatest={writes.onShowLatest} />
       )}
       {profile.demo && (
         <div
@@ -482,7 +646,7 @@ export const BusinessProfilePage: FC = () => {
       )}
       {GROUPS.map((group) => (
         <section
-          key={group.title}
+          key={`${group.title}-${round}`}
           className="flex flex-col rounded-[18px] border border-newBorder px-[24px] py-[8px]"
         >
           <h2 className="pt-[16px] pb-[4px] text-[18px] font-[600]">{group.title}</h2>
@@ -495,7 +659,7 @@ export const BusinessProfilePage: FC = () => {
               long={f.long}
               field={profile.fields[f.key]}
               pages={profile.pages}
-              onSaved={setProfile}
+              writes={writes}
             />
           ))}
         </section>

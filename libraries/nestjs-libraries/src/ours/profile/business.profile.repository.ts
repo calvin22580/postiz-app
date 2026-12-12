@@ -102,12 +102,26 @@ export class BusinessProfileRepository {
     });
   }
 
-  saveFields(orgId: string, fields: Prisma.InputJsonValue) {
-    return this._profile.model.oursBusinessProfile.update({
-      where: { organizationId: orgId },
-      data: { fields },
-      select: PROFILE_SELECT,
-    });
+  // The owner's change to a finished profile, only while it is still the
+  // version the caller read: a save that waited behind a website read or the
+  // owner's details from another tab can't put back what was there before.
+  // Returns null when it changed.
+  async saveFields(
+    orgId: string,
+    seenUpdatedAt: Date,
+    fields: Prisma.InputJsonValue
+  ) {
+    const [saved] =
+      await this._profile.model.oursBusinessProfile.updateManyAndReturn({
+        where: {
+          organizationId: orgId,
+          status: OursProfileStatus.READY,
+          updatedAt: seenUpdatedAt,
+        },
+        data: { fields },
+        select: PROFILE_SELECT,
+      });
+    return saved || null;
   }
 
   // A profile from details the owner typed, with no website read. Only when
@@ -138,7 +152,8 @@ export class BusinessProfileRepository {
 
   // The same for a profile whose website read failed, only while nothing has
   // changed it since the caller read it (a new read, another tab). Its website
-  // address, pages and earlier facts stay. Returns null when it changed.
+  // address, pages and earlier facts stay; given its own fields back, it is
+  // the profile as it was before that read. Returns null when it changed.
   async readyFromOwner(
     orgId: string,
     seenUpdatedAt: Date,

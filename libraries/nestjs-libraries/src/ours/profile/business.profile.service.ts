@@ -2,6 +2,9 @@
 // background: crawl → extract (AI or demo) → keep only sourced claims → save.
 // The screen polls the profile to show progress. An owner without a website,
 // or whose website we couldn't read, can start one from their own details.
+// Writes from the profile screen carry the context it was showing, and are
+// refused when the business or its profile changed since.
+import { createHash } from 'crypto';
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { OursProfileStatus, Prisma } from '@prisma/client';
 import {
@@ -40,6 +43,10 @@ import {
   ExtractionWithUsageError,
 } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
 import { DemoProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/extractors/demo.profile.extractor';
+import {
+  factsFromProfile,
+  hasEnoughToWrite,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 
 export const PROFILE_FEATURE = 'business_profile';
 const STALE_AFTER_MS = 10 * 60 * 1000;
@@ -52,6 +59,36 @@ export const createProfileExtractor = (): ProfileExtractor =>
 const isBuilding = (status: OursProfileStatus) =>
   status === OursProfileStatus.CRAWLING ||
   status === OursProfileStatus.EXTRACTING;
+
+// the most values the owner can give a field that holds a list
+const MAX_OWNER_VALUES = 50;
+
+const CHANGED_A_MOMENT_AGO =
+  'Your profile changed a moment ago, so nothing was saved. Please check it and try again.';
+
+// Which business a screen is showing and which version of its profile (or
+// that it has none yet), as one opaque value. Not a secret: it is only ever
+// compared with the same value worked out again from the current row, so a
+// write can't land on another business (switched in another tab) or on a
+// newer version than the owner was looking at.
+const contextOf = (orgId: string, profile: StoredBusinessProfile | null) =>
+  createHash('sha256')
+    .update(
+      JSON.stringify([
+        orgId,
+        profile && [
+          profile.id,
+          profile.status,
+          profile.updatedAt.toISOString(),
+          profile.buildStartedAt?.toISOString() ?? null,
+          profile.websiteUrl,
+          profile.errorMessage,
+          profile.fields,
+          profile.pages,
+        ],
+      ])
+    )
+    .digest('hex');
 
 // The owner moved on from a website read (it took too long, they started
 // another or entered their details themselves): it stops and saves nothing.
@@ -69,11 +106,30 @@ export class BusinessProfileService {
   ) {}
 
   async getProfile(orgId: string) {
-    const profile = await this._businessProfileRepository.getProfile(orgId);
-    if (!profile) {
-      return { profile: null };
-    }
+    const profile = await this.settle(
+      orgId,
+      await this._businessProfileRepository.getProfile(orgId)
+    );
+    return { profile: profile ? this.present(profile) : null };
+  }
+
+  // The profile screen: the profile, and the context its writes send back.
+  async getProfileForScreen(orgId: string) {
+    const profile = await this.settle(
+      orgId,
+      await this._businessProfileRepository.getProfile(orgId)
+    );
+    return {
+      profile: profile ? this.present(profile) : null,
+      context: contextOf(orgId, profile),
+    };
+  }
+
+  // A read stuck for too long (for example after a restart) counts as
+  // failed, so the owner can try again.
+  private async settle(orgId: string, profile: StoredBusinessProfile | null) {
     if (
+      profile &&
       isBuilding(profile.status) &&
       profile.buildStartedAt &&
       Date.now() - profile.buildStartedAt.getTime() > STALE_AFTER_MS
@@ -83,13 +139,35 @@ export class BusinessProfileService {
         'Reading your website took too long. Please try again.',
         profile.buildStartedAt
       );
-      const failed = await this._businessProfileRepository.getProfile(orgId);
-      return { profile: failed ? this.present(failed) : null };
+      return this._businessProfileRepository.getProfile(orgId);
     }
-    return { profile: this.present(profile) };
+    return profile;
   }
 
-  async startBuild(orgId: string, rawUrl: string) {
+  // Before anything else a write does (a trial starting, an allowance used, a
+  // read marked as failed): refused when the business or its profile isn't
+  // the one the screen was showing. Screens from before this check send no
+  // context, and are still served as before.
+  private assertContext(
+    orgId: string,
+    profile: StoredBusinessProfile | null,
+    context?: string
+  ) {
+    if (context !== undefined && context !== contextOf(orgId, profile)) {
+      throw new HttpException(
+        'Your business profile changed in another tab or window, or you switched to another business, so nothing was saved.',
+        409
+      );
+    }
+  }
+
+  async startBuild(orgId: string, rawUrl: string, context?: string) {
+    this.assertContext(
+      orgId,
+      await this._businessProfileRepository.getProfile(orgId),
+      context
+    );
+
     let url: URL;
     try {
       url = normaliseWebsiteUrl(rawUrl);
@@ -101,9 +179,12 @@ export class BusinessProfileService {
       throw e;
     }
 
-    const current = (await this.getProfile(orgId)).profile;
-    if (current && isBuilding(current.status as OursProfileStatus)) {
-      return { profile: current };
+    const current = await this.settle(
+      orgId,
+      await this._businessProfileRepository.getProfile(orgId)
+    );
+    if (current && isBuilding(current.status)) {
+      return this.answer(orgId, current);
     }
 
     // Milestone 7: one website read from the plan's monthly allowance
@@ -128,7 +209,7 @@ export class BusinessProfileService {
     ).catch((e) =>
       this._logger.error(`Profile build crashed for org=${orgId}: ${e?.message}`)
     );
-    return { profile: this.present(started) };
+    return this.answer(orgId, started);
   }
 
   async runBuild(
@@ -231,8 +312,14 @@ export class BusinessProfileService {
   // For a business without a website, or whose website we couldn't read: a
   // profile from the owner's name and one thing they do or sell, in their own
   // words. Nothing is fetched or written by AI, no allowance is used, and
-  // details kept from an earlier read stay.
-  async startFromOwner(orgId: string, businessName: string, service: string) {
+  // details kept from an earlier read stay. Only for the business and the
+  // version of its profile the form was filled in for.
+  async startFromOwner(
+    orgId: string,
+    businessName: string,
+    service: string,
+    context: string
+  ) {
     const name = businessName.trim();
     const offer = service.trim();
     if (!name || !offer) {
@@ -241,8 +328,10 @@ export class BusinessProfileService {
         400
       );
     }
-    // getProfile first, so a read that took too long counts as failed
-    const current = (await this.getProfile(orgId)).profile;
+    // the screen read the profile first, so a read that took too long already
+    // counts as failed
+    const current = await this._businessProfileRepository.getProfile(orgId);
+    this.assertContext(orgId, current, context);
     if (current && isBuilding(current.status)) {
       throw new HttpException(
         'We’re still reading your website. Please wait for it to finish.',
@@ -255,19 +344,35 @@ export class BusinessProfileService {
         409
       );
     }
-    // the plan or trial must still be running, as for a website read
-    await this._planService.assertActive(orgId);
-
     const fields = this.asFields(current?.fields);
     fields.businessName = this.ownerField(
       'businessName',
       fields.businessName.claims,
       [name]
     );
-    fields.services = this.ownerField('services', fields.services.claims, [
-      offer,
-      ...fields.services.claims.map((c) => c.value),
-    ]);
+    const services = [offer, ...fields.services.claims.map((c) => c.value)];
+    fields.services = this.ownerField(
+      'services',
+      fields.services.claims,
+      services
+    );
+    // never drop a service they already have to make room for this one
+    const different = new Set(
+      services
+        .map((v) => v.trim())
+        .filter(Boolean)
+        .map((v) => normaliseForMatch(v))
+    );
+    if (fields.services.claims.length < different.size) {
+      throw new HttpException(
+        `Your profile already lists ${MAX_OWNER_VALUES} services, the most it can hold, so we can’t add another without losing one. Save with a service that’s already listed, then change the list on your profile.`,
+        400
+      );
+    }
+
+    // the plan or trial must still be running, as for a website read
+    await this._planService.assertActive(orgId);
+
     const json = fields as unknown as Prisma.InputJsonValue;
     const saved = current
       ? await this._businessProfileRepository.readyFromOwner(
@@ -277,27 +382,62 @@ export class BusinessProfileService {
         )
       : await this._businessProfileRepository.createFromOwner(orgId, json);
     if (!saved) {
-      throw new HttpException(
-        'Your profile changed a moment ago. Please check it and try again.',
-        409
-      );
+      throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
     }
-    return { profile: this.present(saved) };
+    return this.answer(orgId, saved);
   }
 
-  async updateField(orgId: string, key: ProfileFieldKey, values: string[]) {
+  // After reading the website again failed: back to the profile as it was,
+  // with nothing to type again, when it already has enough for a week of
+  // posts. Nothing is fetched, no allowance is used and no trial is started,
+  // so the owner can always get back to what they saved.
+  async keepSaved(orgId: string, context: string) {
     const current = await this._businessProfileRepository.getProfile(orgId);
+    this.assertContext(orgId, current, context);
+    if (!current || current.status !== OursProfileStatus.FAILED) {
+      throw new HttpException('There is no earlier profile to go back to.', 409);
+    }
+    if (!hasEnoughToWrite(factsFromProfile(this.asFields(current.fields)))) {
+      throw new HttpException(
+        'We don’t have your business name and what you do or sell yet. Please add them below.',
+        400
+      );
+    }
+    const saved = await this._businessProfileRepository.readyFromOwner(
+      orgId,
+      current.updatedAt,
+      current.fields as Prisma.InputJsonValue
+    );
+    if (!saved) {
+      throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
+    }
+    return this.answer(orgId, saved);
+  }
+
+  async updateField(
+    orgId: string,
+    key: ProfileFieldKey,
+    values: string[],
+    context?: string
+  ) {
+    const current = await this._businessProfileRepository.getProfile(orgId);
+    this.assertContext(orgId, current, context);
     if (!current || current.status !== OursProfileStatus.READY) {
       throw new HttpException('There is no finished profile to edit yet.', 400);
     }
     const fields = this.asFields(current.fields);
     fields[key] = this.ownerField(key, fields[key].claims, values);
 
+    // only onto the version just read: anything saved in between stays
     const saved = await this._businessProfileRepository.saveFields(
       orgId,
+      current.updatedAt,
       fields as unknown as Prisma.InputJsonValue
     );
-    return { profile: this.present(saved) };
+    if (!saved) {
+      throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
+    }
+    return this.answer(orgId, saved);
   }
 
   // The owner's values for a field: a value that was already there keeps its
@@ -315,7 +455,7 @@ export class BusinessProfileService {
           .filter(Boolean)
           .map((v) => [normaliseForMatch(v), v] as const)
       ).values()
-    ).slice(0, def.multiple ? 50 : 1);
+    ).slice(0, def.multiple ? MAX_OWNER_VALUES : 1);
 
     const claims: ProfileClaim[] = cleaned.map(
       (value) =>
@@ -344,6 +484,14 @@ export class BusinessProfileService {
       }
     }
     return fields;
+  }
+
+  // A write's answer: the saved profile and the context to send next time.
+  private answer(orgId: string, profile: StoredBusinessProfile) {
+    return {
+      profile: this.present(profile),
+      context: contextOf(orgId, profile),
+    };
   }
 
   private present(profile: StoredBusinessProfile) {

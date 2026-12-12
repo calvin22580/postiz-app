@@ -2,16 +2,26 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsOptional,
   IsString,
   MaxLength,
   MinLength,
 } from 'class-validator';
+
+// "context": which business and which version of its profile the screen was
+// showing, as GET /ours/business-profile gave it. A write is refused when
+// either changed since. Optional where screens from before it still call.
 
 export class BuildBusinessProfileDto {
   @IsString()
   @MinLength(3)
   @MaxLength(500)
   url: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  context?: string;
 }
 
 export class UpdateProfileFieldDto {
@@ -20,6 +30,11 @@ export class UpdateProfileFieldDto {
   @IsString({ each: true })
   @MaxLength(600, { each: true })
   values: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  context?: string;
 }
 
 // A profile from the owner's own details, for a business without a website
@@ -34,4 +49,17 @@ export class StartProfileFromOwnerDto {
   @MinLength(1)
   @MaxLength(600)
   service: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  context: string;
+}
+
+// Back to the saved profile after reading the website again failed.
+export class KeepSavedProfileDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  context: string;
 }
