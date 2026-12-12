@@ -55,8 +55,20 @@ export class CalendarPlanGuard implements CanActivate {
         if (post && !post.parentPostId && (post.state === 'DRAFT' || post.state === 'QUEUE')) {
           return true;
         }
-      } else if (await this.onlyEdits(orgId, request.body)) {
+        // The drag handler reloads on a refusal but does not show its reason.
+        throw new HttpException(
+          { statusCode: PLAN_LIMIT_STATUS, message: error.message, planLimit: 'calendar-retry' },
+          PLAN_LIMIT_STATUS
+        );
+      }
+      if (await this.onlyEdits(orgId, request.body)) {
         return true;
+      }
+      if (request.body?.type === 'schedule' && Array.isArray(request.body.posts) && request.body.posts.length > 1) {
+        throw new HttpException(
+          `${error.message} To edit scheduled posts, untick drafts and failed posts first.`,
+          PLAN_LIMIT_STATUS
+        );
       }
       throw error;
     }

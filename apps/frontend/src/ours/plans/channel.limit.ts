@@ -7,7 +7,7 @@
 // line from upstream's afterRequest (layout.context.tsx), like its own 402.
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 
-// true when the response was the channel limit and the owner has been told
+// Return true only to stop a connection button following a missing link.
 export const showChannelLimit = async (response: Response) => {
   // a connection link's visitor may not be the owner and can't change the
   // plan: that page shows its own failure (connect.link.tsx)
@@ -18,6 +18,15 @@ export const showChannelLimit = async (response: Response) => {
     .clone()
     .json()
     .catch(() => ({}));
+  if (planLimit === 'calendar-retry' && typeof message === 'string' && message) {
+    // A refused drag must return to the old date, even if the owner
+    // dismisses the dialog without choosing a button.
+    void deleteDialog(message, 'Go to Plan and usage', 'This post wasn’t rescheduled', 'Back to calendar', false)
+      .then((goToPlan) => {
+        if (goToPlan) window.location.href = '/plan';
+      });
+    return false;
+  }
   if (planLimit !== 'channels' || !message) {
     return false;
   }

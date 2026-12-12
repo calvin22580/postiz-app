@@ -65,6 +65,24 @@ describe('CalendarPlanGuard', () => {
     expect(getPlan).toHaveBeenCalledWith(org.id);
   });
 
+  it('identifies a refused date change for the calendar without changing ordinary editor errors', async () => {
+    const { guard } = setup();
+    await expect(guard.canActivate(move('ERROR', 'schedule'))).rejects.toMatchObject({
+      status: 403,
+      response: { statusCode: 403, planLimit: 'calendar-retry', message: expect.stringContaining('Your free trial ended') },
+    });
+    await expect(guard.canActivate(save('schedule', post('new')))).rejects.toMatchObject({
+      status: 403, response: expect.stringContaining('Your free trial ended'),
+    });
+  });
+
+  it('explains how to keep a queued edit separate from other channels', async () => {
+    const { guard } = setup();
+    await expect(guard.canActivate(save('schedule', post('QUEUE'), post('DRAFT')))).rejects.toMatchObject({
+      status: 403, message: expect.stringContaining('untick drafts and failed posts'),
+    });
+  });
+
   it('checks every channel and reply before an upsert, even on update', async () => {
     const { guard, getPostsRecursively } = setup();
     for (const type of ['update', 'schedule']) {
