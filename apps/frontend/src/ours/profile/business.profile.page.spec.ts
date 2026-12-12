@@ -674,7 +674,7 @@ describe('pending responses and open edits', () => {
   });
 
   it('keeps the edit when an apparent success cannot be displayed safely', async () => {
-    const bad = [
+    const bad: Record<string, unknown>[] = [
       { fields: {} },
       { pages: null },
       { pages: [{ url: 5 }] },

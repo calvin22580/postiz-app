@@ -4,7 +4,7 @@
 import { createElement, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SWRConfig } from 'swr';
+import { SWRConfig, type Cache } from 'swr';
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { captionWeekKey, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -359,7 +359,7 @@ describe('CaptionsPage writing next week for the right business', () => {
   const writeButtonNow = () =>
     screen.getByRole('button', { name: 'Write next week’s posts' }) as HTMLButtonElement;
   // this tab moves on to business B (as after its user is read again)
-  const moveTabTo = (view: ReturnType<typeof render>, cache: Map<unknown, unknown>, org: string) => {
+  const moveTabTo = (view: ReturnType<typeof render>, cache: Cache, org: string) => {
     session.org = org;
     currentUser.value = { orgId: org };
     view.rerender(
