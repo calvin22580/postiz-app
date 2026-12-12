@@ -27,3 +27,10 @@ export const googleSignInHidden = (env: Env = process.env) =>
 // The same setting upstream's sign-up page and proxy read.
 export const registrationClosed = (env: Env = process.env) =>
   env.DISABLE_REGISTRATION === 'true';
+
+// Self-service public trial sign-up is active only when all three server flags
+// are explicitly set to 'true' (unrestricted upstream sign-up stays closed).
+export const publicTrialsEnabled = (env: Env = process.env) =>
+  env.OURS_PUBLIC_TRIALS === 'true' &&
+  env.OURS_TRIAL_ONLY === 'true' &&
+  env.DISABLE_REGISTRATION === 'true';

@@ -1,0 +1,982 @@
+'use client';
+// OURS: two-step self-service 14-day free trial sign-up screen (/auth/trial and
+// /auth when public trials are switched on).
+// Step 1 requests an 8-digit verification code via POST /auth/trial ({ email })
+// without collecting or storing a password or creating an account first.
+// Step 2 completes sign-up via POST /auth/trial/complete ({ email, code,
+// company, password }) and only shows confirmation on HTTP 200 { created: true }
+// with a manual Sign in link (/auth/login) and no automatic sign-in.
+import { FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import clsx from 'clsx';
+import Link from 'next/link';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import {
+  classifyTrialCompleteResponse,
+  classifyTrialStartResponse,
+  TRIAL_COMPLETE_ERROR_MESSAGES,
+  TRIAL_START_ERROR_MESSAGES,
+  type TrialCompleteErrorKind,
+  type TrialCompleteFieldErrors,
+  type TrialCompleteFieldName,
+  type TrialStartFieldErrors,
+  type TrialStartPayload,
+  type TrialCompleteFormValues,
+  validateTrialCompleteForm,
+  validateTrialStartForm,
+} from './trial.validation';
+
+type TrialStep = 'email' | 'complete' | 'created';
+
+type SubmitError = {
+  kind: TrialCompleteErrorKind;
+  message: string;
+};
+
+// Bound both the request and reading its body. An interrupted response
+// cannot tell us whether the server accepted it. Never retry automatically.
+async function postTrial<T>(
+  send: ReturnType<typeof useFetch>,
+  path: '/auth/trial' | '/auth/trial/complete',
+  payload: TrialStartPayload | TrialCompleteFormValues,
+  classify: (response: Response) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('Trial request timed out'));
+      controller.abort();
+    }, 30_000);
+  });
+  try {
+    const request = send(path, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    }).then((response) => {
+      if (!response) throw new Error('No trial response');
+      return classify(response);
+    });
+    return await Promise.race([request, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const TRIAL_PRIVACY_STORAGE_KEYS = [
+  'attribution',
+  'utm',
+  'landingUrl',
+  'referrer',
+] as const;
+
+const fieldClass =
+  'w-full min-h-[48px] rounded-[10px] border bg-[#0E0E0E] px-3.5 py-2.5 text-base text-white placeholder:text-[#9C9C9C] transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:border-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1A1919]';
+
+const primaryButtonClass =
+  'inline-flex min-h-[52px] w-full items-center justify-center rounded-full px-5 py-3 text-base font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1A1919]';
+
+const secondaryButtonClass =
+  'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-white/20 bg-[#0E0E0E] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:border-white/40 hover:text-[#FFE15A] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1A1919]';
+
+const touchLinkClass =
+  'inline-flex min-h-[44px] items-center text-white underline underline-offset-4 hover:text-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:rounded';
+
+function scrubTrialUrlQuery(): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    const url = new URL(window.location.href);
+    if (url.search) {
+      // Leave same-site redirects on the shared sign-in path for the existing
+      // return URL component. Public trial links always start clean.
+      const target = url.pathname === '/auth' && url.searchParams.get('returnUrl');
+      url.search = '';
+      if (target) {
+        try {
+          const destination = new URL(target);
+          if (destination.origin === url.origin && destination.protocol === url.protocol) {
+            url.searchParams.set('returnUrl', destination.toString());
+          }
+        } catch {
+          // Ignore invalid return addresses and still clear the ad parameters.
+        }
+      }
+      window.history.replaceState(
+        window.history.state,
+        '',
+        url.pathname + url.search + url.hash
+      );
+    }
+  } catch {
+    // Ignore restricted history APIs in embedded or privacy-hardened browsers.
+  }
+}
+
+function isWarningError(kind: TrialCompleteErrorKind): boolean {
+  return kind === 'disabled' || kind === 'throttled' || kind === 'unavailable';
+}
+
+// React reads the server snapshot for the HTML and during hydration.
+// There are no further changes to subscribe to once this form is interactive.
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
+export function TrialRegistration() {
+  const fetch = useFetch();
+  const { getAndClear: clearReturnUrl } = useReturnUrl();
+
+  const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
+  const [step, setStep] = useState<TrialStep>('email');
+  const [email, setEmail] = useState('');
+  const [requestedEmail, setRequestedEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [company, setCompany] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [startFieldErrors, setStartFieldErrors] =
+    useState<TrialStartFieldErrors>({});
+  const [completeFieldErrors, setCompleteFieldErrors] =
+    useState<TrialCompleteFieldErrors>({});
+  const [submitError, setSubmitError] = useState<SubmitError | null>(null);
+  const [resendStatus, setResendStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [resending, setResending] = useState(false);
+
+  const mountedRef = useRef(false);
+  const flowIdRef = useRef(0);
+  const submittingRef = useRef(false);
+  const resendingRef = useRef(false);
+  const returnedToEmailRef = useRef(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const companyRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const completeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const createdHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // Clear stale post-login redirects and any upstream marketing/ad-click
+  // storage written on landing so trial sign-up stays private and clean.
+  const clearPrivacyStorage = useCallback(() => {
+    try {
+      if (
+        window.location.pathname !== '/auth' ||
+        !new URLSearchParams(window.location.search).has('returnUrl')
+      ) {
+        clearReturnUrl();
+      }
+    } catch {
+      // Ignore blocked storage in strict private browsing.
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        for (const key of TRIAL_PRIVACY_STORAGE_KEYS) {
+          localStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // Ignore blocked storage in strict private browsing.
+    }
+  }, [clearReturnUrl]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    scrubTrialUrlQuery();
+    clearPrivacyStorage();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [clearPrivacyStorage]);
+
+  useEffect(() => {
+    if (step === 'complete') {
+      completeHeadingRef.current?.focus();
+    } else if (step === 'created') {
+      createdHeadingRef.current?.focus();
+    } else if (returnedToEmailRef.current) {
+      returnedToEmailRef.current = false;
+      emailRef.current?.focus();
+    }
+  }, [step]);
+
+  useEffect(() => {
+    if (submitError) errorRef.current?.focus();
+  }, [submitError]);
+
+  function clearCompleteFieldError(name: TrialCompleteFieldName) {
+    setCompleteFieldErrors((prev) => {
+      if (!prev[name]) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+    if (submitError?.kind === 'validation') {
+      setSubmitError(null);
+    }
+  }
+
+  function focusFirstInvalidComplete(errors: TrialCompleteFieldErrors) {
+    if (errors.code) {
+      codeRef.current?.focus();
+    } else if (errors.company) {
+      companyRef.current?.focus();
+    } else if (errors.password) {
+      passwordRef.current?.focus();
+    }
+  }
+
+  function handleEmailChange(value: string) {
+    flowIdRef.current += 1;
+    if (submittingRef.current) {
+      submittingRef.current = false;
+      setBusy(false);
+    }
+    setEmail(value);
+    setStartFieldErrors((prev) => (prev.email ? {} : prev));
+    setSubmitError(null);
+  }
+
+  function enterCode(address: string) {
+    setRequestedEmail(address);
+    setEmail(address);
+    setCode('');
+    setCompany('');
+    setPassword('');
+    setShowPassword(false);
+    setCompleteFieldErrors({});
+    setSubmitError(null);
+    setResendStatus(null);
+    setStep('complete');
+  }
+
+  function handleChangeEmail() {
+    // Completion may already have created the account. Wait for its response.
+    if (submittingRef.current || busy) return;
+    flowIdRef.current += 1;
+    submittingRef.current = false;
+    resendingRef.current = false;
+    returnedToEmailRef.current = true;
+    setBusy(false);
+    setResending(false);
+    setRequestedEmail('');
+    setCode('');
+    setCompany('');
+    setPassword('');
+    setShowPassword(false);
+    setStartFieldErrors({});
+    setCompleteFieldErrors({});
+    setSubmitError(null);
+    setResendStatus(null);
+    setStep('email');
+  }
+
+  async function handleStartSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!hydrated || submittingRef.current || busy) {
+      return;
+    }
+
+    const validation = validateTrialStartForm({ email });
+    if (validation.ok === false) {
+      setStartFieldErrors(validation.errors);
+      setSubmitError(null);
+      emailRef.current?.focus();
+      return;
+    }
+
+    const requestFlowId = ++flowIdRef.current;
+    const targetEmail = validation.payload.email;
+    submittingRef.current = true;
+    setBusy(true);
+    setStartFieldErrors({});
+    setSubmitError(null);
+
+    try {
+      clearPrivacyStorage();
+
+      const outcome = await postTrial(
+        fetch,
+        '/auth/trial',
+        validation.payload,
+        classifyTrialStartResponse
+      );
+      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
+        return;
+      }
+
+      if (outcome.kind === 'sent') {
+        enterCode(targetEmail);
+        return;
+      }
+
+      setSubmitError({ kind: outcome.kind, message: outcome.message });
+    } catch {
+      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
+        return;
+      }
+      setSubmitError({
+        kind: 'network',
+        message: TRIAL_START_ERROR_MESSAGES.network,
+      });
+    } finally {
+      if (mountedRef.current && flowIdRef.current === requestFlowId) {
+        submittingRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function handleResendCode() {
+    if (
+      !hydrated ||
+      !requestedEmail ||
+      submittingRef.current ||
+      resendingRef.current ||
+      busy ||
+      resending
+    ) {
+      return;
+    }
+
+    const requestFlowId = flowIdRef.current;
+    const targetEmail = requestedEmail;
+    resendingRef.current = true;
+    setResending(true);
+    setSubmitError(null);
+    setResendStatus(null);
+
+    try {
+      clearPrivacyStorage();
+
+      const outcome = await postTrial(
+        fetch,
+        '/auth/trial',
+        { email: targetEmail },
+        classifyTrialStartResponse
+      );
+      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
+        return;
+      }
+
+      if (outcome.kind === 'sent') {
+        setResendStatus(
+          `If ${targetEmail} is new to ${brand.name}, we’ve sent a fresh 8-digit code. It expires in 10 minutes.`
+        );
+        return;
+      }
+
+      setSubmitError({ kind: outcome.kind, message: outcome.message });
+    } catch {
+      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
+        return;
+      }
+      setSubmitError({
+        kind: 'network',
+        message: TRIAL_START_ERROR_MESSAGES.network,
+      });
+    } finally {
+      if (mountedRef.current && flowIdRef.current === requestFlowId) {
+        resendingRef.current = false;
+        setResending(false);
+      }
+    }
+  }
+
+  async function handleCompleteSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (
+      !hydrated ||
+      !requestedEmail ||
+      submittingRef.current ||
+      resendingRef.current ||
+      busy ||
+      resending
+    ) {
+      return;
+    }
+
+    const validation = validateTrialCompleteForm({
+      email: requestedEmail,
+      code,
+      company,
+      password,
+    });
+    if (validation.ok === false) {
+      setCompleteFieldErrors(validation.errors);
+      setSubmitError(null);
+      focusFirstInvalidComplete(validation.errors);
+      return;
+    }
+
+    const requestFlowId = flowIdRef.current;
+    submittingRef.current = true;
+    setBusy(true);
+    setCompleteFieldErrors({});
+    setSubmitError(null);
+    setResendStatus(null);
+
+    try {
+      clearPrivacyStorage();
+
+      const outcome = await postTrial(
+        fetch,
+        '/auth/trial/complete',
+        validation.payload,
+        classifyTrialCompleteResponse
+      );
+      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
+        return;
+      }
+
+      if (outcome.kind === 'created') {
+        clearPrivacyStorage();
+        setCode('');
+        setCompany('');
+        setPassword('');
+        setShowPassword(false);
+        setCompleteFieldErrors({});
+        setSubmitError(null);
+        setResendStatus(null);
+        setStep('created');
+        return;
+      }
+
+      setSubmitError({ kind: outcome.kind, message: outcome.message });
+    } catch {
+      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
+        return;
+      }
+      setSubmitError({
+        kind: 'network',
+        message: TRIAL_COMPLETE_ERROR_MESSAGES.network,
+      });
+    } finally {
+      if (mountedRef.current && flowIdRef.current === requestFlowId) {
+        submittingRef.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  if (step === 'created') {
+    return (
+      <section
+        aria-labelledby="trial-created-heading"
+        data-testid="trial-created"
+        className="flex w-full min-w-0 flex-col gap-5 text-white"
+      >
+        <div className="flex flex-col gap-3">
+          <span className="inline-flex self-start rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200">
+            Trial created
+          </span>
+          <h1
+            id="trial-created-heading"
+            ref={createdHeadingRef}
+            tabIndex={-1}
+            className="k-display text-[28px] sm:text-[32px] leading-[1.18] text-white focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:rounded"
+          >
+            Your 14-day free trial is ready
+          </h1>
+          <p className="text-[15px] leading-[1.55] text-white/85">
+            Your {brand.name} workspace has been created. Sign in with{' '}
+            <span className="font-medium text-white [overflow-wrap:anywhere]">
+              {requestedEmail}
+            </span>{' '}
+            and the password you just set.
+          </p>
+        </div>
+
+        <Link
+          href="/auth/login"
+          onClick={clearPrivacyStorage}
+          className={primaryButtonClass}
+          style={{ backgroundColor: brand.colour }}
+        >
+          Sign in
+        </Link>
+      </section>
+    );
+  }
+
+  if (step === 'complete') {
+    return (
+      <section
+        aria-labelledby="trial-complete-heading"
+        data-testid="trial-complete"
+        className="flex w-full min-w-0 flex-col gap-5 text-white"
+      >
+        <div className="flex flex-col gap-2.5">
+          <span className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
+            14 days free. No card needed.
+          </span>
+          <h1
+            id="trial-complete-heading"
+            ref={completeHeadingRef}
+            tabIndex={-1}
+            className="k-display text-[28px] sm:text-[32px] leading-[1.18] text-white focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:rounded"
+          >
+            Enter your verification code
+          </h1>
+          <p className="text-[15px] leading-[1.55] text-white/85">
+            If{' '}
+            <span className="font-medium text-white [overflow-wrap:anywhere]">
+              {requestedEmail}
+            </span>{' '}
+            is new to {brand.name}, look for an 8-digit code in your inbox
+            or junk folder. It expires in 10 minutes.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={!hydrated || busy || resending}
+            aria-busy={resending}
+            onClick={handleResendCode}
+            className={secondaryButtonClass}
+          >
+            {resending ? 'Sending code…' : 'Resend code'}
+          </button>
+          <button
+            type="button"
+            onClick={handleChangeEmail}
+            disabled={busy}
+            className={clsx(touchLinkClass, 'disabled:cursor-not-allowed disabled:opacity-60')}
+          >
+            Change email
+          </button>
+        </div>
+
+        {resendStatus && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="trial-resend-status"
+            className="rounded-[10px] border border-emerald-400/35 bg-emerald-500/10 px-4 py-3 text-sm leading-[1.5] text-emerald-100"
+          >
+            {resendStatus}
+          </div>
+        )}
+
+        <div
+          data-testid="trial-existing-owner"
+          className="flex flex-col gap-1 rounded-[12px] border border-white/15 bg-[#0E0E0E] px-4 py-3 text-sm leading-[1.5] text-white/85"
+        >
+          <p>
+            Already have a {brand.name} account with that address? You won’t
+            receive a trial code.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <Link
+              href="/auth/login"
+              onClick={clearPrivacyStorage}
+              className={clsx('font-medium', touchLinkClass)}
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/auth/forgot"
+              onClick={clearPrivacyStorage}
+              className={clsx('font-medium', touchLinkClass)}
+            >
+              Forgot password
+            </Link>
+          </div>
+        </div>
+
+        <form
+          method="post"
+          noValidate
+          onSubmit={handleCompleteSubmit}
+          className="flex w-full flex-col gap-4"
+        >
+          {/* Pair the new password with the requested address for password managers. */}
+          <input
+            type="email"
+            autoComplete="username"
+            name="email"
+            value={requestedEmail}
+            readOnly
+            hidden
+          />
+          {submitError && (
+            <div
+              role="alert"
+              ref={errorRef}
+              tabIndex={-1}
+              data-testid="trial-submit-error"
+              className={clsx(
+                'flex flex-col gap-2 rounded-[10px] border px-4 py-3 text-sm leading-[1.5]',
+                isWarningError(submitError.kind)
+                  ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
+                  : 'border-red-400/40 bg-red-500/10 text-red-200'
+              )}
+            >
+              <p>{submitError.message}</p>
+              {submitError.kind === 'duplicate' && (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                  <Link
+                    href="/auth/login"
+                    onClick={clearPrivacyStorage}
+                    className={clsx('font-medium', touchLinkClass)}
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/auth/forgot"
+                    onClick={clearPrivacyStorage}
+                    className={clsx('font-medium', touchLinkClass)}
+                  >
+                    Forgot password
+                  </Link>
+                </div>
+              )}
+              {(submitError.kind === 'disabled' ||
+                submitError.kind === 'unavailable' ||
+                submitError.kind === 'network' ||
+                submitError.kind === 'unexpected') && (
+                <div>
+                  <Link
+                    href="/auth/login"
+                    onClick={clearPrivacyStorage}
+                    className={clsx('font-medium', touchLinkClass)}
+                  >
+                    Sign in
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="trial-code"
+              className="text-sm font-medium text-white"
+            >
+              Verification code
+            </label>
+            <input
+              id="trial-code"
+              ref={codeRef}
+              name="code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{8}"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              disabled={busy}
+              value={code}
+              onChange={(event) => {
+                setCode(event.target.value);
+                clearCompleteFieldError('code');
+              }}
+              placeholder="8-digit code"
+              aria-invalid={completeFieldErrors.code ? 'true' : undefined}
+              aria-describedby={
+                completeFieldErrors.code
+                  ? 'trial-code-hint trial-code-error'
+                  : 'trial-code-hint'
+              }
+              className={clsx(
+                fieldClass,
+                'tracking-[0.16em] tabular-nums',
+                completeFieldErrors.code ? 'border-red-400' : 'border-[#333232]'
+              )}
+            />
+            <p id="trial-code-hint" className="text-xs text-white/65">
+              Enter all 8 digits from your email, including any leading zeros.
+            </p>
+            {completeFieldErrors.code && (
+              <p id="trial-code-error" className="text-xs text-red-300">
+                {completeFieldErrors.code}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="trial-company"
+              className="text-sm font-medium text-white"
+            >
+              Business name
+            </label>
+            <input
+              id="trial-company"
+              ref={companyRef}
+              name="company"
+              type="text"
+              autoComplete="organization"
+              required
+              disabled={busy}
+              value={company}
+              onChange={(event) => {
+                setCompany(event.target.value);
+                clearCompleteFieldError('company');
+              }}
+              placeholder="Your business name"
+              aria-invalid={completeFieldErrors.company ? 'true' : undefined}
+              aria-describedby={
+                completeFieldErrors.company ? 'trial-company-error' : undefined
+              }
+              className={clsx(
+                fieldClass,
+                completeFieldErrors.company
+                  ? 'border-red-400'
+                  : 'border-[#333232]'
+              )}
+            />
+            {completeFieldErrors.company && (
+              <p id="trial-company-error" className="text-xs text-red-300">
+                {completeFieldErrors.company}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="trial-password"
+              className="text-sm font-medium text-white"
+            >
+              Password
+            </label>
+            <div className="relative flex items-center">
+              <input
+                id="trial-password"
+                ref={passwordRef}
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                disabled={busy}
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  clearCompleteFieldError('password');
+                }}
+                placeholder="At least 12 characters"
+                aria-invalid={completeFieldErrors.password ? 'true' : undefined}
+                aria-describedby={
+                  completeFieldErrors.password
+                    ? 'trial-password-hint trial-password-error'
+                    : 'trial-password-hint'
+                }
+                className={clsx(
+                  fieldClass,
+                  'pr-16',
+                  completeFieldErrors.password
+                    ? 'border-red-400'
+                    : 'border-[#333232]'
+                )}
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-pressed={showPassword}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-1 inline-flex min-h-[44px] min-w-[48px] items-center justify-center rounded-md px-2.5 text-xs font-medium text-white/85 hover:text-white disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[#FFE15A]"
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            <p id="trial-password-hint" className="text-xs text-white/65">
+              12 to 64 characters (up to 72 bytes). A short passphrase of a few
+              words works well.
+            </p>
+            {completeFieldErrors.password && (
+              <p id="trial-password-error" className="text-xs text-red-300">
+                {completeFieldErrors.password}
+              </p>
+            )}
+          </div>
+
+          <div
+            className="flex flex-col gap-0.5 text-xs leading-[1.55] text-white/75"
+            data-testid="trial-consent"
+          >
+            <p>By starting your free trial, you agree to the terms and privacy policy below.</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <a
+                href={legalPaths.terms}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={touchLinkClass}
+              >
+                Terms of service
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+              <a
+                href={legalPaths.privacy}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={touchLinkClass}
+              >
+                Privacy policy
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={!hydrated || busy || resending}
+            aria-busy={busy}
+            className={clsx('mt-1', primaryButtonClass)}
+            style={{ backgroundColor: brand.colour }}
+          >
+            {busy ? 'Creating your free trial…' : 'Start 14-day free trial'}
+          </button>
+        </form>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      aria-labelledby="trial-signup-heading"
+      data-testid="trial-signup"
+      className="flex w-full min-w-0 flex-col gap-5 text-white"
+    >
+      <div className="flex flex-col gap-2.5">
+        <p className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
+          14 days free. No card needed.
+        </p>
+        <h1
+          id="trial-signup-heading"
+          className="k-display text-[28px] sm:text-[32px] leading-[1.18] text-white"
+        >
+          Start your free trial
+        </h1>
+        <p className="text-[15px] leading-[1.55] text-white/80">
+          {brand.name} writes social media drafts from your business details. You
+          decide what to share. We’ll email you an 8-digit code if you’re new here.
+        </p>
+      </div>
+
+      <form
+        method="post"
+        noValidate
+        onSubmit={handleStartSubmit}
+        className="flex w-full flex-col gap-4"
+      >
+        {submitError && (
+          <div
+            role="alert"
+            ref={errorRef}
+            tabIndex={-1}
+            data-testid="trial-submit-error"
+            className={clsx(
+              'flex flex-col gap-1.5 rounded-[10px] border px-4 py-3 text-sm leading-[1.5]',
+              isWarningError(submitError.kind)
+                ? 'border-amber-400/40 bg-amber-500/10 text-amber-100'
+                : 'border-red-400/40 bg-red-500/10 text-red-200'
+            )}
+          >
+            <p>{submitError.message}</p>
+            {(submitError.kind === 'network' ||
+              submitError.kind === 'unexpected' ||
+              submitError.kind === 'unavailable' ||
+              submitError.kind === 'throttled') && (
+              <button
+                type="button"
+                className={clsx(touchLinkClass, 'self-start')}
+                disabled={busy}
+                onClick={() => {
+                  const checked = validateTrialStartForm({ email });
+                  if (checked.ok && !submittingRef.current) {
+                    enterCode(checked.payload.email);
+                  }
+                }}
+              >
+                I already have a code
+              </button>
+            )}
+            {(submitError.kind === 'disabled' ||
+              submitError.kind === 'unavailable' ||
+              submitError.kind === 'unexpected' ||
+              submitError.kind === 'validation') && (
+              <div>
+                <Link
+                  href="/auth/login"
+                  onClick={clearPrivacyStorage}
+                  className={clsx('font-medium', touchLinkClass)}
+                >
+                  Sign in
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="trial-email"
+            className="text-sm font-medium text-white"
+          >
+            Email address
+          </label>
+          <input
+            id="trial-email"
+            ref={emailRef}
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            required
+            value={email}
+            onChange={(event) => handleEmailChange(event.target.value)}
+            placeholder="Email address"
+            aria-invalid={startFieldErrors.email ? 'true' : undefined}
+            aria-describedby={
+              startFieldErrors.email ? 'trial-email-error' : undefined
+            }
+            className={clsx(
+              fieldClass,
+              startFieldErrors.email ? 'border-red-400' : 'border-[#333232]'
+            )}
+          />
+          {startFieldErrors.email && (
+            <p id="trial-email-error" className="text-xs text-red-300">
+              {startFieldErrors.email}
+            </p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={!hydrated || busy}
+          aria-busy={busy}
+          className={clsx('mt-1', primaryButtonClass)}
+          style={{ backgroundColor: brand.colour }}
+        >
+          {busy ? 'Sending code…' : 'Send my code'}
+        </button>
+      </form>
+
+      <div className="border-t border-white/10 pt-3 text-center text-sm text-white/80">
+        <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
+          <span>Already have an account?</span>
+          <Link
+            href="/auth/login"
+            onClick={clearPrivacyStorage}
+            className={clsx('font-medium', touchLinkClass)}
+          >
+            Sign in
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
