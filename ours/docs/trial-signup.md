@@ -11,7 +11,7 @@ Same-origin JSON with exactly `{"email": "..."}` and nothing in the query. The a
 - For a new address, the server emails a one-time code of 8 random decimal digits to that address only. Subject "Your Kanosena verification code" (the brand name follows `NEXT_PUBLIC_BRAND_NAME`). The email says it expires in 10 minutes, not to share it, and to ignore the email if it was not expected. It has no link.
 - For an address that already has an account, nothing is sent, stored or changed. The answer is the same.
 - Asking again is the resend: same route, same limits. Every code sent stays usable until it expires or is spent. Typing the address again never voids a code already sent.
-- Success is always `200 {"sent": true}`.
+- An accepted request returns `200 {"sent": true}`.
 
 ## Step two: `POST /auth/trial/complete`
 
@@ -20,7 +20,7 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 - `email` as in step one. `code` is a string of exactly 8 digits, not trimmed. `company` is trimmed and must be 3–128 characters. `password` is not trimmed and must be a string of 12–64 characters, counted as the form counts them, and at most 72 bytes in UTF-8 (bcrypt ignores anything longer). So 6 two-byte letters (12 bytes) and 65 ASCII characters are both refused. The step-two DTO states all three password checks itself: class-validator drops a parent class's checks on a property once the subclass adds its own. Invalid details are refused before the code is checked or any attempt is counted, and do not use the code up.
 - The code is checked and spent in one Redis step, so of any simultaneous requests only one succeeds. Success spends every code sent to that address.
 - Then the server creates one local account that owns a new workspace, through upstream's own nested create. The account is stored activated in the same write. Nothing joins a team, sends an activation email, starts tracking or the newsletter, records attribution, or calls another service. No cookie, session or token is returned.
-- Success is `200 {"created": true}`. The page then signs in through the normal `POST /auth/login` with the same address and password.
+- Success is `200 {"created": true}`. The owner then chooses **Sign in** and uses the normal `POST /auth/login` flow with the same address and password.
 
 ## Wrong and expired codes
 
@@ -32,11 +32,11 @@ A code lasts 10 minutes. Every wrong code for an address counts one wrong guess 
 |---|---|---|
 | 200 | `{"sent": true}`, for new and existing addresses alike | `{"created": true}` |
 | 400 | Invalid address, extra fields, query data, wrong origin, a session or a live team invitation | The same, invalid details, or a wrong, expired, used or voided code (one answer for all) |
-| 403 | Optional durable workspace cap (`OURS_PUBLIC_TRIAL_CAP`) is `0` or full: same plain 403 with no personal data for new and existing addresses alike; no email is sent | Optional durable workspace cap is `0` or full (including losing a race for the last slot), checked only after a valid code and new-address check; plain 403 with no personal data, nothing created |
+| 403 | The cap is paused or full, or the rehearsal window or address does not qualify. No email is sent | The cap is paused or full, another request took the last place, or the rehearsal window or address does not qualify. No workspace is created |
 | 404 | Sign-up is off | Sign-up is off |
 | 409 | — | The code was right, but the address has an account (made since the code was sent) |
 | 429 | Too many attempts. Try again later | — |
-| 503 | Not available: email, Redis or the database not ready, invalid `OURS_PUBLIC_TRIAL_CAP`, the first workspace not yet created, or the email was not sent | Not available: Redis or the database not ready, or invalid `OURS_PUBLIC_TRIAL_CAP`. If it happens after the code was accepted, the code is spent: ask for a new one |
+| 503 | Mail, Redis, the database or the first workspace is unavailable, delivery failed, or the cap or rehearsal settings are invalid | Redis or the database is unavailable, or the cap or rehearsal settings are invalid. An accepted code stays spent. Check sign-in first if creation was uncertain |
 
 Validation errors keep Nest's usual 400 body, which names the field that failed. A wrong code gets a plain 400 without detail. Only someone holding a valid code for the address can see a 409.
 
@@ -95,6 +95,17 @@ To close sign-up, remove `OURS_PUBLIC_TRIALS` and redeploy. Accounts already cre
   - **No automatic refunds:** if `createOrgAndUser` throws or returns an unexpected result after a slot was reserved, the slot is kept. A database timeout, dropped connection or mid-flight error cannot reliably distinguish a rollback from a write that committed before the reply was lost; automatically calling `giveBack` on failure could under-count a workspace that actually exists and breach the cap. The stored count is therefore an upper bound on cap-era admissions; if a genuine failure consumes a slot and extra headroom is wanted, inspect `ours_usage_counter` and raise `OURS_PUBLIC_TRIAL_CAP`.
 - **Deployment across all instances:** every app instance serving `/auth/trial` must point at the same Postgres database and carry the same `OURS_PUBLIC_TRIAL_CAP` setting. Any instance running without `OURS_PUBLIC_TRIAL_CAP` skips the cap check altogether, and mixed values during a multi-instance rollout allow up to the highest configured value. (The live Cloudflare deployment runs a single container instance behind Durable Object `app-2`, replaced on var changes through `ours/deploy/cloudflare/wrangler.jsonc`.)
 - **Not a hard monetary cap or trial product limit:** `OURS_PUBLIC_TRIAL_CAP` bounds only how many new workspaces `/auth/trial` may admit. It does not change trial length, per-workspace allowances, prices or billing, and it is **not** a hard ceiling on total money spent across AI calls, email sending, search data or infrastructure (existing workspaces, other creation paths, retries and provider usage remain separate and still rely on per-workspace fair-use limits and provider-side billing limits).
+
+## Private rehearsal with one tester
+
+Keep normal registration disabled and checkout closed. Restrict the trial page and both API routes to the tester at the edge before enabling this window. A person who knows the address could otherwise request a code for that inbox. The code is still required to finish.
+
+- Set `OURS_TRIAL_TEST_UNTIL` to an absolute UTC deadline such as `2030-05-21T11:15:00Z`. Exactly three fractional digits are also allowed. Offsets, extra spaces and invalid dates are refused.
+- Supply `OURS_TRIAL_TEST_EMAIL_SHA256` as a private runtime secret. Use 64 lowercase hexadecimal characters from SHA-256 of the trimmed, lowercased address in UTF-8 without a trailing newline. Keep the digest and address out of source, logs and browser data. The frontend reads only public settings.
+- Both settings absent preserves the ordinary trial flow. If either is present, even empty, both must be valid and `OURS_PUBLIC_TRIAL_CAP` must be `1` for one place or `0` to pause. Invalid combinations return a generic `503`.
+- With a deadline set, normal sign-up links stay hidden. The direct page at `/auth/trial` requires the three public trial switches, one place configured and a valid future deadline. The server checks the address on every request, resend and completion. Dot and plus aliases do not match. Ordinary sign-in and account recovery continue to work.
+- A different inbox, an expired window or a pause at entry returns `403` before any attempt is counted, code is used, account is checked or message is sent. The server checks again after waiting for each operation. If the window closes after a code has been spent, the code stays spent. If it closes after the lifetime place has been reserved, no account is created and the place stays used. Stop and reconcile before any further attempt.
+- Close admission before removing either setting. Check the running Worker for retained secrets. Omitting a secret from deployment input can leave its previous value in place. A leftover digest with no deadline blocks the API even if the frontend shows public sign-up. Verify both settings are absent before any later public launch.
 
 ## Attempt limits
 

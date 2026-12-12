@@ -5,6 +5,7 @@
 // starts when the plan is first read. No invitations, payment, tracking,
 // newsletter or session, and it never reads into, changes or joins an
 // existing account.
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
   ServiceUnavailableException,
@@ -42,6 +43,53 @@ export const TRIAL_CAP_MAX = 2_147_483_647;
 
 const CANONICAL_CAP = /^(0|[1-9]\d*)$/;
 
+const STRICT_UTC_ISO =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{3}))?Z$/;
+
+const LOWERCASE_SHA256_HEX = /^[0-9a-f]{64}$/;
+
+export type TrialTestRestriction = {
+  untilMs: number;
+  emailDigest: Buffer;
+};
+
+// Strict UTC ISO-8601 timestamp (e.g. 2030-05-21T11:15:00Z, or .000Z).
+// Rejects offsets, lowercase t/z, whitespace and calendar rollovers.
+export function parseStrictUtcIso(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const match = STRICT_UTC_ISO.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const millisecond = match[7] ? Number(match[7]) : 0;
+  if (
+    month < 1 || month > 12 ||
+    day < 1 || day > 31 ||
+    hour > 23 || minute > 59 || second > 59
+  ) {
+    return null;
+  }
+  const ms = Date.UTC(year, month - 1, day, hour, minute, second, millisecond);
+  if (!Number.isFinite(ms)) return null;
+  const date = new Date(ms);
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second ||
+    date.getUTCMilliseconds() !== millisecond
+  ) {
+    return null;
+  }
+  return ms;
+}
+
 // Absent: no cap (null, never reads or writes the durable counter).
 // Explicitly configured: only a canonical base-10 non-negative integer within
 // Prisma Int range; 0 pauses new sign-ups. Anything else fails closed 503.
@@ -58,6 +106,42 @@ export function trialWorkspaceCap(env: NodeJS.ProcessEnv = process.env): number 
   return limit;
 }
 
+// Optional fail-closed single-tester rehearsal restriction.
+// Both OURS_TRIAL_TEST_UNTIL and OURS_TRIAL_TEST_EMAIL_SHA256 absent: null
+// (existing public-trial behaviour unchanged).
+// Either present (including empty string): both must be strictly valid, and
+// OURS_PUBLIC_TRIAL_CAP must be '0' (paused) or '1' (one-place rehearsal).
+// Anything missing, empty, malformed or out of range fails closed with 503.
+export function trialTestRestriction(
+  cap: number | null,
+  env: NodeJS.ProcessEnv = process.env
+): TrialTestRestriction | null {
+  const untilRaw = env.OURS_TRIAL_TEST_UNTIL;
+  const digestRaw = env.OURS_TRIAL_TEST_EMAIL_SHA256;
+  if (untilRaw === undefined && digestRaw === undefined) return null;
+
+  const untilMs = parseStrictUtcIso(untilRaw);
+  if (
+    untilMs === null ||
+    typeof digestRaw !== 'string' ||
+    !LOWERCASE_SHA256_HEX.test(digestRaw) ||
+    (cap !== 0 && cap !== 1)
+  ) {
+    throw new ServiceUnavailableException();
+  }
+  return { untilMs, emailDigest: Buffer.from(digestRaw, 'hex') };
+}
+
+const matchesTrialTestEmail = (email: string, expectedDigest: Buffer) => {
+  const actualDigest = createHash('sha256')
+    .update(email.trim().toLowerCase(), 'utf8')
+    .digest();
+  return (
+    actualDigest.length === expectedDigest.length &&
+    timingSafeEqual(actualDigest, expectedDigest)
+  );
+};
+
 @Injectable()
 export class TrialSignupService {
   constructor(
@@ -73,6 +157,16 @@ export class TrialSignupService {
     if (!publicTrialsOn()) throw new NotFoundException();
     if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
     const cap = trialWorkspaceCap();
+    const restriction = trialTestRestriction(cap);
+    if (restriction) {
+      if (
+        cap !== 1 ||
+        Date.now() >= restriction.untilMs ||
+        !matchesTrialTestEmail(email, restriction.emailDigest)
+      ) {
+        throw new ForbiddenException();
+      }
+    }
     if (process.env.DISALLOW_PLUS && email.includes('+')) throw new BadRequestException();
     return cap;
   }
@@ -133,26 +227,41 @@ export class TrialSignupService {
   // usable. At capacity, every address gets the same 403 before any account
   // lookup or email.
   async request(email: string, source: string) {
-    const cap = this.check(email);
-    await this.count('code', source, email);
-    if (cap !== null) await this.assertCapRoom(cap);
-    if (await this.taken(email)) return { sent: true };
-    const code = await this.trials.issue(email);
-    if (!(await this.deliver(email, code))) throw new ServiceUnavailableException();
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    let cap = this.check(normalizedEmail);
+    await this.count('code', source, normalizedEmail);
+    cap = this.check(normalizedEmail);
+    if (cap !== null) {
+      await this.assertCapRoom(cap);
+      this.check(normalizedEmail);
+    }
+    const exists = await this.taken(normalizedEmail);
+    this.check(normalizedEmail);
+    if (exists) return { sent: true };
+    const code = await this.trials.issue(normalizedEmail);
+    this.check(normalizedEmail);
+    if (!(await this.deliver(normalizedEmail, code))) throw new ServiceUnavailableException();
     return { sent: true };
   }
 
   // Step two. Spend the code first and never restore it: a failure after
   // this point needs a new code.
   async complete(body: TrialCompleteDto, ip: string, userAgent: string) {
-    const { email, code, company, password } = body;
-    const cap = this.check(email);
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const { code, company, password } = body;
+    let cap = this.check(email);
     if (!(await this.trials.consume(email, code))) throw new BadRequestException();
+    cap = this.check(email);
 
     // Only someone holding a code sent to this address learns that it has
     // an account (one created since the code was sent).
-    if (await this.taken(email)) throw new ConflictException();
-    if (cap !== null) await this.reserveCapSlot(cap);
+    const exists = await this.taken(email);
+    cap = this.check(email);
+    if (exists) throw new ConflictException();
+    if (cap !== null) {
+      await this.reserveCapSlot(cap);
+      this.check(email);
+    }
     let created: Awaited<ReturnType<OrganizationRepository['createOrgAndUser']>>;
     try {
       // Upstream's nested create hashes the password and makes the owner of

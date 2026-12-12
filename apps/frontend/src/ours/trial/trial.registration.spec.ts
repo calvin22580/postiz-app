@@ -118,6 +118,8 @@ const fillCompleteForm = (values: {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
+  vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
   mock.fetch.mockReset();
   mock.internalFetch.mockReset();
   mock.notFound.mockClear();
@@ -238,6 +240,50 @@ describe('flag gating for /auth/trial and /auth', () => {
     expect(screen.getByTestId('upstream-register')).toBeTruthy();
     expect(screen.queryByTestId('trial-signup')).toBeNull();
     expect(mock.internalFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps /auth on closed registration during a controlled rehearsal window and allows only /auth/trial while cap is 1 and timestamp is unexpired', async () => {
+    const until = '2030-05-21T11:15:00Z';
+    const untilMs = Date.UTC(2030, 4, 21, 11, 15, 0, 0);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(untilMs - 60_000);
+    enablePublicTrials();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', until);
+    mock.internalFetch.mockResolvedValue({
+      json: async () => ({ register: false }),
+    });
+
+    const authElement = await AuthPage({
+      searchParams: Promise.resolve({ provider: '' }),
+    });
+    render(authElement);
+    expect(screen.getByTestId('registration-closed')).toBeTruthy();
+    expect(screen.queryByTestId('trial-signup')).toBeNull();
+    cleanup();
+
+    render(createElement(TrialPage));
+    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+    cleanup();
+
+    now.mockReturnValue(untilMs);
+    expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+
+    now.mockReturnValue(untilMs - 60_000);
+    for (const badCap of [undefined, '0', '2', '']) {
+      vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', badCap);
+      expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+    }
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    for (const badUntil of [
+      '',
+      '2030-05-21',
+      '2030-05-21T11:15:00+00:00',
+      '2030-02-29T11:15:00Z',
+    ]) {
+      vi.stubEnv('OURS_TRIAL_TEST_UNTIL', badUntil);
+      expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+    }
+    now.mockRestore();
   });
 });
 
