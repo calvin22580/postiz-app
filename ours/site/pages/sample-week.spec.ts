@@ -6,6 +6,14 @@ import { join } from 'node:path';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
 const sample = read('sample-week/index.html');
+// This is a standalone script loaded by a deferred script tag, with no module exports.
+const sampleScript = '../public/sample-week/week.js';
+const pagePaths = (folder = ''): string[] =>
+  readdirSync(join(__dirname, '..', 'public', folder), { withFileTypes: true }).flatMap((entry) => {
+    const path = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) return pagePaths(path);
+    return entry.isFile() && entry.name === 'index.html' ? [path] : [];
+  });
 const html = (source: string) => new DOMParser().parseFromString(source, 'text/html');
 const get = (id: string) => document.getElementById(id)!;
 const click = (id: string) => get(id).click();
@@ -24,8 +32,7 @@ it('offers a sample from the homepage and explains what approval does', () => {
 });
 
 it('keeps the same promise on every page and in link previews', () => {
-  const pages = readdirSync(join(__dirname, '..', 'public'), { recursive: true })
-    .filter((path): path is string => typeof path === 'string' && /(^|\/)index\.html$/.test(path));
+  const pages = pagePaths();
   expect(pages).toContain('app/index.html');
   expect(pages).toContain('social-media-for/tradespeople/index.html');
   for (const path of pages) {
@@ -54,7 +61,7 @@ it('keeps five readable drafts and a plain email address without JavaScript', ()
   expect(read('sample-week/week.js')).not.toMatch(
     /\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie)\b/,
   );
-  for (const el of page.querySelectorAll('[src], link[rel="stylesheet"]')) {
+  for (const el of Array.from(page.querySelectorAll('[src], link[rel="stylesheet"]'))) {
     expect(el.getAttribute('src') || el.getAttribute('href')).toMatch(/^\.?\/(?!\/)/);
   }
 });
@@ -63,7 +70,7 @@ describe('sample week', () => {
   beforeEach(async () => {
     document.body.replaceChildren(...Array.from(html(sample).body.children));
     vi.resetModules();
-    await import('../public/sample-week/week.js');
+    await import(sampleScript);
   });
 
   it('offers a shorter version of each draft and wraps to the next undecided day', () => {
