@@ -608,11 +608,21 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   decision was saved meanwhile) is never applied as live. It is kept once,
   on that subscription's record for the organisation the subscription
   names, before Stripe is read again, so a later conflict, a failed read or
-  a retry can't lose it. Any end of that subscription saved for that
-  organisation, by this delivery or another, then ends the free trial it
-  replaced. Nothing is kept for a pending checkout, a price we don't know,
-  a subscription on record for another organisation, or an organisation
-  with no plan row. One read is counted once when an end is dated.
+  a retry can't lose it. Recording new live evidence advances the
+  subscription's `liveRevision` and the plan's `billingRevision` together
+  in the same transaction (without granting access), so earlier unpaid
+  reads retry instead of slipping through and overlapping reads started
+  after the sighting keep the earliest end date. Any end of that
+  subscription saved for that organisation, by this delivery or another,
+  then ends the free trial it replaced. Nothing is kept and
+  `billingRevision` does not advance for a pending checkout, a price we
+  don't know, a subscription on record for another organisation, a
+  duplicate stale live read already recorded at the current revision, or an
+  organisation with no plan row. Once a subscription already seen live has
+  ended for good (`terminal`), a stale live read only restarts its end date
+  when it started after the first end was saved, so an old active read
+  delayed past both an unpaid/paused end and cancellation keeps the earlier
+  date. One read is counted once when an end is dated.
   It never throws; a failure answers 500 and Stripe retries. A second live
   subscription for one organisation, a subscription named by another
   organisation, or a price we don't know, is logged as an error for a person
