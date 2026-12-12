@@ -28,6 +28,7 @@ import { PerformanceController } from '@gitroom/backend/ours/performance.control
 import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
+import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
@@ -114,6 +115,11 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: DirectPostingGuard,
+    },
+    // OURS (2026-12-12): no new calendar schedules after the plan ends
+    {
+      provide: APP_GUARD,
+      useClass: CalendarPlanGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

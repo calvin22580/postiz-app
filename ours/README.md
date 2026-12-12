@@ -512,8 +512,13 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
 - **Fair use**: AI cost logged in `ours_ai_usage` is capped per plan
   (`aiSpendUsd`). The owner sees a fair-use message, never the amount.
 - **Trial**: starts the first time an organisation is seen, `OURS_TRIAL_DAYS`
-  long (14). Its allowance covers the whole trial. When it ends, new AI work,
-  approvals and new channels stop until a plan is chosen; scheduled posts still go out.
+  long (14). Its allowance covers the whole trial. When a trial or paid plan
+  ends, new AI work, approvals and new channels stop. The signed-in calendar
+  also stops new schedules, immediate publication, retries and republishing.
+  Existing scheduled posts still go out. Owners can save drafts, cancel, move
+  or edit existing scheduled posts on the same channel. Adding a reply or
+  changing to a new repeat interval needs an active plan, even after the
+  first publication. A reschedule shows the date the calendar reads back.
 
 Settings (all optional):
 
