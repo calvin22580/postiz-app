@@ -1,0 +1,160 @@
+// OURS (2026-12-12): exercise our descriptions and validation against the
+// actual upstream tool schemas. Channel lookups and writes stay in memory.
+import { describe, expect, it, vi } from 'vitest';
+import dayjs from 'dayjs';
+import { standardSchemaToJSONSchema } from '@mastra/core/schema';
+import type { z } from 'zod';
+import { runWithContext } from '@gitroom/nestjs-libraries/chat/async.storage';
+import { IntegrationListTool } from '@gitroom/nestjs-libraries/chat/tools/integration.list.tool';
+import { IntegrationSchedulePostTool } from '@gitroom/nestjs-libraries/chat/tools/integration.schedule.post';
+import { connectorInstructions, connectorTools } from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
+
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
+
+const post = {
+  integrationId: 'sample-week',
+  isPremium: false,
+  date: '2026-12-15T10:00:00Z',
+  shortLink: false,
+  postsAndComments: [{ content: 'We repair porch roofs.', attachments: [] }],
+  settings: [],
+} as const;
+
+const setup = () => {
+  const integrations = {
+    getIntegrationById: vi.fn(async () => ({ id: post.integrationId, providerIdentifier: 'sandbox' })),
+  };
+  const posts = {
+    validatePosts: vi.fn(async () => [{ valid: true, errors: true }]),
+    createPost: vi.fn(async (_org: string, _draft: { date: string }) => [{ postId: 'draft-1', integration: post.integrationId }]),
+  };
+  const upstream = {
+    integrationList: new IntegrationListTool(integrations as never).run(),
+    integrationSchedulePostTool: new IntegrationSchedulePostTool(posts as never, integrations as never).run(),
+  };
+  const assertCanSave = vi.fn();
+  const tools = connectorTools({
+    upstream,
+    connectorService: { assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn() },
+    postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
+    profileOn: false,
+  });
+  const save = tools.integrationSchedulePostTool;
+  const execute = (socialPost: unknown[]) =>
+    runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
+      save.execute!({ socialPost }, { requestContext: new Map() } as never)
+    );
+  return { tools, schema: save.inputSchema as unknown as z.AnyZodObject, assertCanSave, posts, execute };
+};
+
+describe('assistant connector tool guidance', () => {
+  it('keeps the optional channel filter without pointing to an unavailable tool', () => {
+    const { tools } = setup();
+    const list = tools.integrationList;
+    const schema = list.inputSchema as unknown as z.AnyZodObject;
+    expect(list.description).not.toMatch(/groupList/i);
+    expect(schema.shape.group.description).not.toMatch(/groupList/i);
+    expect(schema.parse({})).toEqual({});
+    expect(schema.parse({ group: 'customer-1' })).toEqual({ group: 'customer-1' });
+  });
+
+  it('explains when to avoid saving, how to supply plain text and which drafts can be deleted', () => {
+    const { tools, schema } = setup();
+    for (const text of [connectorInstructions(false), tools.integrationSchedulePostTool.description]) {
+      expect(text).toMatch(/do not call .*only to publish, skip approval or change a scheduled post/i);
+    }
+    const content = schema.shape.socialPost.element.shape.postsAndComments.element.shape.content;
+    expect(content.description).toMatch(/plain text/i);
+    expect(tools.deletePostTool.description).toContain('any connected assistant');
+  });
+});
+
+describe('assistant draft inputs', () => {
+  it('keeps calendar timestamps without a suffix valid in the schema shown to clients', () => {
+    const { tools } = setup();
+    const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });
+    const date = 'properties.socialPost.items.properties.date';
+    expect(schema).toHaveProperty(`${date}.type`, 'string');
+    expect(schema).not.toHaveProperty(`${date}.format`, 'date-time');
+  });
+
+  it('rejects empty lists and malformed times before saving any part of a batch', async () => {
+    const { schema, assertCanSave, posts, execute } = setup();
+    const invalidDates = [
+      '',
+      'not-a-date',
+      '2026-12-15',
+      '2026-02-29T10:00:00Z',
+      '2026-12-15T24:00:00',
+      '2026-12-15T10:60:00Z',
+      '2026-12-15T10:00:00+00:60',
+      '2026-12-15T10:00:00+24:00',
+      '2026-12-15T10:00:00+01',
+    ];
+    for (const socialPost of [
+      [],
+      [{ ...post, postsAndComments: [] as const }],
+      ...invalidDates.map((date) => [post, { ...post, date }]),
+    ]) {
+      expect(schema.safeParse({ socialPost }).success).toBe(false);
+      expect(await execute(socialPost)).toMatchObject({ error: true });
+    }
+    expect(assertCanSave).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['2027-03-28T01:30:00', '2027-03-28T01:30:00Z'],
+    ['2027-06-08T09:00:00.239', '2027-06-08T09:00:00.239Z'],
+    ['2027-10-31T01:30:00', '2027-10-31T01:30:00Z'],
+    ['2027-06-08T10:00:00+01:00', '2027-06-08T10:00:00+01:00'],
+    ['2027-06-08T05:00:00-04:00', '2027-06-08T05:00:00-04:00'],
+    ['2027-06-08T10:00:00+0100', '2027-06-08T10:00:00+0100'],
+  ])('keeps UTC calendar entries and explicit offsets unambiguous for %s', async (input, expected) => {
+    const { posts, execute } = setup();
+    await execute([{ ...post, date: input }]);
+    // PostsRepository stores the result of dayjs(date).toDate().
+    const sent = posts.createPost.mock.calls[0];
+    expect(dayjs(sent[1].date).toDate().getTime()).toBe(Date.parse(expected));
+    expect(posts.createPost).toHaveBeenCalledExactlyOnceWith(
+      'workspace',
+      expect.objectContaining({ type: 'draft', date: expected }),
+      'MCP'
+    );
+  });
+
+  it('preserves the proposed instant, plain text and HTML as drafts only', async () => {
+    const { schema, posts, execute } = setup();
+    const inputs = [
+      { ...post, type: 'now' },
+      {
+        ...post,
+        date: '2026-12-20T10:00:00',
+        type: 'schedule',
+        postsAndComments: [{ ...post.postsAndComments[0], content: '<p>Hello</p>' }],
+      },
+      { ...post, date: '2028-02-29T09:30:00.125Z' },
+      { ...post, date: '2026-12-20T11:00:00+01:00' },
+    ];
+    expect(schema.parse({ socialPost: inputs }).socialPost[0]).toEqual(post);
+    await execute(inputs);
+    expect(posts.createPost).toHaveBeenCalledTimes(inputs.length);
+    inputs.forEach(({ date }, index) => {
+      const expected = index === 1 ? '2026-12-20T10:00:00Z' : date;
+      expect(posts.createPost).toHaveBeenNthCalledWith(
+        index + 1,
+        'workspace',
+        expect.objectContaining({ type: 'draft', date: expected }),
+        'MCP'
+      );
+    });
+  });
+
+  it('still requires attachments and validates their paths even on drafts', () => {
+    const { schema } = setup();
+    for (const part of [{ content: 'Hello' }, { content: 'Hello', attachments: ['file.txt'] }]) {
+      expect(schema.safeParse({ socialPost: [{ ...post, postsAndComments: [part] }] }).success).toBe(false);
+    }
+  });
+});

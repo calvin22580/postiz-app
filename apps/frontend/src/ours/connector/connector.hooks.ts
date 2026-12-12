@@ -43,9 +43,10 @@ export interface ConnectorStatus {
   profileShared: boolean;
   // our OAuth issuer, added to every answer the consent screen sends back
   issuer?: string;
+  workspace?: { id: string; name: string };
 }
 
-// Only whether it is on (no database reads): for the menu and the consent screen.
+// Settings and the signed-in workspace for consent, with no additional database reads.
 export const useConnectorStatus = () => {
   const fetch = useFetch();
   return useSWR<ConnectorStatus>(
@@ -55,7 +56,9 @@ export const useConnectorStatus = () => {
       if (!res.ok) throw new Error('load failed');
       return res.json();
     },
-    { revalidateOnFocus: false }
+    // Keep the displayed organisation steady until a deliberate reload.
+    // The authorisation route rejects a different active organisation.
+    { revalidateOnFocus: false, revalidateOnReconnect: false }
   );
 };
 
