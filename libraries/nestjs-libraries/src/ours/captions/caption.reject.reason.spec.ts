@@ -84,7 +84,7 @@ describe('CaptionRepository.setRejectReason', () => {
       },
       data: { rejectReason: 'salesy' },
     });
-    expect(await repo.setRejectReason('org-1', 'd1', 'salesy')).toBe('same');
+    expect(await repo.setRejectReason('org-1', 'd1', 'salesy')).toBe('unchanged');
     expect(await repo.setRejectReason('org-1', 'd1', 'tone')).toBe('changed');
     expect(rows[0].rejectReason).toBe('tone');
   });
@@ -95,7 +95,7 @@ describe('CaptionRepository.setRejectReason', () => {
       repo.setRejectReason('org-1', 'd1', 'salesy'),
       repo.setRejectReason('org-1', 'd1', 'salesy'),
     ]);
-    expect(results.sort()).toEqual(['changed', 'same']);
+    expect(results.sort()).toEqual(['changed', 'unchanged']);
     expect(rows[0].rejectReason).toBe('salesy');
   });
 
@@ -134,6 +134,37 @@ describe('CaptionService.setRejectReason keeps one signal per answer', () => {
     // a later retry of the same answer is still fine, and still not kept again
     await expect(service.setRejectReason('org-1', 'd1', 'salesy')).resolves.toEqual(expect.objectContaining({ week: null }));
     expect(reasons()).toEqual(['org-1/d1/salesy']);
+  });
+
+  it('keeps a newer answer when another tab finishes before a retry reads back', async () => {
+    const { service, rows, reasons, updateMany } = setup([row({ rejectReason: 'salesy' })]);
+    const write = updateMany.getMockImplementation()!;
+    updateMany.mockImplementationOnce(async (args) => {
+      const result = await write(args);
+      expect(result.count).toBe(0);
+      await service.setRejectReason('org-1', 'd1', 'tone');
+      return result;
+    });
+
+    await service.setRejectReason('org-1', 'd1', 'salesy');
+    expect(rows[0].rejectReason).toBe('tone');
+    expect(reasons()).toEqual(['org-1/d1/tone']);
+    expect(updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('still refuses a stale retry when the post was brought back in the meantime', async () => {
+    const { service, rows, reasons, updateMany } = setup([row({ rejectReason: 'salesy' })]);
+    const write = updateMany.getMockImplementation()!;
+    updateMany.mockImplementationOnce(async (args) => {
+      const result = await write(args);
+      expect(result.count).toBe(0);
+      await service.restore('org-1', 'd1');
+      return result;
+    });
+
+    await expect(service.setRejectReason('org-1', 'd1', 'salesy')).rejects.toMatchObject({ status: 400 });
+    expect(rows[0]).toMatchObject({ status: 'PENDING_APPROVAL', rejectReason: null });
+    expect(reasons()).toEqual([]);
   });
 
   it('still keeps a changed reason, and a reason after bringing it back and rejecting again', async () => {

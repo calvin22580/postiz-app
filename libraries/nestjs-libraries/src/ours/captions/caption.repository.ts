@@ -308,11 +308,8 @@ export class CaptionRepository {
   }
 
   // Content engine E1: why the owner rejected it (optional, while rejected).
-  // 'changed' only when the reason is new for this rejection: the update
-  // itself checks the reason differs, so of two identical answers at once
-  // only one can change it. 'same' when the post, still rejected, already
-  // has this reason (a retry); null when it isn't rejected. Prisma's `not`
-  // leaves out an empty reason, hence the OR.
+  // Only a changed reason adds evidence, even on simultaneous taps.
+  // Include empty reasons explicitly because Prisma excludes null from 'not'.
   async setRejectReason(orgId: string, id: string, reason: string) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
@@ -326,16 +323,13 @@ export class CaptionRepository {
     if (count === 1) {
       return 'changed' as const;
     }
-    const same = await this._draft.model.oursCaptionDraft.findFirst({
-      where: {
-        organizationId: orgId,
-        id,
-        status: OursCaptionStatus.REJECTED,
-        rejectReason: reason,
-      },
+    // A retry that changed nothing may now see a newer answer from another
+    // tab. Refresh the week without overwriting it. Restored posts still fail.
+    const rejected = await this._draft.model.oursCaptionDraft.findFirst({
+      where: { organizationId: orgId, id, status: OursCaptionStatus.REJECTED },
       select: { id: true },
     });
-    return same ? ('same' as const) : null;
+    return rejected ? ('unchanged' as const) : null;
   }
 
   // Takes one of the caption's AI rewrites before the (billed) call is made,
