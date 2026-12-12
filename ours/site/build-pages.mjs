@@ -27,7 +27,7 @@ const APP_PATH = '/app/';
 const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
-const LASTMOD = '2026-12-11';
+const LASTMOD = '2026-12-12';
 const EARLY_ACCESS = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 
@@ -67,11 +67,11 @@ function head({ title, description, path, type = 'article' }) {
 <meta property="og:title" content="${esc(title.replace(/ \| Kanosena$/, ''))}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${ORIGIN}/og-image.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Kanosena: you approve, we handle the rest.">
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="${ORIGIN}/logo-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="Kanosena">
+<meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#6B3BFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -225,9 +225,9 @@ ${header}
       <p class="lede">${esc(t.lede)}</p>
       <div class="ctas">
         <a class="btn btn-butter" href="${EARLY_ACCESS}">Request early access</a>
-        <a class="btn btn-ghost" href="#example">See an example week</a>
+        <a class="btn btn-ghost" href="${t.slug === 'tradespeople' ? '/sample-week/' : '#example'}">${t.slug === 'tradespeople' ? 'Try a roofer’s week' : 'See an example week'}</a>
       </div>
-      <p class="small">Every business starts with a 14-day free trial, no card needed. Nothing is posted until you approve it.</p>
+      <p class="small">We invite a few businesses at a time. Each starts with a 14-day free trial, no card needed.</p>
     </div>
   </div>
 
@@ -285,7 +285,7 @@ ${header}
       <div class="week" aria-label="Example of the weekly approval screen for a made-up business">
         <div class="week-top">
           <h3>This week’s posts</h3>
-          <small>${esc(t.example.label)} (made up) · 1 of 3 approved</small>
+          <small>${esc(t.example.label)} (made up) · 1 of 3 approved · Nothing scheduled</small>
         </div>
         <div class="cards">
         ${t.example.cards.map(card).join('\n        ')}
@@ -299,13 +299,13 @@ ${header}
     <div class="wrap">
       <div class="section-head">
         <h2>How Kanosena <span class="hl">helps</span></h2>
-        <p>You approve. We handle the rest.</p>
+        <p>We draft. You decide.</p>
       </div>
       <ul class="helps">
         <li><b>We read your website</b><span>We build a short profile of your business, and every fact shows where it came from. You can edit any of it.</span></li>
         <li><b>We write your week</b><span>Posts and simple branded graphics in your colours, written only from your profile, with UK dates and seasons in mind.</span></li>
-        <li><b>You approve every post</b><span>Approve, edit, reject or ask for a new version. Only the posts you approve are scheduled.</span></li>
-        <li><b>We post and report back</b><span>Approved posts go out to your Facebook Page or Instagram business account, and we show you how they did. <a href="${ACCOUNTS_PATH}">LinkedIn and more are on the way</a>.</span></li>
+        <li><b>You review each draft</b><span>Keep the words you like, make changes, reject a draft or ask for a new version.</span></li>
+        <li><b>You choose when to share</b><span>Approving a weekly draft doesn’t schedule it. Copy the words you like into your calendar and choose a time. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
       </ul>
     </div>
   </section>
@@ -485,7 +485,7 @@ function aboutPage() {
   <section id="what">
     <div class="wrap narrow prose">
       <h2>What we do</h2>
-      <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena reads your website, writes a week of posts with simple branded graphics in your colours, and publishes only the posts you approve, at the times you agree.</p>
+      <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena uses your website to draft a week of posts with simple graphics in your colours. Approving a weekly draft doesn’t schedule it. You can copy the words into your calendar and choose where and when to share them.</p>
       <p>We are in early access: we are letting businesses in a few at a time and working closely with each one, and every business starts with a 14-day free trial. Facebook, Instagram, X, Tumblr and Discord are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
@@ -517,7 +517,7 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     eyebrow: 'About us',
     h1Html: '<span class="hl">About</span> Kanosena',
-    lede: 'Kanosena writes social media posts for UK small businesses from their own website, and publishes only the ones the owner approves.',
+    lede: 'Kanosena turns your website into a week of social media drafts. You choose which ones to share.',
     body,
   });
 }
@@ -547,7 +547,7 @@ function accountsPage() {
     <div class="wrap">
       <div class="section-head">
         <h2>Available <span class="hl">now</span></h2>
-        <p>You sign in on the platform’s own page and choose what to allow. From every account you connect we also keep an access token, the ID and link of each post we publish for you, and its statistics.</p>
+        <p>You sign in on the platform’s own page and choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them. Approving a weekly draft doesn’t schedule it. Use the calendar to choose what to share and when.</p>
       </div>
       <ul class="accts">
         ${now.map(platformCard).join('\n        ')}
@@ -608,12 +608,12 @@ function appPage() {
   const body = `<section id="what">
     <div class="wrap narrow prose">
       <h2>What Kanosena does</h2>
-      <p>Kanosena is a web app for UK businesses with 1 to 20 staff. It takes the weekly job of posting on social media off the owner’s hands, without taking away their say:</p>
+      <p>Kanosena is a web app for UK businesses with 1 to 20 staff. Here’s how it helps you write and plan your posts.</p>
       <ol>
         <li><strong>We read your website.</strong> You give us your web address and we build a short profile of your business. Every fact shows where it came from, and you can edit any of it.</li>
         <li><strong>We write your week.</strong> A week of posts with simple branded graphics in your colours, written only from your profile.</li>
-        <li><strong>You approve.</strong> You approve, edit, reject or ask for a new version of each post. Only the posts you approve are scheduled.</li>
-        <li><strong>We post and report back.</strong> Approved posts go out at the planned time to the accounts you connected, and we show you how they did.</li>
+        <li><strong>You review each draft.</strong> Approve, edit, reject or ask for a new version.</li>
+        <li><strong>You choose when to share.</strong> Approving a weekly draft doesn’t schedule it. Copy its words into your calendar, choose a connected account and set a time.</li>
       </ol>
       <p>You can connect ${list('now')} today. ${list('next')} are on the way: we switch each one on once the platform has approved our app and we have tested it.</p>
     </div>
@@ -644,10 +644,10 @@ function appPage() {
     path: APP_PATH,
     name: 'The Kanosena app',
     title: 'Kanosena: what the app does and how it uses your data | Kanosena',
-    description: 'Kanosena is a social media app for UK small businesses: it drafts posts from your website and publishes only the ones you approve. What it does, and how it uses Google Business Profile data.',
+    description: 'How Kanosena drafts posts from your website, how you schedule them and how the app uses Google Business Profile data.',
     eyebrow: 'The app',
     h1Html: '<span class="hl">Kanosena</span>',
-    lede: 'Kanosena is a social media service for UK small businesses. It drafts posts from your own website and publishes only the ones you approve to the accounts you connect.',
+    lede: 'Kanosena is a social media service for UK small businesses. It drafts posts from your website. You can schedule posts separately in the calendar.',
     body,
   });
 }
@@ -748,11 +748,13 @@ ${footer}`;
 }
 
 function sitemap() {
-  const urls = ['/', APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
+  // Hand-written pages change independently of the generated pages.
+  const authored = { '/': '2026-12-12', '/sample-week/': '2026-12-12' };
+  const urls = [...Object.keys(authored), APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}
+${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${authored[u] ?? LASTMOD}</lastmod></url>`).join('\n')}
 </urlset>
 `;
 }

@@ -67,14 +67,14 @@ export const trades = [
     example: {
       label: 'Example café',
       cards: [
-        { wh: 'Mon 30/11 · 08:00 · Instagram', ok: 'Goes out Mon 30/11 at 08:00', kick: 'From today', big: 'Mince pie season', cp: 'Mince pies are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.', src: 'Source: the “Christmas menu” page on your website', art: { bg: '#2E4B3C', fg: '#F6EFD9', acc: '#E9B949', font: 'Georgia,"Times New Roman",serif' } },
+        { wh: 'Mon 30/11 · 08:00 · Instagram', ok: 'Not scheduled', kick: 'From today', big: 'Mince pie season', cp: 'Mince pies are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.', src: 'Source: the “Christmas menu” page on your website', art: { bg: '#2E4B3C', fg: '#F6EFD9', acc: '#E9B949', font: 'Georgia,"Times New Roman",serif' } },
         { wh: 'Wed 02/12 · 12:00 · Facebook', kick: 'Book now', big: 'Weekday Christmas lunches', cp: 'We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.', src: 'Source: your “Book a table” page', art: { bg: '#F6EFD9', fg: '#2E4B3C', acc: '#B5492F', font: 'Georgia,"Times New Roman",serif' } },
         { wh: 'Fri 04/12 · 17:00 · Instagram', kick: 'Opening hours', big: 'Open till 9pm Fridays', cp: 'We are open until 9pm every Friday in December. Come in out of the cold.', src: 'Source: your opening hours page', art: { bg: '#E9B949', fg: '#2E4B3C', acc: '#2E4B3C', font: 'Georgia,"Times New Roman",serif' } },
       ],
     },
     faq: [
       ['Will you post offers or prices I haven’t mentioned?', 'No. Posts are written from what your own website says. If a price or an offer isn’t there, it won’t appear in a post. You can add details to your business profile at any time.'],
-      ['Can I change a post before it goes out?', 'Yes. Edit any word, reject a post or ask for a new version. Only the posts you approve are scheduled, and you can change or cancel a scheduled post before it goes out.'],
+      ['Can I change a post before it goes out?', 'Yes. Edit any word, reject a post or ask for a new version. Scheduling is a separate step. You can change or cancel a scheduled post before it goes out.'],
       ['Do I need to take photos?', 'No. Each post comes with a simple branded graphic in your own colours, so you have something to post every week even when there is no time for photos.'],
     ],
   },
@@ -129,7 +129,7 @@ export const trades = [
     example: {
       label: 'Example salon',
       cards: [
-        { wh: 'Mon 30/11 · 09:00 · Instagram', ok: 'Goes out Mon 30/11 at 09:00', kick: 'December', big: 'Book your party hair', cp: 'December fills up quickly. If you want your hair done for a Christmas do, book now so we can fit you in.', src: 'Source: your “Book online” page', art: { bg: '#1E1B2E', fg: '#F7E7E1', acc: '#E7A4B0', font: '"Didot","Bodoni MT",Georgia,serif' } },
+        { wh: 'Mon 30/11 · 09:00 · Instagram', ok: 'Not scheduled', kick: 'December', big: 'Book your party hair', cp: 'December fills up quickly. If you want your hair done for a Christmas do, book now so we can fit you in.', src: 'Source: your “Book online” page', art: { bg: '#1E1B2E', fg: '#F7E7E1', acc: '#E7A4B0', font: '"Didot","Bodoni MT",Georgia,serif' } },
         { wh: 'Wed 02/12 · 12:30 · Facebook', kick: 'Gift vouchers', big: 'Vouchers in any amount', cp: 'Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.', src: 'Source: your “Gift vouchers” page', art: { bg: '#F7E7E1', fg: '#1E1B2E', acc: '#B0566A', font: '"Didot","Bodoni MT",Georgia,serif' } },
         { wh: 'Fri 04/12 · 18:00 · Instagram', kick: 'Aftercare', big: 'Keep your colour bright', cp: 'A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.', src: 'Source: your “Colour” page', art: { bg: '#E7A4B0', fg: '#1E1B2E', acc: '#1E1B2E', font: '"Didot","Bodoni MT",Georgia,serif' } },
       ],
@@ -193,15 +193,15 @@ export const trades = [
     example: {
       label: 'Example heating engineer',
       cards: [
-        { wh: 'Mon 30/11 · 07:30 · Facebook', ok: 'Goes out Mon 30/11 at 07:30', kick: 'Winter', big: 'Boiler playing up?', cp: 'Cold mornings are when boilers show they need attention. We still have service slots in December, so give us a call to book yours.', src: 'Source: your “Boiler servicing” page', art: { bg: '#0E3B66', fg: '#FFFFFF', acc: '#FF8A00', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
+        { wh: 'Mon 30/11 · 07:30 · Facebook', ok: 'Not scheduled', kick: 'Winter', big: 'Boiler playing up?', cp: 'Cold mornings are when boilers show they need attention. We still have service slots in December, so give us a call to book yours.', src: 'Source: your “Boiler servicing” page', art: { bg: '#0E3B66', fg: '#FFFFFF', acc: '#FF8A00', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
         { wh: 'Wed 02/12 · 12:00 · Facebook', kick: 'Quick tip', big: 'Find your stopcock', cp: 'Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.', src: 'Source: your “Emergency plumbing” page', art: { bg: '#FFFFFF', fg: '#0E3B66', acc: '#FF8A00', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
         { wh: 'Fri 04/12 · 17:00 · Instagram', kick: 'Christmas', big: 'On call for emergencies', cp: 'We are on call for heating and plumbing emergencies over Christmas. Our holiday hours are on our website.', src: 'Source: your “Opening hours” page', art: { bg: '#FF8A00', fg: '#0E3B66', acc: '#0E3B66', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
       ],
     },
     faq: [
-      ['I’m out on jobs all day. How much time does this take?', 'Only one step needs you: reading the week’s posts, changing anything you want and approving them. We schedule them for the right times.'],
+      ['I’m out on jobs all day. How much time does this take?', 'You can review one draft at a time between jobs. If you want to share it, copy the words into your calendar and choose a time.'],
       ['Will you say I’m registered with a scheme?', 'Only if your website says so. Posts are written from your own website, and you check every post before it goes out.'],
-      ['Can I post to my business Facebook Page?', 'Yes. We post to Facebook Pages and Instagram business accounts, not personal profiles. LinkedIn Pages are on the way.'],
+      ['Can I post to my business Facebook Page?', 'Yes. Choose your connected Facebook Page in the calendar and set a time. You can also use an Instagram professional account linked to a Facebook Page.'],
     ],
   },
 
@@ -256,7 +256,7 @@ export const trades = [
     example: {
       label: 'Example estate agency',
       cards: [
-        { wh: 'Mon 30/11 · 08:30 · Facebook', ok: 'Goes out Mon 30/11 at 08:30', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, council tax band C, freehold. Full details and viewings on our website.', src: 'Source: the listing on your website', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { wh: 'Mon 30/11 · 08:30 · Facebook', ok: 'Not scheduled', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, council tax band C, freehold. Full details and viewings on our website.', src: 'Source: the listing on your website', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
         { wh: 'Wed 02/12 · 12:00 · Facebook', kick: 'For landlords', big: 'Renting rules are changing', cp: 'Renting rules in England are changing. We have written a plain-English guide for landlords on our website, and we are happy to talk it through.', src: 'Source: your “Landlord news” page', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#9C7B3C', font: 'Georgia,"Times New Roman",serif', italic: true } },
         { wh: 'Fri 04/12 · 17:30 · Instagram', kick: 'Thinking of moving?', big: 'Book a free valuation', cp: 'Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.', src: 'Source: your “Valuations” page', art: { bg: '#C9A45C', fg: '#1C2B4A', acc: '#1C2B4A', font: 'Georgia,"Times New Roman",serif', italic: true } },
       ],
@@ -264,7 +264,7 @@ export const trades = [
     faq: [
       ['Do you replace the property portals?', 'No. The portals are where buyers and tenants search. Kanosena keeps your own Facebook Page and Instagram account active with posts you approve.'],
       ['Will you make claims about our results?', 'No. Posts are written from what your own website says. We don’t invent figures, reviews or awards.'],
-      ['Do you post to LinkedIn too?', 'Not yet. LinkedIn Pages are on the way: we add them once LinkedIn has approved our app and we have tested it. Until then we post to Facebook Pages and Instagram business accounts.'],
+      ['Do you post to LinkedIn too?', 'LinkedIn Pages are on the way. We’ll add them once LinkedIn has approved our app and we’ve tested it.'],
     ],
   },
 
@@ -324,13 +324,13 @@ export const trades = [
     example: {
       label: 'Example accountancy firm',
       cards: [
-        { wh: 'Mon 30/11 · 08:00 · Facebook', ok: 'Goes out Mon 30/11 at 08:00', kick: 'Self Assessment', big: 'Two months to 31 January', cp: 'The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.', src: 'Source: your “Self Assessment” page', art: { bg: '#0F3D3A', fg: '#FFFFFF', acc: '#7FD1AE', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
+        { wh: 'Mon 30/11 · 08:00 · Facebook', ok: 'Not scheduled', kick: 'Self Assessment', big: 'Two months to 31 January', cp: 'The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.', src: 'Source: your “Self Assessment” page', art: { bg: '#0F3D3A', fg: '#FFFFFF', acc: '#7FD1AE', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
         { wh: 'Wed 02/12 · 12:00 · Facebook', kick: 'Making Tax Digital', big: 'Over £30,000? April 2027', cp: 'Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.', src: 'Source: your “Making Tax Digital” page', art: { bg: '#FFFFFF', fg: '#0F3D3A', acc: '#2A8C69', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
         { wh: 'Fri 04/12 · 16:00 · Instagram', kick: 'Quick tip', big: 'Snap every receipt', cp: 'Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.', src: 'Source: your “Bookkeeping” page', art: { bg: '#7FD1AE', fg: '#0F3D3A', acc: '#0F3D3A', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
       ],
     },
     faq: [
-      ['Is LinkedIn included?', 'It is on the way. We add LinkedIn Pages once LinkedIn has approved our app and we have tested it. For now we post to Facebook Pages and Instagram business accounts, which suit local clients.'],
+      ['Is LinkedIn included?', 'It is on the way. We add LinkedIn Pages once LinkedIn has approved our app and we have tested it. You can already schedule a post for a Facebook Page or a linked Instagram professional account.'],
       ['Will posts give tax advice?', 'Posts explain dates and changes in general terms, written from your own website, and invite people to get in touch. You approve every post before it goes out.'],
       ['Can I add my own news?', 'Yes. You can edit any post, and the business profile we write from can be updated at any time.'],
     ],
@@ -389,7 +389,7 @@ export const trades = [
     example: {
       label: 'Example dental practice',
       cards: [
-        { wh: 'Mon 30/11 · 08:00 · Facebook', ok: 'Goes out Mon 30/11 at 08:00', kick: 'New patients', big: 'Now taking new patients', cp: 'We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.', src: 'Source: your “New patients” page', art: { bg: '#E9F4F7', fg: '#0B4F6C', acc: '#20A4C4', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
+        { wh: 'Mon 30/11 · 08:00 · Facebook', ok: 'Not scheduled', kick: 'New patients', big: 'Now taking new patients', cp: 'We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.', src: 'Source: your “New patients” page', art: { bg: '#E9F4F7', fg: '#0B4F6C', acc: '#20A4C4', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
         { wh: 'Wed 02/12 · 12:30 · Instagram', kick: 'Healthy teeth', big: 'Two minutes, twice a day', cp: 'Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.', src: 'Source: your “Looking after your teeth” page', art: { bg: '#0B4F6C', fg: '#FFFFFF', acc: '#7FD8EA', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
         { wh: 'Fri 04/12 · 17:00 · Facebook', kick: 'Christmas', big: 'Our holiday opening hours', cp: 'Our Christmas and New Year opening hours are on our website, along with who to call if you need urgent care while we are closed.', src: 'Source: your “Opening hours” page', art: { bg: '#20A4C4', fg: '#FFFFFF', acc: '#0B4F6C', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
       ],
@@ -397,7 +397,7 @@ export const trades = [
     faq: [
       ['Will posts call our dentists specialists?', 'Only if your website does. Posts are written from your own website, and you check every post before it goes out.'],
       ['Will you post before-and-after photos?', 'No. Each post comes with a simple branded graphic in your colours. We don’t create or alter clinical photos.'],
-      ['Which platforms do you post to?', 'Facebook Pages and Instagram business accounts for now, with LinkedIn Pages and more on the way. Personal profiles aren’t supported.'],
+      ['Which platforms do you post to?', 'You can schedule posts for a Facebook Page, a linked Instagram professional account, X, Tumblr or a Discord server. LinkedIn Pages are on the way.'],
     ],
   },
 ];

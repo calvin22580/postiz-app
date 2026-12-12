@@ -1,0 +1,140 @@
+<!doctype html>
+<!-- OURS (2026-12-12): the five drafts and email address also work without JavaScript. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="application-name" content="Kanosena">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'; connect-src 'none'; form-action 'none'">
+<meta name="theme-color" content="#6B3BFF">
+<title>One roofing job, five Facebook drafts | Kanosena</title>
+<meta name="description" content="Try a week of posts for a fictional UK roofer. Shorten, edit, keep or skip each Facebook draft. No account needed and nothing gets posted.">
+<link rel="canonical" href="https://kanosena.com/sample-week/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="One roofing job, five Facebook drafts | Kanosena">
+<meta property="og:description" content="Try a sample week for a fictional UK roofer. No account needed and nothing gets posted.">
+<meta property="og:url" content="https://kanosena.com/sample-week/">
+<meta property="og:image" content="https://kanosena.com/logo-512.png">
+<link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="./week.css">
+<script src="./week.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#review">Skip to drafts</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Kanosena home"><img src="/logo-512.png" width="36" height="36" alt="">Kanosena</a>
+    <nav aria-label="Main">
+      <a class="hide-sm" href="/#how">How it works</a>
+      <a class="hide-sm" href="/#pricing">Pricing</a>
+      <a class="btn btn-butter btn-sm" href="#request">Request a sample</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <h1>One roofing job. <span class="hl">Five posts.</span></h1>
+      <p>Try a week of Facebook drafts for a fictional UK roofer. No account needed. Nothing gets posted.</p>
+    </div>
+  </div>
+
+  <div class="wrap workspace">
+    <aside aria-labelledby="note">
+      <img src="./porch.svg" width="360" height="210" alt="Illustration of the porch with six replacement tiles marked in yellow">
+      <div class="note">
+        <h2 class="hand" id="note">The roofer’s note</h2>
+        <p>“42 clay tiles off a porch. Kept 36. Replaced six cracked ones with reclaimed tiles to match.”</p>
+      </div>
+      <p class="facts">The firm takes progress photos and gives written quotes for small repairs.</p>
+    </aside>
+
+    <div class="review" id="review" tabindex="-1">
+      <div id="controls" hidden>
+        <div class="progress">
+          <strong id="score"></strong>
+          <button id="reset" class="link">Reset week</button>
+        </div>
+        <div id="days" role="group" aria-label="Review a day"></div>
+      </div>
+      <noscript>Read all five drafts below. Turn on JavaScript to try editing and choosing posts.</noscript>
+
+      <div id="drafts">
+        <article>
+          <h2 tabindex="-1"><span>Monday</span> The job</h2>
+          <p data-short="We kept 36 of the 42 tiles on this porch. Six matching reclaimed ones took the place of the cracked tiles.">We took 42 clay tiles off this porch and put 36 of them straight back. The other six were cracked. We found reclaimed tiles to match.</p>
+        </article>
+        <article>
+          <h2 tabindex="-1"><span>Tuesday</span> A question we hear</h2>
+          <p data-short="Worried the repair will stand out? We used reclaimed clay tiles on this porch to match the old ones.">Can you repair an old roof without leaving a patch of bright new tiles? On this porch, the answer was in a stack of reclaimed clay tiles.</p>
+        </article>
+        <article>
+          <h2 tabindex="-1"><span>Wednesday</span> Behind the scenes</h2>
+          <p data-short="We take photos as we go, so you can see what’s underneath before the tiles go back on.">Our favourite photo is the one we take halfway through. It’s your chance to see what’s under the tiles before they go back on.</p>
+        </article>
+        <article>
+          <h2 tabindex="-1"><span>Thursday</span> A useful tip</h2>
+          <p data-short="A question worth asking before you accept a roofing quote is ‘What can we keep?’">Two quotes for the same job? Check what stays, what gets replaced and who takes the old materials away.</p>
+        </article>
+        <article>
+          <h2 tabindex="-1"><span>Friday</span> An invitation</h2>
+          <p data-short="We do small roof repairs too. If you’d like a written quote, send us a private message with your area and what’s wrong.">Just a couple of tiles? We do small repairs too. For a written quote, message us privately with your area and what you’ve noticed.</p>
+        </article>
+      </div>
+
+      <div id="actions" class="actions" hidden>
+        <button class="btn btn-violet" id="keep">Keep</button>
+        <button class="btn btn-line" id="edit">Edit</button>
+        <button class="link" id="shorten">Shorten</button>
+        <button class="link" id="skip">Skip</button>
+      </div>
+      <div id="editing" hidden>
+        <label for="editor">Edit this draft</label>
+        <p id="hint">Use fictional details only. Up to 800 characters.</p>
+        <textarea id="editor" rows="5" maxlength="800" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="hint error"></textarea>
+        <p id="error" role="alert"></p>
+        <div class="actions">
+          <button class="btn btn-violet" id="save">Save edit</button>
+          <button class="btn btn-line" id="cancel">Cancel</button>
+        </div>
+      </div>
+      <p id="status" role="status"></p>
+      <button id="back" class="link" hidden>Back to your week</button>
+      <div id="results" hidden>
+        <h2 id="summary" tabindex="-1"></h2>
+        <p id="outcome"></p>
+        <a href="#request">Request your own sample</a>
+        <div id="kept"></div>
+      </div>
+      <p class="privacy">Your edits and choices stay on this page. Reload to clear them. Shorter versions are prewritten.</p>
+    </div>
+  </div>
+
+  <section id="request" class="wrap" aria-labelledby="ask" tabindex="-1">
+    <div>
+      <h2 id="ask">What could we write for you?</h2>
+      <p>Email us your website and a line about a recent job. Leave out customer details. We’ll reply with a sample and explain early access.</p>
+    </div>
+    <div>
+      <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=A%20sample%20week%20for%20my%20business">Request my sample by email</a>
+      <p>Or write to <strong>support@kanosena.com</strong></p>
+      <p>You send the email. Your edits aren’t included.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <nav class="wrap foot-links" aria-label="Footer">
+    <a href="/">Kanosena home</a>
+    <a href="/about/">About us</a>
+    <a href="/privacy/">Privacy policy</a>
+    <a href="/terms/">Terms of service</a>
+    <a href="https://github.com/calvin22580/postiz-app">Source code</a>
+  </nav>
+</footer>
+</body>
+</html>

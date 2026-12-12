@@ -191,8 +191,18 @@ export class CaptionService {
       Date.now() - week.startedAt.getTime() > STALE_AFTER_MS
     ) {
       const errorMessage = 'Writing your captions took too long. Please try again.';
-      await this._captionRepository.failWeek(orgId, week.id, errorMessage);
-      week = { ...week, status: OursCaptionWeekStatus.FAILED, errorMessage };
+      const { count } = await this._captionRepository.failWeek(
+        orgId, week.id, errorMessage, week.startedAt
+      );
+      if (count === 1) {
+        week = { ...week, status: OursCaptionWeekStatus.FAILED, errorMessage };
+      } else {
+        // The writer finished or the owner retried while this poll was open.
+        week = await this._captionRepository.latestWeek(orgId);
+        if (!week) {
+          return { week: null, nextWeekStart: nextWeek };
+        }
+      }
     }
     const drafts =
       week.status === OursCaptionWeekStatus.READY
@@ -274,7 +284,7 @@ export class CaptionService {
 
   async runWriting(
     orgId: string,
-    week: Pick<StoredCaptionWeek, 'id' | 'weekStart' | 'timezone'>,
+    week: Pick<StoredCaptionWeek, 'id' | 'weekStart' | 'timezone' | 'startedAt'>,
     facts: CaptionFact[],
     tone: string,
     writer: CaptionWriter = createCaptionWriter(),
@@ -338,10 +348,11 @@ export class CaptionService {
           text: c.text,
           facts: c.facts.map(storedFact),
         })),
-      });
-      if (!saved) {
-        this._logger.warn(`Caption week ${week.id} for org=${orgId} was no longer being written; results discarded`);
+      }, week.startedAt);
+      if (saved) {
+        return;
       }
+      this._logger.warn(`Caption week ${week.id} for org=${orgId} was no longer being written; results discarded`);
     } catch (e) {
       // a week that wasn't written doesn't count towards the plan
       await this._planService.giveBack(orgId, ticket);
@@ -354,9 +365,14 @@ export class CaptionService {
         week.id,
         known
           ? (e as Error).message
-          : 'Something went wrong while writing your captions. Please try again.'
+          : 'Something went wrong while writing your captions. Please try again.',
+        week.startedAt
       );
+      return;
     }
+    // Discarded captions have already been logged for fair use. Return the
+    // week outside the writer's error handler so a refund is never retried.
+    await this._planService.giveBack(orgId, ticket);
   }
 
   // Milestone 7: a week is written only for as many platforms as the plan

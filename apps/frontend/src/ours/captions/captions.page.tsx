@@ -4,7 +4,7 @@
 // approve, edit, rewrite or reject it (Milestone 5). Nothing is scheduled
 // until they approve it: on a Sandbox channel, or with OURS_REAL_CHANNEL_POSTS
 // on, on the business's own channel for each platform.
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import clsx from 'clsx';
@@ -32,6 +32,7 @@ import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import {
   aPlatform,
   CaptionCard,
+  type CaptionCopy,
   Destination,
   PLATFORMS,
   PrimarySmallButton,
@@ -227,8 +228,7 @@ const ChannelBar: FC<{
   if (!data.sandboxEnabled && !data.realEnabled) {
     return (
       <Notice testId="captions-channel-note">
-        These posts are saved for you to read through. Approving and scheduling
-        will be switched on once your social media accounts are connected.
+        Your drafts are saved. To share one, choose Copy text and paste the words into a new post in your calendar.
       </Notice>
     );
   }
@@ -471,7 +471,8 @@ const ReviewBar: FC<{
   );
 };
 
-const WeekList: FC<{ week: CaptionWeek; onChanged: () => void }> = ({ week, onChanged }) => {
+const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = ({ week, onChanged }) => {
+  const latestCopy = useRef<CaptionCopy | null>(null);
   const { data: channels } = useCaptionChannels();
   const { data: brandKit } = useBrandKit();
   const brandVersion = brandKit ? `${brandKit.colour}-${brandKit.updatedAt}` : 'default';
@@ -527,7 +528,9 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => void }> = ({ week, onCh
           : approvedCount === week.captions.length
           ? `All ${week.captions.length} posts are approved.`
           : `Nothing is waiting for you. ${approvedCount} of ${week.captions.length} posts are approved.`}{' '}
-        Nothing is posted until you approve it.
+        {channels?.sandboxEnabled && !channels.realEnabled
+          ? 'Approval here is a test. To share a draft on your own account, choose Copy text and paste it into a new post in your calendar.'
+          : 'Nothing is posted until you approve it.'}
       </p>
       {week.demo && (
         <Notice tone="demo" testId="captions-demo-notice">
@@ -616,6 +619,7 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => void }> = ({ week, onCh
               destination={destinationFor(c)}
               canConnect={realMode}
               brandVersion={brandVersion}
+              latestCopy={latestCopy}
               onChanged={onChanged}
             />
           ))}

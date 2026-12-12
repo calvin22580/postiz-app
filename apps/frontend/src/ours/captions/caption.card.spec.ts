@@ -1,0 +1,339 @@
+// @vitest-environment jsdom
+// OURS: "Copy text" on a waiting post (12/12/2026). Approving onto real
+// channels is off, so the owner copies a draft's words into the calendar. The
+// copy touches only the clipboard and never reports a copy of other words.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement, type ComponentProps, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
+
+const serverFetch = vi.hoisted(() => vi.fn());
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
+// the graphic loads its own preview from the server; it isn't part of this
+vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({ CaptionGraphic: (): null => null }));
+vi.mock('next/link', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    default: ({ href, children, prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) =>
+      h('a', { href, ...rest, 'data-prefetch': String(prefetch) }, children),
+  };
+});
+
+import { CaptionCard } from '@gitroom/frontend/ours/captions/caption.card';
+
+// what the owner sees, line breaks and emoji included
+const TEXT = 'Fresh sourdough this Saturday 🥖\n\nOpen 8am to 2pm.\nSee you there! 👋🏽';
+const NEW_TEXT = 'A new version 🍞\nwith different words.';
+
+const caption = (over: Partial<Caption> = {}): Caption => ({
+  id: 'caption-1',
+  platform: 'facebook',
+  scheduledFor: '2026-12-14T08:30:00.000Z',
+  theme: 'Weekend bakes',
+  text: TEXT,
+  facts: [],
+  status: 'PENDING_APPROVAL',
+  channelId: null,
+  postId: null,
+  calendar: null,
+  approvedAt: null,
+  editedAt: null,
+  rejectedAt: null,
+  rejectReason: null,
+  rewritesLeft: 2,
+  previousText: null,
+  maxLength: 63206,
+  notInProfile: [],
+  graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+  ...over,
+});
+
+const SANDBOX = { channelId: 'sandbox-1', channelName: 'Sandbox · Bakery', real: false };
+const OWN = { channelId: 'facebook-1', channelName: 'Bakery Facebook Page', real: true };
+
+type Props = ComponentProps<typeof CaptionCard>;
+const props = (over: Partial<Props> = {}): Props => ({
+  caption: caption(),
+  week: { demo: false, demoRewrites: false },
+  destination: SANDBOX,
+  canConnect: false,
+  brandVersion: 'default',
+  onChanged: vi.fn(),
+  latestCopy: { current: null },
+  ...over,
+});
+const card = (p: Props) => createElement(CaptionCard, p);
+
+const setClipboard = (clipboard: unknown) =>
+  Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+
+const status = () => screen.getByTestId('caption-copy-status');
+
+// a clipboard write the test finishes when it chooses
+const pendingWrite = () => {
+  let finish = () => {};
+  const writeText = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+  return { writeText, finish: () => finish() };
+};
+
+const network = vi.fn();
+
+beforeEach(() => {
+  serverFetch.mockReset();
+  network.mockReset();
+  vi.stubGlobal('fetch', network);
+});
+
+afterEach(() => {
+  cleanup();
+  window.getSelection()?.removeAllRanges();
+  vi.unstubAllGlobals();
+  setClipboard(undefined);
+});
+
+describe('Copy text', () => {
+  it('copies the saved words exactly as shown and touches nothing else', async () => {
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    const p = props();
+    const before = window.location.href;
+    render(card(p));
+    expect(status().textContent).toBe('');
+
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    expect(screen.getByTestId('caption-text').textContent).toBe(TEXT);
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(TEXT);
+    // no server, no saving, approving or scheduling, no page change
+    expect(serverFetch).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+    expect(p.onChanged).not.toHaveBeenCalled();
+    expect(window.location.href).toBe(before);
+    expect(screen.getByTestId('caption-card').getAttribute('data-status')).toBe('PENDING_APPROVAL');
+  });
+
+  it('says where to schedule it when approving only goes to a Sandbox channel', async () => {
+    setClipboard({ writeText: vi.fn(async () => {}) });
+    render(card(props()));
+
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    expect(status().getAttribute('role')).toBe('status');
+    expect(within(status()).getByRole('link').getAttribute('data-prefetch')).toBe('false');
+    expect(status().getAttribute('data-outcome')).toBe('copied');
+    expect(status().textContent).toBe(
+      'Copied. To share it, paste it into a new post in your calendar, then choose an account and a time.'
+    );
+    expect(within(status()).getByRole('link', { name: 'your calendar' }).getAttribute('href')).toBe('/launches');
+  });
+
+  it('says where to schedule it when there is no channel to approve onto', async () => {
+    setClipboard({ writeText: vi.fn(async () => {}) });
+    render(card(props({ destination: null })));
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    expect(within(status()).getByRole('link', { name: 'your calendar' }).getAttribute('href')).toBe('/launches');
+  });
+
+  it('just confirms the copy when approving schedules it on the owner’s own account', async () => {
+    setClipboard({ writeText: vi.fn(async () => {}) });
+    render(card(props({ destination: OWN })));
+
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    expect(status().textContent).toBe('Copied.');
+    expect(within(status()).queryByRole('link')).toBeNull();
+  });
+
+  it('selects the words and explains copying them by hand when the browser refuses', async () => {
+    const writeText = vi.fn(async () => {
+      throw new DOMException('Write permission denied.', 'NotAllowedError');
+    });
+    setClipboard({ writeText });
+    render(card(props()));
+
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    expect(writeText).toHaveBeenCalledWith(TEXT);
+    expect(status().getAttribute('data-outcome')).toBe('manual');
+    expect(status().textContent).toBe(
+      'Your browser didn’t let us copy it. Select the words above and copy them yourself, then paste them into a new post in your calendar.'
+    );
+    expect(status().textContent).not.toContain('Copied');
+    const selection = window.getSelection()!;
+    expect(selection.rangeCount).toBe(1);
+    expect(selection.getRangeAt(0).toString()).toBe(TEXT);
+    expect(serverFetch).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('explains copying by hand when there is no clipboard at all', async () => {
+    setClipboard(undefined);
+    render(card(props({ destination: OWN })));
+
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    expect(status().textContent).toBe('Your browser didn’t let us copy it. Select the words above and copy them yourself.');
+    expect(window.getSelection()!.getRangeAt(0).toString()).toBe(TEXT);
+  });
+
+  it('drops the confirmation once the post has new words', async () => {
+    setClipboard({ writeText: vi.fn(async () => {}) });
+    const p = props();
+    const { rerender } = render(card(p));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+    expect(status().textContent).toContain('Copied.');
+
+    rerender(card({ ...p, caption: caption({ text: NEW_TEXT, previousText: TEXT }) }));
+
+    expect(screen.getByTestId('caption-text').textContent).toBe(NEW_TEXT);
+    expect(status().textContent).toBe('');
+  });
+
+  it('never confirms a copy that finishes after the words changed', async () => {
+    const clipboard = pendingWrite();
+    setClipboard({ writeText: clipboard.writeText });
+    const p = props();
+    const { rerender } = render(card(p));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    rerender(card({ ...p, caption: caption({ text: NEW_TEXT, previousText: TEXT }) }));
+    await act(async () => clipboard.finish());
+
+    expect(status().textContent).toBe('');
+  });
+
+  it('reports the latest click when an earlier one finishes last', async () => {
+    let refuseFirst = () => {};
+    const writeText = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<void>((_, reject) => (refuseFirst = () => reject(new Error('denied')))))
+      .mockImplementationOnce(async () => {});
+    setClipboard({ writeText });
+    render(card(props()));
+
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+    await act(async () => refuseFirst());
+
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(status().getAttribute('data-outcome')).toBe('copied');
+    expect(window.getSelection()!.rangeCount).toBe(0);
+  });
+
+  it('keeps only the latest result across days, including a late refusal', async () => {
+    let refuse = () => {};
+    const writeText = vi.fn()
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = () => reject(new Error('refused')))))
+      .mockResolvedValueOnce(undefined);
+    setClipboard({ writeText });
+    const p = props();
+    render(card(p));
+    render(card({ ...p, caption: caption({ id: 'another', text: NEW_TEXT }) }));
+    const [first, second] = screen.getAllByTestId('caption-copy');
+    const [a, b] = screen.getAllByTestId('caption-copy-status');
+    await act(async () => fireEvent.click(first));
+    expect(a.textContent).toContain('Copied.');
+    await act(async () => fireEvent.click(second));
+    expect(a.textContent).toBe('');
+    expect(b.textContent).toContain('Copied.');
+    await act(async () => fireEvent.click(first));
+    expect(b.textContent).toBe('');
+    await act(async () => fireEvent.click(second));
+    await act(async () => refuse());
+    expect(a.textContent).toBe('');
+    expect(b.textContent).toContain('Copied.');
+    expect(window.getSelection()!.rangeCount).toBe(0);
+    expect(writeText.mock.calls.map(([text]) => text)).toEqual([TEXT, NEW_TEXT, TEXT, NEW_TEXT]);
+    expect(serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('waits for the saved edit to come back before offering Copy text again', async () => {
+    let finish = () => {};
+    const onChanged = () => new Promise<void>((resolve) => (finish = resolve));
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    serverFetch.mockResolvedValueOnce({ ok: true });
+    const p = props({ onChanged });
+    const { rerender } = render(card(p));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: NEW_TEXT } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(screen.queryByTestId('caption-copy')).toBeNull();
+    rerender(card({ ...p, caption: caption({ text: NEW_TEXT }) }));
+    await act(async () => finish());
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+    expect(writeText).toHaveBeenCalledWith(NEW_TEXT);
+    expect(serverFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('never confirms a copy that finishes after the owner started editing', async () => {
+    const clipboard = pendingWrite();
+    setClipboard({ writeText: clipboard.writeText });
+    render(card(props()));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
+
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    await act(async () => clipboard.finish());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(status().textContent).toBe('');
+  });
+
+  it('isn’t offered while editing or rewriting, so unsaved or old words are never copied', () => {
+    setClipboard({ writeText: vi.fn(async () => {}) });
+    render(card(props()));
+
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: 'Words not saved yet' } });
+    expect(screen.queryByTestId('caption-copy')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.click(screen.getByTestId('caption-rewrite'));
+    expect(screen.getByTestId('caption-rewrite-panel')).toBeTruthy();
+    expect(screen.queryByTestId('caption-copy')).toBeNull();
+  });
+
+  it('is only on waiting posts', () => {
+    for (const status of ['APPROVED', 'REJECTED'] as const) {
+      render(card(props({ caption: caption({ status }) })));
+      expect(screen.getByTestId('caption-card').getAttribute('data-status')).toBe(status);
+      expect(screen.queryByTestId('caption-copy')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('puts copying first for the Sandbox and approval first for a real destination', () => {
+    const p = props();
+    const { rerender } = render(card(p));
+    expect(screen.getAllByRole('button')[0]).toBe(screen.getByTestId('caption-copy'));
+    rerender(card({ ...p, destination: OWN }));
+    expect(screen.getAllByRole('button')[0]).toBe(screen.getByTestId('caption-approve'));
+  });
+
+  it('keeps an unconfirmed edit on screen and avoids a second write', async () => {
+    const onChanged = vi.fn(async () => { throw new Error('offline'); });
+    serverFetch.mockResolvedValueOnce({ ok: true });
+    render(card(props({ onChanged })));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: NEW_TEXT } });
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    expect(screen.queryByTestId('caption-copy')).toBeNull();
+    expect((screen.getByTestId('caption-edit-text') as HTMLTextAreaElement).value).toBe(NEW_TEXT);
+    expect(screen.getByRole('alert').textContent).toContain('Reload this page');
+    expect(serverFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the Sandbox approve button and the check before approving', () => {
+    render(card(props({ caption: caption({ notInProfile: ['20% off'] }) })));
+
+    expect(screen.getByTestId('caption-approve').textContent).toBe('Approve and schedule on Sandbox · Bakery');
+    expect(screen.getByTestId('caption-check-note').textContent).toContain('Check before approving');
+    expect(screen.getByTestId('caption-copy').textContent).toBe('Copy text');
+  });
+});

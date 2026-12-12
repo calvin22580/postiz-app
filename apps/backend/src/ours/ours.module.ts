@@ -28,6 +28,7 @@ import { PerformanceController } from '@gitroom/backend/ours/performance.control
 import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
+import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
@@ -48,6 +49,10 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
+import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
+import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
+import { ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -61,16 +66,21 @@ const authenticatedController = [
   SearchController,
   ConnectorController,
   PhotosController,
+  ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
 // No sign-in: callers prove who they are another way (Stripe signs its
 // webhooks)
-const publicController = [StripeWebhookController];
+const publicController = [
+  StripeWebhookController,
+  ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
+];
 
 @Module({
   imports: [],
   controllers: [...authenticatedController, ...publicController],
   providers: [
+    ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
     BusinessProfileService,
     BusinessProfileRepository,
     AiUsageService,
@@ -113,6 +123,11 @@ const publicController = [StripeWebhookController];
     {
       provide: APP_GUARD,
       useClass: DirectPostingGuard,
+    },
+    // OURS (2026-12-12): no new calendar schedules after the plan ends
+    {
+      provide: APP_GUARD,
+      useClass: CalendarPlanGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected
