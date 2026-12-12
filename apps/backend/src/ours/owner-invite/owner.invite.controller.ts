@@ -11,13 +11,21 @@ import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.req
 import { OwnerEmailDto, OwnerRegistrationDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { OwnerInviteService } from './owner.invite.service';
 
-function checkRequest(req: Request, fields: string[]) {
+export function checkRequest(req: Request, fields: string[]) {
   if (
     !req.is('application/json') || !req.headers.origin ||
     req.headers.origin !== process.env.FRONTEND_URL ||
     !req.body || Array.isArray(req.body) || Object.keys(req.query).length ||
     Object.keys(req.body).some(key => !fields.includes(key))
   ) throw new BadRequestException();
+}
+
+// A new workspace never comes with a session, a team invitation or an
+// organisation selection.
+export function checkSignedOut(req: Request) {
+  if (['auth', 'org', 'showorg', 'impersonate'].some(key => req.cookies[key] || req.headers[key])) {
+    throw new BadRequestException();
+  }
 }
 
 function checkAdmin(req: Request, user: User) {
@@ -57,9 +65,7 @@ export class OwnerRegistrationController {
     @RealIP() ip: string, @UserAgent() userAgent: string
   ) {
     checkRequest(req, ['email', 'company', 'password', 'code']);
-    if (['auth', 'org', 'showorg', 'impersonate'].some(key => req.cookies[key] || req.headers[key])) {
-      throw new BadRequestException();
-    }
+    checkSignedOut(req);
     return this.service.register(body, ip, userAgent);
   }
 }

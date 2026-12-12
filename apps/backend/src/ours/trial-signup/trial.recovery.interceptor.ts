@@ -1,0 +1,55 @@
+// OURS: upstream's password reset (POST /auth/forgot) and activation resend
+// (POST /auth/resend-activation) email any matching account without a limit,
+// and the resend says whether an address has one. While the public trial
+// sign-up is on, both take same-origin JSON from our app only, count against
+// attempt limits of their own (apart from the verification codes and from
+// each other) and give one answer whatever the account's state. Upstream's
+// handlers still do the work: the reset link, its token and the activation
+// link are upstream's. Registered as a global interceptor in ours.module.ts
+// only with the sign-up, so no upstream file changes and other
+// installations keep upstream's routes as they are.
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor, RequestMethod } from '@nestjs/common';
+import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { Reflector } from '@nestjs/core';
+import { Request } from 'express';
+import { map, Observable } from 'rxjs';
+import { publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { checkRequest } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
+import { trialSourceOf } from './trial.signup.controller';
+import { TrialSignupService } from './trial.signup.service';
+
+// Upstream's routes on its '/auth' controller: their counters, the fields
+// its app sends, and the one answer.
+const ROUTES = new Map<string, { kind: 'forgot' | 'resend'; fields: string[]; answer: object }>([
+  ['/forgot', { kind: 'forgot', fields: ['email', 'provider'], answer: { forgot: true } }],
+  ['/resend-activation', { kind: 'resend', fields: ['email'], answer: { success: true } }],
+]);
+
+@Injectable()
+export class TrialRecoveryInterceptor implements NestInterceptor {
+  constructor(private _reflector: Reflector, private _trials: TrialSignupService) {}
+
+  async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
+    const route = context.getType() === 'http' && publicTrialsOn() ? this.route(context) : undefined;
+    if (!route) return next.handle();
+    const request = context.switchToHttp().getRequest<Request>();
+    // Our app's own forms only, refused before anything counts.
+    checkRequest(request, route.fields);
+    await this._trials.limitUpstream(route.kind, request.body.email, trialSourceOf(request, request.ip));
+    // "User not found", "already activated", a sent email and a failed one
+    // look the same. Upstream's validation errors (400) pass through
+    // unchanged.
+    return next.handle().pipe(map(() => route.answer));
+  }
+
+  // Nest's own route metadata, independent of URL casing, prefixes and
+  // trailing slashes.
+  private route(context: ExecutionContext) {
+    const handler = context.getHandler();
+    if (
+      this._reflector.get(PATH_METADATA, context.getClass()) !== '/auth' ||
+      this._reflector.get(METHOD_METADATA, handler) !== RequestMethod.POST
+    ) return undefined;
+    return ROUTES.get(this._reflector.get(PATH_METADATA, handler));
+  }
+}
