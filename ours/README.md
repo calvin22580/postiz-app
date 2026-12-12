@@ -678,15 +678,29 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   the subscription is paid for or resumed. A plan that ended before
   `ours_billing_subscription` existed (12/12/2026) keeps its end date the
   same way.
+- **Legacy subscription ownership (plans from before 12/12/2026):** before
+  claiming a first `ours_billing_subscription` row for any business — on an
+  applied live or ended decision, a stale or discovery live sighting, a stale
+  tentative legacy end, or a subscription the plan moves off — the repository
+  checks inside the transaction, under the caller's plan-row lock, whether
+  another business's `ours_plan_subscription` row already names that exact
+  `(paymentProvider, externalId)` (including legacy active, ended or closed
+  plans). Only a boolean conflict check runs: no other business's id or plan
+  data is read, returned or logged. A misdirected delivery naming another
+  business is refused (`other-organisation`, `held`, or an ignored sighting),
+  grants no access, leaves `billingRevision` unchanged, binds no history row,
+  settles no waiting payment page, and never stops the legacy owner from
+  renewing, replacing or cancelling its subscription. Subscriptions that share
+  an `externalId` under distinct `paymentProvider` values do not conflict.
 - **A subscription the plan moves off** (a second subscription for the same
   business, or a plan from before 12/12/2026 naming one nothing else knows
   about) goes on record in `ours_billing_subscription` as not over for good,
   unless a record of it is already there, which is left as it is. It can
   still renew, or be unpaid or paused, so deleting the account waits until
   Stripe says it is cancelled or expired. If that subscription is on record
-  for another business instead, the plan stays on it and an error is logged
-  ("on record for another organisation") for a person to work out which
-  business it belongs to.
+  (or named on a legacy plan row) for another business instead, the plan stays
+  on it and an error is logged ("on record for another organisation") for a
+  person to work out which business it belongs to.
 - **Deleting an account** (Settings, Delete account) is refused while a
   business that goes with it has a payment page whose own outcome hasn't
   come back, a subscription that is live, unpaid or paused (one the plan
@@ -788,9 +802,14 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   is still open or has completed, and every subscription that isn't
   cancelled, and match each to its business: a completed session's
   subscription and every subscription that isn't cancelled must be on record
-  for that business, and a session still open must be closed or wait until
-  it is. Check any business left over by hand (below) before its owner can
-  delete their account. Only then let payment pages and deletion run again.
+  for that business (`decided` true once confirmed against Stripe), and a
+  session still open must be closed or wait until it is. Also check
+  `ours_plan_subscription` for any preexisting duplicate rows naming the same
+  non-local `(paymentProvider, externalId)` across more than one business and
+  reconcile them (see "Preexisting duplicate legacy subscriptions" below),
+  since unconfirmed duplicates fail closed for all affected businesses. Check
+  any business left over by hand (below) before its owner can delete their
+  account. Only then let payment pages and deletion run again.
 - **Closing an account by hand** (the owner emails us): prefer the normal
   path. Confirm the business, its Stripe customer and whether the objects
   are in test or live mode (the key the app runs with decides which one it
@@ -805,11 +824,16 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   `terminal` alone leaves the plan row on the paid plan, so the business
   still has its plan and deletion stays refused, and leaves the end
   undated. If a row must be changed by hand (a subscription the plan moved
-  off that Stripe already ended, or one from the other mode), reconcile all
-  four against Stripe for that one business, together, and only after
-  Stripe shows the subscription cancelled or expired: the
-  `ours_billing_subscription` row (`state` `ended`, `terminal` true,
-  `endedAt` and `latestEndedAt` set to Stripe's `ended_at`); the plan row,
+  off that Stripe already ended, an existing `ours_billing_subscription` row
+  recorded with `decided` false from a sighting or replacement, or one from
+  the other mode), reconcile all four against Stripe for that one business,
+  together, in one transaction that updates that business's plan row first
+  (adding one to `billingRevision` so any in-flight webhook re-reads), and only
+  after Stripe shows the subscription cancelled or expired: the
+  `ours_billing_subscription` row (`state` `ended`, `terminal` true, `decided`
+  true once confirmed against Stripe so any completed payment page settles,
+  `observedAt` now, and `endedAt` and `latestEndedAt` set to Stripe's
+  `ended_at`); the plan row,
   if it is on that subscription (`plan` `trial`, `trialEndsAt` the same end
   date, `paymentProvider` and `externalId` unchanged); every
   `ours_checkout_reservation` row with no `settledAt`, each matched to a
@@ -852,6 +876,37 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   webhooks wait on and makes a webhook that read Stripe before it read
   again. During the cutover, do this only while payments and deletion are
   paused.
+- **Preexisting duplicate legacy subscriptions (manual support response):** if
+  two or more legacy `ours_plan_subscription` rows already name the same
+  `(paymentProvider, externalId)` with no `ours_billing_subscription` row yet,
+  every automatic first-claim path fails closed for all affected businesses
+  (`other-organisation` on live or ended decisions, `held` on replacement, no
+  writes on stale or discovery sightings, waiting payment pages left open, and
+  account closure refused) and logs an error naming only the caller's
+  organisation and subscription. To reconcile by hand:
+  1. Confirm in Stripe (in the right mode: test or live) which single business
+     owns the subscription (`metadata.organizationId`, customer
+     `metadata.organizationId`, Checkout session `client_reference_id`,
+     invoices and email).
+  2. For the confirmed owner, in one transaction that updates its
+     `ours_plan_subscription` row first (adding one to `billingRevision`),
+     atomically upsert its `ours_billing_subscription` row on
+     `("paymentProvider", "externalId")` (with the update half limited to
+     `organizationId` equal to that confirmed owner) to match Stripe's confirmed
+     state with `decided` true (`state` `live` and `liveRevision` set to the
+     new `billingRevision` if live, or `state` `ended`, `terminal` true,
+     `endedAt` and `latestEndedAt` set to Stripe's `ended_at` if ended, with
+     `observedAt` now). Align the confirmed owner's plan row if needed (or have
+     Stripe replay the subscription's latest event once reconciled) and settle
+     any matching confirmed `ours_checkout_reservation` rows.
+  3. For every non-owner business whose legacy `ours_plan_subscription` row
+     wrongly named that subscription, in a transaction locking its plan row
+     (adding one to `billingRevision`), remove the wrong subscription link
+     (`paymentProvider` `none`, `externalId` null, and the appropriate trial or
+     ended state), and check Stripe for any separate customer, subscription or
+     open `ours_checkout_reservation` that belongs to that business.
+  4. Write down what was checked and delete no billing or checkout history
+     rows. During cutover, do this while payments and deletion are paused.
 - **VAT:** with `OURS_VAT_REGISTERED=true`, Checkout adds VAT with Stripe Tax
   (`automatic_tax`), so Stripe Tax must be set up with the UK registration
   first. Prices in Stripe stay before VAT ("exclusive").

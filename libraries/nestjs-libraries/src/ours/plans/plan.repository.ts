@@ -367,39 +367,47 @@ export class PlanRepository {
         before.trialEndsAt < update.endedAt
           ? before.trialEndsAt
           : null;
-      let count = 0;
       let known = coalesced;
       if (!known) {
-        ({ count } = await tx.oursBillingSubscription.createMany({
-          data: [
-            {
-              organizationId: orgId,
-              paymentProvider,
-              externalId,
-              state: update.state,
-              terminal: !live && update.terminal === true,
-              observedAt,
-              decided: true,
-              ...(live
-                ? { liveRevision: saved }
-                : {
-                    endedAt: endedBefore || update.endedAt,
-                    endedRevision: billingRevision,
-                    latestEndedAt: update.endedAt,
-                  }),
-            },
-          ],
-          // already on record (for another organisation too): left as it is
-          skipDuplicates: true,
-        }));
-        known = count
-          ? null
-          : await tx.oursBillingSubscription.findFirst({
+        known = await tx.oursBillingSubscription.findFirst({
+          where: { organizationId: orgId, paymentProvider, externalId },
+          select: recordSelect,
+        });
+        if (!known) {
+          if (await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId)) {
+            return { result: 'other-organisation' };
+          }
+          const { count } = await tx.oursBillingSubscription.createMany({
+            data: [
+              {
+                organizationId: orgId,
+                paymentProvider,
+                externalId,
+                state: update.state,
+                terminal: !live && update.terminal === true,
+                observedAt,
+                decided: true,
+                ...(live
+                  ? { liveRevision: saved }
+                  : {
+                      endedAt: endedBefore || update.endedAt,
+                      endedRevision: billingRevision,
+                      latestEndedAt: update.endedAt,
+                    }),
+              },
+            ],
+            // already on record (for another organisation too): left as it is
+            skipDuplicates: true,
+          });
+          if (!count) {
+            known = await tx.oursBillingSubscription.findFirst({
               where: { organizationId: orgId, paymentProvider, externalId },
               select: recordSelect,
             });
-        if (!count && !known) {
-          return { result: 'other-organisation' };
+            if (!known) {
+              return { result: 'other-organisation' };
+            }
+          }
         }
       }
       // on record for this organisation: the decision is applied, once
@@ -489,14 +497,37 @@ export class PlanRepository {
     });
   }
 
+  // Whether another organisation's plan row already names this exact provider
+  // and subscription (rows from before ours_billing_subscription existed,
+  // including ended or closed plans). Checked inside a transaction under the
+  // caller's plan-row lock before claiming a first billing record, so a
+  // misdirected delivery can't bind another business's legacy subscription
+  // (and preexisting duplicates across legacy plan rows fail closed for all
+  // claimants until a person reconciles them). Returns only a boolean: no
+  // other organisation's id or plan data is read, returned or logged.
+  private async hasOtherPlanOwner(
+    tx: Prisma.TransactionClient,
+    orgId: string,
+    paymentProvider: string,
+    externalId: string
+  ) {
+    return (
+      (await tx.oursPlanSubscription.count({
+        where: { paymentProvider, externalId, NOT: { organizationId: orgId } },
+        take: 1,
+      })) > 0
+    );
+  }
+
   // Before the plan moves onto another subscription: keeps the provider's
   // subscription it leaves (a paid plan, or one that ended on it) on record
   // for the organisation, unless it is already. Plans from before
   // 12/12/2026 have none, and that subscription can still renew, or be
   // unpaid or paused, so it goes on record as not over for good, and account
   // closure waits until the provider says it is. A record already there is
-  // left as it is. False when it is on record for another organisation
-  // instead: it can't be kept for this one, so the plan mustn't move off it.
+  // left as it is. False when it is on record (or named on a legacy plan row)
+  // for another organisation instead: it can't be kept for this one, so the
+  // plan mustn't move off it.
   private async keepReplaced(
     tx: Prisma.TransactionClient,
     orgId: string,
@@ -511,6 +542,16 @@ export class PlanRepository {
       (row.paymentProvider === paymentProvider && row.externalId === externalId)
     ) {
       return true;
+    }
+    const known = await tx.oursBillingSubscription.findFirst({
+      where: { organizationId: orgId, paymentProvider: row.paymentProvider, externalId: row.externalId },
+      select: { id: true },
+    });
+    if (known) {
+      return true;
+    }
+    if (await this.hasOtherPlanOwner(tx, orgId, row.paymentProvider, row.externalId)) {
+      return false;
     }
     const ended = row.plan === TRIAL_PLAN_KEY;
     const { count } = await tx.oursBillingSubscription.createMany({
@@ -531,11 +572,11 @@ export class PlanRepository {
     if (count) {
       return true;
     }
-    const known = await tx.oursBillingSubscription.findFirst({
+    const created = await tx.oursBillingSubscription.findFirst({
       where: { organizationId: orgId, paymentProvider: row.paymentProvider, externalId: row.externalId },
       select: { id: true },
     });
-    return !!known;
+    return !!created;
   }
 
   // A read saved after another decision for the organisation (stale), or a
@@ -602,6 +643,10 @@ export class PlanRepository {
         select: recordSelect,
       });
       if (!known) {
+        if (await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId)) {
+          // named on another organisation's plan row: leave this organisation's revision alone
+          return billingRevision;
+        }
         const { count } = await tx.oursBillingSubscription.createMany({
           data: [{ organizationId: orgId, paymentProvider, externalId, state: 'live', observedAt, liveRevision: seenLive }],
           skipDuplicates: true,
@@ -692,14 +737,16 @@ export class PlanRepository {
       // Legacy currently paid plan (before billing records existed) on this
       // exact non-local provider and subscription: seed tentative end
       // evidence without ending access early, advancing billingRevision,
-      // confirming a checkout (decided stays false), or touching another
+      // confirming a checkout (decided stays false), claiming a subscription
+      // also named on another organisation's plan row, or touching another
       // organisation's record (skipDuplicates).
       if (
         plan &&
         plan.plan !== TRIAL_PLAN_KEY &&
         !LOCAL_PAYMENT_PROVIDERS.includes(paymentProvider) &&
         plan.paymentProvider === paymentProvider &&
-        plan.externalId === externalId
+        plan.externalId === externalId &&
+        !(await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId))
       ) {
         await tx.oursBillingSubscription.createMany({
           data: [

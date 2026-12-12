@@ -105,11 +105,12 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
         },
       },
     } as never;
+    const repo = new PlanRepository(model, model, model, transaction);
     const plans = new PlanService(
-      new PlanRepository(model, model, model, transaction),
+      repo,
       { getIntegrationsList: async (): Promise<unknown[]> => [] } as never
     );
-    return { db, plans };
+    return { db, plans, repo };
   };
 
   const newOrg = () => {
@@ -207,6 +208,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   const OK = { ok: true, retry: false };
 
   let main: ReturnType<typeof plansOn>;
+  let errorLog: ReturnType<typeof vi.spyOn>;
   beforeAll(async () => {
     main = plansOn();
     await main.db.$connect();
@@ -214,7 +216,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   beforeEach(() => {
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     Object.assign(process.env, {
       OURS_BILLING_MODE: 'stripe',
       OURS_STRIPE_SECRET_KEY: 'sk_test_x',
@@ -1692,5 +1694,383 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('legacy subscription ownership on PostgreSQL', () => {
+    let peer: ReturnType<typeof plansOn>;
+    beforeAll(async () => {
+      peer = plansOn();
+      await peer.db.$connect();
+    });
+
+    const seedLegacy = async (
+      orgId: string,
+      mode: 'paid' | 'ended-before-deploy' | 'closed-before-deploy',
+      externalId: string,
+      paymentProvider = 'stripe'
+    ) => {
+      await main.plans.current(orgId);
+      await main.db.oursPlanSubscription.update({
+        where: { organizationId: orgId },
+        data: {
+          plan: mode === 'paid' ? 'starter' : 'trial',
+          trialEndsAt: mode === 'paid' ? null : t(0),
+          paymentProvider,
+          externalId,
+          startedAt: t(0),
+          billingRevision: 0,
+          closedAt: mode === 'closed-before-deploy' ? t(0) : null,
+        },
+        select: { id: true },
+      });
+    };
+
+    it.each([
+      ['paid', 'fresh-paid'],
+      ['paid', 'fresh-ended'],
+      ['paid', 'discovered'],
+      ['paid', 'stale-live'],
+      ['paid', 'stale-ended'],
+      ['paid', 'wrong-preceding-event'],
+      ['paid', 'discovery-cancelled'],
+      ['ended-before-deploy', 'fresh-paid'],
+      ['ended-before-deploy', 'fresh-ended'],
+      ['ended-before-deploy', 'discovered'],
+      ['closed-before-deploy', 'fresh-paid'],
+      ['closed-before-deploy', 'fresh-ended'],
+      ['closed-before-deploy', 'discovered'],
+    ] as const)(
+      'refuses wrong-business claim on a %s legacy subscription via %s on PostgreSQL',
+      async (legacyState, path) => {
+        const [orgOwner, orgOther] = [newOrg(), newOrg()];
+        const subLegacy = `sub_${randomUUID()}`;
+        await seedLegacy(orgOwner, legacyState, subLegacy);
+        await peer.plans.current(orgOther);
+        const page = await main.db.oursCheckoutReservation.create({
+          data: {
+            organizationId: orgOther,
+            paymentProvider: 'stripe',
+            sessionDigest: `digest-${randomUUID()}`,
+            externalId: subLegacy,
+          },
+          select: { id: true },
+        });
+        const otherBefore = await main.db.oursPlanSubscription.findUniqueOrThrow({
+          where: { organizationId: orgOther },
+          select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+        });
+        const stripe = fakeStripe();
+
+        if (path === 'fresh-paid') {
+          expect(await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'growth'), t(10), 0)).toEqual({
+            result: 'other-organisation',
+          });
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        } else if (path === 'fresh-ended') {
+          expect(await peer.plans.applyBillingUpdate('stripe', ended(orgOther, subLegacy, t(10), true), t(10), 0)).toEqual({
+            result: 'other-organisation',
+          });
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        } else if (path === 'discovered') {
+          expect(
+            await peer.repo.billingRevision(orgOther, {
+              paymentProvider: 'stripe',
+              update: { state: 'live', orgId: orgOther, externalId: subLegacy, planKey: 'starter' },
+              observedAt: t(10),
+            })
+          ).toBe(0);
+        } else if (path === 'stale-live') {
+          expect(await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(10), 1)).toEqual({
+            result: 'stale',
+          });
+        } else if (path === 'stale-ended') {
+          expect(await peer.plans.applyBillingUpdate('stripe', ended(orgOther, subLegacy, t(10), false), t(10), 1)).toEqual({
+            result: 'stale',
+          });
+        } else if (path === 'wrong-preceding-event') {
+          stripe.set(orgOther, subLegacy);
+          expect(await deliver(peer.plans, orgOwner, subLegacy)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        } else if (path === 'discovery-cancelled') {
+          stripe.set(orgOther, subLegacy, { status: 'canceled', ended_at: inSeconds(t(15)) });
+          stripe.reads.mockImplementationOnce(async () => ({
+            id: subLegacy,
+            object: 'subscription',
+            status: 'active',
+            customer: 'cus_1',
+            metadata: { organizationId: orgOther, plan: 'starter' },
+            items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
+          }) as unknown as Stripe.Subscription);
+          expect(await deliverCheckout(peer.plans, subLegacy)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        }
+
+        expect(await records(subLegacy)).toEqual([]);
+        expect(
+          await main.db.oursPlanSubscription.findUniqueOrThrow({
+            where: { organizationId: orgOther },
+            select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+          })
+        ).toEqual(otherBefore);
+        expect(
+          await main.db.oursCheckoutReservation.findUniqueOrThrow({
+            where: { id: page.id },
+            select: { settledAt: true, outcome: true },
+          })
+        ).toEqual({ settledAt: null, outcome: null });
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain(orgOwner);
+
+        if (legacyState === 'closed-before-deploy') {
+          expect(await main.plans.applyBillingUpdate('stripe', live(orgOwner, subLegacy, 'starter'), t(15), 0)).toEqual({
+            result: 'closed',
+          });
+        }
+        stripe.set(orgOwner, subLegacy, { status: 'canceled', ended_at: inSeconds(t(20)) });
+        expect(await deliver(main.plans, orgOwner, subLegacy)).toEqual(OK);
+        expect(await status(orgOwner)).toBe('ended');
+        expect(
+          await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: orgOwner, paymentProvider: 'stripe', externalId: subLegacy },
+            select: { state: true, terminal: true, decided: true },
+          })
+        ).toEqual({ state: 'ended', terminal: true, decided: true });
+        expect(await status(orgOther)).toBe('trial');
+      }
+    );
+
+    it.each(['owner-paying', 'owner-cancelling', 'owner-just-observed', 'owner-replacing'] as const)(
+      'keeps legacy ownership with the genuine owner in a concurrent PostgreSQL race (%s)',
+      async (action) => {
+        const [orgOwner, orgOther] = [newOrg(), newOrg()];
+        const subLegacy = `sub_${randomUUID()}`;
+        const subReplacement = `sub_${randomUUID()}`;
+        await seedLegacy(orgOwner, 'paid', subLegacy);
+        await peer.plans.current(orgOther);
+
+        const ownerOp = () => {
+          if (action === 'owner-just-observed') {
+            return main.repo.billingRevision(orgOwner, {
+              paymentProvider: 'stripe',
+              update: { state: 'live', orgId: orgOwner, externalId: subLegacy, planKey: 'starter' },
+              observedAt: t(10),
+            });
+          }
+          if (action === 'owner-cancelling') {
+            return main.plans.applyBillingUpdate('stripe', ended(orgOwner, subLegacy, t(15), true), t(15), 0);
+          }
+          return main.plans.applyBillingUpdate(
+            'stripe',
+            live(orgOwner, action === 'owner-replacing' ? subReplacement : subLegacy, 'growth'),
+            t(10),
+            0
+          );
+        };
+
+        const [wrongResult] = await Promise.all([
+          peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(10), 0),
+          ownerOp(),
+        ]);
+
+        expect(wrongResult).toEqual({ result: 'other-organisation' });
+        expect(await revision(orgOther)).toBe(0);
+        expect(await status(orgOther)).toBe('trial');
+        expect(await records(subLegacy)).toEqual([expect.objectContaining({ organizationId: orgOwner })]);
+
+        await main.plans.applyBillingUpdate('stripe', ended(orgOwner, subLegacy, t(20), true), t(20));
+        expect(await records(subLegacy)).toEqual([{ organizationId: orgOwner, state: 'ended', terminal: true }]);
+        if (action === 'owner-replacing') {
+          expect(
+            await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgOwner }, select: { plan: true, externalId: true } })
+          ).toEqual({ plan: 'growth', externalId: subReplacement });
+        } else {
+          expect(await status(orgOwner)).toBe('ended');
+        }
+      }
+    );
+
+    it('blocks a wrong-business claim both mid-replacement and immediately after replacement commits on PostgreSQL', async () => {
+      const [orgOwner, orgOther] = [newOrg(), newOrg()];
+      const subLegacy = `sub_${randomUUID()}`;
+      const subNew = `sub_${randomUUID()}`;
+      await seedLegacy(orgOwner, 'paid', subLegacy);
+      await peer.plans.current(orgOther);
+
+      const midpoint = gate();
+      const resume = gate();
+      pauses.beforePlanWrite.push(async () => {
+        midpoint.open();
+        await resume.opened;
+      });
+
+      const replacing = main.plans.applyBillingUpdate('stripe', live(orgOwner, subNew, 'growth'), t(10), 0);
+      let midResult: unknown;
+      try {
+        await midpoint.opened;
+        // main has inserted subLegacy via keepReplaced uncommitted and has not
+        // yet moved oursPlanSubscription off subLegacy: peer must see the legacy
+        // plan owner without blocking and refuse with other-organisation
+        midResult = await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(10), 0);
+      } finally {
+        resume.open();
+      }
+
+      expect(await replacing).toEqual({ result: 'started', other: subLegacy });
+      expect(midResult).toEqual({ result: 'other-organisation' });
+
+      // after commit, orgOwner's plan row names subNew while oursBillingSubscription
+      // owns subLegacy: peer is still refused via the unique subscription record
+      expect(await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(11), 0)).toEqual({
+        result: 'other-organisation',
+      });
+      expect(await revision(orgOther)).toBe(0);
+      expect(await status(orgOther)).toBe('trial');
+      expect(await records(subLegacy)).toEqual([{ organizationId: orgOwner, state: 'live', terminal: false }]);
+      expect(await records(subNew)).toEqual([{ organizationId: orgOwner, state: 'live', terminal: false }]);
+
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgOwner, subLegacy, t(20), true), t(20))).toEqual({
+        result: 'recorded',
+      });
+      expect(await records(subLegacy)).toEqual([{ organizationId: orgOwner, state: 'ended', terminal: true }]);
+      expect(
+        await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgOwner }, select: { plan: true, externalId: true } })
+      ).toEqual({ plan: 'growth', externalId: subNew });
+    });
+
+    it('fails closed on preexisting duplicate legacy plan rows across every path on PostgreSQL, and recovers once confirmed', async () => {
+      const [orgFirst, orgSecond] = [newOrg(), newOrg()];
+      const subDup = `sub_${randomUUID()}`;
+      const subNew = `sub_${randomUUID()}`;
+      await seedLegacy(orgFirst, 'paid', subDup);
+      await seedLegacy(orgSecond, 'paid', subDup);
+      const page = await main.db.oursCheckoutReservation.create({
+        data: {
+          organizationId: orgFirst,
+          paymentProvider: 'stripe',
+          sessionDigest: `digest-${randomUUID()}`,
+          externalId: subDup,
+        },
+        select: { id: true },
+      });
+
+      for (const [orgId, otherOrg] of [
+        [orgFirst, orgSecond],
+        [orgSecond, orgFirst],
+      ] as const) {
+        errorLog.mockClear();
+        expect(await main.plans.applyBillingUpdate('stripe', live(orgId, subDup, 'growth'), t(10), 0)).toEqual({
+          result: 'other-organisation',
+        });
+        expect(await main.plans.applyBillingUpdate('stripe', ended(orgId, subDup, t(11), true), t(11), 0)).toEqual({
+          result: 'other-organisation',
+        });
+        expect(
+          await main.repo.billingRevision(orgId, {
+            paymentProvider: 'stripe',
+            update: { state: 'live', orgId, externalId: subDup, planKey: 'starter' },
+            observedAt: t(10),
+          })
+        ).toBe(0);
+        expect(await main.plans.applyBillingUpdate('stripe', live(orgId, subDup, 'starter'), t(10), 1)).toEqual({
+          result: 'stale',
+        });
+        expect(await main.plans.applyBillingUpdate('stripe', ended(orgId, subDup, t(11), false), t(11), 1)).toEqual({
+          result: 'stale',
+        });
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain(otherOrg);
+      }
+
+      expect(await records(subDup)).toEqual([]);
+      expect(await revision(orgFirst)).toBe(0);
+      expect(await revision(orgSecond)).toBe(0);
+      expect(
+        await main.db.oursCheckoutReservation.findUniqueOrThrow({
+          where: { id: page.id },
+          select: { settledAt: true, outcome: true },
+        })
+      ).toEqual({ settledAt: null, outcome: null });
+
+      // replacement also fails closed with 'held' rather than silently claiming subDup
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgFirst, subNew, 'growth'), t(12), 0)).toEqual({
+        result: 'held',
+        other: subDup,
+      });
+      expect(await records(subDup)).toEqual([]);
+      expect(await records(subNew)).toEqual([{ organizationId: orgFirst, state: 'live', terminal: false }]);
+
+      // once support confirms orgFirst in ours_billing_subscription with decided: true, orgFirst cancels cleanly while orgSecond stays blocked
+      await main.db.oursBillingSubscription.create({
+        data: {
+          organizationId: orgFirst,
+          paymentProvider: 'stripe',
+          externalId: subDup,
+          state: 'live',
+          observedAt: t(10),
+          decided: true,
+        },
+        select: { id: true },
+      });
+      expect(await peer.plans.applyBillingUpdate('stripe', ended(orgSecond, subDup, t(20), true), t(20))).toEqual({
+        result: 'other-organisation',
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgFirst, subDup, t(20), true), t(20))).toMatchObject({
+        result: 'ended',
+      });
+      expect(await records(subDup)).toEqual([{ organizationId: orgFirst, state: 'ended', terminal: true }]);
+      expect(
+        await main.db.oursCheckoutReservation.findUniqueOrThrow({
+          where: { id: page.id },
+          select: { outcome: true },
+        })
+      ).toEqual({ outcome: 'completed' });
+    });
+
+    it('allows distinct payment providers with the same externalId and legitimate new subscriptions on PostgreSQL', async () => {
+      const [orgStripe, orgPaddle, orgFresh] = [newOrg(), newOrg(), newOrg()];
+      const sharedId = `sub_${randomUUID()}`;
+      const stripeReplacement = `sub_${randomUUID()}`;
+      const freshSub = `sub_${randomUUID()}`;
+      await seedLegacy(orgStripe, 'paid', sharedId, 'stripe');
+      await peer.plans.current(orgPaddle);
+      await main.plans.current(orgFresh);
+
+      expect(await peer.plans.applyBillingUpdate('paddle', live(orgPaddle, sharedId, 'growth'), t(10), 0)).toEqual({
+        result: 'started',
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgStripe, stripeReplacement, 'growth'), t(11), 0)).toEqual({
+        result: 'started',
+        other: sharedId,
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgStripe, sharedId, t(20), true), t(20))).toEqual({
+        result: 'recorded',
+      });
+      expect(
+        await main.db.oursBillingSubscription.findMany({
+          where: { externalId: sharedId },
+          select: { organizationId: true, paymentProvider: true, state: true, terminal: true, decided: true },
+        })
+      ).toEqual(
+        expect.arrayContaining([
+          { organizationId: orgPaddle, paymentProvider: 'paddle', state: 'live', terminal: false, decided: true },
+          { organizationId: orgStripe, paymentProvider: 'stripe', state: 'ended', terminal: true, decided: true },
+        ])
+      );
+
+      // completely new subscription with no legacy owner works normally
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgFresh, freshSub, 'starter'), t(12), 0)).toEqual({
+        result: 'started',
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgFresh, freshSub, t(20), true), t(20))).toEqual({
+        result: 'ended',
+      });
+      expect(await status(orgFresh)).toBe('ended');
+    });
   });
 });

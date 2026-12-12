@@ -73,7 +73,13 @@ const test = (value: any, want: any): boolean => {
 };
 const matches = (row: Row, where: Row): boolean =>
   Object.entries(where).every(([key, want]) =>
-    key === 'OR' ? (want as Row[]).some((w) => matches(row, w)) : test(row[key], want)
+    key === 'OR'
+      ? (want as Row[]).some((w) => matches(row, w))
+      : key === 'NOT'
+        ? Array.isArray(want)
+          ? want.every((w) => !matches(row, w))
+          : !matches(row, want as Row)
+        : test(row[key], want)
   );
 const pick = (row: Row | undefined, select?: Row) =>
   !row ? null : select ? Object.fromEntries(Object.keys(select).map((k) => [k, row[k]])) : { ...row };
@@ -163,7 +169,7 @@ const memoryDb = () => {
       const read = (method: string) => async (args: Row) => {
         await before(`${name}.${method}`, args);
         const found = rows().filter((r) => matches(r, args.where || {}));
-        if (method === 'count') return found.length;
+        if (method === 'count') return args.take === undefined ? found.length : Math.min(found.length, args.take);
         return method === 'findMany' ? found.map((r) => pick(r, args.select)) : pick(found[0], args.select);
       };
       const change = (method: string, run: (args: Row) => unknown) => (args: Row) =>
