@@ -78,7 +78,14 @@ Upstream also has an auto-repost "Plug" that reads likes. Plugs are hidden in ou
 
 ## Screencasts
 
-Same setup as `meta-screencasts.md` (clean window, 1080p, no audio, captions, under 5 minutes, no passwords visible). The test post text says plainly it is a test, and goes live on the Kanosena Threads profile, so Calvin approves the wording first. Name the files `kanosena-threads-video-1` to `-3`.
+**Recorded 10/12/2026** on Calvin's Mac (kept in `review-videos/` in the Mac's repo folder, git-ignored, not in the repo). Recorded in the Claude app's browser panel, so they are portrait (1204×1450); the `-captioned.mp4` copies have the captions in a strip under the picture.
+- `kanosena-threads-video-1` (connect, about 1:15). No login step: the review account was already signed in. Shows Threads' cookie screen ("Allow") before the permissions screen; the app then says "Channel Updated" and lists the channel as "kanosena.app".
+- `kanosena-threads-video-2` (post with reply, 2:38). The real post went out at 13:59 on 10/12/2026 with Calvin's approval: https://www.threads.com/@kanosena.app/post/DgxUWlukRHp, reply https://www.threads.com/@kanosena.app/post/DgxUXyCEQiM. Keep both up until Meta decides.
+- `kanosena-threads-video-3` (Post Statistics, 0:46): views 10, likes 0, replies 1, reposts 0, quotes 0 at 16:0x.
+
+Test posts are genuine Kanosena posts (true facts only), never "please ignore" text: placeholder posts look poor to platform reviewers.
+
+Same setup as `meta-screencasts.md` (clean window, 1080p, no audio, captions, under 5 minutes, no passwords visible). The post goes live on the Kanosena Threads profile, so Calvin approves the wording first. Name the files `kanosena-threads-video-1` to `-3`.
 
 **Video 1: Connecting a Threads profile.** Attach to `threads_basic`.
 1. Log in to https://app.kanosena.com as the review account. Caption: "Kanosena: a small business owner logs in".
@@ -104,17 +111,17 @@ Same setup as `meta-screencasts.md` (clean window, 1080p, no audio, captions, un
 >
 > **Connect a Threads profile (threads_basic)**
 > 1. Log in at https://app.kanosena.com/auth/login with the test login.
-> 2. Click "Add Channel", then "Threads". Sign in with your Threads test profile and allow access. The profile appears in the sidebar.
+> 2. Click "Add Channel", then "Threads". Sign in with your Threads test profile. If Threads asks whether it may use cookies, choose "Allow" (Threads needs it to sign in). Allow access on the permissions screen. The profile appears in the channel list under its username.
 >
 > **Publish a post (threads_content_publish) with a reply (threads_manage_replies)**
 > 3. Click "Create Post" and select the Threads avatar. Type some text and, optionally, add a photo with "Insert Media".
-> 4. Click "Add comment" and type a follow-up.
-> 5. Click "Post now". The post is published, then the follow-up is added as a reply under it. Open the profile on threads.com to see both.
+> 4. Click "Add comment / post" and type a follow-up.
+> 5. Click the arrow next to "Add to Calendar", then "Post now". The post is published, then the follow-up is added as a reply under it. Open the profile on threads.com to see both.
 >
 > **See results (threads_manage_insights)**
-> 6. Find the post in the calendar and click "Statistics". Insights can take an hour to appear.
+> 6. In the calendar, hover over the post and click "Post Statistics". Insights can take an hour to appear.
 >
-> A Kanosena Threads profile is already connected to the test account, so you can test publishing without connecting your own. The "Sandbox" channel is simulated and never publishes anywhere.
+> A Kanosena Threads profile (kanosena.app) is already connected to the test account, so you can test publishing without connecting your own. The "Sandbox" channel is simulated and never publishes anywhere.
 
 Check every label against the live app before pasting. Replace `<password>` only in the form, never here.
 
