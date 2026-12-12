@@ -1315,9 +1315,9 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
       expect(document.activeElement).toBe(alert);
       expect(alert.textContent).toContain(expectedText);
       expect(alert.textContent).not.toMatch(/raw |html error page/i);
-      if (expectSignInInAlert) {
-        expect(alert.querySelector('a[href="/auth/login"]')).toBeTruthy();
-      }
+      expect(Boolean(alert.querySelector('a[href="/auth/login"]'))).toBe(
+        expectSignInInAlert
+      );
 
       // Preserves typed email and re-enables controls for retry
       const submitButton = screen.getByRole('button', {
@@ -1457,12 +1457,12 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
       expect(document.activeElement).toBe(alert);
       expect(alert.textContent).toContain(expectedText);
       expect(alert.textContent).not.toMatch(/raw |html gateway error/i);
-      if (expectSignInInAlert) {
-        expect(alert.querySelector('a[href="/auth/login"]')).toBeTruthy();
-      }
-      if (expectForgotInAlert) {
-        expect(alert.querySelector('a[href="/auth/forgot"]')).toBeTruthy();
-      }
+      expect(Boolean(alert.querySelector('a[href="/auth/login"]'))).toBe(
+        expectSignInInAlert
+      );
+      expect(Boolean(alert.querySelector('a[href="/auth/forgot"]'))).toBe(
+        expectForgotInAlert
+      );
 
       // Preserves all typed values and re-enables controls for retry
       const submitButton = screen.getByRole('button', {
@@ -1487,6 +1487,103 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
       });
       expect(mock.fetch).toHaveBeenCalledTimes(3);
       expect(screen.getByTestId('trial-created')).toBeTruthy();
+    }
+  );
+});
+
+describe('a trial request that does not finish', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('accepts an emailed code when confirmation is lost without sending again', async () => {
+    vi.useFakeTimers();
+    mock.fetch.mockReturnValueOnce(new Promise(() => {}));
+    render(createElement(TrialRegistration));
+    const email = screen.getByLabelText('Email address');
+    fireEvent.change(email, { target: { value: 'owner@example.invalid' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send my code' }));
+    const signal = mock.fetch.mock.calls[0][1].signal as AbortSignal;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(signal.aborted).toBe(true);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'I already have a code' })
+    );
+    expect(screen.getByTestId('trial-complete').textContent).toContain(
+      'owner@example.invalid'
+    );
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the code shortcut on an email edit and after a rejection', async () => {
+    mock.fetch
+      .mockRejectedValueOnce(new Error('Connection lost'))
+      .mockResolvedValueOnce({ status: 400, ok: false });
+    render(createElement(TrialRegistration));
+    const email = screen.getByLabelText('Email address');
+    const shortcut = () =>
+      screen.queryByRole('button', { name: 'I already have a code' });
+    fireEvent.change(email, { target: { value: 'owner@example.invalid' } });
+    const button = screen.getByRole('button', { name: 'Send my code' });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(shortcut()).toBeTruthy();
+    fireEvent.change(email, { target: { value: 'other@example.invalid' } });
+    expect(shortcut()).toBeNull();
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(shortcut()).toBeNull();
+  });
+
+  it.each(['complete', 'resend'])(
+    'recovers when the %s body stalls and ignores a late success',
+    async (action) => {
+      await advanceToCompleteStep();
+      vi.useFakeTimers();
+      const values = {
+        code: '00123456',
+        company: 'Example Roofing',
+        password: 'fictional-passphrase-123',
+      };
+      const { code, company, password } = fillCompleteForm(values);
+      let finish!: (result: object) => void;
+      const body = new Promise<object>((resolve) => {
+        finish = resolve;
+      });
+      const json = vi.fn(() => body);
+      mock.fetch.mockResolvedValueOnce({ status: 200, ok: true, json });
+      const complete = action === 'complete';
+      const name = complete ? 'Start 14-day free trial' : 'Resend code';
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name }));
+      });
+      expect(json).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(mock.fetch.mock.calls[1][1].signal.aborted).toBe(true);
+      const alert = screen.getByTestId('trial-submit-error');
+      if (complete)
+        expect(alert.querySelector('a[href="/auth/login"]')).toBeTruthy();
+      expect(
+        (screen.getByRole('button', { name }) as HTMLButtonElement).disabled
+      ).toBe(false);
+      expect(code.value).toBe(values.code);
+      expect(company.value).toBe(values.company);
+      expect(password.value).toBe(values.password);
+      await act(async () => {
+        finish(complete ? { created: true } : { sent: true });
+        await body;
+      });
+      expect(screen.queryByTestId('trial-resend-status')).toBeNull();
+      expect(screen.queryByTestId('trial-created')).toBeNull();
+      expect(screen.getByTestId('trial-submit-error')).toBe(alert);
+      expect(mock.fetch).toHaveBeenCalledTimes(2);
     }
   );
 });

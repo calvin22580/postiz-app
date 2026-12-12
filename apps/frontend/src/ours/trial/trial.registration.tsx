@@ -22,6 +22,8 @@ import {
   type TrialCompleteFieldErrors,
   type TrialCompleteFieldName,
   type TrialStartFieldErrors,
+  type TrialStartPayload,
+  type TrialCompleteFormValues,
   validateTrialCompleteForm,
   validateTrialStartForm,
 } from './trial.validation';
@@ -32,6 +34,37 @@ type SubmitError = {
   kind: TrialCompleteErrorKind;
   message: string;
 };
+
+// Bound both the request and reading its body. An interrupted response
+// cannot tell us whether the server accepted it. Never retry automatically.
+async function postTrial<T>(
+  send: ReturnType<typeof useFetch>,
+  path: '/auth/trial' | '/auth/trial/complete',
+  payload: TrialStartPayload | TrialCompleteFormValues,
+  classify: (response: Response) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('Trial request timed out'));
+      controller.abort();
+    }, 30_000);
+  });
+  try {
+    const request = send(path, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    }).then((response) => {
+      if (!response) throw new Error('No trial response');
+      return classify(response);
+    });
+    return await Promise.race([request, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const TRIAL_PRIVACY_STORAGE_KEYS = [
   'attribution',
@@ -201,9 +234,20 @@ export function TrialRegistration() {
     }
     setEmail(value);
     setStartFieldErrors((prev) => (prev.email ? {} : prev));
-    if (submitError?.kind === 'validation') {
-      setSubmitError(null);
-    }
+    setSubmitError(null);
+  }
+
+  function enterCode(address: string) {
+    setRequestedEmail(address);
+    setEmail(address);
+    setCode('');
+    setCompany('');
+    setPassword('');
+    setShowPassword(false);
+    setCompleteFieldErrors({});
+    setSubmitError(null);
+    setResendStatus(null);
+    setStep('complete');
   }
 
   function handleChangeEmail() {
@@ -251,41 +295,18 @@ export function TrialRegistration() {
     try {
       clearPrivacyStorage();
 
-      const response = await fetch('/auth/trial', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: targetEmail,
-        }),
-      });
-
-      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
-        return;
-      }
-
-      if (!response) {
-        setSubmitError({
-          kind: 'network',
-          message: TRIAL_START_ERROR_MESSAGES.network,
-        });
-        return;
-      }
-
-      const outcome = await classifyTrialStartResponse(response);
+      const outcome = await postTrial(
+        fetch,
+        '/auth/trial',
+        validation.payload,
+        classifyTrialStartResponse
+      );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
         return;
       }
 
       if (outcome.kind === 'sent') {
-        setRequestedEmail(targetEmail);
-        setEmail(targetEmail);
-        setCode('');
-        setCompany('');
-        setPassword('');
-        setShowPassword(false);
-        setCompleteFieldErrors({});
-        setSubmitError(null);
-        setResendStatus(null);
-        setStep('complete');
+        enterCode(targetEmail);
         return;
       }
 
@@ -328,26 +349,12 @@ export function TrialRegistration() {
     try {
       clearPrivacyStorage();
 
-      const response = await fetch('/auth/trial', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: targetEmail,
-        }),
-      });
-
-      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
-        return;
-      }
-
-      if (!response) {
-        setSubmitError({
-          kind: 'network',
-          message: TRIAL_START_ERROR_MESSAGES.network,
-        });
-        return;
-      }
-
-      const outcome = await classifyTrialStartResponse(response);
+      const outcome = await postTrial(
+        fetch,
+        '/auth/trial',
+        { email: targetEmail },
+        classifyTrialStartResponse
+      );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
         return;
       }
@@ -412,29 +419,12 @@ export function TrialRegistration() {
     try {
       clearPrivacyStorage();
 
-      const response = await fetch('/auth/trial/complete', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: validation.payload.email,
-          code: validation.payload.code,
-          company: validation.payload.company,
-          password: validation.payload.password,
-        }),
-      });
-
-      if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
-        return;
-      }
-
-      if (!response) {
-        setSubmitError({
-          kind: 'network',
-          message: TRIAL_COMPLETE_ERROR_MESSAGES.network,
-        });
-        return;
-      }
-
-      const outcome = await classifyTrialCompleteResponse(response);
+      const outcome = await postTrial(
+        fetch,
+        '/auth/trial/complete',
+        validation.payload,
+        classifyTrialCompleteResponse
+      );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
         return;
       }
@@ -887,6 +877,24 @@ export function TrialRegistration() {
             )}
           >
             <p>{submitError.message}</p>
+            {(submitError.kind === 'network' ||
+              submitError.kind === 'unexpected' ||
+              submitError.kind === 'unavailable' ||
+              submitError.kind === 'throttled') && (
+              <button
+                type="button"
+                className={clsx(touchLinkClass, 'self-start')}
+                disabled={busy}
+                onClick={() => {
+                  const checked = validateTrialStartForm({ email });
+                  if (checked.ok && !submittingRef.current) {
+                    enterCode(checked.payload.email);
+                  }
+                }}
+              >
+                I already have a code
+              </button>
+            )}
             {(submitError.kind === 'disabled' ||
               submitError.kind === 'unavailable' ||
               submitError.kind === 'unexpected' ||
