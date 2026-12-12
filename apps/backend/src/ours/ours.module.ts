@@ -1,6 +1,6 @@
 // OURS: our fork's API routes. Registered with one line in app.module.ts.
 // Same auth as upstream's signed-in routes (AuthMiddleware sets the org).
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Global, MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuthMiddleware } from '@gitroom/backend/services/auth/auth.middleware';
 import { BusinessProfileController } from '@gitroom/backend/ours/business.profile.controller';
@@ -29,6 +29,8 @@ import { PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/p
 import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performance/performance.repository';
 import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
 import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
+import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
@@ -71,8 +73,10 @@ const publicController = [
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
 ];
 
+@Global()
 @Module({
   imports: [],
+  exports: [CalendarService],
   controllers: [...authenticatedController, ...publicController],
   providers: [
     ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
@@ -89,6 +93,8 @@ const publicController = [
     SeasonalRepository,
     PlanService,
     PlanRepository,
+    CalendarService,
+    CalendarRepository,
     PerformanceService,
     PerformanceRepository,
     ErasureService,

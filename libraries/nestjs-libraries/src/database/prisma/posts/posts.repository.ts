@@ -1,4 +1,5 @@
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
 import { Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import {
@@ -824,9 +825,10 @@ export class PostsRepository {
     id: string,
     date: string,
     isDraft: boolean,
-    action: 'schedule' | 'update' = 'schedule'
+    action: 'schedule' | 'update' = 'schedule',
+    tx?: Prisma.TransactionClient // OURS (2026-12-12): check and retry together
   ) {
-    return this._post.model.post.update({
+    return (tx ?? this._post.model).post.update({ // OURS (2026-12-12): calendar transaction
       where: {
         organizationId: orgId,
         id,
@@ -895,8 +897,10 @@ export class PostsRepository {
     keepGroup = false,
     // Shared by the posts saved together for several channels, so opening one
     // of them in the editor brings the others.
-    batchId?: string
+    batchId?: string,
+    tx?: Prisma.TransactionClient // OURS (2026-12-12): commit or roll back this channel as a unit
   ) {
+    const postModel = (tx ?? this._post.model).post; // OURS (2026-12-12): all post reads and writes below use this transaction
     const posts: Post[] = [];
     const uuid = uuidv4();
     const group = keepGroup && body.group ? body.group : uuid;
@@ -907,7 +911,7 @@ export class PostsRepository {
     const existingBatchId =
       body.group || ids.length
         ? (
-            await this._post.model.post.findFirst({
+            await postModel.findFirst({
               where: {
                 organizationId: orgId,
                 deletedAt: null,
@@ -980,7 +984,7 @@ export class PostsRepository {
       });
 
       posts.push(
-        await this._post.model.post.upsert({
+        await postModel.upsert({
           where: {
             id: value.id || uuidv4(),
           },
@@ -998,7 +1002,7 @@ export class PostsRepository {
       );
 
       if (posts.length === 1) {
-        await this._tagsPosts.model.tagsPosts.deleteMany({
+        await (tx ?? this._tagsPosts.model).tagsPosts.deleteMany({ // OURS (2026-12-12): include tag changes
           where: {
             post: {
               id: posts[0].id,
@@ -1007,7 +1011,7 @@ export class PostsRepository {
         });
 
         if (tags.length) {
-          const tagsList = await this._tags.model.tags.findMany({
+          const tagsList = await (tx ?? this._tags.model).tags.findMany({ // OURS (2026-12-12): include tag changes
             where: {
               orgId: orgId,
               deletedAt: null,
@@ -1018,7 +1022,7 @@ export class PostsRepository {
           });
 
           if (tagsList.length) {
-            await this._post.model.post.update({
+            await postModel.update({
               where: {
                 id: posts[posts.length - 1].id,
               },
@@ -1037,24 +1041,25 @@ export class PostsRepository {
       }
     }
 
-    const previousPost = body.group
-      ? (
-          await this._post.model.post.findFirst({
-            where: {
-              organizationId: orgId,
-              group: body.group,
-              deletedAt: null,
-              parentPostId: null,
-            },
-            select: {
-              id: true,
-            },
-          })
-        )?.id!
+    // OURS (2026-12-12): a request can reuse another channel's group
+    // for batching. If its root still exists after the save, leave its
+    // thread alone. A moved root must still lose any omitted replies.
+    const remainingRoot = body.group
+      ? await postModel.findFirst({
+          where: {
+            organizationId: orgId,
+            group: body.group,
+            deletedAt: null,
+            parentPostId: null,
+          },
+          select: { id: true, integrationId: true },
+        })
       : undefined;
+    const otherChannel = creationMethod === 'WEB' && remainingRoot && remainingRoot.integrationId !== body.integration.id;
+    const previousPost = otherChannel ? undefined : remainingRoot?.id;
 
-    if (body.group && !keepGroup) {
-      await this._post.model.post.updateMany({
+    if (body.group && !keepGroup && !otherChannel) {
+      await postModel.updateMany({
         where: {
           organizationId: orgId,
           group: body.group,
@@ -1070,7 +1075,7 @@ export class PostsRepository {
     // keepGroup: the updated rows still carry the old group, so sweep only the
     // rows dropped from it (removed comments) by id instead of by group.
     if (body.group && keepGroup) {
-      await this._post.model.post.updateMany({
+      await postModel.updateMany({
         where: {
           organizationId: orgId,
           group: body.group,

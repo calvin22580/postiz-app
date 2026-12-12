@@ -11,6 +11,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service'; // OURS (2026-12-12): signed-in scheduling allowance
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
 import { GetPostsDto } from '@gitroom/nestjs-libraries/dtos/posts/get.posts.dto';
@@ -41,6 +42,7 @@ import { RealIP } from 'nestjs-real-ip';
 export class PostsController {
   constructor(
     private _postsService: PostsService,
+    private _calendar: CalendarService, // OURS (2026-12-12): signed-in scheduling allowance
     private _agentGraphService: AgentGraphService,
     private _shortLinkService: ShortLinkService
   ) {}
@@ -254,7 +256,7 @@ export class PostsController {
     }
 
     const body = await this._postsService.mapTypeToPost(rawBody, org.id);
-    return this._postsService.createPost(org.id, body, 'WEB');
+    return this._calendar.createPost(org.id, body); // OURS (2026-12-12): reserve after validation
   }
 
   @Post('/generator/draft')
@@ -311,7 +313,7 @@ export class PostsController {
     // never requeue (and thereby republish) a post by accident
     @Body('action') action: 'schedule' | 'update' = 'update'
   ) {
-    return this._postsService.changeDate(org.id, id, date, action);
+    return this._calendar.changeDate(org.id, id, date, action); // OURS (2026-12-12): count retries
   }
 
   @Post('/separate-posts')
