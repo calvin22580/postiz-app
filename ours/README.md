@@ -446,6 +446,63 @@ How it works:
 | `OURS_GRAPHICS_FONT_DIR` | backend: where the graphic fonts are, if not found next to the source | found automatically |
 
 
+## Photo touch-ups (off by default)
+
+With `OURS_PHOTO_EDITS=true`, the weekly posts screen gets a "Your photos"
+panel, and each post waiting for approval can use one of the owner's photos
+instead of its graphic. Code: `libraries/nestjs-libraries/src/ours/photos/`,
+`apps/backend/src/ours/photos.controller.ts`, `apps/frontend/src/ours/photos/`.
+
+The rule: AI only ever improves a photo the owner took. It never makes up a
+photo of the business, its work, its premises or its people.
+
+1. **Add**: the owner ticks "This is my photo to use, and anyone in it is
+   happy for it to be posted" and uploads a JPEG, PNG or WebP (up to 12 MB,
+   at least 320 px). It is re-encoded as a JPEG of at most 2048 px with no
+   metadata, so no location or camera details are kept. Up to 24 photos.
+2. **Touch up** (one at a time, up to 5 per photo): better light and colour,
+   remove something (the owner says what, up to 200 characters), plain
+   background (white or the brand colour), sharper and bigger. Each comes
+   with fixed instructions that forbid adding anything or changing what is
+   for sale. Google's Nano Banana 3 (`gemini-nano-banana-3`, Gemini API,
+   official `@google/genai` SDK) does it when `OURS_GEMINI_API_KEY` is set.
+   Without a key a demo editor adjusts the picture with `sharp`, can't remove
+   anything, and every result says "Demo touch-up, no AI".
+3. **Choose**: the touch-up appears beside the original; the owner picks
+   which version posts get, and can switch back at any time.
+4. **Use and approve**: on a post, "Use one of your photos". On approval the
+   chosen version is fitted to a shape every feed accepts (4:5 to 1.91:1,
+   centre crop only when needed), saved to the media library as the post's
+   own copy and attached. A touched-up photo sets upstream's `made_with_ai`
+   post setting, which Facebook and Instagram turn into their "AI info"
+   label; the Sandbox page shows that it was asked for. Google also adds an
+   invisible SynthID watermark to every image it edits.
+
+Touch-ups count towards the plan's monthly photo touch-ups (Starter 10,
+Growth 30, Pro 60, trial 5; placeholders until priced) when they start, and a
+touch-up that fails is given back. The plans page lists them only while the
+feature is on. Each Gemini call's tokens and cost are logged under
+`photo-edit` (image output tokens at $30 per million, text and thinking at
+$7.50, input at $1.50; about $0.05 to $0.08 a touch-up at 2K). Deleting a
+photo puts waiting posts back on their graphic; approved posts keep their
+copy. Deleting the organisation's data removes photos and their files.
+
+API: `GET /ours/photos`, `POST /ours/photos` (`{ dataUrl, ownPhoto: true }`),
+`POST /ours/photos/:id/edit` (`{ kind, note?, background? }`),
+`PUT /ours/photos/:id/version` (`{ version: 'edited' | 'original' }`),
+`DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo` (`{ photoId }`, null
+for the graphic). Browser test: `ours/e2e/tests/photos.spec.ts`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (panel, API, post picker and plan line). |
+| `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
+| `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
+| `OURS_PHOTO_EDIT_SIZE` | `2K` | Output size asked for: `1K`, `2K` or `4K`. |
+
+Before switching it on for customers: the privacy policy needs to name
+Google as a processor of uploaded photos.
+
 ## UK dates in posts (Milestone 6)
 
 When a bank holiday or an occasion like Mother's Day is coming up, the weekly

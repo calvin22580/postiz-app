@@ -61,6 +61,10 @@ export interface Caption {
     // the image attached to the scheduled post, once approved
     path: string | null;
     profileVersion: number | null;
+    // photo touch-ups: the owner's photo this post uses instead of a graphic
+    photo: { id: string; edited: boolean; demo: boolean; version: number } | null;
+    // the attached image was touched up with AI (the post asked for the label)
+    madeWithAi: boolean;
   };
 }
 
@@ -110,10 +114,13 @@ export interface CaptionWeekResponse {
   nextWeekStart: string;
 }
 
+// SWR key of the week, for screens that change what its posts show
+export const CAPTION_WEEK_KEY = 'ours-caption-week';
+
 export const useCaptionWeek = () => {
   const fetch = useFetch();
   return useSWR<CaptionWeekResponse>(
-    'ours-caption-week',
+    CAPTION_WEEK_KEY,
     async () => {
       const res = await fetch('/ours/captions');
       if (!res.ok) throw new Error('load failed');

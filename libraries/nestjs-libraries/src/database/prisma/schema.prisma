@@ -2067,6 +2067,13 @@ model OursCaptionDraft {
   previousText     String?
   previousFacts    Json?
   previousEditedAt DateTime?
+  // Photo touch-ups (09/12/2026): the owner's own photo (OursPhoto) used
+  // instead of a graphic; null = a graphic as chosen in graphicLayout. Once
+  // approved, graphicPath holds the image attached to the post, a graphic or
+  // the photo, and imageMadeWithAi says whether it was edited with AI (the
+  // post then asks platforms that support it for their "made with AI" label)
+  photoId          String?
+  imageMadeWithAi  Boolean           @default(false)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -2359,4 +2366,49 @@ model OursTrackedSearch {
   @@unique([organizationId, keyword])
   @@index([organizationId, status])
   @@map("ours_tracked_search")
+}
+
+// Photo touch-ups (09/12/2026): the owner's own photos for their posts, and
+// the one AI touch-up each can have (Nano Banana 3, or the labelled demo
+// editor without a Gemini key). Only fixed touch-ups of a real photo, never a
+// picture made up from nothing. Files live in upstream storage; nothing
+// reaches a post until the owner picks the photo for one and approves it.
+// Off unless OURS_PHOTO_EDITS=true. Erased with the organisation.
+enum OursPhotoEditStatus {
+  EDITING
+  READY
+  FAILED
+}
+
+model OursPhoto {
+  id             String               @id @default(uuid())
+  organizationId String
+  // the owner's upload, re-encoded as a JPEG with no metadata (so no
+  // location or camera details), at most 2048 px on the long side
+  originalPath   String
+  width          Int
+  height         Int
+  // the latest touch-up asked for; null until the owner asks for one
+  editKind       String?
+  // what to remove, in the owner's words (the "remove" touch-up only)
+  editNote       String?
+  editStatus     OursPhotoEditStatus?
+  // the latest finished touch-up and its kind (it stays while a new one
+  // runs, or after one fails)
+  editedPath     String?
+  editedKind     String?
+  // "gemini" or "demo", and the model that made the finished touch-up
+  editProvider   String?
+  editModel      String?
+  editError      String?
+  editStartedAt  DateTime?
+  // touch-ups made of this photo so far (a failed one isn't counted)
+  editCount      Int                  @default(0)
+  // the version a post gets: the touch-up (true) or the original
+  useEdited      Boolean              @default(false)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@map("ours_photo")
 }

@@ -49,12 +49,14 @@ const included: Record<MetricKey | 'channels', (n: number) => string> = {
   profileBuilds: (n) => `${n} website ${n === 1 ? 'read' : 'reads'} a month to refresh your profile`,
   channels: (n) => `Up to ${n} connected channels`,
   blogPosts: (n) => `${n} blog ${n === 1 ? 'post' : 'posts'} for your website a month`,
+  photoEdits: (n) => `${n} photo ${n === 1 ? 'touch-up' : 'touch-ups'} a month`,
 };
 const INCLUDED_ORDER: (MetricKey | 'channels')[] = [
   'postsScheduled',
   'captionWeeks',
   'channels',
   'blogPosts',
+  'photoEdits',
   'rewrites',
   'profileBuilds',
 ];

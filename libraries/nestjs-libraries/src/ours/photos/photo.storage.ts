@@ -1,0 +1,57 @@
+// OURS: photo touch-ups. Photos are files in upstream's storage (local
+// folder or R2), like the media library, and the database keeps their public
+// paths. A touch-up or a post needs the bytes again, so this reads back only
+// files our own storage holds, the same way upstream's LocalStorage resolves
+// a path when it removes a file.
+import { Injectable, Logger } from '@nestjs/common';
+import { readFile } from 'fs/promises';
+import { resolve, sep } from 'path';
+import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
+
+// larger than any photo we store (a 2048 px JPEG, or a 4K touch-up)
+const MAX_READ_BYTES = 40 * 1024 * 1024;
+
+@Injectable()
+export class PhotoStorage {
+  private _logger = new Logger(PhotoStorage.name);
+  private _storage = UploadFactory.createStorage();
+
+  // a public path, as uploadSimple returns it
+  store(jpeg: Buffer) {
+    return this._storage.uploadSimple('data:image/jpeg;base64,' + jpeg.toString('base64'));
+  }
+
+  async read(path: string): Promise<Buffer> {
+    if (!this._storage.isStoredUrl(path)) {
+      throw new Error('not a file in our storage');
+    }
+    if ((process.env.STORAGE_PROVIDER || 'local') === 'local') {
+      const publicPrefix = process.env.FRONTEND_URL + '/uploads';
+      const base = resolve(String(process.env.UPLOAD_DIRECTORY));
+      const localPath = resolve(String(process.env.UPLOAD_DIRECTORY) + path.slice(publicPrefix.length));
+      if (!localPath.startsWith(base + sep)) {
+        throw new Error('unsafe file path');
+      }
+      return readFile(localPath);
+    }
+    const res = await fetch(path, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) {
+      throw new Error(`storage answered ${res.status}`);
+    }
+    const body = Buffer.from(await res.arrayBuffer());
+    if (body.length > MAX_READ_BYTES) {
+      throw new Error('stored file too large');
+    }
+    return body;
+  }
+
+  // Never throws: a file that can't be removed is logged, not shown.
+  async remove(path: string | null | undefined) {
+    if (!path) return;
+    try {
+      await this._storage.removeFile(path);
+    } catch (e) {
+      this._logger.warn(`Could not remove stored photo ${path.split('/').pop()}: ${(e as Error)?.message}`);
+    }
+  }
+}

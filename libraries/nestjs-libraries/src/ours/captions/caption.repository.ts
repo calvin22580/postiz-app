@@ -44,6 +44,8 @@ const DRAFT_SELECT = {
   previousText: true,
   previousFacts: true,
   previousEditedAt: true,
+  photoId: true,
+  imageMadeWithAi: true,
 } satisfies Prisma.OursCaptionDraftSelect;
 
 export type StoredCaptionWeek = Prisma.OursCaptionWeekGetPayload<{
@@ -226,14 +228,17 @@ export class CaptionRepository {
     return count === 1;
   }
 
-  setPostId(orgId: string, id: string, postId: string, graphicPath: string | null = null) {
+  // graphicPath: the image attached to the post (a graphic or the owner's
+  // photo); imageMadeWithAi: that image was touched up with AI
+  setPostId(orgId: string, id: string, postId: string, graphicPath: string | null = null, imageMadeWithAi = false) {
     return this._draft.model.oursCaptionDraft.updateMany({
       where: { organizationId: orgId, id },
-      data: { postId, graphicPath },
+      data: { postId, graphicPath, imageMadeWithAi },
     });
   }
 
   // null = automatic. Only while the caption is still waiting for approval.
+  // Choosing a graphic puts away the owner's photo, if one was chosen.
   async setGraphicLayout(orgId: string, id: string, graphicLayout: string | null) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
@@ -241,7 +246,21 @@ export class CaptionRepository {
         id,
         status: OursCaptionStatus.PENDING_APPROVAL,
       },
-      data: { graphicLayout },
+      data: { graphicLayout, photoId: null },
+    });
+    return count === 1;
+  }
+
+  // Photo touch-ups: the owner's photo instead of a graphic (null = the
+  // graphic again). Only while the caption is still waiting for approval.
+  async setPhoto(orgId: string, id: string, photoId: string | null) {
+    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
+      where: {
+        organizationId: orgId,
+        id,
+        status: OursCaptionStatus.PENDING_APPROVAL,
+      },
+      data: { photoId },
     });
     return count === 1;
   }

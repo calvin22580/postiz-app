@@ -126,11 +126,12 @@ export class GraphicService {
     return { png, layout: content.layout };
   }
 
-  // Saves a finished graphic to the organisation's media library (upstream's
-  // storage and Media table), the same way upstream saves generated images.
-  async saveToMediaLibrary(orgId: string, png: Buffer) {
+  // Saves a finished graphic (or, for photo touch-ups, the owner's photo as
+  // a JPEG) to the organisation's media library (upstream's storage and
+  // Media table), the same way upstream saves generated images.
+  async saveToMediaLibrary(orgId: string, image: Buffer, mime = 'image/png') {
     const path = await this._storage.uploadSimple(
-      'data:image/png;base64,' + png.toString('base64')
+      `data:${mime};base64,` + image.toString('base64')
     );
     const media = await this._mediaService.saveFile(orgId, path.split('/').pop()!, path);
     return { id: media.id, path: media.path };

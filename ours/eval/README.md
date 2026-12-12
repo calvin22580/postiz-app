@@ -149,3 +149,22 @@ ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic --groups "fa
 ```
 
 The run writes `runs/<time>/summary.md` (per platform: captions written, kept, the longest against the limit, the most hashtags against the limit, and every dropped caption with its reason) and `runs/<time>/captions.md` (every kept caption, to read for style). The writer is the app's (Opus 5.5 by default, `--model` to change it). The default run is nine weeks of captions, about $0.80 to $1. It also runs on GitHub's machines with the stored key: the "Run AI tests (ours)" workflow, suite `platforms`.
+
+## Photo touch-ups
+
+`ours/eval/photos/run.sh` is a live check of the photo editor, not a scored
+test set. It runs each of the four touch-ups once on a test photo, through
+the same editor and the same clean-up of the result as the app, and saves the
+touched-up photos next to `summary.md`, with each call's time and cost. The
+`sample` set draws a made-up test picture (a dim shelf with a mug and a small
+red box), so no real photo is committed; a set folder with a `photos/` folder
+of JPEG or PNG files uses those instead.
+
+```
+ours/eval/photos/run.sh --set sample                         # demo editor, free
+OURS_GEMINI_API_KEY=… ours/eval/photos/run.sh --set sample   # Nano Banana 3
+```
+
+With the key set, the four touch-ups cost about $0.25 in all. The run fails
+if any touch-up errors, which is how a wrong request shape would show up. Run
+it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.

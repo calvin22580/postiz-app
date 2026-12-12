@@ -109,6 +109,7 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `WHOP_CLIENT_ID` | the same name (Whop app; upstream uses no client secret) |
 | `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | the same names, only if Reddit approves the app |
 | `SLACK_ID` / `SLACK_SECRET` | the same names (Slack app client ID and secret), only if we decide to offer Slack |
+| `OURS_GEMINI_API_KEY` | `OURS_GEMINI_API_KEY` (photo touch-ups; only used once `OURS_PHOTO_EDITS=true`) |
 
 To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.
 
