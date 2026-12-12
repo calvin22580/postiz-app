@@ -244,19 +244,17 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         {/* keep the trial length in step with OURS_TRIAL_DAYS and the
             kanosena.com homepage */}
         <p>
-          Every business starts with a free trial of 14 days. You do not need
-          to give card details to start it. When the trial ends, posts you
-          have already scheduled still go out, but {name} stops writing and
-          scheduling new posts until you choose a paid plan. Our plans and
-          monthly prices are shown on our website and on the Plan and usage
-          page.
+          Every business starts with a 14-day free trial of {name}. You do not
+          need a payment card to start it. When the trial ends, we will not
+          charge you automatically or move you to a paid plan. At that point,
+          writing and scheduling new posts pause. Any posts you have already
+          scheduled still go out unless you cancel them.
         </p>
         <p>
-          We will not charge you anything without telling you the price and
-          getting your agreement first. During early access we are not taking
-          payments yet: any payment screen you see takes no real money, and we
-          will contact you before you can pay for a plan. Paid plans will come
-          with updated terms.
+          Paid plans are not currently available to new customers. Prices
+          shown for new plans are provisional. We will not charge you for a
+          new plan without first showing you the price and terms and getting
+          your separate agreement.
         </p>
       </Section>
 

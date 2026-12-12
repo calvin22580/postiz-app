@@ -97,6 +97,8 @@ export const CAPTION_CHECK_FEATURE = 'caption-check';
 export const MAX_REWRITES = 5;
 const STALE_AFTER_MS = 10 * 60 * 1000;
 const WRITING_ERROR = 'Something went wrong while writing your captions. Please try again.';
+const BUSINESS_SWITCHED =
+  'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
 
@@ -213,6 +215,28 @@ export class CaptionService {
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
     return { week: this.present(week, drafts, profile, calendar), nextWeekStart: nextWeek };
+  }
+
+  // The weekly screen: the week, and which business it belongs to, so the
+  // screen can tell another business's week (after a switch in another tab
+  // or window) from its own.
+  async getWeekForScreen(orgId: string) {
+    return { ...(await this.getWeek(orgId)), organizationId: orgId };
+  }
+
+  // The weekly screen's "Write next week's posts", with the business the
+  // screen was showing. Before anything else (the profile read, a week from
+  // the plan's allowance, a week claimed): refused when the signed-in
+  // session is on another business. businessSwitched tells the screen to ask
+  // for a reload rather than offer a retry.
+  async startWritingFromScreen(orgId: string, shownOrgId: string) {
+    if (!shownOrgId || shownOrgId !== orgId) {
+      throw new HttpException(
+        { statusCode: 409, message: BUSINESS_SWITCHED, businessSwitched: true },
+        409
+      );
+    }
+    return { ...(await this.startWriting(orgId)), organizationId: orgId };
   }
 
   async startWriting(orgId: string) {

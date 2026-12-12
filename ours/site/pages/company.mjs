@@ -34,7 +34,7 @@ export const COMPANY = {
 // shows the same words: change both together.
 export const promises = [
   ['Nothing goes out without your yes', 'Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.'],
-  ['No made-up facts', 'Posts are written from what your own website says. We don’t invent prices, offers, reviews or claims about your business.'],
+  ['No made-up facts', 'Posts are written from your business details and website if you share one. We don’t invent prices, offers, reviews or claims about your business.'],
   ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
   ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
 ];

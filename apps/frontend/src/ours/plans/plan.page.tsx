@@ -135,7 +135,9 @@ const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
 
 const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
-  const { plan, period, pricing } = data;
+  const { plan, period, pricing, billing } = data;
+  const trialOnly = billing.trialOnly;
+  const summary = trialOnly && plan.status === 'ended' ? 'Your plan has ended.' : plan.summary;
   return (
     <Card testId="plan-current">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
@@ -144,28 +146,57 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name">
             {plan.name}
           </h2>
-          <p className="text-[14px] text-textItemBlur">{plan.summary}</p>
+          <p className="text-[14px] text-textItemBlur">{summary}</p>
         </div>
         {plan.monthlyPence !== null && <Price pence={plan.monthlyPence} pricing={pricing} />}
       </div>
       {plan.status === 'trial' && plan.trialEndsAt && (
         <p className="text-[14px]" data-testid="plan-trial">
-          Your free trial ends on {formatDate(plan.trialEndsAt)} (
-          {daysLeft(plan.trialEndsAt) === 1 ? '1 day' : `${daysLeft(plan.trialEndsAt)} days`} left). When it ends, posts
-          you’ve already scheduled still go out. Choose a plan below whenever you’re ready, to keep writing and
-          scheduling new ones after that.
+          {trialOnly ? (
+            <>
+              Your free trial ends on {formatDate(plan.trialEndsAt)} (
+              {daysLeft(plan.trialEndsAt) === 1 ? '1 day' : `${daysLeft(plan.trialEndsAt)} days`} left). When it ends,
+              posts you’ve already scheduled still go out, and writing or scheduling new ones pauses. You won’t be
+              charged automatically.
+            </>
+          ) : (
+            <>
+              Your free trial ends on {formatDate(plan.trialEndsAt)} (
+              {daysLeft(plan.trialEndsAt) === 1 ? '1 day' : `${daysLeft(plan.trialEndsAt)} days`} left). When it ends,
+              posts you’ve already scheduled still go out. Choose a plan below whenever you’re ready, to keep writing
+              and scheduling new ones after that.
+            </>
+          )}
         </p>
       )}
       {plan.status === 'trial-ended' && plan.trialEndsAt && (
         <Notice tone="attention" testId="plan-trial-ended">
-          Your free trial ended on {formatDate(plan.trialEndsAt)}. Your posts already scheduled still go out.
-          Choose a plan below to keep writing and scheduling new ones.
+          {trialOnly ? (
+            <>
+              Your free trial ended on {formatDate(plan.trialEndsAt)}. Posts you’ve already scheduled still go out.
+              Writing and scheduling new posts is paused, and paid plans aren’t available in the app yet.
+            </>
+          ) : (
+            <>
+              Your free trial ended on {formatDate(plan.trialEndsAt)}. Your posts already scheduled still go out.
+              Choose a plan below to keep writing and scheduling new ones.
+            </>
+          )}
         </Notice>
       )}
       {plan.status === 'ended' && plan.trialEndsAt && (
         <Notice tone="attention" testId="plan-ended">
-          Your plan ended on {formatDate(plan.trialEndsAt)}. Your posts already scheduled still go out. Choose a
-          plan below to keep writing and scheduling new ones.
+          {trialOnly ? (
+            <>
+              Your plan ended on {formatDate(plan.trialEndsAt)}. Posts you’ve already scheduled still go out. Writing
+              and scheduling new posts is paused, and starting a new paid plan isn’t available in the app right now.
+            </>
+          ) : (
+            <>
+              Your plan ended on {formatDate(plan.trialEndsAt)}. Your posts already scheduled still go out. Choose a
+              plan below to keep writing and scheduling new ones.
+            </>
+          )}
         </Notice>
       )}
       {plan.status === 'active' && period.resetsOn && (
@@ -174,7 +205,7 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
           {formatDate(period.resetsOn)}.
         </p>
       )}
-      {data.billing.canManage && <ManageBilling />}
+      {billing.canManage && <ManageBilling />}
     </Card>
   );
 };
@@ -252,8 +283,11 @@ const Usage: FC<{ data: PlanOverview }> = ({ data }) => (
     </ul>
     {data.fairUseReached && (
       <Notice tone="attention" testId="plan-fair-use">
-        You’ve reached this period’s fair-use limit for AI writing, so new posts and rewrites are paused until
-        your allowance resets. If you need more before then, please get in touch.
+        {data.billing.trialOnly
+          ? data.plan.key === 'trial'
+            ? 'You’ve reached the fair-use limit for AI writing in your free trial, so new posts and rewrites are paused.'
+            : 'You’ve reached this period’s fair-use limit for AI writing, so new posts and rewrites are paused until your allowance resets.'
+          : 'You’ve reached this period’s fair-use limit for AI writing, so new posts and rewrites are paused until your allowance resets. If you need more before then, please get in touch.'}
       </Notice>
     )}
   </Card>
@@ -421,7 +455,10 @@ export const PlanPage: FC = () => {
   const waiting = (returned === 'success' || returned === 'updated') && !waitedEnough;
   const { data, error, mutate } = usePlanOverview(
     waiting
-      ? (latest?: PlanOverview) => (returned === 'success' && latest?.plan.status === 'active' ? 0 : 3000)
+      ? (latest?: PlanOverview) => {
+          if (latest?.billing.trialOnly && (returned === 'success' || !latest.billing.canManage)) return 0;
+          return returned === 'success' && latest?.plan.status === 'active' ? 0 : 3000;
+        }
       : 0
   );
   useEffect(() => {
@@ -431,8 +468,9 @@ export const PlanPage: FC = () => {
     const timer = setTimeout(() => setWaitedEnough(true), returned === 'success' ? 60000 : 30000);
     return () => clearTimeout(timer);
   }, [returned]);
+  const trialOnly = Boolean(data?.billing.trialOnly);
   // no second checkout while the first one is still being confirmed
-  const confirming = returned === 'success' && !waitedEnough && data?.plan.status !== 'active';
+  const confirming = !trialOnly && returned === 'success' && !waitedEnough && data?.plan.status !== 'active';
 
   return (
     <Shell>
@@ -458,17 +496,18 @@ export const PlanPage: FC = () => {
         </div>
       ) : (
         <>
-          {data.billing.mode === 'test' && (
+          {!trialOnly && data.billing.mode === 'test' && (
             <Notice tone="attention" testId="plan-test-mode">
               Test mode: switching plan here is free and no payment is taken.
             </Notice>
           )}
-          {data.billing.testPayments && (
+          {!trialOnly && data.billing.testPayments && (
             <Notice tone="attention" testId="plan-test-payments">
               Test payments: this is Stripe’s test mode. Use a test card. No real money is taken.
             </Notice>
           )}
-          {returned === 'success' &&
+          {!trialOnly &&
+            returned === 'success' &&
             (data.plan.status === 'active' ? (
               <Notice testId="plan-checkout-done">Thank you. Your payment went through and your plan is ready.</Notice>
             ) : waitedEnough ? (
@@ -479,17 +518,21 @@ export const PlanPage: FC = () => {
             ) : (
               <Notice testId="plan-checkout-waiting">Thank you. We’re setting up your plan, which takes a moment.</Notice>
             ))}
-          {returned === 'cancelled' && (
+          {!trialOnly && returned === 'cancelled' && (
             <Notice testId="plan-checkout-cancelled">Payment cancelled. Nothing was charged.</Notice>
           )}
-          {returned === 'updated' && (
+          {returned === 'updated' && (!trialOnly || data.billing.canManage) && (
             <Notice testId="plan-billing-updated">
-              Your billing is up to date. A change of plan shows here as soon as Stripe confirms it.
+              {trialOnly
+                ? 'Your billing is up to date. Any change from your billing page shows here as soon as Stripe confirms it.'
+                : 'Your billing is up to date. A change of plan shows here as soon as Stripe confirms it.'}
             </Notice>
           )}
           <CurrentPlan data={data} />
           <Usage data={data} />
-          <Plans data={data} locked={confirming} onChanged={(next) => mutate(next, { revalidate: false })} />
+          {!trialOnly && (
+            <Plans data={data} locked={confirming} onChanged={(next) => mutate(next, { revalidate: false })} />
+          )}
         </>
       )}
     </Shell>

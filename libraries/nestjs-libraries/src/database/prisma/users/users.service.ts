@@ -13,6 +13,9 @@ import {
 } from '@gitroom/nestjs-libraries/dtos/users/review-ask.dto';
 import { createHmac, timingSafeEqual } from 'crypto';
 import dayjs from 'dayjs';
+// OURS (2026-12-12): protect subscriptions before account deletion
+import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { checkedDeletionOrgs, DeletionClose, DeletionHold, holdDeletionOrgs, recheckDeletionOrgs, releaseDeletionOrgs } from '@gitroom/nestjs-libraries/ours/erasure/account.deletion';
 
 @Injectable()
 export class UsersService {
@@ -20,6 +23,7 @@ export class UsersService {
     private _usersRepository: UsersRepository,
     private _organizationRepository: OrganizationRepository,
     private _integrationRepository: IntegrationRepository,
+    private _planRepository: PlanRepository, // OURS (2026-12-12): billing check and closure
     private _notificationService: NotificationService
   ) {}
 
@@ -91,22 +95,31 @@ export class UsersService {
     return { kept, switched };
   }
 
-  async getOrgsToDeleteForAccount(userId: string) {
+  async getOrgsToDeleteForAccount(userId: string, close?: DeletionClose) { // OURS (2026-12-12): close
+    // OURS (2026-12-12): the preview, and again before removal (close: close them, leave shared ones)
+    return checkedDeletionOrgs(userId, this._planRepository, () => this.resolveDeletionOrgs(userId), close);
+  }
+
+  // OURS (2026-12-12): right before upstream cancellation, refused unless the ones that go are still the checked ones and no other closure attempt holds one; holds them for this attempt alone
+  holdOrgsToDeleteForAccount(userId: string, checked: Array<{ id: string }>) {
+    return holdDeletionOrgs(userId, this._planRepository, () => this.resolveDeletionOrgs(userId), checked.map(({ id }) => id));
+  }
+
+  // OURS (2026-12-12): right before each upstream cancellation call, refused unless this attempt still holds them and the same check still passes; then held while the call runs
+  recheckOrgsToDeleteForAccount(userId: string, hold: DeletionHold) {
+    return recheckDeletionOrgs(userId, this._planRepository, () => this.resolveDeletionOrgs(userId), hold);
+  }
+
+  // OURS (2026-12-12): upstream cancellation failed: let go of this attempt's hold only (never throws)
+  releaseOrgsToDeleteForAccount(hold: DeletionHold) {
+    return releaseDeletionOrgs(this._planRepository, hold);
+  }
+
+  private async resolveDeletionOrgs(userId: string) { // OURS (2026-12-12): upstream's read, shared by the checks above
     const orgs = await this._organizationRepository.getOrgsByUserId(userId);
-    const ownedOrgs = orgs.filter(
+    // OURS (2026-12-12): every owned one; which have another usable owner is decided under lock in ours/erasure/account.deletion.ts
+    return orgs.filter(
       (org) => org.users[0].role === Role.SUPERADMIN
-    );
-
-    const teams = await Promise.all(
-      ownedOrgs.map((org) => this._organizationRepository.getTeam(org.id))
-    );
-
-    return ownedOrgs.filter(
-      (org, index) =>
-        !teams[index]?.users?.some(
-          (member) =>
-            member.user.id !== userId && member.role === Role.SUPERADMIN
-        )
     );
   }
 
@@ -124,8 +137,8 @@ export class UsersService {
     };
   }
 
-  async deleteAccount(userId: string) {
-    const deletedOrgs = await this.getOrgsToDeleteForAccount(userId);
+  async deleteAccount(userId: string, checked?: Array<{ id: string }>, hold?: DeletionHold) { // OURS (2026-12-12): checked, hold
+    const deletedOrgs = await this.getOrgsToDeleteForAccount(userId, { checked: checked?.map(({ id }) => id), hold }); // OURS (2026-12-12): closes them and leaves shared ones; refused if not the ones checked or no longer held by this attempt
     const orgs = await this._organizationRepository.getOrgsByUserId(userId);
 
     for (const org of orgs) {

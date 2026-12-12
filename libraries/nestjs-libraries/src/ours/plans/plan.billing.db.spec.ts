@@ -1,0 +1,2318 @@
+// OURS: the billing order rules on a real PostgreSQL (pre-launch,
+// 12/12/2026). The plan row each decision locks first, and the billing
+// revision on it, are what keep webhooks for one organisation in the order
+// Stripe was read, across processes. This checks them against a real
+// database, through the real PlanService and PlanRepository, each "process"
+// on its own connection pool. Stripe is faked: no request leaves the test.
+//
+// Skipped unless OURS_PLAN_TEST_DATABASE_URL names a throwaway database on
+// this machine (localhost) with this schema pushed and the Prisma client
+// generated from it. Never point it at a shared or production database. It
+// only writes ours_plan_subscription and ours_billing_subscription rows for
+// organisation ids it makes up, and removes them afterwards.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import dayjs from 'dayjs';
+import Stripe from 'stripe';
+import { Logger } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
+import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { formatDay, PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
+import { stripeLookupKey, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+
+const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
+const onThisMachine = (value?: string) => {
+  try {
+    return !!value && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+};
+
+type Pause = () => Promise<void>;
+const gate = () => {
+  let open!: () => void;
+  const opened = new Promise<void>((r) => (open = r));
+  return { open, opened };
+};
+
+const WEBHOOK_SECRET = 'whsec_db_order_test';
+
+describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
+  const clients: PrismaClient[] = [];
+  const orgs: string[] = [];
+  type PlanWriteHook = (tx: Prisma.TransactionClient, data: Record<string, unknown>) => Promise<void>;
+  // pause the next decision before it takes the plan row, just after, or right
+  // before it writes the final plan entitlement change
+  const pauses = {
+    beforeLock: [] as Pause[],
+    afterLock: [] as Pause[],
+    beforePlanWrite: [] as PlanWriteHook[],
+  };
+
+  const wrapTx = (tx: Prisma.TransactionClient, pause?: Pause, beforePlanWrite?: PlanWriteHook) => {
+    let waiting: Pause | undefined = pause;
+    let beforeWrite: PlanWriteHook | undefined = beforePlanWrite;
+    return new Proxy(tx, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop);
+        if (prop !== 'oursPlanSubscription') {
+          return value;
+        }
+        return new Proxy(value, {
+          get(model, name) {
+            const method = Reflect.get(model, name);
+            if (name !== 'update') {
+              return method;
+            }
+            return async (args: unknown) => {
+              const data = (args as { data?: Record<string, unknown> } | undefined)?.data;
+              if (beforeWrite && data && 'plan' in data) {
+                const hook = beforeWrite;
+                beforeWrite = undefined;
+                await hook(tx, data);
+              }
+              const out = await method.call(model, args);
+              const next = waiting;
+              waiting = undefined;
+              await next?.();
+              return out;
+            };
+          },
+        });
+      },
+    });
+  };
+
+  // A PlanService on its own connection pool: another process, or the same
+  // one after a restart
+  const plansOn = () => {
+    const db = new PrismaClient({ datasources: { db: { url } } });
+    clients.push(db);
+    const model = { model: db } as never;
+    const transaction = {
+      model: {
+        $transaction: async (run: (tx: Prisma.TransactionClient) => Promise<unknown>) => {
+          await pauses.beforeLock.shift()?.();
+          const pause = pauses.afterLock.shift();
+          const beforePlanWrite = pauses.beforePlanWrite.shift();
+          // generous waits: the test holds transactions open on purpose
+          return db.$transaction((tx) => run(pause || beforePlanWrite ? wrapTx(tx, pause, beforePlanWrite) : tx), {
+            maxWait: 30_000,
+            timeout: 30_000,
+          });
+        },
+      },
+    } as never;
+    const repo = new PlanRepository(model, model, model, transaction);
+    const plans = new PlanService(
+      repo,
+      { getIntegrationsList: async (): Promise<unknown[]> => [] } as never
+    );
+    return { db, plans, repo };
+  };
+
+  const newOrg = () => {
+    const id = randomUUID();
+    orgs.push(id);
+    return id;
+  };
+  // decision times an hour ago, a second apart, so "ended" is in the past
+  const base = Math.floor((Date.now() - 3600_000) / 1000) * 1000;
+  const t = (s: number) => new Date(base + s * 1000);
+  const live = (orgId: string, externalId: string, planKey = 'starter'): BillingUpdate => ({
+    state: 'live',
+    orgId,
+    externalId,
+    planKey,
+  });
+  const ended = (orgId: string, externalId: string, endedAt: Date, terminal: boolean): BillingUpdate => ({
+    state: 'ended',
+    orgId,
+    externalId,
+    endedAt,
+    terminal,
+  });
+
+  // Stripe for one test, as in plan.billing.spec.ts: each subscription as
+  // Stripe has it now. Each read takes the next hold, if any: held 'before',
+  // Stripe answers it when it's let go, with what is true then; held 'after',
+  // Stripe answers at once and the answer comes back when it's let go.
+  const fakeStripe = () => {
+    const now = new Map<string, Stripe.Subscription>();
+    const holds: { when: 'before' | 'after'; reached: () => void; released: Promise<void> }[] = [];
+    const reads = vi.spyOn(StripePaymentProvider.prototype, 'subscriptionFor').mockImplementation(async (event) => {
+      const object = event.data.object as { object?: string; id?: string; subscription?: string };
+      const id = object.object === 'subscription' ? object.id : object.subscription;
+      const hold = holds.shift();
+      hold?.reached();
+      if (hold?.when === 'before') {
+        await hold.released;
+      }
+      const seen = id ? now.get(id) : undefined;
+      if (hold?.when === 'after') {
+        await hold.released;
+      }
+      return seen ? ({ ...seen } as Stripe.Subscription) : null;
+    });
+    return {
+      reads,
+      set: (orgId: string, id: string, over: Record<string, unknown> = {}) =>
+        now.set(id, {
+          id,
+          object: 'subscription',
+          status: 'active',
+          customer: 'cus_1',
+          metadata: { organizationId: orgId, plan: 'starter' },
+          items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
+          ...over,
+        } as unknown as Stripe.Subscription),
+      hold: (when: 'before' | 'after') => {
+        const reached = gate();
+        const released = gate();
+        holds.push({ when, reached: reached.open, released: released.opened });
+        return { reached: reached.opened, release: released.open };
+      },
+    };
+  };
+  const deliver = (plans: PlanService, orgId: string, id: string) => {
+    const payload = JSON.stringify({
+      id: `evt_${randomUUID()}`,
+      object: 'event',
+      type: 'customer.subscription.updated',
+      data: { object: { object: 'subscription', id, metadata: { organizationId: orgId } } },
+    });
+    const header = new Stripe('sk_test_x').webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+    return plans.paymentWebhook('stripe', Buffer.from(payload), header);
+  };
+  // checkout completing for a subscription; named: the organisation the
+  // session names, if any
+  const deliverCheckout = (plans: PlanService, id: string, named?: string) => {
+    const payload = JSON.stringify({
+      id: `evt_${randomUUID()}`,
+      object: 'event',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          object: 'checkout.session',
+          id: `cs_${randomUUID()}`,
+          subscription: id,
+          ...(named ? { metadata: { organizationId: named } } : {}),
+        },
+      },
+    });
+    const header = new Stripe('sk_test_x').webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+    return plans.paymentWebhook('stripe', Buffer.from(payload), header);
+  };
+  const OK = { ok: true, retry: false };
+
+  let main: ReturnType<typeof plansOn>;
+  let errorLog: ReturnType<typeof vi.spyOn>;
+  beforeAll(async () => {
+    main = plansOn();
+    await main.db.$connect();
+  });
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    Object.assign(process.env, {
+      OURS_BILLING_MODE: 'stripe',
+      OURS_STRIPE_SECRET_KEY: 'sk_test_x',
+      OURS_STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    });
+  });
+  afterEach(() => {
+    pauses.beforeLock.length = 0;
+    pauses.afterLock.length = 0;
+    pauses.beforePlanWrite.length = 0;
+    vi.restoreAllMocks();
+    delete process.env.OURS_BILLING_MODE;
+    delete process.env.OURS_STRIPE_SECRET_KEY;
+    delete process.env.OURS_STRIPE_WEBHOOK_SECRET;
+  });
+  afterAll(async () => {
+    if (main) {
+      await main.db.oursCheckoutReservation.deleteMany({ where: { organizationId: { in: orgs } } });
+      await main.db.oursBillingSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
+      await main.db.oursPlanSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
+    }
+    await Promise.all(clients.map((c) => c.$disconnect()));
+  });
+
+  const status = async (orgId: string) => (await main.plans.current(orgId)).status;
+  const revision = async (orgId: string) =>
+    (await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: { billingRevision: true } }))!
+      .billingRevision;
+  const records = (externalId: string) =>
+    main.db.oursBillingSubscription.findMany({ where: { externalId }, select: { organizationId: true, state: true, terminal: true } });
+  const trialEndsAt = async (orgId: string) =>
+    (await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: { trialEndsAt: true } }))!
+      .trialEndsAt;
+  const inSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
+  const pauseSave = () => {
+    const reached = gate();
+    const released = gate();
+    pauses.beforeLock.push(async () => {
+      reached.open();
+      await released.opened;
+    });
+    return { reached: reached.opened, release: released.open };
+  };
+
+  it('keeps the plan ended when the first confirmation is saved after the cancellation', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.current(org);
+    const other = plansOn();
+    const stripe = fakeStripe();
+    stripe.set(org, sub);
+    const slow = stripe.hold('after');
+    const confirmation = deliver(main.plans, org, sub);
+    await slow.reached;
+    stripe.set(org, sub, { status: 'canceled', ended_at: Math.floor(t(30).getTime() / 1000) });
+    expect(await deliver(other.plans, org, sub)).toEqual(OK);
+    expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: org }, select: { externalId: true } })).toEqual({
+      externalId: null,
+    });
+    slow.release();
+    expect(await confirmation).toEqual(OK);
+    expect(stripe.reads).toHaveBeenCalledTimes(3);
+    expect(await status(org)).toBe('ended');
+    await expect(main.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+    expect(await records(sub)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+  });
+
+  it('keeps the plan ended when an older renewal is saved after the cancellation', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+    const other = plansOn();
+    const stripe = fakeStripe();
+    stripe.set(org, sub);
+    const slow = stripe.hold('after');
+    const renewal = deliver(main.plans, org, sub);
+    await slow.reached;
+    stripe.set(org, sub, { status: 'unpaid' });
+    expect(await deliver(other.plans, org, sub)).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+    slow.release();
+    expect(await renewal).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+  });
+
+  // A starts first but Stripe answers it last, after it was paid
+  it('applies a recovery that Stripe reported last, though its read started first, in another process', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+    const other = plansOn();
+    const stripe = fakeStripe();
+    stripe.set(org, sub, { status: 'unpaid' });
+    const late = stripe.hold('before');
+    const a = deliver(main.plans, org, sub);
+    await late.reached;
+    expect(await deliver(other.plans, org, sub)).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+    stripe.set(org, sub);
+    late.release();
+    expect(await a).toEqual(OK);
+    expect(await status(org)).toBe('active');
+  });
+
+  it('refuses a decision read before another process saved one, and syncs the sighting revision', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+    const from = await revision(org);
+    const other = plansOn();
+    await other.plans.applyBillingUpdate('stripe', ended(org, sub, t(10), false), t(10));
+    // read before that end, with a later clock: refused, and keeping the
+    // live sighting advances billingRevision in sync with liveRevision so an
+    // unpaid read from before the sighting must retry
+    expect(await main.plans.applyBillingUpdate('stripe', live(org, sub), t(60), from)).toEqual({ result: 'stale' });
+    expect(await status(org)).toBe('ended');
+    expect(await revision(org)).toBe(from + 2);
+    expect(await main.plans.applyBillingUpdate('stripe', ended(org, sub, t(15), false), t(15), from + 1)).toEqual({
+      result: 'stale',
+    });
+    // read after the sighting: applied
+    expect(await main.plans.applyBillingUpdate('stripe', live(org, sub), t(5), from + 2)).toMatchObject({ result: 'started' });
+    expect(await status(org)).toBe('active');
+  });
+
+  it('makes a decision wait while another for the same organisation holds the plan row', async () => {
+    for (const endHolds of [false, true]) {
+      const org = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+      const holding = gate();
+      const release = gate();
+      pauses.afterLock.push(async () => {
+        holding.open();
+        await release.opened;
+      });
+      const renewal = () => main.plans.applyBillingUpdate('stripe', live(org, sub), t(60));
+      const end = () => main.plans.applyBillingUpdate('stripe', ended(org, sub, t(120), true), t(120));
+      const first = endHolds ? end() : renewal();
+      await holding.opened;
+      let finished = false;
+      const second = (endHolds ? renewal() : end()).then(() => (finished = true));
+      await new Promise((r) => setTimeout(r, 300));
+      // still waiting on the lock
+      expect(finished).toBe(false);
+      release.open();
+      await Promise.all([first, second]);
+      expect(await status(org)).toBe('ended');
+    }
+  });
+
+  it('rolls back the revision and the record when the final entitlement change fails, and retry succeeds', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+    const before = await revision(org);
+    let inTx: { billingRevision: number; state: string; terminal: boolean } | undefined;
+    pauses.beforePlanWrite.push(async (tx) => {
+      const plan = await tx.oursPlanSubscription.findUniqueOrThrow({
+        where: { organizationId: org },
+        select: { billingRevision: true },
+      });
+      const record = await tx.oursBillingSubscription.findFirstOrThrow({
+        where: { organizationId: org, externalId: sub },
+        select: { state: true, terminal: true },
+      });
+      inTx = { billingRevision: plan.billingRevision, state: record.state, terminal: record.terminal };
+      throw new Error('connection lost');
+    });
+    await expect(main.plans.applyBillingUpdate('stripe', ended(org, sub, t(10), true), t(10))).rejects.toThrow('connection lost');
+    expect(inTx).toEqual({ billingRevision: before + 1, state: 'ended', terminal: true });
+    expect(await revision(org)).toBe(before);
+    expect(await records(sub)).toEqual([{ organizationId: org, state: 'live', terminal: false }]);
+    expect(await status(org)).toBe('active');
+    expect(await main.plans.applyBillingUpdate('stripe', ended(org, sub, t(10), true), t(10))).toEqual({ result: 'ended' });
+    expect(await revision(org)).toBe(before + 1);
+    expect(await records(sub)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+    expect(await status(org)).toBe('ended');
+  });
+
+  it('ends as Stripe says last after twenty deliveries at once from three processes', async () => {
+    for (const cancelLast of [false, true]) {
+      const org = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+      const processes = [main, plansOn(), plansOn()];
+      const stripe = fakeStripe();
+      // every third change unpaid; the last one active, or cancelled
+      const pending = [];
+      for (let n = 0; n < 20; n++) {
+        const last = n === 19;
+        stripe.set(
+          org,
+          sub,
+          last && cancelLast
+            ? { status: 'canceled', ended_at: Math.floor(t(20).getTime() / 1000) }
+            : n % 3 === 2 && !last
+              ? { status: 'unpaid' }
+              : {}
+        );
+        const slow = stripe.hold('after');
+        pending.push({ slow, done: deliver(processes[n % 3].plans, org, sub) });
+        await slow.reached;
+      }
+      // the answers all come back at once, in a jumbled order
+      for (const n of [7, 2, 15, 0, 11, 19, 4, 9, 13, 1, 17, 6, 3, 18, 10, 5, 14, 8, 16, 12]) {
+        pending[n].slow.release();
+      }
+      const results = await Promise.all(pending.map((p) => p.done));
+      // Stripe sends again any it was asked to
+      for (const result of results.filter((r) => r.retry)) {
+        expect(result).toEqual({ ok: false, retry: true });
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+      }
+      expect(stripe.reads.mock.calls.length).toBeLessThanOrEqual(20 * WEBHOOK_READS + results.length);
+      expect(await status(org)).toBe(cancelLast ? 'ended' : 'active');
+      expect(await records(sub)).toHaveLength(1);
+      stripe.reads.mockRestore();
+    }
+  });
+
+  it('gives a subscription named by two organisations at once to one of them only', async () => {
+    const [a, b] = [newOrg(), newOrg()];
+    const sub = `sub_${randomUUID()}`;
+    await Promise.all([main.plans.current(a), main.plans.current(b)]);
+    await Promise.all([
+      main.plans.applyBillingUpdate('stripe', live(a, sub), t(0)),
+      main.plans.applyBillingUpdate('stripe', live(b, sub), t(0)),
+    ]);
+    const owners = await records(sub);
+    expect(owners).toHaveLength(1);
+    const owner = owners[0].organizationId;
+    const other = owner === a ? b : a;
+    expect(await status(owner)).toBe('active');
+    expect(await status(other)).toBe('trial');
+    // the other organisation can't end it either
+    await main.plans.applyBillingUpdate('stripe', ended(other, sub, t(30), true), t(30));
+    expect(await status(owner)).toBe('active');
+  });
+
+  it('keeps an end after a restart, and lets an unpaid subscription come back when paid', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+    const beforeEnd = await revision(org);
+    await main.plans.applyBillingUpdate('stripe', ended(org, sub, t(10), false), t(10));
+    expect(await status(org)).toBe('ended');
+    const restarted = plansOn();
+    expect(await restarted.plans.applyBillingUpdate('stripe', live(org, sub), t(5), beforeEnd)).toEqual({ result: 'stale' });
+    expect(await status(org)).toBe('ended');
+    await restarted.plans.applyBillingUpdate('stripe', live(org, sub), t(20), await revision(org));
+    expect(await status(org)).toBe('active');
+    await restarted.plans.applyBillingUpdate('stripe', ended(org, sub, t(30), true), t(30));
+    expect(await plansOn().plans.applyBillingUpdate('stripe', live(org, sub), t(40))).toEqual({ result: 'ended-before' });
+    expect(await status(org)).toBe('ended');
+  });
+
+  it('never gives an ended plan back to an older subscription read before its replacement', async () => {
+    const org = newOrg();
+    const [subA, subB] = [`sub_${randomUUID()}`, `sub_${randomUUID()}`];
+    await main.plans.applyBillingUpdate('stripe', live(org, subA), t(0));
+    const readA = await revision(org);
+    const other = plansOn();
+    await other.plans.applyBillingUpdate('stripe', live(org, subB, 'growth'), t(10));
+    await other.plans.applyBillingUpdate('stripe', ended(org, subB, t(20), true), t(20));
+    expect(await main.plans.applyBillingUpdate('stripe', live(org, subA), t(20), readA)).toEqual({ result: 'stale' });
+    expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: org }, select: { plan: true, externalId: true } })).toEqual({
+      plan: 'trial',
+      externalId: subB,
+    });
+    expect(await status(org)).toBe('ended');
+  });
+
+  // A delivery's read of the paid subscription is saved late, after another
+  // process saved it unpaid (or paused) at 23:50 UK time; the same delivery
+  // reads it again, still ended, and it is cancelled after midnight. The plan
+  // keeps the first end. The clock is faked so unpaid reads are dated exactly.
+  it('keeps the first end when a live read saved late is read again, then cancelled the next day', async () => {
+    const firstEnd = new Date('2030-05-21T22:50:00Z');
+    const later = new Date('2030-05-21T23:10:00Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (const why of ['unpaid', 'paused'] as const) {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        await main.plans.applyBillingUpdate('stripe', live(org, sub), new Date());
+        const other = plansOn();
+        const stripe = fakeStripe();
+        stripe.set(org, sub);
+        const slow = stripe.hold('after');
+        const late = deliver(main.plans, org, sub);
+        await slow.reached;
+        vi.setSystemTime(firstEnd);
+        stripe.set(org, sub, why === 'unpaid' ? { status: 'unpaid' } : { status: 'paused', trial_end: inSeconds(firstEnd) });
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        slow.release();
+        expect(await late).toEqual(OK);
+        expect(await trialEndsAt(org)).toEqual(firstEnd);
+        vi.setSystemTime(later);
+        stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(later) });
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        expect(await trialEndsAt(org)).toEqual(firstEnd);
+        expect(await status(org)).toBe('ended');
+        stripe.reads.mockRestore();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Checkout completes during the free trial, and the event names no
+  // organisation (or another one), so its first read of the live
+  // subscription only says whose it is; the owner cancels while it is out.
+  // The free trial ends, whether or not another process saved the
+  // cancellation in between, and the organisation the event named gets
+  // nothing.
+  it('ends a free trial when a checkout is cancelled while a delivery not naming its organisation reads it', async () => {
+    for (const naming of ['none', 'another'] as const) {
+      for (const savedBetween of [true, false]) {
+        const org = newOrg();
+        const named = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        await main.plans.current(org);
+        const other = plansOn();
+        const stripe = fakeStripe();
+        stripe.set(org, sub);
+        const slow = stripe.hold('after');
+        const confirmation = deliverCheckout(main.plans, sub, naming === 'another' ? named : undefined);
+        await slow.reached;
+        stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(t(30)) });
+        if (savedBetween) {
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          expect(await status(org)).toBe('trial');
+        }
+        slow.release();
+        expect(await confirmation).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+        await expect(main.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+        expect(await trialEndsAt(org)).toEqual(t(30));
+        expect(await records(sub)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: named }, select: { id: true } })).toBeNull();
+        stripe.reads.mockRestore();
+      }
+    }
+  });
+
+  // A plan that ended with its subscription before billing records were
+  // kept (12/12/2026) has no record yet: it keeps that end through repeats,
+  // and only a payment starts a new one.
+  it('keeps the end of a plan that ended before billing records were kept, until it is paid for again', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.current(org);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: org },
+      data: { plan: 'trial', paymentProvider: 'stripe', externalId: sub, trialEndsAt: t(0) },
+      select: { id: true },
+    });
+    const stripe = fakeStripe();
+    stripe.set(org, sub, { status: 'unpaid' });
+    expect(await deliver(main.plans, org, sub)).toEqual(OK);
+    expect(await deliver(plansOn().plans, org, sub)).toEqual(OK);
+    expect(await trialEndsAt(org)).toEqual(t(0));
+    expect(await status(org)).toBe('ended');
+    stripe.set(org, sub);
+    expect(await deliver(main.plans, org, sub)).toEqual(OK);
+    expect(await status(org)).toBe('active');
+    stripe.set(org, sub, { status: 'paused', trial_end: inSeconds(t(40)) });
+    expect(await deliver(main.plans, org, sub)).toEqual(OK);
+    expect(await trialEndsAt(org)).toEqual(t(40));
+    expect(await status(org)).toBe('ended');
+  });
+
+  // Checkout completes during the free trial and a delivery reads the new
+  // subscription live, but can't apply it (the event names no organisation,
+  // or another one, or another process saves an abandoned checkout's end
+  // while it reads). The owner cancels, and another process saves the
+  // cancellation while each later read is out, so the delivery asks Stripe to
+  // send it again, and then only the end can be read. The live read was kept
+  // once, so the free trial ends; no plan is given, and the organisation the
+  // event named gets nothing.
+  it.each(['none', 'another', 'abandoned'] as const)(
+    'ends the free trial when a checkout delivery keeps meeting the cancellation in another process (naming: %s)',
+    async (naming) => {
+      const org = newOrg();
+      const named = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      await main.plans.current(org);
+      const before = await trialEndsAt(org);
+      const other = plansOn();
+      const stripe = fakeStripe();
+      stripe.set(org, sub);
+      const names = naming === 'none' ? undefined : naming === 'another' ? named : org;
+      const first = stripe.hold('after');
+      const confirmation = deliverCheckout(main.plans, sub, names);
+      await first.reached;
+      if (naming === 'abandoned') {
+        const abandoned = `sub_${randomUUID()}`;
+        stripe.set(org, abandoned, { status: 'incomplete_expired', ended_at: inSeconds(t(0)) });
+        expect(await deliver(other.plans, org, abandoned)).toEqual(OK);
+        expect(await status(org)).toBe('trial');
+      }
+      stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(t(30)) });
+      let slow = stripe.hold('after');
+      first.release();
+      for (let read = 1; read < WEBHOOK_READS; read++) {
+        await slow.reached;
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        const out = slow;
+        if (read + 1 < WEBHOOK_READS) {
+          slow = stripe.hold('after');
+        }
+        out.release();
+      }
+      expect(await confirmation).toEqual({ ok: false, retry: true });
+      expect(await deliverCheckout(plansOn().plans, sub, names)).toEqual(OK);
+      expect(await status(org)).toBe('ended');
+      await expect(main.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+      expect(await trialEndsAt(org)).toEqual(t(30));
+      expect(before).not.toEqual(t(30));
+      expect(await records(sub)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+      expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: named }, select: { id: true } })).toBeNull();
+    }
+  );
+
+  // The read after the live one fails. What the live one saw is kept before
+  // Stripe is read again: a cancellation saved meanwhile ends the free trial
+  // at once; otherwise the plan is as it was, the subscription is on record
+  // as live, and the delivery Stripe sends again starts the plan.
+  it.each([true, false])('keeps a live read it couldn’t place when the next read fails (cancelled meanwhile: %s)', async (cancelled) => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.current(org);
+    const before = await main.db.oursPlanSubscription.findUnique({
+      where: { organizationId: org },
+      select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+    });
+    const other = plansOn();
+    const stripe = fakeStripe();
+    stripe.set(org, sub);
+    const slow = stripe.hold('after');
+    const confirmation = deliverCheckout(main.plans, sub);
+    await slow.reached;
+    if (cancelled) {
+      stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(t(30)) });
+      expect(await deliver(other.plans, org, sub)).toEqual(OK);
+      expect(await status(org)).toBe('trial');
+    }
+    stripe.reads.mockImplementationOnce(() => Promise.reject(new Error('Stripe unavailable')));
+    slow.release();
+    expect(await confirmation).toEqual({ ok: false, retry: true });
+    if (cancelled) {
+      expect(await status(org)).toBe('ended');
+      expect(await trialEndsAt(org)).toEqual(t(30));
+    } else {
+      // keeping the new live sighting advances billingRevision in sync with
+      // liveRevision, while the plan fields themselves stay untouched (no access granted)
+      expect(
+        await main.db.oursPlanSubscription.findUnique({
+          where: { organizationId: org },
+          select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+        })
+      ).toEqual({ ...before, billingRevision: before!.billingRevision + 1 });
+      expect(await status(org)).toBe('trial');
+      expect(await records(sub)).toEqual([{ organizationId: org, state: 'live', terminal: false }]);
+    }
+    expect(await deliverCheckout(other.plans, sub)).toEqual(OK);
+    expect(await status(org)).toBe(cancelled ? 'ended' : 'active');
+    expect(await records(sub)).toEqual([
+      { organizationId: org, state: cancelled ? 'ended' : 'live', terminal: cancelled },
+    ]);
+  });
+
+  // One delivery reads the paid subscription, and its answer is saved after
+  // another process saved it unpaid (or paused) at 23:50 on 21/05 in London
+  // (summer time). Its live sighting advances billingRevision in sync with
+  // liveRevision, so its next read and a cancellation after midnight both
+  // know they came after the sighting and keep the first day even when they
+  // overlap without an extra repeat in between.
+  it.each([
+    ['unpaid', true, false],
+    ['paused', true, false],
+    ['unpaid', true, true],
+    ['paused', true, true],
+    ['unpaid', false, false],
+    ['paused', false, false],
+    ['unpaid', false, true],
+    ['paused', false, true],
+  ] as const)(
+    'keeps the first day when one live read saved late meets %s before midnight (saved again: %s, cancellation saved between: %s)',
+    async (why, repeated, cancelledBetween) => {
+      const firstEnd = new Date('2030-05-21T22:50:00Z');
+      const again = new Date('2030-05-21T22:55:00Z');
+      const cancelledAt = new Date('2030-05-21T23:10:00Z');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        await main.plans.applyBillingUpdate('stripe', live(org, sub), new Date());
+        const other = plansOn();
+        const stripe = fakeStripe();
+        stripe.set(org, sub);
+        const first = stripe.hold('after');
+        const late = deliver(main.plans, org, sub);
+        await first.reached;
+        vi.setSystemTime(firstEnd);
+        stripe.set(org, sub, why === 'unpaid' ? { status: 'unpaid' } : { status: 'paused', trial_end: inSeconds(firstEnd) });
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        vi.setSystemTime(again);
+        // let Read #1's stale save run, then pause Read #2 before it saves so
+        // an unpaid read already holds its pre-midnight date when the clock moves
+        pauses.beforeLock.push(async () => undefined);
+        const second = pauseSave();
+        first.release();
+        try {
+          await second.reached;
+          const subRow = await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: org, externalId: sub },
+            select: { liveRevision: true },
+          });
+          expect(subRow.liveRevision).toBeLessThanOrEqual(await revision(org));
+          if (repeated) {
+            expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          }
+          vi.setSystemTime(cancelledAt);
+          stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(cancelledAt) });
+          if (cancelledBetween) {
+            expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          }
+        } finally {
+          second.release();
+        }
+        expect(await late).toEqual(OK);
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        const endsOn = why === 'unpaid' ? again : firstEnd;
+        expect(await trialEndsAt(org)).toEqual(endsOn);
+        expect(formatDay(endsOn, 'Europe/London')).toBe(formatDay(firstEnd, 'Europe/London'));
+        expect(formatDay(cancelledAt, 'Europe/London')).not.toBe(formatDay(firstEnd, 'Europe/London'));
+        expect(await status(org)).toBe('ended');
+        expect(await records(sub)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  // An in-flight unpaid read was read before a live recovery sighting was
+  // saved in another process (discovery without organisation metadata, or a
+  // fully identified read started before unpaid). Even when the recovery's
+  // follow-up read fails (500), syncing billingRevision with the sighting
+  // forces the unpaid read to retry and restore access before redelivery.
+  it.each([
+    ['missing metadata', false],
+    ['missing metadata', true],
+    ['fully identified', false],
+    ['fully identified', true],
+  ] as const)(
+    'forces an in-flight unpaid read to retry after a live recovery sighting across processes (%s, interrupted: %s)',
+    async (mode, interrupted) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        const other = plansOn();
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        stripe.set(org, sub);
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+        let preRecovery: ReturnType<typeof stripe.hold> | undefined;
+        let recovery: Promise<{ ok: boolean; retry: boolean }> | undefined;
+        if (mode === 'fully identified') {
+          preRecovery = stripe.hold('before');
+          recovery = deliver(other.plans, org, sub);
+          await preRecovery.reached;
+        }
+
+        vi.setSystemTime(new Date('2030-05-21T22:50:00Z'));
+        stripe.set(org, sub, { status: 'unpaid' });
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+
+        vi.setSystemTime(new Date('2030-05-21T22:52:00Z'));
+        const holdUnpaid = pauseSave();
+        const inFlightUnpaid = deliver(main.plans, org, sub);
+        let recoveryResult: { ok: boolean; retry: boolean } | undefined;
+        try {
+          await holdUnpaid.reached;
+          vi.setSystemTime(new Date('2030-05-21T22:55:00Z'));
+          stripe.set(org, sub, { status: 'active' });
+          if (mode === 'missing metadata') {
+            if (interrupted) {
+              const ordinary = stripe.reads.getMockImplementation()!;
+              stripe.reads
+                .mockImplementationOnce(ordinary)
+                .mockImplementationOnce(() => Promise.reject(new Error('Stripe unavailable')));
+            }
+            recoveryResult = await deliverCheckout(other.plans, sub);
+          } else {
+            if (interrupted) {
+              stripe.reads.mockImplementationOnce(() => Promise.reject(new Error('Stripe unavailable')));
+            }
+            preRecovery!.release();
+            recoveryResult = await recovery!;
+          }
+          expect(recoveryResult).toEqual(interrupted ? { ok: false, retry: true } : OK);
+          const subRow = await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: org, externalId: sub },
+            select: { liveRevision: true },
+          });
+          expect(subRow.liveRevision).toBeLessThanOrEqual(await revision(org));
+          if (interrupted) {
+            expect(await status(org)).toBe('ended');
+          }
+        } finally {
+          preRecovery?.release();
+          holdUnpaid.release();
+        }
+
+        expect(await inFlightUnpaid).toEqual(OK);
+        expect(await status(org)).toBe('active');
+        await expect(other.plans.assertActive(org)).resolves.toBeUndefined();
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        expect(await status(org)).toBe('active');
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('does not advance billingRevision on another organisation’s subscription and rolls back a failed sighting', async () => {
+    const [orgA, orgB] = [newOrg(), newOrg()];
+    const [subOwned, subFresh] = [`sub_${randomUUID()}`, `sub_${randomUUID()}`];
+    await main.plans.current(orgA);
+    await main.plans.applyBillingUpdate('stripe', live(orgB, subOwned), t(0));
+
+    const stripe = fakeStripe();
+    stripe.set(orgA, subOwned);
+    const ordinary = stripe.reads.getMockImplementation()!;
+    stripe.reads
+      .mockImplementationOnce(ordinary)
+      .mockImplementationOnce(() => Promise.reject(new Error('Stripe unavailable')));
+    expect(await deliverCheckout(main.plans, subOwned)).toEqual({ ok: false, retry: true });
+    expect(await revision(orgA)).toBe(0);
+    expect(await records(subOwned)).toEqual([{ organizationId: orgB, state: 'live', terminal: false }]);
+
+    // failure when syncing billingRevision rolls back the new sighting record too
+    stripe.set(orgA, subFresh);
+    pauses.afterLock.push(async () => {
+      throw new Error('connection lost');
+    });
+    expect(await deliverCheckout(main.plans, subFresh)).toEqual({ ok: false, retry: true });
+    expect(await revision(orgA)).toBe(0);
+    expect(await records(subFresh)).toEqual([]);
+  });
+
+  // Short three-second window across London midnight: an old active read
+  // started before both the non-terminal end and terminal cancellation keeps
+  // the earlier end, while a recovery started after the first end committed
+  // still starts a new end on the cancellation date.
+  it.each(['unpaid', 'paused'] as const)(
+    'keeps the earlier end when an old live read returns after both %s and terminal cancellation',
+    async (kind) => {
+      const hold = new Date('2030-05-21T22:59:59Z');
+      const after = new Date('2030-05-21T23:00:01Z');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        const other = plansOn();
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        stripe.set(org, sub);
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+        vi.setSystemTime(new Date('2030-05-21T22:59:58Z'));
+        const slow = stripe.hold('after');
+        const delayed = deliver(main.plans, org, sub);
+        let beforeMessage = '';
+        try {
+          await slow.reached;
+          vi.setSystemTime(hold);
+          stripe.set(org, sub, kind === 'unpaid' ? { status: 'unpaid' } : { status: 'paused', trial_end: inSeconds(hold) });
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          vi.setSystemTime(after);
+          stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(after) });
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          expect(await trialEndsAt(org)).toEqual(hold);
+          beforeMessage = await other.plans.assertActive(org).then(
+            () => 'active',
+            (e: Error) => e.message
+          );
+        } finally {
+          slow.release();
+        }
+
+        expect(await delayed).toEqual(OK);
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+        expect(await trialEndsAt(org)).toEqual(hold);
+        expect(formatDay(hold, 'Europe/London')).not.toBe(formatDay(after, 'Europe/London'));
+        await expect(main.plans.assertActive(org)).rejects.toMatchObject({ status: 403, message: beforeMessage });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('still starts a new end on cancellation when a late live read started after the first end committed', async () => {
+    const hold = new Date('2030-05-21T22:59:59Z');
+    const after = new Date('2030-05-21T23:00:01Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const org = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      const other = plansOn();
+      const stripe = fakeStripe();
+      vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+      stripe.set(org, sub);
+      expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+      vi.setSystemTime(hold);
+      stripe.set(org, sub, { status: 'unpaid' });
+      expect(await deliver(other.plans, org, sub)).toEqual(OK);
+      expect(await trialEndsAt(org)).toEqual(hold);
+
+      vi.setSystemTime(new Date('2030-05-21T23:00:00Z'));
+      stripe.set(org, sub, { status: 'active' });
+      const holdRecovery = pauseSave();
+      const paid = deliver(main.plans, org, sub);
+      try {
+        await holdRecovery.reached;
+        vi.setSystemTime(after);
+        stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(after) });
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+      } finally {
+        holdRecovery.release();
+      }
+
+      expect(await paid).toEqual(OK);
+      expect(await status(org)).toBe('ended');
+      expect(await trialEndsAt(org)).toEqual(after);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A second renewal refreshed the live subscription so liveRevision matches
+  // billingRevision. An unpaid read started after that renewal pauses while a
+  // stale recovery read returns active and its mandatory second read fails:
+  // advancing billingRevision and liveRevision together forces the unpaid read
+  // to retry and keep the paying customer active across processes.
+  it.each([false, true])(
+    'forces an in-flight unpaid read to retry after a live renewal and a stale recovery read across processes (interrupted: %s)',
+    async (interrupted) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        const other = plansOn();
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        stripe.set(org, sub);
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+        const preRecovery = stripe.hold('before');
+        const recovery = deliver(other.plans, org, sub);
+        await preRecovery.reached;
+
+        vi.setSystemTime(new Date('2030-05-21T10:00:01Z'));
+        stripe.set(org, sub);
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+        expect(await revision(org)).toBe(2);
+        const beforeRow = await main.db.oursBillingSubscription.findFirstOrThrow({
+          where: { organizationId: org, externalId: sub },
+          select: { liveRevision: true, state: true },
+        });
+        expect(beforeRow).toEqual({ liveRevision: 2, state: 'live' });
+
+        vi.setSystemTime(new Date('2030-05-21T10:00:02Z'));
+        stripe.set(org, sub, { status: 'unpaid' });
+        const holdUnpaid = pauseSave();
+        const inFlightUnpaid = deliver(main.plans, org, sub);
+        let recoveryResult: { ok: boolean; retry: boolean } | undefined;
+        try {
+          await holdUnpaid.reached;
+          vi.setSystemTime(new Date('2030-05-21T10:00:03Z'));
+          stripe.set(org, sub, { status: 'active' });
+          if (interrupted) {
+            stripe.reads.mockImplementationOnce(() => Promise.reject(new Error('simulated interruption')));
+          }
+          preRecovery.release();
+          recoveryResult = await recovery;
+          expect(recoveryResult).toEqual(interrupted ? { ok: false, retry: true } : OK);
+          const afterRev = await revision(org);
+          const afterRow = await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: org, externalId: sub },
+            select: { liveRevision: true, state: true },
+          });
+          expect(afterRev).toBe(interrupted ? 3 : 4);
+          expect(afterRow).toEqual({ liveRevision: interrupted ? 3 : 4, state: 'live' });
+        } finally {
+          preRecovery.release();
+          holdUnpaid.release();
+        }
+
+        expect(await inFlightUnpaid).toEqual(OK);
+        expect(await status(org)).toBe('active');
+        await expect(other.plans.assertActive(org)).resolves.toBeUndefined();
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        expect(await status(org)).toBe('active');
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('avoids a storm across three concurrent live webhooks and two concurrent recoveries on PostgreSQL', async () => {
+    // 3 concurrent live webhooks across 3 pools, with Read #2 released together
+    {
+      const org = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      await main.plans.current(org);
+      const [two, three] = [plansOn(), plansOn()];
+      const stripe = fakeStripe();
+      stripe.set(org, sub);
+      const [h1, h2, h3] = [stripe.hold('after'), stripe.hold('after'), stripe.hold('after')];
+      const a = deliverCheckout(main.plans, sub, org);
+      let b2: ReturnType<typeof stripe.hold> | undefined;
+      let c2: ReturnType<typeof stripe.hold> | undefined;
+      let b: Promise<{ ok: boolean; retry: boolean }> | undefined;
+      let c: Promise<{ ok: boolean; retry: boolean }> | undefined;
+      try {
+        await h1.reached;
+        b = deliver(two.plans, org, sub);
+        await h2.reached;
+        c = deliver(three.plans, org, sub);
+        await h3.reached;
+
+        h1.release();
+        expect(await a).toEqual(OK);
+        expect(await revision(org)).toBe(1);
+
+        b2 = stripe.hold('after');
+        c2 = stripe.hold('after');
+        h2.release();
+        await b2.reached;
+        h3.release();
+        await c2.reached;
+        expect(await revision(org)).toBe(3);
+        const subRow = await main.db.oursBillingSubscription.findFirstOrThrow({
+          where: { organizationId: org, externalId: sub },
+          select: { liveRevision: true },
+        });
+        expect(subRow.liveRevision).toBe(3);
+
+        b2.release();
+        c2.release();
+        expect(await Promise.all([b, c])).toEqual([OK, OK]);
+        expect(stripe.reads).toHaveBeenCalledTimes(5);
+        expect(await status(org)).toBe('active');
+      } finally {
+        h1.release();
+        h2.release();
+        h3.release();
+        b2?.release();
+        c2?.release();
+        stripe.reads.mockRestore();
+      }
+    }
+
+    // 2 concurrent stale live recoveries after unpaid across 3 pools
+    {
+      const org = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      await main.plans.applyBillingUpdate('stripe', live(org, sub), t(0));
+      const [two, three] = [plansOn(), plansOn()];
+      const stripe = fakeStripe();
+      stripe.set(org, sub);
+      const hB = stripe.hold('before');
+      const hC = stripe.hold('before');
+      let b2: ReturnType<typeof stripe.hold> | undefined;
+      let c2: ReturnType<typeof stripe.hold> | undefined;
+      const b = deliver(two.plans, org, sub);
+      let c: Promise<{ ok: boolean; retry: boolean }> | undefined;
+      try {
+        await hB.reached;
+        c = deliver(three.plans, org, sub);
+        await hC.reached;
+
+        stripe.set(org, sub, { status: 'unpaid' });
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+
+        stripe.set(org, sub);
+        b2 = stripe.hold('after');
+        hB.release();
+        await b2.reached;
+        c2 = stripe.hold('after');
+        hC.release();
+        await c2.reached;
+        expect(await revision(org)).toBe(3);
+
+        b2.release();
+        c2.release();
+        expect(await Promise.all([b, c])).toEqual([OK, OK]);
+        expect(stripe.reads).toHaveBeenCalledTimes(5);
+        expect(await status(org)).toBe('active');
+      } finally {
+        hB.release();
+        hC.release();
+        b2?.release();
+        c2?.release();
+        stripe.reads.mockRestore();
+      }
+    }
+  });
+
+  // Subscription A is briefly paused or unpaid before London midnight while
+  // unrelated subscription B expires between A's first read and its save,
+  // then A is cancelled after midnight: tentative end evidence kept on A's
+  // still-live record preserves 21/05/2030 without revoking access early.
+  it.each([
+    ['paused', false],
+    ['paused', true],
+    ['unpaid', false],
+    ['unpaid', true],
+  ] as const)(
+    'keeps the earlier end across London midnight when another subscription expires before a %s read saves (otherFirst: %s)',
+    async (why, otherFirst) => {
+      const pausedAt = new Date('2030-05-21T22:50:00Z');
+      const beforeMidnight = new Date('2030-05-21T22:59:59Z');
+      const afterMidnight = new Date('2030-05-21T23:00:01Z');
+      const expectedEnd = why === 'paused' ? pausedAt : beforeMidnight;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const subA = `sub_${randomUUID()}`;
+        const subB = `sub_${randomUUID()}`;
+        const other = plansOn();
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        stripe.set(org, subA);
+        expect(await deliver(main.plans, org, subA)).toEqual(OK);
+        const revBefore = await revision(org);
+
+        vi.setSystemTime(beforeMidnight);
+        stripe.set(
+          org,
+          subA,
+          why === 'paused' ? { status: 'paused', trial_end: inSeconds(pausedAt) } : { status: 'unpaid' }
+        );
+        stripe.set(org, subB, { status: 'incomplete_expired', ended_at: inSeconds(beforeMidnight) });
+
+        if (otherFirst) {
+          const holdA = pauseSave();
+          const subADelivery = deliver(main.plans, org, subA);
+          let secondRead: ReturnType<typeof stripe.hold> | undefined;
+          try {
+            await holdA.reached;
+            expect(await deliver(other.plans, org, subB)).toEqual(OK);
+            expect(await revision(org)).toBeGreaterThan(revBefore);
+            secondRead = stripe.hold('before');
+            holdA.release();
+            await secondRead.reached;
+            expect(await trialEndsAt(org)).toBeNull();
+            expect(await status(org)).toBe('active');
+            expect(
+              await main.db.oursBillingSubscription.findFirstOrThrow({
+                where: { organizationId: org, externalId: subA },
+                select: { state: true, terminal: true, endedAt: true },
+              })
+            ).toEqual({ state: 'live', terminal: false, endedAt: expectedEnd });
+            vi.setSystemTime(afterMidnight);
+            stripe.set(org, subA, { status: 'canceled', ended_at: inSeconds(afterMidnight) });
+          } finally {
+            holdA.release();
+            secondRead?.release();
+          }
+          expect(await subADelivery).toEqual(OK);
+        } else {
+          expect(await deliver(main.plans, org, subA)).toEqual(OK);
+          expect(await deliver(other.plans, org, subB)).toEqual(OK);
+          expect(await revision(org)).toBeGreaterThan(revBefore);
+          expect(await trialEndsAt(org)).toEqual(expectedEnd);
+          vi.setSystemTime(afterMidnight);
+          stripe.set(org, subA, { status: 'canceled', ended_at: inSeconds(afterMidnight) });
+        }
+
+        expect(await deliver(other.plans, org, subA)).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+        await expect(other.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+        expect(await records(subA)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+        expect(await trialEndsAt(org)).toEqual(expectedEnd);
+        expect(formatDay(expectedEnd, 'Europe/London')).toBe('21/05/2030');
+        expect(formatDay(afterMidnight, 'Europe/London')).toBe('22/05/2030');
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('clears tentative end evidence on real recovery and never lets a stale cancellation harm access on PostgreSQL', async () => {
+    const beforeMidnight = new Date('2030-05-21T22:59:59Z');
+    const recoveredAt = new Date('2030-05-21T23:00:01Z');
+    const laterCancel = new Date('2030-05-22T10:00:00Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const org = newOrg();
+      const subA = `sub_${randomUUID()}`;
+      const subB = `sub_${randomUUID()}`;
+      const subC = `sub_${randomUUID()}`;
+      const other = plansOn();
+      const stripe = fakeStripe();
+      vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+      stripe.set(org, subA);
+      expect(await deliver(main.plans, org, subA)).toEqual(OK);
+
+      vi.setSystemTime(beforeMidnight);
+      stripe.set(org, subA, { status: 'unpaid' });
+      stripe.set(org, subB, { status: 'incomplete_expired', ended_at: inSeconds(beforeMidnight) });
+      const holdA = pauseSave();
+      const subADelivery = deliver(main.plans, org, subA);
+      let secondRead: ReturnType<typeof stripe.hold> | undefined;
+      try {
+        await holdA.reached;
+        expect(await deliver(other.plans, org, subB)).toEqual(OK);
+        secondRead = stripe.hold('before');
+        holdA.release();
+        await secondRead.reached;
+        expect(await status(org)).toBe('active');
+        expect(
+          await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: org, externalId: subA },
+            select: { state: true, terminal: true, endedAt: true },
+          })
+        ).toEqual({ state: 'live', terminal: false, endedAt: beforeMidnight });
+
+        vi.setSystemTime(recoveredAt);
+        stripe.set(org, subA, { status: 'active' });
+      } finally {
+        holdA.release();
+        secondRead?.release();
+      }
+
+      expect(await subADelivery).toEqual(OK);
+      expect(await status(org)).toBe('active');
+      expect(
+        await main.db.oursBillingSubscription.findFirstOrThrow({
+          where: { organizationId: org, externalId: subA },
+          select: { state: true, terminal: true, endedAt: true, endedRevision: true },
+        })
+      ).toEqual({ state: 'live', terminal: false, endedAt: null, endedRevision: null });
+
+      // stale cancellation never revokes access or marks terminal on its own
+      const revBeforeCancel = await revision(org);
+      stripe.set(org, subC, { status: 'incomplete_expired', ended_at: inSeconds(recoveredAt) });
+      expect(await deliver(other.plans, org, subC)).toEqual(OK);
+      expect(await main.plans.applyBillingUpdate('stripe', ended(org, subA, laterCancel, true), laterCancel, revBeforeCancel)).toEqual({
+        result: 'stale',
+      });
+      expect(await status(org)).toBe('active');
+      expect(await records(subA)).toEqual([{ organizationId: org, state: 'live', terminal: false }]);
+
+      vi.setSystemTime(laterCancel);
+      stripe.set(org, subA, { status: 'canceled', ended_at: inSeconds(laterCancel) });
+      expect(await deliver(other.plans, org, subA)).toEqual(OK);
+      expect(await status(org)).toBe('ended');
+      expect(await trialEndsAt(org)).toEqual(laterCancel);
+      expect(formatDay(laterCancel, 'Europe/London')).toBe('22/05/2030');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Legacy currently paid plan (exact same provider and subscription, with no
+  // ours_billing_subscription row yet): an unpaid read made stale by an
+  // unrelated checkout expiring keeps the earlier tentative end date on
+  // PostgreSQL without revoking access early, advancing billingRevision, or
+  // confirming a waiting checkout (decided stays false). True recovery clears it.
+  it.each([false, true])(
+    'keeps the earlier end across London midnight for a legacy currently paid plan when an unrelated checkout expires on PostgreSQL (recovery: %s)',
+    async (recovery) => {
+      const beforeMidnight = new Date('2030-05-21T22:59:59Z');
+      const afterMidnight = new Date('2030-05-21T23:00:01Z');
+      const laterCancel = new Date('2030-05-22T10:00:00Z');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        const subExpired = `sub_${randomUUID()}`;
+        const other = plansOn();
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        await main.plans.current(org);
+        await main.db.oursPlanSubscription.update({
+          where: { organizationId: org },
+          data: { plan: 'starter', paymentProvider: 'stripe', externalId: sub, trialEndsAt: null, startedAt: new Date() },
+          select: { id: true },
+        });
+        const page = await main.db.oursCheckoutReservation.create({
+          data: {
+            organizationId: org,
+            paymentProvider: 'stripe',
+            sessionDigest: `digest-${randomUUID()}`,
+            externalId: sub,
+          },
+          select: { id: true },
+        });
+        expect(await records(sub)).toEqual([]);
+
+        vi.setSystemTime(beforeMidnight);
+        stripe.set(org, sub, { status: 'unpaid' });
+        stripe.set(org, subExpired, { status: 'incomplete_expired', ended_at: inSeconds(beforeMidnight) });
+
+        const holdUnpaid = stripe.hold('after');
+        const delivery = deliver(main.plans, org, sub);
+        let secondRead: ReturnType<typeof stripe.hold> | undefined;
+        try {
+          await holdUnpaid.reached;
+          expect(await deliver(other.plans, org, subExpired)).toEqual(OK);
+          expect(await revision(org)).toBe(1);
+
+          secondRead = stripe.hold('before');
+          holdUnpaid.release();
+          await secondRead.reached;
+
+          // stale end seeds tentative evidence without revoking access or confirming checkout
+          expect(await status(org)).toBe('active');
+          await expect(other.plans.assertActive(org)).resolves.toBeUndefined();
+          expect(await revision(org)).toBe(1);
+          expect(await trialEndsAt(org)).toBeNull();
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: {
+                state: true,
+                terminal: true,
+                decided: true,
+                liveRevision: true,
+                endedAt: true,
+                endedRevision: true,
+                latestEndedAt: true,
+              },
+            })
+          ).toEqual({
+            state: 'live',
+            terminal: false,
+            decided: false,
+            liveRevision: 0,
+            endedAt: beforeMidnight,
+            endedRevision: 1,
+            latestEndedAt: null,
+          });
+          expect(
+            await main.db.oursCheckoutReservation.findUniqueOrThrow({
+              where: { id: page.id },
+              select: { settledAt: true, outcome: true },
+            })
+          ).toEqual({ settledAt: null, outcome: null });
+
+          vi.setSystemTime(afterMidnight);
+          stripe.set(
+            org,
+            sub,
+            recovery ? { status: 'active' } : { status: 'canceled', ended_at: inSeconds(afterMidnight) }
+          );
+        } finally {
+          holdUnpaid.release();
+          secondRead?.release();
+        }
+
+        expect(await delivery).toEqual(OK);
+        if (recovery) {
+          expect(await status(org)).toBe('active');
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, terminal: true, decided: true, endedAt: true, endedRevision: true },
+            })
+          ).toEqual({ state: 'live', terminal: false, decided: true, endedAt: null, endedRevision: null });
+          expect(
+            await main.db.oursCheckoutReservation.findUniqueOrThrow({
+              where: { id: page.id },
+              select: { outcome: true },
+            })
+          ).toEqual({ outcome: 'completed' });
+
+          vi.setSystemTime(laterCancel);
+          stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(laterCancel) });
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          expect(await status(org)).toBe('ended');
+          expect(await trialEndsAt(org)).toEqual(laterCancel);
+          expect(formatDay(laterCancel, 'Europe/London')).toBe('22/05/2030');
+        } else {
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          expect(await status(org)).toBe('ended');
+          await expect(other.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+          expect(await trialEndsAt(org)).toEqual(beforeMidnight);
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, terminal: true, decided: true, endedAt: true, latestEndedAt: true },
+            })
+          ).toEqual({
+            state: 'ended',
+            terminal: true,
+            decided: true,
+            endedAt: beforeMidnight,
+            latestEndedAt: afterMidnight,
+          });
+          expect(
+            await main.db.oursCheckoutReservation.findUniqueOrThrow({
+              where: { id: page.id },
+              select: { outcome: true },
+            })
+          ).toEqual({ outcome: 'completed' });
+          expect(formatDay(beforeMidnight, 'Europe/London')).toBe('21/05/2030');
+          expect(formatDay(afterMidnight, 'Europe/London')).toBe('22/05/2030');
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('never creates a tentative record on a stale end read for non-matching legacy plans or another organisation’s subscription on PostgreSQL', async () => {
+    // 1. legacy paid plan on subLegacy: stale end for unrelated subOther creates nothing
+    const orgLegacy = newOrg();
+    const subLegacy = `sub_${randomUUID()}`;
+    const subOther = `sub_${randomUUID()}`;
+    await main.plans.current(orgLegacy);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgLegacy },
+      data: { plan: 'starter', paymentProvider: 'stripe', externalId: subLegacy, trialEndsAt: null, billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgLegacy, subOther, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subOther)).toEqual([]);
+    expect(await records(subLegacy)).toEqual([]);
+    expect(await revision(orgLegacy)).toBe(1);
+
+    // 2. free trial org: stale end creates nothing
+    const orgTrial = newOrg();
+    const subTrial = `sub_${randomUUID()}`;
+    await main.plans.current(orgTrial);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgTrial },
+      data: { billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgTrial, subTrial, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subTrial)).toEqual([]);
+
+    // 3. legacy ended plan (plan: 'trial' on stripe): stale end creates no live tentative row
+    const orgEnded = newOrg();
+    const subEnded = `sub_${randomUUID()}`;
+    await main.plans.current(orgEnded);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgEnded },
+      data: { plan: 'trial', paymentProvider: 'stripe', externalId: subEnded, trialEndsAt: t(0), billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgEnded, subEnded, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subEnded)).toEqual([]);
+
+    // 4. local provider ('test'): stale end creates nothing
+    const orgLocal = newOrg();
+    const subLocal = `sub_${randomUUID()}`;
+    await main.plans.current(orgLocal);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgLocal },
+      data: { plan: 'starter', paymentProvider: 'test', externalId: subLocal, trialEndsAt: null, billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('test', ended(orgLocal, subLocal, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgLocal, subLocal, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subLocal)).toEqual([]);
+
+    // 5. subscription already on record for another organisation: skipDuplicates leaves it untouched
+    const [orgOwner, orgOther] = [newOrg(), newOrg()];
+    const subShared = `sub_${randomUUID()}`;
+    await main.plans.applyBillingUpdate('stripe', live(orgOwner, subShared, 'growth'), t(0));
+    await main.plans.current(orgOther);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: orgOther },
+      data: { plan: 'starter', paymentProvider: 'stripe', externalId: subShared, trialEndsAt: null, billingRevision: 1 },
+      select: { id: true },
+    });
+    expect(await main.plans.applyBillingUpdate('stripe', ended(orgOther, subShared, t(10), false), t(10), 0)).toEqual({
+      result: 'stale',
+    });
+    expect(await records(subShared)).toEqual([{ organizationId: orgOwner, state: 'live', terminal: false }]);
+    expect(await status(orgOwner)).toBe('active');
+    expect(await revision(orgOther)).toBe(1);
+  });
+
+  // Outdated live snapshot held from before the first unpaid date (stale read
+  // or org discovery with no starting revision) preserves tentative end
+  // evidence while advancing liveRevision and billingRevision together across
+  // processes; only real recovery clears it.
+  it.each([
+    ['stale-snapshot', false],
+    ['stale-snapshot', true],
+    ['discovery', false],
+    ['discovery', true],
+  ] as const)(
+    'preserves tentative end across an outdated live sighting and clears it on real recovery on PostgreSQL (mode: %s, recovery: %s)',
+    async (mode, recovery) => {
+      const preUnpaid = new Date('2030-05-21T22:59:58Z');
+      const first = new Date('2030-05-21T22:59:59Z');
+      const last = new Date('2030-05-21T23:00:01Z');
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        const subExpired = `sub_${randomUUID()}`;
+        const [two, three] = [plansOn(), plansOn()];
+        const stripe = fakeStripe();
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        stripe.set(org, sub);
+        expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+        vi.setSystemTime(preUnpaid);
+        const holdLive = stripe.hold('after');
+        const liveDelivery =
+          mode === 'stale-snapshot' ? deliver(main.plans, org, sub) : deliverCheckout(main.plans, sub);
+        let holdUnpaid: ReturnType<typeof stripe.hold> | undefined;
+        let unpaidSecondRead: ReturnType<typeof stripe.hold> | undefined;
+        let liveSecondRead: ReturnType<typeof stripe.hold> | undefined;
+        let unpaidDelivery: Promise<{ ok: boolean; retry: boolean }> | undefined;
+        try {
+          await holdLive.reached;
+
+          vi.setSystemTime(first);
+          stripe.set(org, sub, { status: 'unpaid' });
+          holdUnpaid = stripe.hold('after');
+          unpaidDelivery = deliver(two.plans, org, sub);
+          await holdUnpaid.reached;
+
+          stripe.set(org, subExpired, { status: 'incomplete_expired', ended_at: inSeconds(first) });
+          expect(await deliver(three.plans, org, subExpired)).toEqual(OK);
+          expect(await revision(org)).toBe(2);
+
+          unpaidSecondRead = stripe.hold('before');
+          holdUnpaid.release();
+          await unpaidSecondRead.reached;
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+            })
+          ).toEqual({ state: 'live', liveRevision: 1, endedAt: first, endedRevision: 2 });
+
+          liveSecondRead = stripe.hold('before');
+          holdLive.release();
+          await liveSecondRead.reached;
+          expect(await revision(org)).toBe(3);
+          expect(
+            await main.db.oursBillingSubscription.findFirstOrThrow({
+              where: { organizationId: org, externalId: sub },
+              select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+            })
+          ).toEqual({ state: 'live', liveRevision: 3, endedAt: first, endedRevision: 2 });
+          expect(await status(org)).toBe('active');
+
+          if (recovery) {
+            stripe.set(org, sub, { status: 'active' });
+            expect(await deliver(three.plans, org, sub)).toEqual(OK);
+            expect(
+              await main.db.oursBillingSubscription.findFirstOrThrow({
+                where: { organizationId: org, externalId: sub },
+                select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+              })
+            ).toEqual({ state: 'live', liveRevision: 4, endedAt: null, endedRevision: null });
+          }
+
+          vi.setSystemTime(last);
+          stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(last) });
+          liveSecondRead.release();
+          expect(await liveDelivery).toEqual(OK);
+          unpaidSecondRead.release();
+          expect(await unpaidDelivery).toEqual(OK);
+        } finally {
+          holdLive.release();
+          holdUnpaid?.release();
+          liveSecondRead?.release();
+          unpaidSecondRead?.release();
+        }
+
+        expect(await deliver(three.plans, org, sub)).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+        const expected = recovery ? last : first;
+        expect(await trialEndsAt(org)).toEqual(expected);
+        expect(formatDay((await trialEndsAt(org))!, 'Europe/London')).toBe(formatDay(expected, 'Europe/London'));
+        expect(formatDay(first, 'Europe/London')).not.toBe(formatDay(last, 'Europe/London'));
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('still forces an in-flight unpaid read to retry after an interrupted live sighting while preserving tentative end on PostgreSQL', async () => {
+    const first = new Date('2030-05-21T22:59:59Z');
+    const last = new Date('2030-05-21T23:00:01Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const org = newOrg();
+      const sub = `sub_${randomUUID()}`;
+      const subExpired = `sub_${randomUUID()}`;
+      const other = plansOn();
+      const stripe = fakeStripe();
+      vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+      stripe.set(org, sub);
+      expect(await deliver(main.plans, org, sub)).toEqual(OK);
+
+      const preRecovery = stripe.hold('before');
+      const recoveryDelivery = deliver(other.plans, org, sub);
+      let holdInFlight: ReturnType<typeof pauseSave> | undefined;
+      let inFlightUnpaid: Promise<{ ok: boolean; retry: boolean }> | undefined;
+      try {
+        await preRecovery.reached;
+
+        vi.setSystemTime(first);
+        stripe.set(org, subExpired, { status: 'incomplete_expired', ended_at: inSeconds(first) });
+        expect(await deliver(main.plans, org, subExpired)).toEqual(OK);
+        expect(await main.plans.applyBillingUpdate('stripe', ended(org, sub, first, false), first, 1)).toEqual({
+          result: 'stale',
+        });
+
+        stripe.set(org, sub, { status: 'unpaid' });
+        holdInFlight = pauseSave();
+        inFlightUnpaid = deliver(main.plans, org, sub);
+        await holdInFlight.reached;
+
+        vi.setSystemTime(last);
+        stripe.set(org, sub, { status: 'active' });
+        stripe.reads.mockImplementationOnce(() => Promise.reject(new Error('Stripe unavailable')));
+        preRecovery.release();
+        expect(await recoveryDelivery).toEqual({ ok: false, retry: true });
+
+        expect(await revision(org)).toBe(3);
+        expect(
+          await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: org, externalId: sub },
+            select: { state: true, liveRevision: true, endedAt: true, endedRevision: true },
+          })
+        ).toEqual({ state: 'live', liveRevision: 3, endedAt: first, endedRevision: 2 });
+      } finally {
+        preRecovery.release();
+        holdInFlight?.release();
+      }
+
+      expect(await inFlightUnpaid!).toEqual(OK);
+      expect(await status(org)).toBe('active');
+      await expect(other.plans.assertActive(org)).resolves.toBeUndefined();
+      expect(
+        await main.db.oursBillingSubscription.findFirstOrThrow({
+          where: { organizationId: org, externalId: sub },
+          select: { state: true, endedAt: true, endedRevision: true },
+        })
+      ).toEqual({ state: 'live', endedAt: null, endedRevision: null });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  describe('legacy subscription ownership on PostgreSQL', () => {
+    let peer: ReturnType<typeof plansOn>;
+    beforeAll(async () => {
+      peer = plansOn();
+      await peer.db.$connect();
+    });
+
+    const seedLegacy = async (
+      orgId: string,
+      mode: 'paid' | 'ended-before-deploy' | 'closed-before-deploy',
+      externalId: string,
+      paymentProvider = 'stripe'
+    ) => {
+      await main.plans.current(orgId);
+      await main.db.oursPlanSubscription.update({
+        where: { organizationId: orgId },
+        data: {
+          plan: mode === 'paid' ? 'starter' : 'trial',
+          trialEndsAt: mode === 'paid' ? null : t(0),
+          paymentProvider,
+          externalId,
+          startedAt: t(0),
+          billingRevision: 0,
+          closedAt: mode === 'closed-before-deploy' ? t(0) : null,
+        },
+        select: { id: true },
+      });
+    };
+
+    it.each([
+      ['paid', 'fresh-paid'],
+      ['paid', 'fresh-ended'],
+      ['paid', 'discovered'],
+      ['paid', 'stale-live'],
+      ['paid', 'stale-ended'],
+      ['paid', 'wrong-preceding-event'],
+      ['paid', 'discovery-cancelled'],
+      ['ended-before-deploy', 'fresh-paid'],
+      ['ended-before-deploy', 'fresh-ended'],
+      ['ended-before-deploy', 'discovered'],
+      ['closed-before-deploy', 'fresh-paid'],
+      ['closed-before-deploy', 'fresh-ended'],
+      ['closed-before-deploy', 'discovered'],
+    ] as const)(
+      'refuses wrong-business claim on a %s legacy subscription via %s on PostgreSQL',
+      async (legacyState, path) => {
+        const [orgOwner, orgOther] = [newOrg(), newOrg()];
+        const subLegacy = `sub_${randomUUID()}`;
+        await seedLegacy(orgOwner, legacyState, subLegacy);
+        await peer.plans.current(orgOther);
+        const page = await main.db.oursCheckoutReservation.create({
+          data: {
+            organizationId: orgOther,
+            paymentProvider: 'stripe',
+            sessionDigest: `digest-${randomUUID()}`,
+            externalId: subLegacy,
+          },
+          select: { id: true },
+        });
+        const otherBefore = await main.db.oursPlanSubscription.findUniqueOrThrow({
+          where: { organizationId: orgOther },
+          select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+        });
+        const stripe = fakeStripe();
+
+        if (path === 'fresh-paid') {
+          expect(await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'growth'), t(10), 0)).toEqual({
+            result: 'other-organisation',
+          });
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        } else if (path === 'fresh-ended') {
+          expect(await peer.plans.applyBillingUpdate('stripe', ended(orgOther, subLegacy, t(10), true), t(10), 0)).toEqual({
+            result: 'other-organisation',
+          });
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        } else if (path === 'discovered') {
+          expect(
+            await peer.repo.billingRevision(orgOther, {
+              paymentProvider: 'stripe',
+              update: { state: 'live', orgId: orgOther, externalId: subLegacy, planKey: 'starter' },
+              observedAt: t(10),
+            })
+          ).toBe(0);
+        } else if (path === 'stale-live') {
+          expect(await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(10), 1)).toEqual({
+            result: 'stale',
+          });
+        } else if (path === 'stale-ended') {
+          expect(await peer.plans.applyBillingUpdate('stripe', ended(orgOther, subLegacy, t(10), false), t(10), 1)).toEqual({
+            result: 'stale',
+          });
+        } else if (path === 'wrong-preceding-event') {
+          stripe.set(orgOther, subLegacy);
+          expect(await deliver(peer.plans, orgOwner, subLegacy)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        } else if (path === 'discovery-cancelled') {
+          stripe.set(orgOther, subLegacy, { status: 'canceled', ended_at: inSeconds(t(15)) });
+          stripe.reads.mockImplementationOnce(async () => ({
+            id: subLegacy,
+            object: 'subscription',
+            status: 'active',
+            customer: 'cus_1',
+            metadata: { organizationId: orgOther, plan: 'starter' },
+            items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
+          }) as unknown as Stripe.Subscription);
+          expect(await deliverCheckout(peer.plans, subLegacy)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
+          );
+        }
+
+        expect(await records(subLegacy)).toEqual([]);
+        expect(
+          await main.db.oursPlanSubscription.findUniqueOrThrow({
+            where: { organizationId: orgOther },
+            select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+          })
+        ).toEqual(otherBefore);
+        expect(
+          await main.db.oursCheckoutReservation.findUniqueOrThrow({
+            where: { id: page.id },
+            select: { settledAt: true, outcome: true },
+          })
+        ).toEqual({ settledAt: null, outcome: null });
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain(orgOwner);
+
+        if (legacyState === 'closed-before-deploy') {
+          expect(await main.plans.applyBillingUpdate('stripe', live(orgOwner, subLegacy, 'starter'), t(15), 0)).toEqual({
+            result: 'closed',
+          });
+        }
+        stripe.set(orgOwner, subLegacy, { status: 'canceled', ended_at: inSeconds(t(20)) });
+        expect(await deliver(main.plans, orgOwner, subLegacy)).toEqual(OK);
+        expect(await status(orgOwner)).toBe('ended');
+        expect(
+          await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: orgOwner, paymentProvider: 'stripe', externalId: subLegacy },
+            select: { state: true, terminal: true, decided: true },
+          })
+        ).toEqual({ state: 'ended', terminal: true, decided: true });
+        expect(await status(orgOther)).toBe('trial');
+      }
+    );
+
+    it.each(['owner-paying', 'owner-cancelling', 'owner-just-observed', 'owner-replacing'] as const)(
+      'keeps legacy ownership with the genuine owner in a concurrent PostgreSQL race (%s)',
+      async (action) => {
+        const [orgOwner, orgOther] = [newOrg(), newOrg()];
+        const subLegacy = `sub_${randomUUID()}`;
+        const subReplacement = `sub_${randomUUID()}`;
+        await seedLegacy(orgOwner, 'paid', subLegacy);
+        await peer.plans.current(orgOther);
+
+        const ownerOp = () => {
+          if (action === 'owner-just-observed') {
+            return main.repo.billingRevision(orgOwner, {
+              paymentProvider: 'stripe',
+              update: { state: 'live', orgId: orgOwner, externalId: subLegacy, planKey: 'starter' },
+              observedAt: t(10),
+            });
+          }
+          if (action === 'owner-cancelling') {
+            return main.plans.applyBillingUpdate('stripe', ended(orgOwner, subLegacy, t(15), true), t(15), 0);
+          }
+          return main.plans.applyBillingUpdate(
+            'stripe',
+            live(orgOwner, action === 'owner-replacing' ? subReplacement : subLegacy, 'growth'),
+            t(10),
+            0
+          );
+        };
+
+        const [wrongResult] = await Promise.all([
+          peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(10), 0),
+          ownerOp(),
+        ]);
+
+        expect(wrongResult).toEqual({ result: 'other-organisation' });
+        expect(await revision(orgOther)).toBe(0);
+        expect(await status(orgOther)).toBe('trial');
+        expect(await records(subLegacy)).toEqual([expect.objectContaining({ organizationId: orgOwner })]);
+
+        await main.plans.applyBillingUpdate('stripe', ended(orgOwner, subLegacy, t(20), true), t(20));
+        expect(await records(subLegacy)).toEqual([{ organizationId: orgOwner, state: 'ended', terminal: true }]);
+        if (action === 'owner-replacing') {
+          expect(
+            await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgOwner }, select: { plan: true, externalId: true } })
+          ).toEqual({ plan: 'growth', externalId: subReplacement });
+        } else {
+          expect(await status(orgOwner)).toBe('ended');
+        }
+      }
+    );
+
+    it('blocks a wrong-business claim both mid-replacement and immediately after replacement commits on PostgreSQL', async () => {
+      const [orgOwner, orgOther] = [newOrg(), newOrg()];
+      const subLegacy = `sub_${randomUUID()}`;
+      const subNew = `sub_${randomUUID()}`;
+      await seedLegacy(orgOwner, 'paid', subLegacy);
+      await peer.plans.current(orgOther);
+
+      const midpoint = gate();
+      const resume = gate();
+      pauses.beforePlanWrite.push(async () => {
+        midpoint.open();
+        await resume.opened;
+      });
+
+      const replacing = main.plans.applyBillingUpdate('stripe', live(orgOwner, subNew, 'growth'), t(10), 0);
+      let midResult: unknown;
+      try {
+        await midpoint.opened;
+        // main has inserted subLegacy via keepReplaced uncommitted and has not
+        // yet moved oursPlanSubscription off subLegacy: peer must see the legacy
+        // plan owner without blocking and refuse with other-organisation
+        midResult = await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(10), 0);
+      } finally {
+        resume.open();
+      }
+
+      expect(await replacing).toEqual({ result: 'started', other: subLegacy });
+      expect(midResult).toEqual({ result: 'other-organisation' });
+
+      // after commit, orgOwner's plan row names subNew while oursBillingSubscription
+      // owns subLegacy: peer is still refused via the unique subscription record
+      expect(await peer.plans.applyBillingUpdate('stripe', live(orgOther, subLegacy, 'starter'), t(11), 0)).toEqual({
+        result: 'other-organisation',
+      });
+      expect(await revision(orgOther)).toBe(0);
+      expect(await status(orgOther)).toBe('trial');
+      expect(await records(subLegacy)).toEqual([{ organizationId: orgOwner, state: 'live', terminal: false }]);
+      expect(await records(subNew)).toEqual([{ organizationId: orgOwner, state: 'live', terminal: false }]);
+
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgOwner, subLegacy, t(20), true), t(20))).toEqual({
+        result: 'recorded',
+      });
+      expect(await records(subLegacy)).toEqual([{ organizationId: orgOwner, state: 'ended', terminal: true }]);
+      expect(
+        await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgOwner }, select: { plan: true, externalId: true } })
+      ).toEqual({ plan: 'growth', externalId: subNew });
+    });
+
+    it('fails closed on preexisting duplicate legacy plan rows across every path on PostgreSQL, and recovers once confirmed', async () => {
+      const [orgFirst, orgSecond] = [newOrg(), newOrg()];
+      const subDup = `sub_${randomUUID()}`;
+      const subNew = `sub_${randomUUID()}`;
+      await seedLegacy(orgFirst, 'paid', subDup);
+      await seedLegacy(orgSecond, 'paid', subDup);
+      const page = await main.db.oursCheckoutReservation.create({
+        data: {
+          organizationId: orgFirst,
+          paymentProvider: 'stripe',
+          sessionDigest: `digest-${randomUUID()}`,
+          externalId: subDup,
+        },
+        select: { id: true },
+      });
+
+      for (const [orgId, otherOrg] of [
+        [orgFirst, orgSecond],
+        [orgSecond, orgFirst],
+      ] as const) {
+        errorLog.mockClear();
+        expect(await main.plans.applyBillingUpdate('stripe', live(orgId, subDup, 'growth'), t(10), 0)).toEqual({
+          result: 'other-organisation',
+        });
+        expect(await main.plans.applyBillingUpdate('stripe', ended(orgId, subDup, t(11), true), t(11), 0)).toEqual({
+          result: 'other-organisation',
+        });
+        expect(
+          await main.repo.billingRevision(orgId, {
+            paymentProvider: 'stripe',
+            update: { state: 'live', orgId, externalId: subDup, planKey: 'starter' },
+            observedAt: t(10),
+          })
+        ).toBe(0);
+        expect(await main.plans.applyBillingUpdate('stripe', live(orgId, subDup, 'starter'), t(10), 1)).toEqual({
+          result: 'stale',
+        });
+        expect(await main.plans.applyBillingUpdate('stripe', ended(orgId, subDup, t(11), false), t(11), 1)).toEqual({
+          result: 'stale',
+        });
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain(otherOrg);
+      }
+
+      expect(await records(subDup)).toEqual([]);
+      expect(await revision(orgFirst)).toBe(0);
+      expect(await revision(orgSecond)).toBe(0);
+      expect(
+        await main.db.oursCheckoutReservation.findUniqueOrThrow({
+          where: { id: page.id },
+          select: { settledAt: true, outcome: true },
+        })
+      ).toEqual({ settledAt: null, outcome: null });
+
+      // replacement also fails closed with 'held' rather than silently claiming subDup
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgFirst, subNew, 'growth'), t(12), 0)).toEqual({
+        result: 'held',
+        other: subDup,
+      });
+      expect(await records(subDup)).toEqual([]);
+      expect(await records(subNew)).toEqual([{ organizationId: orgFirst, state: 'live', terminal: false }]);
+
+      // once support confirms orgFirst in ours_billing_subscription with decided: true, orgFirst cancels cleanly while orgSecond stays blocked
+      await main.db.oursBillingSubscription.create({
+        data: {
+          organizationId: orgFirst,
+          paymentProvider: 'stripe',
+          externalId: subDup,
+          state: 'live',
+          observedAt: t(10),
+          decided: true,
+        },
+        select: { id: true },
+      });
+      expect(await peer.plans.applyBillingUpdate('stripe', ended(orgSecond, subDup, t(20), true), t(20))).toEqual({
+        result: 'other-organisation',
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgFirst, subDup, t(20), true), t(20))).toMatchObject({
+        result: 'ended',
+      });
+      expect(await records(subDup)).toEqual([{ organizationId: orgFirst, state: 'ended', terminal: true }]);
+      expect(
+        await main.db.oursCheckoutReservation.findUniqueOrThrow({
+          where: { id: page.id },
+          select: { outcome: true },
+        })
+      ).toEqual({ outcome: 'completed' });
+    });
+
+    it('allows distinct payment providers with the same externalId and legitimate new subscriptions on PostgreSQL', async () => {
+      const [orgStripe, orgPaddle, orgFresh] = [newOrg(), newOrg(), newOrg()];
+      const sharedId = `sub_${randomUUID()}`;
+      const stripeReplacement = `sub_${randomUUID()}`;
+      const freshSub = `sub_${randomUUID()}`;
+      await seedLegacy(orgStripe, 'paid', sharedId, 'stripe');
+      await peer.plans.current(orgPaddle);
+      await main.plans.current(orgFresh);
+
+      expect(await peer.plans.applyBillingUpdate('paddle', live(orgPaddle, sharedId, 'growth'), t(10), 0)).toEqual({
+        result: 'started',
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgStripe, stripeReplacement, 'growth'), t(11), 0)).toEqual({
+        result: 'started',
+        other: sharedId,
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgStripe, sharedId, t(20), true), t(20))).toEqual({
+        result: 'recorded',
+      });
+      expect(
+        await main.db.oursBillingSubscription.findMany({
+          where: { externalId: sharedId },
+          select: { organizationId: true, paymentProvider: true, state: true, terminal: true, decided: true },
+        })
+      ).toEqual(
+        expect.arrayContaining([
+          { organizationId: orgPaddle, paymentProvider: 'paddle', state: 'live', terminal: false, decided: true },
+          { organizationId: orgStripe, paymentProvider: 'stripe', state: 'ended', terminal: true, decided: true },
+        ])
+      );
+
+      // completely new subscription with no legacy owner works normally
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgFresh, freshSub, 'starter'), t(12), 0)).toEqual({
+        result: 'started',
+      });
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgFresh, freshSub, t(20), true), t(20))).toEqual({
+        result: 'ended',
+      });
+      expect(await status(orgFresh)).toBe('ended');
+    });
+
+    it.each([
+      ['legacy-only', 'live'],
+      ['legacy-only', 'ended'],
+      ['legacy-only', 'stale-live'],
+      ['legacy-only', 'wrong-preceding-event'],
+      ['legacy-only', 'discovery-cancelled'],
+      ['existing-billing-record', 'live'],
+      ['existing-billing-record', 'ended'],
+      ['existing-billing-record', 'stale-live'],
+      ['replacement-history-only', 'live'],
+      ['replacement-history-only', 'ended'],
+      ['replacement-history-only', 'stale-live'],
+    ] as const)(
+      'never starts a free trial or writes history or settlement for a previously unopened business on PostgreSQL (%s via %s)',
+      async (ownerShape, path) => {
+        const [orgOwner, orgUnopened] = [newOrg(), newOrg()];
+        const subOwned = `sub_${randomUUID()}`;
+        const subReplacement = `sub_${randomUUID()}`;
+        await seedLegacy(orgOwner, 'paid', subOwned);
+        if (ownerShape === 'existing-billing-record') {
+          expect(await main.plans.applyBillingUpdate('stripe', live(orgOwner, subOwned, 'starter'), t(5), 0)).toEqual({
+            result: 'unchanged',
+          });
+        } else if (ownerShape === 'replacement-history-only') {
+          expect(await main.plans.applyBillingUpdate('stripe', live(orgOwner, subReplacement, 'growth'), t(5), 0)).toEqual({
+            result: 'started',
+            other: subOwned,
+          });
+        }
+        errorLog.mockClear();
+
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgUnopened } })).toBeNull();
+        const page = await main.db.oursCheckoutReservation.create({
+          data: {
+            organizationId: orgUnopened,
+            paymentProvider: 'stripe',
+            sessionDigest: `digest-${randomUUID()}`,
+            externalId: subOwned,
+          },
+          select: { id: true },
+        });
+
+        const stripe = fakeStripe();
+        if (path === 'live') {
+          stripe.set(orgUnopened, subOwned);
+          expect(await deliver(peer.plans, orgUnopened, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        } else if (path === 'ended') {
+          stripe.set(orgUnopened, subOwned, { status: 'canceled', ended_at: inSeconds(t(10)) });
+          expect(await deliver(peer.plans, orgUnopened, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        } else if (path === 'stale-live') {
+          expect(await peer.plans.applyBillingUpdate('stripe', live(orgUnopened, subOwned, 'starter'), t(10), 1)).toEqual({
+            result: 'stale',
+          });
+        } else if (path === 'wrong-preceding-event') {
+          stripe.set(orgUnopened, subOwned);
+          expect(await deliver(peer.plans, orgOwner, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        } else if (path === 'discovery-cancelled') {
+          stripe.set(orgUnopened, subOwned, { status: 'canceled', ended_at: inSeconds(t(15)) });
+          stripe.reads.mockImplementationOnce(async () => ({
+            id: subOwned,
+            object: 'subscription',
+            status: 'active',
+            customer: 'cus_1',
+            metadata: { organizationId: orgUnopened, plan: 'starter' },
+            items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
+          }) as unknown as Stripe.Subscription);
+          expect(await deliverCheckout(peer.plans, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        }
+
+        // unopened business still has no plan row, no billing history, and no checkout settlement
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgUnopened } })).toBeNull();
+        expect(
+          await main.db.oursBillingSubscription.findFirst({
+            where: { organizationId: orgUnopened, paymentProvider: 'stripe', externalId: subOwned },
+          })
+        ).toBeNull();
+        expect(
+          await main.db.oursCheckoutReservation.findUniqueOrThrow({
+            where: { id: page.id },
+            select: { settledAt: true, outcome: true },
+          })
+        ).toEqual({ settledAt: null, outcome: null });
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain(orgOwner);
+
+        // owner still cancels subOwned cleanly and unopened business stays untouched
+        stripe.set(orgOwner, subOwned, { status: 'canceled', ended_at: inSeconds(t(20)) });
+        expect(await deliver(main.plans, orgOwner, subOwned)).toEqual(OK);
+        expect(
+          await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: orgOwner, paymentProvider: 'stripe', externalId: subOwned },
+            select: { state: true, terminal: true, decided: true },
+          })
+        ).toEqual({ state: 'ended', terminal: true, decided: true });
+        if (ownerShape === 'replacement-history-only') {
+          expect(
+            await main.db.oursPlanSubscription.findUnique({
+              where: { organizationId: orgOwner },
+              select: { plan: true, externalId: true },
+            })
+          ).toEqual({ plan: 'growth', externalId: subReplacement });
+        } else {
+          expect(await status(orgOwner)).toBe('ended');
+        }
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgUnopened } })).toBeNull();
+      }
+    );
+
+    it.each(['live-vs-live', 'ended-vs-ended', 'live-vs-ended'] as const)(
+      'rolls back the losing unopened business plan row when two unopened businesses race on a first notification on PostgreSQL (%s)',
+      async (kind) => {
+        const [orgA, orgB] = [newOrg(), newOrg()];
+        const subRace = `sub_${randomUUID()}`;
+        const updateA = kind === 'ended-vs-ended' ? ended(orgA, subRace, t(10), true) : live(orgA, subRace, 'starter');
+        const updateB = kind === 'live-vs-live' ? live(orgB, subRace, 'starter') : ended(orgB, subRace, t(10), true);
+
+        const beforeCall = Date.now();
+        const [resA, resB] = await Promise.all([
+          main.plans.applyBillingUpdate('stripe', updateA, t(10), 0),
+          peer.plans.applyBillingUpdate('stripe', updateB, t(10), 0),
+        ]);
+        const afterCall = Date.now();
+
+        const owners = await records(subRace);
+        expect(owners).toHaveLength(1);
+        const winner = owners[0].organizationId;
+        const loser = winner === orgA ? orgB : orgA;
+        const winningUpdate = winner === orgA ? updateA : updateB;
+        expect(winner === orgA ? resB : resA).toEqual({ result: 'other-organisation' });
+        expect(winner === orgA ? resA : resB).toEqual({
+          result: winningUpdate.state === 'live' ? 'started' : 'recorded',
+        });
+        // loser's lazily created plan row rolled back on ownership failure
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: loser } })).toBeNull();
+        const winnerRow = await main.db.oursPlanSubscription.findUniqueOrThrow({
+          where: { organizationId: winner },
+          select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+        });
+        if (winningUpdate.state === 'live') {
+          expect(winnerRow).toEqual({
+            plan: 'starter',
+            paymentProvider: 'stripe',
+            externalId: subRace,
+            trialEndsAt: null,
+            billingRevision: 1,
+          });
+        } else {
+          expect(winnerRow).toMatchObject({
+            plan: 'trial',
+            paymentProvider: 'none',
+            externalId: null,
+            billingRevision: 1,
+          });
+          expect(winnerRow.trialEndsAt!.getTime()).toBeGreaterThanOrEqual(dayjs(beforeCall).add(trialDays(), 'day').valueOf());
+          expect(winnerRow.trialEndsAt!.getTime()).toBeLessThanOrEqual(dayjs(afterCall).add(trialDays(), 'day').valueOf());
+        }
+      }
+    );
+
+    it('lets a legitimate new subscription succeed on an unopened business while racing a misdirected notification on PostgreSQL', async () => {
+      const [orgOwner, orgTarget] = [newOrg(), newOrg()];
+      const subOwned = `sub_${randomUUID()}`;
+      const subLegit = `sub_${randomUUID()}`;
+      await seedLegacy(orgOwner, 'paid', subOwned);
+
+      const [wrongResult, legitResult] = await Promise.all([
+        peer.plans.applyBillingUpdate('stripe', live(orgTarget, subOwned, 'starter'), t(10)),
+        main.plans.applyBillingUpdate('stripe', live(orgTarget, subLegit, 'growth'), t(10)),
+      ]);
+
+      expect(wrongResult).toEqual({ result: 'other-organisation' });
+      expect(legitResult).toEqual({ result: 'started' });
+      expect(
+        await main.db.oursPlanSubscription.findUnique({
+          where: { organizationId: orgTarget },
+          select: { plan: true, paymentProvider: true, externalId: true, billingRevision: true },
+        })
+      ).toEqual({ plan: 'growth', paymentProvider: 'stripe', externalId: subLegit, billingRevision: 1 });
+      expect(await records(subOwned)).toEqual([]);
+      expect(await records(subLegit)).toEqual([{ organizationId: orgTarget, state: 'live', terminal: false }]);
+
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgOwner, subOwned, t(20), true), t(20))).toEqual({
+        result: 'ended',
+      });
+      expect(await status(orgOwner)).toBe('ended');
+    });
+
+    it('handles legitimate brand-new live, ended and rolled-back notifications for an unopened business on PostgreSQL', async () => {
+      // rollback on the final entitlement write drops the lazily created plan row too
+      const orgRollback = newOrg();
+      const subRollback = `sub_${randomUUID()}`;
+      pauses.beforePlanWrite.push(async (tx) => {
+        await tx.oursPlanSubscription.findUniqueOrThrow({ where: { organizationId: orgRollback }, select: { id: true } });
+        await tx.oursBillingSubscription.findFirstOrThrow({
+          where: { organizationId: orgRollback, externalId: subRollback },
+          select: { id: true },
+        });
+        throw new Error('connection lost');
+      });
+      await expect(main.plans.applyBillingUpdate('stripe', live(orgRollback, subRollback, 'starter'), t(10), 0)).rejects.toThrow(
+        'connection lost'
+      );
+      expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgRollback } })).toBeNull();
+      expect(await records(subRollback)).toEqual([]);
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgRollback, subRollback, 'starter'), t(10), 0)).toEqual({
+        result: 'started',
+      });
+      expect(await status(orgRollback)).toBe('active');
+
+      // legitimate brand-new ended notification on an unopened business records the end with trialDays() timing
+      const orgEnded = newOrg();
+      const subEnded = `sub_${randomUUID()}`;
+      const beforeCall = Date.now();
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgEnded, subEnded, t(10), true), t(10), 0)).toEqual({
+        result: 'recorded',
+      });
+      const afterCall = Date.now();
+      const endedRow = await main.db.oursPlanSubscription.findUniqueOrThrow({
+        where: { organizationId: orgEnded },
+        select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+      });
+      expect(endedRow).toMatchObject({ plan: 'trial', paymentProvider: 'none', externalId: null, billingRevision: 1 });
+      expect(endedRow.trialEndsAt!.getTime()).toBeGreaterThanOrEqual(dayjs(beforeCall).add(trialDays(), 'day').valueOf());
+      expect(endedRow.trialEndsAt!.getTime()).toBeLessThanOrEqual(dayjs(afterCall).add(trialDays(), 'day').valueOf());
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgEnded, subEnded, 'starter'), t(15), 1)).toEqual({
+        result: 'ended-before',
+      });
+      expect(await status(orgEnded)).toBe('ended');
+    });
+  });
+});

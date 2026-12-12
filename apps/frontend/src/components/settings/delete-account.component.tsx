@@ -11,16 +11,14 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { TrashIcon } from '@gitroom/frontend/components/ui/icons';
 
-interface DeleteAccountInfo {
-  hasSubscription: boolean;
-  hasAdditionalMembers: boolean;
-}
+// OURS (2026-12-12): show billing help on either preflight or final refusal
+import { DeleteAccountInfo, DeletionBillingHelp, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
 
 export const useDeleteAccountInfo = () => {
   const fetch = useFetch();
 
   const load = useCallback(async () => {
-    return (await fetch('/user/delete-account-info')).json();
+    return readDeletionInfo(fetch('/user/delete-account-info')); // OURS (2026-12-12): fail closed
   }, []);
 
   return useSWR<DeleteAccountInfo>('delete-account-info', load, {
@@ -39,22 +37,14 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
   const toaster = useToaster();
   const { isSecured } = useVariables();
   const [loading, setLoading] = useState(false);
-  const { mutate } = useDeleteAccountInfo();
+  const { data, mutate } = useDeleteAccountInfo(); // OURS (2026-12-12): billing help
 
   const deleteAccount = useCallback(async () => {
     const info = await mutate();
+    // OURS (2026-12-12): never promise cancellation or confirm an unchecked deletion
+    if (!info || 'deletionBlocked' in info) return;
     const message =
-      info?.hasSubscription && info?.hasAdditionalMembers
-        ? t(
-            'delete_account_confirm_subscription_members',
-            'Your account, organizations, channels and posts will be deleted, your subscription will be cancelled and the additional team members will be removed from your organization. This action cannot be undone, are you sure?'
-          )
-        : info?.hasSubscription
-        ? t(
-            'delete_account_confirm_subscription',
-            'Your account, organizations, channels and posts will be deleted and your subscription will be cancelled. This action cannot be undone, are you sure?'
-          )
-        : info?.hasAdditionalMembers
+      info?.hasAdditionalMembers // OURS (2026-12-12): the two subscription messages promised a cancellation
         ? t(
             'delete_account_confirm_members',
             'Your account, organizations, channels and posts will be deleted and the additional team members will be removed from your organization. This action cannot be undone, are you sure?'
@@ -66,7 +56,7 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
 
     if (
       !(await deleteDialog(
-        message,
+        info.hasSubscription ? `This also requests cancellation of your subscription. ${message}` : message, // OURS (2026-12-12): upstream billing only
         t('yes_delete_my_account', 'Yes, delete my account')
       ))
     ) {
@@ -80,6 +70,11 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
       });
 
       if (response.status !== 200 && response.status !== 201) {
+        // OURS (2026-12-12): billing could have changed during confirmation
+        if (response.status === 409 || response.status === 503) {
+          await mutate(readDeletionInfo(response), false);
+          return;
+        }
         const { message } = await response.json().catch(() => ({
           message: '',
         }));
@@ -114,6 +109,11 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
       </div>
     </div>
   );
+
+  // OURS (2026-12-12): retry only refreshes the check, never submits deletion
+  if (data && 'deletionBlocked' in data) {
+    return <DeletionBillingHelp reason={data.deletionBlocked} retry={() => mutate()} />;
+  }
 
   if (isLink) {
     return (

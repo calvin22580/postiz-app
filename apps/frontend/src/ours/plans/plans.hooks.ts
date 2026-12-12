@@ -31,6 +31,8 @@ export interface PlanOverview {
   pricing: { currency: string; locale: string; vatRegistered: boolean; vatRate: number };
   billing: {
     mode: 'test' | 'stripe' | 'off';
+    // opt-in OURS_TRIAL_ONLY=true: no in-app upgrades or checkouts offered
+    trialOnly: boolean;
     canChange: boolean;
     // card details, invoices and cancelling on Stripe's billing page
     canManage: boolean;
