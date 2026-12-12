@@ -57,7 +57,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   };
   const model = { oursPlanSubscription: { findUnique: async () => plan }, oursUsageCounter: usage };
   const prisma = { model } as never;
-  const plans = new PlanService(new PlanRepository(prisma, prisma, prisma), null as never);
+  // Each plan store uses the same in-memory Prisma client, including the
+  // transaction wrapper when it is present.
+  const stores = Array(PlanRepository.length).fill(prisma) as ConstructorParameters<typeof PlanRepository>;
+  const plans = new PlanService(new PlanRepository(...stores), null as never);
   const refund = vi.spyOn(plans, 'giveBack');
   const rows = new Map(existing.map((row) => [row.id, row]));
   const beforeSave = vi.fn();
