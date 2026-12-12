@@ -199,14 +199,14 @@ const SignedIn: FC<{
           <li>read draft, scheduled, published and failed posts in your calendar, including their settings</li>
           {connector.profileShared && <li>read checked business facts, their sources and any writing preferences</li>}
           <li>upload pictures and videos from public links to your media library</li>
-          <li>save new drafts for your approval</li>
-          <li>delete drafts saved by any connected assistant, but only while they’re awaiting approval</li>
+          <li>save individual posts as drafts, without replies</li>
+          <li>delete drafts saved by any connected assistant, including any replies on those drafts</li>
         </ul>
       </div>
       <div className="flex flex-col gap-[8px]">
         <p className="text-[15px] font-[600]">This app can’t</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">
-          <li>publish or schedule posts. You approve each post in {brand.name} first.</li>
+          <li>publish or schedule posts. You decide whether to schedule each draft in the calendar editor.</li>
           <li>change or delete scheduled or published posts</li>
           {connector.profileShared && <li>change your business profile</li>}
           <li>see your password or payment details</li>

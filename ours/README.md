@@ -140,13 +140,18 @@ below, switches upstream's MCP routes off while it is on).
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
-Owners can connect Claude, ChatGPT or another app that connects to MCP servers
-to their account and ask it for posts in a chat. Everything it saves waits for
-the owner's approval: it is a draft until the owner approves it on "AI
-assistants" (`/connect-claude`, page title "Use Kanosena in Claude and
-ChatGPT") or schedules it from the calendar. Code:
+Owners can ask Claude, ChatGPT or another connected assistant to save drafts.
+“AI assistants” (`/connect-claude`) shows partial previews. The words may be
+shortened or formatted differently, and the preview can omit replies and media.
+Choose **Open in calendar** to see the saved day in your time zone. Select the
+draft at the suggested time on the right channel. If the time has passed,
+choose a future time in the editor. Check every word, all replies, links and
+media, the destination account and the time before choosing **Schedule** there.
+Opening the calendar sends only the day range and view. It never schedules a post.
+
+The connector lives in
 `libraries/nestjs-libraries/src/ours/connector`,
-`apps/backend/src/ours/connector.controller.ts`, `apps/frontend/src/ours/connector`.
+`apps/backend/src/ours/connector.controller.ts` and `apps/frontend/src/ours/connector`.
 
 - **Settings.** `OURS_MCP_CONNECTOR=true` turns it on (unset: nothing changes,
   upstream's MCP starts as before). `OURS_MCP_CONNECTOR_PROFILE=false` stops
@@ -195,19 +200,28 @@ ChatGPT") or schedules it from the calendar. Code:
   delete scheduled posts" holds. The consent screen names where upstream really
   sends the owner back: the checked address of a self-registered app, or the
   address saved on any other app.
-- **Tools.** Upstream's channel list, channel rules, channel lookups
-  (`triggerTool`), post list, media list, media status and upload from a link,
-  with descriptions and error messages that name this app; our "Save posts for
-  approval" (always a draft, plus what the owner must fix before approving);
-  "Delete a post waiting for approval" (only MCP drafts still waiting); and
-  "Read business profile" (checked facts with their source, style notes; no
-  demo facts). Left out: AI images and video, clipping, connecting channels,
-  post settings, customer groups and upstream's in-app agent.
-- **Rules.** Needs a running plan or trial to save posts. Saved posts are not
-  counted against plan usage (like posts made in the calendar). Approving
-  checks the post the same way the calendar does and schedules it for the time
-  shown; a time in the past is refused ("open it in the calendar"). The M8 gate
-  in `PostsService.createPost` still refuses anything but drafts from MCP.
+- **Tools.** The assistant can list channels, check their rules, look up
+  platform details, read calendar posts and media, check media status and
+  upload media from a public link. “Read business profile” returns checked
+  facts with sources and style notes when shared. It excludes demo facts.
+- **Save drafts for calendar review.** `integrationSchedulePostTool` accepts
+  several independent `socialPost` items. Each `postsAndComments` array must
+  contain exactly one post. A reply anywhere rejects the entire request before
+  any draft is written. The underlying writer saves replies separately, so
+  the owner could otherwise open an incomplete draft. Add replies in the editor.
+  The tool returns `waiting_for_review`, a signed-in `reviewAt` link to AI
+  assistants and any warnings. Clients should refresh their tool definitions
+  to replace `approveAt` and the public `previewUrl`.
+- **Scheduling.** Saving needs a running plan or trial and uses no scheduling
+  allowance. The connector forces draft saves, and the existing direct posting
+  gate in `PostsService.createPost` still applies. The old signed-in
+  `POST /ours/connector/posts/:group/approve` always returns 410. Only the
+  calendar editor handles scheduling and its normal checks.
+- **Delete an assistant draft.** The tool and screen can delete a draft saved
+  by any connected assistant in this business, including its replies. The
+  transaction checks that each row is still an unchanged draft at the write.
+  It never cancels a workflow. Avoid deleting while someone has the editor
+  open. A stale editor can still submit a save after a deletion.
 - **Disconnecting.** "Connected apps" on the same page revokes the app's token
   straight away (upstream's `revokeApp`). Settings > Apps lists it too.
 - **Live site.** On since 10/12/2026: `"OURS_MCP_CONNECTOR": "true"` in the `vars` in
@@ -215,7 +229,8 @@ ChatGPT") or schedules it from the calendar. Code:
   `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`
   so only those web apps can register a callback (apps on the owner's own
   computer, like Claude Code, still can), then run "Deploy to Cloudflare (ours)".
-- **Tests.** `connector.spec.ts` and `consent.spec.ts` in our unit tests. The
+- **Tests.** Run `pnpm exec vitest run --config ours/vitest.config.mts connector`
+  for the controller, tool, repository, calendar link and consent tests. The
   whole sign-in was also run in a browser against a local stack behind a proxy
   that copies the Worker's routing, once each the way Claude, ChatGPT (both
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
