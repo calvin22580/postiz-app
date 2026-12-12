@@ -59,10 +59,24 @@ function scrubTrialUrlQuery(): void {
   try {
     const url = new URL(window.location.href);
     if (url.search) {
+      // Leave same-site redirects on the shared sign-in path for the existing
+      // return URL component. Public trial links always start clean.
+      const target = url.pathname === '/auth' && url.searchParams.get('returnUrl');
+      url.search = '';
+      if (target) {
+        try {
+          const destination = new URL(target);
+          if (destination.origin === url.origin && destination.protocol === url.protocol) {
+            url.searchParams.set('returnUrl', destination.toString());
+          }
+        } catch {
+          // Ignore invalid return addresses and still clear the ad parameters.
+        }
+      }
       window.history.replaceState(
         window.history.state,
         '',
-        `${url.pathname}${url.hash}`
+        url.pathname + url.search + url.hash
       );
     }
   } catch {
@@ -102,6 +116,7 @@ export function TrialRegistration() {
   const returnedToEmailRef = useRef(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
   const companyRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const completeHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -111,7 +126,12 @@ export function TrialRegistration() {
   // storage written on landing so trial sign-up stays private and clean.
   const clearPrivacyStorage = useCallback(() => {
     try {
-      clearReturnUrl();
+      if (
+        window.location.pathname !== '/auth' ||
+        !new URLSearchParams(window.location.search).has('returnUrl')
+      ) {
+        clearReturnUrl();
+      }
     } catch {
       // Ignore blocked storage in strict private browsing.
     }
@@ -146,6 +166,10 @@ export function TrialRegistration() {
       emailRef.current?.focus();
     }
   }, [step]);
+
+  useEffect(() => {
+    if (submitError) errorRef.current?.focus();
+  }, [submitError]);
 
   function clearCompleteFieldError(name: TrialCompleteFieldName) {
     setCompleteFieldErrors((prev) => {
@@ -183,6 +207,8 @@ export function TrialRegistration() {
   }
 
   function handleChangeEmail() {
+    // Completion may already have created the account. Wait for its response.
+    if (submittingRef.current || busy) return;
     flowIdRef.current += 1;
     submittingRef.current = false;
     resendingRef.current = false;
@@ -525,7 +551,8 @@ export function TrialRegistration() {
           <button
             type="button"
             onClick={handleChangeEmail}
-            className={touchLinkClass}
+            disabled={busy}
+            className={clsx(touchLinkClass, 'disabled:cursor-not-allowed disabled:opacity-60')}
           >
             Change email
           </button>
@@ -574,9 +601,20 @@ export function TrialRegistration() {
           onSubmit={handleCompleteSubmit}
           className="flex w-full flex-col gap-4"
         >
+          {/* Pair the new password with the requested address for password managers. */}
+          <input
+            type="email"
+            autoComplete="username"
+            name="email"
+            value={requestedEmail}
+            readOnly
+            hidden
+          />
           {submitError && (
             <div
               role="alert"
+              ref={errorRef}
+              tabIndex={-1}
               data-testid="trial-submit-error"
               className={clsx(
                 'flex flex-col gap-2 rounded-[10px] border px-4 py-3 text-sm leading-[1.5]',
@@ -824,7 +862,7 @@ export function TrialRegistration() {
           Start your free trial
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
-          {brand.name} drafts social posts from your business details. You
+          {brand.name} writes social media drafts from your business details. You
           decide what to share. We’ll email you an 8-digit code if you’re new here.
         </p>
       </div>
@@ -838,6 +876,8 @@ export function TrialRegistration() {
         {submitError && (
           <div
             role="alert"
+            ref={errorRef}
+            tabIndex={-1}
             data-testid="trial-submit-error"
             className={clsx(
               'flex flex-col gap-1.5 rounded-[10px] border px-4 py-3 text-sm leading-[1.5]',

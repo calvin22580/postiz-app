@@ -700,6 +700,20 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(setItem).not.toHaveBeenCalled();
   });
 
+  it('retains the sign-in destination on /auth without saving ad details', () => {
+    const target = new URL('/calendar', window.location.origin).href;
+    window.history.replaceState(null, '', '/auth?utm_source=ad&returnUrl=' + encodeURIComponent(target));
+    localStorage.setItem('returnUrl', target);
+    try {
+      render(createElement(TrialRegistration));
+      expect(window.location.search).toBe('?returnUrl=' + encodeURIComponent(target));
+      expect(localStorage.getItem('returnUrl')).toBe(target);
+      expect(mock.fetch).not.toHaveBeenCalled();
+    } finally {
+      localStorage.removeItem('returnUrl');
+    }
+  });
+
   it('focuses email on invalid Step 1 submit, wires aria-invalid/describedby, and clears on edit', async () => {
     render(createElement(TrialRegistration));
     const form = screen.getByTestId('trial-signup').querySelector('form')!;
@@ -786,14 +800,17 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     expect(step2SignIn.className).toContain('min-h-[44px]');
     expect(step2Forgot.className).toContain('min-h-[44px]');
 
-    // Step 2 form: strictly 3 inputs, numeric one-time-code attributes, 44px+ password toggle, Terms & Privacy before final submit
+    // Step 2 form: three editable inputs, numeric one-time-code attributes, 44px+ password toggle, Terms & Privacy before final submit
     const form = completeSection.querySelector('form')!;
     expect(form.method).toBe('post');
     expect(form.noValidate).toBe(true);
     expect(form.getAttribute('action')).toBeNull();
     expect(
-      Array.from(form.querySelectorAll('input')).map((el) => el.name)
+      Array.from(form.querySelectorAll<HTMLInputElement>('input:not([hidden])')).map((el) => el.name)
     ).toEqual(['code', 'company', 'password']);
+    const account = form.querySelector<HTMLInputElement>('input[autocomplete="username"]')!;
+    expect(account.readOnly && account.hidden).toBe(true);
+    expect(account.value).toBe('Owner@Example.Invalid');
 
     const codeInput = screen.getByLabelText(
       'Verification code'
@@ -1110,7 +1127,7 @@ describe('Double-submit protection and stale async isolation', () => {
     expect(screen.getByTestId('trial-created')).toBeTruthy();
   });
 
-  it('ignores stale Step 2 resend and complete responses after Change email switches to a new address', async () => {
+  it('keeps the account confirmation visible when changing address during completion', async () => {
     await advanceToCompleteStep('first@example.invalid');
 
     let finishOldComplete!: (response: MockResponse) => void;
@@ -1130,39 +1147,20 @@ describe('Double-submit protection and stale async isolation', () => {
     });
     expect(mock.fetch).toHaveBeenCalledTimes(2);
 
-    // User clicks Change email while old complete request is still in flight
-    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
-    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+    const change = screen.getByRole('button', { name: 'Change email' }) as HTMLButtonElement;
+    expect(change.disabled).toBe(true);
+    fireEvent.click(change);
+    expect(screen.getByTestId('trial-complete')).toBeTruthy();
 
-    // Start a fresh flow for a second email
-    mock.fetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ sent: true }),
-    });
-    fireEvent.change(screen.getByLabelText('Email address'), {
-      target: { value: 'second@example.invalid' },
-    });
     await act(async () => {
-      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+      finishOldComplete({ ok: true, status: 200, json: async () => ({ created: true }) });
     });
-    expect(screen.getByTestId('trial-complete').textContent).toContain(
-      'second@example.invalid'
-    );
+    expect(screen.getByTestId('trial-created').textContent).toContain('first@example.invalid');
+    expect(screen.queryByTestId('trial-signup')).toBeNull();
+  });
 
-    // Old complete response arrives late with 200 { created: true } — must NOT advance second email!
-    await act(async () => {
-      finishOldComplete({
-        ok: true,
-        status: 200,
-        json: async () => ({ created: true }),
-      });
-    });
-    expect(screen.queryByTestId('trial-created')).toBeNull();
-    expect(screen.getByTestId('trial-complete').textContent).toContain(
-      'second@example.invalid'
-    );
-
+  it('ignores an older resend after a change of address', async () => {
+    await advanceToCompleteStep('second@example.invalid');
     // Start a slow resend for second email, then change email before it resolves with 429
     let finishOldResend!: (response: MockResponse) => void;
     mock.fetch.mockReturnValueOnce(
@@ -1312,6 +1310,7 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
 
       const alert = screen.getByTestId('trial-submit-error');
       expect(alert.getAttribute('role')).toBe('alert');
+      expect(document.activeElement).toBe(alert);
       expect(alert.textContent).toContain(expectedText);
       expect(alert.textContent).not.toMatch(/raw |html error page/i);
       if (expectSignInInAlert) {
@@ -1453,6 +1452,7 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
 
       const alert = screen.getByTestId('trial-submit-error');
       expect(alert.getAttribute('role')).toBe('alert');
+      expect(document.activeElement).toBe(alert);
       expect(alert.textContent).toContain(expectedText);
       expect(alert.textContent).not.toMatch(/raw |html gateway error/i);
       if (expectSignInInAlert) {
