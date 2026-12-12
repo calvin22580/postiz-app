@@ -9,12 +9,13 @@
 // plan.billing.db.spec.ts runs the same rules on a real PostgreSQL.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import dayjs from 'dayjs';
 import Stripe from 'stripe';
 import { Logger } from '@nestjs/common';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { formatDay, planStatus, PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { billingUpdateFor, StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
-import { PAID_PLANS, stripeLookupKey } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { PAID_PLANS, stripeLookupKey, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 type Row = Record<string, unknown>;
@@ -2902,5 +2903,245 @@ describe('legacy subscription ownership before billing history exists', () => {
       result: 'ended',
     });
     expect((await plans.current('org-fresh')).status).toBe('ended');
+  });
+
+  it.each([
+    ['legacy-only', 'live'],
+    ['legacy-only', 'ended'],
+    ['legacy-only', 'stale-live'],
+    ['legacy-only', 'wrong-preceding-event'],
+    ['legacy-only', 'discovery-cancelled'],
+    ['existing-billing-record', 'live'],
+    ['existing-billing-record', 'ended'],
+    ['existing-billing-record', 'stale-live'],
+    ['replacement-history-only', 'live'],
+    ['replacement-history-only', 'ended'],
+    ['replacement-history-only', 'stale-live'],
+  ] as const)(
+    'never starts a free trial or writes history or checkout settlement for a previously unopened business (%s via %s)',
+    async (ownerShape, path) => {
+      vi.setSystemTime(at('10:00:00', '01'));
+      const store = memoryDb();
+      const { repo, plans } = repoOver(store);
+      seedLegacy(store, 'org-owner', 'paid', 'sub_owned');
+      if (ownerShape === 'existing-billing-record') {
+        expect(
+          await plans.applyBillingUpdate('stripe', live('org-owner', 'sub_owned', starter.key), at('10:00:00', '01'), 0)
+        ).toEqual({ result: 'unchanged' });
+      } else if (ownerShape === 'replacement-history-only') {
+        expect(
+          await plans.applyBillingUpdate('stripe', live('org-owner', 'sub_replacement', growth.key), at('10:00:00', '01'), 0)
+        ).toEqual({ result: 'started', other: 'sub_owned' });
+        expect(store.plan('org-owner')).toMatchObject({ plan: growth.key, externalId: 'sub_replacement' });
+        expect(store.billing('sub_owned')).toEqual([
+          expect.objectContaining({ organizationId: 'org-owner', state: 'live', decided: false }),
+        ]);
+      }
+      logs.warn.mockClear();
+      logs.error.mockClear();
+
+      // previously unopened business: no plan row exists before the misdirected event
+      expect(await repo.getPlan('org-unopened')).toBeNull();
+      await store.db.oursCheckoutReservation.createMany({
+        data: [
+          {
+            organizationId: 'org-unopened',
+            paymentProvider: 'stripe',
+            sessionDigest: 'digest-unopened-pending',
+            externalId: 'sub_owned',
+          },
+        ],
+      });
+
+      const stripe = fakeStripe();
+      if (path === 'live') {
+        stripe.set({ id: 'sub_owned', status: 'active', metadata: { organizationId: 'org-unopened', plan: starter.key } });
+        expect(await deliver(plans, 'customer.subscription.updated', subEvent('sub_owned', 'org-unopened'))).toEqual(OK);
+        expect(logs.error).toHaveBeenCalledWith(
+          expect.stringContaining('org=org-unopened: stripe sub_owned belongs to another organisation')
+        );
+      } else if (path === 'ended') {
+        stripe.set({
+          id: 'sub_owned',
+          status: 'canceled',
+          ended_at: seconds(at('10:01:00', '01')),
+          metadata: { organizationId: 'org-unopened', plan: starter.key },
+        });
+        expect(await deliver(plans, 'customer.subscription.deleted', subEvent('sub_owned', 'org-unopened'))).toEqual(OK);
+        expect(logs.error).toHaveBeenCalledWith(
+          expect.stringContaining('org=org-unopened: stripe sub_owned belongs to another organisation')
+        );
+      } else if (path === 'stale-live') {
+        expect(
+          await plans.applyBillingUpdate('stripe', live('org-unopened', 'sub_owned', starter.key), at('10:01:00', '01'), 1)
+        ).toEqual({ result: 'stale' });
+      } else if (path === 'wrong-preceding-event') {
+        stripe.set({ id: 'sub_owned', status: 'active', metadata: { organizationId: 'org-unopened', plan: starter.key } });
+        expect(await deliver(plans, 'customer.subscription.updated', subEvent('sub_owned', 'org-owner'))).toEqual(OK);
+        expect(logs.error).toHaveBeenCalledWith(
+          expect.stringContaining('org=org-unopened: stripe sub_owned belongs to another organisation')
+        );
+      } else if (path === 'discovery-cancelled') {
+        stripe.set({
+          id: 'sub_owned',
+          status: 'canceled',
+          ended_at: seconds(at('10:02:00', '01')),
+          metadata: { organizationId: 'org-unopened', plan: starter.key },
+        });
+        stripe.reads.mockImplementationOnce(async () =>
+          subscription({ id: 'sub_owned', status: 'active', metadata: { organizationId: 'org-unopened', plan: starter.key } })
+        );
+        expect(
+          await deliver(plans, 'checkout.session.completed', { object: 'checkout.session', subscription: 'sub_owned' })
+        ).toEqual(OK);
+        expect(logs.error).toHaveBeenCalledWith(
+          expect.stringContaining('org=org-unopened: stripe sub_owned belongs to another organisation')
+        );
+      }
+
+      // unopened business has no trial/plan row, no history row, and no checkout settlement
+      expect(store.plan('org-unopened')).toBeUndefined();
+      expect(await repo.getPlan('org-unopened')).toBeNull();
+      expect(store.billing('sub_owned').filter((r) => r.organizationId === 'org-unopened')).toEqual([]);
+      expect(await store.db.oursCheckoutReservation.findMany({ where: { organizationId: 'org-unopened' } })).toEqual([
+        expect.objectContaining({ externalId: 'sub_owned', settledAt: null, outcome: null }),
+      ]);
+      expect(JSON.stringify([logs.warn.mock.calls, logs.error.mock.calls])).not.toContain('org-owner');
+
+      // owner still cancels sub_owned cleanly
+      vi.setSystemTime(at('10:05:00', '01'));
+      stripe.set({
+        id: 'sub_owned',
+        status: 'canceled',
+        ended_at: seconds(at('10:05:00', '01')),
+        metadata: { organizationId: 'org-owner', plan: starter.key },
+      });
+      expect(await deliver(plans, 'customer.subscription.deleted', subEvent('sub_owned', 'org-owner'))).toEqual(OK);
+      expect(store.billing('sub_owned')).toEqual([
+        expect.objectContaining({ organizationId: 'org-owner', state: 'ended', terminal: true, decided: true }),
+      ]);
+      if (ownerShape === 'replacement-history-only') {
+        expect(store.plan('org-owner')).toMatchObject({ plan: growth.key, externalId: 'sub_replacement' });
+      } else {
+        expect((await plans.current('org-owner')).status).toBe('ended');
+      }
+
+      // when the unopened owner finally signs in later, its full trial starts then
+      const firstSignIn = at('09:00:00', '10');
+      vi.setSystemTime(firstSignIn);
+      const opened = await plans.current('org-unopened', firstSignIn);
+      expect(opened.status).toBe('trial');
+      expect(opened.row.trialEndsAt).toEqual(dayjs(firstSignIn).add(trialDays(), 'day').toDate());
+    }
+  );
+
+  it.each(['live-vs-live', 'ended-vs-ended', 'live-vs-ended'] as const)(
+    'does not let two competing unopened businesses both start a trial on a first notification (%s)',
+    async (kind) => {
+      vi.setSystemTime(at('10:00:00'));
+      const store = memoryDb();
+      const [a, b] = [repoOver(store), repoOver(store)];
+      const updateA =
+        kind === 'ended-vs-ended'
+          ? ended('org-a', at('10:00:00'), true, 'sub_race')
+          : live('org-a', 'sub_race', starter.key);
+      const updateB =
+        kind === 'live-vs-live'
+          ? live('org-b', 'sub_race', starter.key)
+          : ended('org-b', at('10:00:00'), true, 'sub_race');
+
+      const [resA, resB] = await Promise.all([
+        a.plans.applyBillingUpdate('stripe', updateA, at('10:00:00'), 0),
+        b.plans.applyBillingUpdate('stripe', updateB, at('10:00:00'), 0),
+      ]);
+
+      const history = store.billing('sub_race');
+      expect(history).toHaveLength(1);
+      const winner = history[0].organizationId as 'org-a' | 'org-b';
+      const loser = winner === 'org-a' ? 'org-b' : 'org-a';
+      const winningUpdate = winner === 'org-a' ? updateA : updateB;
+      expect(winner === 'org-a' ? resB : resA).toEqual({ result: 'other-organisation' });
+      expect(winner === 'org-a' ? resA : resB).toEqual({
+        result: winningUpdate.state === 'live' ? 'started' : 'recorded',
+      });
+      // losing organisation never started a trial or got a plan row
+      expect(store.plan(loser)).toBeUndefined();
+      expect(await a.repo.getPlan(loser)).toBeNull();
+      // winning organisation got the expected row, with trialDays() timing if an ended notification won
+      const winnerPlan = store.plan(winner)!;
+      if (winningUpdate.state === 'live') {
+        expect(winnerPlan).toMatchObject({
+          plan: starter.key,
+          paymentProvider: 'stripe',
+          externalId: 'sub_race',
+          trialEndsAt: null,
+          billingRevision: 1,
+        });
+      } else {
+        expect(winnerPlan).toMatchObject({
+          plan: 'trial',
+          paymentProvider: 'none',
+          externalId: null,
+          trialEndsAt: dayjs(at('10:00:00')).add(trialDays(), 'day').toDate(),
+          billingRevision: 1,
+        });
+      }
+    }
+  );
+
+  it('handles legitimate brand-new live and ended notifications for a claimant without a plan row, and leaves unknown prices untouched', async () => {
+    vi.setSystemTime(at('10:00:00'));
+    const store = memoryDb();
+    const { repo, plans } = repoOver(store);
+    const stripe = fakeStripe();
+
+    // unknown price for an unopened business creates no plan row or history
+    stripe.set({
+      id: 'sub_unknown',
+      metadata: { organizationId: 'org-unknown-price' },
+      items: { data: [{ id: 'si_1', price: { lookup_key: 'not_ours' } }] },
+    });
+    expect(await deliver(plans, 'customer.subscription.updated', subEvent('sub_unknown', 'org-unknown-price'))).toEqual(OK);
+    expect(await repo.getPlan('org-unknown-price')).toBeNull();
+    expect(store.billing('sub_unknown')).toEqual([]);
+
+    // legitimate brand-new live subscription for an unopened business starts and cancels cleanly
+    stripe.set({ id: 'sub_new_live', metadata: { organizationId: 'org-new-live', plan: starter.key } });
+    expect(await deliver(plans, 'customer.subscription.updated', subEvent('sub_new_live', 'org-new-live'))).toEqual(OK);
+    expect(store.plan('org-new-live')).toMatchObject({
+      plan: starter.key,
+      paymentProvider: 'stripe',
+      externalId: 'sub_new_live',
+      trialEndsAt: null,
+      billingRevision: 1,
+    });
+    vi.setSystemTime(at('10:05:00'));
+    stripe.set({
+      id: 'sub_new_live',
+      status: 'canceled',
+      ended_at: seconds(at('10:05:00')),
+      metadata: { organizationId: 'org-new-live', plan: starter.key },
+    });
+    expect(await deliver(plans, 'customer.subscription.deleted', subEvent('sub_new_live', 'org-new-live'))).toEqual(OK);
+    expect((await plans.current('org-new-live')).status).toBe('ended');
+
+    // legitimate brand-new ended notification for an unopened business records the end with trialDays() timing
+    vi.setSystemTime(at('10:10:00'));
+    expect(
+      await plans.applyBillingUpdate('stripe', ended('org-new-ended', at('10:10:00'), true, 'sub_new_ended'), at('10:10:00'), 0)
+    ).toEqual({ result: 'recorded' });
+    expect(store.plan('org-new-ended')).toMatchObject({
+      plan: 'trial',
+      paymentProvider: 'none',
+      externalId: null,
+      trialEndsAt: dayjs(at('10:10:00')).add(trialDays(), 'day').toDate(),
+      billingRevision: 1,
+    });
+    // delayed live confirmation after that recorded end cannot grant a paid plan and ends the trial
+    vi.setSystemTime(at('10:11:00'));
+    expect(await plans.applyBillingUpdate('stripe', live('org-new-ended', 'sub_new_ended', starter.key), at('10:11:00'), 1)).toEqual({
+      result: 'ended-before',
+    });
+    expect((await plans.current('org-new-ended')).status).toBe('ended');
   });
 });

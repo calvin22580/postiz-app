@@ -12,13 +12,14 @@
 // organisation ids it makes up, and removes them afterwards.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import dayjs from 'dayjs';
 import Stripe from 'stripe';
 import { Logger } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { formatDay, PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
-import { stripeLookupKey } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { stripeLookupKey, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -2071,6 +2072,247 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
         result: 'ended',
       });
       expect(await status(orgFresh)).toBe('ended');
+    });
+
+    it.each([
+      ['legacy-only', 'live'],
+      ['legacy-only', 'ended'],
+      ['legacy-only', 'stale-live'],
+      ['legacy-only', 'wrong-preceding-event'],
+      ['legacy-only', 'discovery-cancelled'],
+      ['existing-billing-record', 'live'],
+      ['existing-billing-record', 'ended'],
+      ['existing-billing-record', 'stale-live'],
+      ['replacement-history-only', 'live'],
+      ['replacement-history-only', 'ended'],
+      ['replacement-history-only', 'stale-live'],
+    ] as const)(
+      'never starts a free trial or writes history or settlement for a previously unopened business on PostgreSQL (%s via %s)',
+      async (ownerShape, path) => {
+        const [orgOwner, orgUnopened] = [newOrg(), newOrg()];
+        const subOwned = `sub_${randomUUID()}`;
+        const subReplacement = `sub_${randomUUID()}`;
+        await seedLegacy(orgOwner, 'paid', subOwned);
+        if (ownerShape === 'existing-billing-record') {
+          expect(await main.plans.applyBillingUpdate('stripe', live(orgOwner, subOwned, 'starter'), t(5), 0)).toEqual({
+            result: 'unchanged',
+          });
+        } else if (ownerShape === 'replacement-history-only') {
+          expect(await main.plans.applyBillingUpdate('stripe', live(orgOwner, subReplacement, 'growth'), t(5), 0)).toEqual({
+            result: 'started',
+            other: subOwned,
+          });
+        }
+        errorLog.mockClear();
+
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgUnopened } })).toBeNull();
+        const page = await main.db.oursCheckoutReservation.create({
+          data: {
+            organizationId: orgUnopened,
+            paymentProvider: 'stripe',
+            sessionDigest: `digest-${randomUUID()}`,
+            externalId: subOwned,
+          },
+          select: { id: true },
+        });
+
+        const stripe = fakeStripe();
+        if (path === 'live') {
+          stripe.set(orgUnopened, subOwned);
+          expect(await deliver(peer.plans, orgUnopened, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        } else if (path === 'ended') {
+          stripe.set(orgUnopened, subOwned, { status: 'canceled', ended_at: inSeconds(t(10)) });
+          expect(await deliver(peer.plans, orgUnopened, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        } else if (path === 'stale-live') {
+          expect(await peer.plans.applyBillingUpdate('stripe', live(orgUnopened, subOwned, 'starter'), t(10), 1)).toEqual({
+            result: 'stale',
+          });
+        } else if (path === 'wrong-preceding-event') {
+          stripe.set(orgUnopened, subOwned);
+          expect(await deliver(peer.plans, orgOwner, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        } else if (path === 'discovery-cancelled') {
+          stripe.set(orgUnopened, subOwned, { status: 'canceled', ended_at: inSeconds(t(15)) });
+          stripe.reads.mockImplementationOnce(async () => ({
+            id: subOwned,
+            object: 'subscription',
+            status: 'active',
+            customer: 'cus_1',
+            metadata: { organizationId: orgUnopened, plan: 'starter' },
+            items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
+          }) as unknown as Stripe.Subscription);
+          expect(await deliverCheckout(peer.plans, subOwned)).toEqual(OK);
+          expect(errorLog).toHaveBeenCalledWith(
+            expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)
+          );
+        }
+
+        // unopened business still has no plan row, no billing history, and no checkout settlement
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgUnopened } })).toBeNull();
+        expect(
+          await main.db.oursBillingSubscription.findFirst({
+            where: { organizationId: orgUnopened, paymentProvider: 'stripe', externalId: subOwned },
+          })
+        ).toBeNull();
+        expect(
+          await main.db.oursCheckoutReservation.findUniqueOrThrow({
+            where: { id: page.id },
+            select: { settledAt: true, outcome: true },
+          })
+        ).toEqual({ settledAt: null, outcome: null });
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain(orgOwner);
+
+        // owner still cancels subOwned cleanly and unopened business stays untouched
+        stripe.set(orgOwner, subOwned, { status: 'canceled', ended_at: inSeconds(t(20)) });
+        expect(await deliver(main.plans, orgOwner, subOwned)).toEqual(OK);
+        expect(
+          await main.db.oursBillingSubscription.findFirstOrThrow({
+            where: { organizationId: orgOwner, paymentProvider: 'stripe', externalId: subOwned },
+            select: { state: true, terminal: true, decided: true },
+          })
+        ).toEqual({ state: 'ended', terminal: true, decided: true });
+        if (ownerShape === 'replacement-history-only') {
+          expect(
+            await main.db.oursPlanSubscription.findUnique({
+              where: { organizationId: orgOwner },
+              select: { plan: true, externalId: true },
+            })
+          ).toEqual({ plan: 'growth', externalId: subReplacement });
+        } else {
+          expect(await status(orgOwner)).toBe('ended');
+        }
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgUnopened } })).toBeNull();
+      }
+    );
+
+    it.each(['live-vs-live', 'ended-vs-ended', 'live-vs-ended'] as const)(
+      'rolls back the losing unopened business plan row when two unopened businesses race on a first notification on PostgreSQL (%s)',
+      async (kind) => {
+        const [orgA, orgB] = [newOrg(), newOrg()];
+        const subRace = `sub_${randomUUID()}`;
+        const updateA = kind === 'ended-vs-ended' ? ended(orgA, subRace, t(10), true) : live(orgA, subRace, 'starter');
+        const updateB = kind === 'live-vs-live' ? live(orgB, subRace, 'starter') : ended(orgB, subRace, t(10), true);
+
+        const beforeCall = Date.now();
+        const [resA, resB] = await Promise.all([
+          main.plans.applyBillingUpdate('stripe', updateA, t(10), 0),
+          peer.plans.applyBillingUpdate('stripe', updateB, t(10), 0),
+        ]);
+        const afterCall = Date.now();
+
+        const owners = await records(subRace);
+        expect(owners).toHaveLength(1);
+        const winner = owners[0].organizationId;
+        const loser = winner === orgA ? orgB : orgA;
+        const winningUpdate = winner === orgA ? updateA : updateB;
+        expect(winner === orgA ? resB : resA).toEqual({ result: 'other-organisation' });
+        expect(winner === orgA ? resA : resB).toEqual({
+          result: winningUpdate.state === 'live' ? 'started' : 'recorded',
+        });
+        // loser's lazily created plan row rolled back on ownership failure
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: loser } })).toBeNull();
+        const winnerRow = await main.db.oursPlanSubscription.findUniqueOrThrow({
+          where: { organizationId: winner },
+          select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+        });
+        if (winningUpdate.state === 'live') {
+          expect(winnerRow).toEqual({
+            plan: 'starter',
+            paymentProvider: 'stripe',
+            externalId: subRace,
+            trialEndsAt: null,
+            billingRevision: 1,
+          });
+        } else {
+          expect(winnerRow).toMatchObject({
+            plan: 'trial',
+            paymentProvider: 'none',
+            externalId: null,
+            billingRevision: 1,
+          });
+          expect(winnerRow.trialEndsAt!.getTime()).toBeGreaterThanOrEqual(dayjs(beforeCall).add(trialDays(), 'day').valueOf());
+          expect(winnerRow.trialEndsAt!.getTime()).toBeLessThanOrEqual(dayjs(afterCall).add(trialDays(), 'day').valueOf());
+        }
+      }
+    );
+
+    it('lets a legitimate new subscription succeed on an unopened business while racing a misdirected notification on PostgreSQL', async () => {
+      const [orgOwner, orgTarget] = [newOrg(), newOrg()];
+      const subOwned = `sub_${randomUUID()}`;
+      const subLegit = `sub_${randomUUID()}`;
+      await seedLegacy(orgOwner, 'paid', subOwned);
+
+      const [wrongResult, legitResult] = await Promise.all([
+        peer.plans.applyBillingUpdate('stripe', live(orgTarget, subOwned, 'starter'), t(10)),
+        main.plans.applyBillingUpdate('stripe', live(orgTarget, subLegit, 'growth'), t(10)),
+      ]);
+
+      expect(wrongResult).toEqual({ result: 'other-organisation' });
+      expect(legitResult).toEqual({ result: 'started' });
+      expect(
+        await main.db.oursPlanSubscription.findUnique({
+          where: { organizationId: orgTarget },
+          select: { plan: true, paymentProvider: true, externalId: true, billingRevision: true },
+        })
+      ).toEqual({ plan: 'growth', paymentProvider: 'stripe', externalId: subLegit, billingRevision: 1 });
+      expect(await records(subOwned)).toEqual([]);
+      expect(await records(subLegit)).toEqual([{ organizationId: orgTarget, state: 'live', terminal: false }]);
+
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgOwner, subOwned, t(20), true), t(20))).toEqual({
+        result: 'ended',
+      });
+      expect(await status(orgOwner)).toBe('ended');
+    });
+
+    it('handles legitimate brand-new live, ended and rolled-back notifications for an unopened business on PostgreSQL', async () => {
+      // rollback on the final entitlement write drops the lazily created plan row too
+      const orgRollback = newOrg();
+      const subRollback = `sub_${randomUUID()}`;
+      pauses.beforePlanWrite.push(async (tx) => {
+        await tx.oursPlanSubscription.findUniqueOrThrow({ where: { organizationId: orgRollback }, select: { id: true } });
+        await tx.oursBillingSubscription.findFirstOrThrow({
+          where: { organizationId: orgRollback, externalId: subRollback },
+          select: { id: true },
+        });
+        throw new Error('connection lost');
+      });
+      await expect(main.plans.applyBillingUpdate('stripe', live(orgRollback, subRollback, 'starter'), t(10), 0)).rejects.toThrow(
+        'connection lost'
+      );
+      expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgRollback } })).toBeNull();
+      expect(await records(subRollback)).toEqual([]);
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgRollback, subRollback, 'starter'), t(10), 0)).toEqual({
+        result: 'started',
+      });
+      expect(await status(orgRollback)).toBe('active');
+
+      // legitimate brand-new ended notification on an unopened business records the end with trialDays() timing
+      const orgEnded = newOrg();
+      const subEnded = `sub_${randomUUID()}`;
+      const beforeCall = Date.now();
+      expect(await main.plans.applyBillingUpdate('stripe', ended(orgEnded, subEnded, t(10), true), t(10), 0)).toEqual({
+        result: 'recorded',
+      });
+      const afterCall = Date.now();
+      const endedRow = await main.db.oursPlanSubscription.findUniqueOrThrow({
+        where: { organizationId: orgEnded },
+        select: { plan: true, paymentProvider: true, externalId: true, trialEndsAt: true, billingRevision: true },
+      });
+      expect(endedRow).toMatchObject({ plan: 'trial', paymentProvider: 'none', externalId: null, billingRevision: 1 });
+      expect(endedRow.trialEndsAt!.getTime()).toBeGreaterThanOrEqual(dayjs(beforeCall).add(trialDays(), 'day').valueOf());
+      expect(endedRow.trialEndsAt!.getTime()).toBeLessThanOrEqual(dayjs(afterCall).add(trialDays(), 'day').valueOf());
+      expect(await main.plans.applyBillingUpdate('stripe', live(orgEnded, subEnded, 'starter'), t(15), 1)).toEqual({
+        result: 'ended-before',
+      });
+      expect(await status(orgEnded)).toBe('ended');
     });
   });
 });

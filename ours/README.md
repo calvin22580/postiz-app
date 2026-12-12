@@ -690,7 +690,13 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   business is refused (`other-organisation`, `held`, or an ignored sighting),
   grants no access, leaves `billingRevision` unchanged, binds no history row,
   settles no waiting payment page, and never stops the legacy owner from
-  renewing, replacing or cancelling its subscription. Subscriptions that share
+  renewing, replacing or cancelling its subscription. Missing
+  `ours_plan_subscription` rows are created lazily inside `applyBillingUpdate`'s
+  own transaction (using `trialDays()`) and rolled back on ownership failure or
+  a stale read before any plan row existed, so a misdirected notification
+  (against a legacy plan row, an existing billing record, or replacement
+  history) or a losing first-notification race never creates a plan row or
+  starts an unopened business's free trial early. Subscriptions that share
   an `externalId` under distinct `paymentProvider` values do not conflict.
 - **A subscription the plan moves off** (a second subscription for the same
   business, or a plan from before 12/12/2026 naming one nothing else knows

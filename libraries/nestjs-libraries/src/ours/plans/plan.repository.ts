@@ -3,12 +3,29 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { createHash } from 'crypto';
+import dayjs from 'dayjs';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import { keepsBillingDate, LOCAL_PAYMENT_PROVIDERS, PAID_PLANS, TRIAL_PLAN_KEY } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import {
+  keepsBillingDate,
+  LOCAL_PAYMENT_PROVIDERS,
+  PAID_PLANS,
+  TRIAL_PLAN_KEY,
+  trialDays,
+} from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type { BillingUpdate, CheckoutOutcome } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const isUniqueClash = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+
+// Private rollback sentinel so applyBillingUpdate can abort its transaction
+// cleanly (dropping any plan row created inside it) and still return a normal
+// BillingResult.
+class AbortBillingUpdate extends Error {
+  constructor(readonly result: BillingResult) {
+    super('abort billing update');
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
 
 // all we keep of the provider's id for a payment page
 // (ours_checkout_reservation.sessionDigest)
@@ -285,8 +302,11 @@ export class PlanRepository {
   //   isn't on that subscription yet, so a first confirmation saved after it
   //   can't start the plan.
   // observedAt: when the provider was read, kept as a record and as the
-  // allowance month's start when the provider gives none. The plan row must
-  // exist (PlanService.current makes it).
+  // allowance month's start when the provider gives none. A missing plan row
+  // is created inside this transaction with the normal trial length
+  // (trialDays()) and rolled back if ownership fails or a stale read arrives
+  // before any plan row existed, so a misdirected delivery or a losing
+  // first-notification race never starts an unopened business's free trial.
   // A paid-up read that couldn't be applied (another decision was saved
   // meanwhile, or the delivery didn't know the organisation yet, see
   // billingRevision) is kept on the subscription's record, once: it is never
@@ -304,197 +324,217 @@ export class PlanRepository {
   // A decision applied marks the subscription's record decided, and settles
   // the record of a payment page that completed with that subscription for
   // the organisation (settleCheckout tied it), in the same step.
-  applyBillingUpdate(
+  async applyBillingUpdate(
     paymentProvider: string,
     update: BillingDecision,
     observedAt: Date,
     readFrom?: number,
     coalesceLive = false
-  ) {
+  ): Promise<BillingResult> {
     const { orgId, externalId } = update;
     const live = update.state === 'live';
-    return this._transaction.model.$transaction(async (tx): Promise<BillingResult> => {
-      const { billingRevision, closedAt, ...before } = await tx.oursPlanSubscription.update({
-        where: { organizationId: orgId },
-        data: { updatedAt: new Date() },
-        select: { billingRevision: true, closedAt: true, ...planSelect },
-      });
-      let coalesced: BillingRecord | null = null;
-      if (readFrom !== undefined && readFrom !== billingRevision) {
-        if (
-          coalesceLive &&
-          !closedAt &&
-          update.state === 'live' &&
+    try {
+      return await this._transaction.model.$transaction(async (tx): Promise<BillingResult> => {
+        const { count: created } = await tx.oursPlanSubscription.createMany({
+          data: [
+            {
+              organizationId: orgId,
+              plan: TRIAL_PLAN_KEY,
+              trialEndsAt: dayjs().add(trialDays(), 'day').toDate(),
+            },
+          ],
+          skipDuplicates: true,
+        });
+        const { billingRevision, closedAt, ...before } = await tx.oursPlanSubscription.update({
+          where: { organizationId: orgId },
+          data: { updatedAt: new Date() },
+          select: { billingRevision: true, closedAt: true, ...planSelect },
+        });
+        let coalesced: BillingRecord | null = null;
+        if (readFrom !== undefined && readFrom !== billingRevision) {
+          if (created) {
+            throw new AbortBillingUpdate({ result: 'stale' });
+          }
+          if (
+            coalesceLive &&
+            !closedAt &&
+            update.state === 'live' &&
+            before.paymentProvider === paymentProvider &&
+            before.externalId === externalId &&
+            before.plan === update.planKey
+          ) {
+            const planKey = update.planKey;
+            if (PAID_PLANS.some((p) => p.key === planKey)) {
+              const existing = await tx.oursBillingSubscription.findFirst({
+                where: { organizationId: orgId, paymentProvider, externalId },
+                select: recordSelect,
+              });
+              if (
+                existing &&
+                existing.decided &&
+                existing.state === 'live' &&
+                !existing.terminal &&
+                existing.liveRevision === billingRevision &&
+                existing.endedAt === null &&
+                existing.endedRevision === null
+              ) {
+                coalesced = existing;
+              }
+            }
+          }
+          if (!coalesced) {
+            await this.keepSighting(tx, paymentProvider, update, readFrom, billingRevision, observedAt, before);
+            return { result: 'stale' };
+          }
+        }
+        // reads started from here on start after this one finished
+        const saved = billingRevision + 1;
+        // A plan that ended with this subscription before its record was kept
+        // (rows from before 12/12/2026) keeps that first end through repeats,
+        // until the subscription is seen live again
+        const endedBefore =
+          !live &&
+          before.plan === TRIAL_PLAN_KEY &&
           before.paymentProvider === paymentProvider &&
           before.externalId === externalId &&
-          before.plan === update.planKey
-        ) {
-          const planKey = update.planKey;
-          if (PAID_PLANS.some((p) => p.key === planKey)) {
-            const existing = await tx.oursBillingSubscription.findFirst({
-              where: { organizationId: orgId, paymentProvider, externalId },
-              select: recordSelect,
-            });
-            if (
-              existing &&
-              existing.decided &&
-              existing.state === 'live' &&
-              !existing.terminal &&
-              existing.liveRevision === billingRevision &&
-              existing.endedAt === null &&
-              existing.endedRevision === null
-            ) {
-              coalesced = existing;
-            }
-          }
-        }
-        if (!coalesced) {
-          await this.keepSighting(tx, paymentProvider, update, readFrom, billingRevision, observedAt, before);
-          return { result: 'stale' };
-        }
-      }
-      // reads started from here on start after this one finished
-      const saved = billingRevision + 1;
-      // A plan that ended with this subscription before its record was kept
-      // (rows from before 12/12/2026) keeps that first end through repeats,
-      // until the subscription is seen live again
-      const endedBefore =
-        !live &&
-        before.plan === TRIAL_PLAN_KEY &&
-        before.paymentProvider === paymentProvider &&
-        before.externalId === externalId &&
-        before.trialEndsAt &&
-        before.trialEndsAt < update.endedAt
-          ? before.trialEndsAt
-          : null;
-      let known = coalesced;
-      if (!known) {
-        known = await tx.oursBillingSubscription.findFirst({
-          where: { organizationId: orgId, paymentProvider, externalId },
-          select: recordSelect,
-        });
+          before.trialEndsAt &&
+          before.trialEndsAt < update.endedAt
+            ? before.trialEndsAt
+            : null;
+        let known = coalesced;
         if (!known) {
-          if (await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId)) {
-            return { result: 'other-organisation' };
-          }
-          const { count } = await tx.oursBillingSubscription.createMany({
-            data: [
-              {
-                organizationId: orgId,
-                paymentProvider,
-                externalId,
-                state: update.state,
-                terminal: !live && update.terminal === true,
-                observedAt,
-                decided: true,
-                ...(live
-                  ? { liveRevision: saved }
-                  : {
-                      endedAt: endedBefore || update.endedAt,
-                      endedRevision: billingRevision,
-                      latestEndedAt: update.endedAt,
-                    }),
-              },
-            ],
-            // already on record (for another organisation too): left as it is
-            skipDuplicates: true,
+          known = await tx.oursBillingSubscription.findFirst({
+            where: { organizationId: orgId, paymentProvider, externalId },
+            select: recordSelect,
           });
-          if (!count) {
-            known = await tx.oursBillingSubscription.findFirst({
-              where: { organizationId: orgId, paymentProvider, externalId },
-              select: recordSelect,
+          if (!known) {
+            if (await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId)) {
+              throw new AbortBillingUpdate({ result: 'other-organisation' });
+            }
+            const { count } = await tx.oursBillingSubscription.createMany({
+              data: [
+                {
+                  organizationId: orgId,
+                  paymentProvider,
+                  externalId,
+                  state: update.state,
+                  terminal: !live && update.terminal === true,
+                  observedAt,
+                  decided: true,
+                  ...(live
+                    ? { liveRevision: saved }
+                    : {
+                        endedAt: endedBefore || update.endedAt,
+                        endedRevision: billingRevision,
+                        latestEndedAt: update.endedAt,
+                      }),
+                },
+              ],
+              // already on record (for another organisation too): left as it is
+              skipDuplicates: true,
             });
-            if (!known) {
-              return { result: 'other-organisation' };
+            if (!count) {
+              known = await tx.oursBillingSubscription.findFirst({
+                where: { organizationId: orgId, paymentProvider, externalId },
+                select: recordSelect,
+              });
+              if (!known) {
+                throw new AbortBillingUpdate({ result: 'other-organisation' });
+              }
             }
           }
         }
-      }
-      // on record for this organisation: the decision is applied, once
-      await tx.oursPlanSubscription.update({
-        where: { organizationId: orgId },
-        data: { billingRevision: saved },
-        select: { id: true },
-      });
-      // applied: a payment page that completed with this subscription for
-      // the organisation settles with it
-      const decided = async (done: BillingOutcome): Promise<BillingResult> => {
-        const pages = await this.settleCompleted(tx, orgId, paymentProvider, externalId);
-        return pages.length ? { ...done, pages } : done;
-      };
-      let endedAt = live ? null : endedBefore || update.endedAt;
-      // a paid-up read of it was kept for this organisation before: a live
-      // decision, or a read that couldn't be applied (keepSighting). Its
-      // liveRevision moves past 0 only for one of those.
-      let wasLive = false;
-      if (known) {
-        if (live && known.terminal) {
-          // the provider never makes it live again, so this was read before
-          // the end, however it came to be saved after it
-          await this.endOn(tx, orgId, paymentProvider, externalId, known.endedAt!, true);
-          // only a decision applied ends it for good, so a page that
-          // completed with it settles
-          return decided({ result: 'ended-before' });
-        }
-        wasLive = known.liveRevision > 0;
-        const end = live ? null : endWith(known, update.endedAt, billingRevision, true)!;
-        endedAt = end?.endedAt || null;
-        await tx.oursBillingSubscription.updateMany({
-          where: { id: known.id, organizationId: orgId },
-          data: live
-            ? { state: 'live', observedAt, decided: true, liveRevision: saved, endedAt: null, endedRevision: null, latestEndedAt: null }
-            : {
-                state: 'ended',
-                terminal: known.terminal || update.terminal === true,
-                observedAt,
-                decided: true,
-                liveRevision: known.liveRevision,
-                ...end,
-                latestEndedAt: update.endedAt,
-              },
+        // on record for this organisation: the decision is applied, once
+        await tx.oursPlanSubscription.update({
+          where: { organizationId: orgId },
+          data: { billingRevision: saved },
+          select: { id: true },
         });
-      }
-      if (update.state === 'ended') {
-        // one seen paid up ends a free trial it replaced, as if that
-        // confirmation had been saved first
-        const ends = await this.endOn(tx, orgId, paymentProvider, externalId, endedAt!, wasLive);
-        return decided({ result: ends ? 'ended' : 'recorded' });
-      }
-      if (closedAt) {
-        // account closure took the organisation first: the subscription stays
-        // on record for a person to cancel and refund, and no plan comes back
-        return decided({ result: 'closed' });
-      }
-      const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
-      if (row?.paymentProvider === paymentProvider && row.externalId === externalId && row.plan === update.planKey) {
-        // a renewal, or the same event twice: keep startedAt, which the
-        // fair-use month counts from
-        return decided({ result: 'unchanged' });
-      }
-      // read after every decision saved, so it wins over the subscription
-      // the plan is on; a paid plan on another one may mean paying twice.
-      // A plan that ended (back on "trial") is no second payment.
-      const other =
-        row && row.plan !== TRIAL_PLAN_KEY && row.paymentProvider === paymentProvider && row.externalId !== externalId
-          ? row.externalId
-          : null;
-      if (row && !(await this.keepReplaced(tx, orgId, row, paymentProvider, externalId, observedAt))) {
-        // this subscription's decision is on record, though the plan stays
-        return decided({ result: 'held', other: row.externalId! });
-      }
-      await tx.oursPlanSubscription.update({
-        where: { organizationId: orgId },
-        data: {
-          plan: update.planKey,
-          paymentProvider,
-          externalId,
-          trialEndsAt: null,
-          ...(keepsBillingDate(row, paymentProvider, externalId) ? {} : { startedAt: update.billingAnchor || observedAt }),
-        },
-        select: { id: true },
+        // applied: a payment page that completed with this subscription for
+        // the organisation settles with it
+        const decided = async (done: BillingOutcome): Promise<BillingResult> => {
+          const pages = await this.settleCompleted(tx, orgId, paymentProvider, externalId);
+          return pages.length ? { ...done, pages } : done;
+        };
+        let endedAt = live ? null : endedBefore || update.endedAt;
+        // a paid-up read of it was kept for this organisation before: a live
+        // decision, or a read that couldn't be applied (keepSighting). Its
+        // liveRevision moves past 0 only for one of those.
+        let wasLive = false;
+        if (known) {
+          if (live && known.terminal) {
+            // the provider never makes it live again, so this was read before
+            // the end, however it came to be saved after it
+            await this.endOn(tx, orgId, paymentProvider, externalId, known.endedAt!, true);
+            // only a decision applied ends it for good, so a page that
+            // completed with it settles
+            return decided({ result: 'ended-before' });
+          }
+          wasLive = known.liveRevision > 0;
+          const end = live ? null : endWith(known, update.endedAt, billingRevision, true)!;
+          endedAt = end?.endedAt || null;
+          await tx.oursBillingSubscription.updateMany({
+            where: { id: known.id, organizationId: orgId },
+            data: live
+              ? { state: 'live', observedAt, decided: true, liveRevision: saved, endedAt: null, endedRevision: null, latestEndedAt: null }
+              : {
+                  state: 'ended',
+                  terminal: known.terminal || update.terminal === true,
+                  observedAt,
+                  decided: true,
+                  liveRevision: known.liveRevision,
+                  ...end,
+                  latestEndedAt: update.endedAt,
+                },
+          });
+        }
+        if (update.state === 'ended') {
+          // one seen paid up ends a free trial it replaced, as if that
+          // confirmation had been saved first
+          const ends = await this.endOn(tx, orgId, paymentProvider, externalId, endedAt!, wasLive);
+          return decided({ result: ends ? 'ended' : 'recorded' });
+        }
+        if (closedAt) {
+          // account closure took the organisation first: the subscription stays
+          // on record for a person to cancel and refund, and no plan comes back
+          return decided({ result: 'closed' });
+        }
+        const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
+        if (row?.paymentProvider === paymentProvider && row.externalId === externalId && row.plan === update.planKey) {
+          // a renewal, or the same event twice: keep startedAt, which the
+          // fair-use month counts from
+          return decided({ result: 'unchanged' });
+        }
+        // read after every decision saved, so it wins over the subscription
+        // the plan is on; a paid plan on another one may mean paying twice.
+        // A plan that ended (back on "trial") is no second payment.
+        const other =
+          row && row.plan !== TRIAL_PLAN_KEY && row.paymentProvider === paymentProvider && row.externalId !== externalId
+            ? row.externalId
+            : null;
+        if (row && !(await this.keepReplaced(tx, orgId, row, paymentProvider, externalId, observedAt))) {
+          // this subscription's decision is on record, though the plan stays
+          return decided({ result: 'held', other: row.externalId! });
+        }
+        await tx.oursPlanSubscription.update({
+          where: { organizationId: orgId },
+          data: {
+            plan: update.planKey,
+            paymentProvider,
+            externalId,
+            trialEndsAt: null,
+            ...(keepsBillingDate(row, paymentProvider, externalId) ? {} : { startedAt: update.billingAnchor || observedAt }),
+          },
+          select: { id: true },
+        });
+        return decided(other ? { result: 'started', other } : { result: 'started' });
       });
-      return decided(other ? { result: 'started', other } : { result: 'started' });
-    });
+    } catch (e) {
+      if (e instanceof AbortBillingUpdate) {
+        return e.result;
+      }
+      throw e;
+    }
   }
 
   // Whether another organisation's plan row already names this exact provider

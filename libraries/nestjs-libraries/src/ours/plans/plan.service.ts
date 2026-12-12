@@ -523,7 +523,11 @@ export class PlanService {
   // billing revision noted before it was read; when another decision was
   // saved since, nothing is applied and the result is 'stale' (read again).
   // Without it, the caller vouches that it read the provider after every
-  // decision saved so far (see PlanRepository). null: nothing to apply.
+  // decision saved so far (see PlanRepository). A missing plan row is created
+  // inside PlanRepository.applyBillingUpdate's transaction and rolled back on
+  // ownership failure (or a stale read before any row existed), so a
+  // misdirected delivery never starts a free trial for an unopened business.
+  // null: nothing to apply.
   async applyBillingUpdate(
     providerName: string,
     update: BillingUpdate,
@@ -541,8 +545,6 @@ export class PlanService {
       this._logger.error(`org=${orgId}: ${providerName} ${externalId} has a plan we don't know (${planKey})`);
       return null;
     }
-    // the plan row every decision for the organisation waits its turn on
-    await this.current(orgId);
     const done = coalesceLive
       ? await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom, true)
       : await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);

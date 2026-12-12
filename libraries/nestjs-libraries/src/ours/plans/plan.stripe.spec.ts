@@ -756,6 +756,7 @@ describe('Stripe webhook', () => {
       expect.any(Date),
       7
     );
+    expect(repo.getPlan).not.toHaveBeenCalled();
   });
 
   // The event names no organisation, so the first read only says whose it
@@ -819,7 +820,7 @@ describe('Stripe webhook', () => {
   it('never throws: a failure asks Stripe to send the event again', async () => {
     vi.spyOn(StripePaymentProvider.prototype, 'subscriptionFor').mockResolvedValue(subscription());
     const { service, repo } = makeService(null);
-    repo.getPlan.mockRejectedValueOnce(new Error('db down'));
+    repo.applyBillingUpdate.mockRejectedValueOnce(new Error('db down'));
     const { body, header } = signed({ id: 'evt_1', type: 'customer.subscription.updated', data: { object: subscription() } });
     await expect(service.paymentWebhook('stripe', body, header)).resolves.toEqual({ ok: false, retry: true });
   });
