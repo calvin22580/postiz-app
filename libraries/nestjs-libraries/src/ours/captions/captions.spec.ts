@@ -8,6 +8,7 @@ import {
 import {
   CAPTION_PLATFORMS,
   CaptionPlatform,
+  captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
   nextWeekStart,
@@ -1463,6 +1464,67 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     claimWeek.mockRejectedValueOnce(new Error('db down'));
     await expect(service.startWriting('org-1')).rejects.toThrow('db down');
     expect(plans.giveBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+// OURS (2026-12-12): the weekly screen says which business it was showing
+// when it starts a week; the session decides the business.
+describe('CaptionService on the weekly screen (business switches)', () => {
+  it('says which business the week belongs to', async () => {
+    const { service } = makeService();
+    expect(await service.getWeekForScreen('org-1')).toEqual({
+      week: null,
+      nextWeekStart: expect.any(String),
+      organizationId: 'org-1',
+    });
+  });
+
+  it('starts nothing, and uses no allowance, for a business the screen was not showing', async () => {
+    const { service, repo, profiles, plans, performance } = makeService();
+    const claimWeek = vi.fn();
+    Object.assign(repo, { claimWeek });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    for (const shown of ['org-1', '']) {
+      await expect(service.startWritingFromScreen('org-2', shown)).rejects.toMatchObject({
+        status: 409,
+        response: { businessSwitched: true, message: expect.stringContaining('Reload this page') },
+      });
+    }
+    expect(profiles.getProfile).not.toHaveBeenCalled();
+    expect(repo.latestWeek).not.toHaveBeenCalled();
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(claimWeek).not.toHaveBeenCalled();
+    expect(performance.writerPreferences).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('starts the session business’s week and says which business it is', async () => {
+    const { service, repo, plans } = makeService();
+    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'WRITING', startedAt: new Date() };
+    const claimWeek = vi.fn(async () => week);
+    Object.assign(repo, { claimWeek });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    const answer = await service.startWritingFromScreen('org-1', 'org-1');
+    expect(plans.claim).toHaveBeenCalledExactlyOnceWith('org-1', 'captionWeeks');
+    expect(claimWeek).toHaveBeenCalledWith('org-1', expect.any(String), expect.any(String), '2026-11');
+    expect(run.mock.calls[0][0]).toBe('org-1');
+    expect(answer).toMatchObject({ organizationId: 'org-1', nextWeekStart: expect.any(String) });
+  });
+
+  it('keeps the usual refusals for the right business', async () => {
+    const { service, repo, plans } = makeService();
+    Object.assign(repo, { claimWeek: vi.fn() });
+    plans.claim.mockRejectedValueOnce(
+      Object.assign(new Error('You’ve used all the weeks of posts in your plan this month.'), { status: 403 })
+    );
+    await expect(service.startWritingFromScreen('org-1', 'org-1')).rejects.toMatchObject({ status: 403 });
+    repo.latestWeek.mockResolvedValueOnce({
+      id: 'w1', weekStart: nextWeekStart(captionTimezone()), timezone: 'Europe/London', status: 'READY', startedAt: new Date(),
+    } as never);
+    await expect(service.startWritingFromScreen('org-1', 'org-1')).rejects.toMatchObject({
+      status: 400,
+      message: 'Next week’s captions are already written.',
+    });
   });
 });
 

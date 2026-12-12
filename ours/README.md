@@ -387,6 +387,24 @@ Writing runs in the background in the backend process (like the profile
 build) and the screen polls it; a week stuck for 10 minutes is marked as
 failed. Each AI call's cost is logged under the feature `captions`.
 
+**Starting a week for the right business.** `GET /ours/captions` and
+`POST /ours/captions/write` also return `organizationId`, the signed-in
+session's business. "Write next week's posts" sends the business the screen
+showed as `organizationId` (required); the session still decides the
+business. When the two differ (switched in another tab or window, even as the
+request is sent) the backend refuses with a 409 carrying
+`businessSwitched: true` before anything else happens: no profile read, no
+week of allowance used, no week claimed. A page from before this check sends
+no business and gets a 400 asking for a reload, so it starts nothing. The
+screen keys its SWR cache by the signed-in organisation, accepts a week only
+when its `organizationId` matches, keeps a write's answer only under the
+business it was sent for (however late it arrives, even after the tab moved
+on to another business), sends one write at a time, and on a mismatch shows
+"Reload this page" as the profile screen does. Other refusals (plan limits,
+a week already written) show as before. A start whose answer never arrives is
+not retried for the owner: the screen says it couldn't confirm, looks again,
+and shows the week if it started.
+
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `OURS_DEFAULT_TIMEZONE` | backend: caption posting times | `Europe/London` |
