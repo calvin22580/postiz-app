@@ -22,7 +22,7 @@ import {
   trackedSearchLimitMessage,
   TRIAL_ONLY_CHECKOUT_MESSAGE,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { TestModePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import { type BillingUpdate, TestModePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 import { StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 
 const WEBHOOK_SECRET = 'whsec_trial_only_test';
@@ -40,6 +40,11 @@ type PlanRow = {
 const makeService = (opts: { plan?: PlanRow | null; spent?: number; channels?: { disabled: boolean }[] } = {}) => {
   let plan: PlanRow | null = opts.plan === undefined ? null : opts.plan;
   const counters = new Map<string, number>();
+  const endPlan = vi.fn(async (_org: string, externalId: string, endedAt: Date) => {
+    if (plan?.externalId !== externalId || plan?.plan === 'trial') return false;
+    plan = { ...plan, plan: 'trial', trialEndsAt: endedAt };
+    return true;
+  });
   const repo = {
     getPlan: vi.fn(async () => plan),
     startTrial: vi.fn(async (_org: string, trialEndsAt: Date) => {
@@ -50,10 +55,16 @@ const makeService = (opts: { plan?: PlanRow | null; spent?: number; channels?: {
       plan = { plan: key, trialEndsAt: null, paymentProvider, externalId: externalId ?? null, startedAt: new Date() };
       return plan;
     }),
-    endPlan: vi.fn(async (_org: string, externalId: string, endedAt: Date) => {
-      if (plan?.externalId !== externalId || plan?.plan === 'trial') return false;
-      plan = { ...plan, plan: 'trial', trialEndsAt: endedAt };
-      return true;
+    endPlan,
+    // The cancellation test also runs with the revisioned billing repository.
+    // Both paths must end this exact subscription on the provider's date.
+    billingRevision: vi.fn(async () => 1),
+    applyBillingUpdate: vi.fn(async (provider: string, update: BillingUpdate, _at: Date, from: number) => {
+      if (provider !== 'stripe' || from !== 1 || update.state !== 'ended') {
+        throw new Error('Expected a confirmed Stripe cancellation');
+      }
+      const ended = await endPlan(update.orgId, update.externalId, update.endedAt);
+      return { result: ended ? 'ended' : 'recorded' };
     }),
     getUsage: vi.fn(async (_org: string, period: string) =>
       Object.fromEntries([...counters].filter(([k]) => k.startsWith(`${period}:`)).map(([k, v]) => [k.split(':')[1], v]))
@@ -380,6 +391,9 @@ describe('PlanService overview, trial, limits and existing subscriber care under
       retry: false,
     });
 
+    expect(repo.endPlan).not.toHaveBeenCalled();
+    expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
+
     // Signed webhook cancellation still ends the subscription cleanly
     const endedAtSec = Math.floor(new Date('2025-12-10T09:00:00Z').getTime() / 1000);
     const subSpy = vi
@@ -388,13 +402,16 @@ describe('PlanService overview, trial, limits and existing subscriber care under
     const cancelled = signedEvent({
       id: 'evt_cancel',
       type: 'customer.subscription.deleted',
-      data: { object: { object: 'subscription', id: 'sub_existing_1' } },
+      data: {
+        object: { object: 'subscription', id: 'sub_existing_1', metadata: { organizationId: 'org-1' } },
+      },
     });
     await expect(service.paymentWebhook('stripe', cancelled.body, cancelled.header)).resolves.toEqual({
       ok: true,
       retry: false,
     });
     expect(subSpy).toHaveBeenCalledOnce();
+    expect(repo.endPlan).toHaveBeenCalledOnce();
     expect(repo.endPlan).toHaveBeenCalledWith('org-1', 'sub_existing_1', new Date(endedAtSec * 1000));
     expect(row()).toMatchObject({ plan: 'trial', paymentProvider: 'stripe' });
 
