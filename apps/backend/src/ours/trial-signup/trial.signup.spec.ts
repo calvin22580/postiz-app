@@ -913,9 +913,15 @@ describe("upstream's password reset and activation resend while trials are on", 
         { query: { email: f.email } },
       ]) await expect(call(f.email, ip, extra)).rejects.toThrow(BadRequestException);
       // Upstream's validation refuses these, before sending anything.
-      for (const value of ['bad', ' ' + f.email, f.email + ' ', 123, undefined, [f.email]]) {
+      for (const value of ['bad', ' ' + f.email, f.email + ' ', 123, null, [f.email]]) {
         await expect(call(value)).rejects.toThrow(BadRequestException);
       }
+    }
+    // The form helpers default undefined to the address of the owner.
+    // Send each missing field directly through the interceptor and pipe.
+    for (const route of ['forgot', 'resendActivation'] as const) {
+      await expect(f.recover(route, {})).rejects.toThrow(BadRequestException);
+      await expect(f.recover(route, { email: undefined })).rejects.toThrow(BadRequestException);
     }
     await expect(f.recover('forgot', { email: f.email, password: 'x' })).rejects.toThrow(BadRequestException);
     await expect(f.recover('resendActivation', { email: f.email, provider: 'LOCAL' })).rejects.toThrow(BadRequestException);
