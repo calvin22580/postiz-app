@@ -58,7 +58,7 @@ vi.mock('@gitroom/frontend/components/auth/register', () => ({
     ),
 }));
 vi.mock('@gitroom/frontend/components/auth/login.with.oidc', () => ({
-  LoginWithOidc: () => null,
+  LoginWithOidc: (): null => null,
 }));
 vi.mock('next/navigation', () => ({
   notFound: () => mock.notFound(),
@@ -252,7 +252,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
 
     const empty = validateTrialStartForm({ email: '   ' });
     expect(empty.ok).toBe(false);
-    if (!empty.ok) {
+    if (empty.ok === false) {
       expect(empty.errors.email).toContain('Enter your email');
     }
 
@@ -375,7 +375,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
       password: '😀'.repeat(6),
     });
     expect(sixEmoji.ok).toBe(false);
-    if (!sixEmoji.ok) {
+    if (sixEmoji.ok === false) {
       expect(sixEmoji.errors.password).toContain('at least 12');
     }
 
@@ -395,7 +395,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
       password: '😀'.repeat(19),
     });
     expect(nineteenEmoji.ok).toBe(false);
-    if (!nineteenEmoji.ok) {
+    if (nineteenEmoji.ok === false) {
       expect(nineteenEmoji.errors.password).toContain('72 bytes');
     }
 
@@ -415,7 +415,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
       password: 'é'.repeat(37),
     });
     expect(thirtySevenAccented.ok).toBe(false);
-    if (!thirtySevenAccented.ok) {
+    if (thirtySevenAccented.ok === false) {
       expect(thirtySevenAccented.errors.password).toContain('72 bytes');
     }
 
@@ -426,7 +426,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
       password: 'p'.repeat(65),
     });
     expect(sixtyFiveAscii.ok).toBe(false);
-    if (!sixtyFiveAscii.ok) {
+    if (sixtyFiveAscii.ok === false) {
       expect(sixtyFiveAscii.errors.password).toContain('64');
     }
   });
@@ -1301,6 +1301,9 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
       fireEvent.change(emailInput, {
         target: { value: '  owner@example.invalid  ' },
       });
+      // Email inputs remove surrounding spaces before React sees the value.
+      const beforeSubmit = emailInput.value;
+      expect(beforeSubmit).toBe('owner@example.invalid');
       const form = screen.getByTestId('trial-signup').querySelector('form')!;
 
       await act(async () => {
@@ -1319,7 +1322,7 @@ describe('Error handling, verified duplicates, typing preservation and retry rec
       const submitButton = screen.getByRole('button', {
         name: 'Send my code',
       }) as HTMLButtonElement;
-      expect(emailInput.value).toBe('  owner@example.invalid  ');
+      expect(emailInput.value).toBe(beforeSubmit);
       expect(emailInput.disabled).toBe(false);
       expect(submitButton.disabled).toBe(false);
 

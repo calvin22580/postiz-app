@@ -208,7 +208,7 @@ export function TrialRegistration() {
     }
 
     const validation = validateTrialStartForm({ email });
-    if (!validation.ok) {
+    if (validation.ok === false) {
       setStartFieldErrors(validation.errors);
       setSubmitError(null);
       emailRef.current?.focus();
@@ -369,7 +369,7 @@ export function TrialRegistration() {
       company,
       password,
     });
-    if (!validation.ok) {
+    if (validation.ok === false) {
       setCompleteFieldErrors(validation.errors);
       setSubmitError(null);
       focusFirstInvalidComplete(validation.errors);
@@ -507,9 +507,8 @@ export function TrialRegistration() {
             <span className="font-medium text-white [overflow-wrap:anywhere]">
               {requestedEmail}
             </span>{' '}
-            is new to {brand.name}, we’ve sent an 8-digit email verification
-            code. It expires in 10 minutes — check your spam or junk folder if
-            you don’t see it.
+            is new to {brand.name}, look for an 8-digit code in your inbox
+            or junk folder. It expires in 10 minutes.
           </p>
         </div>
 
@@ -771,7 +770,7 @@ export function TrialRegistration() {
             className="flex flex-col gap-0.5 text-xs leading-[1.55] text-white/75"
             data-testid="trial-consent"
           >
-            <p>By starting your free trial, you agree to our:</p>
+            <p>By starting your free trial, you agree to the terms and privacy policy below.</p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <a
                 href={legalPaths.terms}
@@ -825,8 +824,8 @@ export function TrialRegistration() {
           Start your free trial
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
-          Enter your email address to verify your inbox with an 8-digit code,
-          then finish setting up your trial.
+          {brand.name} drafts social posts from your business details. You
+          decide what to share. We’ll email you an 8-digit code if you’re new here.
         </p>
       </div>
 
