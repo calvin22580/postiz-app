@@ -31,14 +31,24 @@ test('writes a week of captions from the profile and schedules only the approved
 
     // write next week's captions
     await page.goto('/captions');
-    await expect(page.getByText('We’ll write a post for each weekday')).toBeVisible();
+    await expect(page.getByTestId('captions-first-week-note')).toContainText(
+      /We’ll write posts for up to five weekdays in the week starting Monday \d{2}\/\d{2}\/\d{4}/
+    );
+    await expect(page.getByTestId('captions-first-week-note')).toContainText(
+      'A shorter finished week still uses one week of your allowance.'
+    );
+    await expect(page.getByTestId('captions-review-profile-link')).toHaveAttribute('href', '/business-profile');
     await page.getByRole('button', { name: 'Write next week’s posts' }).click();
     await expect(page.getByTestId('captions-summary')).toBeVisible({ timeout: 90_000 });
     await expect(page.getByTestId('captions-heading')).toHaveText(
       /^Your posts for the week of Monday \d{2}\/\d{2}\/\d{4}$/
     );
     await expect(page.getByTestId('captions-demo-notice')).toBeVisible();
-    await expect(page.getByTestId('captions-short-week-notice')).toContainText('enough for 4 of 5 weekdays');
+    await expect(page.getByTestId('captions-short-week-notice')).toContainText('This week covers 4 of 5 weekdays.');
+    await expect(page.getByTestId('captions-short-week-notice')).toContainText('our checks remove posts');
+    await expect(
+      page.getByTestId('captions-short-week-notice').getByRole('link', { name: 'business profile' })
+    ).toHaveAttribute('href', '/business-profile');
 
     // four weekdays have enough facts in this small profile, each for three platforms
     const cards = page.getByTestId('caption-card');

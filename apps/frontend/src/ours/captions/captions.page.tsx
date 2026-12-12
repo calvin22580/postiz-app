@@ -563,12 +563,13 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
       )}
       {Object.keys(days).length < 5 && (
         <Notice testId="captions-short-week-notice">
-          Your profile had enough for {Object.keys(days).length} of 5 weekdays.
-          Add more services or what sets you apart to your{' '}
+          This week covers {Object.keys(days).length} of 5 weekdays. That can
+          happen when your profile has fewer facts to draw on or when our checks
+          remove posts. Adding more services or details to your{' '}
           <Link href="/business-profile" className="underline">
             business profile
           </Link>{' '}
-          to fill the week next time.
+          may give us more to write about next time.
         </Notice>
       )}
       <BrandKitPanel />
@@ -716,13 +717,26 @@ export const CaptionsPage: FC = () => {
             {heading}
           </h1>
           {!week && (
-            <p className="text-[16px] leading-[1.6] text-textItemBlur">
-              We’ll write a post for each weekday of the week starting{' '}
-              {formatDay(nextWeekStart)}, in a version for each channel your
-              plan includes, starting with the ones you’ve connected. We only
-              use details from your business profile, and nothing is posted
-              until you approve it.
-            </p>
+            <div className="flex flex-col gap-[8px]" data-testid="captions-first-week-note">
+              <p className="text-[16px] leading-[1.6] text-textItemBlur">
+                We’ll write posts for up to five weekdays in the week starting{' '}
+                {formatDay(nextWeekStart)}, in a version for each channel your
+                plan includes, starting with the ones you’ve connected. Nothing
+                is posted until you approve it.
+              </p>
+              <p className="text-[14px] leading-[1.6] text-textItemBlur">
+                We only use details from your business profile, so fewer
+                available facts can mean fewer days. A shorter finished week
+                still uses one week of your allowance.
+              </p>
+              <Link
+                href="/business-profile"
+                className="self-start text-[14px] text-newTextColor underline"
+                data-testid="captions-review-profile-link"
+              >
+                Review or add details in your business profile first
+              </Link>
+            </div>
           )}
           {/* E5: shown once brand memory is on; it learns from what you do here */}
           {memory.data?.on && (
