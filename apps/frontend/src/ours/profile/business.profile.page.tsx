@@ -12,9 +12,7 @@ import {
   BusinessProfile,
   BusinessSwitchedError,
   isBuilding,
-  isProfileResponse,
   profileNavigation,
-  ProfileResponse,
   ProfileWrites,
   SaveProblem,
   SavedProfile,
@@ -165,7 +163,6 @@ const StartForm: FC<{
         <SaveProblemNotice
           problem={problem}
           onShowLatest={writes.onShowLatest}
-          typed
           testId="profile-error"
         />
       ) : (
@@ -287,7 +284,6 @@ const OwnerForm: FC<{
         <SaveProblemNotice
           problem={problem}
           onShowLatest={writes.onShowLatest}
-          typed
           testId="profile-owner-error"
         />
       )}
@@ -515,15 +511,6 @@ const ReadyView: FC<{
   // always re-read the displayed source website, never a stale failed target
   const rebuildUrl = profile.pages[0]?.url || profile.websiteUrl;
 
-  const readyWrites: ProfileWrites = {
-    ...writes,
-    onSaved: (sent, saved) => {
-      setRebuildProblem(null);
-      setAddingWebsite(false);
-      writes.onSaved(sent, saved);
-    },
-  };
-
   const rebuild = async () => {
     if (rebuildBusy.current || rebuildProblem?.changed) return;
     rebuildBusy.current = true;
@@ -546,7 +533,7 @@ const ReadyView: FC<{
       setRebuildProblem(result.problem);
       return;
     }
-    readyWrites.onSaved(sent, result.saved);
+    writes.onSaved(sent, result.saved);
   };
 
   return (
@@ -596,7 +583,7 @@ const ReadyView: FC<{
         )}
       </div>
       {!read && addingWebsite && (
-        <StartForm initialUrl={profile.websiteUrl} opened={opened} writes={readyWrites} />
+        <StartForm initialUrl={profile.websiteUrl} opened={opened} writes={writes} />
       )}
       {rebuildProblem && (
         <SaveProblemNotice
@@ -631,7 +618,7 @@ const ReadyView: FC<{
               field={profile.fields[f.key]}
               pages={profile.pages}
               opened={opened}
-              writes={readyWrites}
+              writes={writes}
             />
           ))}
         </section>
@@ -657,69 +644,61 @@ export const BusinessProfilePage: FC = () => {
   const user = useUser();
   const orgId =
     typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
-  const { data, error, isLoading, mutate } = useBusinessProfile({
+  // Bound SWR mutations and open forms must never follow a new business.
+  return <ProfileForBusiness key={orgId} orgId={orgId} />;
+};
+
+const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
+  const { data, error, isLoading, mutate, loadLatest } = useBusinessProfile({
     revalidateOnMount: false,
   });
-  const fetch = useFetch();
-  // forms are opened afresh, on the latest version, only when the owner asks
-  const [round, setRound] = useState(0);
-  // wait for one fresh load on mount so stale cache from another route
-  // (such as /captions) never pins a form to an outdated context
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [switchedBusiness, setSwitchedBusiness] = useState(false);
-  // the versions this screen saved itself, each from the one it was sent on
+  // The versions saved here and the forms currently open on this page.
   const ownSaves = useRef(new Map<string, string>());
-  const mountRequest = useRef(0);
-  const fetchRef = useRef(fetch);
-  fetchRef.current = fetch;
-  const mutateRef = useRef(mutate);
-  mutateRef.current = mutate;
+  const [round, setRound] = useState(0);
+  const openRound = useRef(0);
+  const active = useRef(false);
+  const latestRead = useRef(0);
 
-  const loadLatest = useCallback(async (): Promise<
-    { ok: true; body: ProfileResponse } | { ok: false }
-  > => {
-    try {
-      const res = await fetchRef.current('/ours/business-profile');
-      if (!res.ok) return { ok: false };
-      const body = await res.json();
-      if (!isProfileResponse(body)) return { ok: false };
-      return { ok: true, body };
-    } catch {
-      return { ok: false };
-    }
-  }, []);
-
-  const loadOnMount = useCallback(async () => {
-    if (!orgId) return;
-    const seq = ++mountRequest.current;
+  const refresh = useCallback(async (reopen: boolean) => {
+    if (!orgId || !active.current) return null;
+    const seq = ++latestRead.current;
     setLoadFailed(false);
-    const result = await loadLatest();
-    if (seq !== mountRequest.current) return;
-    if (!result.ok) {
-      setLoadFailed(true);
-      return;
+    try {
+      const result = await loadLatest();
+      if (seq !== latestRead.current || !result) return null;
+      if (reopen) {
+        // Discard late saves from forms replaced by this explicit refresh.
+        ownSaves.current.clear();
+        setRound(++openRound.current);
+      }
+      setReady(true);
+    } catch (err) {
+      if (seq !== latestRead.current) return null;
+      if (err instanceof BusinessSwitchedError) {
+        setSwitchedBusiness(true);
+        if (reopen) profileNavigation.reload();
+      } else if (reopen) {
+        return 'We couldn’t load the latest version just now. Check your connection and try again.';
+      } else {
+        setLoadFailed(true);
+      }
     }
-    if (result.body.organizationId !== orgId) {
-      setSwitchedBusiness(true);
-      return;
-    }
-    await mutateRef.current(result.body, { revalidate: false });
-    if (seq !== mountRequest.current) return;
-    setReady(true);
+    return null;
   }, [loadLatest, orgId]);
 
   useEffect(() => {
-    setReady(false);
-    setLoadFailed(false);
-    setSwitchedBusiness(false);
-    ownSaves.current.clear();
-    if (!orgId) return;
-    void loadOnMount();
+    active.current = true;
+    // Wait for a fresh load before pinning any forms, even if another
+    // page (such as /captions) has just populated this business's cache.
+    void refresh(false);
     return () => {
-      mountRequest.current += 1;
+      active.current = false;
+      latestRead.current += 1;
     };
-  }, [loadOnMount, orgId]);
+  }, [refresh]);
 
   const wrongBusiness =
     switchedBusiness ||
@@ -739,36 +718,18 @@ export const BusinessProfilePage: FC = () => {
       return context;
     },
     onSaved: (sent: string | undefined, saved: SavedProfile) => {
+      if (!active.current || openRound.current !== round) return false;
       if (!orgId || saved.organizationId !== orgId) {
         setSwitchedBusiness(true);
         profileNavigation.reload();
-        return;
+        return false;
       }
-      if (sent) {
-        ownSaves.current.set(sent, saved.context);
-      }
-      void mutateRef.current(saved, { revalidate: false });
+      latestRead.current += 1;
+      if (sent) ownSaves.current.set(sent, saved.context);
+      void mutate(saved, { revalidate: false });
+      return true;
     },
-    onShowLatest: async () => {
-      if (!orgId) {
-        setSwitchedBusiness(true);
-        profileNavigation.reload();
-        return null;
-      }
-      const result = await loadLatest();
-      if (!result.ok) {
-        return 'We couldn’t load the latest version just now. Check your connection and try again.';
-      }
-      if (result.body.organizationId !== orgId) {
-        setSwitchedBusiness(true);
-        profileNavigation.reload();
-        return null;
-      }
-      await mutateRef.current(result.body, { revalidate: false });
-      ownSaves.current.clear();
-      setRound((r) => r + 1);
-      return null;
-    },
+    onShowLatest: () => refresh(true),
   };
 
   if (wrongBusiness) {
@@ -810,7 +771,7 @@ export const BusinessProfilePage: FC = () => {
           <button
             type="button"
             onClick={() => {
-              void loadOnMount();
+              void refresh(false);
             }}
             className="self-start h-[38px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px]"
           >

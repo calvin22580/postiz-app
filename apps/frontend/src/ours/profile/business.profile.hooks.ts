@@ -1,6 +1,6 @@
 'use client';
 // OURS: data for the business profile screen.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -78,20 +78,21 @@ export const useBusinessProfile = (options?: { revalidateOnMount?: boolean }) =>
     typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
+  const load = useCallback(async (): Promise<ProfileResponse> => {
+    const res = await fetch('/ours/business-profile');
+    if (!res.ok) throw new Error('load failed');
+    const body = await res.json();
+    if (!isProfileResponse(body)) throw new Error('load failed');
+    if (body.organizationId !== orgId) throw new BusinessSwitchedError();
+    return body;
+  }, [fetch, orgId]);
   const swr = useSWR<ProfileResponse>(
     orgId && !switched ? `ours-business-profile:${orgId}` : null,
-    async () => {
-      const res = await fetch('/ours/business-profile');
-      if (!res.ok) throw new Error('load failed');
-      const body = await res.json();
-      if (!isProfileResponse(body)) throw new Error('load failed');
-      if (body.organizationId !== orgId) {
-        setSwitchedOrg(orgId);
-        throw new BusinessSwitchedError();
-      }
-      return body;
-    },
+    load,
     {
+      onError: (error) => {
+        if (orgId && error instanceof BusinessSwitchedError) setSwitchedOrg(orgId);
+      },
       refreshInterval: (data) =>
         isBuilding(data?.profile) && data?.organizationId === orgId ? 1500 : 0,
       revalidateOnFocus: false,
@@ -99,7 +100,15 @@ export const useBusinessProfile = (options?: { revalidateOnMount?: boolean }) =>
       revalidateOnMount: options?.revalidateOnMount ?? true,
     }
   );
-  return switched ? { ...swr, error: SWITCHED_ERROR } : swr;
+  // Use the same checked read for a form opening or an explicit refresh.
+  // Start the mutation *before* the request so SWR discards out-of-order
+  // results, including an earlier poll, without reusing a cached response.
+  const { mutate } = swr;
+  const loadLatest = useCallback(
+    () => mutate(load, { revalidate: false }),
+    [mutate, load]
+  );
+  return { ...swr, error: switched ? SWITCHED_ERROR : swr.error, loadLatest };
 };
 
 export const readError = async (res: Response) => {
@@ -119,7 +128,7 @@ export const readError = async (res: Response) => {
 export interface ProfileWrites {
   context?: string;
   latest: (opened?: string) => string | undefined;
-  onSaved: (sent: string | undefined, saved: SavedProfile) => void;
+  onSaved: (sent: string | undefined, saved: SavedProfile) => boolean;
   onShowLatest: () => Promise<string | null>;
 }
 

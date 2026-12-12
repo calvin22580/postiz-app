@@ -410,6 +410,8 @@ describe('network resilience, stale mount cache, and 409 stale-form lockout', ()
 
     await act(async () => {
       window.dispatchEvent(new Event('online'));
+      // SWR schedules reconnect revalidation on the next timer.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
     // revalidateOnReconnect is off: no background GET and typed text stays intact
@@ -573,5 +575,123 @@ describe('network resilience, stale mount cache, and 409 stale-form lockout', ()
     expect(
       request.mock.calls.filter(([url]) => url === '/ours/business-profile/fields/phone')
     ).toHaveLength(1);
+  });
+});
+
+describe('pending responses and open edits', () => {
+  const named = (org: string, name: string) =>
+    jsonResponse(
+      responseFor(org, name, makeProfile({
+        fields: withFields({
+          businessName: {
+            claims: [{ value: name, origin: 'owner', sources: [] }],
+            ownerEdited: true,
+          },
+        }),
+      }))
+    );
+  const conflict = () => jsonResponse({ message: 'Changed elsewhere.' }, 409);
+  const holdResponse = () => {
+    let respond!: (answer: Response) => void;
+    const pending = new Promise<Response>((resolve) => { respond = resolve; });
+    return {
+      pending,
+      finish: (answer: Response) => act(async () => {
+        respond(answer);
+        await pending;
+      }),
+    };
+  };
+  const add = (key: 'phone' | 'email' = 'phone') => {
+    const card = within(screen.getByTestId(`profile-field-${key}`));
+    fireEvent.click(card.getByRole('button', { name: 'Add' }));
+    fireEvent.change(card.getByRole('textbox'), { target: { value: 'Example' } });
+    fireEvent.click(card.getByRole('button', { name: 'Save' }));
+    return card;
+  };
+
+  it.each(['save', 'refresh'])(
+    'keeps the new business and cache intact after a late %s',
+    async (source) => {
+      const late = holdResponse();
+      const cache = new Map();
+      const page = () =>
+        createElement(SWRConfig, { value: { provider: () => cache } }, createElement(BusinessProfilePage));
+      request.mockResolvedValueOnce(named('org-a', 'First workshop'));
+      if (source === 'refresh') request.mockResolvedValueOnce(conflict());
+      request.mockReturnValueOnce(late.pending).mockImplementation(async (url) => {
+        expect(url).toBe('/ours/business-profile');
+        return named('org-b', 'Second workshop');
+      });
+
+      const view = render(page());
+      await screen.findByText('First workshop');
+      const card = add();
+      if (source === 'refresh') fireEvent.click(await card.findByTestId('profile-show-latest'));
+      expect(request).toHaveBeenCalledTimes(source === 'refresh' ? 3 : 2);
+      currentUser.value = { orgId: 'org-b' };
+      view.rerender(page());
+      await screen.findByText('Second workshop');
+      await late.finish(named('org-a', 'Late reply'));
+
+      expect(cache.get('ours-business-profile:org-b')?.data).toMatchObject({
+        organizationId: 'org-b',
+        context: 'Second workshop',
+      });
+      expect(screen.getByText('Second workshop')).toBeTruthy();
+      expect(screen.queryByText('Late reply')).toBeNull();
+      expect(reloadSpy).not.toHaveBeenCalled();
+      expect(toast).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps an unfinished website address when another field saves', async () => {
+    request
+      .mockResolvedValueOnce(named('org-a', 'First workshop'))
+      .mockResolvedValueOnce(named('org-a', 'Updated workshop'));
+    renderPage();
+    await screen.findByText('First workshop');
+    fireEvent.click(screen.getByRole('button', { name: 'Add my website' }));
+    const address = screen.getByLabelText('Your website address');
+    fireEvent.change(address, { target: { value: 'workshop.example' } });
+    add();
+    await screen.findByText('Updated workshop');
+    expect((screen.getByLabelText('Your website address') as HTMLInputElement).value)
+      .toBe('workshop.example');
+  });
+
+  it('keeps a conflicted edit locked across Cancel and Add until refreshed', async () => {
+    request.mockResolvedValueOnce(named('org-a', 'First workshop')).mockImplementation(async () => conflict());
+    renderPage();
+    await screen.findByText('First workshop');
+    const card = add();
+    await card.findByTestId('profile-show-latest');
+    fireEvent.click(card.getByRole('button', { name: 'Cancel' }));
+    add();
+    fireEvent.keyDown(card.getByRole('textbox'), { key: 'Enter' });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect((card.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(card.getByRole('alert').textContent).toContain('all unsaved changes on this page');
+  });
+
+  it('keeps the newest refresh when two field conflicts are refreshed out of order', async () => {
+    const late = holdResponse();
+    const cache = new Map();
+    request
+      .mockResolvedValueOnce(named('org-a', 'First workshop'))
+      .mockResolvedValueOnce(conflict())
+      .mockResolvedValueOnce(conflict())
+      .mockReturnValueOnce(late.pending)
+      .mockResolvedValueOnce(named('org-a', 'Latest version'));
+    renderPage(cache);
+    await screen.findByText('First workshop');
+    const phone = add();
+    const email = add('email');
+    fireEvent.click(await phone.findByTestId('profile-show-latest'));
+    fireEvent.click(await email.findByTestId('profile-show-latest'));
+    await screen.findByText('Latest version');
+    await late.finish(named('org-a', 'Previous version'));
+    expect(cache.get('ours-business-profile:org-a')?.data.context).toBe('Latest version');
+    expect(screen.getByText('Latest version')).toBeTruthy();
   });
 });

@@ -24,9 +24,8 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 export const SaveProblemNotice: FC<{
   problem: SaveProblem;
   onShowLatest: () => Promise<string | null> | void;
-  typed?: boolean;
   testId?: string;
-}> = ({ problem, onShowLatest, typed, testId }) => {
+}> = ({ problem, onShowLatest, testId }) => {
   const busy = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -62,12 +61,10 @@ export const SaveProblemNotice: FC<{
       </div>
       {problem.changed && (
         <>
-          {typed && (
-            <div className="text-[14px] leading-[1.5] text-textItemBlur">
-              Showing the latest version clears what you typed here, so copy
-              anything you want to keep first.
-            </div>
-          )}
+          <div className="text-[14px] leading-[1.5] text-textItemBlur">
+            Showing the latest version clears all unsaved changes on this page.
+            Copy anything you want to keep first.
+          </div>
           {refreshError && (
             <div
               className="text-[14px] leading-[1.5] text-red-500"
@@ -137,7 +134,7 @@ export const ProfileFieldCard: FC<{
 
   const startEdit = () => {
     setDraft(field.claims.map((c) => c.value).join('\n'));
-    setProblem(null);
+    setProblem((current) => (current?.changed ? current : null));
     setEditOpened(opened ?? writes.context);
     setEditing(true);
   };
@@ -164,7 +161,7 @@ export const ProfileFieldCard: FC<{
       setProblem(result.problem);
       return;
     }
-    writes.onSaved(sent, result.saved);
+    if (!writes.onSaved(sent, result.saved)) return;
     setEditing(false);
     toaster.show(`${label} saved`, 'success');
   };
@@ -223,7 +220,6 @@ export const ProfileFieldCard: FC<{
               <SaveProblemNotice
                 problem={problem}
                 onShowLatest={writes.onShowLatest}
-                typed
               />
             ) : (
               <div role="alert" className="text-[14px] text-red-500">
