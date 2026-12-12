@@ -2,7 +2,7 @@
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
-import { publicTrialsEnabled } from '@gitroom/frontend/ours/sign-in/sign.in.config';
+import { trialPageEnabled } from '@gitroom/frontend/ours/sign-in/sign.in.config';
 import { TrialRegistration } from '@gitroom/frontend/ours/trial/trial.registration';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default function TrialPage() {
-  if (!publicTrialsEnabled()) {
+  if (!trialPageEnabled()) {
     notFound();
   }
   return <TrialRegistration />;

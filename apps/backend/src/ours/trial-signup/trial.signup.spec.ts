@@ -5,7 +5,7 @@
 // disposable local Redis), the last tests check the model and the
 // repository's keys against them.
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BadRequestException, ConflictException, ForbiddenException, NotFoundException, RequestMethod,
@@ -41,7 +41,8 @@ import {
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 import { checkSignedOut } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import {
-  TRIAL_CAP_COUNTER, TRIAL_CAP_MAX, TrialSignupService, trialWorkspaceCap,
+  TRIAL_CAP_COUNTER, TRIAL_CAP_MAX, TrialSignupService, parseStrictUtcIso, trialTestRestriction,
+  trialWorkspaceCap,
 } from './trial.signup.service';
 import { TrialSignupController } from './trial.signup.controller';
 import { TrialRecoveryInterceptor } from './trial.recovery.interceptor';
@@ -277,6 +278,8 @@ beforeEach(() => {
     JWT_SECRET: 'mocked', NOT_SECURED: '', POSTIZ_GENERIC_OAUTH: '', POSTIZ_OAUTH_CLIENT_ID: '', DISALLOW_PLUS: '',
   })) vi.stubEnv(key, value);
   vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
+  vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
+  vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', undefined);
   vi.mocked(AuthChecker.signJWT).mockImplementation(() => randomUUID());
   vi.mocked(AuthChecker.verifyJWT).mockImplementation(invitation as typeof AuthChecker.verifyJWT);
 });
@@ -1442,6 +1445,434 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     expect(f.usageModel.upsert).not.toHaveBeenCalled();
     expect(f.usageModel.updateMany).not.toHaveBeenCalled();
     expect(f.capUsed()).toBe(1);
+  });
+});
+
+describe('optional single-tester rehearsal restriction (OURS_TRIAL_TEST_UNTIL / OURS_TRIAL_TEST_EMAIL_SHA256)', () => {
+  const sha256Hex = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
+  const until = '2030-05-21T11:15:00Z';
+  const untilMs = Date.UTC(2030, 4, 21, 11, 15, 0, 0);
+  const beforeUntil = untilMs - 5 * 60 * 1000;
+  const tester = 'rehearsal.tester@example.invalid';
+  const testerDigest = sha256Hex(tester);
+
+  const enableRehearsal = (overrides: Record<string, string | undefined> = {}) => {
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', until);
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', testerDigest);
+    for (const [key, value] of Object.entries(overrides)) {
+      vi.stubEnv(key, value);
+    }
+  };
+
+  it('leaves default behaviour unchanged when both env vars are absent, and keeps 404 when sign-up is off', async () => {
+    quiet();
+    expect(trialTestRestriction(null, {})).toBeNull();
+    expect(trialTestRestriction(0, {})).toBeNull();
+    expect(trialTestRestriction(1, {})).toBeNull();
+    expect(trialTestRestriction(5, {})).toBeNull();
+
+    // Constructor never reads or queries anything, even with malformed restriction settings.
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', 'bad');
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', '');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', 'bad');
+    const booted = setup();
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(booted.usageModel.findMany).not.toHaveBeenCalled();
+    expect(booted.sendEmail).not.toHaveBeenCalled();
+
+    // With sign-up off, 404 wins even if test restriction is malformed or active.
+    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
+    const off = setup();
+    await expect(off.direct.send()).rejects.toThrow(NotFoundException);
+    await expect(off.direct.complete()).rejects.toThrow(NotFoundException);
+
+    // Back to default (both absent): caps unset, 1 and 0 keep existing behaviour.
+    vi.stubEnv('OURS_PUBLIC_TRIALS', 'true');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', undefined);
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
+    const f = setup();
+    const first = address();
+    await expect(f.send({ email: first }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    await expect(f.complete({ email: first })).resolves.toEqual({ created: true });
+    expect(f.capUsed()).toBe(0);
+
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    const second = address();
+    await expect(f.send({ email: second }, {}, '198.51.100.2')).resolves.toEqual({ sent: true });
+    await expect(f.complete({ email: second })).resolves.toEqual({ created: true });
+    expect(f.capUsed()).toBe(1);
+
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '0');
+    await expect(f.send({ email: address() }, {}, '198.51.100.3')).rejects.toThrow(ForbiddenException);
+  });
+
+  it('fails closed 503 on missing, empty, malformed or out-of-range restricted config without side effects', async () => {
+    const logs = quiet();
+    expect(parseStrictUtcIso('2030-05-21T11:15:00Z')).toBe(untilMs);
+    expect(parseStrictUtcIso('2030-05-21T11:15:00.000Z')).toBe(untilMs);
+    expect(parseStrictUtcIso('2028-02-29T23:59:59Z')).toBe(Date.UTC(2028, 1, 29, 23, 59, 59, 0));
+    for (const badUntil of [
+      '', ' ', '2030-05-21', '2030-05-21T11:15Z', '2030-05-21T11:15:00',
+      '2030-05-21T11:15:00+00:00', '2030-05-21T11:15:00-00:00',
+      '2030-05-21T11:15:00z', '2030-05-21t11:15:00Z', '2030-05-21 11:15:00Z',
+      ' 2030-05-21T11:15:00Z', '2030-05-21T11:15:00Z ', '2030-05-21T11:15:00Z\n',
+      '2030-05-21T11:15:00.5Z', '2030-02-29T11:15:00Z', '2030-04-31T00:00:00Z',
+      '2030-13-01T00:00:00Z', '2030-05-00T00:00:00Z', '2030-05-21T24:00:00Z',
+      '2030-05-21T11:60:00Z', '2030-05-21T11:15:60Z', '0099-05-21T11:15:00Z', 'not-a-date',
+    ]) {
+      expect(parseStrictUtcIso(badUntil)).toBeNull();
+    }
+
+    // Issue a live code during a valid window so we can prove step two never touches it under bad config.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(beforeUntil);
+    enableRehearsal();
+    const f = setup();
+    await expect(f.send({ email: tester }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    const liveCode = f.codeFor(tester);
+    expect(liveCode).toMatch(/^\d{8}$/);
+
+    redis.eval.mockClear();
+    f.sendEmail.mockClear();
+    f.users.getUserByEmail.mockClear();
+    f.count.mockClear();
+    f.create.mockClear();
+    f.usageModel.findMany.mockClear();
+    f.usageModel.upsert.mockClear();
+    f.usageModel.updateMany.mockClear();
+
+    const malformedConfigs: Record<string, string | undefined>[] = [
+      // Missing or empty partner (including stale backend secret without UNTIL)
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: undefined, OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: '', OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: undefined, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: '', OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: '', OURS_TRIAL_TEST_EMAIL_SHA256: '', OURS_PUBLIC_TRIAL_CAP: '1' },
+      // Malformed UNTIL or SHA-256
+      { OURS_TRIAL_TEST_UNTIL: '2030-05-21T11:15:00+00:00', OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: '2030-02-29T11:15:00Z', OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest.toUpperCase(), OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest.slice(0, 63), OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: `${testerDigest}0`, OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: ` ${testerDigest}`, OURS_PUBLIC_TRIAL_CAP: '1' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: tester, OURS_PUBLIC_TRIAL_CAP: '1' },
+      // Absent, larger or malformed cap when restricted
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: undefined },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '2' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '10' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '' },
+      { OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '01' },
+      // Malformed UNTIL still yields 503 even when cap is 0
+      { OURS_TRIAL_TEST_UNTIL: 'invalid', OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest, OURS_PUBLIC_TRIAL_CAP: '0' },
+    ];
+
+    for (const cfg of malformedConfigs) {
+      enableRehearsal(cfg);
+      const sendErr = await f.send({ email: tester }, {}, '198.51.100.2').catch((e: Error) => e);
+      const completeErr = await f.complete({ email: tester, code: liveCode }).catch((e: Error) => e);
+      for (const err of [sendErr, completeErr]) {
+        expect(err).toBeInstanceOf(ServiceUnavailableException);
+        const serialized = JSON.stringify((err as ServiceUnavailableException).getResponse());
+        expect(serialized).not.toContain(tester);
+        expect(serialized).not.toContain(testerDigest);
+        expect(serialized).not.toContain(liveCode);
+      }
+    }
+
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.count).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.usageModel.findMany).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+
+    // Once restored to valid restricted config, the untouched live code still completes.
+    enableRehearsal();
+    await expect(f.complete({ email: tester, code: liveCode })).resolves.toEqual({ created: true });
+    expect(f.capUsed()).toBe(1);
+    now.mockRestore();
+  });
+
+  it('denies incorrect recipients including aliases, paused cap 0 and expired timestamps with one generic 403 and no side effects', async () => {
+    const logs = quiet();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(beforeUntil);
+    enableRehearsal();
+    const f = setup();
+    const expectedBody = new ForbiddenException().getResponse();
+
+    // Incorrect recipients, including +alias, dot-alias and other domains, both with and without DISALLOW_PLUS.
+    const wrongRecipients = [
+      'other.person@example.invalid',
+      'rehearsal.tester+alias@example.invalid',
+      'rehearsaltester@example.invalid',
+      'rehearsal.tester@sub.example.invalid',
+      'rehearsal.tester@other.invalid',
+    ];
+    for (const disallowPlus of ['', 'true']) {
+      vi.stubEnv('DISALLOW_PLUS', disallowPlus);
+      for (const wrong of wrongRecipients) {
+        for (const call of [
+          () => f.send({ email: wrong }, {
+            headers: {
+              origin,
+              'x-trial-test-email': tester,
+              'x-trial-test-until': '2099-01-01T00:00:00Z',
+            },
+          }, '198.51.100.3'),
+          () => f.complete({ email: wrong, code: '12345678' }, {
+            headers: {
+              origin,
+              'x-trial-test-email': tester,
+              'x-trial-test-until': '2099-01-01T00:00:00Z',
+            },
+          }),
+        ]) {
+          const err = await call().catch((e: Error) => e);
+          expect(err).toBeInstanceOf(ForbiddenException);
+          expect((err as ForbiddenException).getResponse()).toEqual(expectedBody);
+          const serialized = JSON.stringify((err as ForbiddenException).getResponse());
+          expect(serialized).not.toContain(wrong);
+          expect(serialized).not.toContain(tester);
+          expect(serialized).not.toContain(testerDigest);
+          expect(serialized).not.toContain('12345678');
+        }
+      }
+    }
+    vi.stubEnv('DISALLOW_PLUS', '');
+
+    // Query overrides remain refused at the controller before reaching the service.
+    await expect(
+      f.send({ email: tester }, { query: { until: '2099-01-01T00:00:00Z' } })
+    ).rejects.toThrow(BadRequestException);
+
+    // Paused cap ('0') rejects even the exact matching tester with the same generic 403 before Redis/DB/mail.
+    enableRehearsal({ OURS_PUBLIC_TRIAL_CAP: '0' });
+    for (const call of [
+      () => f.send({ email: tester }, {}, '198.51.100.4'),
+      () => f.complete({ email: tester, code: '12345678' }),
+    ]) {
+      const err = await call().catch((e: Error) => e);
+      expect(err).toBeInstanceOf(ForbiddenException);
+      expect((err as ForbiddenException).getResponse()).toEqual(expectedBody);
+    }
+
+    // Expired timestamp (at exact expiry instant and after) rejects even the exact matching tester with the same 403.
+    enableRehearsal();
+    for (const ts of [untilMs, untilMs + 1]) {
+      now.mockReturnValue(ts);
+      for (const call of [
+        () => f.send({ email: tester }, { headers: { origin, date: 'Wed, 21 May 2030 11:00:00 GMT' } }, '198.51.100.5'),
+        () => f.complete({ email: tester, code: '12345678' }),
+      ]) {
+        const err = await call().catch((e: Error) => e);
+        expect(err).toBeInstanceOf(ForbiddenException);
+        expect((err as ForbiddenException).getResponse()).toEqual(expectedBody);
+      }
+    }
+
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.count).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.usageModel.findMany).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(0);
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+    now.mockRestore();
+  });
+
+  it('allows the exact normalized tester with trimmed/mixed-case input, requires code proof, and enforces the 1-workspace cap', async () => {
+    const logs = quiet();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(beforeUntil);
+    enableRehearsal();
+    const f = setup();
+
+    // Step 1 (initial + resend) with surrounding spaces and mixed case.
+    await expect(
+      f.send({ email: '  Rehearsal.Tester@EXAMPLE.INVALID  ' }, {}, '198.51.100.1')
+    ).resolves.toEqual({ sent: true });
+    const firstCode = f.codeFor(tester);
+    expect(firstCode).toMatch(/^\d{8}$/);
+    await expect(
+      f.send({ email: 'REHEARSAL.TESTER@example.invalid ' }, {}, '198.51.100.2')
+    ).resolves.toEqual({ sent: true });
+    expect(f.sendEmail).toHaveBeenCalledTimes(2);
+    expect(f.sendEmail.mock.calls[0][0]).toBe(tester);
+    expect(f.sendEmail.mock.calls[1][0]).toBe(tester);
+
+    // Proof of email code is still required; another address cannot use the tester's code.
+    await expect(f.complete({ email: tester, code: other(firstCode) })).rejects.toThrow(BadRequestException);
+    await expect(
+      f.complete({ email: 'rehearsal.tester+alias@example.invalid', code: firstCode })
+    ).rejects.toThrow(ForbiddenException);
+
+    // Step 2 succeeds with trimmed/mixed-case input and creates one activated local owner without a session.
+    await expect(
+      f.complete({ email: '  REHEARSAL.tester@Example.Invalid ', code: firstCode })
+    ).resolves.toEqual({ created: true });
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.create.mock.calls[0][0].data.users.create.user.create).toMatchObject({
+      email: tester,
+      providerName: 'LOCAL',
+      activated: true,
+    });
+    expect(f.capUsed()).toBe(1);
+    expect(AuthChecker.signJWT).not.toHaveBeenCalled();
+    await expect(f.login(tester)).resolves.toMatchObject({ addedOrg: false });
+
+    // Lifetime cap of 1 blocks any further rehearsal request even before expiry.
+    f.sendEmail.mockClear();
+    f.users.getUserByEmail.mockClear();
+    await expect(f.send({ email: tester }, {}, '198.51.100.3')).rejects.toThrow(ForbiddenException);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
+    now.mockRestore();
+  });
+
+  it('blocks a stale valid code at expiry and stops mid-flight expiry or mode changes before issuing, sending, reserving or creating', async () => {
+    quiet();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(beforeUntil);
+    enableRehearsal();
+    const f = setup();
+
+    // 1) Stale valid code issued before expiry cannot complete once the window expires (code still within 10m TTL).
+    await expect(f.send({ email: tester }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    const staleCode = f.codeFor(tester);
+    redis.eval.mockClear();
+    f.users.getUserByEmail.mockClear();
+    f.usageModel.findMany.mockClear();
+    f.usageModel.upsert.mockClear();
+    f.usageModel.updateMany.mockClear();
+    f.create.mockClear();
+    now.mockReturnValue(untilMs);
+    await expect(f.complete({ email: tester, code: staleCode })).rejects.toThrow(ForbiddenException);
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.usageModel.upsert).not.toHaveBeenCalled();
+    expect(f.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.capUsed()).toBe(0);
+
+    // 2) Expiry during awaited lookup in request stops before issuing or sending.
+    counters.clear();
+    hashes.clear();
+    now.mockReturnValue(beforeUntil);
+    const g = setup();
+    g.users.getUserByEmail.mockImplementationOnce(async () => {
+      now.mockReturnValue(untilMs);
+      return undefined;
+    });
+    redis.eval.mockClear();
+    await expect(g.send({ email: tester }, {}, '198.51.100.2')).rejects.toThrow(ForbiddenException);
+    expect(evals(TRIAL_ISSUE)).toHaveLength(0);
+    expect(g.sendEmail).not.toHaveBeenCalled();
+
+    // 3) Expiry during awaited code issuance in request stops before sending email.
+    counters.clear();
+    hashes.clear();
+    now.mockReturnValue(beforeUntil);
+    const h = setup();
+    redis.eval
+      .mockImplementationOnce(modelRedis)
+      .mockImplementationOnce(async (script: string, count: number, ...args: (string | number)[]) => {
+        const result = await modelRedis(script, count, ...args);
+        now.mockReturnValue(untilMs);
+        return result;
+      });
+    await expect(h.send({ email: tester }, {}, '198.51.100.3')).rejects.toThrow(ForbiddenException);
+    expect(h.sendEmail).not.toHaveBeenCalled();
+
+    // 4) Expiry during awaited lookup in complete stops before reserving cap slot or creating org.
+    counters.clear();
+    hashes.clear();
+    now.mockReturnValue(beforeUntil);
+    const j = setup();
+    await expect(j.send({ email: tester }, {}, '198.51.100.4')).resolves.toEqual({ sent: true });
+    const jCode = j.codeFor(tester);
+    j.users.getUserByEmail.mockImplementationOnce(async () => {
+      now.mockReturnValue(untilMs);
+      return undefined;
+    });
+    await expect(j.complete({ email: tester, code: jCode })).rejects.toThrow(ForbiddenException);
+    expect(j.usageModel.upsert).not.toHaveBeenCalled();
+    expect(j.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(j.create).not.toHaveBeenCalled();
+    expect(j.capUsed()).toBe(0);
+
+    // 5) Expiry during awaited cap reservation in complete stops before createOrgAndUser.
+    counters.clear();
+    hashes.clear();
+    now.mockReturnValue(beforeUntil);
+    const k = setup();
+    await expect(k.send({ email: tester }, {}, '198.51.100.5')).resolves.toEqual({ sent: true });
+    const kCode = k.codeFor(tester);
+    const defaultUpdateMany = k.usageModel.updateMany.getMockImplementation()!;
+    k.usageModel.updateMany.mockImplementationOnce(async (args) => {
+      const result = await defaultUpdateMany(args);
+      now.mockReturnValue(untilMs);
+      return result;
+    });
+    await expect(k.complete({ email: tester, code: kCode })).rejects.toThrow(ForbiddenException);
+    expect(k.create).not.toHaveBeenCalled();
+    expect(k.capUsed()).toBe(1);
+
+    // 6) Mode switch-off during awaited lookup in complete stops with 404 before reserving or creating.
+    counters.clear();
+    hashes.clear();
+    now.mockReturnValue(beforeUntil);
+    const m = setup();
+    await expect(m.send({ email: tester }, {}, '198.51.100.6')).resolves.toEqual({ sent: true });
+    const mCode = m.codeFor(tester);
+    m.users.getUserByEmail.mockImplementationOnce(async () => {
+      vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');
+      return undefined;
+    });
+    await expect(m.complete({ email: tester, code: mCode })).rejects.toThrow(NotFoundException);
+    expect(m.usageModel.upsert).not.toHaveBeenCalled();
+    expect(m.usageModel.updateMany).not.toHaveBeenCalled();
+    expect(m.create).not.toHaveBeenCalled();
+    expect(m.capUsed()).toBe(0);
+    now.mockRestore();
+  });
+
+  it('keeps ordinary login, password reset and activation resend working across active, expired, paused and malformed rehearsal states', async () => {
+    quiet();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(beforeUntil);
+    enableRehearsal();
+    const f = setup();
+    const otherActive = address();
+    const inactive = address();
+    await expect(f.send({ email: tester }, {}, '198.51.100.1')).resolves.toEqual({ sent: true });
+    await expect(f.complete({ email: tester })).resolves.toEqual({ created: true });
+    f.seed({ id: 'other-active', email: otherActive, activated: true });
+    f.seed({ id: 'inactive-owner', email: inactive, activated: false });
+    vi.stubEnv('OURS_TRIAL_EMAIL_LIMIT', '10');
+
+    const states: Array<[string, number, Record<string, string | undefined>]> = [
+      ['active-full-cap', beforeUntil, { OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest }],
+      ['expired', untilMs + 1000, { OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest }],
+      ['paused-cap-0', beforeUntil, { OURS_PUBLIC_TRIAL_CAP: '0', OURS_TRIAL_TEST_UNTIL: until, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest }],
+      ['stale-secret-only', beforeUntil, { OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: undefined, OURS_TRIAL_TEST_EMAIL_SHA256: testerDigest }],
+    ];
+
+    for (const [i, [, ts, cfg]] of states.entries()) {
+      now.mockReturnValue(ts);
+      enableRehearsal(cfg);
+      await expect(f.login(tester)).resolves.toMatchObject({ addedOrg: false });
+      await expect(f.forgot(tester, `198.51.100.${i + 10}`)).resolves.toEqual({ forgot: true });
+      await expect(f.forgot(otherActive, `198.51.100.${i + 20}`)).resolves.toEqual({ forgot: true });
+      await expect(f.resend(inactive, `198.51.100.${i + 30}`)).resolves.toEqual({ success: true });
+    }
+    expect(f.sendEmail.mock.calls.filter(call => call[1] === 'Reset your password')).toHaveLength(states.length * 2);
+    expect(f.sendEmail.mock.calls.filter(call => call[1] === 'Activate your account')).toHaveLength(states.length);
+    now.mockRestore();
   });
 });
 
