@@ -22,7 +22,7 @@ vi.mock('@gitroom/frontend/ours/captions/captions.hooks', async (importOriginal)
     ...actual,
     useCaptionWeek: () => mocks.week(),
     useCaptionChannels: () => mocks.channels(),
-    useChannelChoices: () => ({ data: undefined, error: undefined, isLoading: false }),
+    useChannelChoices: () => ({ isLoading: false }),
   };
 });
 vi.mock('@gitroom/frontend/ours/profile/business.profile.hooks', async (importOriginal) => {
@@ -33,7 +33,7 @@ vi.mock('@gitroom/frontend/ours/profile/business.profile.hooks', async (importOr
   };
 });
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
-  useBrandKit: () => ({ data: undefined }),
+  useBrandKit: () => ({}),
 }));
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => mocks.memory(),
