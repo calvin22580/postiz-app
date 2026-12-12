@@ -140,7 +140,9 @@ const StartForm: FC<{
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && stale) e.preventDefault();
+            if (e.key === 'Enter' && (stale || submitting || busy.current)) {
+              e.preventDefault();
+            }
           }}
           placeholder="yourbusiness.co.uk"
           inputMode="url"
@@ -249,7 +251,9 @@ const OwnerForm: FC<{
           value={businessName}
           onChange={(e) => setBusinessName(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && stale) e.preventDefault();
+            if (e.key === 'Enter' && (stale || submitting || busy.current)) {
+              e.preventDefault();
+            }
           }}
           autoComplete="organization"
           className="h-[48px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] text-[16px] outline-none focus:border-btnPrimary"
@@ -266,7 +270,9 @@ const OwnerForm: FC<{
           value={service}
           onChange={(e) => setService(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && stale) e.preventDefault();
+            if (e.key === 'Enter' && (stale || submitting || busy.current)) {
+              e.preventDefault();
+            }
           }}
           aria-describedby="ours-owner-service-hint"
           className="h-[48px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] text-[16px] outline-none focus:border-btnPrimary"
@@ -308,6 +314,11 @@ const OwnerStart: FC<{
   writes: ProfileWrites;
 }> = ({ opened, writes }) => {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const toggle = () => {
+    setMounted(true);
+    setOpen((was) => !was);
+  };
   return (
     <section className="flex flex-col gap-[12px] border-t border-newBorder pt-[24px]">
       <h2 className="text-[18px] font-[600]">No website, or we couldn’t read it?</h2>
@@ -317,14 +328,18 @@ const OwnerStart: FC<{
       </p>
       <button
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
         aria-expanded={open}
         aria-controls={open ? 'ours-owner-details' : undefined}
         className="self-start h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] hover:border-btnPrimary"
       >
         Enter my details instead
       </button>
-      {open && <OwnerForm opened={opened} writes={writes} />}
+      {mounted && (
+        <div hidden={!open} className={open ? undefined : 'hidden'}>
+          <OwnerForm opened={opened} writes={writes} />
+        </div>
+      )}
     </section>
   );
 };
@@ -503,7 +518,12 @@ const ReadyView: FC<{
   const [rebuilding, setRebuilding] = useState(false);
   const rebuildBusy = useRef(false);
   const [addingWebsite, setAddingWebsite] = useState(false);
+  const [websiteOpened, setWebsiteOpened] = useState(false);
   const rebuildStale = !!rebuildProblem?.changed;
+  const toggleWebsite = () => {
+    setWebsiteOpened(true);
+    setAddingWebsite((was) => !was);
+  };
 
   const found = Object.values(profile.fields).filter((f) => f.claims.length).length;
   // no pages: started from the owner's own details, nothing has been read yet
@@ -573,8 +593,9 @@ const ReadyView: FC<{
         ) : (
           <button
             type="button"
-            onClick={() => setAddingWebsite(!addingWebsite)}
+            onClick={toggleWebsite}
             aria-expanded={addingWebsite}
+            aria-controls={addingWebsite ? 'ours-add-website' : undefined}
             title="Your own details are kept"
             className="shrink-0 h-[38px] px-[16px] rounded-[8px] border border-newBorder text-[14px] hover:border-btnPrimary"
           >
@@ -582,8 +603,14 @@ const ReadyView: FC<{
           </button>
         )}
       </div>
-      {!read && addingWebsite && (
-        <StartForm initialUrl={profile.websiteUrl} opened={opened} writes={writes} />
+      {!read && websiteOpened && (
+        <div
+          id="ours-add-website"
+          hidden={!addingWebsite}
+          className={addingWebsite ? undefined : 'hidden'}
+        >
+          <StartForm initialUrl={profile.websiteUrl} opened={opened} writes={writes} />
+        </div>
       )}
       {rebuildProblem && (
         <SaveProblemNotice
@@ -649,12 +676,13 @@ export const BusinessProfilePage: FC = () => {
 };
 
 const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
-  const { data, error, isLoading, mutate, loadLatest } = useBusinessProfile({
-    revalidateOnMount: false,
-  });
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [switchedBusiness, setSwitchedBusiness] = useState(false);
+  const { data, error, isLoading, mutate, loadLatest } = useBusinessProfile({
+    revalidateOnMount: false,
+    poll: ready && !loadFailed && !switchedBusiness,
+  });
   // The versions saved here and the forms currently open on this page.
   const ownSaves = useRef(new Map<string, string>());
   const [round, setRound] = useState(0);
@@ -762,7 +790,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     );
   }
 
-  if (loadFailed || (error && !data)) {
+  if (loadFailed || (ready && error && !data)) {
     return (
       <Shell>
         <h1 className="k-display text-[28px] leading-[1.15]">Your business profile</h1>

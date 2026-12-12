@@ -1,6 +1,6 @@
 'use client';
 // OURS: data for the business profile screen.
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -71,13 +71,21 @@ export class BusinessSwitchedError extends Error {
 
 const SWITCHED_ERROR = new BusinessSwitchedError();
 
-export const useBusinessProfile = (options?: { revalidateOnMount?: boolean }) => {
+export const useBusinessProfile = (options?: {
+  revalidateOnMount?: boolean;
+  poll?: boolean;
+}) => {
   const fetch = useFetch();
   const user = useUser();
   const orgId =
     typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
+  const currentOrg = useRef(orgId);
+  useEffect(() => {
+    currentOrg.current = orgId;
+  }, [orgId]);
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
+  const allowPoll = options?.poll ?? true;
   const load = useCallback(async (): Promise<ProfileResponse> => {
     const res = await fetch('/ours/business-profile');
     if (!res.ok) throw new Error('load failed');
@@ -91,10 +99,21 @@ export const useBusinessProfile = (options?: { revalidateOnMount?: boolean }) =>
     load,
     {
       onError: (error) => {
-        if (orgId && error instanceof BusinessSwitchedError) setSwitchedOrg(orgId);
+        if (
+          orgId &&
+          currentOrg.current === orgId &&
+          error instanceof BusinessSwitchedError
+        ) {
+          setSwitchedOrg(orgId);
+        }
       },
-      refreshInterval: (data) =>
-        isBuilding(data?.profile) && data?.organizationId === orgId ? 1500 : 0,
+      refreshInterval:
+        allowPoll && !switched
+          ? (data?: ProfileResponse) =>
+              isBuilding(data?.profile) && data?.organizationId === orgId
+                ? 1500
+                : 0
+          : 0,
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
       revalidateOnMount: options?.revalidateOnMount ?? true,
@@ -104,10 +123,17 @@ export const useBusinessProfile = (options?: { revalidateOnMount?: boolean }) =>
   // Start the mutation *before* the request so SWR discards out-of-order
   // results, including an earlier poll, without reusing a cached response.
   const { mutate } = swr;
-  const loadLatest = useCallback(
-    () => mutate(load, { revalidate: false }),
-    [mutate, load]
-  );
+  const loadLatest = useCallback(async () => {
+    if (!orgId || switched) return undefined;
+    try {
+      return await mutate(load, { revalidate: false });
+    } catch (err) {
+      if (currentOrg.current === orgId && err instanceof BusinessSwitchedError) {
+        setSwitchedOrg(orgId);
+      }
+      throw err;
+    }
+  }, [mutate, load, orgId, switched]);
   return { ...swr, error: switched ? SWITCHED_ERROR : swr.error, loadLatest };
 };
 

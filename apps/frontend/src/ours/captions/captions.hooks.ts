@@ -110,17 +110,20 @@ export interface CaptionWeekResponse {
   nextWeekStart: string;
 }
 
-export const useCaptionWeek = () => {
+export const useCaptionWeek = (enabled = true) => {
   const fetch = useFetch();
   return useSWR<CaptionWeekResponse>(
-    'ours-caption-week',
+    enabled ? 'ours-caption-week' : null,
     async () => {
       const res = await fetch('/ours/captions');
       if (!res.ok) throw new Error('load failed');
       return res.json();
     },
     {
-      refreshInterval: (data) => (data?.week?.status === 'WRITING' ? 1500 : 0),
+      refreshInterval: enabled
+        ? (data?: CaptionWeekResponse) =>
+            data?.week?.status === 'WRITING' ? 1500 : 0
+        : 0,
       revalidateOnFocus: false,
     }
   );

@@ -19,6 +19,8 @@ import {
   useChannelChoices,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
+  BusinessSwitchedError,
+  profileNavigation,
   readError,
   useBusinessProfile,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -629,7 +631,8 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
 
 export const CaptionsPage: FC = () => {
   const profile = useBusinessProfile();
-  const { data, error, isLoading, mutate } = useCaptionWeek();
+  const switchedBusiness = profile.error instanceof BusinessSwitchedError;
+  const { data, error, isLoading, mutate } = useCaptionWeek(!switchedBusiness);
   const memory = useBrandMemory();
   const fetch = useFetch();
   const [starting, setStarting] = useState(false);
@@ -646,6 +649,34 @@ export const CaptionsPage: FC = () => {
     }
     mutate(await res.json(), { revalidate: false });
   };
+
+  if (switchedBusiness) {
+    return (
+      <Shell>
+        <h1 className="k-display text-[28px] leading-[1.15]">Your posts</h1>
+        <div
+          role="alert"
+          className="flex flex-col gap-[12px] rounded-[18px] border border-newBorder p-[24px]"
+          data-testid="captions-switched-business"
+        >
+          <div className="text-[16px] font-[600]">
+            You switched to another business in another tab or window.
+          </div>
+          <p className="text-[15px] leading-[1.6] text-textItemBlur">
+            Reload this page before making any changes, so everything goes onto
+            the right business.
+          </p>
+          <button
+            type="button"
+            onClick={() => profileNavigation.reload()}
+            className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]"
+          >
+            Reload this page
+          </button>
+        </div>
+      </Shell>
+    );
+  }
 
   if (isLoading || profile.isLoading) {
     return (

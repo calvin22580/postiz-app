@@ -695,3 +695,413 @@ describe('pending responses and open edits', () => {
     expect(screen.getByText('Latest version')).toBeTruthy();
   });
 });
+
+describe('collapsible forms preserve state, busy guards, and 409 locks', () => {
+  const holdResponse = () => {
+    let respond!: (answer: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    return {
+      pending,
+      finish: (answer: Response) =>
+        act(async () => {
+          respond(answer);
+          await pending;
+        }),
+    };
+  };
+
+  it('preserves OwnerForm typing, busy guard, and 409 lock across collapse/reopen until refreshed or switched', async () => {
+    const pending = holdResponse();
+    const orgBEmptyFailed = makeProfile({
+      status: 'FAILED',
+      websiteUrl: 'https://org-b.example/',
+      errorMessage: 'Org B site could not be reached.',
+      pages: [],
+      fields: emptyFields(),
+    });
+    const cache = new Map();
+    const page = () =>
+      createElement(
+        SWRConfig,
+        { value: { provider: () => cache } },
+        createElement(BusinessProfilePage)
+      );
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-1', null)))
+      .mockReturnValueOnce(pending.pending)
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-2', null)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-b', 'ctx-b-1', orgBEmptyFailed)));
+
+    const view = render(page());
+    await screen.findByTestId('profile-start');
+
+    const toggle = screen.getByRole('button', { name: 'Enter my details instead' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('profile-owner-form')).toBeNull();
+
+    // open, type, collapse, verify hidden wrapper (not flex) and no accessible controls, then reopen
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Business name'), {
+      target: { value: 'Holloway Plumbing' },
+    });
+    fireEvent.change(screen.getByLabelText('One thing you do or sell'), {
+      target: { value: 'Boiler servicing' },
+    });
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const form = screen.getByTestId('profile-owner-form');
+    const wrapper = form.parentElement!;
+    expect(wrapper.hidden).toBe(true);
+    expect(wrapper.className).toContain('hidden');
+    expect(wrapper.className).not.toContain('flex');
+    expect(screen.queryByRole('button', { name: 'Save my details' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Business name' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(wrapper.hidden).toBe(false);
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe(
+      'Holloway Plumbing'
+    );
+    expect(
+      (screen.getByLabelText('One thing you do or sell') as HTMLInputElement).value
+    ).toBe('Boiler servicing');
+
+    // submit, collapse & reopen while busy: duplicate submit via click/Enter/submit stays blocked
+    fireEvent.click(screen.getByRole('button', { name: 'Save my details' }));
+    const countManual = () =>
+      request.mock.calls.filter(([url]) => url === '/ours/business-profile/manual').length;
+    expect(countManual()).toBe(1);
+
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(false);
+    const savingBtn = screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement;
+    expect(savingBtn.disabled).toBe(true);
+    fireEvent.click(savingBtn);
+    fireEvent.keyDown(screen.getByLabelText('Business name'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByLabelText('One thing you do or sell'), { key: 'Enter' });
+    fireEvent.submit(form);
+    expect(countManual()).toBe(1);
+
+    // collapse again and let a 409 arrive while collapsed: state & lockout survive reopen
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(true);
+    await pending.finish(
+      jsonResponse({ message: 'Your business profile changed in another tab.' }, 409)
+    );
+    await waitFor(() => expect(screen.getByTestId('profile-owner-error')).toBeTruthy());
+    expect(wrapper.hidden).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(false);
+    const alert = screen.getByTestId('profile-owner-error');
+    expect(alert.textContent).toContain('changed in another tab');
+    const saveBtn = screen.getByRole('button', { name: 'Save my details' }) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe(
+      'Holloway Plumbing'
+    );
+    expect(
+      (screen.getByLabelText('One thing you do or sell') as HTMLInputElement).value
+    ).toBe('Boiler servicing');
+    fireEvent.click(saveBtn);
+    fireEvent.keyDown(screen.getByLabelText('Business name'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByLabelText('One thing you do or sell'), { key: 'Enter' });
+    fireEvent.submit(form);
+    expect(countManual()).toBe(1);
+
+    // explicit fresh latest resets OwnerStart cleanly
+    fireEvent.click(within(alert).getByTestId('profile-show-latest'));
+    await waitFor(() => expect(screen.queryByTestId('profile-owner-form')).toBeNull());
+    const resetToggle = screen.getByRole('button', { name: 'Enter my details instead' });
+    expect(resetToggle.getAttribute('aria-expanded')).toBe('false');
+
+    // genuine business switch also resets an opened form cleanly
+    fireEvent.click(resetToggle);
+    fireEvent.change(screen.getByLabelText('Business name'), {
+      target: { value: 'Org A Draft' },
+    });
+    currentUser.value = { orgId: 'org-b' };
+    view.rerender(page());
+    await screen.findByText('Org B site could not be reached.');
+    expect(screen.queryByTestId('profile-owner-form')).toBeNull();
+    const orgBToggle = screen.getByRole('button', { name: 'Enter my details instead' });
+    expect(orgBToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(orgBToggle);
+    expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe('');
+  });
+
+  it('preserves ReadyView "Add my website" typing, busy guard, and 409 lock across collapse/reopen until refreshed or switched', async () => {
+    const pending = holdResponse();
+    const readyA = makeProfile({
+      status: 'READY',
+      pages: [],
+      fields: withFields({
+        businessName: {
+          claims: [{ value: 'Org A Plumbing', origin: 'owner', sources: [] }],
+          ownerEdited: true,
+        },
+      }),
+    });
+    const readyB = makeProfile({
+      status: 'READY',
+      pages: [],
+      fields: withFields({
+        businessName: {
+          claims: [{ value: 'Org B Heating', origin: 'owner', sources: [] }],
+          ownerEdited: true,
+        },
+      }),
+    });
+    const cache = new Map();
+    const page = () =>
+      createElement(
+        SWRConfig,
+        { value: { provider: () => cache } },
+        createElement(BusinessProfilePage)
+      );
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-1', readyA)))
+      .mockReturnValueOnce(pending.pending)
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-a-2', readyA)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-b', 'ctx-b-1', readyB)));
+
+    const view = render(page());
+    await screen.findByText('Org A Plumbing');
+
+    const toggle = screen.getByRole('button', { name: 'Add my website' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('profile-start')).toBeNull();
+
+    // open, type, collapse, verify hidden wrapper (not flex) and no accessible controls, then reopen
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.change(screen.getByLabelText('Your website address'), {
+      target: { value: 'https://org-a.example' },
+    });
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const form = screen.getByTestId('profile-start');
+    const wrapper = form.parentElement!;
+    expect(wrapper.hidden).toBe(true);
+    expect(wrapper.className).toContain('hidden');
+    expect(wrapper.className).not.toContain('flex');
+    expect(screen.queryByRole('button', { name: 'Read my website' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Your website address' })).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(wrapper.hidden).toBe(false);
+    expect((screen.getByLabelText('Your website address') as HTMLInputElement).value).toBe(
+      'https://org-a.example'
+    );
+
+    // submit, collapse & reopen while busy: duplicate submit via click/Enter/submit stays blocked
+    fireEvent.click(screen.getByRole('button', { name: 'Read my website' }));
+    const countBuild = () =>
+      request.mock.calls.filter(([url]) => url === '/ours/business-profile/build').length;
+    expect(countBuild()).toBe(1);
+
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(false);
+    const startingBtn = screen.getByRole('button', { name: 'Starting…' }) as HTMLButtonElement;
+    expect(startingBtn.disabled).toBe(true);
+    fireEvent.click(startingBtn);
+    fireEvent.keyDown(screen.getByLabelText('Your website address'), { key: 'Enter' });
+    fireEvent.submit(form);
+    expect(countBuild()).toBe(1);
+
+    // collapse again and let a 409 arrive while collapsed: state & lockout survive reopen
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(true);
+    await pending.finish(
+      jsonResponse({ message: 'Your business profile changed in another tab.' }, 409)
+    );
+    await waitFor(() => expect(screen.getByTestId('profile-error')).toBeTruthy());
+    expect(wrapper.hidden).toBe(true);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(wrapper.hidden).toBe(false);
+    const alert = screen.getByTestId('profile-error');
+    expect(alert.textContent).toContain('changed in another tab');
+    const readBtn = screen.getByRole('button', { name: 'Read my website' }) as HTMLButtonElement;
+    expect(readBtn.disabled).toBe(true);
+    expect((screen.getByLabelText('Your website address') as HTMLInputElement).value).toBe(
+      'https://org-a.example'
+    );
+    fireEvent.click(readBtn);
+    fireEvent.keyDown(screen.getByLabelText('Your website address'), { key: 'Enter' });
+    fireEvent.submit(form);
+    expect(countBuild()).toBe(1);
+
+    // explicit fresh latest resets ReadyView's Add my website form cleanly
+    fireEvent.click(within(alert).getByTestId('profile-show-latest'));
+    await waitFor(() => expect(screen.queryByTestId('profile-start')).toBeNull());
+    const resetToggle = screen.getByRole('button', { name: 'Add my website' });
+    expect(resetToggle.getAttribute('aria-expanded')).toBe('false');
+
+    // genuine business switch also resets an opened form cleanly
+    fireEvent.click(resetToggle);
+    fireEvent.change(screen.getByLabelText('Your website address'), {
+      target: { value: 'https://stay-in-org-a.example' },
+    });
+    currentUser.value = { orgId: 'org-b' };
+    view.rerender(page());
+    await screen.findByText('Org B Heating');
+    expect(screen.queryByTestId('profile-start')).toBeNull();
+    const orgBToggle = screen.getByRole('button', { name: 'Add my website' });
+    expect(orgBToggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(orgBToggle);
+    expect((screen.getByLabelText('Your website address') as HTMLInputElement).value).toBe('');
+  });
+});
+
+describe('stale shared cache gating on /business-profile', () => {
+  const holdResponse = () => {
+    let respond!: (answer: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    return {
+      pending,
+      finish: (answer: Response) =>
+        act(async () => {
+          respond(answer);
+          await pending;
+        }),
+    };
+  };
+
+  it('does not poll stale cached CRAWLING behind a failed fresh load and resumes polling after a fresh CRAWLING load succeeds', async () => {
+    vi.useFakeTimers();
+    const cache = new Map();
+    const crawling = makeProfile({
+      status: 'CRAWLING',
+      websiteUrl: 'https://site-a.example/',
+      progress: { stage: 'reading', done: 1, total: 4 },
+    });
+    const OtherRoute = () => {
+      const { data } = useBusinessProfile();
+      return createElement('div', { 'data-testid': 'other-loaded' }, data?.context || 'loading');
+    };
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-stale-crawl', crawling)))
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-fresh-crawl', crawling)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-done', makeProfile({ status: 'READY' }))));
+
+    const first = render(
+      createElement(SWRConfig, { value: { provider: () => cache } }, createElement(OtherRoute))
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('other-loaded').textContent).toBe('ctx-stale-crawl');
+    first.unmount();
+
+    renderPage(cache);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByText('We couldn’t load your profile just now.')).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+
+    // stale cached CRAWLING must not trigger background polls behind a failed fresh load
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('We couldn’t load your profile just now.')).toBeTruthy();
+
+    // once fresh load succeeds with CRAWLING for this org, normal polling resumes
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId('profile-progress')).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1700);
+    });
+    expect(request).toHaveBeenCalledTimes(4);
+    expect(screen.getByTestId('profile-summary')).toBeTruthy();
+  });
+
+  it('does not poll stale cached CRAWLING behind a switched-business error on fresh load', async () => {
+    vi.useFakeTimers();
+    const cache = new Map();
+    const crawling = makeProfile({
+      status: 'CRAWLING',
+      websiteUrl: 'https://site-a.example/',
+      progress: { stage: 'reading', done: 1, total: 4 },
+    });
+    const OtherRoute = () => {
+      const { data } = useBusinessProfile();
+      return createElement('div', { 'data-testid': 'other-loaded' }, data?.context || 'loading');
+    };
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-stale-crawl', crawling)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-b', 'ctx-b-empty', null)));
+
+    const first = render(
+      createElement(SWRConfig, { value: { provider: () => cache } }, createElement(OtherRoute))
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('other-loaded').textContent).toBe('ctx-stale-crawl');
+    first.unmount();
+
+    renderPage(cache);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('profile-switched-business')).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('profile-switched-business')).toBeTruthy();
+  });
+
+  it('does not flash a stale cached error from another route before fresh load finishes', async () => {
+    const cache = new Map();
+    const fresh = holdResponse();
+    const OtherRoute = () => {
+      const { error } = useBusinessProfile();
+      return createElement('div', { 'data-testid': 'other-state' }, error ? 'errored' : 'loading');
+    };
+    request
+      .mockRejectedValueOnce(new Error('earlier outage'))
+      .mockReturnValueOnce(fresh.pending);
+
+    const first = render(
+      createElement(SWRConfig, { value: { provider: () => cache } }, createElement(OtherRoute))
+    );
+    await waitFor(() => expect(screen.getByTestId('other-state').textContent).toBe('errored'));
+    first.unmount();
+
+    renderPage(cache);
+    expect(screen.queryByText('We couldn’t load your profile just now.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+
+    await fresh.finish(jsonResponse(responseFor('org-a', 'ctx-fresh', null)));
+    await screen.findByTestId('profile-start');
+    expect(screen.queryByText('We couldn’t load your profile just now.')).toBeNull();
+  });
+});
