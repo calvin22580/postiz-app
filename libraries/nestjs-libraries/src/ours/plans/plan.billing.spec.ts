@@ -1684,7 +1684,11 @@ describe('a paid-up read that couldn’t be applied', () => {
     expect(await plans.applyBillingUpdate('stripe', live('org-1', 'sub_1', growth.key), at('10:03:30'), beforeEnd, true)).toEqual({
       result: 'stale',
     });
-    expect((await plans.current('org-1')).status).toBe('ended');
+    // The clock is frozen at 10:00. Check access after the 10:03 end
+    // and the late 10:03:30 reply, using the same clock as the decisions.
+    const afterRetry = await plans.current('org-1', at('10:03:30'));
+    expect(afterRetry.row.trialEndsAt).toEqual(at('10:03:00'));
+    expect(afterRetry.status).toBe('ended');
 
     // replacement subscription: retried old subscription read stays stale
     await plans.applyBillingUpdate('stripe', live('org-1', 'sub_2', growth.key), at('10:04:00'));
