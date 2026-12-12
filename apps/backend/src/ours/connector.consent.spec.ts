@@ -14,9 +14,9 @@ vi.mock('@gitroom/nestjs-libraries/throttler/throttler.provider', () => ({ Throt
 
 const org = { id: 'business-a', name: 'Example Roofing', users: [{ id: 'other' }] } as unknown as Organization;
 const user = { id: 'owner' } as User;
-const status = (on: boolean) => new ConnectorController({
+const status = (on: boolean, workspace: Organization = org) => new ConnectorController({
   status: () => ({ on, profileShared: false }),
-} as never).status(org);
+} as never).status(workspace);
 
 describe('business named on the assistant consent page', () => {
   it('shares only the current name and id when enabled', () => {
@@ -24,6 +24,8 @@ describe('business named on the assistant consent page', () => {
       on: true, profileShared: false, workspace: { id: 'business-a', name: 'Example Roofing' },
     });
     expect(status(false)).toEqual({ on: false, profileShared: false });
+    expect(status(true, { ...org, name: '  ' })).not.toHaveProperty('workspace');
+    expect(status(true, { ...org, id: '' })).not.toHaveProperty('workspace');
   });
 
   it('keeps the selected id after validation and aborts authorisation when tabs change business', async () => {

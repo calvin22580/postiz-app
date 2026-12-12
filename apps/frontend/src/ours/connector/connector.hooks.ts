@@ -56,7 +56,9 @@ export const useConnectorStatus = () => {
       if (!res.ok) throw new Error('load failed');
       return res.json();
     },
-    { revalidateOnFocus: false }
+    // Keep the displayed organisation steady until a deliberate reload.
+    // The authorisation route rejects a different active organisation.
+    { revalidateOnFocus: false, revalidateOnReconnect: false }
   );
 };
 

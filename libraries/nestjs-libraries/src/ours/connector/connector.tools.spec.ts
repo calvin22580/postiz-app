@@ -1,6 +1,7 @@
 // OURS (2026-12-12): exercise our descriptions and validation against the
 // actual upstream tool schemas. Channel lookups and writes stay in memory.
 import { describe, expect, it, vi } from 'vitest';
+import dayjs from 'dayjs';
 import { standardSchemaToJSONSchema } from '@mastra/core/schema';
 import type { z } from 'zod';
 import { runWithContext } from '@gitroom/nestjs-libraries/chat/async.storage';
@@ -26,7 +27,7 @@ const setup = () => {
   };
   const posts = {
     validatePosts: vi.fn(async () => [{ valid: true, errors: true }]),
-    createPost: vi.fn(async () => [{ postId: 'draft-1', integration: post.integrationId }]),
+    createPost: vi.fn(async (_org: string, _draft: { date: string }) => [{ postId: 'draft-1', integration: post.integrationId }]),
   };
   const upstream = {
     integrationList: new IntegrationListTool(integrations as never).run(),
@@ -88,6 +89,8 @@ describe('assistant draft inputs', () => {
       '2026-12-15T24:00:00',
       '2026-12-15T10:60:00Z',
       '2026-12-15T10:00:00+00:60',
+      '2026-12-15T10:00:00+24:00',
+      '2026-12-15T10:00:00+01',
     ];
     for (const socialPost of [
       [],
@@ -107,9 +110,13 @@ describe('assistant draft inputs', () => {
     ['2027-10-31T01:30:00', '2027-10-31T01:30:00Z'],
     ['2027-06-08T10:00:00+01:00', '2027-06-08T10:00:00+01:00'],
     ['2027-06-08T05:00:00-04:00', '2027-06-08T05:00:00-04:00'],
+    ['2027-06-08T10:00:00+0100', '2027-06-08T10:00:00+0100'],
   ])('keeps UTC calendar entries and explicit offsets unambiguous for %s', async (input, expected) => {
     const { posts, execute } = setup();
     await execute([{ ...post, date: input }]);
+    // PostsRepository stores the result of dayjs(date).toDate().
+    const sent = posts.createPost.mock.calls[0];
+    expect(dayjs(sent[1].date).toDate().getTime()).toBe(Date.parse(expected));
     expect(posts.createPost).toHaveBeenCalledExactlyOnceWith(
       'workspace',
       expect.objectContaining({ type: 'draft', date: expected }),
