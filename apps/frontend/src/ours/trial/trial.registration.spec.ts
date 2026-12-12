@@ -702,16 +702,18 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
 
   it('retains the sign-in destination on /auth without saving ad details', () => {
     const target = new URL('/calendar', window.location.origin).href;
-    window.history.replaceState(null, '', '/auth?utm_source=ad&returnUrl=' + encodeURIComponent(target));
-    localStorage.setItem('returnUrl', target);
-    try {
-      render(createElement(TrialRegistration));
-      expect(window.location.search).toBe('?returnUrl=' + encodeURIComponent(target));
-      expect(localStorage.getItem('returnUrl')).toBe(target);
-      expect(mock.fetch).not.toHaveBeenCalled();
-    } finally {
-      localStorage.removeItem('returnUrl');
-    }
+    window.history.replaceState(
+      null,
+      '',
+      '/auth?utm_source=ad&returnUrl=' + encodeURIComponent(target)
+    );
+    const removeItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => target, removeItem });
+    render(createElement(TrialRegistration));
+    expect(window.location.search).toBe('?returnUrl=' + encodeURIComponent(target));
+    expect(removeItem).not.toHaveBeenCalledWith('returnUrl');
+    expect(removeItem).toHaveBeenCalledWith('utm');
+    expect(mock.fetch).not.toHaveBeenCalled();
   });
 
   it('focuses email on invalid Step 1 submit, wires aria-invalid/describedby, and clears on edit', async () => {
