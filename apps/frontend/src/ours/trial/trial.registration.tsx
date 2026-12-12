@@ -6,7 +6,7 @@
 // Step 2 completes sign-up via POST /auth/trial/complete ({ email, code,
 // company, password }) and only shows confirmation on HTTP 200 { created: true }
 // with a manual Sign in link (/auth/login) and no automatic sign-in.
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -121,11 +121,17 @@ function isWarningError(kind: TrialCompleteErrorKind): boolean {
   return kind === 'disabled' || kind === 'throttled' || kind === 'unavailable';
 }
 
+// React reads the server snapshot for the HTML and during hydration.
+// There are no further changes to subscribe to once this form is interactive.
+const subscribe = () => () => {};
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+
 export function TrialRegistration() {
   const fetch = useFetch();
   const { getAndClear: clearReturnUrl } = useReturnUrl();
 
-  const [hydrated, setHydrated] = useState(false);
+  const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
   const [email, setEmail] = useState('');
   const [requestedEmail, setRequestedEmail] = useState('');
@@ -181,7 +187,6 @@ export function TrialRegistration() {
 
   useEffect(() => {
     mountedRef.current = true;
-    setHydrated(true);
     scrubTrialUrlQuery();
     clearPrivacyStorage();
     return () => {

@@ -6,7 +6,7 @@
 // stale-async isolation, duplicate/error recovery and secret hygiene.
 // No running app, network requests or secrets.
 import { act, createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToString } from 'react-dom/server';
 import {
   cleanup,
   fireEvent,
@@ -623,16 +623,20 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
 
 describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobile touch targets', () => {
   it('blocks native form submission before React hydrates and enables submit after hydration', () => {
-    const ssrHtml = renderToStaticMarkup(createElement(TrialRegistration));
+    const ssrHtml = renderToString(createElement(TrialRegistration));
     expect(ssrHtml).toContain('method="post"');
     expect(ssrHtml).toMatch(
       /<button[^>]*type="submit"[^>]*disabled[^>]*>Send my code<\/button>/
     );
 
-    render(createElement(TrialRegistration));
+    const container = document.body.appendChild(document.createElement('div'));
+    container.innerHTML = ssrHtml;
+    const before = container.querySelector('button[type="submit"]');
+    render(createElement(TrialRegistration), { container, hydrate: true });
     const submit = screen.getByRole('button', {
       name: 'Send my code',
     }) as HTMLButtonElement;
+    expect(submit).toBe(before);
     expect(submit.disabled).toBe(false);
   });
 
