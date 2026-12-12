@@ -831,9 +831,10 @@ describe("upstream's password reset and activation resend while trials are on", 
     }
     const f = setup();
     const handle = vi.fn(() => of('upstream'));
-    const run = async (controller: Function, handler: Function, type = 'http') => {
+    type ContextArgs = ConstructorParameters<typeof ExecutionContextHost>;
+    const run = async (controller: ContextArgs[1], handler: ContextArgs[2], type = 'http') => {
       const context = new ExecutionContextHost(
-        [req({ email: f.email, other: 'x' }, { headers: {} })], controller as never, handler
+        [req({ email: f.email, other: 'x' }, { headers: {} })], controller, handler
       );
       context.setType(type);
       return lastValueFrom(await f.interceptor.intercept(context, { handle }));
@@ -842,7 +843,7 @@ describe("upstream's password reset and activation resend while trials are on", 
     for (const [controller, handler] of [
       [AuthController, AuthController.prototype.login], [AuthController, AuthController.prototype.forgotReturn],
       [AuthController, AuthController.prototype.activate], [TrialSignupController, TrialSignupController.prototype.request],
-    ]) await expect(run(controller, handler)).resolves.toBe('upstream');
+    ] as const) await expect(run(controller, handler)).resolves.toBe('upstream');
     await expect(run(AuthController, AuthController.prototype.forgot, 'rpc')).resolves.toBe('upstream');
     expect(handle).toHaveBeenCalledTimes(5);
     expect(redis.eval).not.toHaveBeenCalled();
