@@ -32,6 +32,18 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   homepage. Keep it true to `gmb.provider.ts` and the privacy policy; when
   Google Business Profile goes live, change "on the way" here too.
 
+## Sample week (`/sample-week/`)
+
+Like the homepage, `public/sample-week/index.html` is hand-written. Keep its
+five fictional drafts readable without JavaScript. The shorter alternatives
+live in `data-short`. The script keeps choices in memory only. The email link
+has a fixed subject and must never include edits. Both pages use the K logo
+for link previews while the shared image still carries the old slogan.
+
+Update the hand-written pages’ dates in `sitemap()` in `build-pages.mjs` when
+their content changes. Run `pnpm exec vitest run --config ours/vitest.config.mts ours/site/pages`
+from the repo root to check the sample, brand and legal pages.
+
 ## The app page (`/app/`)
 
 `public/app/` is one plain page about the app itself: what it does, which
@@ -105,7 +117,7 @@ and footer as the guides.
   explain why we ask for Google data, which is why the page carries the
   Limited Use sentence. Move a platform from `next` to `now` only once
   customers can connect it on the live app, and change the homepage's
-  "Where your posts go" and "On the way" lists in the same commit.
+  "Accounts you can connect" and "On the way" lists in the same commit.
 - **Updates** is a short dated log of real changes (newest first). Add an
   entry when something changes that a customer would care about: a new
   platform, a new feature switched on, a price change. Never backdate, never
