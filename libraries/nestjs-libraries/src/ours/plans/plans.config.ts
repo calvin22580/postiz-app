@@ -212,6 +212,12 @@ export const billingMode = (env: NodeJS.ProcessEnv = process.env): BillingMode =
   return 'off';
 };
 
+// Opt-in switch (default off) independent from billingMode(): stops all new
+// in-app upgrades and checkouts while keeping existing subscribers' management
+// portal, cancellation and signed webhooks working.
+export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.OURS_TRIAL_ONLY === 'true';
+
 // The Stripe price for a plan is found by this lookup key, so price ids never
 // need copying into settings. ours/README.md has the setup.
 export const stripeLookupKey = (planKey: string) => `ours_plan_${planKey}_monthly`;
