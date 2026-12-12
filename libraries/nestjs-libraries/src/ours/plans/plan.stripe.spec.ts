@@ -747,13 +747,15 @@ describe('Stripe webhook', () => {
     expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
     expect(lookup).toHaveBeenCalledTimes(1);
     // with where the organisation's billing stood before Stripe was read, so
-    // it isn't applied if another decision was saved meanwhile
+    // it isn't applied if another decision was saved meanwhile, and no
+    // earlier live read of this delivery to carry
     expect(repo.billingRevision).toHaveBeenCalledWith('org-1');
     expect(repo.applyBillingUpdate).toHaveBeenCalledWith(
       'stripe',
       { state: 'live', orgId: 'org-1', externalId: 'sub_1', planKey: 'growth' },
       expect.any(Date),
-      7
+      7,
+      false
     );
   });
 

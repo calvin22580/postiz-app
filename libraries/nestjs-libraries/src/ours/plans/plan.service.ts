@@ -442,6 +442,11 @@ export class PlanService {
         return { ok: false, retry: false };
       }
       let orgId = webhook.orgId;
+      // a live read of this delivery that wasn't applied: still true of when
+      // it was read, so a later read that sees the same subscription of the
+      // same organisation ended knows it was paid for first. A price we
+      // don't know is never applied, so it doesn't count.
+      let unapplied: { orgId: string; externalId: string } | undefined;
       for (let read = 0; read < WEBHOOK_READS; read++) {
         // where the organisation's billing stands before the provider is
         // read: the decision is only applied if nothing was saved since, so
@@ -453,12 +458,16 @@ export class PlanService {
         if (update.state === 'ignore') {
           return { ok: true, retry: false };
         }
+        const seenLive = unapplied?.orgId === update.orgId && unapplied.externalId === update.externalId;
+        if (update.state === 'live' && PAID_PLANS.some((p) => p.key === update.planKey)) {
+          unapplied = { orgId: update.orgId, externalId: update.externalId };
+        }
         if (readFrom === undefined || update.orgId !== orgId) {
           // read without knowing its organisation's billing: read again
           orgId = update.orgId;
           continue;
         }
-        const done = await this.applyBillingUpdate(provider.name, update, observedAt, readFrom);
+        const done = await this.applyBillingUpdate(provider.name, update, observedAt, readFrom, seenLive);
         if (done?.result !== 'stale') {
           return { ok: true, retry: false };
         }
@@ -477,12 +486,15 @@ export class PlanService {
   // billing revision noted before it was read; when another decision was
   // saved since, nothing is applied and the result is 'stale' (read again).
   // Without it, the caller vouches that it read the provider after every
-  // decision saved so far (see PlanRepository). null: nothing to apply.
+  // decision saved so far (see PlanRepository). seenLive: the same delivery
+  // read this subscription live first and couldn't apply it. null: nothing
+  // to apply.
   async applyBillingUpdate(
     providerName: string,
     update: BillingUpdate,
     observedAt: Date = new Date(),
-    readFrom?: number
+    readFrom?: number,
+    seenLive = false
   ): Promise<BillingResult | null> {
     if (update.state === 'ignore') {
       return null;
@@ -496,7 +508,7 @@ export class PlanService {
     }
     // the plan row every decision for the organisation waits its turn on
     await this.current(orgId);
-    const done = await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);
+    const done = await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom, seenLive);
     const what = `${update.state} decision for ${providerName} ${externalId}`;
     switch (done.result) {
       case 'started':

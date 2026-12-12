@@ -603,7 +603,11 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   servers' clocks say. `ours_billing_subscription` keeps the latest decision
   for each subscription, so a cancellation that finishes before the first
   confirmation is saved still ends the plan. An older subscription read
-  before its replacement ended can't reopen the plan.
+  before its replacement ended can't reopen the plan. A live read that
+  can't be applied (the event names no organisation, or another one, or a
+  decision was saved meanwhile) is never applied as live, but when the same
+  delivery then reads that subscription ended, for the same organisation,
+  the free trial it replaced ends too.
   It never throws; a failure answers 500 and Stripe retries. A second live
   subscription for one organisation, a subscription named by another
   organisation, or a price we don't know, is logged as an error for a person
@@ -615,7 +619,11 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   plan on the date Stripe ended them: `ended_at`, or `canceled_at` once
   cancelled, or `trial_end` once paused. Stripe keeps no date for unpaid, so
   that end dates from the first read that saw it, and the date stays the
-  same whichever delivery is saved first.
+  same whichever delivery is saved first. Later reads of the same end, a
+  cancellation after an unpaid month included, keep its first date until
+  the subscription is paid for or resumed. A plan that ended before
+  `ours_billing_subscription` existed (12/12/2026) keeps its end date the
+  same way.
 - **VAT:** with `OURS_VAT_REGISTERED=true`, Checkout adds VAT with Stripe Tax
   (`automatic_tax`), so Stripe Tax must be set up with the UK registration
   first. Prices in Stripe stay before VAT ("exclusive").

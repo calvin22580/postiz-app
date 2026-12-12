@@ -125,13 +125,14 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     const now = new Map<string, Stripe.Subscription>();
     const holds: { when: 'before' | 'after'; reached: () => void; released: Promise<void> }[] = [];
     const reads = vi.spyOn(StripePaymentProvider.prototype, 'subscriptionFor').mockImplementation(async (event) => {
-      const object = event.data.object as { id?: string };
+      const object = event.data.object as { object?: string; id?: string; subscription?: string };
+      const id = object.object === 'subscription' ? object.id : object.subscription;
       const hold = holds.shift();
       hold?.reached();
       if (hold?.when === 'before') {
         await hold.released;
       }
-      const seen = object.id ? now.get(object.id) : undefined;
+      const seen = id ? now.get(id) : undefined;
       if (hold?.when === 'after') {
         await hold.released;
       }
@@ -163,6 +164,25 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       object: 'event',
       type: 'customer.subscription.updated',
       data: { object: { object: 'subscription', id, metadata: { organizationId: orgId } } },
+    });
+    const header = new Stripe('sk_test_x').webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+    return plans.paymentWebhook('stripe', Buffer.from(payload), header);
+  };
+  // checkout completing for a subscription; named: the organisation the
+  // session names, if any
+  const deliverCheckout = (plans: PlanService, id: string, named?: string) => {
+    const payload = JSON.stringify({
+      id: `evt_${randomUUID()}`,
+      object: 'event',
+      type: 'checkout.session.completed',
+      data: {
+        object: {
+          object: 'checkout.session',
+          id: `cs_${randomUUID()}`,
+          subscription: id,
+          ...(named ? { metadata: { organizationId: named } } : {}),
+        },
+      },
     });
     const header = new Stripe('sk_test_x').webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
     return plans.paymentWebhook('stripe', Buffer.from(payload), header);
@@ -204,6 +224,10 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       .billingRevision;
   const records = (externalId: string) =>
     main.db.oursBillingSubscription.findMany({ where: { externalId }, select: { organizationId: true, state: true, terminal: true } });
+  const trialEndsAt = async (orgId: string) =>
+    (await main.db.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: { trialEndsAt: true } }))!
+      .trialEndsAt;
+  const inSeconds = (date: Date) => Math.floor(date.getTime() / 1000);
 
   it('keeps the plan ended when the first confirmation is saved after the cancellation', async () => {
     const org = newOrg();
@@ -411,6 +435,107 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       plan: 'trial',
       externalId: subB,
     });
+    expect(await status(org)).toBe('ended');
+  });
+
+  // A delivery's read of the paid subscription is saved late, after another
+  // process saved it unpaid (or paused) at 23:50 UK time; the same delivery
+  // reads it again, still ended, and it is cancelled after midnight. The plan
+  // keeps the first end. The clock is faked so unpaid reads are dated exactly.
+  it('keeps the first end when a live read saved late is read again, then cancelled the next day', async () => {
+    const firstEnd = new Date('2030-05-21T22:50:00Z');
+    const later = new Date('2030-05-21T23:10:00Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (const why of ['unpaid', 'paused'] as const) {
+        const org = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        vi.setSystemTime(new Date('2030-05-21T10:00:00Z'));
+        await main.plans.applyBillingUpdate('stripe', live(org, sub), new Date());
+        const other = plansOn();
+        const stripe = fakeStripe();
+        stripe.set(org, sub);
+        const slow = stripe.hold('after');
+        const late = deliver(main.plans, org, sub);
+        await slow.reached;
+        vi.setSystemTime(firstEnd);
+        stripe.set(org, sub, why === 'unpaid' ? { status: 'unpaid' } : { status: 'paused', trial_end: inSeconds(firstEnd) });
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        slow.release();
+        expect(await late).toEqual(OK);
+        expect(await trialEndsAt(org)).toEqual(firstEnd);
+        vi.setSystemTime(later);
+        stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(later) });
+        expect(await deliver(other.plans, org, sub)).toEqual(OK);
+        expect(await trialEndsAt(org)).toEqual(firstEnd);
+        expect(await status(org)).toBe('ended');
+        stripe.reads.mockRestore();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Checkout completes during the free trial, and the event names no
+  // organisation (or another one), so its first read of the live
+  // subscription only says whose it is; the owner cancels while it is out.
+  // The free trial ends, whether or not another process saved the
+  // cancellation in between, and the organisation the event named gets
+  // nothing.
+  it('ends a free trial when a checkout is cancelled while a delivery not naming its organisation reads it', async () => {
+    for (const naming of ['none', 'another'] as const) {
+      for (const savedBetween of [true, false]) {
+        const org = newOrg();
+        const named = newOrg();
+        const sub = `sub_${randomUUID()}`;
+        await main.plans.current(org);
+        const other = plansOn();
+        const stripe = fakeStripe();
+        stripe.set(org, sub);
+        const slow = stripe.hold('after');
+        const confirmation = deliverCheckout(main.plans, sub, naming === 'another' ? named : undefined);
+        await slow.reached;
+        stripe.set(org, sub, { status: 'canceled', ended_at: inSeconds(t(30)) });
+        if (savedBetween) {
+          expect(await deliver(other.plans, org, sub)).toEqual(OK);
+          expect(await status(org)).toBe('trial');
+        }
+        slow.release();
+        expect(await confirmation).toEqual(OK);
+        expect(await status(org)).toBe('ended');
+        await expect(main.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+        expect(await trialEndsAt(org)).toEqual(t(30));
+        expect(await records(sub)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+        expect(await main.db.oursPlanSubscription.findUnique({ where: { organizationId: named }, select: { id: true } })).toBeNull();
+        stripe.reads.mockRestore();
+      }
+    }
+  });
+
+  // A plan that ended with its subscription before billing records were
+  // kept (12/12/2026) has no record yet: it keeps that end through repeats,
+  // and only a payment starts a new one.
+  it('keeps the end of a plan that ended before billing records were kept, until it is paid for again', async () => {
+    const org = newOrg();
+    const sub = `sub_${randomUUID()}`;
+    await main.plans.current(org);
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: org },
+      data: { plan: 'trial', paymentProvider: 'stripe', externalId: sub, trialEndsAt: t(0) },
+      select: { id: true },
+    });
+    const stripe = fakeStripe();
+    stripe.set(org, sub, { status: 'unpaid' });
+    expect(await deliver(main.plans, org, sub)).toEqual(OK);
+    expect(await deliver(plansOn().plans, org, sub)).toEqual(OK);
+    expect(await trialEndsAt(org)).toEqual(t(0));
+    expect(await status(org)).toBe('ended');
+    stripe.set(org, sub);
+    expect(await deliver(main.plans, org, sub)).toEqual(OK);
+    expect(await status(org)).toBe('active');
+    stripe.set(org, sub, { status: 'paused', trial_end: inSeconds(t(40)) });
+    expect(await deliver(main.plans, org, sub)).toEqual(OK);
+    expect(await trialEndsAt(org)).toEqual(t(40));
     expect(await status(org)).toBe('ended');
   });
 });
