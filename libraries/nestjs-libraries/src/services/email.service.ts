@@ -64,7 +64,8 @@ export class EmailService {
     to: string,
     subject: string,
     html: string,
-    replyTo?: string
+    replyTo?: string,
+    privateDelivery = false // OURS (2026-12-12): provider responses and errors can contain the recipient
   ) {
     [subject, html] = [rebrandText(subject), rebrandText(html)]; // OURS (2026-11-15): our brand name in every email
     if (to.indexOf('@') === -1) {
@@ -152,16 +153,16 @@ export class EmailService {
           replyTo,
           headers
         );
-        console.log(sends);
+        if (!privateDelivery) console.log(sends); // OURS (2026-12-12)
         return;
       } catch (err) {
         lastErr = err;
-        console.log(`Email attempt ${attempt + 1}/3 failed:`, err);
+        if (!privateDelivery) console.log(`Email attempt ${attempt + 1}/3 failed:`, err); // OURS (2026-12-12)
         if (attempt < 2) {
           await timer(700);
         }
       }
     }
-    console.log(`Email to ${to} failed after 3 attempts:`, lastErr);
+    if (!privateDelivery) console.log(`Email to ${to} failed after 3 attempts:`, lastErr); // OURS (2026-12-12)
   }
 }
