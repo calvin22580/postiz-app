@@ -44,6 +44,10 @@ import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.r
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
+import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
+import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
+import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
+import { ownerInvitesOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -56,16 +60,21 @@ const authenticatedController = [
   BlogPostsController,
   SearchController,
   ConnectorController,
+  ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
 // No sign-in: callers prove who they are another way (Stripe signs its
 // webhooks)
-const publicController = [StripeWebhookController];
+const publicController = [
+  StripeWebhookController,
+  ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
+];
 
 @Module({
   imports: [],
   controllers: [...authenticatedController, ...publicController],
   providers: [
+    ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
     BusinessProfileService,
     BusinessProfileRepository,
     AiUsageService,
