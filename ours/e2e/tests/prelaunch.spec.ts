@@ -6,23 +6,8 @@
 // ANTHROPIC_API_KEY, and the database reachable at E2E_DATABASE_URL (default:
 // the local dev database). See ours/README.md.
 import { Page, expect, test } from '@playwright/test';
-import { Client } from 'pg';
-import { BACKEND, setUkDates, signUp } from './helpers';
+import { BACKEND, query, setUkDates, signUp } from './helpers';
 import { startTestSite } from './fixtures/test.site';
-
-const DATABASE_URL =
-  process.env.E2E_DATABASE_URL ||
-  'postgresql://postiz-local:postiz-local-pwd@localhost:5432/postiz-db-local';
-
-const query = async <T = any>(sql: string, params: unknown[]) => {
-  const client = new Client({ connectionString: DATABASE_URL });
-  await client.connect();
-  try {
-    return (await client.query(sql, params)).rows as T[];
-  } finally {
-    await client.end();
-  }
-};
 
 // The first channel is added from the onboarding screen sign-up lands on.
 const connectSandbox = async (page: Page, name: string, fromOnboarding: boolean) => {

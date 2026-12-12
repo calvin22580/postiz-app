@@ -5,6 +5,22 @@ measured on a fixed, labelled test set (`ours/docs/content-engine.md`,
 "Adding or changing a step"). Results stay on your machine (`runs/` is not
 committed).
 
+## Running a test set on GitHub
+
+Paid runs need an API key. Rather than putting one on a laptop, start the
+**"Run AI tests (ours)"** workflow (`.github/workflows/ours-ai-tests.yml`)
+from the repo's Actions tab, or with
+`gh api -X POST repos/calvin22580/postiz-app/actions/workflows/ours-ai-tests.yml/dispatches -f ref=main -f 'inputs[suite]=blog-checker'`.
+It runs one suite (`blog-checker`, `caption-checker`, `memory`, `search` or
+`photos`) with the same repository secrets the app's deploy sends
+(`ANTHROPIC_API_KEY`, `OURS_DATAFORSEO_LOGIN`/`OURS_DATAFORSEO_PASSWORD`,
+`OURS_GEMINI_API_KEY`), stops before spending anything if the suite's key is
+missing, and puts each `summary.md` in the job summary and the `runs/` folders
+in the `ai-test-results` artifact. Optional inputs: `models`, `reps` (1 to 5),
+`limit` (the two Checkers only) and `set`. Every run spends real money, so
+start a Checker with `limit` for a pilot, as below. The `photos` suite needs
+photo touch-ups on the branch it runs from.
+
 ## The Checker (E2)
 
 `checker/sets/<name>/cases.json` holds:
@@ -67,6 +83,26 @@ The Checker ships when it catches at least 95% of clear mistakes and keeps
 at least 95% of true posts, the caption bar. Posts written by the app's blog
 writer should be added as more true cases once there are some.
 
+## Search data (D1)
+
+`ours/eval/search/run.sh` is a live check of the search data provider, not a
+scored test set. For each made-up business in `search/sets/<name>/businesses.json`
+(services and town, shaped like a business profile), it builds the searches
+the app would ask about and calls the provider the same way "Searches that
+matter" does, then prints the figures, what the owner would be offered and
+what each call cost.
+
+```
+ours/eval/search/run.sh --set sample                                         # Simulated figures, free
+OURS_DATAFORSEO_LOGIN=… OURS_DATAFORSEO_PASSWORD=… ours/eval/search/run.sh --set sample
+```
+
+With the DataForSEO login set, the two sample businesses make four calls,
+a few cents in all (a new DataForSEO account's free $1 covers it). The run
+fails if a call errors or DataForSEO returns no figures at all, which is how
+a wrong request shape would show up. Run it once before `OURS_SEARCH_REPORT`
+goes on.
+
 ## The Memory keeper (E4)
 
 `ours/eval/memory/run.sh` runs the Memory keeper over scripted owner histories and scores what it learned. Each business in `sets/personas/history.json` has four weeks of owner actions (E1 signals) with planted habits (removes exclamation marks, rejects salesy posts, says "pop in"), and traps:
@@ -101,6 +137,18 @@ ANTHROPIC_API_KEY=… ours/eval/memory/run.sh writer --writer anthropic --from o
 ```
 
 The writer is the app's (Opus 5.5 by default, `--model` to change it). One run is six weeks of captions, about $0.40 to $0.60.
+
+## Weekly posts for every channel
+
+`ours/eval/platforms/run.sh` checks the posts written for the platforms added after Facebook, Instagram and LinkedIn. The app's caption writer writes one week for each fictional business in `checker/sets/unseen` (three businesses), three platforms at a time as a three-platform plan does: X, Threads and Bluesky; Google Business Profile, Pinterest and Tumblr; Mastodon, Telegram and Discord. The app's hard rules then check each caption, including each platform's length, hashtag, link and contact rules.
+
+```
+ours/eval/platforms/run.sh                                  # demo writer: free, checks the plumbing
+ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic
+ANTHROPIC_API_KEY=… ours/eval/platforms/run.sh --writer anthropic --groups "facebook,instagram,linkedin"
+```
+
+The run writes `runs/<time>/summary.md` (per platform: captions written, kept, the longest against the limit, the most hashtags against the limit, and every dropped caption with its reason) and `runs/<time>/captions.md` (every kept caption, to read for style). The writer is the app's (Opus 5.5 by default, `--model` to change it). The default run is nine weeks of captions, about $0.80 to $1. It also runs on GitHub's machines with the stored key: the "Run AI tests (ours)" workflow, suite `platforms`.
 
 ## Photo touch-ups
 

@@ -17,6 +17,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { countLength } from '@gitroom/helpers/utils/count.length';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
@@ -32,9 +33,11 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  isRealChannelPostsEnabled,
   isSeasonalFact,
   longDate,
   nextWeekStart,
+  platformForProvider,
   POSTING_DAYS,
   scheduledFor,
   toneFromProfile,
@@ -369,28 +372,42 @@ export class CaptionService {
     );
   }
 
-  // Channels a caption may be scheduled on. Only Sandbox channels for now:
-  // real accounts come with the review screen.
+  // Channels a caption may be scheduled on: Sandbox channels, and with
+  // OURS_REAL_CHANNEL_POSTS on, the business's own channels on the platforms
+  // we write for. platform is null for a Sandbox channel, which takes a post
+  // for any platform.
   async getChannels(orgId: string) {
-    if (!isSandboxEnabled()) {
-      return { sandboxEnabled: false, channels: [] };
+    const sandboxEnabled = isSandboxEnabled();
+    const realEnabled = isRealChannelPostsEnabled();
+    if (!sandboxEnabled && !realEnabled) {
+      return { sandboxEnabled, realEnabled, channels: [] };
     }
     const list = await this._integrationService.getIntegrationsList(orgId);
     return {
-      sandboxEnabled: true,
+      sandboxEnabled,
+      realEnabled,
       channels: list
         .filter(
           (i) =>
-            i.providerIdentifier === SANDBOX_IDENTIFIER &&
-            !i.disabled &&
-            !i.inBetweenSteps &&
-            !i.refreshNeeded
+            (sandboxEnabled && i.providerIdentifier === SANDBOX_IDENTIFIER) ||
+            (realEnabled && !!platformForProvider(i.providerIdentifier))
         )
-        .map((i) => ({ id: i.id, name: i.name })),
+        .filter((i) => !i.disabled && !i.inBetweenSteps && !i.refreshNeeded)
+        .map((i) => ({
+          id: i.id,
+          name: i.name,
+          picture: i.picture,
+          identifier: i.providerIdentifier,
+          platform: platformForProvider(i.providerIdentifier)?.key || null,
+          // what the owner picks before approving, from the channel's own list
+          choose: platformForProvider(i.providerIdentifier)?.choose || null,
+        })),
     };
   }
 
-  async approve(orgId: string, draftId: string, integrationId: string) {
+  // choice: what the owner picked from the channel's own list, for platforms
+  // that need one (a Discord channel, a Pinterest board)
+  async approve(orgId: string, draftId: string, integrationId: string, choice?: string) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
       throw new HttpException('Caption not found', 404);
@@ -404,14 +421,41 @@ export class CaptionService {
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
     }
-    const channel = (await this.getChannels(orgId)).channels.find(
-      (c) => c.id === integrationId
-    );
+    const { realEnabled, channels } = await this.getChannels(orgId);
+    const channel = channels.find((c) => c.id === integrationId);
     if (!channel) {
       throw new HttpException(
-        'Choose a Sandbox channel. Scheduling to real social media accounts is not switched on yet.',
+        realEnabled
+          ? 'Choose one of your channels for this post.'
+          : 'Choose a Sandbox channel. Scheduling to real social media accounts is not switched on yet.',
         400
       );
+    }
+    const platform = CAPTION_PLATFORMS.find((p) => p.key === draft.platform);
+    // a real channel takes only posts written for its own platform
+    if (channel.platform && channel.platform !== platform?.key) {
+      throw new HttpException(
+        `This post was written for ${platform?.label || 'another platform'}. Choose one of your ${platform?.label || 'matching'} channels for it.`,
+        400
+      );
+    }
+    const settings: Record<string, unknown> = { __type: channel.identifier };
+    if (channel.platform && platform) {
+      Object.assign(settings, platform.postSettings);
+      if (platform.choose) {
+        const picked = (choice || '').trim();
+        if (!picked) {
+          throw new HttpException(`Choose a ${platform.choose.label} for this post first.`, 400);
+        }
+        settings[platform.choose.setting] = picked;
+      }
+      // the owner's own photo counts as a picture too (photo touch-ups)
+      if (platform.needsPicture && !this.graphicLayoutFor(draft) && !(draft.photoId && isPhotoEditingEnabled())) {
+        throw new HttpException(
+          `${platform.label} posts need a picture. Choose a ${isPhotoEditingEnabled() ? 'graphic or photo' : 'graphic'} for this post first.`,
+          400
+        );
+      }
     }
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
@@ -424,6 +468,8 @@ export class CaptionService {
     let graphicPath: string | null = null;
     let mediaId: string | null = null;
     let madeWithAi = false;
+    // why the channel's own rules refused the post, to tell the owner
+    let refused = '';
     try {
       // the graphic is drawn now, from the profile and brand kit as they are
       // (or the owner's photo is read, in the version they chose), and saved
@@ -449,7 +495,7 @@ export class CaptionService {
               group: makeId(10),
               // a touched-up photo asks for the platform's "made with AI"
               // label where it has one
-              settings: { __type: SANDBOX_IDENTIFIER, ...(madeWithAi ? { [MADE_WITH_AI_SETTING]: true } : {}) },
+              settings: { ...settings, ...(madeWithAi ? { [MADE_WITH_AI_SETTING]: true } : {}) },
               value: [
                 { id: makeId(10), content: captionToHtml(draft.text), delay: 0, image },
               ],
@@ -460,7 +506,11 @@ export class CaptionService {
       );
       const [validation] = await this._postsService.validatePosts(orgId, body.posts);
       if (!validation?.valid || validation.errors !== true || validation.tooLong || validation.emptyContent) {
-        throw new Error(`post validation failed: ${validation?.errors}`);
+        refused =
+          validation?.settingsError ||
+          (typeof validation?.errors === 'string' ? validation.errors : '') ||
+          (validation?.tooLong ? 'it is too long for this channel' : '');
+        throw new Error(`post validation failed: ${refused || validation?.errors}`);
       }
       const [created] = await this._postsService.createPost(
         orgId,
@@ -486,7 +536,12 @@ export class CaptionService {
       if (e instanceof HttpException && e.message === PHOTO_GONE) {
         throw e;
       }
-      throw new HttpException('We couldn’t schedule this caption. Please try again.', 400);
+      throw new HttpException(
+        refused
+          ? `${channel.name} can’t take this post: ${refused}`
+          : 'We couldn’t schedule this caption. Please try again.',
+        400
+      );
     }
     // the post exists now: never put the caption back to waiting, or a retry
     // would schedule it twice
@@ -518,7 +573,8 @@ export class CaptionService {
     if (!clean) {
       throw new HttpException('Write something for this post, or reject it.', 400);
     }
-    if (clean.length > maxLength) {
+    // counted the platform's way (on X an emoji counts as two)
+    if (countLength(draft.platform, clean) > maxLength) {
       throw new HttpException(
         `This post is too long. Keep it under ${maxLength} characters.`,
         400

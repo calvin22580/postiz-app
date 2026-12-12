@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { brandBrief, Lesson } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
-import { CAPTION_PLATFORMS, CaptionFact, CaptionPlatform, POSTING_DAYS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { CaptionFact, CaptionPlatform, POSTING_DAYS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionWriter, CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { AnthropicCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
@@ -72,7 +72,8 @@ const writerFor = (): CaptionWriter => {
   throw new Error(`Unknown writer ${writerName}: use demo or anthropic`);
 };
 
-const platforms = CAPTION_PLATFORMS.map((p) => p.key);
+// the platforms the test set was built for, so results stay comparable
+const platforms: CaptionPlatform[] = ['facebook', 'instagram', 'linkedin'];
 const words = (text: string) => text.replace(/#[\p{L}\d_]+/gu, ' ').split(/\s+/).filter((w) => /[\p{L}\d]/u.test(w)).length;
 const passes = (c: Check, text: string) =>
   (!c.must || new RegExp(c.must, 'iu').test(text)) &&

@@ -143,11 +143,16 @@ describe('renderGraphic', () => {
         expect([meta.width, meta.height]).toEqual([GRAPHIC_SIZES[platform].width, GRAPHIC_SIZES[platform].height]);
       }
     }
-    expect(GRAPHIC_SIZES).toEqual({
+    expect(GRAPHIC_SIZES).toMatchObject({
       instagram: { width: 1080, height: 1350 },
       facebook: { width: 1080, height: 1350 },
       linkedin: { width: 1200, height: 1200 },
     });
+    // every other platform uses one of those two sizes, so the layouts drawn
+    // above cover them all
+    for (const size of Object.values(GRAPHIC_SIZES)) {
+      expect([GRAPHIC_SIZES.instagram, GRAPHIC_SIZES.linkedin]).toContainEqual(size);
+    }
   }, 60_000);
 
   it('draws text with markup characters and very long words without breaking', async () => {

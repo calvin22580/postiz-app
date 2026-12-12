@@ -293,6 +293,35 @@ describe('legal pages', () => {
     expect(about).toContain('Threads profile');
   });
 
+  it('covers the AI features and their providers before they are switched on', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    // brand memory: what we keep, what for, and the owner's controls
+    expect(privacy).toContain('Learning how you like posts written.');
+    expect(privacy).toContain('never facts about');
+    expect(privacy).toContain('change, switch off or delete any');
+    expect(privacy).toContain(
+      'Lessons you switch off or delete are kept out of sight'
+    );
+    // photo touch-ups go to Google, search figures to DataForSEO
+    expect(privacy).toContain('<strong>Photo touch-ups.</strong>');
+    expect(privacy).toContain('SynthID');
+    expect(privacy).toContain('Google (Gemini API, a paid Google Cloud service)');
+    expect(privacy).toContain('DataForSEO OÜ');
+    expect(privacy).toContain('<strong>Searches you watch:</strong>');
+    expect(privacy).toContain('blog posts');
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('4. AI drafts and other AI features');
+    expect(terms).toContain('Blog posts are drafts for your own website.');
+    expect(terms).toContain('Only touch up photos you took');
+    expect(terms).toContain('promise any position in search results');
+    // UK GDPR Article 28(3): the details a processor contract must set out
+    expect(terms).toContain('<strong>What and how long:</strong>');
+    expect(terms).toContain('<strong>Kinds of personal data:</strong>');
+    expect(terms).toContain('<strong>Whose data:</strong>');
+    expect(terms).toContain('tell you by email before');
+  });
+
   it('every page links to every public page and never names upstream', () => {
     for (const page of pages) {
       const html = render(page, legalFacts({}));

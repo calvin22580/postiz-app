@@ -85,7 +85,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
       </Section>
 
-      <Section id="ai" title="4. AI drafts">
+      <Section id="ai" title="4. AI drafts and other AI features">
         <List>
           <li>
             Drafts are written with the help of AI and are labelled as such.
@@ -98,6 +98,26 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             AI can make mistakes. Check every draft before you approve it, and
             edit or reject anything that is wrong. You can edit any draft
             before it is published.
+          </li>
+          <li>
+            We learn from the changes you make to drafts so that new drafts
+            suit you better. You can see, change, switch off or delete what we
+            have learned at any time.
+          </li>
+          <li>
+            Blog posts are drafts for your own website. You publish them there
+            yourself, and you are responsible for what appears on your site.
+          </li>
+          <li>
+            Only touch up photos you took or have the right to use and edit.
+            A touch-up improves a real photo: do not use it to show something
+            that is not true, such as work you did not do or a product that
+            looks different in real life.
+          </li>
+          <li>
+            Search figures in &quot;Searches that matter&quot; are estimates
+            from a third-party data provider. They can be wrong, and we do not
+            promise any position in search results.
           </li>
           <li>
             You must not use {name} to make claims you cannot back up, to post
@@ -258,16 +278,44 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           Where you put other people&apos;s personal data into {name}, such as
           a customer in a photo, you are the controller of that data and we
-          process it for you. When we do, we will:
+          process it for you. The details of that processing are:
         </p>
+        <List>
+          <li>
+            <strong>What and how long:</strong> providing {name} to you, for as
+            long as your account is open, then deleting the data as our{' '}
+            {link(legalPaths.privacy, 'privacy policy')} describes;
+          </li>
+          <li>
+            <strong>What we do with it:</strong> storing it, drafting and
+            checking posts with AI, learning from your changes how you like
+            posts written, touching up photos you choose, and publishing what
+            you approve to the accounts you connect;
+          </li>
+          <li>
+            <strong>Kinds of personal data:</strong> names, photos, contact
+            details and anything else about a person that you put in your
+            business profile, drafts, posts, blog posts, photos or messages to
+            us;
+          </li>
+          <li>
+            <strong>Whose data:</strong> your customers, your staff and anyone
+            else who appears in your content.
+          </li>
+        </List>
+        <p>When we process it, we will:</p>
         <List>
           <li>use it only to provide {name}, on your documented instructions;</li>
           <li>make sure our staff are bound to keep it confidential;</li>
           <li>keep it secure with appropriate technical and organisational measures;</li>
           <li>
             use only the providers listed in our privacy policy, under
-            contracts with the same protections, and tell you before we add or
-            replace one so you can object;
+            contracts with the same protections, and tell you by email before
+            we add or replace one so you can object;
+          </li>
+          <li>
+            transfer it outside the UK only with the safeguards our privacy
+            policy describes;
           </li>
           <li>
             help you respond to requests from people exercising their rights,

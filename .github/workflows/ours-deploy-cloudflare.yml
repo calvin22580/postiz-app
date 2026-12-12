@@ -74,6 +74,11 @@ jobs:
           WORKER_TIKTOK_CLIENT_ID: ${{ secrets.TIKTOK_CLIENT_ID }}
           WORKER_TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
           WORKER_OURS_STRIPE_SECRET_KEY: ${{ secrets.OURS_STRIPE_SECRET_KEY }}
+          # "Searches that matter" (D1): DataForSEO API login and password.
+          # Without them the section shows labelled Simulated figures, so set
+          # both before OURS_SEARCH_REPORT goes on. See ours/README.md.
+          WORKER_OURS_DATAFORSEO_LOGIN: ${{ secrets.OURS_DATAFORSEO_LOGIN }}
+          WORKER_OURS_DATAFORSEO_PASSWORD: ${{ secrets.OURS_DATAFORSEO_PASSWORD }}
           # More platforms (09/12/2026). Each channel stays hidden with
           # HIDDEN_PROVIDERS until its review passes; see
           # ours/docs/platform-review/more-platforms.md.

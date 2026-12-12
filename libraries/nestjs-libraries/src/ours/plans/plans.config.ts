@@ -64,7 +64,7 @@ export const shownMetrics = (env: NodeJS.ProcessEnv = process.env) =>
 export interface PlanLimits extends Record<MeteredKey, number> {
   // connected channels at any one time (not monthly)
   channels: number;
-  // platforms a week of posts is written for (Facebook, Instagram, LinkedIn)
+  // how many platforms a week of posts is written for (CAPTION_PLATFORMS)
   platforms: number;
   // Google searches we watch for the business at any one time ("How people
   // find you", D1), not monthly
@@ -133,7 +133,7 @@ export const PAID_PLANS: PlanDefinition[] = [
   {
     key: 'pro',
     name: 'Pro',
-    summary: 'A post every weekday on all three platforms, with room to spare.',
+    summary: 'A post every weekday on three platforms, with room to spare.',
     monthlyPence: 29900, // PLACEHOLDER price
     limits: {
       // PLACEHOLDER limits
