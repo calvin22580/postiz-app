@@ -1,0 +1,327 @@
+// OURS: run the signed-in routes, validation, scheduling loop and Prisma
+// repositories. Only the database, providers and background work are fakes.
+import 'reflect-metadata';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
+import type { Organization, State } from '@prisma/client';
+import { describe, expect, it, vi } from 'vitest';
+import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
+import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
+import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { allowancePeriod, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { CalendarPlanGuard } from './calendar.plan.guard';
+
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/agent/agent.graph.service', () => ({ AgentGraphService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/short-linking/short.link.service', () => ({ ShortLinkService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({ UploadFactory: { createStorage: () => ({}) } }));
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
+vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({ EncryptionService: class {}, integrationEncryptedFields: [] }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/media/media.service', () => ({ MediaService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/openai/openai.service', () => ({ OpenaiService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/automations/automation.service', () => ({ AutomationService: class {} }));
+vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
+vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
+vi.mock('sharp', () => ({ default: vi.fn() }));
+
+const org = { id: 'signed-in' } as Organization;
+const date = '2099-08-01T10:30:00';
+const limit = TRIAL_PLAN.limits.postsScheduled;
+const channel = (id?: string, integration = 'a', ...replies: string[]) => ({
+  group: 'editor-group', integration: { id: integration }, settings: {},
+  value: [id, ...replies].map((id) => ({ id, content: 'A post', delay: 0, image: [] })),
+});
+const body = (type: string, ...posts: ReturnType<typeof channel>[]) =>
+  ({ type, date, tags: [] as never[], shortLink: false, posts, organizationId: 'ignored' });
+const stored = (id: string, state: State, parentPostId: string | null = null) => ({
+  id, organizationId: org.id, state, integrationId: 'a', parentPostId, deletedAt: null as Date | null,
+  updatedAt: new Date(0), integration: { providerIdentifier: 'sandbox' }, batchId: '',
+});
+
+function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
+  const plan = { plan: 'trial', startedAt: new Date(), trialEndsAt: new Date('2100-01-01'), paymentProvider: 'none' };
+  const usage = {
+    upsert: vi.fn(),
+    updateMany: vi.fn(async ({ where, data }) => {
+      expect(where).toMatchObject({ organizationId: org.id, metric: 'postsScheduled', period: allowancePeriod(plan).key });
+      if ('lt' in where.used ? used >= where.used.lt : used <= where.used.gt) return { count: 0 };
+      used += data.used.increment ?? -data.used.decrement;
+      return { count: 1 };
+    }),
+  };
+  const model = { oursPlanSubscription: { findUnique: async () => plan }, oursUsageCounter: usage };
+  const prisma = { model } as never;
+  const plans = new PlanService(new PlanRepository(prisma, prisma, prisma), null as never);
+  const refund = vi.spyOn(plans, 'giveBack');
+  const rows = new Map(existing.map((row) => [row.id, row]));
+  const beforeSave = vi.fn();
+  const onWrite = vi.fn();
+  let serial = 0;
+  const database = (target: typeof rows) => ({
+    post: {
+      findMany: async ({ where }: any) => [...target.values()].filter(
+        (p) => p.organizationId === where.organizationId && where.id.in.includes(p.id)
+      ),
+      findUnique: async ({ where }: any) => {
+        const row = target.get(where.id);
+        return row && Object.entries(where).every(([k, v]) => row[k as keyof typeof row] === v) ? row : null;
+      },
+      findFirst: async (): Promise<null> => null,
+      count: async ({ where }: any) => [...target.values()].filter(
+        (p) => p.organizationId !== where.organizationId.not && where.id.in.includes(p.id)
+      ).length,
+      upsert: async ({ where, create, update }: any) => {
+        onWrite(where.id);
+        const old = target.get(where.id);
+        const data = old ? update : create;
+        // A new editor ID is the upsert lookup key, not the created row's ID.
+        const row = {
+          ...(old || stored('generated-' + ++serial, 'QUEUE')),
+          integrationId: data.integration.connect.id, state: data.state ?? old?.state ?? 'QUEUE',
+          parentPostId: data.parentPost?.connect?.id ?? null, batchId: data.batchId,
+          publishDate: data.publishDate, updatedAt: new Date(),
+        };
+        target.set(row.id, row);
+        return row;
+      },
+      update: async ({ where, data }: any) => {
+        onWrite(where.id);
+        const row = { ...target.get(where.id), ...data };
+        target.set(where.id, row);
+        return row;
+      },
+      updateMany: vi.fn(),
+    },
+    tagsPosts: { deleteMany: vi.fn() },
+    comments: { findMany: async (): Promise<never[]> => [] },
+  });
+  const db = { model: database(rows) } as never;
+  const transaction = { model: {
+    $transaction: async (run: (tx: ReturnType<typeof database>) => Promise<unknown>, options: unknown) => {
+      expect(options).toEqual({ isolationLevel: 'RepeatableRead' });
+      beforeSave();
+      const copy = new Map(rows);
+      const result = await run(database(copy));
+      for (const [key, row] of copy) rows.set(key, row);
+      return result;
+    },
+  } };
+  const repository = new PostsRepository(db, db, db, db, db, db, { decryptFields: (row: unknown) => row } as never);
+  const provider = { checkValidity: () => true, maxLength: () => 100 };
+  const integrations = { getIntegrationById: async (_org: string, id: string) => ({ id, providerIdentifier: 'sandbox' }) };
+  const posts = new PostsService(
+    repository, { getSocialIntegration: () => provider } as never, integrations as never,
+    null, null, null, null, null, null
+  );
+  const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
+  const calendar = new CalendarService(posts, new CalendarRepository(db, transaction as never), plans);
+  const guard = new CalendarPlanGuard(new Reflector(), plans, posts);
+  const controller = new PostsController(posts, calendar, null, null);
+  const save = async (input: ReturnType<typeof body>) => {
+    const request = { method: 'POST', org, body: input };
+    await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.createPost));
+    return controller.createPost(org, input);
+  };
+  const move = async (id: string, action: 'schedule' | 'update' = 'schedule') => {
+    const request = { method: 'PUT', org, params: { id }, body: { action, date } };
+    await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
+    return controller.changeDate(org, id, date, action);
+  };
+  return { save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
+}
+
+describe('signed-in calendar scheduling', () => {
+  it('enforces the same trial allowance as weekly approvals on every new queue entry', async () => {
+    const app = setup(0, stored('draft', 'DRAFT'), stored('failed', 'ERROR'), stored('live', 'PUBLISHED'));
+    for (let i = 0; i < limit; i++) await app.plans.claim(org.id, 'postsScheduled');
+    await expect(app.plans.claim(org.id, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+    for (const request of [
+      body('schedule', channel()), body('schedule', channel('editor-id')), body('now', channel()),
+      body('update', channel('unsaved')), body('schedule', channel('draft')),
+      body('now', channel('failed')), body('schedule', channel('live')),
+    ]) {
+      await expect(app.save(request)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('free trial') });
+    }
+    for (const id of ['failed', 'live']) {
+      await expect(app.move(id)).rejects.toMatchObject({ status: 403, response: { planLimit: 'calendar-retry' } });
+    }
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.used()).toBe(limit);
+  });
+
+  it('keeps queued edits, date moves, updates, drafts and cancellation free at the limit', async () => {
+    const app = setup(limit, stored('queued', 'QUEUE'), stored('draft', 'DRAFT'), stored('live', 'PUBLISHED'));
+    await app.save(body('schedule', channel('queued', 'a', 'new-comment')));
+    await app.save(body('update', channel('live'), channel('draft')));
+    await app.move('queued');
+    await app.move('draft');
+    await app.move('live', 'update');
+    await app.save(body('draft', channel('new')));
+    await app.save(body('draft', channel('queued')));
+    await app.controller.deletePost(org, 'editor-group');
+    expect(app.rows.get('live')?.state).toBe('PUBLISHED');
+    expect(app.rows.get('draft')?.state).toBe('DRAFT');
+    expect(app.rows.get('queued')?.state).toBe('DRAFT');
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('uses the paid billing period and limit, including for inserts through update', async () => {
+    const starter = PAID_PLANS[0];
+    const app = setup(starter.limits.postsScheduled - 1);
+    app.plan.plan = starter.key;
+    const [created] = await app.save(body('update', channel('unsaved')));
+    expect(app.rows.get(created.postId)?.state).toBe('QUEUE');
+    await expect(app.save(body('now', channel('second')))).rejects.toThrow(starter.name);
+    expect(app.used()).toBe(starter.limits.postsScheduled);
+  });
+
+  it('reserves one per new channel root, keeping thread replies, the shared batch and independent dates', async () => {
+    const app = setup(0, stored('queued', 'QUEUE'));
+    const otherDate = '2099-08-07T16:00:00';
+    const request = body('schedule', channel('queued'), channel('same-id', 'b', 'reply'), channel('same-id', 'c'));
+    Object.assign(request.posts[2], { date: otherDate });
+    const result = await app.save(request);
+    expect(result.map((item) => item.integration)).toEqual(['a', 'b', 'c']);
+    expect(app.used()).toBe(2);
+    expect(app.rows.size).toBe(4);
+    expect(app.rows.get(result[2].postId)).toMatchObject({ publishDate: new Date(otherDate) });
+    expect(app.rows.get(result[1].postId)).toMatchObject({ publishDate: new Date(date) });
+    expect(new Set([...app.rows.values()].map((p) => p.batchId)).size).toBe(1);
+    expect(app.workflow).toHaveBeenCalledTimes(3);
+  });
+
+  it('counts draft approval and genuine retries once, then treats a second move as a queued edit', async () => {
+    const app = setup(0, stored('draft', 'DRAFT'), stored('error', 'ERROR'), stored('published', 'PUBLISHED'));
+    await app.save(body('schedule', channel('draft')));
+    await app.save(body('now', channel('error')));
+    await app.move('published');
+    await app.move('published');
+    expect(app.used()).toBe(3);
+    expect([...app.rows.values()].every((p) => p.state === 'QUEUE')).toBe(true);
+  });
+
+  it('does not mistake another channel, a reply or another organisation for a queued edit', async () => {
+    const foreign = { ...stored('foreign', 'QUEUE'), organizationId: 'other' };
+    const app = setup(limit, stored('root', 'QUEUE'), stored('reply', 'QUEUE', 'root'), foreign);
+    for (const post of [channel('root', 'b'), channel('reply'), channel('foreign')]) {
+      await expect(app.save(body('schedule', post))).rejects.toMatchObject({ status: 403 });
+    }
+    await expect(app.move('foreign')).rejects.toMatchObject({ status: 404 });
+    await expect(app.move('reply')).rejects.toMatchObject({ status: 404 });
+    expect(app.onWrite).not.toHaveBeenCalled();
+  });
+
+  it('refunds a partly reserved batch before saving anything when only one slot is left', async () => {
+    const app = setup(limit - 1);
+    await expect(app.save(body('schedule', channel('one'), channel('two', 'b')))).rejects.toMatchObject({
+      status: 403, message: expect.stringContaining('fewer channels'),
+    });
+    expect(app.refund).toHaveBeenCalledExactlyOnceWith(org.id, { metric: 'postsScheduled', period: 'trial' });
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.used()).toBe(limit - 1);
+  });
+
+  it('rolls back the failing channel at a reply, keeps the committed channel and returns unused tickets', async () => {
+    const app = setup();
+    app.onWrite.mockImplementation((id) => { if (id === 'bad-reply') throw new Error('reply failed'); });
+    await expect(app.save(body('schedule', channel('one'), channel('two', 'b', 'bad-reply'), channel('three', 'c'))))
+      .rejects.toThrow('reply failed');
+    expect(app.rows.size).toBe(1);
+    expect(app.workflow).toHaveBeenCalledTimes(1);
+    expect(app.refund).toHaveBeenCalledTimes(2);
+    expect(app.used()).toBe(1);
+  });
+
+  it('never refunds a committed retry if the following comment cleanup fails', async () => {
+    const app = setup(0, stored('failed', 'ERROR'));
+    vi.spyOn(app.posts, 'detachStaleAnchors').mockRejectedValueOnce(new Error('cleanup failed'));
+    await expect(app.save(body('schedule', channel('failed'), channel('two', 'b')))).rejects.toThrow('cleanup failed');
+    expect(app.rows.get('failed')?.state).toBe('QUEUE');
+    expect(app.used()).toBe(1);
+    expect(app.refund).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not claim for bad input and refunds a retry whose date write fails', async () => {
+    const app = setup(0, stored('failed', 'ERROR'));
+    const invalid = body('schedule', channel());
+    invalid.posts[0].value[0].content = '';
+    await expect(app.save(invalid)).rejects.toMatchObject({ status: 400 });
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    app.onWrite.mockImplementationOnce(() => { throw new Error('date failed'); });
+    await expect(app.move('failed')).rejects.toThrow('date failed');
+    expect(app.rows.get('failed')?.state).toBe('ERROR');
+    expect(app.used()).toBe(0);
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('allows only one of several concurrent attempts for the last slot', async () => {
+    const app = setup(limit - 1, stored('retry', 'ERROR'));
+    const results = await Promise.allSettled([
+      app.save(body('schedule', channel('one'))), app.save(body('now', channel('two'))), app.move('retry'),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((r) => r.status === 'rejected' && r.reason.status === 403)).toHaveLength(2);
+    expect(app.used()).toBe(limit);
+    expect(app.workflow).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a stale free edit or date move if the post published in between', async () => {
+    for (const move of [false, true]) {
+      const app = setup(limit, stored('queued', 'QUEUE'));
+      app.beforeSave.mockImplementationOnce(() => app.rows.set('queued', stored('queued', 'PUBLISHED')));
+      await expect(move ? app.move('queued') : app.save(body('schedule', channel('queued'))))
+        .rejects.toMatchObject({ status: 409 });
+      expect(app.onWrite).not.toHaveBeenCalled();
+      expect(app.workflow).not.toHaveBeenCalled();
+    }
+  });
+
+  it('refunds the losing reservation on a concurrent approval of the same draft', async () => {
+    const app = setup(0, stored('draft', 'DRAFT'));
+    app.beforeSave.mockImplementationOnce(() => app.rows.set('draft', stored('draft', 'QUEUE')));
+    await expect(app.save(body('schedule', channel('draft')))).rejects.toMatchObject({ status: 409 });
+    expect(app.used()).toBe(0);
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('returns the ticket when a concurrent write aborts the channel transaction', async () => {
+    const app = setup(0, stored('failed', 'ERROR'));
+    app.onWrite.mockImplementationOnce(() => { throw Object.assign(new Error('write conflict'), { code: 'P2034' }); });
+    await expect(app.move('failed')).rejects.toMatchObject({ status: 409 });
+    expect(app.refund).toHaveBeenCalledOnce();
+    expect(app.used()).toBe(0);
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('rechecks trial expiry at claim time after the guard and validation', async () => {
+    const app = setup();
+    const validate = app.posts.validatePosts.bind(app.posts);
+    vi.spyOn(app.posts, 'validatePosts').mockImplementationOnce(async (...args) => {
+      app.plan.trialEndsAt = new Date(0);
+      return validate(...args);
+    });
+    await expect(app.save(body('schedule', channel()))).rejects.toThrow('free trial ended');
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+  });
+
+  it('keeps the expiry guard ahead of the allowance and leaves weekly WEB calls on their own ticket', async () => {
+    const app = setup(0, stored('queued', 'QUEUE'));
+    await app.plans.claim(org.id, 'postsScheduled');
+    const weekly = await app.posts.mapTypeToPost(body('schedule', channel('weekly')) as never, org.id);
+    await app.posts.createPost(org.id, weekly, 'WEB');
+    expect(app.used()).toBe(1);
+    app.plan.trialEndsAt = new Date(0);
+    await expect(app.save(body('schedule', channel('new')))).rejects.toThrow('free trial ended');
+    await app.save(body('schedule', channel('queued')));
+    expect(app.used()).toBe(1);
+  });
+});
