@@ -55,6 +55,11 @@ it('leads with a self-serve trial CTA and keeps the sample secondary on the home
   expect(pricingText).toMatch(/no card needed/i);
   expect(pricingText).toMatch(/no automatic charge/i);
   expect(pricingText).toMatch(/paid checkout is not open yet/i);
+  expect(howText).toMatch(/a short profile can mean fewer drafts/i);
+  for (const notice of [pricingText, home.querySelector('.faq')!.textContent]) {
+    expect(notice).toMatch(/writing and scheduling new posts pause/i);
+    expect(notice).toMatch(/posts already scheduled still go out/i);
+  }
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(

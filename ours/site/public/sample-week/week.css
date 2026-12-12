@@ -54,7 +54,6 @@ textarea{display:block;resize:vertical;width:100%;border:1px solid var(--k-muted
 #trial p{color:var(--k-muted);margin-top:8px}
 #trial div:last-child{text-align:center;font-size:14px;line-height:1.4;flex-shrink:0}
 #trial .btn{white-space:normal}
-#trial strong{user-select:all;color:var(--k-ink)}
 footer{padding:28px 0}
 
 @media(max-width:880px){
