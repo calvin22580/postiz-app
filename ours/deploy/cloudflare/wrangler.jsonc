@@ -55,8 +55,9 @@
     "DISABLE_REGISTRATION": "true",
     // Protect the no-card cutover. Opening a test requires a separate review.
     "OURS_TRIAL_ONLY": "true",
-    "OURS_PUBLIC_TRIALS": "false",
-    "OURS_PUBLIC_TRIAL_CAP": "0",
+    "OURS_PUBLIC_TRIALS": "true",
+    "OURS_PUBLIC_TRIAL_CAP": "1",
+    "OURS_TRIAL_TEST_UNTIL": "2026-12-13T15:16:00Z",
     "API_LIMIT": "30",
     // Assistant connector: owners connect Claude, ChatGPT and other MCP apps at
     // /api/connector, and everything those apps save waits for the owner's
