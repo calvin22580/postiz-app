@@ -237,7 +237,13 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     })),
   });
 
-  const beginBatch = async (second: () => Promise<Response>) => {
+  const scheduled = (week: CaptionWeek, index: number) => {
+    const post = week.captions[index];
+    post.status = 'APPROVED';
+    post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };
+  };
+
+  const beginBatch = async (second: () => Promise<Response>, retryProfile?: () => Promise<Response>) => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
     const week = approvalWeek();
@@ -245,7 +251,11 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     const cache = new Map();
     request.mockImplementation(async (url: string) => {
       const org = currentUser.value!.orgId!;
-      if (url === '/ours/business-profile') return jsonResponse(profileResponse(org, 'ctx', makeProfile()));
+      if (url === '/ours/business-profile') {
+        if (offline) throw new Error('offline');
+        if (retryProfile && callsFor(url) > 1) return retryProfile();
+        return jsonResponse(profileResponse(org, 'ctx', makeProfile()));
+      }
       if (url === '/ours/captions/channels') return jsonResponse({
         organizationId: org, sandboxEnabled: true, realEnabled: false,
         channels: [{ id: 'sandbox', name: 'Test', identifier: 'sandbox', platform: null, choose: null }],
@@ -304,12 +314,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
   it.each([200, 504])('checks the saved week after a retry beats the pending reply (%i)', async (status) => {
     let settle!: (response: Response) => void;
     const { week, recover } = await beginBatch(() => new Promise((resolve) => { settle = resolve; }));
-    const scheduled = (index: number) => {
-      const post = week.captions[index];
-      post.status = 'APPROVED';
-      post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };
-    };
-    scheduled(0);
+    scheduled(week, 0);
     await act(async () => {
       window.dispatchEvent(new Event('online'));
       await vi.advanceTimersByTimeAsync(50);
@@ -323,7 +328,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true);
     fireEvent.click(buttons[0]);
     // The server commits after the retry read, even if the reply then times out.
-    scheduled(1);
+    scheduled(week, 1);
     let finishRead!: (response: Response) => void;
     request.mockImplementationOnce(() => new Promise<Response>((resolve) => { finishRead = resolve; }));
     await act(async () => { settle(new Response(null, { status })); });
@@ -336,6 +341,36 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     expect(screen.getAllByTestId('caption-approved')).toHaveLength(2);
     expect(screen.getByTestId('caption-approve').hasAttribute('disabled')).toBe(false);
     expect(callsFor('/ours/captions')).toBe(4);
+    expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
+    expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+  });
+
+  it.each([200, 504])('checks the recovered week while the profile retry is still pending (%i)', async (status) => {
+    let settle!: (response: Response) => void;
+    let finishProfile!: (response: Response) => void;
+    const { week, recover } = await beginBatch(
+      () => new Promise((resolve) => { settle = resolve; }),
+      () => new Promise((resolve) => { finishProfile = resolve; })
+    );
+    scheduled(week, 0);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    const retry = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    await retry(); // Still offline. Both the week and the profile fail.
+    recover();
+    await retry(); // The week loads before the profile or the approval reply.
+    expect(callsFor('/ours/captions')).toBe(4);
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    scheduled(week, 1);
+    await act(async () => { settle(new Response(null, { status })); });
+    expect(callsFor('/ours/captions')).toBe(5);
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    await act(async () => { finishProfile(jsonResponse(profileResponse('org-a', 'ctx', makeProfile()))); });
+    expect(screen.getAllByTestId('caption-approved')).toHaveLength(2);
+    expect(screen.getByTestId('caption-approve').hasAttribute('disabled')).toBe(false);
+    expect(callsFor('/ours/captions')).toBe(5);
     expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
     expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
   });

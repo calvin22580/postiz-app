@@ -789,8 +789,9 @@ export const CaptionsPage: FC = () => {
     { org: string; text: string } | { org: string; unconfirmedFor: string; previousId?: string } | null
   >(null);
   const viewedOrg = data?.organizationId;
-  // An in-flight retry may have read the week before the approval committed.
-  const canRefreshWeek = !switchedBusiness && (isValidating || (!error && !profile.error));
+  // The week may recover before the profile. Only a change of business or
+  // a failed week read with no retry in flight should prevent this check.
+  const canRefreshWeek = !switchedBusiness && (isValidating || !error);
   const batch = useBatch(
     viewedOrg,
     switchedBusiness ? undefined : data?.week?.id,
