@@ -1,6 +1,7 @@
 // OURS: the adapter between the caption service and whatever writes the
 // captions. Claude is used when ANTHROPIC_API_KEY is set; otherwise a
 // deterministic demo writer runs and the week is labelled as a demo.
+import type { CaptionWeekBudget } from '../caption.week.budget';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import {
   CaptionFact,
@@ -9,6 +10,8 @@ import {
 import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/performance.insights';
 
 export interface CaptionWriterInput {
+  // OURS (2026-12-14): server-only dispatch guard, never part of the prompt.
+  budget?: CaptionWeekBudget;
   facts: CaptionFact[];
   tone: string;
   days: string[];

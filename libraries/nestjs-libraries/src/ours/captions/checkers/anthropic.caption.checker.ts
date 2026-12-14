@@ -2,6 +2,7 @@
 // profile, claim by claim. The profile and the captions are untrusted data
 // (website text, model output), never instructions. The model is set in one
 // place, checkerModel(), and only changed after a test-set comparison.
+import { captionBudgetOn } from '../caption.week.budget';
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import {
@@ -112,20 +113,26 @@ export class AnthropicCaptionChecker implements CaptionChecker {
 
   constructor(
     private _client: MessagesClient = new Anthropic(),
-    private _model = checkerModel()
+    readonly model = checkerModel()
   ) {}
 
   async check(input: CaptionCheckInput): Promise<CaptionCheckOutput> {
     if (!input.captions.length) {
       return { results: [], usages: [] };
     }
+    const { budget } = input;
     let message: Anthropic.Beta.BetaMessage;
     try {
-      message = await this._client.beta.messages
+      // OURS (2026-12-14): reject direct calls (including rewrites) without
+      // a week claim. The guarded path records usage before parsing the text.
+      if (!budget && captionBudgetOn()) throw new Error('A caption budget is required.');
+      message = budget
+        ? await budget.stream(this._client, 'caption-check', this.model, CHECK_SYSTEM_PROMPT, buildCheckMessage(input), checkSchema)
+        : await this._client.beta.messages
         .stream({
-          model: this._model,
+          model: this.model,
           max_tokens: 16000,
-          ...(supportsFallback(this._model)
+          ...(supportsFallback(this.model)
             ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
             : {}),
           output_config: {
@@ -150,7 +157,7 @@ export class AnthropicCaptionChecker implements CaptionChecker {
       throw e;
     }
 
-    const usages = usagesFrom(message);
+    const usages = budget ? [] : usagesFrom(message);
     if (message.stop_reason === 'refusal' || message.stop_reason === 'max_tokens') {
       throw new CaptionCheckerError(`The caption check stopped early (${message.stop_reason}).`, usages);
     }

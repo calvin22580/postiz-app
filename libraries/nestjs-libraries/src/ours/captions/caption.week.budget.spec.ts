@@ -1,0 +1,270 @@
+// OURS (2026-12-14): synthetic usage only. No SDK client, database or network.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { AiUsageRepository } from '../ai/ai.usage.repository';
+import { AiUsageService } from '../ai/ai.usage.service';
+import { CaptionService } from './caption.service';
+import { AnthropicCaptionWriter } from './writers/anthropic.caption.writer';
+import { AnthropicCaptionChecker } from './checkers/anthropic.caption.checker';
+
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/graphics/graphic.service', () => ({ GraphicService: class {} }));
+
+const org = 'fictional';
+const week = { id: 'week', weekStart: '2026-12-21', timezone: 'Europe/London', startedAt: new Date('2026-12-14') };
+const facts = [{ id: 'businessName.0', field: 'businessName' as const, value: 'Example Roofing' }];
+const writerModel = 'claude-opus-5-5';
+const checkerModel = 'claude-sonnet-5-5';
+const usage = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+const plan = { posts: [{ day: 0, theme: 'Hello', captions: [
+  { platform: 'facebook', text: 'Hello from Example Roofing', factIds: ['businessName.0'] },
+] }] };
+const result = { results: [{ key: '0:facebook', verdict: 'pass', claims: [] as never[], text: '' }] };
+const response = (model: string, body: unknown) => ({
+  model, usage, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(body) }],
+});
+
+type Row = { id: string; organizationId: string; costUsd: number | null; model?: string };
+
+// Model the PK even when two workers read the same empty aggregate. The fake
+// does not serialize the readers or promise PostgreSQL transaction behaviour.
+function fixture() {
+  const rows: Row[] = [{ id: 'other', organizationId: 'elsewhere', costUsd: null }];
+  const prior = (costUsd: number | null) => rows.push({ id: 'prior', organizationId: org, costUsd });
+  const findFirst = vi.fn(async () => ({ id: week.id }));
+  const aggregate = vi.fn(async ({ where }: { where: { organizationId: string } }) => {
+    const scoped = rows.filter((r) => r.organizationId === where.organizationId);
+    const costs = scoped.flatMap((r) => r.costUsd == null ? [] : [r.costUsd]);
+    return {
+      _count: { _all: scoped.length, costUsd: costs.length },
+      _min: { costUsd: costs.length ? new Prisma.Decimal(Math.min(...costs)) : null },
+      _sum: { costUsd: costs.length ? costs.reduce((sum, c) => sum.plus(c), new Prisma.Decimal(0)) : null },
+    };
+  });
+  const create = vi.fn(async ({ data }: { data: Row }) => {
+    if (rows.some((r) => r.id === data.id)) throw new Error('Duplicate claim');
+    rows.push({ ...data });
+    return { id: data.id };
+  });
+  const updateMany = vi.fn(async ({ where, data }: { where: Row; data: Partial<Row> }) => {
+    const row = rows.find((r) => r.organizationId === where.organizationId && r.id === where.id &&
+      r.costUsd === where.costUsd && r.model === where.model);
+    if (row) Object.assign(row, data);
+    return { count: row ? 1 : 0 };
+  });
+  const db = { oursAiUsage: { create, aggregate, updateMany }, oursCaptionWeek: { findFirst } };
+  const transaction = vi.fn(async (fn: (tx: typeof db) => Promise<unknown>) => fn(db));
+  const repo = new AiUsageRepository({ model: db } as never, { model: { $transaction: transaction } } as never);
+  const finishWeek = vi.fn(async () => true);
+  const failWeek = vi.fn();
+  const memory = { learn: vi.fn(), brief: vi.fn(async () => '') };
+  const service = new CaptionService(
+    { finishWeek, failWeek } as never, null, new AiUsageService(repo), null, null, null,
+    null, null, null, null, memory as never
+  );
+  const reply = vi.fn(async (model: string): Promise<unknown> =>
+    model === writerModel ? response(model, plan) : response(model, result));
+  const stream = vi.fn((body: { model: string }, _options: unknown) => ({
+    receivedMessages: [{}], finalMessage: () => reply(body.model),
+  }));
+  const client = { beta: { messages: { stream } } } as never;
+  const writer = new AnthropicCaptionWriter(client, writerModel);
+  const checker = new AnthropicCaptionChecker(client, checkerModel);
+  const run = (tone = 'warm', write = writer, check = checker) =>
+    service.runWriting(org, week, facts, tone, write, null, ['facebook'], check);
+  return { run, service, writer, checker, client, rows, prior, reply, stream, create, updateMany,
+    transaction, findFirst, finishWeek, failWeek, memory };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-14T12:00:00Z'));
+  vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', 'fictional@2026-12-21');
+  vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('one guarded caption week', () => {
+  it('reserves before each stream, settles exactly once and excludes other organisations', async () => {
+    const f = fixture();
+    f.prior(0.28); // exactly enough for both $1.36 commitments
+    await f.run();
+    expect(f.finishWeek).toHaveBeenCalledOnce();
+    expect(f.memory.learn).not.toHaveBeenCalled();
+    expect(f.findFirst).toHaveBeenCalledWith({
+      where: { id: week.id, organizationId: org, startedAt: week.startedAt, weekStart: week.weekStart, status: 'WRITING' },
+      select: { id: true },
+    });
+    expect(f.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
+    expect(f.create).toHaveBeenCalledTimes(2);
+    expect(f.stream).toHaveBeenCalledTimes(2);
+    f.stream.mock.calls.forEach(([body, options], i) => {
+      expect(f.create.mock.invocationCallOrder[i]).toBeLessThan(f.stream.mock.invocationCallOrder[i]);
+      expect(f.create.mock.calls[i][0].data.costUsd).toBeNull();
+      expect(options).toMatchObject({ maxRetries: 0, fetchOptions: { redirect: 'error' } });
+      expect(body).toMatchObject({ max_tokens: 16000, service_tier: 'standard_only', system: expect.any(String) });
+      expect(body).not.toHaveProperty('fallbacks');
+      expect(body).not.toHaveProperty('betas');
+    });
+    expect(f.rows.slice(2)).toMatchObject([
+      { organizationId: org, feature: 'captions', model: writerModel, inputTokens: 1000, outputTokens: 100, costUsd: 0.006 },
+      { organizationId: org, feature: 'caption-check', model: checkerModel, costUsd: 0.003 },
+    ]);
+  });
+
+  it('allows one winner on identical reads, then denies a restart or retry', async () => {
+    const f = fixture();
+    await Promise.all([f.run(), f.run()]);
+    await f.run();
+    expect(f.stream.mock.calls.map(([b]) => b.model)).toEqual([writerModel, checkerModel]);
+    expect(f.finishWeek).toHaveBeenCalledOnce();
+    expect(f.failWeek).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([2.99, 0.280001, null, -1, NaN])('rejects concurrent writers with prior cost %s', async (cost) => {
+    const f = fixture();
+    f.prior(cost);
+    await Promise.all([f.run(), f.run()]);
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.stream).not.toHaveBeenCalled();
+  });
+
+  it.each(['', 'false', 'other@2026-12-21', 'fictional@2026-12-28'])('denies scope %s', async (value) => {
+    vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', value);
+    const f = fixture();
+    await f.run();
+    expect(f.stream).not.toHaveBeenCalled();
+    expect(f.memory.learn).not.toHaveBeenCalled();
+  });
+
+  it('denies an unapproved model at either step, missing checker, stale claim or oversized UTF-8 input', async () => {
+    const f = fixture();
+    await f.run('warm', new AnthropicCaptionWriter(f.client, 'unpriced'));
+    await f.run('warm', f.writer, new AnthropicCaptionChecker(f.client, 'unpriced'));
+    await f.run('warm', f.writer, null);
+    await f.run('£'.repeat(32_000));
+    f.findFirst.mockResolvedValueOnce(null);
+    await f.run();
+    expect(f.stream).not.toHaveBeenCalled();
+    expect(f.failWeek).toHaveBeenCalledTimes(5);
+  });
+
+  it('rechecks the calendar after waiting for a reservation', async () => {
+    const f = fixture();
+    f.create.mockImplementationOnce(async ({ data }) => {
+      vi.setSystemTime(new Date('2026-12-21T00:00:00Z'));
+      return { id: data.id };
+    });
+    await f.run();
+    expect(f.create).toHaveBeenCalledOnce();
+    expect(f.stream).not.toHaveBeenCalled();
+  });
+
+  it('blocks direct use and rewrites without a weekly reservation', async () => {
+    const f = fixture();
+    await expect(f.writer.write({ facts, days: ['Monday'], tone: 'warm' })).rejects.toThrow();
+    await expect(f.checker.check({ facts, captions: [{ key: 'k', platform: 'facebook', text: 'Hi' }] })).rejects.toThrow();
+    await expect(f.service.rewrite(org, 'draft', '', f.writer, f.checker)).rejects.toThrow('unavailable');
+    expect(f.stream).not.toHaveBeenCalled();
+  });
+
+  it('stops when new, even inexpensive, work appears before checking', async () => {
+    const f = fixture();
+    f.reply.mockImplementationOnce(async () => {
+      f.prior(0.01);
+      return response(writerModel, plan);
+    });
+    await f.run();
+    expect(f.stream).toHaveBeenCalledOnce();
+    expect(f.finishWeek).not.toHaveBeenCalled();
+  });
+
+  it('denies an oversized checker prompt without falling through to unchecked drafts', async () => {
+    const f = fixture();
+    f.memory.brief.mockResolvedValueOnce('').mockResolvedValueOnce('x'.repeat(64_000));
+    await f.run();
+    expect(f.stream).toHaveBeenCalledOnce();
+    expect(f.finishWeek).not.toHaveBeenCalled();
+  });
+
+  it('does not dispatch on a failed claim or proceed after an ambiguous write', async () => {
+    const f = fixture();
+    f.create.mockRejectedValueOnce(new Error('offline'));
+    await f.run();
+    expect(f.stream).not.toHaveBeenCalled();
+    f.updateMany.mockResolvedValueOnce({ count: 0 });
+    await f.run();
+    await f.run();
+    expect(f.rows[1].costUsd).toBeNull();
+    expect(f.stream).toHaveBeenCalledOnce();
+  });
+
+  it('retains a missing final message as unknown through a retry', async () => {
+    const f = fixture();
+    f.reply.mockRejectedValueOnce(new Error('stream interrupted'));
+    await f.run();
+    await f.run();
+    expect(f.stream).toHaveBeenCalledOnce();
+    expect(f.rows[1]).toMatchObject({ organizationId: org, feature: 'captions', costUsd: null });
+  });
+
+  it.each([
+    { model: 'unknown' },
+    { usage: null },
+    { content: [{ type: 'fallback' }] },
+    { usage: { ...usage, speed: 'fast' } },
+    { usage: { ...usage, server_tool_use: { web_search_requests: 1 } } },
+    { usage: { ...usage, iterations: [{ ...usage, type: 'message', model: writerModel, input_tokens: 1 }] } },
+    { usage: { ...usage, output_tokens: 16001 } },
+    { usage: { ...usage, input_tokens: 96001 } },
+    { usage: { ...usage, input_tokens: NaN } },
+    { usage: { ...usage, cache_creation_input_tokens: 1 } },
+    { usage: { ...usage, iterations: [{ ...usage, type: 'fallback_message', model: writerModel }] } },
+    { usage: { ...usage, iterations: Array(2).fill({ ...usage, type: 'message', model: writerModel }) } },
+  ])('halts on ambiguous or excessive usage %#', async (change) => {
+    const f = fixture();
+    f.reply.mockResolvedValueOnce({ ...response(writerModel, plan), ...change });
+    await f.run();
+    expect(f.rows[1].costUsd).toBeNull();
+    expect(f.stream).toHaveBeenCalledOnce();
+    expect(f.finishWeek).not.toHaveBeenCalled();
+  });
+
+  it('rejects repeated stream messages even when the last message looks valid', async () => {
+    const f = fixture();
+    f.stream.mockReturnValueOnce({ receivedMessages: [{}, {}], finalMessage: async () => response(writerModel, plan) });
+    await f.run();
+    expect(f.rows[1].costUsd).toBeNull();
+    expect(f.stream).toHaveBeenCalledOnce();
+  });
+
+  it('settles valid usage before any parsing failure and denies a second writer', async () => {
+    const f = fixture();
+    f.reply.mockResolvedValueOnce({
+      ...response(writerModel, plan), content: [{ type: 'text', text: '{' }],
+      usage: { ...usage, iterations: [{ ...usage, type: 'message', model: writerModel }] },
+    });
+    await f.run();
+    await f.run();
+    expect(f.rows[1].costUsd).toBe(0.006);
+    expect(f.stream).toHaveBeenCalledOnce();
+  });
+
+  it('settles a billed refusal and fails the week if the checker fails', async () => {
+    const f = fixture();
+    f.reply.mockResolvedValueOnce(response(writerModel, plan))
+      .mockResolvedValueOnce({ ...response(checkerModel, result), stop_reason: 'refusal' });
+    await f.run();
+    expect(f.rows[2].costUsd).toBe(0.003);
+    expect(f.finishWeek).not.toHaveBeenCalled();
+    expect(f.failWeek).toHaveBeenCalledOnce();
+  });
+});

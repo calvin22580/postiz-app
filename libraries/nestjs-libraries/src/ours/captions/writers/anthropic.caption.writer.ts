@@ -1,6 +1,7 @@
 // OURS: writes a week of captions with Claude from the business profile. The
 // profile values came from a website, so they are passed as untrusted data,
 // and the result is still checked by groundCaptions() afterwards.
+import { captionBudgetOn, CaptionWeekBudget } from '../caption.week.budget';
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import {
@@ -164,23 +165,28 @@ export class AnthropicCaptionWriter implements CaptionWriter {
 
   constructor(
     private _client: MessagesClient = new Anthropic(),
-    private _model = profileModel()
+    readonly model = profileModel()
   ) {}
 
   write(input: CaptionWriterInput): Promise<CaptionWriterOutput> {
-    return this.call(buildCaptionMessage(input));
+    return this.call(buildCaptionMessage(input), input.budget);
   }
 
   rewrite(input: CaptionRewriteInput): Promise<CaptionWriterOutput> {
     return this.call(buildRewriteMessage(input));
   }
 
-  private async call(content: string): Promise<CaptionWriterOutput> {
+  private async call(content: string, budget?: CaptionWeekBudget): Promise<CaptionWriterOutput> {
     let message: Anthropic.Beta.BetaMessage;
     try {
-      message = await this._client.beta.messages
+      // OURS (2026-12-14): reject direct calls (including rewrites) without
+      // a week claim. The guarded path records usage before parsing the text.
+      if (!budget && captionBudgetOn()) throw new Error('A caption budget is required.');
+      message = budget
+        ? await budget.stream(this._client, 'captions', this.model, CAPTION_SYSTEM_PROMPT, content, captionSchema)
+        : await this._client.beta.messages
         .stream({
-          model: this._model,
+          model: this.model,
           max_tokens: 16000,
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
@@ -213,7 +219,7 @@ export class AnthropicCaptionWriter implements CaptionWriter {
       throw e;
     }
 
-    const usages = usagesFrom(message);
+    const usages = budget ? [] : usagesFrom(message);
 
     if (message.stop_reason === 'refusal') {
       throw new CaptionWriterWithUsageError('The AI declined to write these captions. Please try again.', usages);
