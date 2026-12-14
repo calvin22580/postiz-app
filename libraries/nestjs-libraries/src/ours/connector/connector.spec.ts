@@ -272,7 +272,9 @@ describe('connector tools', () => {
     expect(sent.socialPost.map((p: any) => p.type)).toEqual(['draft', 'draft']);
     expect(result.output).toEqual([0, 1].map((i) => ({
       postId: `post-${i}`, integration: 'int-1', status: 'waiting_for_review',
+      reviewAt: expect.stringMatching(/^https:\/\/app\.kanosena\.com\/connect-claude#draft=[0-9a-f]{32}$/),
     })));
+    expect(result.output[0].reviewAt).not.toBe(result.output[1].reviewAt);
     expect(result.reviewAt).toBe('https://app.kanosena.com/connect-claude');
     expect(result).not.toHaveProperty('approveAt');
     expect(deps.connectorService.assertCanSave).toHaveBeenCalledWith('org-1');
@@ -383,7 +385,7 @@ describe('ConnectorService', () => {
   it('only reports deletion when the scoped draft was removed', async () => {
     const { service, repo } = setup();
     expect(await service.deleteWaiting('org-1', 'g1')).toEqual({ postId: 'p1' });
-    expect(repo.deleteDraft).toHaveBeenCalledExactlyOnceWith('org-1', 'g1');
+    expect(repo.deleteDraft).toHaveBeenCalledExactlyOnceWith('org-1', 'g1', undefined);
     repo.deleteDraft.mockResolvedValue(null);
     await expect(service.deleteWaiting('org-1', 'g1')).rejects.toMatchObject({ status: 409, message: NOT_WAITING });
   });

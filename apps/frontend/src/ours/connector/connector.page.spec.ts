@@ -2,20 +2,24 @@
 // OURS (2026-12-12): follow the assistant link through the real calendar
 // date filters. No running app, calendar writes or external requests.
 import { createElement, type ReactNode } from 'react';
-import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SWRConfig } from 'swr';
 import { CalendarWeekProvider, useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { minifyPosts } from '@gitroom/helpers/utils/posts.list.minify';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
-import { ConnectorPage } from './connector.page';
+import { UserContext } from '@gitroom/frontend/components/layout/user.context';
+import { reviewHandle } from '@gitroom/nestjs-libraries/ours/connector/connector.review';
+import { calendarLink, ConnectorPage } from './connector.page';
 import type { WaitingPost } from './connector.hooks';
 
 const request = vi.fn();
 const toast = vi.fn();
 const draft: WaitingPost = {
   id: 'post-id',
+  handle: reviewHandle('post-id'),
+  updatedAt: '2021-06-29T11:01:00.000Z',
   group: 'group-id',
   text: 'A private, shortened preview…',
   image: '/sample/photo.jpg',
@@ -26,6 +30,7 @@ const draft: WaitingPost = {
 const future = {
   ...draft,
   id: 'second',
+  handle: reviewHandle('second'),
   group: 'second-group',
   text: '',
   publishDate: '2099-01-15T11:00:00.000Z',
@@ -36,14 +41,26 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(w
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: vi.fn() }));
-vi.mock('./connector.hooks', () => ({
-  useConnector: () => ({
-    data: { on: true, waiting: [draft, future], waitingTotal: 2, connections: [] as const, installLink: '/example' },
-  }),
-}));
+
+const user = { id: 'owner', orgId: 'bakery' };
+const overview = {
+  on: true, userId: user.id, workspace: { id: user.orgId, name: 'Sample Bakery Ltd' },
+  waiting: [draft, future], waitingTotal: 2, connections: [{ id: 'app', name: 'Helper', connectedAt: draft.createdAt }],
+  url: 'https://app.kanosena.com/api/connector',
+};
+const view = (account = user) => createElement(
+  UserContext.Provider, { value: account as never }, createElement(ConnectorPage)
+);
+const reply = (data = overview) => Response.json(data);
+const pending = <T>() => {
+  let finish!: (result: T) => void;
+  const promise = new Promise<T>(resolve => { finish = resolve; });
+  return { promise, finish };
+};
 
 beforeEach(() => {
-  request.mockReset();
+  request.mockReset().mockImplementation(async () => reply());
+  vi.mocked(deleteDialog).mockReset();
   toast.mockReset();
   setUserTimezone('Europe/London');
 });
@@ -56,19 +73,16 @@ afterEach(() => {
 });
 
 describe('assistant draft review', () => {
-  it('labels every preview and offers only calendar navigation and deletion, including on disabled channels', () => {
-    render(createElement(ConnectorPage));
-    const waiting = screen.getByTestId('connector-waiting');
+  it('labels every preview and offers only calendar navigation and deletion, including on disabled channels', async () => {
+    render(view());
+    const waiting = await screen.findByTestId('connector-waiting');
     expect(waiting.textContent).toMatch(/calendar editor.*every word, all replies, links and media, the destination account/);
     expect(waiting.textContent).toContain('won’t schedule or publish anything');
     const rows = within(waiting).getAllByTestId('connector-waiting-post');
     expect(rows).toHaveLength(2);
     for (const row of rows) {
       expect(row.textContent).toContain('Partial preview');
-      expect(within(row).getAllByRole('button').map((button) => button.textContent)).toEqual(['Delete']);
-      const link = within(row).getByRole('link', { name: 'Open in calendar' });
-      link.addEventListener('click', (event) => event.preventDefault());
-      fireEvent.click(link);
+      expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Open in calendar', 'Delete']);
     }
     expect(rows[0].textContent).toContain('01/07/2021 at 00:30 (Europe/London)');
     expect(rows[0].textContent).toContain('choose a future time');
@@ -76,32 +90,180 @@ describe('assistant draft review', () => {
     expect(rows[1].textContent).toContain('This channel is switched off');
     expect(rows[1].textContent).toContain('Test only, never publishes');
     expect(rows[1].textContent).toContain('No text to preview');
-    expect(within(rows[1]).getByRole('link').getAttribute('href')).toBe(
+    expect(calendarLink(future.publishDate)).toBe(
       '/launches?display=day&startDate=2099-01-15&endDate=2099-01-15'
     );
+    expect(request).toHaveBeenCalledExactlyOnceWith('/ours/connector');
+  });
+
+  it('selects only the exact linked preview among drafts with the same account and time', async () => {
+    const other = { ...draft, id: 'other', handle: reviewHandle('other'), text: 'Other draft' };
+    request.mockResolvedValueOnce(reply({ ...overview, waiting: [other, draft] }));
+    window.history.replaceState(null, '', '/connect-claude#draft=' + draft.handle);
+    render(view());
+    await screen.findByText(draft.text);
+    expect(screen.getByTestId('connector-business').textContent).toContain(overview.workspace.name);
+    expect(screen.getAllByTestId('connector-waiting-post')).toHaveLength(1);
+    expect(screen.queryByText(other.text)).toBeNull();
+    expect(screen.queryByText('Delete')).toBeNull();
+    expect(screen.queryByText('Disconnect')).toBeNull();
+    expect(screen.getByText('All drafts and apps').getAttribute('href')).toBe('/connect-claude');
+    expect(request).toHaveBeenCalledExactlyOnceWith('/ours/connector');
+    window.history.replaceState(null, '', '/connect-claude#draft=' + future.handle);
+    fireEvent(window, new Event('hashchange'));
+    await screen.findByText('No text to preview.');
+    expect(screen.queryByText(draft.text)).toBeNull();
+    expect(screen.getByText(/channel is switched off/)).toBeTruthy();
+  });
+
+  it.each(['not-a-handle', 'a'.repeat(32), draft.handle + '&open=true', ''])(
+    'never substitutes a different draft for a missing or invalid reference (%s)', async value => {
+      window.history.replaceState(null, '', '/connect-claude#draft=' + value);
+      render(view());
+      await screen.findByTestId('connector-missing');
+      expect(screen.queryByTestId('connector-open-calendar')).toBeNull();
+      expect(screen.queryByTestId('connector-delete')).toBeNull();
+      expect(screen.queryByText(draft.text)).toBeNull();
+      expect(request).toHaveBeenCalledExactlyOnceWith('/ours/connector');
+    }
+  );
+
+  it.each([{ userId: 'someone-else' }, { workspace: { id: 'other', name: 'Secret' } },
+    { workspace: { id: user.orgId, name: ' ' } }, { workspace: undefined }])(
+    'hides cached actions on focus, then refuses a mismatched or incomplete response', async change => {
+      render(view());
+      await screen.findByText(draft.text);
+      const next = pending<Response>();
+      request.mockReturnValueOnce(next.promise);
+      fireEvent(window, new Event('focus'));
+      expect(screen.queryByTestId('connector-open-calendar')).toBeNull();
+      expect(screen.queryByText('Disconnect')).toBeNull();
+      next.finish(Response.json({ ...overview, ...change }));
+      await screen.findByTestId('connector-changed');
+      expect(screen.queryByText(draft.text)).toBeNull();
+      expect(screen.queryByText('Secret')).toBeNull();
+    }
+  );
+
+  it('waits for both account and business before making a request', () => {
+    const page = render(view({ ...user, id: '' }));
+    page.rerender(view({ ...user, orgId: '' }));
+    expect(screen.getByTestId('connector-changed')).toBeTruthy();
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('keeps a pending deletion separate from review and reports a calendar conflict', async () => {
+  it('explains the list limit without offering a substitute draft', async () => {
+    window.history.replaceState(null, '', '/connect-claude#draft=' + reviewHandle('later'));
+    request.mockResolvedValueOnce(reply({ ...overview, waitingTotal: 51 }));
+    render(view());
+    expect((await screen.findByTestId('connector-missing')).textContent).toContain('Check the calendar');
+    expect(screen.queryByTestId('connector-open-calendar')).toBeNull();
+  });
+
+  it('never reuses cached A or a late B response when the layout switches A → B → A', async () => {
+    const page = render(view());
+    await screen.findByText(draft.text);
+    const b = pending<Response>();
+    const a = pending<Response>();
+    request.mockReturnValueOnce(b.promise).mockReturnValueOnce(a.promise);
+    page.rerender(view({ ...user, orgId: 'b' }));
+    expect(screen.queryByText(draft.text)).toBeNull();
+    page.rerender(view());
+    expect(screen.queryByText(draft.text)).toBeNull();
+    a.finish(reply({ ...overview, waiting: [], waitingTotal: 0 }));
+    await screen.findByTestId('connector-waiting-empty');
+    await act(async () => b.finish(reply({ ...overview, workspace: { id: 'b', name: 'Late B' } })));
+    expect(screen.queryByText('Late B')).toBeNull();
+    expect(screen.queryByText(draft.text)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('hides a stale draft on failure and ignores an older response after retry', async () => {
+    const first = pending<Response>();
+    request.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('offline'));
+    render(view());
+    fireEvent(window, new Event('focus'));
+    fireEvent.click(await screen.findByText('Try again'));
+    await screen.findByText(draft.text);
+    await act(async () => first.finish(reply({ ...overview, waiting: [], waitingTotal: 0 })));
+    expect(screen.getByText(draft.text)).toBeTruthy();
+    request.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(screen.getByText('Refresh drafts and apps'));
+    await screen.findByTestId('connector-error');
+    expect(screen.queryByTestId('connector-delete')).toBeNull();
+    expect(screen.queryByText(draft.text)).toBeNull();
+  });
+
+  it('ignores a late workspace failure after a successful foreground check', async () => {
+    const stale = pending<Response>();
+    request.mockReturnValueOnce(stale.promise);
+    render(view());
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText(draft.text);
+    await act(async () => stale.finish(reply({ ...overview, userId: 'other' })));
+    expect(screen.queryByTestId('connector-changed')).toBeNull();
+    expect(screen.getByText(draft.text)).toBeTruthy();
+  });
+
+  it.each(['Delete', 'Disconnect'])('drops a pending %s confirmation after a user change', async action => {
+    const confirm = pending<boolean>();
+    vi.mocked(deleteDialog).mockReturnValueOnce(confirm.promise);
+    const page = render(view());
+    fireEvent.click((await screen.findAllByText(action))[0]);
+    request.mockResolvedValueOnce(reply({ ...overview, userId: 'second', waiting: [], waitingTotal: 0 }));
+    page.rerender(view({ ...user, id: 'second' }));
+    await screen.findByTestId('connector-waiting-empty');
+    await act(async () => confirm.finish(true));
+    expect(request.mock.calls).toEqual([['/ours/connector'], ['/ours/connector']]);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the session before calendar navigation and refuses a changed workspace', async () => {
+    render(view());
+    const button = (await screen.findAllByText('Open in calendar'))[0];
+    request.mockImplementation(async () => reply({ ...overview, workspace: { id: 'b', name: 'B' } }));
+    fireEvent.click(button);
+    await screen.findByTestId('connector-changed');
+    expect(screen.queryByText(draft.text)).toBeNull();
+    expect(request.mock.calls.every(([path, options]) => path === '/ours/connector' && !options)).toBe(true);
+  });
+
+  it('drops an old calendar click when the draft disappears during a newer refresh', async () => {
+    render(view());
+    const older = pending<Response>();
+    const button = (await screen.findAllByText('Open in calendar'))[0];
+    request.mockReturnValueOnce(older.promise).mockResolvedValueOnce(reply({ ...overview, waiting: [], waitingTotal: 0 }));
+    fireEvent.click(button);
+    fireEvent(window, new Event('focus'));
+    await screen.findByTestId('connector-waiting-empty');
+    await act(async () => older.finish(reply()));
+    expect(screen.queryByTestId('connector-open-calendar')).toBeNull();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pending deletion separate from review and refreshes after a conflict', async () => {
     vi.mocked(deleteDialog).mockResolvedValueOnce(true);
-    let finish: (response: Response) => void;
-    request.mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve; }));
-    render(createElement(ConnectorPage));
-    const row = within(screen.getAllByTestId('connector-waiting-post')[0]);
+    const deletion = pending<Response>();
+    render(view());
+    const row = within((await screen.findAllByTestId('connector-waiting-post'))[0]);
+    request.mockReturnValueOnce(deletion.promise);
     fireEvent.click(row.getByRole('button', { name: 'Delete' }));
     await row.findByRole('status');
-    expect(row.queryByRole('link')).toBeNull();
-    expect(request).toHaveBeenCalledExactlyOnceWith('/ours/connector/posts/group-id', { method: 'DELETE' });
-    finish!(new Response(JSON.stringify({ message: 'This draft changed.' }), { status: 409 }));
-    await row.findByRole('link', { name: 'Open in calendar' });
+    expect(row.queryByText('Open in calendar')).toBeNull();
+    expect(request).toHaveBeenLastCalledWith('/ours/connector/posts/group-id', {
+      method: 'DELETE',
+      body: JSON.stringify({ userId: user.id, orgId: user.orgId, id: draft.id, updatedAt: draft.updatedAt }),
+    });
+    request.mockResolvedValueOnce(reply({ ...overview, waiting: [], waitingTotal: 0 }));
+    deletion.finish(Response.json({ message: 'This draft changed.' }, { status: 409 }));
+    await screen.findByTestId('connector-waiting-empty');
     expect(toast).toHaveBeenCalledExactlyOnceWith('This draft changed.', 'warning');
   });
 
   it('opens the original local day even after it has passed, passing only the date range and view', async () => {
-    const page = render(createElement(ConnectorPage));
-    const href = screen.getAllByRole('link', { name: 'Open in calendar' })[0].getAttribute('href')!;
+    const href = calendarLink(draft.publishDate);
     expect(href).toBe('/launches?display=day&startDate=2021-07-01&endDate=2021-07-01');
-    page.unmount();
+
 
     window.history.replaceState(null, '', href);
     vi.stubGlobal('matchMedia', () => ({ matches: false }));

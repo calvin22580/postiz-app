@@ -10,6 +10,7 @@ const WAITING_SELECT = {
   image: true,
   publishDate: true,
   createdAt: true,
+  updatedAt: true,
   integration: {
     select: {
       id: true,
@@ -68,7 +69,7 @@ export class ConnectorRepository {
   // The calendar's general delete also cancels workflows. Here we can only
   // soft-delete unchanged drafts, including replies on older groups. Check
   // state again at the write and roll back if any part changed in between.
-  async deleteDraft(orgId: string, group: string) {
+  async deleteDraft(orgId: string, group: string, expected?: { id: string; updatedAt: string }) {
     if (!orgId || !group) return null;
     const scope: Prisma.PostWhereInput = { organizationId: orgId, group, deletedAt: null };
     return this._transaction.model.$transaction(async (tx) => {
@@ -78,6 +79,11 @@ export class ConnectorRepository {
       });
       const roots = rows.filter((p) => p.parentPostId === null);
       if (roots.length !== 1 || roots[0].creationMethod !== 'MCP' || rows.some((p) => p.state !== 'DRAFT')) {
+        return null;
+      }
+      // OURS (2026-12-14): the calendar may have edited or replaced the
+      // root since this owner saw the preview.
+      if (expected && (roots[0].id !== expected.id || roots[0].updatedAt.toISOString() !== expected.updatedAt)) {
         return null;
       }
       const { count } = await tx.post.updateMany({

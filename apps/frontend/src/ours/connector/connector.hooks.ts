@@ -1,12 +1,15 @@
 'use client';
 // OURS: data for the "Use Kanosena in Claude and ChatGPT" screen (the assistant
 // connector, libraries/nestjs-libraries/src/ours/connector).
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
 export interface WaitingPost {
   id: string;
   group: string;
+  handle: string;
+  updatedAt: string;
   text: string;
   image: string | null;
   publishDate: string;
@@ -30,6 +33,8 @@ export type ConnectorOverview =
   | { on: false }
   | {
       on: true;
+      userId: string;
+      workspace: { id: string; name: string };
       url: string;
       installLink: string;
       profileShared: boolean;
@@ -64,15 +69,71 @@ export const useConnectorStatus = () => {
   );
 };
 
-export const useConnector = () => {
+// OURS (2026-12-14): the layout can outlive a change of session in
+// another tab. Never display a response under the wrong account or business.
+type ReviewResult = { data: ConnectorOverview; error?: never } | { error: 'workspace' | 'load'; data?: never };
+
+export const useConnector = (userId: string, orgId: string) => {
   const fetch = useFetch();
-  return useSWR<ConnectorOverview>(
-    'ours-connector',
-    async () => {
+  // Keep failures in the same result as successful reads. SWR then drops
+  // late failures too, and a failed refresh replaces the previous preview.
+  const load = async (): Promise<ReviewResult> => {
+    try {
       const res = await fetch('/ours/connector');
-      if (!res.ok) throw new Error('load failed');
-      return res.json();
-    },
-    { revalidateOnFocus: true }
+      if (!res.ok) return { error: 'load' };
+      const data = await res.json();
+      if (data?.on === false) return { data: { on: false } };
+      if (data?.userId !== userId || data?.workspace?.id !== orgId ||
+          typeof data.workspace.name !== 'string' || !data.workspace.name.trim()) {
+        return { error: 'workspace' };
+      }
+      if (data.on !== true || !Array.isArray(data.waiting) || !Array.isArray(data.connections) ||
+          !Number.isSafeInteger(data.waitingTotal) || data.waitingTotal < data.waiting.length ||
+          data.waiting.some((p: WaitingPost) => !p?.id || !p.group || !p.updatedAt || !p.channel?.id ||
+            !Number.isFinite(Date.parse(p.publishDate))) ||
+          data.connections.some((app: AssistantConnection) => !app?.id || !app.name)) {
+        return { error: 'load' };
+      }
+      return { data };
+    } catch {
+      return { error: 'load' };
+    }
+  };
+  const { data: result, mutate, isValidating } = useSWR(
+    ['ours-connector', userId, orgId], load,
+    { revalidateOnFocus: false, revalidateOnReconnect: false }
   );
+
+  // Ignore pending confirmations and navigation after a new read or
+  // unmount. A calendar click must finish its own fresh, successful read.
+  const generation = useRef(0);
+  useLayoutEffect(() => () => { generation.current++; }, []);
+  const begin = () => {
+    const version = generation.current;
+    return () => version === generation.current;
+  };
+  const refresh = useCallback(async () => {
+    const version = ++generation.current;
+    const latest = await mutate();
+    return version === generation.current ? latest?.data : undefined;
+  }, [mutate]);
+  useEffect(() => {
+    const visible = () => {
+      if (document.hidden) generation.current++;
+      else void refresh();
+    };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) void refresh(); };
+    window.addEventListener('focus', visible);
+    window.addEventListener('online', visible);
+    window.addEventListener('pageshow', restored);
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      window.removeEventListener('focus', visible);
+      window.removeEventListener('online', visible);
+      window.removeEventListener('pageshow', restored);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [refresh]);
+
+  return { data: result?.data, error: result?.error, isValidating, refresh, begin };
 };

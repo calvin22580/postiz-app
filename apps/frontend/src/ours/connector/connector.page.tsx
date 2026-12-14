@@ -3,7 +3,9 @@
 // opens the saved day and chooses the draft to review in the calendar editor.
 // OURS (2026-12-14): share the signed-out setup and prioritise drafts on return.
 import { ConnectorSetup } from './connector.setup';
-import { FC, useId, useState } from 'react';
+import { FC, useId, useState, useSyncExternalStore } from 'react';
+import { SWRConfig } from 'swr';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -50,44 +52,54 @@ const quiet = 'text-[14px] text-textItemBlur underline-offset-[3px] hover:text-n
 
 // CalendarWeekProvider accepts a day range, including past dates. A fresh
 // navigation reads the signed-in calendar without carrying any draft data.
-const calendarLink = (date: string) => {
+export const calendarLink = (date: string) => {
   const d = newDayjs(date).format('YYYY-MM-DD');
   return `/launches?display=day&startDate=${d}&endDate=${d}`;
 };
 
-// Sends a change and reloads the screen. Returns the error to show, if any.
-const useConnectorDelete = () => {
-  const fetch = useFetch();
-  const { mutate } = useConnector();
-  return async (path: string) => {
-    const res = await fetch(`/ours/connector${path}`, { method: 'DELETE' });
-    if (!res.ok) return (await readError(res)) || 'Something went wrong. Please try again.';
-    await mutate();
-    return null;
-  };
-};
+type Review = Pick<ReturnType<typeof useConnector>, 'refresh' | 'begin'>;
 
-const WaitingRow: FC<{ post: WaitingPost }> = ({ post }) => {
-  const detailsId = useId();
-  const removeFromConnector = useConnectorDelete();
+const useConnectorDelete = ({ begin, refresh }: Review) => {
+  const fetch = useFetch();
+  const user = useUser()!;
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
-  const suggested = newDayjs(post.publishDate);
-  const remove = async () => {
-    if (!(await deleteDialog(
-      'Delete this draft and any replies? Close the draft in the calendar first. Deleting it can’t be undone.',
-      'Delete draft'
-    ))) {
-      return;
-    }
+  const remove = async (path: string, question: string, action: string, success: string, post?: WaitingPost) => {
+    const current = begin();
+    if (!(await deleteDialog(question, action)) || !current()) return;
     setBusy(true);
     try {
-      const problem = await removeFromConnector(`/posts/${encodeURIComponent(post.group)}`);
-      toaster.show(problem || 'Draft deleted', problem ? 'warning' : 'success');
+      const res = await fetch(`/ours/connector${path}`, {
+        method: 'DELETE',
+        body: JSON.stringify({ userId: user.id, orgId: user.orgId, id: post?.id, updatedAt: post?.updatedAt }),
+      });
+      const message = res.ok ? success : (await readError(res)) || 'Couldn’t confirm the change.';
+      if (current()) toaster.show(message, res.ok ? 'success' : 'warning');
     } catch {
-      toaster.show('We couldn’t confirm the deletion. Refresh the page to check.', 'warning');
+      if (current()) toaster.show('We couldn’t confirm the change. Check before trying again.', 'warning');
     } finally {
       setBusy(false);
+      void refresh();
+    }
+  };
+  return { busy, remove };
+};
+
+const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = ({ post, review, focused }) => {
+  const detailsId = useId();
+  const { busy, remove } = useConnectorDelete(review);
+  const toaster = useToaster();
+  const suggested = newDayjs(post.publishDate);
+  const open = async () => {
+    const latest = await review.refresh();
+    if (!latest?.on) return;
+    const match = latest.waiting.find(p => p.id === post.id);
+    if (match && match.updatedAt === post.updatedAt && match.publishDate === post.publishDate &&
+        match.channel.id === post.channel.id && match.channel.name === post.channel.name &&
+        match.channel.disabled === post.channel.disabled) {
+      window.location.assign(calendarLink(match.publishDate));
+    } else {
+      toaster.show('This draft changed. Check the latest details before opening the calendar.', 'warning');
     }
   };
   return (
@@ -117,22 +129,33 @@ const WaitingRow: FC<{ post: WaitingPost }> = ({ post }) => {
         {post.channel.disabled && (
           <p className="text-[14px]">This channel is switched off. Switch it on before scheduling.</p>
         )}
+        {focused && (
+          <p className="text-[14px] leading-[1.6] text-textItemBlur">
+            On the day shown, match the channel, time and preview. Use “Show more” if needed.
+            Check the full post, replies, links, media and account in the calendar editor. Opening it won’t schedule or publish anything.
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-[16px]">
           {busy ? (
             <span role="status">Deleting draft…</span>
           ) : (
             <>
-              <a
-                href={calendarLink(post.publishDate)}
+              <button
+                type="button"
+                onClick={open}
                 aria-describedby={detailsId}
                 className={clsx(primary, 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2')}
                 data-testid="connector-open-calendar"
               >
                 Open in calendar
-              </a>
-              <button type="button" className={quiet} onClick={remove} data-testid="connector-delete">
-                Delete
               </button>
+              {!focused && <button type="button" className={quiet} onClick={() => remove(
+                `/posts/${encodeURIComponent(post.group)}`,
+                'Delete this draft and any replies? Close the draft in the calendar first. Deleting it can’t be undone.',
+                'Delete draft', 'Draft deleted', post
+              )} data-testid="connector-delete">
+                Delete
+              </button>}
             </>
           )}
         </div>
@@ -141,20 +164,26 @@ const WaitingRow: FC<{ post: WaitingPost }> = ({ post }) => {
   );
 };
 
-const Waiting: FC<{ posts: WaitingPost[]; total: number }> = ({ posts, total }) => (
+const Waiting: FC<{ posts: WaitingPost[]; total: number; review: Review; focused?: boolean }> = ({
+  posts, total, review, focused = false,
+}) => (
   <Card testId="connector-waiting">
     <div className="flex flex-col gap-[4px]">
-      <h2 className="text-[17px] font-[600]">Drafts for review{total ? ` (${total})` : ''}</h2>
-      {!!total && <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        Select the draft at the suggested time on the right channel. Use “Show more” if needed.
+      <h2 className="text-[17px] font-[600]">
+        {focused ? 'Draft from your link' : 'Drafts for review'}
+        {!focused && total > 0 && ` (${total})`}
+      </h2>
+      {!!total && !focused && <p className="text-[14px] leading-[1.6] text-textItemBlur">
+        Match the channel, time and preview in the calendar. Use “Show more” if needed.
         In the calendar editor, check every word, all replies, links and media, the destination account and
-        the time. You can schedule it only there. Opening the calendar won’t schedule or publish anything.
+        the time. You can schedule it only there.
+        Opening the calendar won’t schedule or publish anything.
       </p>}
     </div>
     {posts.length ? (
       <ul className="flex flex-col divide-y divide-newBorder">
         {posts.map((p) => (
-          <WaitingRow key={p.id} post={p} />
+          <WaitingRow key={p.id} post={p} review={review} focused={focused} />
         ))}
       </ul>
     ) : (
@@ -170,21 +199,8 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number }> = ({ posts, total }) 
   </Card>
 );
 
-const ConnectionRow: FC<{ connection: AssistantConnection }> = ({ connection }) => {
-  const removeFromConnector = useConnectorDelete();
-  const toaster = useToaster();
-  const disconnect = async () => {
-    if (
-      !(await deleteDialog(
-        `Disconnect ${connection.name}? It won’t be able to see your channels or save posts until you connect it again.`,
-        'Disconnect'
-      ))
-    ) {
-      return;
-    }
-    const problem = await removeFromConnector(`/connections/${connection.id}`);
-    toaster.show(problem || `${connection.name} disconnected`, problem ? 'warning' : 'success');
-  };
+const ConnectionRow: FC<{ connection: AssistantConnection; review: Review }> = ({ connection, review }) => {
+  const { busy, remove } = useConnectorDelete(review);
   return (
     <li className="flex flex-wrap items-center justify-between gap-[12px] py-[12px] first:pt-0 last:pb-0" data-testid="connector-connection">
       <div className="flex flex-col min-w-0 [overflow-wrap:anywhere]">
@@ -193,20 +209,24 @@ const ConnectionRow: FC<{ connection: AssistantConnection }> = ({ connection }) 
           Connected {newDayjs(connection.connectedAt).format('DD/MM/YYYY')}
         </span>
       </div>
-      <button type="button" className={quiet} onClick={disconnect}>
+      <button type="button" className={quiet} disabled={busy} onClick={() => remove(
+        `/connections/${encodeURIComponent(connection.id)}`,
+        `Disconnect ${connection.name}? It won’t be able to see your channels or save posts until you connect it again.`,
+        'Disconnect', `${connection.name} disconnected`
+      )}>
         Disconnect
       </button>
     </li>
   );
 };
 
-const Connections: FC<{ connections: AssistantConnection[] }> = ({ connections }) => (
+const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = ({ connections, review }) => (
   <Card testId="connector-connections">
     <h2 id="connections" tabIndex={-1} className="text-[17px] font-[600]">Connected apps</h2>
     {connections.length ? (
       <ul className="flex flex-col divide-y divide-newBorder">
         {connections.map((c) => (
-          <ConnectionRow key={c.id} connection={c} />
+          <ConnectionRow key={c.id} connection={c} review={review} />
         ))}
       </ul>
     ) : (
@@ -215,11 +235,42 @@ const Connections: FC<{ connections: AssistantConnection[] }> = ({ connections }
   </Card>
 );
 
+// OURS (2026-12-14): a fragment only selects a verified preview in
+// this business. Never send it to the API or fall back to a different row.
+const subscribe = (notify: () => void) => {
+  window.addEventListener('hashchange', notify);
+  return () => window.removeEventListener('hashchange', notify);
+};
+const readDraft = () => {
+  const hash = window.location.hash;
+  if (!hash.startsWith('#draft')) return '';
+  return /^#draft=([a-f0-9]{32})$/.exec(hash)?.[1] || 'invalid';
+};
+
+const Reload = () => (
+  <Notice testId="connector-changed">
+    We couldn’t confirm your account and business.{' '}
+    <button type="button" className="underline" onClick={() => window.location.reload()}>Reload the page</button>
+  </Notice>
+);
+
 export const ConnectorPage: FC = () => {
-  const { data, error, mutate, isValidating } = useConnector();
-  // SWR exposes failures via error, including a failed manual retry.
-  const refresh = (): void => { void mutate().catch(() => undefined); };
-  const waiting = data?.on && <Waiting posts={data.waiting} total={data.waitingTotal} />;
+  const user = useUser();
+  const handle = useSyncExternalStore(subscribe, readDraft, () => '');
+  if (!user?.id?.trim() || !user.orgId?.trim()) return <Shell><Reload /></Shell>;
+  // A new cache on re-entry also isolates A → B → A and pending reads.
+  return (
+    <SWRConfig key={JSON.stringify([user.id, user.orgId, handle])} value={{ provider: () => new Map() }}>
+      <Overview userId={user.id} orgId={user.orgId} handle={handle} />
+    </SWRConfig>
+  );
+};
+
+const Overview: FC<{ userId: string; orgId: string; handle: string }> = ({ userId, orgId, handle }) => {
+  const review = useConnector(userId, orgId);
+  const { data, error, refresh, isValidating } = review;
+  const waiting = !isValidating && data?.on && <Waiting posts={data.waiting} total={data.waitingTotal} review={review} />;
+  const selected = data?.on && handle && handle !== 'invalid' && data.waiting.find(p => p.handle === handle);
 
   return (
     <Shell>
@@ -227,18 +278,24 @@ export const ConnectorPage: FC = () => {
         <h1 className="text-[26px] font-[600]" data-testid="connector-heading">
           AI assistants
         </h1>
-        <p className="text-[15px] leading-[1.6] text-textItemBlur">
+        {!error && !isValidating && data?.on && (
+          <p className="flex flex-col text-[19px] [overflow-wrap:anywhere]" data-testid="connector-business">
+            <span className="text-[14px] text-textItemBlur">Current business</span>
+            <bdi className="font-[600]">{data.workspace.name}</bdi>
+          </p>
+        )}
+        {!handle && <p className="text-[15px] leading-[1.6] text-textItemBlur">
           Your assistant writes the posts in chat. {brand.name} saves drafts for you to check and schedule in the calendar editor. You’ll need a connected channel and an active plan or trial to save.
-        </p>
+        </p>}
       </div>
-      {error ? (
+      {error === 'workspace' ? <Reload /> : error ? (
         <Notice testId="connector-error">
           We couldn’t load this page.{' '}
           <button type="button" className="underline" disabled={isValidating} onClick={refresh}>
             {isValidating ? 'Trying again…' : 'Try again'}
           </button>
         </Notice>
-      ) : !data ? (
+      ) : !data || (isValidating && (handle || !data.on)) ? (
         <div className="flex flex-col gap-[16px]" aria-busy="true">
           <span role="status" className="sr-only">Loading AI assistants…</span>
           <div className="h-[200px] rounded-[14px] bg-newBgLineColor animate-pulse" />
@@ -246,6 +303,19 @@ export const ConnectorPage: FC = () => {
         </div>
       ) : !data.on ? (
         <Notice testId="connector-off">AI assistants are unavailable. You can still review existing drafts in your <a className="underline focus-visible:ring-2" href="/launches">calendar</a>.</Notice>
+      ) : handle ? (
+        <>
+          {selected ? <Waiting posts={[selected]} total={1} focused review={review} /> : (
+            <Notice testId="connector-missing">
+              This link doesn’t match a waiting draft here. Check the business above. The draft may have changed or been removed.
+              {data.waitingTotal > data.waiting.length && ` Only the first ${data.waiting.length} drafts are shown. Check the calendar for later dates.`}
+            </Notice>
+          )}
+          <div className="flex flex-wrap items-center gap-[16px] text-[14px]">
+            <a href="/connect-claude" className="underline focus-visible:ring-2">All drafts and apps</a>
+            <button type="button" className={secondary} onClick={refresh}>Refresh</button>
+          </div>
+        </>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-[16px] text-[14px]">
@@ -253,15 +323,15 @@ export const ConnectorPage: FC = () => {
               onClick={refresh}>
               {isValidating ? 'Refreshing…' : 'Refresh drafts and apps'}
             </button>
-            {data.waitingTotal > 0 && <a href="#setup" className="underline underline-offset-4 focus-visible:ring-2">Set up an assistant</a>}
-            <a href="#connections" className="underline underline-offset-4 focus-visible:ring-2">
+            {!isValidating && data.waitingTotal > 0 && <a href="#setup" className="underline underline-offset-4 focus-visible:ring-2">Set up an assistant</a>}
+            {!isValidating && <a href="#connections" className="underline underline-offset-4 focus-visible:ring-2">
               Connected apps ({data.connections.length})
-            </a>
+            </a>}
           </div>
           {data.waitingTotal > 0 && waiting}
           <ConnectorSetup setup={data} />
           {data.waitingTotal === 0 && waiting}
-          <Connections connections={data.connections} />
+          {!isValidating && <Connections connections={data.connections} review={review} />}
         </>
       )}
     </Shell>

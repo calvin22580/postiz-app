@@ -14,6 +14,7 @@
 // Left out on purpose: AI image and video generation and clipping (upstream's
 // paid services, and not allowed in Claude's directory), connecting channels,
 // changing scheduled posts, customer groups and the in-app agent.
+import { reviewHandle } from './connector.review';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import type { ToolReturn } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
@@ -162,7 +163,7 @@ ${SAVE_GUIDANCE}
 This tool cannot publish, schedule, update or delete posts. Check the channel's rules and settings with integrationSchema first.
 Saving adds drafts to this business on an active plan or trial. Media validation can fetch attachment URLs. With shortLink enabled, a configured service can create redirects.
 Supply one socialPost item per independent draft per channel, with a suggested UTC date and time. Put exactly one post in postsAndComments with attachments (an empty array for text only).
-Explain any warnings. Send the owner to reviewAt in ${name} to choose “Open in calendar”. ${REVIEW_GUIDANCE}
+Explain any warnings. Share reviewAt exactly, including the fragment. For several drafts share each item’s reviewAt. Ask the owner to check the business in ${name} and choose “Open in calendar”. ${REVIEW_GUIDANCE}
 `,
     mcp: {
       annotations: {
@@ -183,6 +184,7 @@ Explain any warnings. Send the owner to reviewAt in ${name} to choose “Open in
             postId: z.string(),
             integration: z.string(),
             status: z.literal('waiting_for_review'),
+            reviewAt: z.string().optional(),
           })
         )
         .or(z.object({ errors: z.string() })),
@@ -211,13 +213,17 @@ Explain any warnings. Send the owner to reviewAt in ${name} to choose “Open in
           : { output: { errors: result?.message || 'The posts could not be saved.' } };
       }
       const warnings = await draftWarnings(deps.postsService, organizationId, socialPost);
+      const overview = reviewUrl(deps.env);
+      const link = (id: string) => overview + '#draft=' + reviewHandle(id);
+      const batch = result.output.length > 1;
       return {
         output: result.output.map((p: any) => ({
           postId: p.postId,
           integration: p.integration,
           status: 'waiting_for_review' as const,
+          ...(batch ? { reviewAt: link(p.postId) } : {}),
         })),
-        reviewAt: reviewUrl(deps.env),
+        reviewAt: result.output.length === 1 ? link(result.output[0].postId) : overview,
         ...(warnings.length ? { warnings } : {}),
       };
     },

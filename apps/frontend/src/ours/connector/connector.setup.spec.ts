@@ -17,6 +17,10 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request 
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: vi.fn() }) }));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: vi.fn() }));
 
+vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
+  useUser: () => ({ id: 'owner', orgId: 'bakery' }),
+}));
+
 const backend = 'https://app.kanosena.com/api';
 const url = backend + '/connector';
 const setup = {
@@ -24,7 +28,7 @@ const setup = {
   installLink: claudeInstallLink({ NODE_ENV: 'test', NEXT_PUBLIC_BACKEND_URL: backend, NEXT_PUBLIC_BRAND_NAME: 'Kanosena' }),
   profileShared: true,
 };
-const empty = { ...setup, on: true, waiting: [], waitingTotal: 0, connections: [] } as const;
+const empty = { ...setup, on: true, userId: 'owner', workspace: { id: 'bakery', name: 'Private bakery' }, waiting: [], waitingTotal: 0, connections: [] } as const;
 const clipboard = vi.fn();
 const mount = () => render(createElement(SWRConfig, {
   value: { provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 },
@@ -125,8 +129,8 @@ describe('AI assistants', () => {
     request.mockResolvedValue(Response.json({
       ...empty, waitingTotal: 1,
       connections: [{ name: 'Private fixture', id: 'private-app', connectedAt: '2026-12-01' }],
-      waiting: [{ id: 'private-id', group: 'private-group', text: 'Private draft', publishDate: '2099-10-10',
-        channel: { name: 'Private channel', identifier: 'sandbox' } }],
+      waiting: [{ id: 'private-id', group: 'private-group', updatedAt: '2026-12-01', text: 'Private draft', publishDate: '2099-10-10',
+        channel: { id: 'private-channel', name: 'Private channel', identifier: 'sandbox' } }],
     }));
     mount();
     const review = await screen.findByTestId('connector-waiting');

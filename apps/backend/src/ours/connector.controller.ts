@@ -1,11 +1,21 @@
 // OURS (2026-12-12): the signed-in assistant screen and connected apps.
 // Only the calendar editor can schedule an assistant draft.
-import { Controller, Delete, Get, GoneException, Param, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, GoneException, Header, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
+
+// OURS (2026-12-14): another tab can change both session cookies. The
+// request identity is authoritative. Never use body IDs as query scope.
+type ReviewContext = { userId: string; orgId: string };
+function checkContext(org: Organization, user: User, expected: ReviewContext) {
+  if (!org?.id || !user?.id || !org.name?.trim() ||
+      expected?.orgId !== org.id || expected?.userId !== user.id) {
+    throw new ConflictException('Reload the page to check your account and business.');
+  }
+}
 
 @ApiTags('Assistant connector')
 @Controller('/ours/connector')
@@ -22,8 +32,12 @@ export class ConnectorController {
   }
 
   @Get('/')
-  overview(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User) {
-    return this._connectorService.overview(org.id, user.id);
+  @Header('Cache-Control', 'private, no-store')
+  async overview(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User) {
+    if (!org?.id || !user?.id) throw new ConflictException('Reload to check your account.');
+    const overview = await this._connectorService.overview(org.id, user.id);
+    if (!overview.on) return overview;
+    return { ...overview, userId: user.id, workspace: { id: org.id, name: org.name } };
   }
 
   // Old pages may still send this request. Never look up the draft or
@@ -36,16 +50,24 @@ export class ConnectorController {
   }
 
   @Delete('/posts/:group')
-  deleteWaiting(@GetOrgFromRequest() org: Organization, @Param('group') group: string) {
-    return this._connectorService.deleteWaiting(org.id, group);
+  deleteWaiting(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Param('group') group: string,
+    @Body() expected: ReviewContext & { id: string; updatedAt: string }
+  ) {
+    checkContext(org, user, expected);
+    return this._connectorService.deleteWaiting(org.id, group, { id: expected.id, updatedAt: expected.updatedAt });
   }
 
   @Delete('/connections/:id')
   disconnect(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
-    @Param('id') id: string
+    @Param('id') id: string,
+    @Body() expected: ReviewContext
   ) {
+    checkContext(org, user, expected);
     return this._connectorService.disconnect(org.id, user.id, id);
   }
 }

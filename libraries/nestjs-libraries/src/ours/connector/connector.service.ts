@@ -1,6 +1,7 @@
 // OURS (2026-12-12): the assistant connector lists partial previews,
 // manages draft deletion and connections, and checks access to saves.
 // Scheduling belongs to the signed-in calendar editor.
+import { reviewHandle } from './connector.review';
 import { HttpException, Injectable } from '@nestjs/common';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -52,6 +53,8 @@ const firstImage = (image: string | null) => {
 
 export const presentWaiting = (post: WaitingPost) => ({
   id: post.id,
+  handle: reviewHandle(post.id),
+  updatedAt: post.updatedAt.toISOString(),
   group: post.group,
   text: previewText(post.content),
   image: firstImage(post.image),
@@ -133,9 +136,9 @@ export class ConnectorService {
   }
 
   // Both the signed-in screen and the assistant use this draft-only delete.
-  async deleteWaiting(orgId: string, group: string) {
+  async deleteWaiting(orgId: string, group: string, expected?: { id: string; updatedAt: string }) {
     this.assertOn();
-    const post = await this._connectorRepository.deleteDraft(orgId, group);
+    const post = await this._connectorRepository.deleteDraft(orgId, group, expected);
     if (!post) {
       throw new HttpException(NOT_WAITING, 409);
     }

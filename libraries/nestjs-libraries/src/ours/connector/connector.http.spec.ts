@@ -162,7 +162,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     findFirst: async (): Promise<null> => null,
     updateMany: async () => ({ count: 0 }),
     upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => {
-      const row = { ...create, id: 'first-draft', createdAt: new Date(), integration: account };
+      const row = { ...create, id: 'first-draft', createdAt: new Date(), updatedAt: new Date(), integration: account };
       rows.push(row);
       return row;
     }),
@@ -613,7 +613,7 @@ it.each([
   expect(saved.isError).not.toBe(true);
   expect(saved.structuredContent).toEqual({
     output: [{ postId: 'first-draft', integration: channel.id, status: 'waiting_for_review' }],
-    reviewAt: fixture.origin + '/connect-claude',
+    reviewAt: expect.stringMatching(/\/connect-claude#draft=[a-f0-9]{32}$/),
   });
   expect(fixture.assertActive).toHaveBeenCalledExactlyOnceWith(business.id);
   expect(fixture.integrations.getIntegrationById).toHaveBeenCalledWith(business.id, channel.id);
@@ -624,8 +624,13 @@ it.each([
       integration: { connect: { id: channel.id, organizationId: business.id } },
     }),
   }));
-  expect(await review()).toMatchObject({
+  const overview = await review();
+  expect(overview).toMatchObject({
+    workspace: business, userId: owner.id,
     waitingTotal: 1, waiting: [{ id: 'first-draft', text, channel: { id: channel.id }, publishDate: new Date(date).toISOString() }],
+  });
+  expect(saved.structuredContent).toMatchObject({
+    reviewAt: fixture.origin + '/connect-claude#draft=' + overview.waiting[0].handle,
   });
   expect(fixture.workflow.start).not.toHaveBeenCalled();
 
@@ -644,6 +649,34 @@ it.each([
   expect(fixture.requests.filter(r => r === '401 /api/connector')).toHaveLength(1);
   expect(fixture.requests.filter(r => r === '200 /api/oauth/token')).toHaveLength(1);
   expect(fixture.post.upsert).toHaveBeenCalledTimes(1);
+});
+
+it('rejects stale account and workspace actions before calling either service', async () => {
+  const fixture = await launch();
+  const remove = vi.spyOn(fixture.connector, 'deleteWaiting').mockResolvedValue({ postId: 'sample' });
+  const disconnect = vi.spyOn(fixture.connector, 'disconnect').mockResolvedValue(null as never);
+  const url = fixture.origin + '/api/ours/connector';
+  const context = { userId: owner.id, orgId: business.id };
+  expect((await fixture.localFetch(url)).headers.get('cache-control')).toContain('no-store');
+  for (const path of ['/posts/group', '/connections/app']) {
+    for (const body of [{}, { ...context, userId: 'other' }, { ...context, orgId: 'other' }]) {
+      const result = await fixture.localFetch(url + path, {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      expect(result.status).toBe(409);
+    }
+  }
+  expect(remove).not.toHaveBeenCalled();
+  expect(disconnect).not.toHaveBeenCalled();
+  const version = { id: 'sample', updatedAt: new Date(0).toISOString() };
+  for (const path of ['/posts/group', '/connections/app']) {
+    const result = await fixture.localFetch(url + path, {
+      method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...context, ...version }),
+    });
+    expect(result.ok).toBe(true);
+  }
+  expect(remove).toHaveBeenCalledExactlyOnceWith(business.id, 'group', version);
+  expect(disconnect).toHaveBeenCalledExactlyOnceWith(business.id, owner.id, 'app');
 });
 
 // Trial and existing workspace channels, plus Pinterest where enabled. The
@@ -721,7 +754,7 @@ it.each([
   });
   expect(saved.structuredContent).toEqual({
     output: [{ postId: 'first-draft', integration: channel.id, status: 'waiting_for_review' }],
-    reviewAt: fixture.origin + '/connect-claude',
+    reviewAt: expect.stringMatching(/\/connect-claude#draft=[a-f0-9]{32}$/),
   });
   expect(fixture.post.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     create: expect.objectContaining({

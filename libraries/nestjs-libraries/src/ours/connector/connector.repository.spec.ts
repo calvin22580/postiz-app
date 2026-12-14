@@ -12,7 +12,7 @@ const setup = (rows: (typeof root)[]) => {
   };
   const transaction = { model: { $transaction: (run: (tx: { post: typeof post }) => unknown) => run({ post }) } };
   const repo = new ConnectorRepository(null as never, null as never, transaction as never);
-  return { post, remove: () => repo.deleteDraft(scope.organizationId, scope.group) };
+  return { post, repo, remove: () => repo.deleteDraft(scope.organizationId, scope.group) };
 };
 
 describe('assistant drafts', () => {
@@ -55,6 +55,16 @@ describe('assistant drafts', () => {
       expect(await remove()).toBeNull();
       expect(post.updateMany).not.toHaveBeenCalled();
     }
+  });
+
+  it('refuses a replaced or edited root after the owner saw a preview', async () => {
+    const { post, repo } = setup([root]);
+    const remove = (id: string, date: number) =>
+      repo.deleteDraft('business', scope.group, { id, updatedAt: new Date(date).toISOString() });
+    expect(await remove('other', 0)).toBeNull();
+    expect(await remove(root.id, 1)).toBeNull();
+    expect(post.updateMany).not.toHaveBeenCalled();
+    expect(await remove(root.id, 0)).toEqual({ id: root.id });
   });
 
   it('aborts the transaction if the main post or a reply changes while deleting', async () => {
