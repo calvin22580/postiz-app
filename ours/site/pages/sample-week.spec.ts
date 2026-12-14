@@ -48,9 +48,8 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(howText).toMatch(/supported connected channels/i);
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
-  expect(pricingText).toContain('£79');
-  expect(pricingText).toContain('£149');
-  expect(pricingText).toContain('£299');
+  expect(pricingText).toContain('Access is by invitation');
+  expect(home.body.textContent).not.toMatch(/£\s*\d/);
   expect(pricingText).toMatch(/14-day free trial/i);
   expect(pricingText).toMatch(/no card needed/i);
   expect(pricingText).toMatch(/no automatic charge/i);

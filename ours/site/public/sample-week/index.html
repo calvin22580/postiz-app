@@ -21,23 +21,39 @@
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/marketing.css">
 <link rel="stylesheet" href="./week.css">
 <script src="./week.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#review">Skip to drafts</a>
-<header>
+<header id="top">
   <div class="wrap bar">
-    <a class="brand" href="/" aria-label="Kanosena home"><img src="/logo-512.png" width="36" height="36" alt="">Kanosena</a>
-    <nav aria-label="Main">
-      <a class="hide-sm" href="/#how">How it works</a>
-      <a class="hide-sm" href="/#pricing">Pricing</a>
+    <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
+    <nav class="wide" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Accounts</a>
+    </nav>
+    <nav aria-label="Access">
       <a href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Accounts</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+        <a href="/#questions">Questions</a>
+        <a href="/about/">About us</a>
     </nav>
   </div>
 </header>
-<main>
+<main id="main">
   <div class="hero">
     <div class="wrap">
       <h1>One roofing job. <span class="hl">Five posts.</span></h1>
@@ -133,14 +149,36 @@
   </section>
 </main>
 <footer>
-  <nav class="wrap foot-links" aria-label="Footer">
-    <a href="/">Kanosena home</a>
-    <a href="/about/">About us</a>
-    <a href="/privacy/">Privacy policy</a>
-    <a href="/terms/">Terms of service</a>
-    <a href="mailto:support@kanosena.com">support@kanosena.com</a>
-    <a href="https://github.com/calvin22580/postiz-app">Source code</a>
-  </nav>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
+        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
+      </div>
+      <nav aria-label="Product"><strong>Product</strong>
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Accounts</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+        <a href="/app/">About the app</a>
+      </nav>
+      <nav aria-label="Company"><strong>Company</strong>
+        <a href="/about/">About us</a>
+        <a href="/updates/">Updates</a>
+        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
+        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
+      </nav>
+      <nav aria-label="Help"><strong>Help</strong>
+        <a href="/#questions">Questions</a>
+        <a href="/privacy/">Privacy policy</a>
+        <a href="/terms/">Terms of service</a>
+        <a href="/data-deletion/">Data deletion</a>
+      </nav>
+    </div>
+    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
+  </div>
 </footer>
 </body>
 </html>

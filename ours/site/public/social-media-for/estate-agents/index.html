@@ -25,6 +25,7 @@
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/marketing.css">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -107,14 +108,29 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header>
+<header id="top">
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
-    <nav aria-label="Main">
-      <a class="hide-sm" href="/#how">How it works</a>
-      <a class="hide-sm" href="/#pricing">Pricing</a>
+    <nav class="wide" aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Accounts</a>
+    </nav>
+    <nav aria-label="Access">
       <a href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Accounts</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+        <a href="/#questions">Questions</a>
+        <a href="/about/">About us</a>
     </nav>
   </div>
 </header>
@@ -123,14 +139,24 @@
   <div class="hero">
     <div class="wrap">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media for your trade</a></li><li><span aria-current="page">Estate and letting agents</span></li></ol></nav>
-      <span class="eyebrow">For estate and letting agents</span>
-      <h1><span class="hl">Social media</span> for estate and letting agents</h1>
-      <p class="lede">Your listings live on the portals, but your social media shows sellers and landlords who you are. Here is what to post through the year, the material information rules for property posts, and how Kanosena writes weekly social drafts from your business details — and your website if you have one.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
-        <a class="btn btn-ghost" href="#example">See example drafts</a>
+      <div class="trade-intro">
+        <div>
+          <span class="eyebrow">UK trade guide</span>
+          <h1><span class="hl">Social media</span> for estate and letting agents</h1>
+          <p class="lede">Your listings live on the portals, but your social media shows sellers and landlords who you are. Here is what to post through the year, the material information rules for property posts, and how Kanosena writes weekly social drafts from your business details — and your website if you have one.</p>
+          <div class="ctas">
+            <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
+            <a class="btn btn-ghost" href="#example">See example drafts</a>
+          </div>
+          <p class="small">Access is by invitation. Invited businesses get a 14-day free trial with no card needed and no automatic charge.</p>
+        </div>
+        <svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#estate-agents"/></svg>
       </div>
-      <p class="small">Email us to request a 14-day free trial. No card needed and no automatic charge.</p>
+      <nav class="jump" aria-label="In this guide"><a href="#ideas">Post ideas</a>
+        <a href="#year">Key dates</a>
+        <a href="#rules">Rules</a>
+        <a href="#example">Drafts</a>
+        <a href="#questions">Questions</a></nav>
     </div>
   </div>
 
@@ -207,7 +233,7 @@
         </article>
         <article class="card">
           <div class="art" role="img" aria-label="Example graphic: Renting rules are changing" style="background:#F7F5F0;color:#1C2B4A">
-            <span class="kick" style="color:#9C7B3C">For landlords</span>
+            <span class="kick" style="color:#735520">For landlords</span>
             <span class="big" style="font-family:Georgia,&quot;Times New Roman&quot;,serif;font-style:italic">Renting rules are changing</span>
           </div>
           <div class="bd"><span class="wh">Wed 02/12 · 12:00 · Facebook</span><p class="cp">Renting rules in England are changing. We have written a plain-English guide for landlords on our website, and we are happy to talk it through.</p><span class="src">Source: your “Landlord news” page</span></div>
@@ -222,6 +248,7 @@
           <div class="act" aria-hidden="true"><span class="stk wait">Waiting for you</span><span class="btns"><span class="btn btn-line">Edit</span><span class="btn btn-violet">Approve</span></span></div>
         </article>
         </div>
+        <p class="week-note">This is an illustration. <a href="/sample-week/">Try editing a sample week</a>.</p>
         <p class="week-note">Drafts are built from your business profile — and show the source page when pulled from your website. Edit any word before you approve it, or ask for a new version.</p>
       </div>
     </div>
@@ -257,11 +284,11 @@
     <div class="wrap">
       <div class="section-head"><h2>Guides for other trades</h2></div>
       <ul class="trades">
-        <li><a href="/social-media-for/restaurants-and-cafes/"><h3>Restaurants, cafés and pubs</h3><p>Specials, bookings, events and the drinks advertising rules.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/hair-and-beauty-salons/"><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/tradespeople/"><h3>Plumbers, electricians and builders</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/accountants/"><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/dental-practices/"><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p><span class="go">Read the guide</span></a></li>
+        <li><a href="/social-media-for/restaurants-and-cafes/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#restaurants-and-cafes"/></svg><h3>Restaurants, cafés and pubs</h3><p>Specials, bookings, events and the drinks advertising rules.</p><span class="go">Read the guide</span></a></li>
+        <li><a href="/social-media-for/hair-and-beauty-salons/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#hair-and-beauty-salons"/></svg><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p><span class="go">Read the guide</span></a></li>
+        <li><a href="/social-media-for/tradespeople/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#tradespeople"/></svg><h3>Plumbers, electricians and builders</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p><span class="go">Read the guide</span></a></li>
+        <li><a href="/social-media-for/accountants/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#accountants"/></svg><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p><span class="go">Read the guide</span></a></li>
+        <li><a href="/social-media-for/dental-practices/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#dental-practices"/></svg><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p><span class="go">Read the guide</span></a></li>
       </ul>
     </div>
   </section>
@@ -281,18 +308,30 @@
 <footer>
   <div class="wrap">
     <div class="foot">
-      <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
-      <nav class="foot-links" aria-label="Footer">
+      <div>
+        <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
+        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
+      </div>
+      <nav aria-label="Product"><strong>Product</strong>
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
         <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Accounts</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+        <a href="/app/">About the app</a>
+      </nav>
+      <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>
-        <a href="/connected-accounts/">Connected accounts</a>
         <a href="/updates/">Updates</a>
+        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
+        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
+      </nav>
+      <nav aria-label="Help"><strong>Help</strong>
+        <a href="/#questions">Questions</a>
         <a href="/privacy/">Privacy policy</a>
         <a href="/terms/">Terms of service</a>
         <a href="/data-deletion/">Data deletion</a>
-        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
-        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
-        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
       </nav>
     </div>
     <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>

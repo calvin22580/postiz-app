@@ -1,6 +1,6 @@
 # kanosena.com homepage
 
-The public marketing page at `https://kanosena.com` (and `www.kanosena.com`).
+The public marketing site at `https://kanosena.com` (and `www.kanosena.com`).
 The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 - **What it is:** plain static files in `public/`, served by a Cloudflare
@@ -9,18 +9,16 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   requests.
 - **Design:** the page follows the Story Mode design language in
   `ours/design-language` (colours, type, stickers and the rules on what may
-  touch a customer's post). The colour tokens are copied into the page's
+  touch a customer's post). The colour tokens are copied into the shared stylesheet’s
   `:root` block as `--k-*`, matching `ours/design-language/tokens.css`.
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
   headings, Instrument Sans for everything else, and Caveat for the short
   handwritten notes.
-- **Prices and allowances** on the page are copied from
-  `libraries/nestjs-libraries/src/ours/plans/plans.config.ts`. When those
-  change, change the pricing section of `public/index.html` too. The page,
-  the guides, About and the terms ("8. Fees") all describe the app's 14-day
-  free trial (`OURS_TRIAL_DAYS`); change them together if the trial changes,
-  and update "8. Fees" when real payments start.
+- **Early access** is by invitation. Keep the existing `#pricing` link for
+  visitors with bookmarks. It explains what happens during and after the
+  invited trial. Leave paid prices and self-service trial links out. Keep
+  these terms aligned with the guides, About and section 8 of the terms.
 - While public sign-up is closed, lead with the sample week and offer
   **Request early access** by email. Keep the subject fixed, with no visitor
   data or tracking. Switch to trial links only after verifying admission is
@@ -34,15 +32,30 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   homepage. Keep it true to `gmb.provider.ts` and the privacy policy; when
   Google Business Profile goes live, change "on the way" here too.
 
+## Editing and building
+
+Edit `pages/home.html` and `pages/sample-week.html`. Run
+`node ours/site/build-pages.mjs` from the repository root and commit the
+generated output in `public/` with the sources. The builder fills the shared
+navigation, footer, email links, guide cards and supported account list.
+Use the existing `public/site.css` as the base. Marketing styles live in
+`public/marketing.css` to keep the reviewed app page unchanged.
+
+The homepage's `public/demo.js` uses prewritten drafts. Edits, rewrites and
+calendar previews are local to the page. Preserve the static articles and
+keep all controls hidden until the script is ready. The public guide at
+`/ai-assistants/` points signed-in owners to `/connect-claude` on the app
+host. Availability depends on their account.
+
 ## Sample week (`/sample-week/`)
 
-Like the homepage, `public/sample-week/index.html` is hand-written. Keep its
-five fictional drafts readable without JavaScript. The shorter alternatives
+Keep the sample week’s five fictional drafts readable without JavaScript.
+The shorter alternatives
 live in `data-short`. The script keeps choices in memory only. The email link
 must never include edits or tracking parameters. All pages use the K logo for link previews.
 Weekly drafts and calendar scheduling are separate steps.
 
-Update the hand-written pages’ dates in `lastModified()` in `build-pages.mjs` when
+Update the pages’ dates in `lastModified()` in `build-pages.mjs` when
 their content changes. Run `pnpm exec vitest run --config ours/vitest.config.mts ours/site/pages`
 from the repo root to check the sample, brand and legal pages.
 
@@ -61,7 +74,7 @@ The name "Kanosena" must stay in the main heading of both the homepage and
 this page, and in the `application-name` tag: Google compares the consent
 screen's app name with the page. While Google's OAuth branding human review
 (submitted 10/12/2026) is open, `appPage()` keeps its frozen header and closing
-so `public/app/index.html` stays byte-for-byte unchanged.
+so `public/app/index.html` stays byte-for-byte unchanged. Its original list includes X for earlier accounts.
 
 ## Legal pages (privacy, terms, data deletion)
 
@@ -95,8 +108,7 @@ no build step:
   `pages/roofers.mjs`. Link this page from the hub, the tradespeople guide
   and the sample week. All five examples should work without JavaScript.
 - The build also writes `public/sitemap.xml`. `public/robots.txt` points at it.
-- Shared styles for these pages are in `public/site.css` (same tokens as the
-  homepage, which keeps its own inline copy).
+- The six trade illustrations live in `public/trades.svg`. Their IDs match the guide slugs.
 - Rules for the content: example posts are always for made-up businesses and
   say so; nothing is claimed about Kanosena customers or results; every rule
   that comes from a law or a regulator links to its source (unlinked rules are
@@ -123,8 +135,8 @@ and footer as the guides.
   `ours/docs/platform-review/`. Google's verification asks the homepage to
   explain why we ask for Google data, which is why the page carries the
   Limited Use sentence. Move a platform from `next` to `now` only once
-  customers can connect it on the live app, and change the homepage's
-  "Accounts you can connect" and "On the way" lists in the same commit.
+  customers can connect it on the live app. The homepage omits accounts
+  marked `existingOnly`. Update the FAQ and About text in the same commit.
 - **Updates** is a short dated log of real changes (newest first). Add an
   entry when something changes that a customer would care about: a new
   platform, a new feature switched on, a price change. Never backdate, never
