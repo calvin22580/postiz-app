@@ -30,6 +30,8 @@ import { extractBasicCredentials } from '@gitroom/nestjs-libraries/chat/oauth-ty
 import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 
+import { connectorApproval, connectorConsent } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-14): assistant consent
+
 @ApiTags('OAuth')
 @Controller('/oauth')
 export class OAuthController {
@@ -46,7 +48,7 @@ export class OAuthController {
   }
 
   @Get('/authorize')
-  async authorize(@Query() query: AuthorizeOAuthQueryDto) {
+  async authorize(@Query() query: AuthorizeOAuthQueryDto, @Query('kanosena_connector') connector?: unknown) { // OURS (2026-12-14): dedicated consent page
     const app = await this._oauthService.validateAuthorizationRequest(
       query.client_id,
       {
@@ -71,6 +73,7 @@ export class OAuthController {
         clientId: app.clientId,
         redirectUrl: app.redirectUrl,
       },
+      ...connectorConsent(connector, query, app), // OURS (2026-12-14): exact resource and permissions
       state: query.state,
       selfHosted,
       selfHostedEmail:
@@ -130,7 +133,8 @@ export class OAuthController {
   @HttpCode(200)
   async token(
     @Body() body: TokenExchangeDto,
-    @Headers('authorization') authorization?: string
+    @Headers('authorization') authorization?: string,
+    @Body('resource') resource?: unknown, @Body('scope') scope?: unknown // OURS (2026-12-14): assistant exchange
   ) {
     // client_secret_basic puts the credentials in the Authorization header,
     // client_secret_post and public clients put them in the body
@@ -169,7 +173,8 @@ export class OAuthController {
       clientId,
       basic?.clientSecret || body.client_secret,
       body.code_verifier,
-      body.redirect_uri
+      body.redirect_uri,
+      { resource, scope } // OURS (2026-12-14): checked only for connector codes
     );
   }
 
@@ -213,7 +218,8 @@ export class OAuthAuthorizedController {
   async approveOrDeny(
     @Body() body: ApproveOAuthDto,
     @GetUserFromRequest() user: User,
-    @GetOrgFromRequest() org: Organization
+    @GetOrgFromRequest() org: Organization,
+    @Body('kanosena_connector') connector?: unknown // OURS (2026-12-14): assistant choice
   ) {
     const app = await this._oauthService.validateAuthorizationRequest(
       body.client_id,
@@ -248,6 +254,7 @@ export class OAuthAuthorizedController {
       app.id,
       user.id,
       org.id,
+      connectorApproval(connector, body, app) ?? // OURS (2026-12-14): bind assistant consent
       this._oauthService.pkceBinding(app, {
         codeChallenge: body.code_challenge,
         codeChallengeMethod: body.code_challenge_method,

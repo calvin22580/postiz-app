@@ -1,3 +1,4 @@
+// OURS (2026-12-14): separate the read-only tool registry from draft access.
 // OURS (2026-12-12): the tools the assistant connector offers (connector.config.ts).
 // Mostly upstream's own MCP tools (libraries/nestjs-libraries/src/chat/tools),
 // picked and, where needed, wrapped:
@@ -36,6 +37,7 @@ export interface ConnectorToolDeps {
   connectorService: Pick<ConnectorService, 'assertCanSave' | 'deleteWaiting' | 'businessFacts'>;
   postsService: Pick<PostsService, 'validatePosts' | 'getPostsRecursively'>;
   profileOn: boolean;
+  readOnly?: boolean;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -368,8 +370,17 @@ const businessProfileTool = (deps: ConnectorToolDeps) => {
 export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolReturn> => {
   const name = connectorName(deps.env);
   const descriptions = ownDescriptions(name);
+  // triggerTool can refresh credentials and disconnect a channel. Keep
+  // the read list explicit so adding an upstream tool never adds read access.
+  const allowed = deps.readOnly
+    ? ['integrationList', 'integrationSchema', 'postsListTool', 'mediaListTool', 'mediaStatusTool']
+    : CONNECTOR_UPSTREAM_TOOLS;
+  if (deps.readOnly) {
+    descriptions.integrationSchema = 'Check a channel’s rules, character limit and settings. Provider lookups are unavailable with read-only access.';
+    descriptions.mediaStatusTool = 'Check the status of an existing media item by its ID.';
+  }
   const picked = Object.fromEntries(
-    CONNECTOR_UPSTREAM_TOOLS.filter((key) => deps.upstream[key]).map((key) => {
+    allowed.filter((key) => deps.upstream[key]).map((key) => {
       const tool = deps.upstream[key];
       const schema = tool.inputSchema as unknown as z.AnyZodObject;
       const inputSchema = key === 'integrationList' && schema.shape.group
@@ -378,17 +389,24 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
       return [key, inOwnWords(tool, name, { description: descriptions[key], inputSchema })];
     })
   );
+  const profile = deps.profileOn ? { businessProfileTool: businessProfileTool(deps) } : {};
+  if (deps.readOnly) return { ...picked, ...profile } as Record<string, ToolReturn>;
   return {
     ...picked,
     ...(deps.upstream.uploadFromUrlTool ? { uploadFromUrlTool: uploadFromUrlTool(deps) } : {}),
     integrationSchedulePostTool: saveDraftTool(deps),
     deletePostTool: deleteWaitingTool(deps),
-    ...(deps.profileOn ? { businessProfileTool: businessProfileTool(deps) } : {}),
+    ...profile,
   } as Record<string, ToolReturn>;
 };
 
 // Told to the assistant when it connects (MCP server instructions).
-export const connectorInstructions = (profileOn: boolean, env: NodeJS.ProcessEnv = process.env) => {
+export const connectorInstructions = (profileOn: boolean, env: NodeJS.ProcessEnv = process.env, readOnly = false) => {
+  if (readOnly) {
+    return `This connection is read-only. You cannot save or delete drafts, upload media, run provider lookups, schedule or publish posts.${
+      profileOn ? ' Use businessProfileTool for checked business facts and writing preferences.' : ''
+    }`;
+  }
   const name = connectorName(env);
   return `${SAVE_GUIDANCE} You cannot approve, schedule or publish posts in ${name}. Dates are suggestions in UTC. ${REVIEW_GUIDANCE}
 Use integrationList for connected channels and integrationSchema for their rules and settings.${

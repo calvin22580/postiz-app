@@ -1,3 +1,4 @@
+// OURS (2026-12-14): route each validated grant to its own tool set.
 // OURS: starts the assistant connector's routes (connector.config.ts). Called
 // from apps/backend/src/main.ts in place of upstream's startMcp (one marked
 // line); it still starts upstream's MCP routes whenever upstreamMcpOn() says
@@ -6,10 +7,12 @@
 // Routes, all on the backend (the public address adds /api on the live site):
 // - /.well-known/oauth-authorization-server   our OAuth metadata (RFC 8414)
 // - /.well-known/oauth-protected-resource/... the MCP address's metadata (RFC 9728)
-// - /connector                                the MCP endpoint (Bearer pos_ token)
+// - /connector                                the MCP endpoint (OAuth bearer token)
 // - /.well-known/openai-apps-challenge        ChatGPT's domain check, when set
 // The OAuth endpoints themselves are upstream's (/oauth/register, /oauth/token)
 // and our consent screen (frontend, CONSENT_PATH).
+import { randomUUID } from 'node:crypto';
+import { connectorAccess, isConnectorToken } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { MCPServer } from '@mastra/mcp';
@@ -95,25 +98,18 @@ export const startConnector = async (
   const loadToolsService = app.get(LoadToolsService, { strict: false });
 
   const profileOn = connectorProfileOn();
-  const server = new MCPServer({
+  const upstream = await loadToolsService.loadTools();
+  // Separate registries enforce both discovery and execution, including
+  // clients with cached tool lists. Never switch tools on a shared server.
+  const createServer = (readOnly: boolean) => new MCPServer({
     name: connectorName(),
     version: '1.0.0',
     protocolVersion: '2026-07-28',
-    instructions: connectorInstructions(profileOn),
-    tools: connectorTools({
-      upstream: await loadToolsService.loadTools(),
-      connectorService,
-      postsService,
-      profileOn,
-    }),
+    instructions: connectorInstructions(profileOn, process.env, readOnly),
+    tools: connectorTools({ upstream, connectorService, postsService, profileOn, readOnly }),
   });
-
-  // Only tokens from the OAuth sign-in (pos_), never an organisation's API
-  // key: customers can see and remove these under Approved apps.
-  const organizationFor = async (token: string) =>
-    token.startsWith('pos_')
-      ? (await oauthService.getOrgByOAuthToken(token))?.organization || null
-      : null;
+  const readServer = createServer(true);
+  const draftServer = createServer(false);
 
   const resource = connectorUrl();
   const resourceUrl = new URL(resource);
@@ -123,14 +119,19 @@ export const startConnector = async (
       authorizationServers: [issuer()],
       scopesSupported: CONNECTOR_SCOPES,
       resourceName: connectorName(),
-      validateToken: async (token: string) =>
-        (await organizationFor(token))
-          ? { valid: true, subject: token }
+      validateToken: async (token: string) => {
+        const grant = token.startsWith('pos_') || isConnectorToken(token)
+          ? await oauthService.getOrgByOAuthToken(token, true)
+          : null;
+        const access = grant?.organization && connectorAccess(token);
+        return access
+          ? { valid: true, subject: access, claims: { organization: grant.organization } }
           : {
               valid: false,
               error: 'invalid_token',
               errorDescription: 'This connection was removed. Connect again.',
-            },
+            };
+      },
     },
     mcpPath: resourceUrl.pathname,
   });
@@ -174,16 +175,11 @@ export const startConnector = async (
       return;
     }
 
-    const token = result.tokenValidation!.subject!;
-    const organization = await organizationFor(token);
-    if (!organization) {
-      res.status(401).json({ error: 'invalid_token', error_description: 'This connection was removed. Connect again.' });
-      return;
-    }
-
+    const { subject, claims } = result.tokenValidation!;
+    const server = subject === 'draft' || subject === 'legacy' ? draftServer : readServer;
     endListenStream(req, res);
     fixAcceptHeader(req);
-    await runWithContext({ requestId: token, auth: organization }, async () => {
+    await runWithContext({ requestId: randomUUID(), auth: claims!.organization }, async () => {
       await server.startHTTP({
         url: resourceUrl,
         httpPath: resourceUrl.pathname,

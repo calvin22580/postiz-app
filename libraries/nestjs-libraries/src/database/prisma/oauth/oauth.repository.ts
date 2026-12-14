@@ -206,9 +206,10 @@ export class OAuthRepository {
     });
   }
 
-  exchangeCodeForToken(id: string, encryptedToken: string) {
+  // OURS (2026-12-14): a superseded assistant code must not replace a newer grant.
+  exchangeCodeForToken(id: string, encryptedToken: string, consent?: { authorizationCode: string; organizationId: string }) {
     return this._oauthAuth.model.oAuthAuthorization.update({
-      where: { id },
+      where: consent ? { id, ...consent, revokedAt: null } : { id },
       select: {
         organizationId: true,
         organization: {

@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+const consent = vi.hoisted(() => ({ resource: 'https://app.invalid/api/connector', scope: 'mcp:read mcp:write' }));
 const request = vi.hoisted(() => vi.fn());
 const status = vi.hoisted(() => ({
   on: true,
@@ -13,10 +14,10 @@ const status = vi.hoisted(() => ({
   workspace: { id: 'org-q', name: 'Demo & Co' } as { id: string; name: string } | undefined,
 }));
 vi.mock('next/navigation', () => ({
-  useSearchParams: () => new URLSearchParams('client_id=pca_test&response_type=code&redirect_uri=https://wrong.invalid'),
+  useSearchParams: () => new URLSearchParams({ client_id: 'pca_test', response_type: 'code', redirect_uri: 'https://wrong.invalid', ...consent }),
 }));
 vi.mock('swr', () => ({
-  default: () => ({ data: { app: { name: 'Sample & Co', redirectUrl: 'https://app.invalid/callback' } } }),
+  default: () => ({ data: { connector: consent, app: { name: 'Sample & Co', redirectUrl: 'https://app.invalid/callback' } } }),
 }));
 vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: status }),
@@ -46,8 +47,33 @@ describe('consent screen permissions', () => {
       expect(request.mock.calls[0][0]).toBe('/oauth/authorize');
       const sent = JSON.parse(request.mock.calls[0][1].body);
       expect(sent.action).toBe(action);
+      expect(sent.kanosena_connector).toEqual({ ...consent, allowWrite: false });
       expect(sent.organization_id).toBe(action === 'approve' ? 'org-q' : undefined);
       expect(choose.hasAttribute('disabled')).toBe(false);
+    } finally {
+      page.unmount();
+    }
+  });
+
+  it('offers no write controls for a read-only request', () => {
+    consent.scope = 'mcp:read';
+    try {
+      const html = renderConsent(true);
+      expect(html).toContain('Read-only access');
+      expect(html).not.toMatch(/checkbox|save individual posts|look up details|pictures and videos from public links/);
+    } finally {
+      consent.scope = 'mcp:read mcp:write';
+    }
+  });
+
+  it('includes write access only after the owner opts in', async () => {
+    request.mockReset().mockRejectedValueOnce(new Error('offline'));
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByRole('button', { name: 'Allow access' }));
+      await screen.findByRole('alert');
+      expect(JSON.parse(request.mock.calls[0][1].body).kanosena_connector).toEqual({ ...consent, allowWrite: true });
     } finally {
       page.unmount();
     }

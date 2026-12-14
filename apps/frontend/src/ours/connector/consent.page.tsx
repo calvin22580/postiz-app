@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-14): show validated permissions and require a separate choice for writes.
 // OURS (2026-12-12): the consent screen of the assistant connector. Claude (or another MCP
 // app) sends the owner here to sign in and allow access. It says plainly what
 // the app can and can't do, and where the owner goes back to. It uses
@@ -14,7 +15,13 @@ import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 
+interface Consent {
+  resource: string;
+  scope: 'mcp:read' | 'mcp:read mcp:write';
+}
+
 interface OAuthRequest {
+  connector?: Consent;
   app: { name: string; description?: string | null; redirectUrl?: string | null };
 }
 
@@ -29,7 +36,9 @@ const useOAuthParams = () => {
       redirect_uri: pick('redirect_uri'),
       code_challenge: pick('code_challenge'),
       code_challenge_method: pick('code_challenge_method'),
-      resource: pick('resource'),
+      kanosena_connector: '1',
+      resource: searchParams.getAll('resource').length === 1 ? pick('resource') : undefined,
+      scope: searchParams.getAll('scope').length > 1 ? '' : searchParams.get('scope') ?? undefined,
     };
   }, [searchParams]);
 };
@@ -38,10 +47,10 @@ const useOAuthParams = () => {
 const useOAuthRequest = (params: ReturnType<typeof useOAuthParams>) => {
   const fetch = useFetch();
   const query = new URLSearchParams(
-    Object.entries(params).filter(([, v]) => !!v) as [string, string][]
+    Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][]
   ).toString();
   return useSWR<OAuthRequest>(
-    params.client_id && params.response_type === 'code' ? `ours-connector-consent-${query}` : null,
+    params.client_id && params.resource && params.response_type === 'code' ? `ours-connector-consent-${query}` : null,
     async () => {
       const res = await fetch(`/oauth/authorize?${query}`);
       if (!res.ok) {
@@ -108,11 +117,19 @@ const Problem: FC<{ message: string }> = ({ message }) => (
   </Frame>
 );
 
+export const consentChoice = (consent: Consent, allowWrite: boolean) => ({
+  resource: consent.resource,
+  scope: consent.scope,
+  allowWrite: allowWrite && consent.scope === 'mcp:read mcp:write',
+});
+
 const SignedIn: FC<{
+  consent: Consent;
   params: ReturnType<typeof useOAuthParams>;
   appName: string;
   savedRedirect?: string | null;
-}> = ({ params, appName, savedRedirect }) => {
+}> = ({ params, appName, savedRedirect, consent }) => {
+  const [allowWrite, setAllowWrite] = useState(false);
   const fetch = useFetch();
   const { data: connector, error: connectorError } = useConnectorStatus();
   const [submitting, setSubmitting] = useState(false);
@@ -133,6 +150,7 @@ const SignedIn: FC<{
           client_id: params.client_id,
           state: params.state,
           action,
+          kanosena_connector: consentChoice(consent, allowWrite),
           ...(action === 'approve' && workspace ? { organization_id: workspace.id } : {}),
           ...(params.redirect_uri ? { redirect_uri: params.redirect_uri } : {}),
           ...(params.code_challenge ? { code_challenge: params.code_challenge } : {}),
@@ -156,7 +174,7 @@ const SignedIn: FC<{
       setError(problem || 'We couldn’t confirm your choice. Please check Connected apps under AI assistants before trying again.');
       setSubmitting(false);
     },
-    [fetch, params, connector?.issuer, switched, workspace]
+    [fetch, params, connector?.issuer, switched, workspace, consent, allowWrite]
   );
 
   if (connectorError) {
@@ -195,14 +213,26 @@ const SignedIn: FC<{
         <p className="text-[15px] font-[600]">This app can</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
           <li>view your connected channels and media library</li>
-          <li>look up details on connected platforms, such as pages, boards and people to mention</li>
           <li>read draft, scheduled, published and failed posts in your calendar, including their settings</li>
           {connector.profileShared && <li>read checked business facts, their sources and any writing preferences</li>}
-          <li>upload pictures and videos from public links to your media library</li>
-          <li>save individual posts as drafts, without replies</li>
-          <li>delete drafts saved by any connected assistant, including any replies on those drafts</li>
         </ul>
       </div>
+      {consent.scope === 'mcp:read mcp:write' && (
+        <div className="flex flex-col gap-[8px]">
+          <label className="flex items-center gap-[8px] text-[15px] font-[600]">
+            <input type="checkbox" disabled={submitting} checked={allowWrite}
+              onChange={(event) => setAllowWrite(event.target.checked)} aria-describedby="extra-permissions" />
+            Also allow draft and media changes
+          </label>
+          <ul id="extra-permissions" className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]">
+            <li>look up details on connected platforms, such as pages, boards and people to mention. This can refresh a connection or mark it for reconnection.</li>
+            <li>upload pictures and videos from public links to your media library</li>
+            <li>save individual posts as drafts, without replies</li>
+            <li>delete drafts saved by any connected assistant, including any replies on those drafts</li>
+          </ul>
+        </div>
+      )}
+      {!allowWrite && <p className="text-[15px] font-[600]">Read-only access. This app can’t upload media, save drafts or delete them.</p>}
       <div className="flex flex-col gap-[8px]">
         <p className="text-[15px] font-[600]">This app can’t</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">
@@ -236,7 +266,7 @@ export const ConsentPage: FC<{ logged: boolean }> = ({ logged }) => {
   const params = useOAuthParams();
   const { data, error } = useOAuthRequest(params);
 
-  if (!params.client_id || !params.response_type) {
+  if (!params.client_id || !params.response_type || !params.resource) {
     return <Problem message="This link is missing some details. Start connecting again from the app." />;
   }
   if (params.response_type !== 'code') {
@@ -253,6 +283,10 @@ export const ConsentPage: FC<{ logged: boolean }> = ({ logged }) => {
     );
   }
 
+  if (data.connector?.resource !== params.resource ||
+      !['mcp:read', 'mcp:read mcp:write'].includes(data.connector.scope)) {
+    return <Problem message="We couldn’t confirm the requested permissions. Start connecting again from the app." />;
+  }
   const appName = data.app?.name?.trim() || 'this app';
   if (!logged) {
     return (
@@ -278,5 +312,5 @@ export const ConsentPage: FC<{ logged: boolean }> = ({ logged }) => {
       </Frame>
     );
   }
-  return <SignedIn params={params} appName={appName} savedRedirect={data.app?.redirectUrl} />;
+  return <SignedIn key={JSON.stringify(params)} consent={data.connector} params={params} appName={appName} savedRedirect={data.app?.redirectUrl} />;
 };

@@ -1,9 +1,10 @@
+// OURS (2026-12-14): new grants use connector-specific codes and tokens.
 // OURS: the AI assistant connector (MCP). Customers add Kanosena to Claude (or
 // another MCP app) and ask it to write posts; every post it saves waits for
 // the owner's approval in the app. Off unless OURS_MCP_CONNECTOR=true.
 //
 // Sign-in reuses upstream's OAuth server (/oauth/register, /oauth/token, its
-// pos_ tokens and Approved Apps). What is ours: the MCP address, the tools it
+// revocable grants and Approved Apps). What is ours: the MCP address, the tools it
 // offers, the discovery documents (built from the public backend URL with its
 // /api path kept, which upstream's start.mcp.ts drops) and the consent screen.
 
@@ -29,7 +30,7 @@ export const upstreamMcpOn = (env: NodeJS.ProcessEnv = process.env) =>
 
 // Path of the MCP endpoint on the backend (the public address adds the
 // backend's own path, /api on the live site).
-// While the connector is on, a token given to an app that registered itself
+// While the connector is on, a legacy pos_ token given to an app that registered itself
 // (Claude, ChatGPT and the like, through /oauth/register) works only here and
 // is refused by upstream's public API (public.auth.middleware.ts), which would
 // let it delete or change scheduled posts: the consent screen promises it

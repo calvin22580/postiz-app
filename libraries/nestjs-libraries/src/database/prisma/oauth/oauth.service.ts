@@ -11,6 +11,8 @@ import { OAuthApp } from '@prisma/client';
 import type { SelfHostedInstance } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
+import { connectorCode, connectorExchange, consumeConnectorGrant, isConnectorToken, type ConnectorScope } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-14): scoped assistant grants
+
 const openAiOAuthClientId = () =>
   process.env.OPENAI_OAUTH_CLIENT_ID?.trim();
 
@@ -467,9 +469,10 @@ export class OAuthService {
       codeChallenge?: string;
       codeChallengeMethod?: string;
       redirectUri?: string;
+      connectorScope?: ConnectorScope; // OURS (2026-12-14): assistant permissions
     }
   ) {
-    const code = makeSecureId(32);
+    const code = pkce?.connectorScope ? connectorCode(pkce.connectorScope) : makeSecureId(32); // OURS (2026-12-14): scoped codes
     const encryptedCode = AuthService.fixedEncryption(code);
     const codeExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -526,7 +529,8 @@ export class OAuthService {
     clientId: string,
     clientSecret?: string,
     codeVerifier?: string,
-    redirectUri?: string
+    redirectUri?: string,
+    target?: { resource?: unknown; scope?: unknown } // OURS (2026-12-14): assistant resource
   ) {
     const app = await this._oauthRepository.getAppByClientId(clientId);
     if (!app) {
@@ -557,6 +561,10 @@ export class OAuthService {
     }
 
     this.verifyCodeGrant(auth, codeVerifier, redirectUri);
+
+    // OURS (2026-12-14): only our connector codes carry an audience and scope.
+    const connector = connectorExchange(code, target);
+    if (connector) return consumeConnectorGrant(this._oauthRepository, auth, encryptedCode, connector);
 
     const token = 'pos_' + makeSecureId(40);
     const encryptedToken = AuthService.fixedEncryption(token);
@@ -726,6 +734,8 @@ export class OAuthService {
       );
     }
 
+    if (isConnectorToken(refreshToken)) throw new HttpException({ error: 'invalid_grant' }, HttpStatus.BAD_REQUEST); // OURS (2026-12-14): no assistant refresh grant
+
     // a self-hosted connection only works while the relay is on
     const encryptedToken = AuthService.fixedEncryption(refreshToken);
     const authorization = refreshToken.startsWith('psh_')
@@ -818,7 +828,8 @@ export class OAuthService {
     return this._oauthRepository.deleteSelfHostedAuthorization(id);
   }
 
-  async getOrgByOAuthToken(token: string) {
+  async getOrgByOAuthToken(token: string, connector = false) {
+    if (!connector && isConnectorToken(token)) return null; // OURS (2026-12-14): no userinfo or upstream access
     const encrypted = AuthService.fixedEncryption(token);
     return this._oauthRepository.findByAccessToken(encrypted);
   }

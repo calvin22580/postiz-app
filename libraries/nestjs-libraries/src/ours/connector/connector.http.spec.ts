@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import express from 'express';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import {
-  Client, StreamableHTTPClientTransport, UnauthorizedError, extractWWWAuthenticateParams,
+  auth, Client, StreamableHTTPClientTransport, UnauthorizedError, extractWWWAuthenticateParams,
   type OAuthClientProvider, type OAuthDiscoveryState,
   type StoredOAuthClientInformation, type StoredOAuthTokens,
 } from '@modelcontextprotocol/client';
@@ -16,9 +16,10 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { OAuthController, OAuthAuthorizedController } from '@gitroom/backend/api/routes/oauth.controller';
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
-import { withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
+import { consentChoice, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
-import type { OAuthRepository } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.repository';
+import { OAuthRepository } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.repository';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { LoadToolsService } from '@gitroom/nestjs-libraries/chat/load.tools.service';
@@ -82,6 +83,17 @@ function localOAuth() {
   let grant: Grant;
   let token: string;
   const createAuthorization = vi.fn(async (data: Grant) => { grant = data; });
+  // Exercise the real conditional exchange query with an in-memory Prisma seam.
+  const update = async ({ where, data }: { where: Record<string, unknown>; data: Record<string, string> }) => {
+    expect(where.id).toBe('grant');
+    expect(where.organizationId).toBe(business.id);
+    expect(where.revokedAt).toBeNull();
+    expect(where.authorizationCode === grant.authorizationCode).toBe(true);
+    expect(data.authorizationCode).toBeNull();
+    token = data.accessToken;
+    return { organizationId: grant.organizationId, organization: { paymentId: null as string | null } };
+  };
+  const storage = new OAuthRepository(null, { model: { oAuthAuthorization: { update } } } as never, null);
   const repo = {
     deleteStaleDynamicApps: async () => 0,
     createDynamicApp: async (data: App) => {
@@ -91,11 +103,7 @@ function localOAuth() {
     getAppByClientId: async (id: string) => id === app.clientId && { ...app, id: 'client', dynamic: true },
     createAuthorization,
     findByCode: async (code: string) => !token && code === grant?.authorizationCode && { ...grant, id: 'grant' },
-    exchangeCodeForToken: async (id: string, value: string) => {
-      expect(id).toBe('grant');
-      token = value;
-      return { organizationId: grant.organizationId, organization: { paymentId: null as string | null } };
-    },
+    exchangeCodeForToken: storage.exchangeCodeForToken.bind(storage),
     findByAccessToken: async (value: string) => value === token && { organization: { id: grant.organizationId } },
   };
   const connections = {
@@ -251,7 +259,7 @@ function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<t
     return { client, transport };
   }
 
-  async function authorise(action: 'approve' | 'deny') {
+  async function authorise(action: 'approve' | 'deny', access: 'read' | 'draft' | 'declineWrite' = 'draft') {
     const { client, transport } = session();
     await expect(client.connect(transport)).rejects.toBeInstanceOf(UnauthorizedError);
     expect(metadataUrl?.href).toBe(origin + '/.well-known/oauth-protected-resource/api/connector');
@@ -266,12 +274,22 @@ function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<t
       issuer: origin, authorization_response_iss_parameter_supported: true,
       code_challenge_methods_supported: ['S256'], token_endpoint: origin + '/api/oauth/token',
     });
+    // An SDK client can explicitly request a narrower scope than discovery.
+    if (access === 'read') {
+      await auth(authProvider, { serverUrl: resource, resourceMetadataUrl: metadataUrl, scope: 'mcp:read', fetchFn: localFetch });
+    }
     expect(consent.origin + consent.pathname).toBe(origin + '/oauth/authorize-connector');
     const params = Object.fromEntries(consent.searchParams);
     expect(params).toMatchObject({ resource, redirect_uri: redirectUrl, response_type: 'code', code_challenge_method: 'S256' });
     // Stand in for the browser. Use the same APIs and issuer helper as the page.
-    const check = await localFetch(origin + '/api/oauth/authorize' + consent.search);
-    expect(await check.json()).toMatchObject({ app: { name: 'Example assistant' } });
+    const query = new URLSearchParams(consent.searchParams);
+    query.set('kanosena_connector', '1');
+    const check = await localFetch(origin + '/api/oauth/authorize?' + query);
+    const request = await check.json();
+    expect(request).toMatchObject({
+      app: { name: 'Example assistant' },
+      connector: { resource, scope: access === 'read' ? 'mcp:read' : 'mcp:read mcp:write' },
+    });
     const status = await (await localFetch(origin + '/api/ours/connector/status')).json();
     expect(status).toEqual({ workspace: business, issuer: origin, on: true, profileShared: true });
     expect(createAuthorization).not.toHaveBeenCalled();
@@ -280,6 +298,7 @@ function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<t
       body: JSON.stringify({
         client_id: params.client_id, state: params.state, redirect_uri: params.redirect_uri,
         code_challenge: params.code_challenge, code_challenge_method: params.code_challenge_method,
+        kanosena_connector: consentChoice(request.connector, access === 'draft'),
         action, ...(action === 'approve' ? { organization_id: status.workspace.id } : {}),
       }),
     });
@@ -298,11 +317,39 @@ function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<t
     }));
     await transport.finishAuth(callback.searchParams);
     expect(requests).toContain('200 /api/oauth/token');
-    expect(tokens.scope).toBe('mcp:read mcp:write');
+    expect(tokens.scope).toBe(access === 'draft' ? 'mcp:read mcp:write' : 'mcp:read');
+    expect(Boolean(tokens.refresh_token)).toBe(false);
   }
 
   return { origin, session, authorise, requests, localFetch };
 }
+
+it('preserves an ordinary static OAuth app’s code, token lookup and refresh while the connector is on', async () => {
+  vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+  vi.stubEnv('JWT_SECRET', randomUUID());
+  const secret = randomUUID();
+  const app = { id: 'app', clientId: 'ordinary', dynamic: false, clientSecret: AuthService.fixedEncryption(secret) };
+  let grant: Parameters<OAuthRepository['createAuthorization']>[0];
+  let stored: string;
+  const oauth = new OAuthService({
+    getAppByClientId: async () => app,
+    createAuthorization: async (data: typeof grant) => { grant = data; },
+    findByCode: async (code: string) => code === grant.authorizationCode && { id: 'grant', ...grant },
+    exchangeCodeForToken: async (_id: string, value: string, condition?: unknown) => {
+      expect(condition).toBeUndefined();
+      stored = value;
+      return { organizationId: business.id, organization: { paymentId: null as string | null } };
+    },
+    findByAccessToken: async (value: string) => value === stored && { oauthAppId: app.id, organization: business },
+  } as never, null);
+  const code = await oauth.createAuthorizationCode(app.id, owner.id, business.id);
+  const result = await oauth.exchangeCodeForToken(code, app.clientId, secret);
+  expect(result.access_token.startsWith('pos_')).toBe(true);
+  expect('refresh_token' in result && result.refresh_token === result.access_token).toBe(true);
+  expect((await oauth.getOrgByOAuthToken(result.access_token))?.organization.id).toBe(business.id);
+  const refresh = await oauth.refreshAccessToken(app.clientId, secret, result.access_token);
+  expect(refresh.access_token === result.access_token).toBe(true);
+});
 
 it('discovers the protected resource and honours a fictional owner cancelling consent', async () => {
   const fixture = await launch();
@@ -314,13 +361,38 @@ it('discovers the protected resource and honours a fictional owner cancelling co
 
 it('connects after consent and reports no channels without writing a post', async () => {
   const fixture = await launch({ connected: false });
-  await fixture.authorise('approve');
+  await fixture.authorise('approve', 'read');
   const { client, transport } = fixture.session();
   await client.connect(transport);
   expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28');
   expect(await client.callTool({ name: 'integrationList', arguments: {} })).toMatchObject({ structuredContent: { output: [] } });
   expect(fixture.integrations.getIntegrationsList).toHaveBeenCalledWith(business.id);
   expect(fixture.post.upsert).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['auto', 'read'],
+  ['legacy', 'declineWrite'],
+] as const)('%s client keeps %s consent read-only through reconnect', async (mode, access) => {
+  const fixture = await launch({ mode });
+  await fixture.authorise('approve', access);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { client, transport } = fixture.session();
+    await client.connect(transport);
+    expect(client.getInstructions()).toContain('read-only');
+    const { tools } = await client.listTools();
+    expect(tools.map(t => t.name).sort()).toEqual([
+      'businessProfileTool', 'integrationList', 'integrationSchema', 'mediaListTool', 'mediaStatusTool', 'postsListTool',
+    ]);
+    expect(tools.every(t => t.annotations?.readOnlyHint)).toBe(true);
+    expect((await client.callTool({ name: 'businessProfileTool', arguments: {} })).structuredContent)
+      .toMatchObject({ facts: { businessName: [{ value: business.name }] } });
+    await client.close();
+  }
+  expect(fixture.requests.filter(r => r === '200 /api/oauth/token')).toHaveLength(1);
+  expect(fixture.assertActive).not.toHaveBeenCalled();
+  expect(fixture.post.upsert).not.toHaveBeenCalled();
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
 });
 
 it.each([
