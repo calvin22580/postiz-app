@@ -57,14 +57,14 @@ describe('kanosena.com legal pages', () => {
     expect(app).toContain('href="/privacy/">Privacy policy</a>');
   });
 
-  it('updates only header CTA chrome on legal pages while keeping login link', () => {
+  it('keeps login and the early access request available on legal pages', () => {
     for (const dir of ['privacy', 'terms', 'data-deletion'] as const) {
       const page = committed(dir);
       expect(page).toContain('<a href="https://app.kanosena.com/auth/login">Log in</a>');
       expect(page).toContain(
-        '<a class="btn btn-butter btn-sm" href="https://app.kanosena.com/auth/trial"><span class="hide-xs">Start free trial</span><span class="show-xs">Free trial</span></a>',
+        '<a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>',
       );
-      expect(page).not.toContain('mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena');
+      expect(page).not.toContain('/auth/trial');
     }
   });
 
@@ -84,7 +84,8 @@ describe('kanosena.com legal pages', () => {
   });
 
   it('terms section 8 matches the no-card trial launch without placeholder payment or plan-page claims', () => {
-    const terms = committed('terms');
+    // The header offers early access. Check the terms themselves.
+    const terms = committed('terms').match(/<main[^>]*>[\s\S]*?<\/main>/)?.[0] ?? '';
     const fees = terms.match(/<section id="fees">[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(fees).toContain('14-day free trial');
     expect(fees).toContain('do not need a payment card');

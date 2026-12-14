@@ -1,5 +1,5 @@
 // OURS: builds the kanosena.com guide pages ("Social media for your trade")
-// from pages/trades.mjs, the company pages (About us, Connected accounts,
+// from pages/trades.mjs and pages/roofers.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
@@ -7,15 +7,16 @@
 //
 //   node ours/site/build-pages.mjs
 //
-// Run it after editing pages/trades.mjs or pages/company.mjs, or the app's
+// Run it after editing a guide, pages/company.mjs or the app's
 // legal pages (apps/frontend/src/ours/legal), then commit the changed files.
-// Bump LASTMOD below when a page's content changes (sitemap + dateModified).
+// Update lastModified() when a page changes (sitemap + dateModified).
 // Details: ours/site/README.md
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
+import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
 
 const ORIGIN = 'https://kanosena.com';
@@ -27,13 +28,23 @@ const APP_PATH = '/app/';
 const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
-const LASTMOD = '2026-12-12';
-const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
+const ROOFERS_PATH = HUB_PATH + 'roofers/';
+const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+// Only significant page edits change the date. Shared navigation can change separately.
+const lastModified = (path) => ({
+  '/': '2026-12-14',
+  '/sample-week/': '2026-12-14',
+  [HUB_PATH]: '2026-12-14',
+  [`${HUB_PATH}tradespeople/`]: '2026-12-14',
+  [ROOFERS_PATH]: '2026-12-14',
+  [ABOUT_PATH]: '2026-12-14',
+}[path] ?? '2026-12-12');
+
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
 // identical while Google's OAuth branding human review (submitted 10/12/2026) is open.
 const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const CLOSING_LINE =
-  'Start a 14-day free trial with no card needed and no automatic charge. Verify your email, add your business details (website optional), and review your weekly drafts.';
+  `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 
 const esc = (s) =>
@@ -96,7 +107,7 @@ const renderHeader = (ctaHref, desktopLabel, mobileLabel) => `<a class="skip" hr
   </div>
 </header>`;
 
-const header = renderHeader(TRIAL_URL, 'Start free trial', 'Free trial');
+const header = renderHeader(ACCESS_URL, 'Request early access', 'Early access');
 
 const footer = `<footer>
   <div class="wrap">
@@ -146,9 +157,9 @@ const closing = (
   line,
   how,
   {
-    heading = '<span class="hl">Try your first week</span><br><span class="hl w">of drafts</span>',
-    ctaHref = TRIAL_URL,
-    ctaLabel = 'Start free trial',
+    heading = '<span class="hl">Your business.</span><br><span class="hl w">Your drafts.</span>',
+    ctaHref = ACCESS_URL,
+    ctaLabel = 'Request early access',
   } = {},
 ) => `<section class="closing">
     <div class="wrap">
@@ -182,6 +193,9 @@ function card(c) {
         </article>`;
 }
 
+const roofersLink = `
+      <p class="guide-link"><a href="${ROOFERS_PATH}">5 Facebook posts for roofers</a> to invite quote requests, with a reply you can adapt for private messages.</p>`;
+
 function tradePage(t) {
   const path = `${HUB_PATH}${t.slug}/`;
   const bc = crumbs([
@@ -203,7 +217,7 @@ function tradePage(t) {
         inLanguage: 'en-GB',
         isPartOf: { '@id': `${ORIGIN}/#website` },
         publisher: { '@id': ORG_ID },
-        dateModified: LASTMOD,
+        dateModified: lastModified(path),
         breadcrumb: { '@id': `${ORIGIN}${path}#breadcrumb` },
       },
       { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
@@ -239,10 +253,10 @@ ${header}
       <h1>${t.h1Html}</h1>
       <p class="lede">${esc(t.lede)}</p>
       <div class="ctas">
-        <a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>
+        <a class="btn btn-butter" href="${ACCESS_URL}">Request early access</a>
         <a class="btn btn-ghost" href="${t.slug === 'tradespeople' ? '/sample-week/' : '#example'}">${t.slug === 'tradespeople' ? 'Try a sample week' : 'See example drafts'}</a>
       </div>
-      <p class="small">14-day free trial, no card needed and no automatic charge. Verify your email, then add your business details (website optional).</p>
+      <p class="small">Email us to request a 14-day free trial. No card needed and no automatic charge.</p>
     </div>
   </div>
 
@@ -254,7 +268,7 @@ ${header}
       </div>
       <ul class="ideas">
         ${t.ideas.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ')}
-      </ul>
+      </ul>${t.slug === 'tradespeople' ? roofersLink : ''}
     </div>
   </section>
 
@@ -317,7 +331,7 @@ ${header}
         <p>We draft. You decide.</p>
       </div>
       <ul class="helps">
-        <li><b>Share your business details</b><span>Verify your email, then add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
+        <li><b>Share your business details</b><span>Once you have access, verify your email and add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
         <li><b>We draft your posts</b><span>We write from your profile and add simple graphics in your colours. A short profile can mean fewer drafts.</span></li>
         <li><b>You review and edit</b><span>Keep the words you like, edit any draft, reject it or ask for a new version.</span></li>
         <li><b>You choose what to share</b><span>Approving a weekly draft doesn’t schedule it. Copy the text you want, or separately schedule posts in your calendar on supported connected channels where available. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
@@ -370,9 +384,10 @@ function hubPage() {
         inLanguage: 'en-GB',
         isPartOf: { '@id': `${ORIGIN}/#website` },
         publisher: { '@id': ORG_ID },
-        dateModified: LASTMOD,
+        dateModified: lastModified(HUB_PATH),
         breadcrumb: { '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
-        hasPart: trades.map((t) => ({ '@id': `${ORIGIN}${HUB_PATH}${t.slug}/#webpage` })),
+        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH]
+          .map((path) => ({ '@id': `${ORIGIN}${path}#webpage` })),
       },
       { ...bc.data, '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
     ],
@@ -393,10 +408,10 @@ ${header}
       <h1>${hub.h1Html}</h1>
       <p class="lede">${esc(hub.lede)}</p>
       <div class="ctas">
-        <a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>
+        <a class="btn btn-butter" href="${ACCESS_URL}">Request early access</a>
         <a class="btn btn-ghost" href="/sample-week/">Try a sample week</a>
       </div>
-      <p class="small">14-day free trial, no card needed and no automatic charge.</p>
+      <p class="small">Try five sample posts without an account, or email us about early access.</p>
     </div>
   </div>
 
@@ -408,7 +423,7 @@ ${header}
       </div>
       <ul class="trades">
         ${trades.map(tradeCard).join('\n        ')}
-      </ul>
+      </ul>${roofersLink}
     </div>
   </section>
 
@@ -416,7 +431,7 @@ ${header}
     <div class="wrap narrow prose">
       <h2>Don’t see your trade?</h2>
       <p>Kanosena drafts from your business details — and your website if you have one — so it isn’t limited to these trades. It is made for UK businesses with 1 to 20 staff that want weekly social drafts to review, edit and copy or schedule on <a href="${ACCOUNTS_PATH}">supported connected channels</a>.</p>
-      <p>Start a 14-day free trial with no card needed to try it for your own business, or email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> if you have a question.</p>
+      <p>Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> with a short description of your business to request early access.</p>
     </div>
   </section>
 
@@ -436,12 +451,14 @@ function companyPage({
   h1Html,
   lede,
   body,
+  parents = [],
   pageType = 'WebPage',
   pageHeader = header,
   pageClosing = closing(CLOSING_LINE, '/#how'),
 }) {
   const bc = crumbs([
     ['Home', '/'],
+    ...parents,
     [name, path],
   ]);
   const graph = {
@@ -456,7 +473,7 @@ function companyPage({
         inLanguage: 'en-GB',
         isPartOf: { '@id': `${ORIGIN}/#website` },
         publisher: { '@id': ORG_ID },
-        dateModified: LASTMOD,
+        dateModified: lastModified(path),
         breadcrumb: { '@id': `${ORIGIN}${path}#breadcrumb` },
       },
       { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
@@ -518,7 +535,7 @@ function aboutPage() {
     <div class="wrap narrow prose">
       <h2>What we do</h2>
       <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena uses your business details — and your website if you have one — to draft weekly social posts with simple graphics in your colours. Approving a weekly draft doesn’t schedule it. You can copy the text or separately schedule posts in your calendar on supported connected channels where available.</p>
-      <p>Every business can start with a 14-day free trial, with no card needed and no automatic charge when it ends. Facebook, Instagram, X, Tumblr and Discord are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>Access is by invitation for now. Invited businesses get a 14-day free trial with no card needed and no automatic charge when it ends. Facebook, Instagram, X, Tumblr and Discord are live, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -789,14 +806,52 @@ ${header}
 ${footer}`;
 }
 
+// Reuse the shared guide layout so every example works without scripts.
+function roofersPage() {
+  const examples = roofers.examples.map(({ id, title, post, note }, i) => `<section id="${id}">
+    <div class="wrap narrow prose">
+      <h2>${i + 1}. ${esc(title)}</h2>
+      <blockquote class="example-post"><p>${esc(post)}</p></blockquote>
+      <p>${esc(note)}</p>
+    </div>
+  </section>`).join('\n\n  ');
+
+  return companyPage({
+    path: ROOFERS_PATH,
+    name: 'Roofers',
+    parents: [['Social media for your trade', HUB_PATH]],
+    title: roofers.title,
+    description: roofers.description,
+    eyebrow: 'UK trade guide',
+    h1Html: '5 Facebook posts for <span class="hl">roofers</span>',
+    lede: 'Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.',
+    body: `${examples}
+
+  <section id="reply">
+    <div class="wrap narrow prose">
+      <h2>What to send back in a private message</h2>
+      <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
+      <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
+      <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+    </div>
+  </section>
+
+  <section id="next">
+    <div class="wrap narrow prose">
+      <h2>Turn one roofing job into a week of posts</h2>
+      <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
+      <p>For other jobs, see our <a href="${HUB_PATH}tradespeople/">social media guide for tradespeople</a>.</p>
+    </div>
+  </section>`,
+  });
+}
+
 function sitemap() {
-  // Hand-written pages change independently of the generated pages.
-  const authored = { '/': '2026-12-12', '/sample-week/': '2026-12-12' };
-  const urls = [...Object.keys(authored), APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
+  const urls = ['/', '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${authored[u] ?? LASTMOD}</lastmod></url>`).join('\n')}
+${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</lastmod></url>`).join('\n')}
 </urlset>
 `;
 }
@@ -809,6 +864,7 @@ function write(rel, content) {
 }
 
 write('social-media-for/index.html', hubPage());
+write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
