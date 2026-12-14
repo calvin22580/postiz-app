@@ -61,10 +61,20 @@ copies the chosen prompt or server address on request and selects it
 for manual copying if clipboard access fails. The existing signed-in
 `/connect-claude` page on the app host is for reviewing saved drafts.
 
+## First post guides
+
+The homepage icons, Channels menus and current account cards lead to
+`/channels/<icon>/`. The existing `/connected-accounts/#<icon>` links still
+point to the privacy and permissions cards. Each guide has a fictional
+example, an original local illustration, a short walkthrough and a request
+for drafting in chat without saving. Keep the setup prompts separate.
+
 For newly available channels, set the `icon` in `pages/company.mjs` and
 copy the matching PNG from `apps/frontend/public/icons/platforms/` into
-`public/platforms/`. The icon name also identifies the account details
-linked from the homepage and navigation.
+`public/platforms/`. Add the guide in `pages/channels.mjs` and the artwork in
+`public/channels/<icon>/example.svg`. Check the public workspace guard,
+provider and current platform requirements before adding a guide. The build
+requires an example for every current channel open to new connections.
 
 ## Sample week (`/sample-week/`)
 

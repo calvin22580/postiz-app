@@ -26,8 +26,10 @@ it('has a complete static sample and limits new connections to supported account
   const names = icons.map((icon) => icon.alt);
   for (const icon of icons) {
     const target = icon.closest('a')!.getAttribute('href')!;
-    const id = target.split('#')[1];
-    expect(target).toBe('/connected-accounts/#' + id);
+    const id = target.split('/')[2];
+    expect(target).toBe('/channels/' + id + '/');
+    expect(accounts.getElementById(id)?.querySelector('a')?.getAttribute('href')).toBe(target);
+    expect(home.querySelector('#menu a[href="' + target + '"]')?.textContent).toBe(icon.alt);
     expect(accounts.getElementById(id)?.querySelector('h3')?.textContent).toBe(icon.alt);
     expect(icon.getAttribute('src')).toBe('/platforms/' + id + '.png');
     expect(home.querySelector('#channels-menu a[href="' + target + '"]')?.textContent).toBe(icon.alt);
