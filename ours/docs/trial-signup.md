@@ -28,9 +28,9 @@ The trial completion transaction records one signup in `OursUsageCounter` under 
 
 Ship the backend and matching UI before admitting public owners. No schema migration or new setting is needed. Earlier workspaces, private owner invitations and ordinary registration have no marker and keep their existing access. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
 
-The app uses signed-in `GET /integrations/available`. The public provider directory remains general. New self-service workspaces may connect Facebook Pages, Instagram professional accounts linked to a Page, Tumblr and Discord, subject to `HIDDEN_PROVIDERS` and the usual plan limits. Leave server-only `OURS_PUBLIC_TRIAL_X` unset. Only the exact value `true` permits X connections and can incur API charges. Review-only providers, Instagram Standalone and Sandbox stay unavailable.
+The app uses signed-in `GET /integrations/available`. The public provider directory remains general. New self-service workspaces may connect Facebook Pages, Instagram professional accounts linked to a Page, Tumblr and Discord, subject to `HIDDEN_PROVIDERS` and the usual plan limits. X, review-only providers, Instagram Standalone and Sandbox stay unavailable. No environment switch can enable X for these workspaces.
 
-This controls connections, reconnections and manual reactivation. It leaves existing channels, automatic refresh, analytics and posting unchanged. Removing the X setting later would stop new connections and reconnections but would not stop costs on accounts already connected.
+This controls connections, reconnections and manual reactivation. A refused connection explains that the channel is unavailable without asking the owner to upgrade. Existing channels, automatic refresh, analytics and posting are unchanged. Accounts already connected to X can still incur costs.
 
 ## First sign-in
 

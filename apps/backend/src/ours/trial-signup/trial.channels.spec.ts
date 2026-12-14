@@ -125,18 +125,19 @@ describe('public trial channel access', () => {
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 
-  it('requires exact X consent and respects hidden providers on both surfaces', async () => {
+  it('does not allow an X override and respects hidden providers on both surfaces', async () => {
     const f = setup();
-    for (const value of [undefined, '1', 'TRUE', ' true', 'false']) {
+    for (const value of [undefined, '1', 'TRUE', ' true', 'false', 'true']) {
       vi.stubEnv('OURS_PUBLIC_TRIAL_X', value);
-      await expect(f.api.getIntegrationUrl('x', '', trial)).rejects.toThrow(ForbiddenException);
+      await expect(f.api.getIntegrationUrl('x', '', trial)).rejects.toMatchObject({
+        status: 403, response: { channelUnavailable: true, err: true },
+      });
+      expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual(approved);
     }
-    vi.stubEnv('OURS_PUBLIC_TRIAL_X', 'true');
-    await expect(f.api.getIntegrationUrl('x', '', trial)).resolves.toEqual({ url: 'fictional' });
-    expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual([...approved, 'x']);
-    f.hidden.add('x');
-    await expect(f.api.getIntegrationUrl('x', '', trial)).rejects.toThrow(ForbiddenException);
-    expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual(approved);
+    f.hidden.add('facebook');
+    await expect(f.api.getIntegrationUrl('facebook', '', trial)).rejects.toThrow(ForbiddenException);
+    expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual(approved.slice(1));
+    expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 
   it('rejects new and previously issued connect links without contacting a provider', async () => {

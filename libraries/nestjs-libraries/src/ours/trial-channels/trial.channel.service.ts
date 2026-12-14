@@ -11,9 +11,7 @@ export class TrialChannelService {
   constructor(private workspaces: TrialChannelRepository, private providers: IntegrationManager) {}
 
   private allowed(identifier: string) {
-    return (publicChannels.has(identifier) ||
-      (identifier === 'x' && process.env.OURS_PUBLIC_TRIAL_X === 'true')) &&
-      !this.providers.isHiddenProvider(identifier);
+    return publicChannels.has(identifier) && !this.providers.isHiddenProvider(identifier);
   }
 
   async available(orgId: string) {
@@ -27,8 +25,9 @@ export class TrialChannelService {
   async assertAllowed(orgId: string, identifier: string, target = identifier) {
     if (this.allowed(identifier) && this.allowed(target)) return;
     if (await this.workspaces.fromPublicSignup(orgId)) {
-      // A stale add-channel dialog checks err before following the URL.
-      throw new ForbiddenException({ err: true, message: 'This channel is unavailable for this workspace.' });
+      throw new ForbiddenException({
+        err: true, channelUnavailable: true, message: 'This channel is unavailable for this workspace.',
+      });
     }
   }
 }

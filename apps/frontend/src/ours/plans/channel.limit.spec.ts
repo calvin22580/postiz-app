@@ -46,6 +46,33 @@ describe('Calendar and channel plan messages', () => {
     expect(deleteDialog).toHaveBeenCalledOnce();
   });
 
+  function unavailable(path: string) {
+    const response = new Response(JSON.stringify({ err: true, channelUnavailable: true }), { status: 403 });
+    return Object.defineProperty(response, 'url', { value: 'https://example.invalid/api/integrations/' + path });
+  }
+
+  it.each(['social/x?refresh=old', 'social/sandbox', 'enable', 'telegram/links'])(
+    'stops a stale channel action (%s) without a link or an upgrade prompt', async path => {
+      const open = vi.fn().mockResolvedValue(true);
+      expect(await showChannelLimit(unavailable(path), open)).toBe(true);
+      expect(open).toHaveBeenCalledWith({
+        title: 'Channel unavailable', onlyApprove: true, approveLabel: 'OK',
+        description: 'This channel is unavailable for this workspace. Choose a different channel.',
+      });
+      expect(deleteDialog).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['public/connect/link', 'social-connect/x', 'provider/test/connect'])(
+    'leaves the connection page to explain a refusal (%s)', async path => {
+      const open = vi.fn();
+      const response = unavailable(path);
+      expect(await showChannelLimit(response, open)).toBe(false);
+      expect(await response.json()).toMatchObject({ err: true });
+      expect(open).not.toHaveBeenCalled();
+    }
+  );
+
   it('leaves ordinary editor errors and successful requests alone', async () => {
     expect(await showChannelLimit(new Response(JSON.stringify({ message }), { status: 403 }))).toBe(false);
     expect(await showChannelLimit(new Response('ok'))).toBe(false);
