@@ -165,10 +165,26 @@ describe('caption factories and Autumn holds', () => {
     expect(f.failWeek).toHaveBeenCalledOnce();
   });
 
-  it('returns a sandbox hold if a paid writer becomes available after reservation', async () => {
+  it.each(['fictional', '  '])('returns a sandbox hold if the key changes to "%s" after reservation', async (key) => {
     vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', undefined);
+    vi.stubEnv('ANTHROPIC_API_KEY', key);
     const f = fixture();
     await f.service.runWriting(org, week, facts, 'warm', undefined, null, ['facebook'], undefined, hold);
+    expect(f.stream).not.toHaveBeenCalled();
+    expect(f.memory.learn).not.toHaveBeenCalled();
+    expect(f.plans.giveBack).toHaveBeenCalledExactlyOnceWith(org, hold);
+    expect(f.plans.confirm).not.toHaveBeenCalled();
+    expect(f.failWeek).toHaveBeenCalledOnce();
+  });
+
+  it.each(['writer', 'checker'])('refuses a paid %s passed to a demo week even without a key', async (step) => {
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn-sandbox');
+    vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', undefined);
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
+    const f = fixture();
+    await f.service.runWriting(org, week, facts, 'warm',
+      step === 'writer' ? f.writer : undefined, null, ['facebook'],
+      step === 'checker' ? f.checker : null, hold);
     expect(f.stream).not.toHaveBeenCalled();
     expect(f.memory.learn).not.toHaveBeenCalled();
     expect(f.plans.giveBack).toHaveBeenCalledExactlyOnceWith(org, hold);
