@@ -22,6 +22,16 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 - Then the server creates one local account that owns a new workspace, through upstream's own nested create. The account is stored activated in the same write. Nothing joins a team, sends an activation email, starts tracking or the newsletter, records attribution, or calls another service. No cookie, session or token is returned.
 - Success is `200 {"created": true}`. The owner then chooses **Sign in** and uses the normal `POST /auth/login` flow with the same address and password.
 
+## Channel access for new workspaces
+
+The trial completion transaction records one signup in `OursUsageCounter` under the new organisation ID, period `lifetime`, metric `publicTrialSignups`, even when the service-wide cap is off. A failed write rolls back the account and workspace. Preserve this row when maintaining counters. Its presence identifies the workspace across sign-ins, team members, plan changes and pauses in registration. The single-use profile reminder has no role in authorisation.
+
+Ship the backend and matching UI before admitting public owners. No schema migration or new setting is needed. Earlier workspaces, private owner invitations and ordinary registration have no marker and keep their existing access. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
+
+The app uses signed-in `GET /integrations/available`. The public provider directory remains general. New self-service workspaces may connect Facebook Pages, Instagram professional accounts linked to a Page, Tumblr and Discord, subject to `HIDDEN_PROVIDERS` and the usual plan limits. Leave server-only `OURS_PUBLIC_TRIAL_X` unset. Only the exact value `true` permits X connections and can incur API charges. Review-only providers, Instagram Standalone and Sandbox stay unavailable.
+
+This controls connections, reconnections and manual reactivation. It leaves existing channels, automatic refresh, analytics and posting unchanged. Removing the X setting later would stop new connections and reconnections but would not stop costs on accounts already connected.
+
 ## First sign-in
 
 The first successful password sign-in for a new trial opens **Business profile**. The owner can choose **Enter my details instead** and save without a website or connected channels. Joining a team or following a valid same-site return address takes priority. An invitation already used by someone else leaves the profile step in place. Later sign-ins use the usual destination even if the owner left the profile empty.

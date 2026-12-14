@@ -126,6 +126,12 @@ export class IntegrationsController {
     return this._integrationService.updateCustomName(org.id, id, body.name);
   }
 
+  // OURS (2026-12-14): authenticated catalogue for the active workspace
+  @Get('/available')
+  availableChannels(@GetOrgFromRequest() org: Organization) {
+    return this._integrationService.trialChannels.available(org.id);
+  }
+
   @Get('/list')
   async getIntegrationList(@GetOrgFromRequest() org: Organization) {
     const list = await this._integrationService.getIntegrationsList(org.id);
@@ -268,6 +274,7 @@ export class IntegrationsController {
       ? this._integrationManager.getMigrationTarget(integration)
       : undefined;
 
+    await this._integrationService.trialChannels.assertAllowed(org.id, integration, migrateTo); // OURS (2026-12-14): check before OAuth or instance lookup
     const integrationProvider = this._integrationManager.getSocialIntegration(
       migrateTo || integration
     );
@@ -557,17 +564,20 @@ export class IntegrationsController {
   }
 
   @Get('/telegram/links')
-  async getTelegramLinks() {
+  async getTelegramLinks(@GetOrgFromRequest() org: Organization) {
+    await this._integrationService.trialChannels.assertAllowed(org.id, 'telegram'); // OURS (2026-12-14): channel setup
     return new TelegramProvider().getBotLinks();
   }
 
   @Get('/telegram/updates')
-  async getUpdates(@Query() query: { word: string; id?: number }) {
+  async getUpdates(@Query() query: { word: string; id?: number }, @GetOrgFromRequest() org: Organization) {
+    await this._integrationService.trialChannels.assertAllowed(org.id, 'telegram'); // OURS (2026-12-14): channel setup
     return new TelegramProvider().getBotId(query);
   }
 
   @Post('/moltbook/register')
-  async moltbookRegister(@Body() body: { name: string; description: string }) {
+  async moltbookRegister(@Body() body: { name: string; description: string }, @GetOrgFromRequest() org: Organization) {
+    await this._integrationService.trialChannels.assertAllowed(org.id, 'moltbook'); // OURS (2026-12-14): channel setup
     try {
       const provider = new MoltbookProvider();
       const result = await provider.registerAgent(body.name, body.description);
@@ -582,7 +592,8 @@ export class IntegrationsController {
   }
 
   @Get('/moltbook/status')
-  async moltbookStatus(@Query('apiKey') apiKey: string) {
+  async moltbookStatus(@Query('apiKey') apiKey: string, @GetOrgFromRequest() org: Organization) {
+    await this._integrationService.trialChannels.assertAllowed(org.id, 'moltbook'); // OURS (2026-12-14): channel setup
     try {
       const provider = new MoltbookProvider();
       const result = await provider.checkAgentStatus(apiKey);

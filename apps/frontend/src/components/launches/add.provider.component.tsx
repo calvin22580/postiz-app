@@ -26,7 +26,7 @@ export const useAddProvider = (update?: () => void, invite?: boolean) => {
   const modal = useModals();
   const fetch = useFetch();
   return useCallback(async () => {
-    const data = await (await fetch('/integrations')).json();
+    const data = await (await fetch('/integrations/available')).json(); // OURS (2026-12-14): workspace channel choices
     modal.openModal({
       title: 'Add Channel',
       withCloseButton: true,
@@ -702,6 +702,9 @@ export const AddProviderComponent: FC<{
   );
 
   const t = useT();
+
+  // OURS (2026-12-14): no choices if the workspace catalogue could not load
+  if (!social?.length) return <p>{t('no_workspace_channels', 'No channels are available to add right now. Please try again later.')}</p>;
 
   return (
     <div className="w-full flex flex-col gap-[20px] rounded-[4px] relative]">

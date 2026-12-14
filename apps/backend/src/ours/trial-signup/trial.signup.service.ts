@@ -21,6 +21,7 @@ import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { localOwnerReady, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
 import {
   TRIAL_CODE_MINUTES, TrialAttemptKind, TrialSignupRepository,
@@ -150,7 +151,8 @@ export class TrialSignupService {
     private users: UsersService,
     private organisations: OrganizationRepository,
     private mail: EmailService,
-    private plans: PlanRepository
+    private plans: PlanRepository,
+    private channels: TrialChannelRepository
   ) {}
 
   private check(email: string): number | null {
@@ -268,12 +270,13 @@ export class TrialSignupService {
       // the new organisation only. The address is already proved, so no
       // activation email is due: hasEmail false stores the account activated
       // in the same write. Nothing is enrolled, tracked or attributed.
-      created = await this.organisations.createOrgAndUser(
+      created = await this.channels.createWorkspace(tx => this.organisations.createOrgAndUser(
         { email, company, password, provider: Provider.LOCAL, datafast_visitor_id: '' },
         false,
         ip,
-        userAgent
-      );
+        userAgent,
+        tx
+      ));
     } catch {
       // Another sign-up for the address won the unique constraint. Database
       // errors can include the address: never pass them on. Any reserved

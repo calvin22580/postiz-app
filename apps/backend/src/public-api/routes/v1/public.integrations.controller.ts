@@ -367,6 +367,7 @@ export class PublicIntegrationsController {
       ? this._integrationManager.getMigrationTarget(integration)
       : undefined;
 
+    await this._integrationService.trialChannels.assertAllowed(org.id, integration, migrateTo); // OURS (2026-12-14): check before OAuth or instance lookup
     const integrationProvider = this._integrationManager.getSocialIntegration(
       migrateTo || integration
     );
