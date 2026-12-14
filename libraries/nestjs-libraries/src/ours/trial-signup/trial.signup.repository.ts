@@ -120,8 +120,32 @@ const digest = (purpose: string, ...values: string[]) => {
 
 const codes = (email: string) => `${PREFIX}:codes:${digest('codes', email)}`;
 
+// A navigation hint only. A different account on the same device cannot
+// pick it up, and it still works if the owner signs in on another device.
+const PROFILE_SECONDS = 14 * DAY;
+const profileKey = (id: string) => `${PREFIX}:profile:${digest('profile', id)}`;
+
+// Called after password and activation checks, even if sign-up has closed.
+// DEL grants the hint to just one login. Older accounts skip Redis entirely.
+export async function takeTrialProfile(user: { id: string; createdAt: Date }) {
+  const created = user.createdAt instanceof Date ? user.createdAt.getTime() : NaN;
+  if (!Number.isFinite(created) || created + PROFILE_SECONDS * 1000 <= Date.now()) return false;
+  try {
+    return (await strictRedis(() => ioRedis.del(profileKey(user.id)))) === 1;
+  } catch {
+    return false;
+  }
+}
+
 @Injectable()
 export class TrialSignupRepository {
+  async rememberTrialProfile(id: string) {
+    // The account is already committed. Never turn a missed hint into a
+    // sign-up failure or ask the owner to spend another code.
+    await strictRedis(() => ioRedis.set(profileKey(id), '1', 'EX', PROFILE_SECONDS))
+      .catch(() => {});
+  }
+
   // True when the attempt may go ahead. Fails closed without Redis.
   async attempt(kind: TrialAttemptKind, source: string, email: string) {
     const limits = trialAttemptLimits();

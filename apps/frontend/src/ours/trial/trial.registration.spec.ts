@@ -944,6 +944,7 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     });
     expect(document.activeElement).toBe(createdHeading);
     expect(createdSection.querySelector('form')).toBeNull();
+    expect(createdSection.textContent).toContain('set up your business profile without a website or social accounts');
     expect(createdSection.textContent).not.toContain(secretCode);
     expect(createdSection.textContent).not.toContain(secretPassword);
     expect(createdSection.innerHTML).not.toMatch(/\/auth\/activate/i);

@@ -484,11 +484,12 @@ export function TrialRegistration() {
             Your 14-day free trial is ready
           </h1>
           <p className="text-[15px] leading-[1.55] text-white/85">
-            Your {brand.name} workspace has been created. Sign in with{' '}
+            Sign in with{' '}
             <span className="font-medium text-white [overflow-wrap:anywhere]">
               {requestedEmail}
             </span>{' '}
-            and the password you just set.
+            and your new password. You can set up your business profile
+            without a website or social accounts.
           </p>
         </div>
 

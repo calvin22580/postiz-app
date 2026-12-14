@@ -72,6 +72,11 @@ function LayoutContextInner(params: { children: ReactNode }) {
         }
       }
       if (response?.headers?.get('onboarding')) {
+        // OURS (2026-12-14): trial owners start with their profile unless they have a return URL.
+        if (response.headers.get('onboarding') === 'business-profile') {
+          window.location.href = '/business-profile';
+          return true;
+        }
         window.location.href = isGeneral
           ? '/launches?onboarding=true'
           : '/analytics?onboarding=true';

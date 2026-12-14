@@ -22,6 +22,12 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 - Then the server creates one local account that owns a new workspace, through upstream's own nested create. The account is stored activated in the same write. Nothing joins a team, sends an activation email, starts tracking or the newsletter, records attribution, or calls another service. No cookie, session or token is returned.
 - Success is `200 {"created": true}`. The owner then chooses **Sign in** and uses the normal `POST /auth/login` flow with the same address and password.
 
+## First sign-in
+
+The first successful password sign-in for a new trial opens **Business profile**. The owner can choose **Enter my details instead** and save without a website or connected channels. Joining a team or following a valid same-site return address takes priority. An invitation already used by someone else leaves the profile step in place. Later sign-ins use the usual destination even if the owner left the profile empty.
+
+The server remembers this first visit for up to 14 days from account creation, across browsers and even if sign-up closes. A failed password check leaves the reminder alone. On success the server removes it in a single Redis command, so only one simultaneous sign-in can receive the `business-profile` value in the existing `onboarding` header. The app uses a fixed path for that value.
+
 ## Wrong and expired codes
 
 A code lasts 10 minutes. Every wrong code for an address counts one wrong guess against each code then live for it, whatever the network. A code survives 4 wrong guesses; the 5th voids it. A new code (step one again, within the limits) starts at none. Wrong guesses never touch an account.
@@ -127,14 +133,15 @@ Counters live in the Redis behind `REDIS_URL`, so they are shared by every app i
 
 - `ours:trial-signup:v1:<kind>:source:<digest>`, `ours:trial-signup:v1:<kind>:email:<digest>`, `ours:trial-signup:v1:<kind>:all`, where `<kind>` is `code`, `forgot` or `resend`: attempt counts. The digests are keyed per kind, so the same address or network has different keys in each.
 - `ours:trial-signup:v1:codes:<digest>`: one hash per address. Each field is a digest of the address and one code; its value is `<expiry in ms>:<wrong guesses>`. The key expires with its newest code and is deleted when a code is spent or the last one is voided.
+- `ours:trial-signup:v1:profile:<digest>` holds a single `1` under a keyed digest of the new owner ID. This optional reminder is written only after account creation. If Redis is unavailable at this point or during login, the account still works and sign-in uses the usual destination. A reminder left unread can still apply on a later sign-in before it expires.
 
-The digests are HMACs keyed with `JWT_SECRET`, so no address, IP, code or password is stored, and a copy of Redis cannot be checked against guesses. Codes, addresses and passwords never appear in a URL, a log line or an error answer. If Redis is not configured, not ready, fails or answers after 3 seconds, the route answers 503 and creates nothing. Upstream's in-memory stand-in is never used.
+The digests are HMACs keyed with `JWT_SECRET`, so no address, IP, code or password is stored, and a copy of Redis cannot be checked against guesses. Codes, addresses and passwords never appear in a URL, a log line or an error answer. For required limits and code checks, if Redis is not configured, not ready, fails or answers after 3 seconds, the route answers 503 and creates nothing. Upstream's in-memory stand-in is never used.
 
 To reset a limit, wait for its window to end. In an emergency, delete the matching `ours:trial-signup:v1:*` keys. (A `JWT_SECRET` change, which also signs everyone out, starts every count again and voids every code.)
 
 ## Limits to know
 
-- **Restart:** the live app runs Redis inside the container without persistence. A container restart or redeploy clears every Redis attempt count of every kind and every code, so the Redis limits bound bursts, not lifetime totals, and a code sent just before a restart stops working. By contrast, `OURS_PUBLIC_TRIAL_CAP` (when set) lives in Postgres and survives restarts, redeploys and deletions. Reset links and activation links are signed tokens, not stored in Redis, and keep working.
+- A container restart or redeploy clears Redis attempt counts, unused codes and first sign-in reminders. Codes sent just before a restart stop working. Owners can still sign in and open **Business profile** from the calendar. Redis limits cover bursts of requests. The lifetime count for `OURS_PUBLIC_TRIAL_CAP` lives in Postgres and survives restarts, redeploys and deletions. Signed reset and activation links keep working.
 - **Recovery needs Redis while sign-up is on:** with Redis down or the email setup incomplete, password resets and activation resends answer 503 instead of being sent without a limit. With sign-up off they are upstream's again, with no limit.
 - **Anti-abuse:** there is no CAPTCHA or bot check. The per-source limit can be avoided by an attacker with many addresses; outside Cloudflare, the source header can be set by the client. The service-wide ceilings are the hard bound on emails of each kind. An attacker can use them to block real sign-ups, password resets or activation resends for up to an hour, use up one address's three of a kind for a day (including a real owner's resets), or void someone's live codes with five wrong guesses (a new code then works, if that address has sends left). The same-origin rule on the reset and resend is a check on browsers only: a script can send any `Origin`.
 - **Guessing:** with the default limits an address has at most 3 codes a day, each allowing at most 5 guesses: well under one chance in a million a day of guessing a code.

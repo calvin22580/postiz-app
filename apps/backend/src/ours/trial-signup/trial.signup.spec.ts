@@ -47,7 +47,7 @@ import {
 import { TrialSignupController } from './trial.signup.controller';
 import { TrialRecoveryInterceptor } from './trial.recovery.interceptor';
 
-const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), eval: vi.fn() }));
+const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), del: vi.fn(), eval: vi.fn() }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => ({ UsersService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
@@ -156,7 +156,7 @@ function setup(usageRows = new Map<string, UsageRow>()) {
     const user = data.users.create.user.create;
     // Prisma's unique constraint error names the address.
     if (find(user.email)) throw new Error(`Unique constraint failed: ${user.email}`);
-    const account = { id: 'owner-' + randomUUID(), ...user } as User;
+    const account = { id: 'owner-' + randomUUID(), createdAt: new Date(), ...user } as User;
     accounts.push(account);
     return { id: 'org-' + randomUUID(), users: [{ user: { ...account } }] };
   });
@@ -244,6 +244,17 @@ function setup(usageRows = new Map<string, UsageRow>()) {
     accounts.push({ id: 'existing', email, providerName: 'LOCAL', activated: true, ...fields } as User);
   };
   const login = (value = email) => auth.routeAuth('LOCAL', Object.assign(new LoginUserDto(), { email: value, password }), '', '');
+  const signIn = async (value = email, org?: string) => {
+    const body = Object.assign(new LoginUserDto(), { email: value, password, provider: 'LOCAL' });
+    const headers = new Headers();
+    const response = {
+      header: (name: string, value: string) => headers.set(name, value),
+      cookie: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn(),
+      type: vi.fn().mockReturnThis(), send: vi.fn(),
+    };
+    await upstream.login(req(body, { cookies: { org } }), body, response as any, ip, 'test');
+    return { headers, ...response };
+  };
   const signup = () => auth.routeAuth('LOCAL', Object.assign(new CreateOrgUserDto(), {
     email: address(), password, provider: 'LOCAL', company: 'Normal registration',
   }), '', '');
@@ -257,7 +268,7 @@ function setup(usageRows = new Map<string, UsageRow>()) {
   return {
     send, complete, recover, forgot, resend, direct, seed, login, signup, codeFor, email, password, create, count,
     sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor, usageModel, usageRows, plans, giveBack,
-    capUsed,
+    capUsed, signIn,
   };
 }
 
@@ -270,6 +281,9 @@ beforeEach(() => {
   hashes.clear();
   redis.status = 'ready';
   redis.eval.mockImplementation(modelRedis);
+  const firstLogins = new Set<string>();
+  redis.set.mockImplementation(async (key: string) => { firstLogins.add(key); return 'OK'; });
+  redis.del.mockImplementation(async (key: string) => Number(firstLogins.delete(key)));
   for (const [key, value] of Object.entries({
     OURS_PUBLIC_TRIALS: 'true', OURS_TRIAL_ONLY: 'true', DISABLE_REGISTRATION: 'true',
     OURS_OWNER_INVITE: '', OURS_TRIAL_SOURCE_LIMIT: '', OURS_TRIAL_EMAIL_LIMIT: '', OURS_TRIAL_HOURLY_LIMIT: '',
@@ -395,6 +409,80 @@ describe('public trial sign-up', () => {
     expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
     // The page then signs in as usual.
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
+  });
+
+  it('opens Business profile only on the new trial owner’s first successful password sign-in', async () => {
+    const f = setup();
+    await f.send();
+    expect(redis.set).not.toHaveBeenCalled();
+    await f.complete();
+    expect(redis.set).toHaveBeenCalledOnce();
+    const key = redis.set.mock.calls[0][0];
+    expect(key).toMatch(/^ours:trial-signup:v1:profile:[a-f0-9]{64}$/);
+    expect(key).not.toContain(f.accounts[0].id);
+    expect(key).not.toContain(f.email);
+    vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');
+    const otherOwner = address();
+    f.seed({ email: otherOwner, createdAt: new Date() });
+    expect((await f.signIn(otherOwner)).headers.has('onboarding')).toBe(false);
+    vi.spyOn(AuthChecker, 'comparePassword').mockReturnValueOnce(false);
+    const failed = await f.signIn();
+    expect(failed.status).toHaveBeenCalledWith(400);
+    expect(failed.headers.has('onboarding')).toBe(false);
+    const first = await f.signIn(f.email.toUpperCase());
+    expect(first.json).toHaveBeenCalledWith({ login: true });
+    expect(first.headers.get('onboarding')).toBe('business-profile');
+    expect(first.headers.get('reload')).toBe('true');
+    const returning = await f.signIn();
+    expect(returning.headers.has('onboarding')).toBe(false);
+    expect(returning.headers.get('reload')).toBe('true');
+  });
+
+  it('keeps an invited team as the destination and does not defer setup to another sign-in', async () => {
+    const f = setup();
+    await f.send();
+    await f.complete();
+    f.joins[0].mockResolvedValueOnce({ organizationId: 'team' } as any);
+    const invited = await f.signIn(f.email, 'live-invite');
+    expect(invited.cookie).toHaveBeenCalledWith('showorg', 'team', expect.anything());
+    expect(invited.headers.has('onboarding')).toBe(false);
+    expect((await f.signIn()).headers.has('onboarding')).toBe(false);
+  });
+
+  it('still opens the trial profile when the team invitation was already used', async () => {
+    const f = setup();
+    await f.send();
+    await f.complete();
+    f.joins[0].mockResolvedValueOnce(false);
+    const first = await f.signIn(f.email, 'live-invite');
+    expect(f.joins[0]).toHaveBeenCalledOnce();
+    expect(first.cookie).not.toHaveBeenCalledWith('showorg', expect.anything(), expect.anything());
+    expect(first.headers.get('onboarding')).toBe('business-profile');
+    expect((await f.signIn()).headers.has('onboarding')).toBe(false);
+  });
+
+  it.each([
+    ['established', new Date(Date.now() - 15 * 86400 * 1000)],
+    ['missing a valid creation time', new Date(NaN)],
+  ] as const)('skips the reminder store for an account that is %s', async (_, createdAt) => {
+    const f = setup();
+    f.seed({ createdAt });
+    const login = await f.signIn();
+    expect(login.headers.get('reload')).toBe('true');
+    expect(login.headers.has('onboarding')).toBe(false);
+    expect(redis.del).not.toHaveBeenCalled();
+  });
+
+  it('never makes account creation or sign-in depend on the optional profile reminder', async () => {
+    const f = setup();
+    await f.send();
+    redis.set.mockRejectedValueOnce(new Error('write unavailable'));
+    await expect(f.complete()).resolves.toEqual({ created: true });
+    redis.del.mockRejectedValueOnce(new Error('read unavailable'));
+    const first = await f.signIn();
+    expect(first.headers.get('reload')).toBe('true');
+    expect(first.headers.has('onboarding')).toBe(false);
+    expect(first.json).toHaveBeenCalledWith({ login: true });
   });
 
   it('keeps earlier codes after a resend, and spends them all on success', async () => {
@@ -1877,6 +1965,28 @@ describe('optional single-tester rehearsal restriction (OURS_TRIAL_TEST_UNTIL / 
 });
 
 describe.runIf(!!process.env.OURS_TEST_REDIS_URL)('the Redis scripts on a real Redis', () => {
+  it('sets an expiry and lets just one simultaneous sign-in use the reminder', async () => {
+    const { Redis } = await import('ioredis');
+    const real = new Redis(process.env.OURS_TEST_REDIS_URL!);
+    redis.set.mockImplementation((key, value, mode, ttl) => real.set(key, value, mode, ttl));
+    redis.del.mockImplementation(key => real.del(key));
+    const f = setup();
+    try {
+      await f.send();
+      await f.complete();
+      expect(redis.set).toHaveBeenCalledOnce();
+      const ttl = await real.ttl(redis.set.mock.calls[0][0]);
+      expect(ttl > 0 && ttl <= 14 * 86400).toBe(true);
+      const attempts = await Promise.all([f.signIn(), f.signIn()]);
+      expect(attempts.filter(a => a.headers.get('onboarding') === 'business-profile')).toHaveLength(1);
+      expect(attempts.every(a => a.headers.get('reload') === 'true')).toBe(true);
+      expect(await real.exists(redis.set.mock.calls[0][0])).toBe(0);
+    } finally {
+      if (redis.set.mock.calls.length) await real.del(redis.set.mock.calls[0][0]);
+      real.disconnect();
+    }
+  });
+
   it('behave like the model above, step by step', async () => {
     const { Redis } = await import('ioredis');
     const real = new Redis(process.env.OURS_TEST_REDIS_URL!);

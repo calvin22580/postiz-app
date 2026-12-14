@@ -15,6 +15,7 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
+import { takeTrialProfile } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository'; // OURS (2026-12-14): first trial sign-in
 import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
 @Injectable()
@@ -119,7 +120,10 @@ export class AuthService {
         throw new Error('User is not activated');
       }
 
-      return { addedOrg, jwt: await this.jwt(user) };
+      // OURS (2026-12-14): only joining a team takes priority over the new owner's profile.
+      const jwt = await this.jwt(user);
+      const trialProfile = await takeTrialProfile(user);
+      return { addedOrg, jwt, trialProfile: trialProfile && !addedOrg };
     }
 
     const user = await this.loginOrRegisterProvider(
