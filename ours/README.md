@@ -140,6 +140,8 @@ below, switches upstream's MCP routes off while it is on).
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
+<!-- OURS (2026-12-14): installation, prompt and directory preparation. -->
+
 Owners can ask Claude, ChatGPT or another connected assistant to save drafts.
 “AI assistants” (`/connect-claude`) shows partial previews. The words may be
 shortened or formatted differently, and the preview can omit replies and media.
@@ -163,23 +165,19 @@ The connector lives in
   scheduled posts).
 - **Address.** `NEXT_PUBLIC_BACKEND_URL` + `/connector`, so
   `https://app.kanosena.com/api/connector` on the live site.
-- **Which apps (checked 09/12/2026).** The page has a tab for each:
-  - *Claude* (claude.ai and Claude Desktop, every plan; Free allows one custom
-    connector): "Add to Claude" opens Claude's add-connector form with the name
-    and address filled in.
-  - *ChatGPT* (web only): Plugins > plus > "Add custom MCP server", name,
-    address, OAuth, tick "I understand and want to continue", "Create as a
-    plugin". There is no link that fills the form in, so "Open ChatGPT" opens
-    `chatgpt.com/plugins` and the page shows the address with a Copy button.
-    OpenAI gives full MCP, including tools that save things, only to
-    Business, Enterprise and Edu (Pro gets read and fetch only; OpenAI's help
-    page says nothing about Plus or Free), and the page says so. Reaching every ChatGPT plan means publishing a ChatGPT app through
-    OpenAI's review; `OPENAI_APP_CHALLANGE` (upstream's spelling) answers its
-    domain check at `/.well-known/openai-apps-challenge` while upstream's MCP
-    is off, and the Worker sends that path to the backend.
-  - *Other apps*: Le Chat (Mistral), Claude Code, Cursor, VS Code, Gemini CLI
-    and the like, with the address. The Gemini app's own custom apps are
-    US-only (18+, personal accounts), so they are not offered to UK owners.
+- **Public installation guide.** Link owners to [AI assistant setup](https://app.kanosena.com/ai-assistants.html)
+  after deploying these routes. [Plain text](https://app.kanosena.com/ai-assistants.txt)
+  is the generic MCP prompt. Both use the public page group's top-level file
+  convention and read only connector configuration. Make the feature and
+  profile flags and public backend URL available to the frontend server too.
+  When disabled or missing a secure address, the guide withholds setup and
+  the text request returns 404. The signed-in page uses the existing overview.
+- **Setup and review.** Choose a client and copy one prompt. The assistant
+  writes the posts using the checked profile where available. The prompt asks
+  before saving and leaves sign-in, consent and scheduling to the owner.
+  This is guidance to the client. The server still enforces the draft-only
+  boundary. See [installation sources, directory copy and review cases](docs/assistant-directories.md)
+  for client permissions, OAuth limitations and evidence still needed.
 - **Sign-in.** Upstream's OAuth server (dynamic client registration, PKCE,
   `pos_` tokens), with our discovery documents and our consent screen at
   `/oauth/authorize-connector`. Upstream builds its discovery URLs with

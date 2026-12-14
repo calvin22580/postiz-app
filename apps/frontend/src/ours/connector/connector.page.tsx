@@ -1,6 +1,8 @@
 'use client';
 // OURS (2026-12-12): the assistant screen shows partial previews. The owner
 // opens the saved day and chooses the draft to review in the calendar editor.
+// OURS (2026-12-14): share the signed-out setup and prioritise drafts on return.
+import { ConnectorSetup } from './connector.setup';
 import { FC, useId, useState } from 'react';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -13,14 +15,13 @@ import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import {
   AssistantConnection,
-  ConnectorOverview,
   useConnector,
   WaitingPost,
 } from '@gitroom/frontend/ours/connector/connector.hooks';
 
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
-    <div className="max-w-[820px] mx-auto flex flex-col gap-[28px]">{children}</div>
+  <div className="flex-1 min-w-0 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
+    <div className="max-w-[820px] mx-auto flex flex-col gap-[24px] [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-btnPrimary [&_button:focus-visible]:ring-offset-2">{children}</div>
   </div>
 );
 
@@ -64,173 +65,6 @@ const useConnectorDelete = () => {
     await mutate();
     return null;
   };
-};
-
-// The address, for apps that ask for it, with a Copy button.
-const ConnectorAddress: FC<{ url: string }> = ({ url }) => {
-  const toaster = useToaster();
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toaster.show('Address copied', 'success');
-    } catch {
-      toaster.show('Select the address and copy it', 'warning');
-    }
-  };
-  return (
-    <div className="flex flex-wrap gap-[8px]" data-testid="connector-address">
-      <input
-        readOnly
-        value={url}
-        aria-label="Connector address"
-        onFocus={(e) => e.currentTarget.select()}
-        className="flex-1 min-w-[240px] h-[38px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[12px] text-[14px]"
-      />
-      <button type="button" className={secondary} onClick={copy}>
-        Copy
-      </button>
-    </div>
-  );
-};
-
-const Steps: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <ol className="flex flex-col gap-[10px] text-[15px] leading-[1.6] list-decimal ps-[20px]">{children}</ol>
-);
-
-const Aside: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <p className="text-[14px] leading-[1.6] text-textItemBlur">{children}</p>
-);
-
-const APPS = [
-  { key: 'claude', label: 'Claude' },
-  { key: 'chatgpt', label: 'ChatGPT' },
-  { key: 'other', label: 'Other apps' },
-] as const;
-type AppKey = (typeof APPS)[number]['key'];
-
-// Where ChatGPT adds a custom MCP server (its "Plugins" page). ChatGPT has no
-// link that fills the form in, so the steps say what to enter.
-const CHATGPT_PLUGINS = 'https://chatgpt.com/plugins';
-
-const ConnectSteps: FC<{ data: Extract<ConnectorOverview, { on: true }> }> = ({ data }) => {
-  const [app, setApp] = useState<AppKey>('claude');
-  return (
-    <Card testId="connector-connect">
-      <h2 className="text-[17px] font-[600]">Connect an AI assistant</h2>
-      <div role="tablist" aria-label="Choose your AI assistant" className="flex flex-wrap gap-[8px]">
-        {APPS.map((a) => (
-          <button
-            key={a.key}
-            type="button"
-            role="tab"
-            id={`connector-tab-${a.key}`}
-            aria-selected={app === a.key}
-            aria-controls={`connector-tabpanel-${a.key}`}
-            data-testid={`connector-app-${a.key}`}
-            onClick={() => setApp(a.key)}
-            className={clsx(
-              'h-[34px] px-[14px] rounded-full border text-[14px]',
-              app === a.key ? 'border-btnPrimary bg-btnPrimary text-white' : 'border-newBorder hover:bg-newBgColorInner'
-            )}
-          >
-            {a.label}
-          </button>
-        ))}
-      </div>
-      {app === 'claude' && (
-        <div
-          role="tabpanel"
-          id="connector-tabpanel-claude"
-          aria-labelledby="connector-tab-claude"
-          className="flex flex-col gap-[16px]"
-          data-testid="connector-panel-claude"
-        >
-          <Steps>
-            <li>Choose “Add to Claude”. Claude opens with everything filled in: check it and choose Add.</li>
-            <li>Choose Connect. Sign in to {brand.name} if you’re asked to, and allow access.</li>
-            <li>
-              Ask Claude for posts, for example: “Write three Facebook posts for next week about our winter opening
-              hours.”
-            </li>
-          </Steps>
-          <div>
-            <a
-              href={data.installLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={primary}
-              data-testid="connector-add-to-claude"
-            >
-              Add to Claude
-            </a>
-          </div>
-          {/* checked against Claude's help centre, 10/12/2026 */}
-          <Aside>
-            This works on every Claude plan. The free plan allows one custom connector. On a Team or Enterprise plan,
-            an owner adds {brand.name} first, then you connect to it.
-          </Aside>
-        </div>
-      )}
-      {app === 'chatgpt' && (
-        <div
-          role="tabpanel"
-          id="connector-tabpanel-chatgpt"
-          aria-labelledby="connector-tab-chatgpt"
-          className="flex flex-col gap-[16px]"
-          data-testid="connector-panel-chatgpt"
-        >
-          <Steps>
-            <li>
-              In ChatGPT on the web, open Plugins, choose the plus button, then “Add custom MCP server”.
-            </li>
-            <li>
-              Name it {brand.name}, paste the address below under Connection, and choose OAuth for authentication.
-            </li>
-            <li>
-              Tick “I understand and want to continue”, choose “Create as a plugin”, then sign in to {brand.name} and
-              allow access.
-            </li>
-          </Steps>
-          <ConnectorAddress url={data.url} />
-          <div>
-            <a
-              href={CHATGPT_PLUGINS}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={primary}
-              data-testid="connector-open-chatgpt"
-            >
-              Open ChatGPT
-            </a>
-          </div>
-          <Aside>
-            At the moment ChatGPT lets an app like this save posts on its Business, Enterprise and Edu plans.
-          </Aside>
-        </div>
-      )}
-      {app === 'other' && (
-        <div
-          role="tabpanel"
-          id="connector-tabpanel-other"
-          aria-labelledby="connector-tab-other"
-          className="flex flex-col gap-[16px]"
-          data-testid="connector-panel-other"
-        >
-          <Aside>
-            Le Chat, Claude Code, Cursor, VS Code and other apps that connect to MCP servers: add a connector with
-            this address, and sign in to {brand.name} when the app asks. Which plans can add one is up to each app:
-            look for “custom connectors” or “MCP servers” in its help pages.
-          </Aside>
-          <ConnectorAddress url={data.url} />
-        </div>
-      )}
-      <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="connector-what-it-can-do">
-        The assistant can read your channels, calendar posts and media library, and add pictures and videos from
-        public links. It can save individual drafts and delete drafts saved by any connected assistant.
-        {data.profileShared && ' It can also read your business profile and writing preferences.'} It can’t schedule or publish.
-      </p>
-    </Card>
-  );
 };
 
 const WaitingRow: FC<{ post: WaitingPost }> = ({ post }) => {
@@ -311,11 +145,11 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number }> = ({ posts, total }) 
   <Card testId="connector-waiting">
     <div className="flex flex-col gap-[4px]">
       <h2 className="text-[17px] font-[600]">Drafts for review{total ? ` (${total})` : ''}</h2>
-      <p className="text-[14px] leading-[1.6] text-textItemBlur">
+      {!!total && <p className="text-[14px] leading-[1.6] text-textItemBlur">
         Select the draft at the suggested time on the right channel. Use “Show more” if needed.
         In the calendar editor, check every word, all replies, links and media, the destination account and
         the time. You can schedule it only there. Opening the calendar won’t schedule or publish anything.
-      </p>
+      </p>}
     </div>
     {posts.length ? (
       <ul className="flex flex-col divide-y divide-newBorder">
@@ -353,8 +187,8 @@ const ConnectionRow: FC<{ connection: AssistantConnection }> = ({ connection }) 
   };
   return (
     <li className="flex flex-wrap items-center justify-between gap-[12px] py-[12px] first:pt-0 last:pb-0" data-testid="connector-connection">
-      <div className="flex flex-col">
-        <span className="text-[15px] font-[600]">{connection.name}</span>
+      <div className="flex flex-col min-w-0 [overflow-wrap:anywhere]">
+        <span className="text-[15px] font-[600]"><bdi>{connection.name}</bdi></span>
         <span className="text-[14px] text-textItemBlur">
           Connected {newDayjs(connection.connectedAt).format('DD/MM/YYYY')}
         </span>
@@ -368,7 +202,7 @@ const ConnectionRow: FC<{ connection: AssistantConnection }> = ({ connection }) 
 
 const Connections: FC<{ connections: AssistantConnection[] }> = ({ connections }) => (
   <Card testId="connector-connections">
-    <h2 className="text-[17px] font-[600]">Connected apps</h2>
+    <h2 id="connections" tabIndex={-1} className="text-[17px] font-[600]">Connected apps</h2>
     {connections.length ? (
       <ul className="flex flex-col divide-y divide-newBorder">
         {connections.map((c) => (
@@ -382,37 +216,51 @@ const Connections: FC<{ connections: AssistantConnection[] }> = ({ connections }
 );
 
 export const ConnectorPage: FC = () => {
-  const { data, error, mutate } = useConnector();
+  const { data, error, mutate, isValidating } = useConnector();
+  // SWR exposes failures via error, including a failed manual retry.
+  const refresh = (): void => { void mutate().catch(() => undefined); };
+  const waiting = data?.on && <Waiting posts={data.waiting} total={data.waitingTotal} />;
 
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
         <h1 className="text-[26px] font-[600]" data-testid="connector-heading">
-          Use {brand.name} in Claude and ChatGPT
+          AI assistants
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          Ask your assistant to write posts in a chat. It saves each post as a draft. You review and schedule
-          drafts in the calendar editor, where you can also add replies.
+          Your assistant writes the posts in chat. {brand.name} saves drafts for you to check and schedule in the calendar editor. You’ll need a connected channel and an active plan or trial to save.
         </p>
       </div>
       {error ? (
         <Notice testId="connector-error">
           We couldn’t load this page.{' '}
-          <button type="button" className="underline" onClick={() => mutate()}>
-            Try again
+          <button type="button" className="underline" disabled={isValidating} onClick={refresh}>
+            {isValidating ? 'Trying again…' : 'Try again'}
           </button>
         </Notice>
       ) : !data ? (
         <div className="flex flex-col gap-[16px]" aria-busy="true">
+          <span role="status" className="sr-only">Loading AI assistants…</span>
           <div className="h-[200px] rounded-[14px] bg-newBgLineColor animate-pulse" />
           <div className="h-[160px] rounded-[14px] bg-newBgLineColor animate-pulse" />
         </div>
       ) : !data.on ? (
-        <Notice testId="connector-off">This isn’t available yet.</Notice>
+        <Notice testId="connector-off">AI assistants are unavailable. You can still review existing drafts in your <a className="underline focus-visible:ring-2" href="/launches">calendar</a>.</Notice>
       ) : (
         <>
-          <ConnectSteps data={data} />
-          <Waiting posts={data.waiting} total={data.waitingTotal} />
+          <div className="flex flex-wrap items-center gap-[16px] text-[14px]">
+            <button type="button" className={secondary} disabled={isValidating}
+              onClick={refresh}>
+              {isValidating ? 'Refreshing…' : 'Refresh drafts and apps'}
+            </button>
+            {data.waitingTotal > 0 && <a href="#setup" className="underline underline-offset-4 focus-visible:ring-2">Set up an assistant</a>}
+            <a href="#connections" className="underline underline-offset-4 focus-visible:ring-2">
+              Connected apps ({data.connections.length})
+            </a>
+          </div>
+          {data.waitingTotal > 0 && waiting}
+          <ConnectorSetup setup={data} />
+          {data.waitingTotal === 0 && waiting}
           <Connections connections={data.connections} />
         </>
       )}
