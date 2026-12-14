@@ -1373,6 +1373,40 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     expect(f.create).toHaveBeenCalledTimes(1);
   });
 
+  // OURS (2026-12-14): the private reservation counts towards the public limit.
+  it('admits at most five more verified applicants with one lifetime place used', async () => {
+    quiet();
+    const f = setup();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + 50 * 60_000).toISOString());
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', createHash('sha256').update(f.email).digest('hex'));
+    await f.send();
+    await f.complete();
+    expect(f.capUsed()).toBe(1);
+
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', undefined);
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '6');
+    const applicants = Array.from({ length: 12 }, address);
+    for (const [i, email] of applicants.entries()) {
+      await f.send({ email }, {}, `198.51.100.${i + 1}`);
+    }
+    const results = await Promise.allSettled(applicants.map(email => f.complete({ email })));
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(5);
+    for (const result of results) {
+      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(ForbiddenException);
+    }
+    expect(f.capUsed()).toBe(6);
+    expect(f.create).toHaveBeenCalledTimes(6);
+    f.sendEmail.mockClear();
+    f.users.getUserByEmail.mockClear();
+    await expect(f.send()).rejects.toThrow(ForbiddenException);
+    await expect(f.send({ email: address() })).rejects.toThrow(ForbiddenException);
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
+  });
+
   it('admits only one workspace when simultaneous valid verifications race for the last slot', async () => {
     quiet();
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');

@@ -10,6 +10,8 @@ import { FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalSto
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
+import { TrialEarlyAccess } from './trial.early.access';
 import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -129,6 +131,8 @@ const serverSnapshot = () => false;
 
 export function TrialRegistration() {
   const fetch = useFetch();
+  // OURS (2026-12-14): private refusals stay generic, even for the same 403.
+  const { publicTrials } = useVariables();
   const { getAndClear: clearReturnUrl } = useReturnUrl();
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
@@ -620,6 +624,7 @@ export function TrialRegistration() {
               )}
             >
               <p>{submitError.message}</p>
+              {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
               {submitError.kind === 'duplicate' && (
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
                   <Link
@@ -883,6 +888,7 @@ export function TrialRegistration() {
             )}
           >
             <p>{submitError.message}</p>
+            {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
             {(submitError.kind === 'network' ||
               submitError.kind === 'unexpected' ||
               submitError.kind === 'unavailable' ||

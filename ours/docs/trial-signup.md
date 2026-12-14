@@ -80,11 +80,39 @@ Before switching on, the same prerequisites as the invitation apply: a working e
 
 Set non-secret switches only through `ours/deploy/cloudflare/wrangler.jsonc` and the approved deploy workflow, never in the dashboard. Switching on needs Calvin's explicit go, and the separate frontend form.
 
-To close sign-up, remove `OURS_PUBLIC_TRIALS` and redeploy. Accounts already created are unaffected. Codes not yet used stop working with the route.
+<!-- OURS (2026-12-14): reviewed hosted release modes and exact closure. -->
+## Hosted release checklist
+
+The checked-in app stays **closed**. The manual **Deploy to Cloudflare (ours)** workflow on `main` checks the following string values in `ours/deploy/cloudflare/wrangler.jsonc`. Leave `DISABLE_REGISTRATION="true"` and `OURS_TRIAL_ONLY="true"` in every mode. Direct Wrangler deploys bypass the guard.
+
+| Mode | `OURS_PUBLIC_TRIALS` | `OURS_PUBLIC_TRIAL_CAP` | Additional requirements |
+|---|---|---|---|
+| Closed | `"false"` | `"0"` | No deadline. Leave both confirmations off. |
+| Private rehearsal | `"true"` | `"1"` | Only `confirm_controlled_access`. See the private restrictions below. Use whole UTC seconds, 45–60 minutes ahead at the check. Recheck at least 15 minutes remain after startup. |
+| First five | `"true"` | `"6"` | Only `confirm_first_five`, on a fresh dispatch. No private settings or deadline. No automatic closing time. |
+
+### Before a separate decision to open
+
+1. Get independent review and explicit approval for the workflow, release, admissions and any spend. Verify the intended Cloudflare account, Worker, current app revision and database. While closed, check existing owners and review accounts can sign in and recover access. Verify the mail, Redis, workspace and security prerequisites above and the 14-day no-card terms. Check checkout is disabled and `OURS_STRIPE_ALLOW_LIVE` absent.
+2. Recount the lifetime reservations described below immediately before opening. **Exactly one** must already be used. Stop on any discrepancy. Never reset or refund the counter. Six total allows at most five more reservations. Places cannot be held for named people. A verified applicant can lose the last place to another request, and an uncertain creation can consume one.
+3. While closed, remove any old tester email, digest and deadline from repository secrets and variables, deploy inputs and the running Worker. Check the effective settings and remove private Access rules. Verify both signup requests reach the canonical app. Freeze concurrent changes. The guard checks known repository settings and the current Worker secret inventory by name, including required bindings. It cannot prove account identity, values, inventory completeness, edge rules, the database count or spending limits. Stop if any check is uncertain.
+4. Agree provider limits for the actual writer. Under a separately approved ceiling verify a first week in the existing test workspace, factual accuracy, editing, reload and copying without publishing or checkout. Check actual channel access and the cost of X writes and lookups, mail and media quotas, and alerts. Hidden controls do not enforce spend limits. Redis attempt limits can restart with the container.
+5. Check full-capacity behaviour and the support inbox. Public refusals at request, resend and completion, and the closed trial page, offer normal sign-in and a manual early-access email link. The link contains only the contact address and a fixed subject. It sends nothing and reserves no place. Private refusals stay generic. Keep the early-access invitation available until people can actually start.
+6. Have the close change and a tested temporary edge block ready. Allow for a container restart and delays to other owners in both directions. Only after approval, change just the two settings in the table for first five and dispatch with its confirmation. Wait through a cron tick and verify the replacement container, registration limits, login and recovery before directing traffic. Monitor reservations, spend and provider warnings.
+
+### Close intake
+
+At capacity, on an unexpected admission, payment or channel path, loss of owner access, or a provider warning, stop directing traffic. For an immediate stop, block `/auth/trial`, `/api/auth/trial` and `/api/auth/trial/complete` at the edge, including trailing slashes. Keep login and recovery reachable. The shared `/auth` form also needs those APIs.
+
+On the **current** app revision restore `OURS_PUBLIC_TRIALS="false"` and `OURS_PUBLIC_TRIAL_CAP="0"`, with no `OURS_TRIAL_TEST_UNTIL`. Dispatch the same workflow from `main` with **both boxes off**. Never roll back to an image predating the billing schema. After the cron replacement and startup, verify the application itself refuses both POST routes, the form is closed, and login and recovery still work before removing any temporary block. Unused codes stop working. Existing owners, usage history and ongoing costs remain. A closed deploy omits the digest but cannot delete a retained Worker secret.
+
+### Offline checks
+
+From the repository root, run `python3 -B ours/deploy/cloudflare/test_controlled_trial.py -v` with Bash and jq installed. It exercises the real checker and workflow shell with local substitutes for inventory and deployment. With the project's test dependencies ready, run `pnpm exec vitest run --config ours/vitest.config.mts apps/backend/src/ours/trial-signup apps/frontend/src/ours/trial apps/frontend/src/ours/sign-in` without `OURS_TEST_REDIS_URL` for the in-memory tests.
 
 ## Optional durable workspace cap
 
-`OURS_PUBLIC_TRIAL_CAP` is an optional, server-only launch safeguard that caps the total number of new workspaces admitted through `/auth/trial`. It has no default and is never set in the deploy configuration without Calvin's explicit go. All three switches above stay unchanged.
+`OURS_PUBLIC_TRIAL_CAP` caps the total number of new workspaces admitted through `/auth/trial`. The application supports an absent cap on other installations. The hosted release guard always requires an explicit cap.
 
 - **Off when absent:** when `OURS_PUBLIC_TRIAL_CAP` is unset (absent, not an empty string), sign-up keeps its existing uncapped behaviour and never reads or writes the durable counter.
 - **Strict configuration:** when present, only a canonical base-10 non-negative integer within Prisma `Int` range (`0` to `2147483647`, matching `/^(0|[1-9]\d*)$/`) is accepted. `0` pauses new trial sign-ups. Anything else — including an empty string `""`, spaces, `+`/`-` signs, leading zeros (`01`), decimals, exponents, separators, non-ASCII digits, or values above `2147483647` — fails closed with `503` on both `/auth/trial` and `/auth/trial/complete` before touching Redis, the database or email. Nothing is read or queried in the constructor, so start-up never breaks even when sign-up is off or the cap is misconfigured.
