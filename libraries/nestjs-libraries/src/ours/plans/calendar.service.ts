@@ -3,7 +3,7 @@
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
-import { CalendarRepository } from './calendar.repository';
+import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 @Injectable()
@@ -49,7 +49,10 @@ export class CalendarService {
         const result = await this._calendar.save(orgId, existing.get(rootId(post)), write);
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
+        const ticket = pending.get(post);
+        if (ticket?.period === null && !savedRootId(result)) return result;
         pending.delete(post);
+        if (ticket?.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       });
     } finally {
@@ -70,7 +73,9 @@ export class CalendarService {
       let ticket: UsageTicket;
       try {
         ticket = await this._plans.claim(orgId, 'postsScheduled');
-        return await this._calendar.save(orgId, post, write);
+        const result = await this._calendar.save(orgId, post, write);
+        if (ticket.period === null) await this._plans.confirm(orgId, ticket);
+        return result;
       } catch (error) {
         if (ticket) await this._plans.giveBack(orgId, ticket);
         if (error instanceof HttpException && error.getStatus() === PLAN_LIMIT_STATUS) {

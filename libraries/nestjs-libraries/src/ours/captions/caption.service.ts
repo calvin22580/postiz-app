@@ -78,7 +78,8 @@ import {
   NO_GRAPHIC,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
-import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { CalendarPost, PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/performance.insights';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
@@ -96,6 +97,8 @@ export const CAPTION_CHECK_FEATURE = 'caption-check';
 // only; after that the owner can still edit it themselves.
 export const MAX_REWRITES = 5;
 const STALE_AFTER_MS = 10 * 60 * 1000;
+const weekAttempt = (week: Pick<StoredCaptionWeek, 'id' | 'startedAt'>) =>
+  `${week.id}:${week.startedAt.getTime()}`;
 const WRITING_ERROR = 'Something went wrong while writing your captions. Please try again.';
 const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
@@ -174,7 +177,8 @@ export class CaptionService {
     private _planService: PlanService,
     private _performanceService: PerformanceService,
     private _brandSignalService: BrandSignalService,
-    private _brandMemoryService: BrandMemoryService
+    private _brandMemoryService: BrandMemoryService,
+    private _calendar?: CalendarRepository
   ) {}
 
   async getWeek(orgId: string) {
@@ -192,6 +196,7 @@ export class CaptionService {
         orgId, week.id, errorMessage, week.startedAt
       );
       if (count === 1) {
+        await this._planService.releaseStale?.(orgId, 'captionWeeks', weekAttempt(week));
         week = { ...week, status: OursCaptionWeekStatus.FAILED, errorMessage };
       } else {
         // The writer finished or the owner retried while this poll was open.
@@ -284,17 +289,19 @@ export class CaptionService {
       return this.getWeek(orgId);
     }
     try {
+      if (ticket.period === null) this._planService.trackAttempt(orgId, ticket, weekAttempt(week));
       const platforms = await this.platformsForWeek(orgId);
       // Milestone 6: UK dates that fit this week, if the owner wants them
       const seasonal = await this.seasonalFacts(orgId, weekStart);
       // Milestone 8: kinds of post that clearly did better or worse before
       const preferences = await this._performanceService.writerPreferences(orgId);
       // background: the request returns now, the screen polls for progress
-      this.runWriting(orgId, week, [...facts, ...seasonal], toneFromProfile(profile.fields), undefined, preferences, platforms).catch(
+      this.runWriting(orgId, week, [...facts, ...seasonal], toneFromProfile(profile.fields), undefined, preferences, platforms, undefined, ticket).catch(
         (e) =>
           this._logger.error(`Caption writing crashed for org=${orgId}: ${e?.message}`)
       );
     } catch (e) {
+      if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
       await this._captionRepository.failWeek(orgId, week.id, WRITING_ERROR, week.startedAt);
       throw e;
     }
@@ -306,13 +313,16 @@ export class CaptionService {
     week: Pick<StoredCaptionWeek, 'id' | 'weekStart' | 'timezone' | 'startedAt'>,
     facts: CaptionFact[],
     tone: string,
-    writer: CaptionWriter = createCaptionWriter(),
+    writer?: CaptionWriter,
     preferences?: WriterPreferences | null,
     // the platforms the plan includes; all of them when not given
     platforms?: CaptionPlatform[],
-    checker: CaptionChecker | null = createCaptionChecker()
+    checker?: CaptionChecker | null,
+    ticket?: UsageTicket
   ) {
     try {
+      writer ??= createCaptionWriter();
+      if (checker === undefined) checker = createCaptionChecker();
       // Content engine E4: learn from the owner's latest actions first, then
       // write with what brand memory holds (both do nothing when memory is off)
       await this._brandMemoryService.learn(orgId);
@@ -368,10 +378,13 @@ export class CaptionService {
         })),
       }, week.startedAt);
       if (saved) {
+        if (ticket?.period === null) await this._planService.confirm(orgId, ticket);
         return;
       }
+      if (ticket?.period === null) await this._planService.giveBack(orgId, ticket);
       this._logger.warn(`Caption week ${week.id} for org=${orgId} was no longer being written; results discarded`);
     } catch (e) {
+      if (ticket?.period === null) await this._planService.giveBack(orgId, ticket);
       const known = e instanceof CaptionWriterError;
       if (!known) {
         this._logger.error(`Caption writing failed for org=${orgId}: ${(e as Error)?.stack}`);
@@ -484,7 +497,14 @@ export class CaptionService {
     }
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
-    if (!(await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text))) {
+    let claimed: boolean;
+    try {
+      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text);
+    } catch (error) {
+      if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
+      throw error;
+    }
+    if (!claimed) {
       await this._planService.giveBack(orgId, ticket);
       throw new HttpException('This post was approved or changed a moment ago. Please check it and try again.', 409);
     }
@@ -532,12 +552,15 @@ export class CaptionService {
           (validation?.tooLong ? 'it is too long for this channel' : '');
         throw new Error(`post validation failed: ${refused || validation?.errors}`);
       }
-      const [created] = await this._postsService.createPost(
-        orgId,
-        body,
-        CreationMethod.WEB
-      );
-      postId = created?.postId;
+      const [created] = ticket.period === null
+        ? await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {
+            // A later workflow error must not reopen approval of a saved post.
+            const result = await this._calendar.save(orgId, undefined, write);
+            postId = savedRootId(result);
+            return result;
+          })
+        : await this._postsService.createPost(orgId, body, CreationMethod.WEB);
+      postId ||= created?.postId;
       if (!postId) {
         throw new Error('no post was created');
       }
@@ -545,20 +568,23 @@ export class CaptionService {
       this._logger.error(
         `Scheduling approved caption failed for org=${orgId} draft=${draftId}: ${(e as Error)?.message}`
       );
-      // no post carries the graphic: take it out of the media library again,
-      // so retries don't leave copies behind
-      if (mediaId) {
-        await this._graphicService.removeFromMediaLibrary(orgId, mediaId);
+      if (!postId) {
+        // No post carries the graphic. Release the hold even if cleanup fails.
+        if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
+        if (mediaId) {
+          await this._graphicService.removeFromMediaLibrary(orgId, mediaId);
+        }
+        await this._captionRepository.releaseApproval(orgId, draftId);
+        if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        throw new HttpException(
+          refused
+            ? `${channel.name} can’t take this post: ${refused}`
+            : 'We couldn’t schedule this caption. Please try again.',
+          400
+        );
       }
-      await this._captionRepository.releaseApproval(orgId, draftId);
-      await this._planService.giveBack(orgId, ticket);
-      throw new HttpException(
-        refused
-          ? `${channel.name} can’t take this post: ${refused}`
-          : 'We couldn’t schedule this caption. Please try again.',
-        400
-      );
     }
+    if (ticket.period === null) await this._planService.confirm(orgId, ticket);
     // the post exists now: never put the caption back to waiting, or a retry
     // would schedule it twice
     try {
@@ -692,84 +718,92 @@ export class CaptionService {
     // Milestone 7: one rewrite from the plan's monthly allowance, on top of
     // the per-post cap
     const ticket = await this._planService.claim(orgId, 'rewrites');
-    if (!(await this._captionRepository.claimRewrite(orgId, draftId, MAX_REWRITES))) {
-      await this._planService.giveBack(orgId, ticket);
-      throw new HttpException(
-        `This post has already been rewritten ${MAX_REWRITES} times. You can still edit it yourself.`,
-        400
-      );
-    }
-
-    // Content engine E4: the brand brief as it stands (no learning while the owner waits)
-    const brief = await this._brandMemoryService.brief(orgId);
-    let output;
+    // Local plans count billed attempts. A sandbox hold pays only for a
+    // saved version, including when the writer or the approval race fails.
+    let saved = false;
     try {
-      output = await writer.rewrite({
-        facts,
-        tone: toneFromProfile(fields),
-        day: local.format('dddd'),
-        date: local.format('YYYY-MM-DD'),
-        platform: draft.platform as CaptionPlatform,
-        theme: draft.theme,
-        current: draft.text,
-        note,
-        attempt: draft.rewriteCount,
-        ...(brief ? { brief } : {}),
-      });
-    } catch (e) {
-      if (e instanceof CaptionWriterWithUsageError) {
-        await this.logUsages(orgId, e.usages, CAPTION_REWRITE_FEATURE);
-      } else {
-        // nothing was billed (busy service, network, demo has no other
-        // version), so the owner keeps this rewrite
-        await this._captionRepository.giveBackRewrite(orgId, draftId).catch(() => undefined);
-        await this._planService.giveBack(orgId, ticket);
+      if (!(await this._captionRepository.claimRewrite(orgId, draftId, MAX_REWRITES))) {
+        if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        throw new HttpException(
+          `This post has already been rewritten ${MAX_REWRITES} times. You can still edit it yourself.`,
+          400
+        );
       }
-      if (e instanceof CaptionWriterError) {
-        throw new HttpException(e.message, 400);
-      }
-      this._logger.error(`Caption rewrite failed for org=${orgId} draft=${draftId}: ${(e as Error)?.stack}`);
-      throw new HttpException('Something went wrong while writing a new version. Please try again.', 400);
-    }
-    await this.logUsages(orgId, output.usages, CAPTION_REWRITE_FEATURE);
-    const raw = await this.check(orgId, output.raw, facts, checker, () =>
-      postingTime(local.format('dddd D MMMM YYYY'), draft.platform)
-    );
 
-    const { captions, reasons } = groundCaptions(raw, facts, 1);
-    const fresh = captions.find((c) => c.platform === draft.platform);
-    // Content engine E1: the owner asked for a change, whether or not a new
-    // version was kept (after is empty when it wasn't)
-    const signal = (after: string | null) =>
-      this._brandSignalService.record(orgId, {
-        kind: 'rewrite',
-        ...signalTarget(draft),
-        before: draft.text,
-        after,
-        note: note?.trim() || null,
-        edited: !!draft.editedAt,
+      // Content engine E4: the brand brief as it stands (no learning while the owner waits)
+      const brief = await this._brandMemoryService.brief(orgId);
+      let output;
+      try {
+        output = await writer.rewrite({
+          facts,
+          tone: toneFromProfile(fields),
+          day: local.format('dddd'),
+          date: local.format('YYYY-MM-DD'),
+          platform: draft.platform as CaptionPlatform,
+          theme: draft.theme,
+          current: draft.text,
+          note,
+          attempt: draft.rewriteCount,
+          ...(brief ? { brief } : {}),
+        });
+      } catch (e) {
+        if (e instanceof CaptionWriterWithUsageError) {
+          await this.logUsages(orgId, e.usages, CAPTION_REWRITE_FEATURE);
+        } else {
+          // nothing was billed (busy service, network, demo has no other
+          // version), so the owner keeps this rewrite
+          await this._captionRepository.giveBackRewrite(orgId, draftId).catch(() => undefined);
+          if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        }
+        if (e instanceof CaptionWriterError) {
+          throw new HttpException(e.message, 400);
+        }
+        this._logger.error(`Caption rewrite failed for org=${orgId} draft=${draftId}: ${(e as Error)?.stack}`);
+        throw new HttpException('Something went wrong while writing a new version. Please try again.', 400);
+      }
+      await this.logUsages(orgId, output.usages, CAPTION_REWRITE_FEATURE);
+      const raw = await this.check(orgId, output.raw, facts, checker, () =>
+        postingTime(local.format('dddd D MMMM YYYY'), draft.platform)
+      );
+
+      const { captions, reasons } = groundCaptions(raw, facts, 1);
+      const fresh = captions.find((c) => c.platform === draft.platform);
+      // Content engine E1: the owner asked for a change, whether or not a new
+      // version was kept (after is empty when it wasn't)
+      const signal = (after: string | null) =>
+        this._brandSignalService.record(orgId, {
+          kind: 'rewrite',
+          ...signalTarget(draft),
+          before: draft.text,
+          after,
+          note: note?.trim() || null,
+          edited: !!draft.editedAt,
+        });
+      if (!fresh || fresh.text === draft.text) {
+        await signal(null);
+        this._logger.log(
+          `Caption rewrite for org=${orgId} draft=${draftId} not kept${reasons.length ? ` (${reasons.join('; ')})` : ''}`
+        );
+        throw new HttpException(
+          'We couldn’t write a new version we were sure about, so we kept the current one. Try again, or edit it yourself.',
+          400
+        );
+      }
+      saved = await this._captionRepository.saveRewrite(orgId, draftId, {
+        text: fresh.text,
+        facts: fresh.facts.map(storedFact),
+        previous:
+          draft.previousText
+            ? { text: draft.previousText, facts: (draft.previousFacts ?? []) as Prisma.InputJsonValue, editedAt: draft.previousEditedAt }
+            : { text: draft.text, facts: draft.facts as Prisma.InputJsonValue, editedAt: draft.editedAt },
       });
-    if (!fresh || fresh.text === draft.text) {
-      await signal(null);
-      this._logger.log(
-        `Caption rewrite for org=${orgId} draft=${draftId} not kept${reasons.length ? ` (${reasons.join('; ')})` : ''}`
-      );
-      throw new HttpException(
-        'We couldn’t write a new version we were sure about, so we kept the current one. Try again, or edit it yourself.',
-        400
-      );
-    }
-    const saved = await this._captionRepository.saveRewrite(orgId, draftId, {
-      text: fresh.text,
-      facts: fresh.facts.map(storedFact),
-      previous:
-        draft.previousText
-          ? { text: draft.previousText, facts: (draft.previousFacts ?? []) as Prisma.InputJsonValue, editedAt: draft.previousEditedAt }
-          : { text: draft.text, facts: draft.facts as Prisma.InputJsonValue, editedAt: draft.editedAt },
-    });
-    await signal(saved ? fresh.text : null);
-    if (!saved) {
-      throw new HttpException('This post was approved or rejected while we were writing, so it was left as it is.', 409);
+      if (saved && ticket.period === null) await this._planService.confirm(orgId, ticket);
+      await signal(saved ? fresh.text : null);
+      if (!saved) {
+        throw new HttpException('This post was approved or rejected while we were writing, so it was left as it is.', 409);
+      }
+    } finally {
+      if (!saved && ticket.period === null) await this._planService.giveBack(orgId, ticket);
     }
     return this.getWeek(orgId);
   }

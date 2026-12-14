@@ -5,6 +5,11 @@ import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/d
 
 export type CalendarWrite<P> = <T>(post: P, write: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
 
+// PostsService's generic write callback returns createOrUpdatePost's result
+// for a channel. It can still fail in follow-up work after this commit.
+export const savedRootId = (result: unknown) =>
+  (result as { posts?: { id: string }[] })?.posts?.[0]?.id;
+
 const select = {
   id: true, state: true, integrationId: true, parentPostId: true, deletedAt: true, updatedAt: true,
 } as const;

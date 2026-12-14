@@ -103,7 +103,8 @@ export class CaptionRepository {
   // Returns null when the week is already being written or written.
   // Return the retry in the write itself. Losing a second read mustn't
   // leave a WRITING row whose allowance the caller has already returned.
-  async claimWeek(orgId: string, weekStart: string, timezone: string, claimedPeriod: string) {
+  // null for a provider hold: failWeek must never decrement a local counter.
+  async claimWeek(orgId: string, weekStart: string, timezone: string, claimedPeriod: string | null) {
     const [retry] = await this._week.model.oursCaptionWeek.updateManyAndReturn({
       where: {
         organizationId: orgId,
