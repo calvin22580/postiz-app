@@ -349,6 +349,24 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps earlier failures and counts every unscheduled post at a plan limit', async () => {
+    renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Shorten this post.' }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Plan limit reached.' }), { status: 403 }));
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(screen.getByTestId('captions-approve-all-limit').textContent).toContain('3 posts are still waiting');
+    const result = screen.getByTestId('captions-approve-all-result').textContent;
+    expect(result).toContain('Shorten this post.');
+    expect(result?.match(/Plan limit reached/g)).toHaveLength(1);
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['lost channel', 'lost and recovered', 'different channel', 'unmounted'])(
     'finishes only the pending request if the batch changes (%s)',
     async (change) => {

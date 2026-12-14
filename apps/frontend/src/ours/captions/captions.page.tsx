@@ -314,7 +314,7 @@ type BatchResult = {
   failed: { caption: Caption; reason: string }[];
   unconfirmed?: Caption;
   stopped?: boolean;
-  limitReached?: { reason: string; notTried: number };
+  limitReached?: { reason: string; remaining: number };
 };
 
 type Batch = {
@@ -337,14 +337,15 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
           Check <Link href="/launches" prefetch={false} className="underline">your calendar</Link> before trying again.
         </p>
       )}
-      {limitReached ? (
+      {limitReached && (
         <span data-testid="captions-approve-all-limit">
           <PlanMessage text={limitReached.reason} />
-          {` ${limitReached.notTried + 1} ${limitReached.notTried === 0 ? 'post is' : 'posts are'} still waiting for you.`}
+          {` ${limitReached.remaining} ${limitReached.remaining === 1 ? 'post is' : 'posts are'} still waiting for you.`}
         </span>
-      ) : result.failed.length > 0 && (
+      )}
+      {result.failed.length > 0 && (
         <>
-          {result.failed.length} couldn’t be scheduled:
+          <p>We couldn’t schedule {result.failed.length === 1 ? 'this post' : 'these posts'}.</p>
           <ul className="list-disc pl-[20px]">
             {result.failed.map(({ caption, reason }) => (
               <li key={caption.id}>
@@ -422,11 +423,11 @@ const ApproveAll: FC<{
         result.ok++;
       } else {
         const reason = (await readError(res)) || 'We couldn’t schedule it.';
-        result.failed.push({ caption, reason });
         if (res.status === 403) {
-          result.limitReached = { reason, notTried: waiting.length - i - 1 };
+          result.limitReached = { reason, remaining: waiting.length - result.ok };
           break;
         }
+        result.failed.push({ caption, reason });
       }
     }
     // A business or week switch unmounts this list. Never refresh the next one.
