@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Guide from '@gitroom/frontend/app/(legal)/ai-assistants.html/page';
+import Guide, { generateMetadata } from '@gitroom/frontend/app/(legal)/ai-assistants.html/page';
 import { GET } from '@gitroom/frontend/app/(legal)/ai-assistants.txt/route';
 import { claudeInstallLink } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import { ConnectorPage } from './connector.page';
@@ -52,6 +52,7 @@ describe('signed-out guide', () => {
     render(createElement(Guide));
     expect(screen.getByRole('link', { name: 'Add to Claude' }).getAttribute('href')).toBe(setup.installLink);
     expect(screen.getByText('Open AI assistants').getAttribute('href')).toBe('/connect-claude');
+    expect(generateMetadata().title).toBe('Connect your AI assistant | Kanosena');
     const text = GET();
     expect(text.headers.get('Content-Type')).toContain('text/plain');
     expect(await text.text()).toBe(starterPrompt('other', setup));
@@ -61,9 +62,22 @@ describe('signed-out guide', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('withholds all shortcuts and prompts when switched off', () => {
+  it('keeps support and legal links without promising setup or drafts when switched off', () => {
     vi.stubEnv('OURS_MCP_CONNECTOR', 'false');
-    render(createElement(Guide));
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT_EMAIL', 'help@example.invalid');
+    const { container } = render(createElement(Guide));
+    expect(screen.getByRole('heading', { name: 'AI assistants' })).toBeTruthy();
+    expect(screen.getByText(/Assistant setup is unavailable/)).toBeTruthy();
+    expect(container.textContent).not.toMatch(/draft|Open AI assistants/i);
+    expect(container.querySelector('a[href="/connect-claude"]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'help@example.invalid' }).getAttribute('href'))
+      .toBe('mailto:help@example.invalid');
+    expect(screen.getByRole('link', { name: 'Privacy' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Terms' })).toBeTruthy();
+    expect(generateMetadata()).toEqual({
+      title: 'AI assistants | Kanosena',
+      description: 'Assistant setup is unavailable. Contact support for help.',
+    });
     expect(screen.queryByText('Copy prompt')).toBeNull();
     expect(GET().status).toBe(404);
   });
