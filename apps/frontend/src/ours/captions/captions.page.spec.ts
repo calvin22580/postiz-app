@@ -266,6 +266,47 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).not.toHaveBeenCalled();
   });
 
+  it('copies the saved edit on a manual week without making an approval request', async () => {
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    const draft = makeCaption('c-1', 'facebook', '2026-12-14');
+    const { rerender } = renderWeek([draft], { data: { realEnabled: false, sandboxEnabled: false, channels: [] } });
+    const text = 'Sourdough loaves are ready every morning.';
+    const week = mocks.week();
+    week.mutate.mockImplementation(async () => {
+      mocks.week.mockReturnValue({ ...week, data: { ...week.data, week: makeWeek([{ ...draft, text }]) } });
+      rerender(createElement(CaptionsPage));
+    });
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: text } });
+    absent(null, 'caption-copy', 'caption-approve');
+    await act(async () => { fireEvent.click(screen.getByTestId('caption-edit-save')); });
+    await act(async () => { fireEvent.click(screen.getByTestId('caption-copy')); });
+    expect(writeText).toHaveBeenCalledWith(text);
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/captions/c-1/text', expect.objectContaining({ method: 'PUT' }));
+  });
+
+  it('resets the filter, selected channel and approval summary when a different week loads', async () => {
+    const captions = [makeCaption('c-1', 'facebook', '2026-12-14')];
+    const { rerender } = renderWeek(captions, { data: {
+      sandboxEnabled: true, realEnabled: false,
+      channels: [SANDBOX_CHANNEL, { ...SANDBOX_CHANNEL, id: 'second', name: 'Sandbox · Deli' }],
+    } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'second' } });
+    fireEvent.click(screen.getByTestId('captions-filter-REJECTED'));
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('1 post');
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions, { id: 'week-2' }), nextWeekStart: NEXT_WEEK_START } });
+    rerender(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-filter-all').getAttribute('aria-selected')).toBe('true');
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe(SANDBOX_CHANNEL.id);
+    absent(null, 'captions-approve-all-result');
+  });
+
   it('selects the saved words when the browser cannot copy and needs no connected account', async () => {
     const draft = makeCaption('c-1', 'facebook', '2026-12-14');
     setClipboard({ writeText: async () => { throw new Error('denied'); } });
@@ -308,7 +349,63 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
   });
 
-  it('stops on a lost approval response, reports the uncertainty and refreshes once', async () => {
+  it.each(['lost channel', 'lost and recovered', 'different channel', 'unmounted'])(
+    'finishes only the pending request if the batch changes (%s)',
+    async (change) => {
+      const channels = { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } };
+      const { rerender, unmount } = renderWeek([
+        makeCaption('c-1', 'facebook', '2026-12-14'),
+        makeCaption('c-2', 'instagram', '2026-12-15'),
+        makeCaption('c-3', 'linkedin', '2026-12-16'),
+      ], channels);
+      const mutate = mocks.week().mutate;
+      let finish!: (res: Response) => void;
+      const second = new Promise<Response>((resolve) => { finish = resolve; });
+      mocks.serverFetch.mockResolvedValueOnce({ ok: true }).mockReturnValueOnce(second).mockResolvedValue({ ok: true });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+      if (change === 'unmounted') {
+        unmount();
+      } else {
+        mocks.channels.mockReturnValue(change === 'different channel'
+          ? { data: { ...channels.data, channels: [{ ...SANDBOX_CHANNEL, id: 'replacement' }] } }
+          : { ...channels, error: new Error('refresh failed') });
+        rerender(createElement(CaptionsPage));
+        if (change === 'lost and recovered') {
+          mocks.channels.mockReturnValue(channels);
+          rerender(createElement(CaptionsPage));
+        }
+      }
+      await act(async () => { finish(new Response()); });
+      expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+      expect(mutate).toHaveBeenCalledTimes(change === 'unmounted' ? 0 : 1);
+      if (change !== 'unmounted') {
+        const message = screen.getByTestId('captions-approve-all-result').textContent;
+        expect(message).toContain('scheduled 2 posts');
+        expect(message).toContain('stopped');
+      }
+    }
+  );
+
+  it('requires a new confirmation when the channel recovers or the chosen destination changes', () => {
+    const channels = { data: { sandboxEnabled: true, realEnabled: false, channels: [
+      SANDBOX_CHANNEL, { ...SANDBOX_CHANNEL, id: 'second', name: 'Sandbox · Deli' },
+    ] } };
+    const { rerender } = renderWeek([makeCaption('c-1', 'facebook', '2026-12-14')], channels);
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    mocks.channels.mockReturnValue({ error: new Error('offline') });
+    rerender(createElement(CaptionsPage));
+    mocks.channels.mockReturnValue(channels);
+    rerender(createElement(CaptionsPage));
+    absent(null, 'captions-approve-all-yes');
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'second' } });
+    absent(null, 'captions-approve-all-yes');
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 502, 504])('stops on an uncertain approval response (%i) and refreshes once', async (status) => {
     const mutate = vi.fn().mockResolvedValue(undefined);
     const captions = [
       makeCaption('c-1', 'facebook', '2026-12-14'),
@@ -317,7 +414,10 @@ describe('CaptionsPage channel and manual draft states', () => {
     ];
     mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, mutate });
     mocks.channels.mockReturnValue({ data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
-    mocks.serverFetch.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error('offline'));
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true });
+    if (status) mocks.serverFetch.mockResolvedValueOnce(new Response(null, { status }));
+    else mocks.serverFetch.mockRejectedValueOnce(new Error('offline'));
+    mocks.serverFetch.mockResolvedValue({ ok: true });
     render(createElement(CaptionsPage));
     fireEvent.click(screen.getByTestId('captions-approve-all'));
     await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });

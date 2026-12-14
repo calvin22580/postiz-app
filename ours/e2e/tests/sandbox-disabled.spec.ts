@@ -17,5 +17,7 @@ test('Sandbox channel is unavailable when its environment variable is off', asyn
   // captions cannot be approved onto any channel either
   const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
   const channels = await (await request.get(`${BACKEND}/ours/captions/channels`, { headers: { auth } })).json();
-  expect(channels).toEqual({ sandboxEnabled: false, realEnabled: false, channels: [] });
+  const week = await (await request.get(`${BACKEND}/ours/captions`, { headers: { auth } })).json();
+  expect(week.organizationId).toBeTruthy();
+  expect(channels).toEqual({ organizationId: week.organizationId, sandboxEnabled: false, realEnabled: false, channels: [] });
 });

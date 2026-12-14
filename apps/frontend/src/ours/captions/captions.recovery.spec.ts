@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SWRConfig, type Cache } from 'swr';
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
-import { captionWeekKey, type CaptionWeek, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { captionWeekKey, type CaptionChannel, type CaptionWeek, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
   type BusinessProfile,
   profileNavigation,
@@ -146,10 +146,11 @@ afterEach(() => {
 
 it('leaves the previous business’s channels behind while the next list loads', async () => {
   const cache = new Map();
-  const first = { id: 'sandbox-a', name: 'Business A' };
+  const first: CaptionChannel = { id: 'sandbox-a', name: 'Business A', identifier: 'sandbox', platform: null, choose: null };
   request.mockImplementation(async (path: string) => {
     expect(path).toBe('/ours/captions/channels');
     return jsonResponse({
+      organizationId: currentUser.value?.orgId,
       realEnabled: false,
       sandboxEnabled: true,
       channels: currentUser.value?.orgId === 'org-a' ? [first] : [],
@@ -171,6 +172,96 @@ it('leaves the previous business’s channels behind while the next list loads',
 });
 
 describe('CaptionsPage switched-business recovery vs transient retry', () => {
+  const loadReadyWeek = (channels: () => Response) => {
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') return jsonResponse(profileResponse('org-a', 'ctx', makeProfile()));
+      if (url === '/ours/captions') return jsonResponse(weekResponse('org-a', makeWeek({ status: 'READY' })));
+      if (url === '/ours/captions/channels') return channels();
+      throw new Error('Unexpected request');
+    });
+    renderPage();
+  };
+
+  it('requires a reload if only the channel request reaches another business', async () => {
+    loadReadyWeek(() => jsonResponse({
+      organizationId: 'org-b', sandboxEnabled: true, realEnabled: false,
+      channels: [{ id: 'b', name: 'Other business', platform: null, choose: null, identifier: 'sandbox' }],
+    }));
+    await screen.findByTestId('captions-switched-business');
+    expect(screen.queryByText('Other business')).toBeNull();
+    expect(screen.queryByTestId('captions-review-bar')).toBeNull();
+    expect(callsFor('/ours/captions/channels')).toBe(1);
+  });
+
+  it.each([
+    {},
+    { channels: [null] },
+    { channels: [], realEnabled: 'true' },
+    { channels: [{ id: 'fb', name: 'Page', identifier: 'facebook', platform: 'facebook', choose: null }] },
+    { channels: [{ id: 'fb', name: 'Page', identifier: 'facebook', platform: null, choose: null }] },
+  ])(
+    'offers a channel-only retry when a response is incomplete (%o)',
+    async (invalid) => {
+      const valid = { organizationId: 'org-a', sandboxEnabled: true, realEnabled: false };
+      loadReadyWeek(() => jsonResponse(callsFor('/ours/captions/channels') === 1
+        ? { ...valid, ...invalid }
+        : { ...valid, channels: [{ id: 'a', name: 'My test', platform: null, choose: null, identifier: 'sandbox' }] }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry channels' }));
+      await screen.findByRole('combobox');
+      expect(screen.queryByRole('button', { name: 'Retry channels' })).toBeNull();
+      expect(callsFor('/ours/captions/channels')).toBe(2);
+      expect(callsFor('/ours/captions')).toBe(1);
+      expect(request.mock.calls.every(([, request]) => !request?.method || request.method === 'GET')).toBe(true);
+    }
+  );
+
+  it('keeps the partial result if the approval reply and the week refresh are both lost', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+    const week = makeWeek({
+      status: 'READY',
+      captions: [1, 2, 3].map((n) => ({
+        id: 'c-' + n, platform: 'facebook', scheduledFor: '2026-12-' + (13 + n) + 'T12:00:00Z',
+        theme: 'Bread', text: 'Fresh bread', facts: [], status: 'PENDING_APPROVAL',
+        channelId: null, postId: null, calendar: null, approvedAt: null, editedAt: null,
+        rejectedAt: null, rejectReason: null, rewritesLeft: 5, previousText: null,
+        maxLength: 2000, notInProfile: [],
+        graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+      })),
+    });
+    let offline = false;
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') return jsonResponse(profileResponse('org-a', 'ctx', makeProfile()));
+      if (url === '/ours/captions/channels') return jsonResponse({
+        organizationId: 'org-a', sandboxEnabled: true, realEnabled: false,
+        channels: [{ id: 'sandbox', name: 'Test', identifier: 'sandbox', platform: null, choose: null }],
+      });
+      if (url === '/ours/captions/c-1/approve') return jsonResponse({});
+      if (url === '/ours/captions/c-2/approve') offline = true;
+      if (offline) throw new Error('offline');
+      if (url === '/ours/captions') return jsonResponse(weekResponse('org-a', week));
+      throw new Error('Unexpected request');
+    });
+    renderPage();
+    fireEvent.click(await screen.findByTestId('captions-approve-all'));
+    fireEvent.click(screen.getByTestId('captions-approve-all-yes'));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    const result = () => screen.getByTestId('captions-approve-all-result').textContent;
+    expect(result()).toContain('scheduled 1 post');
+    expect(result()).toContain('couldn’t confirm');
+    expect(result()).toContain('calendar');
+    expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    offline = false;
+    fireEvent.click(retry);
+    await screen.findByTestId('captions-approve-all');
+    expect(result()).toContain('calendar');
+    expect(callsFor('/ours/captions')).toBe(3);
+    expect(callsFor('/ours/captions/c-1/approve')).toBe(1);
+    expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
+    expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+  });
+
   it('shows the switched-business recovery banner with Reload this page on BusinessSwitchedError and suppresses further captions requests', async () => {
     vi.useFakeTimers();
     request.mockImplementation(async (url: string) => {

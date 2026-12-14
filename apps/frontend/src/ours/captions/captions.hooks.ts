@@ -217,17 +217,38 @@ export interface CaptionChannel {
   choose: { list: string; label: string } | null;
 }
 
-export const useCaptionChannels = () => {
+const validChannel = (channel: CaptionChannel, sandbox: boolean, real: boolean) =>
+  typeof channel?.id === 'string' &&
+  !!channel.id &&
+  typeof channel.name === 'string' &&
+  typeof channel.identifier === 'string' &&
+  (channel.identifier === 'sandbox'
+    ? sandbox && channel.platform === null
+    : real && typeof channel.platform === 'string' && !!channel.platform) &&
+  (channel.choose === null ||
+    (typeof channel.choose?.list === 'string' && typeof channel.choose?.label === 'string'));
+
+export const useCaptionChannels = (enabled = true) => {
   const fetch = useFetch();
   const orgId = useUser()?.orgId;
   return useSWR<{ sandboxEnabled: boolean; realEnabled: boolean; channels: CaptionChannel[] }>(
-    orgId ? `ours-caption-channels:${orgId}` : null,
+    enabled && typeof orgId === 'string' && orgId ? `ours-caption-channels:${orgId}` : null,
     async () => {
       const res = await fetch('/ours/captions/channels');
       if (!res.ok) throw new Error('load failed');
-      return res.json();
+      const body = await res.json();
+      if (typeof body?.organizationId !== 'string' || !body.organizationId) throw new Error('load failed');
+      if (body.organizationId !== orgId) throw new BusinessSwitchedError();
+      const { sandboxEnabled, realEnabled, channels } = body;
+      if (
+        typeof sandboxEnabled !== 'boolean' ||
+        typeof realEnabled !== 'boolean' ||
+        !Array.isArray(channels) ||
+        !channels.every((c: CaptionChannel) => validChannel(c, sandboxEnabled, realEnabled))
+      ) throw new Error('load failed');
+      return body;
     },
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError) }
   );
 };
 
