@@ -394,7 +394,9 @@ export class CaptionService {
       this._logger.warn(`Caption week ${week.id} for org=${orgId} was no longer being written; results discarded`);
     } catch (e) {
       const known = e instanceof CaptionWriterError;
-      if (!known) {
+      if (guarded) {
+        this._logger.error('Guarded caption week stopped. Reconcile any unresolved usage before further work.');
+      } else if (!known) {
         this._logger.error(`Caption writing failed for org=${orgId}: ${(e as Error)?.stack}`);
       }
       await this._captionRepository.failWeek(

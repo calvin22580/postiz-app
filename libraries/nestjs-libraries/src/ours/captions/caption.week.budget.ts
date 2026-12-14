@@ -1,6 +1,7 @@
 // OURS (2026-12-14): single-use writer + checker for an isolated, approved week.
 // See ours/docs/caption-week-budget.md for the limits of this application guard.
 import type Anthropic from '@anthropic-ai/sdk';
+import { Logger } from '@nestjs/common';
 import { costUsd } from '../ai/ai.pricing';
 import type { AiUsageService } from '../ai/ai.usage.service';
 import type { StoredCaptionWeek } from './caption.repository';
@@ -16,11 +17,13 @@ const maxInput = 96_000;
 const reserveMicros = maxInput * 10 + maxOutput * 25;
 const ceilingMicros = 3_000_000; // deliberately tighter than the $10 approval
 const disabled = 'This caption request is outside the approved budget.';
+const logger = new Logger('CaptionWeekBudget');
 
 export const captionBudgetOn = () => process.env.OURS_CAPTION_WEEK_BUDGET !== undefined;
 
 export function assertCaptionScope(orgId: string, weekStart: string) {
-  if (typeof orgId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(orgId) ||
+  if (process.env.ANTHROPIC_BASE_URL !== undefined || process.env.ANTHROPIC_CUSTOM_HEADERS !== undefined ||
+      typeof orgId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(orgId) ||
       process.env.OURS_CAPTION_WEEK_BUDGET !== `${orgId}@${weekStart}`) {
     throw new Error(disabled);
   }
@@ -36,18 +39,24 @@ function assertModel(step: Step, model: string) {
   }
 }
 
+const noCacheWrites = (value: Anthropic.Beta.BetaCacheCreation | null) =>
+  value == null || (value.ephemeral_1h_input_tokens === 0 && value.ephemeral_5m_input_tokens === 0);
+
 // Avoid usagesFrom's permissive defaults on the guarded path. An unexpected
 // stream leaves a durable unresolved row and cannot authorise another call.
 function verifiedUsage(message: Anthropic.Beta.BetaMessage, model: string) {
   const u = message.usage;
-  if (!u || message.model !== model || message.content.some((b) => b.type === 'fallback' || b.type === 'server_tool_use')) {
+  if (!u || message.model !== model || message.container != null ||
+      message.content.some((b) => b.type === 'fallback' || b.type === 'server_tool_use')) {
     throw new Error(disabled);
   }
   const iterations = u.iterations ?? [];
   if (!Array.isArray(iterations) || iterations.length > 1) throw new Error(disabled);
   if (iterations.length === 1) {
     const [entry] = iterations;
-    if (entry.type !== 'message' || entry.model !== model ||
+    // A single message iteration may explicitly inherit the model from its parent.
+    if (entry.type !== 'message' || (entry.model !== null && entry.model !== model) ||
+        !noCacheWrites(entry.cache_creation) ||
         entry.input_tokens !== u.input_tokens || entry.output_tokens !== u.output_tokens ||
         entry.cache_read_input_tokens !== 0 || entry.cache_creation_input_tokens !== 0) {
       throw new Error(disabled);
@@ -55,6 +64,8 @@ function verifiedUsage(message: Anthropic.Beta.BetaMessage, model: string) {
   }
 
   if ((u.speed != null && u.speed !== 'standard') ||
+      (u.inference_geo != null && !['global', 'not_available'].includes(u.inference_geo)) ||
+      !noCacheWrites(u.cache_creation) ||
       (u.service_tier != null && u.service_tier !== 'standard') ||
       u.fallback_credit != null || (u.server_tool_use && Object.values(u.server_tool_use).some((n) => n !== 0)) ||
       (u.cache_read_input_tokens ?? 0) !== 0 || (u.cache_creation_input_tokens ?? 0) !== 0 ||
@@ -123,8 +134,19 @@ export class CaptionWeekBudget {
       maxRetries: 0, fetchOptions: { redirect: 'error' },
     });
     const message = await stream.finalMessage();
-    if (stream.receivedMessages.length !== 1) throw new Error(disabled);
-    const tokens = verifiedUsage(message, model);
+    let tokens: ReturnType<typeof verifiedUsage>;
+    try {
+      if (stream.receivedMessages.length !== 1) throw new Error(disabled);
+      tokens = verifiedUsage(message, model);
+    } catch {
+      // Report counts only. The response may contain private or untrusted text.
+      const count = (n: number | undefined) => n != null && Number.isSafeInteger(n) && n >= 0 ? n : 'unknown';
+      logger.error(
+        `Guarded ${step} requested=${model} modelMatch=${message?.model === model} ` +
+        `in=${count(message?.usage?.input_tokens)} out=${count(message?.usage?.output_tokens)} cost=unknown`
+      );
+      throw new Error(disabled);
+    }
     await this.usage.settleCaptionCall(this.orgId, id, model, tokens);
     if (message.stop_reason !== 'end_turn') throw new Error(disabled);
     if (step === 'captions') {

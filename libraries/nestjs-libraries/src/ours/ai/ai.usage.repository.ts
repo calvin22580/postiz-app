@@ -40,7 +40,8 @@ export class AiUsageRepository {
       } as const;
       const { _count, _sum, _min } = await tx.oursAiUsage.aggregate<typeof query>(query);
       const rows = _count._all;
-      if (!Number.isSafeInteger(rows) || rows < 0 || rows !== _count.costUsd ||
+      if (!Number.isSafeInteger(maxPriorMicros) || maxPriorMicros < 0 ||
+          !Number.isSafeInteger(rows) || rows < 0 || rows !== _count.costUsd ||
           (expectedRows !== undefined && rows !== expectedRows) ||
           (rows > 0 && (!_min.costUsd?.gte(0) || !_sum.costUsd?.times(1e6).lte(maxPriorMicros)))) {
         throw new Error('Caption spend is unknown or over budget.');

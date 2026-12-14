@@ -26,6 +26,9 @@ export class AiUsageService {
   settleCaptionCall(orgId: string, id: string, model: string, usage: TokenUsage) {
     const cost = costUsd(model, usage);
     if (cost == null || !Number.isFinite(cost) || cost <= 0) throw new Error('Unknown caption cost.');
+    this._logger.log(
+      `Guarded caption model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cost=${cost} USD`
+    );
     return this._aiUsageRepository.settleCaptionCall(orgId, id, model, usage, cost);
   }
 

@@ -76,13 +76,16 @@ function fixture() {
   const run = (tone = 'warm', write = writer, check = checker) =>
     service.runWriting(org, week, facts, tone, write, null, ['facebook'], check);
   return { run, service, writer, checker, client, rows, prior, reply, stream, create, updateMany,
-    transaction, findFirst, finishWeek, failWeek, memory };
+    repo, transaction, findFirst, finishWeek, failWeek, memory };
 }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-14T12:00:00Z'));
   vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', 'fictional@2026-12-21');
+  vi.stubEnv('ANTHROPIC_BASE_URL', undefined);
+  vi.stubEnv('ANTHROPIC_CUSTOM_HEADERS', undefined);
+  vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
   vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 });
 
@@ -118,6 +121,22 @@ describe('one guarded caption week', () => {
       { organizationId: org, feature: 'captions', model: writerModel, inputTokens: 1000, outputTokens: 100, costUsd: 0.006 },
       { organizationId: org, feature: 'caption-check', model: checkerModel, costUsd: 0.003 },
     ]);
+  });
+
+  it.each(['ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS'])('refuses an SDK override before reservation (%s)', async (key) => {
+    vi.stubEnv(key, 'override');
+    const f = fixture();
+    await f.run();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.stream).not.toHaveBeenCalled();
+  });
+
+  it.each([-1, 1.1, NaN, Infinity])('rejects an invalid spend allowance %s even with no rows', async (maxPriorMicros) => {
+    const f = fixture();
+    await expect(f.repo.reserveCaptionCall(org, {
+      week, feature: 'captions', model: writerModel, maxPriorMicros,
+    })).rejects.toThrow();
+    expect(f.create).not.toHaveBeenCalled();
   });
 
   it('allows one winner on identical reads, then denies a restart or retry', async () => {
@@ -216,8 +235,40 @@ describe('one guarded caption week', () => {
     expect(f.rows[1]).toMatchObject({ organizationId: org, feature: 'captions', costUsd: null });
   });
 
+  it('accepts an explicitly null iteration model only with a verified top-level model and matching usage', async () => {
+    const f = fixture();
+    f.reply.mockResolvedValueOnce({
+      ...response(writerModel, plan),
+      usage: { ...usage, inference_geo: 'global', iterations: [{ ...usage, type: 'message', model: null, cache_creation: null }] },
+    });
+    await f.run();
+    expect(f.finishWeek).toHaveBeenCalledOnce();
+    expect(f.rows[1].costUsd).toBe(0.006);
+  });
+
+  it('logs only bounded accounting data for an unverified paid response', async () => {
+    const f = fixture();
+    f.reply.mockResolvedValueOnce({
+      ...response('private-response', { private: 'private-body' }),
+      usage: { ...usage, custom: 'private-field' },
+    });
+    await f.run();
+    const logs = JSON.stringify(vi.mocked(Logger.prototype.error).mock.calls);
+    expect(logs).toContain('in=1000 out=100 cost=unknown');
+    expect(logs).not.toContain('private-');
+    expect(f.rows[1].costUsd).toBeNull();
+    expect(f.stream).toHaveBeenCalledOnce();
+  });
+
   it.each([
     { model: 'unknown' },
+    { container: { id: 'fictional' } },
+    { usage: { ...usage, inference_geo: 'us' } },
+    { usage: { ...usage, cache_creation: { ephemeral_5m_input_tokens: 2 } } },
+    { usage: { ...usage, iterations: [{ ...usage, type: 'message', model: null, cache_creation: { ephemeral_1h_input_tokens: 1 } }] } },
+    { usage: { ...usage, iterations: [{ ...usage, type: 'message', model: checkerModel }] } },
+    { usage: { ...usage, iterations: [{ ...usage, type: 'message' }] } },
+    { model: checkerModel, usage: { ...usage, iterations: [{ ...usage, type: 'message', model: null }] } },
     { usage: null },
     { content: [{ type: 'fallback' }] },
     { usage: { ...usage, speed: 'fast' } },
