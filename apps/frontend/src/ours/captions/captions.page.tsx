@@ -317,10 +317,35 @@ type BatchResult = {
   limitReached?: { reason: string; remaining: number };
 };
 
+type BatchProgress = { current: number; total: number };
 type Batch = {
   result: BatchResult | null;
-  report: (result: BatchResult | null) => void;
+  progress: BatchProgress | null;
+  report: (value: BatchProgress | BatchResult) => void;
 };
+
+// An unsuccessful read hides the list, but an approval already sent may still
+// finish. Keep its progress and reply on this page, only for this visit to the
+// week. An older callback cannot replace a new business's receipt.
+const useBatch = (org?: string, weekId?: string): Batch => {
+  const [receipt, setReceipt] = useState<{
+    scope: { org?: string; weekId?: string };
+    value?: BatchProgress | BatchResult;
+  }>({ scope: { org, weekId } });
+  const { scope, value } = receipt;
+  if (scope.org !== org || scope.weekId !== weekId) setReceipt({ scope: { org, weekId } });
+  return {
+    result: value && 'ok' in value ? value : null,
+    progress: value && 'current' in value ? value : null,
+    report: (next) => setReceipt((latest) => latest.scope === scope ? { scope, value: next } : latest),
+  };
+};
+
+const BatchProgressNotice: FC<{ progress: BatchProgress }> = ({ progress }) => (
+  <span className="text-[14px]" data-testid="captions-approve-all-progress">
+    Approving {progress.current} of {progress.total}…
+  </span>
+);
 
 const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
   const { limitReached } = result;
@@ -395,21 +420,20 @@ const ApproveAll: FC<{
     new Set([...targets.filter((d) => d.real), ...targets.filter((d) => !d.real)].map((d) => d.channelName))
   );
   const toCheck = waiting.filter(({ caption }) => caption.notInProfile.length > 0).length;
-  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
+  const { progress } = batch;
 
   const run = async () => {
     const confirmed = current.current;
-    if (!confirmed || confirmed.running || confirming !== plan) return;
+    if (!confirmed || confirmed.running || progress || confirming !== plan) return;
     confirmed.running = true;
     setConfirming(null);
-    batch.report(null);
     const result: BatchResult = { ok: 0, failed: [] };
     for (const [i, { caption, to }] of waiting.entries()) {
       if (current.current !== confirmed) {
         result.stopped = true;
         break;
       }
-      setProgress({ current: i + 1, total: waiting.length });
+      batch.report({ current: i + 1, total: waiting.length });
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
         body: JSON.stringify({ integrationId: to.channelId, choice: to.choice }),
@@ -430,11 +454,11 @@ const ApproveAll: FC<{
         result.failed.push({ caption, reason });
       }
     }
-    // A business or week switch unmounts this list. Never refresh the next one.
+    // The page can still need the reply after hiding a stale list. Only the
+    // list that started this batch may ask for a refresh.
+    batch.report(result);
     if (!current.current) return;
     confirmed.running = false;
-    setProgress(null);
-    batch.report(result);
     onChanged();
   };
 
@@ -465,11 +489,7 @@ const ApproveAll: FC<{
         </div>
       ))}
       <div role="status" className={!progress && !batch.result ? 'sr-only' : undefined}>
-        {progress && (
-          <span className="text-[14px]" data-testid="captions-approve-all-progress">
-            Approving {progress.current} of {progress.total}…
-          </span>
-        )}
+        {progress && <BatchProgressNotice progress={progress} />}
         {batch.result && <BatchNotice result={batch.result} />}
       </div>
     </div>
@@ -727,6 +747,7 @@ const WeekList: FC<{
               destination={destinationFor(c)}
               canConnect={realMode}
               manualOnly={manualOnly}
+              approvingAll={!!batch.progress}
               brandVersion={brandVersion}
               latestCopy={latestCopy}
               onChanged={onChanged}
@@ -744,8 +765,8 @@ export const CaptionsPage: FC = () => {
   const { data, error, isLoading, isValidating, mutate, markSwitched } =
     useCaptionWeek(!profileSwitched);
   const availability = useCaptionChannels(!profileSwitched && !error && data?.week?.status === 'READY');
-  const switchedBusiness = profileSwitched || error instanceof BusinessSwitchedError ||
-    availability.error instanceof BusinessSwitchedError;
+  const channelSwitched = availability.error instanceof BusinessSwitchedError;
+  const switchedBusiness = profileSwitched || error instanceof BusinessSwitchedError || channelSwitched;
   const memory = useBrandMemory();
   const fetch = useFetch();
   const { mutate: mutateWeek } = useSWRConfig();
@@ -757,11 +778,12 @@ export const CaptionsPage: FC = () => {
     { org: string; text: string } | { org: string; unconfirmedFor: string; previousId?: string } | null
   >(null);
   const viewedOrg = data?.organizationId;
-  // Keep the receipt above the list. A failed refresh hides stale actions but
-  // must not erase the warning, or show it to a different business or week.
-  const [receipt, setReceipt] = useState<{ weekId: string; org: string; result: BatchResult } | null>(null);
-  const result = receipt && receipt.org === viewedOrg && receipt.weekId === data?.week?.id
-    ? receipt.result : null;
+  const batch = useBatch(viewedOrg, switchedBusiness ? undefined : data?.week?.id);
+  // Use the week's existing switch guard so a reconnect cannot dismiss the
+  // reload request or fetch more data under the previous business's key.
+  useEffect(() => {
+    if (channelSwitched && viewedOrg) markSwitched(viewedOrg);
+  }, [channelSwitched, viewedOrg, markSwitched]);
 
   // Starts next week for the business this page shows, and says which one:
   // the server starts nothing if the session has moved to another business.
@@ -854,7 +876,8 @@ export const CaptionsPage: FC = () => {
       <Shell>
         <h1 className="k-display text-[28px] leading-[1.15]">Your posts</h1>
         <div role="alert" className="flex flex-col gap-[12px] rounded-[18px] border border-newBorder p-[24px]">
-          {result && <BatchNotice result={result} />}
+          {batch.progress && <BatchProgressNotice progress={batch.progress} />}
+          {batch.result && <BatchNotice result={batch.result} />}
           <div className="text-[15px]">We couldn’t load your posts just now.</div>
           <button
             type="button"
@@ -1004,10 +1027,7 @@ export const CaptionsPage: FC = () => {
           key={`${data.organizationId}:${week.id}`}
           week={week}
           availability={availability}
-          batch={{
-            result,
-            report: (value) => setReceipt(value ? { org: data.organizationId, weekId: week.id, result: value } : null),
-          }}
+          batch={batch}
           onChanged={() => mutate()}
         />
       )}

@@ -119,10 +119,14 @@ export const CaptionCard: FC<{
   canConnect: boolean;
   // no approval destination is available, so drafts are copied manually
   manualOnly?: boolean;
+  approvingAll?: boolean;
   brandVersion: string;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
-}> = ({ caption, week, destination, canConnect, manualOnly = false, brandVersion, latestCopy, onChanged }) => {
+}> = ({
+  caption, week, destination, canConnect, manualOnly = false, approvingAll = false,
+  brandVersion, latestCopy, onChanged,
+}) => {
   const fetch = useFetch();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
@@ -551,7 +555,7 @@ export const CaptionCard: FC<{
               <ApproveButton
                 testId="caption-approve"
                 onClick={approve}
-                disabled={!!busy || (!!destination.chooseLabel && !destination.choice)}
+                disabled={approvingAll || !!busy || (!!destination.chooseLabel && !destination.choice)}
               >
                 {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
               </ApproveButton>
