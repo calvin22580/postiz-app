@@ -1,4 +1,4 @@
-// OURS: no credentials, customer data or network. Fake Autumn 2.6.0 responses.
+// OURS (2026-12-14): no credentials, customer data or network. Fake Autumn 2.6.0 responses.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAID_PLANS, TRIAL_PLAN } from '../plans.config';
 import { autumnSandbox } from './index';
@@ -13,7 +13,7 @@ const calls = () => request.mock.calls.map(([url, options]) => ({
   method: String(url).slice(api.length), body: JSON.parse(String(options?.body)),
 }));
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
-const missing = () => reply({ message: 'private' }, 404);
+const missing = () => reply({ code: 'customer_not_found', message: 'private' }, 404);
 const ok = () => reply({ success: true });
 
 function plans() {
@@ -47,16 +47,27 @@ function customer(id: string, key = 'trial') {
     const usage = feature_id === 'ai_credits' ? 20 : feature_id === 'caption_weeks' ? 1 : 0;
     return [feature_id, {
       feature_id, granted: included, usage, remaining: included - usage, unlimited: false, overage_allowed: false,
+      next_reset_at: null as number | null,
     }];
   }));
   return {
     id, env: 'sandbox', metadata: { fictional: true }, config: { disable_overage_billing: true },
+    send_email_receipts: false, stripe_id: null as string | null, email: null as string | null,
     balances, subscriptions: !plan ? [] : [{
       plan_id: key, scope: 'customer', quantity: 1, add_on: false, status: 'active', past_due: false,
-      started_at: now - day, current_period_start: now - day,
-      current_period_end: now + (trial ? 13 : 29) * day, trial_ends_at: trial ? now + 13 * day : null,
+      started_at: now - day, current_period_start: trial ? null : now - day,
+      current_period_end: trial ? null : now + 29 * day, trial_ends_at: trial ? now + 13 * day : null,
     }],
   };
+}
+
+function simulated(id: string, key = 'starter', start = now - day, reset = now + 29 * day) {
+  const row = customer(id, key);
+  Object.assign(row.subscriptions[0], { started_at: start, current_period_start: null, current_period_end: null });
+  for (const feature of ['ai_credits', 'caption_weeks', 'posts_scheduled', 'rewrites', 'profile_builds', 'blog_posts']) {
+    row.balances[feature].next_reset_at = reset;
+  }
+  return row;
 }
 
 type Body = { customer_id: string; metadata?: Record<string, unknown>; feature_id: string };
@@ -75,6 +86,8 @@ beforeEach(() => {
     OURS_BILLING_MODE: 'autumn-sandbox', NODE_ENV: 'test', FRONTEND_URL: 'http://localhost:4200',
     OURS_AUTUMN_ORG_ID: org, AUTUMN_SECRET_KEY: 'am_sk_test_fictional',
     OURS_STRIPE_ALLOW_LIVE: 'false', OURS_PUBLIC_TRIALS: 'false', OURS_TRIAL_ONLY: 'false',
+    OURS_REAL_CHANNEL_POSTS: 'false', OURS_ALLOW_DIRECT_POSTING: 'false',
+    ANTHROPIC_API_KEY: ' ', OURS_DATAFORSEO_LOGIN: '', OURS_DATAFORSEO_PASSWORD: ' ',
     OURS_CURRENCY: 'GBP', OURS_VAT_REGISTERED: 'false', OURS_TRIAL_DAYS: '14',
   })) vi.stubEnv(key, value);
 });
@@ -97,6 +110,8 @@ describe('explicit local sandbox only', () => {
     ['AUTUMN_SECRET_KEY', 'am_sk_live_fake'], ['AUTUMN_SECRET_KEY', 'am_sk_test_'],
     ['AUTUMN_SECRET_KEY', 'am_sk_test_x\n'], ['AUTUMN_SECRET_KEY', undefined],
     ['OURS_STRIPE_ALLOW_LIVE', 'true'], ['OURS_PUBLIC_TRIALS', 'true'], ['OURS_TRIAL_ONLY', 'true'],
+    ['OURS_REAL_CHANNEL_POSTS', 'true'], ['OURS_ALLOW_DIRECT_POSTING', 'true'],
+    ['ANTHROPIC_API_KEY', ' fake '], ['OURS_DATAFORSEO_LOGIN', 'fake'], ['OURS_DATAFORSEO_PASSWORD', 'fake'],
     ['OURS_CURRENCY', 'USD'], ['OURS_VAT_REGISTERED', 'true'], ['OURS_TRIAL_DAYS', '30'],
   ])('rejects unsafe %s (%s)', (key, value) => {
     vi.stubEnv(key, value);
@@ -130,6 +145,23 @@ describe('explicit local sandbox only', () => {
 });
 
 describe('read and enrolment', () => {
+  it.each([{}, { code: 'route_not_found' }, { message: 'customer_not_found' }])(
+    'never creates after an unrelated customer 404 (%j)', async (error) => {
+      respond(() => reply(error, 404));
+      await expect(sandbox().startTrial()).rejects.toMatchObject({ status: 503 });
+      expect(calls().map((c) => c.method)).toEqual(['plans.list', 'customers.get']);
+    }
+  );
+
+  it.each([{ send_email_receipts: true }, { send_email_receipts: undefined }, { stripe_id: 'cus_fake' },
+    { email: 'private@example.invalid' }])('refuses an unsafe existing customer (%j)', async (extra) => {
+    respond((_, { customer_id }) => reply({ ...customer(customer_id), ...extra }));
+    await expect(sandbox().simulatePaid('starter')).rejects.toMatchObject({
+      status: 503, message: 'Sandbox billing is unavailable.',
+    });
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('reads only, sends a stable opaque customer id and never grants a missing customer anything', async () => {
     respond(missing);
     const state = await sandbox().read();
@@ -181,6 +213,13 @@ describe('read and enrolment', () => {
 
   it('does not attach on a creation race', async () => {
     respond((method, body) => method === 'customers.get' ? missing() : reply(customer(body.customer_id, 'expired')));
+    await expect(sandbox().startTrial()).rejects.toMatchObject({ status: 503 });
+    expect(calls().map((c) => c.method)).toEqual(['plans.list', 'customers.get', 'customers.get_or_create']);
+  });
+
+  it('checks receipt settings on the newly created customer before attaching', async () => {
+    respond((method, { customer_id, metadata }) => method === 'customers.get' ? missing()
+      : reply({ ...customer(customer_id, 'expired'), metadata, send_email_receipts: true }));
     await expect(sandbox().startTrial()).rejects.toMatchObject({ status: 503 });
     expect(calls().map((c) => c.method)).toEqual(['plans.list', 'customers.get', 'customers.get_or_create']);
   });
@@ -248,41 +287,154 @@ describe('read and enrolment', () => {
   });
 });
 
-describe('simulated paid plans', () => {
-  it.each(['valid', 'customer', 'currency', 'plan', 'price', 'today', 'checkout', 'stale'])(
-    'checks the quote and reads the actual change (%s)', async (kind) => {
-      let attached = false;
-      respond((method, { customer_id }) => {
-        if (method === 'customers.get') return reply(customer(customer_id, attached ? 'starter' : 'expired'));
-        if (method === 'billing.preview_attach') return reply({
-          customer_id: kind === 'customer' ? 'other' : customer_id,
-          currency: kind === 'currency' ? 'usd' : 'gbp',
-          incoming: [{ plan_id: kind === 'plan' ? 'pro' : 'starter' }],
-          total: kind === 'today' ? 7900 : 0, next_cycle: { total: kind === 'price' ? 7900 : 79 },
-          redirect_to_checkout: kind === 'checkout',
-        });
-        attached = kind !== 'stale';
-        return reply({ customer_id, payment_url: null });
+describe('monthly periods', () => {
+  it('keeps explicit subscription dates without balance resets', async () => {
+    respond((_, { customer_id }) => reply(customer(customer_id, 'growth')));
+    await expect(sandbox().read()).resolves.toMatchObject({
+      periodStart: new Date(now - day), periodEnd: new Date(now + 29 * day),
+    });
+  });
+
+  it.each([
+    ['2028-01-31', '2028-02-29'], ['2028-02-29', '2028-03-31'],
+    ['2028-03-31', '2028-04-30'], ['2029-02-28', '2029-03-31'],
+  ])('uses the UTC anchor for %s to %s', async (start, end) => {
+    const at = (date: string) => Date.parse(date + 'T23:58:01.123Z');
+    vi.setSystemTime(at(start));
+    respond((_, { customer_id }) => reply(simulated(customer_id, 'pro', at('2028-01-31'), at(end))));
+    await expect(sandbox().read()).resolves.toMatchObject({
+      periodStart: new Date(at(start)), periodEnd: new Date(at(end)), startedAt: new Date(at('2028-01-31')),
+    });
+  });
+
+  it.each(['ai_credits', 'caption_weeks', 'posts_scheduled', 'rewrites', 'profile_builds', 'blog_posts'])(
+    'requires a matching reset for %s', async (feature) => {
+      respond((_, { customer_id }) => {
+        const row = simulated(customer_id);
+        row.balances[feature].next_reset_at = feature === 'rewrites' ? now + 29 * day + 1 : null;
+        return reply(row);
       });
-      const result = sandbox().simulatePaid('starter');
-      if (kind === 'valid') {
-        await expect(result).resolves.toMatchObject({
-          planKey: 'starter', status: 'active', limits: PAID_PLANS[0].limits,
-          credits: { used: 20, limit: 800 }, trialEndsAt: null, periodEnd: new Date(now + 29 * day),
-        });
-        const body = {
-          customer_id: calls()[1].body.customer_id, plan_id: 'starter',
-          redirect_mode: 'never', no_billing_changes: true,
-        };
-        expect(calls().slice(2, 4)).toEqual([
-          { method: 'billing.preview_attach', body }, { method: 'billing.attach', body },
-        ]);
-      } else {
-        await expect(result).rejects.toMatchObject({ status: 503 });
-        if (kind !== 'stale') expect(request).toHaveBeenCalledTimes(3);
-      }
+      await expect(sandbox().read()).rejects.toMatchObject({ status: 503 });
     }
   );
+
+  it.each([now, now + 30 * day, Date.UTC(2027, 0, 29)])(
+    'rejects a stale, off-anchor or skipped reset (%s)', async (reset) => {
+      respond((_, { customer_id }) => reply(simulated(customer_id, 'starter', now - day, reset)));
+      await expect(sandbox().read()).rejects.toMatchObject({ status: 503 });
+    }
+  );
+
+  it.each([
+    { current_period_start: now }, { current_period_end: now + 29 * day },
+    { current_period_start: now - 2 * day, current_period_end: now + 29 * day },
+    { current_period_start: now, current_period_end: now + 29 * day + 1 },
+    { started_at: now + 1 }, { trial_ends_at: now + 29 * day },
+  ])('rejects inconsistent subscription dates (%j)', async (dates) => {
+    respond((_, { customer_id }) => {
+      const row = simulated(customer_id);
+      Object.assign(row.subscriptions[0], dates);
+      return reply(row);
+    });
+    await expect(sandbox().read()).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('rejects monthly resets on capacity balances', async () => {
+    respond((_, { customer_id }) => {
+      const row = simulated(customer_id);
+      row.balances.channels.next_reset_at = now + 29 * day;
+      return reply(row);
+    });
+    await expect(sandbox().read()).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('simulated paid plans', () => {
+  const quote = (customer_id: string, plan_id = 'starter', price = 79) => ({
+    customer_id, currency: 'gbp', total: 0, subtotal: 0, redirect_to_checkout: false,
+    plan_activates: 'now', incoming: [{ plan_id }], next_cycle: { total: price, subtotal: price },
+  });
+
+  it.each([
+    ['trial', 'starter', 79, false], ['expired', 'pro', 299, false],
+    ['starter', 'growth', 149, true], ['growth', 'starter', 79, true],
+  ] as const)('previews and immediately attaches %s to %s', async (from, to, price, carry) => {
+    let attached = false;
+    respond((method, { customer_id }) => {
+      if (method === 'billing.preview_attach') return reply(quote(customer_id, to, price));
+      if (method === 'billing.attach') {
+        attached = true;
+        return reply({ customer_id, payment_url: null });
+      }
+      if (!attached) return reply(carry ? simulated(customer_id, from) : customer(customer_id, from));
+      const row = simulated(customer_id, to);
+      if (!carry) {
+        for (const b of Object.values(row.balances)) Object.assign(b, { usage: 0, remaining: b.granted });
+      }
+      return reply(row);
+    });
+    await expect(sandbox().simulatePaid(to)).resolves.toMatchObject({
+      planKey: to, status: 'active', limits: PAID_PLANS.find((p) => p.key === to)!.limits,
+      usage: { captionWeeks: carry ? 1 : 0 }, credits: { used: carry ? 20 : 0 },
+      trialEndsAt: null, periodStart: new Date(now - day), periodEnd: new Date(now + 29 * day),
+    });
+    const body = {
+      customer_id: calls()[1].body.customer_id, plan_id: to, redirect_mode: 'never', no_billing_changes: true,
+      plan_schedule: 'immediate', carry_over_usages: { enabled: carry },
+    };
+    expect(calls().slice(2, 4)).toEqual([
+      { method: 'billing.preview_attach', body }, { method: 'billing.attach', body },
+    ]);
+  });
+
+  it.each([
+    { customer_id: 'other' }, { currency: 'usd' }, { incoming: [{ plan_id: 'pro' }] },
+    { incoming: [{ plan_id: 'growth' }, { plan_id: 'starter' }] },
+    { total: 79, subtotal: 79 }, { total: -1, subtotal: -1 }, { subtotal: 1 }, { subtotal: undefined },
+    { amount_due: 1 }, { discounts: [{ amount: 5 }] }, { payment_url: 'https://example.invalid' },
+    { next_cycle: { total: 79, subtotal: 79, discounts: [{ amount: 5 }] } },
+    { total: undefined }, { redirect_to_checkout: true }, { redirect_to_checkout: undefined },
+    { plan_activates: 'end_of_cycle' }, { plan_activates: undefined },
+    { next_cycle: null }, { next_cycle: undefined }, { next_cycle: { total: 79 } },
+    { next_cycle: { total: 70, subtotal: 79 } }, { next_cycle: { total: 79, subtotal: 90 } },
+    { next_cycle: { total: 7900, subtotal: 7900 } },
+  ])('rejects unsafe previews before attach (%j)', async (extra) => {
+    respond((method, { customer_id }) => method === 'customers.get'
+      ? reply(simulated(customer_id, 'growth')) : reply({ ...quote(customer_id), ...extra }));
+    await expect(sandbox().simulatePaid('starter')).rejects.toMatchObject({ status: 503 });
+    expect(calls().map((c) => c.method)).toEqual(['plans.list', 'customers.get', 'billing.preview_attach']);
+  });
+
+  it.each([['ai_credits', 801], ['posts_scheduled', 26], ['channels', 3]] as const)(
+    'refuses a downgrade below consumed %s', async (feature, usage) => {
+      respond((_, { customer_id }) => {
+        const row = simulated(customer_id, 'growth');
+        const b = row.balances[feature];
+        Object.assign(b, { usage, remaining: b.granted - usage });
+        return reply(row);
+      });
+      await expect(sandbox().simulatePaid('starter')).rejects.toMatchObject({ status: 403 });
+      expect(request).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it.each(['stale', 'ai_credits', 'caption_weeks'])('rejects an incorrect switch readback (%s)', async (fault) => {
+    let attached = false;
+    respond((method, { customer_id }) => {
+      if (method === 'billing.preview_attach') return reply(quote(customer_id));
+      if (method === 'billing.attach') {
+        attached = true;
+        return reply({ customer_id });
+      }
+      const row = simulated(customer_id, attached && fault !== 'stale' ? 'starter' : 'growth');
+      if (attached && fault !== 'stale') {
+        const b = row.balances[fault];
+        Object.assign(b, { usage: 0, remaining: b.granted });
+      }
+      return reply(row);
+    });
+    await expect(sandbox().simulatePaid('starter')).rejects.toMatchObject({ status: 503 });
+  });
 
   it('cannot simulate another trial', async () => {
     await expect(sandbox().simulatePaid('trial')).rejects.toMatchObject({ status: 400 });

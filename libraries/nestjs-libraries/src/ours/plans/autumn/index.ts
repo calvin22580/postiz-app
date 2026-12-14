@@ -1,9 +1,11 @@
-// OURS: server-only, fictional Autumn sandbox. No automatic enrolment.
+// OURS (2026-12-14): server-only, fictional Autumn sandbox. No automatic enrolment.
 import { HttpException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { METRICS, MeteredKey, PAID_PLANS, pricingDisplay, TRIAL_PLAN, trialDays } from '../plans.config';
-import { AutumnSnapshot, balance, check, features, inactive, parse, snapshot, validateCatalogue } from './validation';
+import {
+  AutumnSnapshot, balance, check, features, inactive, parse, snapshot, snapshotForSwitch, validateCatalogue,
+} from './validation';
 
 export type { AutumnSnapshot, AutumnSandbox };
 
@@ -24,6 +26,8 @@ function sandboxKey(orgId: string) {
     (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
     loopback(env.FRONTEND_URL ?? '') && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
     env.OURS_PUBLIC_TRIALS !== 'true' && env.OURS_TRIAL_ONLY !== 'true' &&
+    env.OURS_REAL_CHANNEL_POSTS !== 'true' && env.OURS_ALLOW_DIRECT_POSTING !== 'true' &&
+    !env.ANTHROPIC_API_KEY?.trim() && !env.OURS_DATAFORSEO_LOGIN?.trim() && !env.OURS_DATAFORSEO_PASSWORD?.trim() &&
     display.currency === 'GBP' && !display.vatRegistered && trialDays(env) === 14 &&
     env.AUTUMN_SECRET_KEY && /^am_sk_test_[A-Za-z0-9_-]+$/.test(env.AUTUMN_SECRET_KEY) && env.OURS_AUTUMN_ORG_ID?.trim());
   if (orgId !== env.OURS_AUTUMN_ORG_ID) throw new HttpException('Sandbox access denied.', 403);
@@ -48,6 +52,10 @@ export type AutumnHold = { readonly metric: MeteredKey };
 const holds = new WeakMap<AutumnHold, { customer: string; locks: string[] }>();
 const missing = Symbol('missing');
 const ttl = 15 * 60 * 1000;
+const noPayment = z.object({
+  payment_url: z.null().optional(), invoice: z.null().optional(),
+  required_action: z.null().optional(), client_secret: z.null().optional(),
+});
 
 class AutumnSandbox {
   readonly #orgId: string;
@@ -66,7 +74,10 @@ class AutumnSandbox {
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-api-version': '2.6.0' },
         body: JSON.stringify(method === 'plans.list' ? {} : { customer_id: this.#customer, ...params }),
       });
-      if (method === 'customers.get' && response.status === 404) return missing;
+      if (method === 'customers.get' && response.status === 404) {
+        parse(z.object({ code: z.literal('customer_not_found') }), await response.json());
+        return missing;
+      }
       if (response.ok) return await response.json();
     } catch {
       // Neither network exceptions nor provider responses are safe to forward.
@@ -74,9 +85,13 @@ class AutumnSandbox {
     throw new HttpException('Sandbox billing is unavailable.', 503);
   }
 
-  async read(): Promise<AutumnSnapshot> {
+  async #customerData() {
     validateCatalogue(await this.#post('plans.list'));
-    const data = await this.#post('customers.get');
+    return this.#post('customers.get');
+  }
+
+  async read(): Promise<AutumnSnapshot> {
+    const data = await this.#customerData();
     return data === missing ? inactive('unstarted') : snapshot(data, this.#customer);
   }
 
@@ -91,45 +106,47 @@ class AutumnSandbox {
       metadata: { fictional: true, creation_id: creationId },
     });
     check(snapshot(customer, this.#customer, creationId).status === 'trial-ended');
-    return this.#attach(TRIAL_PLAN.key);
+    return this.#attach(attachParams(TRIAL_PLAN.key));
   }
 
   async simulatePaid(planKey: string): Promise<AutumnSnapshot> {
     const plan = PAID_PLANS.find((p) => p.key === planKey);
     if (!plan) throw new HttpException('Unknown sandbox plan.', 400);
-    const current = await this.read();
-    if (current.status === 'unstarted') throw new HttpException('Start the sandbox trial first.', 403);
+    const data = await this.#customerData();
+    if (data === missing) throw new HttpException('Start the sandbox trial first.', 403);
+    const current = snapshotForSwitch(data, this.#customer, plan);
     if (current.planKey === planKey) return current;
     check(plan.monthlyPence !== null);
     const price = plan.monthlyPence / 100;
-    const preview = await this.#post('billing.preview_attach', attachParams(planKey));
-    const amounts = z.object({ total: z.number().finite(), subtotal: z.number().finite().optional() });
-    const quote = parse(amounts.extend({
+    const switching = current.status === 'active';
+    const params = {
+      ...attachParams(planKey), plan_schedule: 'immediate', carry_over_usages: { enabled: switching },
+    };
+    const preview = await this.#post('billing.preview_attach', params);
+    const discounts = z.array(z.never()).nullish();
+    parse(noPayment.extend({
       customer_id: z.literal(this.#customer), currency: z.literal('gbp'),
+      total: z.literal(0), subtotal: z.literal(0), amount_due: z.literal(0).optional(), discounts,
+      redirect_to_checkout: z.literal(false), plan_activates: z.literal('now'),
       incoming: z.array(z.object({
         plan_id: z.literal(planKey),
         plan: z.object({ id: z.literal(planKey), price: z.object({ amount: z.literal(price) }) }).optional(),
       })).length(1),
-      redirect_to_checkout: z.literal(false).optional(),
-      next_cycle: amounts.nullish(),
+      next_cycle: z.object({ total: z.literal(price), subtotal: z.literal(price), discounts }),
     }), preview);
-    // No-billing previews may be zero. Only a paid switch can have a prorated current cycle.
-    const next = quote.next_cycle;
-    if (next) check(next.total === price && (next.subtotal ?? price) === price);
-    check((quote.subtotal ?? quote.total) === quote.total);
-    check(quote.total === price || quote.total === 0 ||
-      (current.status === 'active' && next && quote.total < price));
-    return this.#attach(planKey);
+    const updated = await this.#attach(params);
+    if (switching) {
+      check(updated.credits.used >= current.credits.used &&
+        METRICS.every(({ key }) => updated.usage[key]! >= current.usage[key]!));
+    }
+    return updated;
   }
 
-  async #attach(planKey: string) {
-    const result = await this.#post('billing.attach', attachParams(planKey));
-    parse(z.object({
-      customer_id: z.literal(this.#customer), payment_url: z.null().optional(),
-      invoice: z.null().optional(), required_action: z.null().optional(), client_secret: z.null().optional(),
-    }), result);
+  async #attach(params: ReturnType<typeof attachParams>) {
+    const result = await this.#post('billing.attach', params);
+    parse(noPayment.extend({ customer_id: z.literal(this.#customer) }), result);
     const updated = await this.read();
-    check(updated.planKey === planKey && (updated.status === 'trial' || updated.status === 'active'));
+    check(updated.planKey === params.plan_id && (updated.status === 'trial' || updated.status === 'active'));
     return updated;
   }
 

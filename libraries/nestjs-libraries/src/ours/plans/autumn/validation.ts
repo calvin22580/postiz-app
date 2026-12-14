@@ -1,7 +1,11 @@
-// OURS: only accept the fictional Kanosena catalogue and customer shape.
+// OURS (2026-12-14): only accept the fictional Kanosena catalogue and customer shape.
 import { HttpException } from '@nestjs/common';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
 import { z } from 'zod';
 import { findPlan, METRICS, MeteredKey, PAID_PLANS, PlanDefinition, PlanLimits, TRIAL_PLAN } from '../plans.config';
+
+dayjs.extend(utc);
 
 export type AutumnSnapshot = {
   planKey: string;
@@ -100,17 +104,19 @@ export function validateCatalogue(data: unknown) {
 }
 
 const count = z.number().int().nonnegative().safe();
+const timestamp = count.positive().max(8640000000000000);
 export const balance = z.object({
   feature_id: z.string(), granted: count, usage: count, remaining: count,
   unlimited: z.literal(false), overage_allowed: z.literal(false),
+  next_reset_at: timestamp.nullish(),
 }).refine((b) => b.remaining + b.usage === b.granted);
 
-const timestamp = count.positive().max(8640000000000000);
 const customer = z.object({
   id: z.string(),
   env: z.literal('sandbox'),
   metadata: z.object({ fictional: z.literal(true), creation_id: z.string().optional() }),
   config: z.object({ disable_overage_billing: z.literal(true) }),
+  send_email_receipts: z.literal(false),
   stripe_id: z.null().optional(),
   email: z.null().optional(),
   subscriptions: z.array(z.object({
@@ -137,7 +143,24 @@ export function inactive(status: 'trial-ended' | 'unstarted'): AutumnSnapshot {
 
 export function snapshot(data: unknown, id: string, creationId?: string): AutumnSnapshot {
   const row = parse(customer, data);
-  check(row.id === id && (!creationId || row.metadata.creation_id === creationId));
+  check(!creationId || row.metadata.creation_id === creationId);
+  return customerState(row, id);
+}
+
+export function snapshotForSwitch(data: unknown, id: string, target: PlanDefinition): AutumnSnapshot {
+  const row = parse(customer, data);
+  const current = customerState(row, id);
+  if (current.status !== 'active') return current;
+  for (const [feature, amount] of grants(target)) {
+    if (row.balances[feature].usage > amount) {
+      throw new HttpException('This plan would not cover current sandbox usage.', 403);
+    }
+  }
+  return current;
+}
+
+function customerState(row: z.output<typeof customer>, id: string): AutumnSnapshot {
+  check(row.id === id);
   const { subscriptions: [sub], balances } = row;
   if (!sub) {
     check(!Object.keys(balances).length);
@@ -148,20 +171,36 @@ export function snapshot(data: unknown, id: string, creationId?: string): Autumn
   const trial = plan === TRIAL_PLAN;
   const now = Date.now();
   const end = sub.trial_ends_at;
+  let { current_period_start: start, current_period_end: until } = sub;
+  check(sub.started_at <= now && (start === null) === (until === null));
+  const inferred = !trial && start === null;
   if (trial) {
     check(end && end > sub.started_at);
     if (end <= now) return inactive('trial-ended');
+    start ??= sub.started_at;
+    until ??= end;
+    check(until === end);
   } else {
     check(end === null);
   }
-  const start = sub.current_period_start ?? (trial ? sub.started_at : null);
-  const until = sub.current_period_end ?? end;
-  check(start && start <= now && sub.started_at <= now && until && until > now);
+  if (inferred) {
+    // Both boundaries come from the original anchor so a short month never moves the billing day.
+    until = balances.ai_credits?.next_reset_at ?? null;
+    check(until && until > now);
+    const anchor = dayjs.utc(sub.started_at);
+    const reset = dayjs.utc(until);
+    const months = (reset.year() - anchor.year()) * 12 + reset.month() - anchor.month();
+    check(months > 0 && anchor.add(months, 'month').valueOf() === until);
+    start = anchor.add(months - 1, 'month').valueOf();
+  }
+  check(start && start >= sub.started_at && start <= now && until && until > now);
   const amounts = grants(plan);
   check(Object.keys(balances).length === amounts.size);
   for (const [feature, amount] of amounts) {
     const b = balances[feature];
     check(b?.feature_id === feature && b.granted === amount);
+    if (!metered.has(feature) || trial) check(b.next_reset_at == null);
+    else if (inferred || b.next_reset_at != null) check(b.next_reset_at === until);
   }
   const usage: AutumnSnapshot['usage'] = {};
   for (const { key } of METRICS) usage[key] = balances[features[key]].usage;
