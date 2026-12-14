@@ -137,6 +137,8 @@ export const CaptionCard: FC<{
   const draftLength = countLength(caption.platform, draft.trim());
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
+  // A refreshed allowance can run out while the rewrite panel is open.
+  const canRewrite = caption.rewritesLeft > 0;
   // the Approved sticker slaps on only when the owner approves it here, not
   // every time the page loads
   const firstStatus = useRef(caption.status);
@@ -503,7 +505,7 @@ export const CaptionCard: FC<{
               onChange={(e) => setNote(e.target.value)}
               placeholder="For example: shorter, more relaxed, mention it’s family-run"
               data-testid="caption-rewrite-note"
-              disabled={week.demoRewrites}
+              disabled={week.demoRewrites || !canRewrite}
               className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px] outline-none focus:border-btnPrimary"
             />
           </label>
@@ -516,7 +518,7 @@ export const CaptionCard: FC<{
               : `${caption.rewritesLeft} new versions left for this post.`}
           </p>
           <div className="flex gap-[10px] flex-wrap">
-            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy}>
+            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy || !canRewrite}>
               {busy === 'rewrite' ? 'Writing a new version…' : 'Write a new version'}
             </PrimarySmallButton>
             <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'rewrite'}>
@@ -574,13 +576,13 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-rewrite"
-              disabled={!!busy || caption.rewritesLeft < 1}
+              disabled={!!busy || !canRewrite}
               onClick={() => {
                 setError(null);
                 setMode('rewrite');
               }}
             >
-              {caption.rewritesLeft < 1 ? 'No rewrites left' : 'Rewrite'}
+              {canRewrite ? 'Rewrite' : 'No rewrites left'}
             </SecondaryButton>
             <SecondaryButton
               testId="caption-reject"

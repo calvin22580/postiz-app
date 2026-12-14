@@ -299,6 +299,21 @@ describe('Copy text', () => {
     expect(screen.queryByTestId('caption-copy')).toBeNull();
   });
 
+  it('blocks a previously opened rewrite panel when a refresh removes the allowance', () => {
+    const p = props();
+    const { rerender } = render(card(p));
+    fireEvent.click(screen.getByTestId('caption-rewrite'));
+    const go = screen.getByTestId('caption-rewrite-go') as HTMLButtonElement;
+    expect(go.disabled).toBe(false);
+    rerender(card({ ...p, caption: caption({ rewritesLeft: 0 }) }));
+    expect(go.disabled).toBe(true);
+    expect((screen.getByTestId('caption-rewrite-note') as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(go);
+    expect(serverFetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect((screen.getByTestId('caption-rewrite') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('is only on waiting posts', () => {
     for (const status of ['APPROVED', 'REJECTED'] as const) {
       render(card(props({ caption: caption({ status }) })));
