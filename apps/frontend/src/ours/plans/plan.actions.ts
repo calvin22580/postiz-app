@@ -49,7 +49,9 @@ export const usePlanChange = (
     try {
       const res = starting
         ? await fetch('/ours/plan/autumn/trial', { method: 'POST' })
-        : await fetch('/ours/plan', { method: 'PUT', body: JSON.stringify({ plan: key }) });
+        : await fetch(sandbox ? '/ours/plan/autumn' : '/ours/plan', {
+            method: 'PUT', body: JSON.stringify({ plan: key }),
+          });
       if (!res.ok) {
         const reason = await readError(res);
         if (current.current) setMessage(reason || failure);

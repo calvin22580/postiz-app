@@ -268,7 +268,7 @@ const SandboxPlan: FC<{ data: PlanOverview }> = ({ data }) => {
   const end = plan.trialEndsAt ? ` on ${formatDate(plan.trialEndsAt)}` : '';
   const status = {
     trial: end ? `Your test trial ends${end}.` : 'Your test trial is active.',
-    'trial-ended': `Your test trial ended${end}.`,
+    'trial-ended': end ? `Your test trial ended${end}.` : 'No active test trial. Choose a test plan to continue.',
     ended: `Your test plan ended${end}.`,
     active: period.resetsOn
       ? `Your monthly allowance resets on ${formatDate(period.resetsOn)}.`
@@ -576,13 +576,17 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
           {!data.autumn.unstarted && (
             <>
               <SandboxPlan data={data} />
-              <Card testId="plan-credits">
-                <ul>
-                  <Meter title="Test credits used" {...data.autumn.credits} testId="plan-meter-credits" />
-                </ul>
-                <CreditGuide data={data} />
-              </Card>
-              <Usage data={data} />
+              {data.autumn.credits.limit > 0 && (
+                <>
+                  <Card testId="plan-credits">
+                    <ul>
+                      <Meter title="Test credits used" {...data.autumn.credits} testId="plan-meter-credits" />
+                    </ul>
+                    <CreditGuide data={data} />
+                  </Card>
+                  <Usage data={data} />
+                </>
+              )}
             </>
           )}
           {options}

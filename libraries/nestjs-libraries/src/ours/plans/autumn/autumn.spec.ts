@@ -86,6 +86,7 @@ beforeEach(() => {
     OURS_BILLING_MODE: 'autumn-sandbox', NODE_ENV: 'test', FRONTEND_URL: 'http://localhost:4200',
     OURS_AUTUMN_ORG_ID: org, AUTUMN_SECRET_KEY: 'am_sk_test_fictional',
     OURS_STRIPE_ALLOW_LIVE: 'false', OURS_PUBLIC_TRIALS: 'false', OURS_TRIAL_ONLY: 'false',
+    STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '', OURS_STRIPE_SECRET_KEY: '', OURS_STRIPE_WEBHOOK_SECRET: '',
     OURS_REAL_CHANNEL_POSTS: 'false', OURS_ALLOW_DIRECT_POSTING: 'false',
     ANTHROPIC_API_KEY: ' ', OURS_DATAFORSEO_LOGIN: '', OURS_DATAFORSEO_PASSWORD: ' ',
     OURS_CURRENCY: 'GBP', OURS_VAT_REGISTERED: 'false', OURS_TRIAL_DAYS: '14',
@@ -110,6 +111,8 @@ describe('explicit local sandbox only', () => {
     ['AUTUMN_SECRET_KEY', 'am_sk_live_fake'], ['AUTUMN_SECRET_KEY', 'am_sk_test_'],
     ['AUTUMN_SECRET_KEY', 'am_sk_test_x\n'], ['AUTUMN_SECRET_KEY', undefined],
     ['OURS_STRIPE_ALLOW_LIVE', 'true'], ['OURS_PUBLIC_TRIALS', 'true'], ['OURS_TRIAL_ONLY', 'true'],
+    ['STRIPE_SECRET_KEY', 'fake'], ['STRIPE_PUBLISHABLE_KEY', 'fake'],
+    ['OURS_STRIPE_SECRET_KEY', 'fake'], ['OURS_STRIPE_WEBHOOK_SECRET', 'fake'],
     ['OURS_REAL_CHANNEL_POSTS', 'true'], ['OURS_ALLOW_DIRECT_POSTING', 'true'],
     ['ANTHROPIC_API_KEY', ' fake '], ['OURS_DATAFORSEO_LOGIN', 'fake'], ['OURS_DATAFORSEO_PASSWORD', 'fake'],
     ['OURS_CURRENCY', 'USD'], ['OURS_VAT_REGISTERED', 'true'], ['OURS_TRIAL_DAYS', '30'],
@@ -185,12 +188,14 @@ describe('read and enrolment', () => {
 
   it('creates explicitly, attaches once and re-reads the resulting trial', async () => {
     let created = false;
+    let attached = false;
     respond((method, { customer_id: id, metadata }) => {
-      if (method === 'customers.get') return created ? reply(customer(id)) : missing();
+      if (method === 'customers.get') return created ? reply(customer(id, attached ? 'trial' : 'expired')) : missing();
       if (method === 'customers.get_or_create') {
         created = true;
         return reply({ ...customer(id, 'expired'), metadata });
       }
+      attached = method === 'billing.attach';
       return reply({ customer_id: id, payment_url: null });
     });
     const state = await sandbox().startTrial();
@@ -211,6 +216,20 @@ describe('read and enrolment', () => {
     ]);
   });
 
+  it('refuses an acknowledged attach that granted no trial', async () => {
+    let created = false;
+    respond((method, { customer_id, metadata }) => {
+      if (method === 'customers.get') return created ? reply(customer(customer_id, 'expired')) : missing();
+      if (method === 'customers.get_or_create') {
+        created = true;
+        return reply({ ...customer(customer_id, 'expired'), metadata });
+      }
+      return reply({ customer_id, payment_url: null });
+    });
+    await expect(sandbox().startTrial()).rejects.toMatchObject({ status: 503 });
+    expect(calls().map((c) => c.method).slice(-3)).toEqual(['billing.attach', 'plans.list', 'customers.get']);
+  });
+
   it('does not attach on a creation race', async () => {
     respond((method, body) => method === 'customers.get' ? missing() : reply(customer(body.customer_id, 'expired')));
     await expect(sandbox().startTrial()).rejects.toMatchObject({ status: 503 });
@@ -227,10 +246,13 @@ describe('read and enrolment', () => {
   it.each(['empty', 'stale'])('never reattaches or reserves on an expired trial (%s)', async (kind) => {
     respond((_, body) => {
       const data = customer(body.customer_id, kind === 'empty' ? 'expired' : 'trial');
-      if (kind === 'stale') data.subscriptions[0].trial_ends_at = now;
+      if (kind === 'stale') data.subscriptions[0].trial_ends_at = now - 3600000;
       return reply(data);
     });
-    expect(await sandbox().startTrial()).toMatchObject({ status: 'trial-ended', credits: { used: 0, limit: 0 } });
+    expect(await sandbox().startTrial()).toMatchObject({
+      status: 'trial-ended', credits: { used: 0, limit: 0 },
+      trialEndsAt: kind === 'stale' ? new Date(now - 3600000) : null,
+    });
     await expect(sandbox().reserve('rewrites')).rejects.toMatchObject({ status: 403 });
     expect(calls().every((c) => ['plans.list', 'customers.get'].includes(c.method))).toBe(true);
   });
@@ -254,11 +276,22 @@ describe('read and enrolment', () => {
     }
   );
 
-  it.each(['env', 'id', 'metadata', 'config', 'overage', 'grant', 'remaining', 'duplicate', 'due', 'period'])(
+  it('accepts a customer subscription without a scope field', async () => {
+    respond((_, { customer_id }) => {
+      const row = customer(customer_id);
+      Object.assign(row.subscriptions[0], { scope: undefined });
+      return reply(row);
+    });
+    expect(await sandbox().read()).toMatchObject({ status: 'trial', credits: { limit: 300 } });
+  });
+
+  it.each(['env', 'id', 'metadata', 'config', 'overage', 'grant', 'remaining', 'duplicate', 'due', 'period', 'scope', 'entity'])(
     'refuses invalid customer %s', async (field) => {
       respond((_, body) => {
         const row = customer(body.customer_id);
         if (field === 'env') row.env = 'live';
+        if (field === 'scope') row.subscriptions[0].scope = 'entity';
+        if (field === 'entity') Object.assign(row.subscriptions[0], { scope: undefined, entity_id: 'other' });
         if (field === 'id') row.id = 'another';
         if (field === 'metadata') row.metadata.fictional = false;
         if (field === 'config') row.config.disable_overage_billing = false;
@@ -447,18 +480,19 @@ describe('strict reservations', () => {
   const finals = () => calls().filter((c) => c.method === 'balances.finalize').map((c) => c.body);
   const rates: Record<string, number> = { ai_caption_week: 20, ai_rewrite: 1, ai_profile_read: 5, ai_blog_post: 10 };
 
-  function balances(fault?: string) {
+  function balances(fault?: string, finalize?: () => Response) {
     respond((method, { customer_id, feature_id }) => {
       const row = customer(customer_id);
       if (method === 'customers.get') {
         if (fault === 'empty') Object.assign(row.balances.ai_credits, { remaining: 19, usage: 281 });
         return reply(row);
       }
-      if (method === 'balances.finalize') return fault === 'finalize' ? reply({ success: false }) : ok();
+      if (method === 'balances.finalize') return finalize ? finalize() : ok();
       const cost = rates[feature_id];
       const balance = row.balances[cost ? 'ai_credits' : feature_id];
       if (cost) {
         if (fault === 'http') return reply({}, 503);
+        if (fault === 'lost') throw new Error('lost reply');
         if (fault === 'denied') return reply({ allowed: false, customer_id });
         if (fault === 'pool') balance.feature_id = feature_id;
         if (fault === 'overage') balance.overage_allowed = true;
@@ -493,12 +527,12 @@ describe('strict reservations', () => {
     expect(finals()).toEqual(ids.map((lock_id) => ({ customer_id: id, lock_id, action: 'confirm' })));
   });
 
-  it.each(['denied', 'http', 'weight', 'pool', 'overage', 'customer'])(
+  it.each(['denied', 'http', 'lost', 'weight', 'pool', 'overage', 'customer'])(
     'releases acquired locks if the weighted check fails (%s)', async (fault) => {
       balances(fault);
       await expect(sandbox().reserve('captionWeeks')).rejects.toMatchObject({ status: fault === 'denied' ? 403 : 503 });
       expect(checks()).toHaveLength(2);
-      const acquired = checks().slice(0, ['denied', 'http'].includes(fault) ? 1 : 2);
+      const acquired = checks().slice(0, fault === 'denied' ? 1 : 2);
       expect(finals()).toEqual(acquired.map(({ customer_id, lock }) => ({
         customer_id, lock_id: lock.lock_id, action: 'release',
       })));
@@ -523,11 +557,50 @@ describe('strict reservations', () => {
     expect(finals().map((f) => f.action)).toEqual(['release', 'release']);
   });
 
-  it('attempts both locks and surfaces failed finalization without retry', async () => {
-    balances('finalize');
+  it.each(['confirm', 'release'] as const)('retries only the unresolved lock with the original %s action', async (action) => {
+    const finalize = vi.fn().mockReturnValueOnce(ok()).mockReturnValueOnce(reply({ success: false })).mockImplementation(ok);
+    balances(undefined, finalize);
     const hold = await sandbox().reserve('blogPosts');
-    await expect(sandbox().settle(hold, 'confirm')).rejects.toMatchObject({ status: 503 });
-    await expect(sandbox().settle(hold, 'confirm')).rejects.toMatchObject({ status: 403 });
+    const [feature, credit] = checks().map((body) => body.lock.lock_id);
+    await expect(sandbox().settle(hold, action)).rejects.toMatchObject({ status: 503 });
+    await expect(sandbox().settle(hold, action === 'confirm' ? 'release' : 'confirm')).rejects.toMatchObject({ status: 403 });
+    const retry = sandbox().settle(hold, action);
+    await expect(sandbox().settle(hold, action)).rejects.toMatchObject({ status: 403 });
+    await retry;
+    await expect(sandbox().settle(hold, action)).rejects.toMatchObject({ status: 403 });
+    expect(finals().map((f) => [f.lock_id, f.action])).toEqual([[feature, action], [credit, action], [credit, action]]);
+  });
+
+  it('keeps reads passive and recovers only this customer’s unresolved confirmation before more work', async () => {
+    const finalize = vi.fn().mockReturnValueOnce(ok()).mockReturnValueOnce(reply({}, 503)).mockImplementation(ok);
+    balances(undefined, finalize);
+    const first = await sandbox().reserve('rewrites');
+    const credit = checks()[1].lock.lock_id;
+    await expect(sandbox().settle(first, 'confirm')).rejects.toMatchObject({ status: 503 });
+    await sandbox().read();
+    vi.stubEnv('OURS_AUTUMN_ORG_ID', 'other');
+    const other = autumnSandbox('other')!;
+    const theirs = await other.reserve('postsScheduled');
     expect(finals()).toHaveLength(2);
+    await other.settle(theirs, 'release');
+    vi.stubEnv('OURS_AUTUMN_ORG_ID', org);
+    const next = await sandbox().reserve('postsScheduled');
+    expect(finals()[3]).toEqual({ customer_id: checks()[0].customer_id, lock_id: credit, action: 'confirm' });
+    await sandbox().settle(next, 'release');
+    expect(finalize).toHaveBeenCalledTimes(5);
+  });
+
+  it('stops a switch while settlement is uncertain and never retries an expired lock', async () => {
+    balances(undefined, () => reply({}, 503));
+    const first = await sandbox().reserve('postsScheduled');
+    await expect(sandbox().settle(first, 'confirm')).rejects.toMatchObject({ status: 503 });
+    await expect(sandbox().simulatePaid('starter')).rejects.toMatchObject({ status: 503 });
+    expect(calls().some(c => c.method.startsWith('billing.'))).toBe(false);
+    vi.setSystemTime(now + 900000);
+    balances();
+    const next = await sandbox().reserve('postsScheduled');
+    expect(finals()).toHaveLength(2);
+    await expect(sandbox().settle(first, 'confirm')).rejects.toMatchObject({ status: 403 });
+    await sandbox().settle(next, 'release');
   });
 });

@@ -272,6 +272,7 @@ export const trackedSearchLimitMessage = (
 export class PlanService {
   private _logger = new Logger(PlanService.name);
   private changingSandbox = false;
+  private sandboxClaims = 0;
   private readonly attempts = new Map<string, UsageTicket>();
 
   constructor(
@@ -316,6 +317,22 @@ export class PlanService {
   // not. Call it right before the work; give the ticket back if the work
   // didn't happen.
   async claim(orgId: string, metric: MeteredKey, now: Date = new Date()): Promise<UsageTicket> {
+    if (!autumnSandboxMode()) return this.claimUnit(orgId, metric, now);
+    if (this.changingSandbox) throw new HttpException('A test plan change is in progress. Try again shortly.', 409);
+    // One local server owns the nominated workspace. Keep its plan fixed
+    // from the first read until the last confirm or release has returned.
+    this.sandboxClaims++;
+    try {
+      const ticket = await this.claimUnit(orgId, metric, now);
+      if (!ticket[reservation]) throw sandboxUnavailable();
+      return ticket;
+    } catch (error) {
+      this.sandboxClaims--;
+      throw error;
+    }
+  }
+
+  private async claimUnit(orgId: string, metric: MeteredKey, now: Date): Promise<UsageTicket> {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
     const period = allowancePeriod(row, now);
@@ -362,7 +379,9 @@ export class PlanService {
 
   async releaseStale(orgId: string, metric: MeteredKey, attempt: string) {
     const ticket = this.attempts.get(JSON.stringify([orgId, metric, attempt]));
-    if (ticket) await this.giveBack(orgId, ticket);
+    if (!ticket) return false;
+    await this.giveBack(orgId, ticket);
+    return true;
   }
 
   private async settle(orgId: string, ticket: UsageTicket, action: 'confirm' | 'release') {
@@ -376,6 +395,8 @@ export class PlanService {
       await pending.sandbox.settle(pending.hold, action);
     } catch {
       this._logger.error(`Could not ${action} Autumn test hold for ${ticket.metric}, org=${orgId}`);
+    } finally {
+      this.sandboxClaims--;
     }
   }
 
@@ -555,6 +576,7 @@ export class PlanService {
   // this process and use the provider's refreshed snapshot for the reply.
   private async changeSandbox(orgId: string, paidKey?: string) {
     if (this.changingSandbox) throw new HttpException('A test plan change is already in progress.', 409);
+    if (this.sandboxClaims) throw new HttpException('Wait for current work to finish before changing test plan.', 409);
     this.changingSandbox = true;
     try {
       const sandbox = await this.sandboxFor(orgId);
@@ -833,7 +855,7 @@ export class PlanService {
     }
   }
 
-  private assertUsable(row: { trialEndsAt: Date | null }, status: PlanStatus) {
+  private assertUsable(row: { trialEndsAt: Date | null; autumn?: AutumnSnapshot }, status: PlanStatus) {
     const trialOnly = trialOnlyMode();
     if (status === 'ended') {
       throw new HttpException(
@@ -845,6 +867,9 @@ export class PlanService {
     }
     if (status === 'trial-ended') {
       if (!row.trialEndsAt) {
+        if (row.autumn?.status === 'trial-ended') {
+          throw new HttpException('No active test trial. Choose a test plan on Plan and usage.', PLAN_LIMIT_STATUS);
+        }
         throw new HttpException('Start the test trial on Plan and usage before doing new work.', PLAN_LIMIT_STATUS);
       }
       throw new HttpException(

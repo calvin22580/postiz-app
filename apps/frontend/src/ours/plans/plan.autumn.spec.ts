@@ -100,7 +100,7 @@ describe('Autumn sandbox', () => {
     expect(screen.getByTestId('plan-options').textContent).toMatch(/£79 a month.*£149 a month.*£299 a month/);
     fireEvent.click(screen.getByRole('button', { name: 'Test Growth' }));
     for (const option of screen.getAllByRole('button')) expect((option as HTMLButtonElement).disabled).toBe(true);
-    expect(request).toHaveBeenNthCalledWith(3, '/ours/plan', { method: 'PUT', body: '{"plan":"growth"}' });
+    expect(request).toHaveBeenNthCalledWith(3, '/ours/plan/autumn', { method: 'PUT', body: '{"plan":"growth"}' });
 
     await change({
       ...trial,
@@ -132,6 +132,20 @@ describe('Autumn sandbox', () => {
       expect(screen.getByTestId('plan-usage')).toBeTruthy();
       expect(screen.getByTestId('plan-meter-credits')).toBeTruthy();
     }
+  });
+
+  it('does not invent an expiry date or show empty meters for an interrupted trial', async () => {
+    const data = overview();
+    data.plan.status = 'trial-ended';
+    data.plan.trialEndsAt = null;
+    data.autumn.credits = { used: 0, limit: 0 };
+    request.mockResolvedValueOnce(reply(data));
+    mount();
+    expect((await screen.findByTestId('plan-current')).textContent).toContain('No active test trial');
+    expect(screen.queryByTestId('plan-meter-credits')).toBeNull();
+    expect(screen.queryByTestId('plan-usage')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start test trial' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Test Starter' })).toBeTruthy();
   });
 
   it.each(['?checkout=success', '?checkout=cancelled', '?billing=updated'])(

@@ -93,7 +93,7 @@ describe('Autumn test workspace', () => {
     expect(() => controller.getOverview(undefined)).toThrow('Unauthorized');
     expect(() => controller.startAutumnTrial(undefined)).toThrow('Unauthorized');
     await expect(controller.startAutumnTrial(member('USER'))).rejects.toMatchObject({ status: 403 });
-    await expect(controller.changePlan(member('USER'), null, { plan: 'growth' })).rejects.toMatchObject({ status: 403 });
+    await expect(controller.changeAutumnPlan(member('USER'), { plan: 'growth' })).rejects.toMatchObject({ status: 403 });
     await expect(plans.changePlan(org, 'trial', true)).rejects.toMatchObject({ status: 400 });
     expect(provider.read).not.toHaveBeenCalled();
     const view = await controller.getOverview(member('USER'));
@@ -111,7 +111,7 @@ describe('Autumn test workspace', () => {
     expect(provider.startTrial).toHaveBeenCalledExactlyOnceWith();
     provider.read.mockResolvedValue(snapshot('trial-ended'));
     const change = vi.spyOn(plans, 'changePlan');
-    const paid = await controller.changePlan(admin, { email: 'ignored@example.test' } as never,
+    const paid = await controller.changeAutumnPlan(admin,
       { plan: 'growth', organizationId: 'wrong' } as never);
     expect(change).toHaveBeenCalledExactlyOnceWith(org, 'growth', true);
     expect(provider.simulatePaid).toHaveBeenCalledExactlyOnceWith('growth');
@@ -120,6 +120,45 @@ describe('Autumn test workspace', () => {
     for (const method of [repo.getPlan, repo.getUsage, repo.startTrial, repo.setPlan, repo.openCheckout]) {
       expect(method).not.toHaveBeenCalled();
     }
+  });
+
+  it('keeps a stale test page out of the regular purchase route and vice versa', async () => {
+    const { controller, plans } = setup();
+    const change = vi.spyOn(plans, 'changePlan');
+    await expect(controller.changePlan(admin, null, { plan: 'growth' })).rejects.toMatchObject({ status: 409 });
+    for (const mode of ['off', 'test', 'stripe']) {
+      vi.stubEnv('OURS_BILLING_MODE', mode);
+      await expect(controller.changeAutumnPlan(admin, { plan: 'pro' })).rejects.toMatchObject({ status: 404 });
+    }
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('excludes plan changes until every open reservation has finished settling', async () => {
+    const { plans, provider } = setup();
+    const change = () => plans.changePlan(org, 'growth', true);
+    const first = plans.claim(org, 'rewrites');
+    await expect(change()).rejects.toMatchObject({ status: 409 });
+    const second = await plans.claim(org, 'postsScheduled');
+    await plans.confirm(org, await first);
+    await expect(change()).rejects.toMatchObject({ status: 409 });
+    const release = plans.giveBack(org, second);
+    const blocked = change();
+    await release;
+    await expect(blocked).rejects.toMatchObject({ status: 409 });
+    expect(provider.simulatePaid).not.toHaveBeenCalled();
+    const switching = change();
+    await expect(plans.claim(org, 'rewrites')).rejects.toMatchObject({ status: 409 });
+    await expect(switching).resolves.toMatchObject({ plan: { key: 'growth' } });
+    expect(provider.reserve).toHaveBeenCalledTimes(2);
+  });
+
+  it('allows a plan change after a refused claim or a failed attempt to read the plan', async () => {
+    const { plans, provider } = setup();
+    provider.reserve.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(plans.claim(org, 'rewrites')).rejects.toMatchObject({ status: 503 });
+    provider.read.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(plans.claim(org, 'rewrites')).rejects.toMatchObject({ status: 503 });
+    await expect(plans.changePlan(org, 'growth', true)).resolves.toMatchObject({ plan: { key: 'growth' } });
   });
 
   it.each(['trial', 'trial-ended', 'active'] as const)('never reattaches a trial from %s', async (status) => {
@@ -304,6 +343,19 @@ describe('Autumn holds at feature commit boundaries', () => {
     expect(repo.giveBack).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/private|server-only/);
+  });
+
+  it('shows a retry that started while a stale hold was being released', async () => {
+    const { captions, store, week, provider } = features();
+    vi.spyOn(captions, 'runWriting').mockResolvedValue(undefined);
+    await captions.startWriting(org);
+    store.latestWeek.mockResolvedValueOnce(week);
+    provider.settle.mockImplementationOnce(async () => {
+      store.latestWeek.mockResolvedValueOnce({ ...week, startedAt: new Date() });
+      return undefined;
+    });
+    expect((await captions.getWeek(org)).week?.status).toBe('WRITING');
+    expect(store.latestWeek).toHaveBeenLastCalledWith(org);
   });
 
   it('stores no regular counter period and only the winning stale poll releases the old attempt', async () => {

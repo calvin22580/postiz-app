@@ -195,11 +195,11 @@ export class CaptionService {
       const { count } = await this._captionRepository.failWeek(
         orgId, week.id, errorMessage, week.startedAt
       );
-      if (count === 1) {
-        await this._planService.releaseStale?.(orgId, 'captionWeeks', weekAttempt(week));
+      const released = count === 1 && await this._planService.releaseStale?.(orgId, 'captionWeeks', weekAttempt(week));
+      if (count === 1 && !released) {
         week = { ...week, status: OursCaptionWeekStatus.FAILED, errorMessage };
       } else {
-        // The writer finished or the owner retried while this poll was open.
+        // A retry can also start while Autumn is releasing the old hold.
         week = await this._captionRepository.latestWeek(orgId);
         if (!week) {
           return { week: null, nextWeekStart: nextWeek };

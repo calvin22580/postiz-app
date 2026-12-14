@@ -120,7 +120,10 @@ const customer = z.object({
   stripe_id: z.null().optional(),
   email: z.null().optional(),
   subscriptions: z.array(z.object({
-    plan_id: z.string(), scope: z.literal('customer'), quantity: z.literal(1),
+    // A customer-level subscription need not include scope. An explicit
+    // entity subscription must never be used as a workspace allowance.
+    plan_id: z.string(), scope: z.literal('customer').optional(),
+    entity_id: z.null().optional(), entity: z.null().optional(), quantity: z.literal(1),
     add_on: z.literal(false), status: z.literal('active'), past_due: z.literal(false),
     started_at: timestamp, current_period_start: timestamp.nullable(),
     current_period_end: timestamp.nullable(), trial_ends_at: timestamp.nullable(),
@@ -128,15 +131,12 @@ const customer = z.object({
   balances: z.record(balance),
 });
 
-export function inactive(status: 'trial-ended' | 'unstarted'): AutumnSnapshot {
-  const ended = status === 'trial-ended';
-  const now = new Date();
-  const start = ended ? new Date(now.getTime() - 14 * 86400000) : now;
+export function inactive(status: 'trial-ended' | 'unstarted', start = new Date(), end: Date | null = null): AutumnSnapshot {
   const limits = { ...TRIAL_PLAN.limits };
   for (const key of Object.keys(limits) as (keyof PlanLimits)[]) limits[key] = 0;
   return {
     planKey: TRIAL_PLAN.key, status, startedAt: start, periodStart: start,
-    trialEndsAt: ended ? now : null, periodEnd: ended ? now : null,
+    trialEndsAt: end, periodEnd: end,
     usage: {}, credits: { used: 0, limit: 0 }, limits,
   };
 }
@@ -176,7 +176,7 @@ function customerState(row: z.output<typeof customer>, id: string): AutumnSnapsh
   const inferred = !trial && start === null;
   if (trial) {
     check(end && end > sub.started_at);
-    if (end <= now) return inactive('trial-ended');
+    if (end <= now) return inactive('trial-ended', new Date(sub.started_at), new Date(end));
     start ??= sub.started_at;
     until ??= end;
     check(until === end);

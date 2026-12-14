@@ -25,6 +25,8 @@ function sandboxKey(orgId: string) {
   check(env.OURS_BILLING_MODE === 'autumn-sandbox' &&
     (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
     loopback(env.FRONTEND_URL ?? '') && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
+    !env.STRIPE_SECRET_KEY?.trim() && !env.STRIPE_PUBLISHABLE_KEY?.trim() &&
+    !env.OURS_STRIPE_SECRET_KEY?.trim() && !env.OURS_STRIPE_WEBHOOK_SECRET?.trim() &&
     env.OURS_PUBLIC_TRIALS !== 'true' && env.OURS_TRIAL_ONLY !== 'true' &&
     env.OURS_REAL_CHANNEL_POSTS !== 'true' && env.OURS_ALLOW_DIRECT_POSTING !== 'true' &&
     !env.ANTHROPIC_API_KEY?.trim() && !env.OURS_DATAFORSEO_LOGIN?.trim() && !env.OURS_DATAFORSEO_PASSWORD?.trim() &&
@@ -49,7 +51,18 @@ const ai: Partial<Record<MeteredKey, [string, number]>> = {
 
 // Only the original in-process ticket can settle the locks, even across adapter instances.
 export type AutumnHold = { readonly metric: MeteredKey };
-const holds = new WeakMap<AutumnHold, { customer: string; locks: string[] }>();
+type Action = 'release' | 'confirm';
+type Reservation = {
+  customer: string;
+  locks: Set<string>;
+  expiresAt: number;
+  action?: Action;
+  settling: boolean;
+};
+const holds = new WeakMap<AutumnHold, Reservation>();
+// Failed settlements survive the worker handing its ticket back. Only the
+// original action on the unresolved locks can be attempted again.
+const unresolved = new Set<AutumnHold>();
 const missing = Symbol('missing');
 const ttl = 15 * 60 * 1000;
 const noPayment = z.object({
@@ -96,6 +109,7 @@ class AutumnSandbox {
   }
 
   async startTrial(): Promise<AutumnSnapshot> {
+    await this.#recover();
     const current = await this.read();
     if (current.status !== 'unstarted') return current;
     // Only the creator can attach. A race or an interrupted creation grants nothing.
@@ -112,6 +126,7 @@ class AutumnSandbox {
   async simulatePaid(planKey: string): Promise<AutumnSnapshot> {
     const plan = PAID_PLANS.find((p) => p.key === planKey);
     if (!plan) throw new HttpException('Unknown sandbox plan.', 400);
+    await this.#recover();
     const data = await this.#customerData();
     if (data === missing) throw new HttpException('Start the sandbox trial first.', 403);
     const current = snapshotForSwitch(data, this.#customer, plan);
@@ -152,6 +167,7 @@ class AutumnSandbox {
 
   async reserve(metric: MeteredKey): Promise<AutumnHold> {
     check(METRICS.some(({ key }) => key === metric));
+    await this.#recover();
     const state = await this.read();
     const weighted = ai[metric];
     const used = state.usage[metric];
@@ -159,18 +175,25 @@ class AutumnSandbox {
         (weighted && state.credits.used + weighted[1] > state.credits.limit)) {
       throw exhausted();
     }
-    const locks: string[] = [];
+    const hold = Object.freeze({ metric });
+    const locks = new Set<string>();
+    const expiresAt = Date.now() + ttl;
+    holds.set(hold, { customer: this.#customer, locks, expiresAt, settling: false });
     const reserveOne = async (feature: string, pool: string, cost: number, limit: number) => {
       const id = randomUUID();
+      // A lost reply can still have reserved the allowance. Only a verified
+      // denial proves that this lock does not need releasing.
+      locks.add(id);
       const data = await this.#post('balances.check', {
         feature_id: feature, required_balance: 1, send_event: true,
         // Omit overage_behavior. Autumn defaults to reject. Both explicit modes permit overspend or partial holds.
-        lock: { enabled: true, lock_id: id, expires_at: Date.now() + ttl },
+        lock: { enabled: true, lock_id: id, expires_at: expiresAt },
       });
-      const { allowed } = parse(z.object({ allowed: z.boolean() }), data);
-      if (allowed) locks.push(id);
-      parse(z.object({ customer_id: z.literal(this.#customer) }), data);
-      if (!allowed) throw exhausted();
+      const { allowed } = parse(z.object({ allowed: z.boolean(), customer_id: z.literal(this.#customer) }), data);
+      if (!allowed) {
+        locks.delete(id);
+        throw exhausted();
+      }
       const result = parse(z.object({ required_balance: z.literal(cost), balance }), data);
       check(result.balance.feature_id === pool && result.balance.granted === limit);
     };
@@ -178,30 +201,52 @@ class AutumnSandbox {
       await reserveOne(features[metric], features[metric], 1, state.limits[metric]);
       if (weighted) await reserveOne(weighted[0], 'ai_credits', weighted[1], state.credits.limit);
     } catch (error) {
-      await this.#finalize(locks, 'release');
+      await this.settle(hold, 'release');
       throw error;
     }
-    const hold = Object.freeze({ metric });
-    holds.set(hold, { customer: this.#customer, locks });
     return hold;
   }
 
-  async settle(hold: AutumnHold, action: 'release' | 'confirm'): Promise<void> {
-    const entry = holds.get(hold);
-    if (!entry || entry.customer !== this.#customer || !['release', 'confirm'].includes(action)) {
-      throw new HttpException('Invalid sandbox reservation.', 403);
+  // No background writes. Before the next mutation, retry only outstanding
+  // IDs for this same customer. Never create a replacement deduction.
+  async #recover() {
+    for (const hold of Array.from(unresolved)) {
+      const entry = holds.get(hold);
+      if (!entry || entry.expiresAt <= Date.now()) {
+        unresolved.delete(hold);
+        holds.delete(hold);
+      } else if (entry.customer === this.#customer && entry.action) {
+        check(!entry.settling);
+        await this.settle(hold, entry.action);
+      }
     }
-    sandboxKey(this.#orgId);
-    holds.delete(hold);
-    await this.#finalize(entry.locks, action);
   }
 
-  async #finalize(locks: string[], action: 'release' | 'confirm') {
-    const results = await Promise.allSettled(locks.map(async (lock_id) => {
-      const data = await this.#post('balances.finalize', { lock_id, action });
-      parse(z.object({ success: z.literal(true) }), data);
-    }));
-    check(results.every((result) => result.status === 'fulfilled'));
+  async settle(hold: AutumnHold, action: Action): Promise<void> {
+    const entry = holds.get(hold);
+    if (!entry || entry.customer !== this.#customer || !['release', 'confirm'].includes(action) ||
+        entry.settling || (entry.action && entry.action !== action)) {
+      throw new HttpException('Invalid sandbox reservation.', 403);
+    }
+    entry.action = action;
+    entry.settling = true;
+    try {
+      check(entry.expiresAt > Date.now());
+      await Promise.allSettled(Array.from(entry.locks, async (lock_id) => {
+        const data = await this.#post('balances.finalize', { lock_id, action });
+        parse(z.object({ success: z.literal(true) }), data);
+        entry.locks.delete(lock_id);
+      }));
+      check(entry.locks.size === 0);
+    } finally {
+      entry.settling = false;
+      if (entry.locks.size && entry.expiresAt > Date.now()) {
+        unresolved.add(hold);
+      } else {
+        unresolved.delete(hold);
+        holds.delete(hold);
+      }
+    }
   }
 }
 

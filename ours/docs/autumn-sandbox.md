@@ -20,8 +20,9 @@ a payment card, a Stripe key or a connected social channel.
    | `OURS_AUTUMN_ORG_ID` | The local test organisation ID |
    | `AUTUMN_SECRET_KEY` | A test key from [Autumn’s sandbox API keys](https://app.useautumn.com/sandbox/dev?tab=api_keys), supplied by a secret manager |
 
-3. Leave public sign-up, controlled trials, live payments and real posting
-   disabled. Omit paid AI and search provider credentials. Keep the defaults
+3. Run one local backend process. Leave public sign-up, controlled trials,
+   live payments and real posting disabled. Omit Stripe keys, the Stripe
+   webhook secret, paid AI keys and search provider credentials. Keep the defaults
    of GBP, 14 trial days and no added VAT for these tests.
 4. Start the local app and sign in as the business admin. Check for **Autumn
    sandbox** before selecting **Start test trial**. A page visit alone must
@@ -49,8 +50,10 @@ plan, Stripe subscription and checkout records must stay untouched.
   either balance permits must fail before the work starts. Existing limits on
   connected channels, platforms and tracked searches still apply.
 * Try Starter, Growth and a return to Starter. Verify the usage and reset date
-  against the sandbox customer. A paid-to-paid switch takes effect immediately
-  and carries usage over. A fresh trial must never be attached on expiry.
+  against the sandbox customer. The first paid simulation starts a new
+  allowance. Switching between paid plans carries usage over. The sandbox
+  rejects a plan change while work is using an allowance. Wait for the work
+  to finish, then try again. A fresh trial must never be attached on expiry.
 * Test with another local organisation and with a non-admin. Neither may change
   the nominated business’s plan. Remove the key and verify that the sandbox
   refuses work instead of silently granting a local plan.
@@ -64,10 +67,21 @@ balances directly and retains its own AI cost checks. Credits are product
 allowances and cannot enforce a provider spending cap.
 
 An operation reserves its feature allowance and, where applicable, shared
-credits. An unfinished hold expires after 15 minutes. A crash or lost reply
-can leave one reservation confirmed and the other unresolved. Inspect the
-sandbox balances before repeating anything. This test mode has no durable
-settlement queue or production payment reconciliation.
+credits. If a reservation reply is lost, the server attempts to release
+the requested locks. If only one part settles, the server keeps the original
+action and retries just the remaining lock before the next reservation or
+plan change. Reading the page never retries a write.
+
+Unfinished holds expire after 15 minutes. Recovery is in memory. A restart
+or a prolonged outage can leave a saved job only partly counted. Inspect
+both balances before repeating work. This mode has no durable settlement
+queue or production payment reconciliation.
+
+If the server stops after creating a fictional customer but before starting
+its trial, the page can show **No active test trial**. Check the customer in
+Autumn. Use a fresh fictional organisation to repeat the initial trial. The
+test plan buttons use a separate route so a tab left open after the server
+changes billing modes cannot start a regular purchase.
 
 End the session by removing the test settings and restoring the previous
 billing mode before restarting the backend. The fictional Autumn customer
