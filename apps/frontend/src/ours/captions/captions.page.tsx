@@ -321,22 +321,40 @@ type BatchProgress = { current: number; total: number };
 type Batch = {
   result: BatchResult | null;
   progress: BatchProgress | null;
+  busy: boolean;
   report: (value: BatchProgress | BatchResult) => void;
 };
 
 // An unsuccessful read hides the list, but an approval already sent may still
 // finish. Keep its progress and reply on this page, only for this visit to the
 // week. An older callback cannot replace a new business's receipt.
-const useBatch = (org?: string, weekId?: string): Batch => {
+const useBatch = (
+  org: string | undefined,
+  weekId: string | undefined,
+  checking: boolean,
+  refresh?: () => Promise<unknown>
+): Batch => {
   const [receipt, setReceipt] = useState<{
     scope: { org?: string; weekId?: string };
     value?: BatchProgress | BatchResult;
   }>({ scope: { org, weekId } });
   const { scope, value } = receipt;
   if (scope.org !== org || scope.weekId !== weekId) setReceipt({ scope: { org, weekId } });
+  const result = value && 'ok' in value ? value : null;
+  const progress = value && 'current' in value ? value : null;
+  // A retry can remount the list before the last approval settles. Refresh
+  // from this page once per result, even if the original list has gone away.
+  // On the error screen the owner's next retry will read the saved week.
+  const handled = useRef<BatchResult | null>(null);
+  useLayoutEffect(() => {
+    if (handled.current === result) return;
+    handled.current = result;
+    if (result) void refresh?.();
+  }, [result, refresh]);
   return {
-    result: value && 'ok' in value ? value : null,
-    progress: value && 'current' in value ? value : null,
+    result,
+    progress,
+    busy: !!progress || (!!result && checking),
     report: (next) => setReceipt((latest) => latest.scope === scope ? { scope, value: next } : latest),
   };
 };
@@ -392,9 +410,8 @@ const BatchNotice: FC<{ result: BatchResult }> = ({ result }) => {
 const ApproveAll: FC<{
   waiting: Caption[];
   destinationFor: (caption: Caption) => Destination | null;
-  onChanged: () => void;
   batch: Batch;
-}> = ({ waiting: allWaiting, destinationFor, onChanged, batch }) => {
+}> = ({ waiting: allWaiting, destinationFor, batch }) => {
   const fetch = useFetch();
   const [confirming, setConfirming] = useState<string | null>(null);
   const waiting = allWaiting.flatMap((caption) => {
@@ -424,7 +441,7 @@ const ApproveAll: FC<{
 
   const run = async () => {
     const confirmed = current.current;
-    if (!confirmed || confirmed.running || progress || confirming !== plan) return;
+    if (!confirmed || confirmed.running || batch.busy || confirming !== plan) return;
     confirmed.running = true;
     setConfirming(null);
     const result: BatchResult = { ok: 0, failed: [] };
@@ -454,19 +471,15 @@ const ApproveAll: FC<{
         result.failed.push({ caption, reason });
       }
     }
-    // The page can still need the reply after hiding a stale list. Only the
-    // list that started this batch may ask for a refresh.
-    batch.report(result);
-    if (!current.current) return;
     confirmed.running = false;
-    onChanged();
+    batch.report(result);
   };
 
   if (!waiting.length && !progress && !batch.result) return null;
 
   return (
     <div className="flex flex-col gap-[10px]">
-      {!progress && waiting.length > 0 && (confirming ? (
+      {!batch.busy && waiting.length > 0 && (confirming ? (
         <div className="flex flex-wrap items-center gap-[10px]" data-testid="captions-approve-all-confirm">
           <span className="text-[14px]">
             Schedule {waiting.length} {waiting.length === 1 ? 'post' : 'posts'} on {listOf(names)}?
@@ -531,8 +544,7 @@ const ReviewBar: FC<{
   destinationFor: (caption: Caption) => Destination | null;
   manualOnly: boolean;
   batch: Batch;
-  onChanged: () => void;
-}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch, onChanged }) => {
+}> = ({ week, filter, setFilter, destinationFor, manualOnly, batch }) => {
   const count = (status: Filter) =>
     status === 'all' ? week.captions.length : week.captions.filter((c) => c.status === status).length;
   const filters = FILTERS.filter((f) => f.key !== 'APPROVED' || !manualOnly || count('APPROVED') > 0).map((f) =>
@@ -570,7 +582,7 @@ const ReviewBar: FC<{
       </div>
       {/* A channel refresh can remove every destination while a batch is running.
           Keep its result visible. ApproveAll hides the action if none are ready. */}
-      <ApproveAll batch={batch} waiting={waiting} destinationFor={destinationFor} onChanged={onChanged} />
+      <ApproveAll batch={batch} waiting={waiting} destinationFor={destinationFor} />
     </div>
   );
 };
@@ -718,7 +730,6 @@ const WeekList: FC<{
         setFilter={setFilter}
         destinationFor={destinationFor}
         manualOnly={manualOnly}
-        onChanged={onChanged}
       />
       {week.captions.length > 0 && !shown.length && (
         <p className="text-[15px] text-textItemBlur" data-testid="captions-filter-empty">
@@ -747,7 +758,7 @@ const WeekList: FC<{
               destination={destinationFor(c)}
               canConnect={realMode}
               manualOnly={manualOnly}
-              approvingAll={!!batch.progress}
+              approvingAll={batch.busy}
               brandVersion={brandVersion}
               latestCopy={latestCopy}
               onChanged={onChanged}
@@ -778,7 +789,14 @@ export const CaptionsPage: FC = () => {
     { org: string; text: string } | { org: string; unconfirmedFor: string; previousId?: string } | null
   >(null);
   const viewedOrg = data?.organizationId;
-  const batch = useBatch(viewedOrg, switchedBusiness ? undefined : data?.week?.id);
+  // An in-flight retry may have read the week before the approval committed.
+  const canRefreshWeek = !switchedBusiness && (isValidating || (!error && !profile.error));
+  const batch = useBatch(
+    viewedOrg,
+    switchedBusiness ? undefined : data?.week?.id,
+    isValidating,
+    canRefreshWeek ? mutate : undefined
+  );
   // Use the week's existing switch guard so a reconnect cannot dismiss the
   // reload request or fetch more data under the previous business's key.
   useEffect(() => {

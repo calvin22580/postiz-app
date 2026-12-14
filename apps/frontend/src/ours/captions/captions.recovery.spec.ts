@@ -264,7 +264,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     fireEvent.click(screen.getByTestId('captions-approve-all'));
     await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
     expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
-    return { view, cache, recover: () => { offline = false; } };
+    return { view, cache, week, recover: () => { offline = false; } };
   };
 
   it.each(['approval first', 'refresh first'])('keeps the result if both replies are lost (%s)', async (order) => {
@@ -301,9 +301,15 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
   });
 
-  it('keeps approval buttons locked when a retry succeeds before the pending reply', async () => {
+  it.each([200, 504])('checks the saved week after a retry beats the pending reply (%i)', async (status) => {
     let settle!: (response: Response) => void;
-    const { recover } = await beginBatch(() => new Promise((resolve) => { settle = resolve; }));
+    const { week, recover } = await beginBatch(() => new Promise((resolve) => { settle = resolve; }));
+    const scheduled = (index: number) => {
+      const post = week.captions[index];
+      post.status = 'APPROVED';
+      post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };
+    };
+    scheduled(0);
     await act(async () => {
       window.dispatchEvent(new Event('online'));
       await vi.advanceTimersByTimeAsync(50);
@@ -313,10 +319,23 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
     expect(screen.queryByTestId('captions-approve-all')).toBeNull();
     const buttons = screen.getAllByTestId('caption-approve');
+    expect(buttons).toHaveLength(2);
     expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true);
-    fireEvent.click(buttons[1]);
-    await act(async () => { settle(new Response(null, { status: 504 })); });
-    expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('calendar');
+    fireEvent.click(buttons[0]);
+    // The server commits after the retry read, even if the reply then times out.
+    scheduled(1);
+    let finishRead!: (response: Response) => void;
+    request.mockImplementationOnce(() => new Promise<Response>((resolve) => { finishRead = resolve; }));
+    await act(async () => { settle(new Response(null, { status })); });
+    expect(screen.getByTestId('captions-approve-all-result').textContent)
+      .toContain(status === 200 ? 'scheduled 2 posts' : 'calendar');
+    expect(callsFor('/ours/captions')).toBe(4);
+    expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+    expect(screen.getAllByTestId('caption-approve').every((b) => b.hasAttribute('disabled'))).toBe(true);
+    await act(async () => { finishRead(jsonResponse(weekResponse('org-a', week))); });
+    expect(screen.getAllByTestId('caption-approved')).toHaveLength(2);
+    expect(screen.getByTestId('caption-approve').hasAttribute('disabled')).toBe(false);
+    expect(callsFor('/ours/captions')).toBe(4);
     expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
     expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
   });
