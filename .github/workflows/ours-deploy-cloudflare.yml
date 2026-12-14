@@ -12,6 +12,12 @@ name: "Deploy to Cloudflare (ours)"
 on:
   workflow_dispatch:
     inputs:
+      # OURS (2026-12-14): require a separate decision on every first-five release.
+      confirm_first_five:
+        description: "First five only. I verified one used place, channel access, provider limits and no private Access rule."
+        type: boolean
+        required: false
+        default: false
       confirm_controlled_access:
         description: "I verified that only the designated tester can reach the trial form and both trial API paths"
         type: boolean
@@ -66,6 +72,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # Worker secret name (after WORKER_) <- repository secret. Unset
           # repository secrets are empty and left out of the file.
+          FIRST_FIVE_CONFIRMED: ${{ inputs.confirm_first_five }}
+          # Check other private settings by presence only. Never forward them.
+          PRIVATE_SETTINGS_PRESENT: >-
+            ${{ secrets.OURS_TRIAL_TEST_UNTIL != '' || secrets.OURS_TRIAL_TEST_EMAIL != '' ||
+                vars.OURS_TRIAL_TEST_UNTIL != '' || vars.OURS_TRIAL_TEST_EMAIL != '' ||
+                vars.OURS_TRIAL_TEST_EMAIL_SHA256 != '' }}
           PRIVATE_TEST_CONFIRMED: ${{ inputs.confirm_controlled_access }}
           WORKER_OURS_TRIAL_TEST_EMAIL_SHA256: ${{ secrets.OURS_TRIAL_TEST_EMAIL_SHA256 }}
           WORKER_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -127,9 +139,21 @@ jobs:
           WORKER_SLACK_SECRET: ${{ secrets.SLACK_SECRET }}
         run: |
           set -euo pipefail
-          stage="$(python3 -B check-controlled-trial.py)"
+          if [ "$FIRST_FIVE_CONFIRMED" = true ]; then
+            # A rerun would reuse an old confirmation and checkout, even after closure.
+            if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
+              echo "Recheck the first-five prerequisites and start a fresh dispatch."
+              exit 1
+            fi
+            # Reject conflicting local switches before calling Cloudflare.
+            test "$(python3 -B check-controlled-trial.py --before-inventory)" = inventory-required
+            # A Worker keeps omitted secrets. Verify names only, before building.
+            stage="$(pnpm exec wrangler secret list --format json | python3 -B check-controlled-trial.py)"
+          else
+            stage="$(python3 -B check-controlled-trial.py)"
+          fi
           case "$stage" in
-            closed) unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
+            closed|first-five) unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
             controlled) ;;
             *) exit 1 ;;
           esac

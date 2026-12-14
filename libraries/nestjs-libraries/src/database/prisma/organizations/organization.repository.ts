@@ -480,9 +480,10 @@ export class OrganizationRepository {
     body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
     hasEmail: boolean,
     ip: string,
-    userAgent: string
+    userAgent: string,
+    client = this._organization.model // OURS (2026-12-14): public signup records workspace origin in the same transaction
   ) {
-    return this._organization.model.organization.create({
+    return client.organization.create({
       data: {
         name: body.company,
         apiKey: AuthService.fixedEncryption(makeSecureId(20)),

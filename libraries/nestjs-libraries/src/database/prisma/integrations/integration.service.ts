@@ -1,3 +1,4 @@
+import { TrialChannelService } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service'; // OURS (2026-12-14): self-service channel access
 import {
   forwardRef,
   HttpException,
@@ -49,7 +50,8 @@ export class IntegrationService {
     @Inject(forwardRef(() => RefreshIntegrationService))
     private _refreshIntegrationService: RefreshIntegrationService,
     private _temporalService: TemporalService,
-    private _encryptionService: EncryptionService
+    private _encryptionService: EncryptionService,
+    readonly trialChannels: TrialChannelService // OURS (2026-12-14): self-service channel access
   ) {}
 
   async changeActiveCron(orgId: string) {
@@ -508,9 +510,10 @@ export class IntegrationService {
   }
 
   async enableChannel(org: string, totalChannels: number, id: string) {
-    const integrations = (
-      await this._integrationRepository.getIntegrationsList(org)
-    ).filter((f) => !f.disabled);
+    // OURS (2026-12-14): check the stored channel before manual reactivation
+    const all = await this._integrationRepository.getIntegrationsList(org);
+    await this.trialChannels.assertAllowed(org, all.find(channel => channel.id === id)?.providerIdentifier || '');
+    const integrations = all.filter((f) => !f.disabled);
     if (
       !!process.env.STRIPE_PUBLISHABLE_KEY &&
       integrations.length >= totalChannels
@@ -549,6 +552,7 @@ export class IntegrationService {
     if (!getIntegration) {
       throw new HttpException('Integration not found', HttpStatus.NOT_FOUND);
     }
+    await this.trialChannels.assertAllowed(org, getIntegration.providerIdentifier); // OURS (2026-12-14): check stored channel before page lookup
     const provider = this._integrationManager.getSocialIntegration(
       getIntegration.providerIdentifier
     );
@@ -656,6 +660,7 @@ export class IntegrationService {
     if (!getIntegration) {
       throw new HttpException('Integration not found', HttpStatus.NOT_FOUND);
     }
+    await this.trialChannels.assertAllowed(org, getIntegration.providerIdentifier); // OURS (2026-12-14): check stored channel before page lookup
     const provider = this._integrationManager.getSocialIntegration(
       getIntegration.providerIdentifier
     );
@@ -773,6 +778,7 @@ export class IntegrationService {
       );
     }
 
+    await this.trialChannels.assertAllowed(org, integration); // OURS (2026-12-14): API and assistant links
     const token = randomBytes(32).toString('hex');
     await ioRedis.set(
       `connectLink:${token}`,
@@ -828,6 +834,7 @@ export class IntegrationService {
         HttpStatus.NOT_FOUND
       );
     }
+    await this.trialChannels.assertAllowed(link.org, link.integration); // OURS (2026-12-14): recheck saved links before use
     return link;
   }
 

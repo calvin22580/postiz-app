@@ -1,0 +1,204 @@
+"""OURS (2026-12-14): offline release checks. Run with python3 -B test_controlled_trial.py."""
+import datetime
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+
+HERE = Path(__file__).resolve().parent
+WORKFLOW = (HERE.parents[2] / ".github/workflows/ours-deploy-cloudflare.yml").read_text()
+SCRIPT = textwrap.dedent(WORKFLOW.split("      - name: Build, push and deploy\n")[1].split("        run: |\n")[1])
+SOURCE = (HERE / "wrangler.jsonc").read_text()
+CONFIG = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", SOURCE))
+INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
+DIGEST = "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256"
+CLOSED = {"FIRST_FIVE_CONFIRMED": "false", "PRIVATE_TEST_CONFIRMED": "false",
+          "PRIVATE_SETTINGS_PRESENT": "false", DIGEST: ""}
+PUBLIC = {**CLOSED, "FIRST_FIVE_CONFIRMED": "true"}
+PRIVATE = {**CLOSED, "PRIVATE_TEST_CONFIRMED": "true", DIGEST: "a" * 64}
+
+
+def config(cap="6", **settings):
+    return {**CONFIG, "vars": {**CONFIG["vars"], "OURS_PUBLIC_TRIALS": "true",
+                                "OURS_PUBLIC_TRIAL_CAP": cap, **settings}}
+
+
+def deadline(minutes):
+    end = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)
+    return end.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class ReleaseTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.source = self.root / "wrangler.jsonc"
+        shutil.copy(HERE / "check-controlled-trial.py", self.root)
+
+    def check(self, cfg, env=PUBLIC, inventory=INVENTORY, expected=None):
+        self.source.write_text(cfg if isinstance(cfg, str) else json.dumps(cfg))
+        result = subprocess.run(
+            [sys.executable, "-B", "check-controlled-trial.py"], cwd=self.root, env=env,
+            input=inventory if isinstance(inventory, str) else json.dumps(inventory),
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.stdout, expected + "\n" if expected else "")
+        self.assertEqual(result.returncode, 0 if expected else 1)
+        self.assertEqual(result.stderr, "" if expected else
+                         "Controlled trial configuration refused. Check the reviewed release settings.\n")
+
+    def test_closed_and_private(self):
+        self.check(SOURCE, CLOSED, "", "closed")
+        self.check(SOURCE, {**CLOSED, DIGEST: "obsolete"}, "", "closed")
+        self.check(SOURCE, PUBLIC)
+        self.check(SOURCE, PRIVATE)
+        self.check(SOURCE, {**CLOSED, "PRIVATE_TEST_CONFIRMED": "invalid"})
+        private = config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
+        self.check(private, PRIVATE, "", "controlled")
+        self.check(private, CLOSED)
+        self.check(private, {**PRIVATE, "FIRST_FIVE_CONFIRMED": "true"})
+        for digest in ["", "A" * 64, "a" * 63, "a" * 65]:
+            self.check(private, {**PRIVATE, DIGEST: digest})
+        self.check(config("1"), PRIVATE)
+        for until in ["", "invalid", deadline(-1), deadline(44), deadline(61)]:
+            self.check(config("1", OURS_TRIAL_TEST_UNTIL=until), PRIVATE)
+
+    def test_explicit_confirmation_and_exact_lifetime_cap(self):
+        self.check(config(), expected="first-five")
+        for key in PUBLIC:
+            with self.subTest(key=key):
+                self.check(config(), {k: v for k, v in PUBLIC.items() if k != key})
+                self.check(config(), {**PUBLIC, key: "invalid"})
+        self.check(config(), CLOSED)
+        self.check(config(), {**PUBLIC, "PRIVATE_TEST_CONFIRMED": "true"})
+        self.check(config(), {**PUBLIC, "PRIVATE_SETTINGS_PRESENT": "true"})
+        self.check(config(), {**PUBLIC, DIGEST: "a" * 64})
+        for cap in [None, 6, True, "", "0", "1", "5", "7", "6 ", "06", "6.0"]:
+            with self.subTest(cap=cap):
+                self.check(config(cap))
+        missing = config()
+        del missing["vars"]["OURS_PUBLIC_TRIAL_CAP"]
+        self.check(missing)
+        self.check(json.dumps(config()).replace('"6"', '"6", "OURS_PUBLIC_TRIAL_CAP": "6"'))
+
+    def test_conflicting_settings_in_all_sources(self):
+        for name in [
+            "OURS_TRIAL_TEST_UNTIL", "OURS_TRIAL_TEST_EMAIL", "OURS_TRIAL_TEST_EMAIL_SHA256",
+            "OURS_TRIAL_TEST_OTHER", "NEXT_PUBLIC_OURS_TRIAL_HINT", "OURS_PUBLIC_TRIALS",
+            "OURS_PUBLIC_TRIAL_CAP", "OURS_TRIAL_ONLY", "DISABLE_REGISTRATION",
+            "OURS_OWNER_INVITE", "OURS_STRIPE_ALLOW_LIVE", "OURS_BILLING_MODE",
+            "OURS_REAL_CHANNEL_POSTS", "OURS_ALLOW_DIRECT_POSTING", "DISABLE_X_ANALYTICS",
+            "SANDBOX_CHANNEL_ENABLED", "OURS_TRIAL_HOURLY_LIMIT", "NOT_SECURED",
+            "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
+            "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
+        ]:
+            with self.subTest(name=name):
+                self.check(config(**{name: ""}))
+                self.check(config(), {**PUBLIC, "WORKER_" + name: "conflict"})
+                self.check(config(), inventory=INVENTORY + [{"name": name}])
+
+    def test_target_and_inventory(self):
+        for change in [
+            {"name": "other"}, {"keep_vars": True}, {"workers_dev": True}, {"env": {}},
+            {"containers": []}, {"routes": []}, {"secrets": {"required": ["JWT_SECRET", "DATABASE_URL"]}},
+        ]:
+            self.check({**config(), **change})
+        for name in ["FRONTEND_URL", "NEXT_PUBLIC_BACKEND_URL", "MAIN_URL"]:
+            self.check(config(**{name: "https://other.example.invalid"}))
+        for bad in [
+            "", "not JSON", None, {}, [], INVENTORY[:-1], INVENTORY + INVENTORY,
+            [{**INVENTORY[0], "type": "plain_text"}, *INVENTORY[1:]],
+            json.dumps(INVENTORY)[:-1] + ',{"name":"one","name":"two"}]',
+            *[INVENTORY + [item] for item in [None, {}, "raw", {"name": 3}, {"name": ""},
+                                              {"name": " X"}, {"name": "bad\nname"}]],
+        ]:
+            self.check(config(), inventory=bad)
+
+    def test_dispatch(self):
+        self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
+        for flag in ["confirm_first_five", "confirm_controlled_access"]:
+            block = WORKFLOW.split("      " + flag + ":\n")[1].split("        default:")[0]
+            self.assertIn("type: boolean", block)
+            self.assertIn(block + "        default: false", WORKFLOW)
+            self.assertIn("${{ inputs." + flag + " }}", WORKFLOW)
+        self.assertIn("WORKER_OURS_TRIAL_TEST_EMAIL_SHA256: ${{ secrets.OURS_TRIAL_TEST_EMAIL_SHA256 }}", WORKFLOW)
+        for name in ["OURS_TRIAL_TEST_EMAIL", "OURS_TRIAL_TEST_UNTIL"]:
+            self.assertIn(f"secrets.{name} != ''", WORKFLOW)
+            self.assertIn(f"vars.{name} != ''", WORKFLOW)
+        self.assertIn("vars.OURS_TRIAL_TEST_EMAIL_SHA256 != ''", WORKFLOW)
+
+    def test_workflow_shell(self):
+        # Only these local programs are on PATH. No package manager or cloud client.
+        for name in ["jq", "mktemp", "rm", "rmdir", "python3"]:
+            (self.root / name).symlink_to(shutil.which(name))
+        fake = self.root / "pnpm"
+        fake.write_text("""#!/bin/bash
+set -eu
+case "$*" in
+  'exec wrangler secret list --format json')
+    echo list >> actions
+    printf '%s' "$INVENTORY"
+    exit "$LIST_STATUS" ;;
+  'exec wrangler deploy --secrets-file '*)
+    echo deploy >> actions
+    jq -cS . "$5" > transmitted
+    exit "$DEPLOY_STATUS" ;;
+  *) exit 99 ;;
+esac
+""")
+        fake.chmod(0o700)
+        temp = self.root / "temp"
+        temp.mkdir()
+        self.source.write_text(json.dumps(config()))
+        for source, flags in [
+            (config(), {"GITHUB_RUN_ATTEMPT": "2"}),
+            (config(), {"PRIVATE_TEST_CONFIRMED": "true"}),
+            (config(), {"PRIVATE_SETTINGS_PRESENT": "true"}),
+            (CONFIG, {}),
+        ]:
+            self.source.write_text(json.dumps(source))
+            rejected = subprocess.run(
+                ["/bin/bash", "-c", SCRIPT], cwd=self.root, capture_output=True, text=True,
+                env={**PUBLIC, "PATH": str(self.root), "GITHUB_RUN_ATTEMPT": "1", **flags},
+            )
+            self.assertEqual(rejected.returncode, 1)
+            self.assertFalse((self.root / "actions").exists())
+        for stage, cfg, env, read, deploy in [
+            ("closed", SOURCE, {**CLOSED, DIGEST: "obsolete"}, 0, 0),
+            ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0),
+            ("first-five", config(), PUBLIC, 0, 0),
+            ("read failure with plausible output", config(), PUBLIC, 7, 0),
+            ("deploy failure", config(), PUBLIC, 0, 8),
+        ]:
+            with self.subTest(stage=stage):
+                self.source.write_text(cfg if isinstance(cfg, str) else json.dumps(cfg))
+                actions = self.root / "actions"
+                actions.write_text("")
+                result = subprocess.run(
+                    ["/bin/bash", "-c", SCRIPT], cwd=self.root, capture_output=True, text=True,
+                    env={**env, "PATH": str(self.root), "RUNNER_TEMP": str(temp), "GITHUB_RUN_ATTEMPT": "1",
+                         "WORKER_EXAMPLE": "fictional", "INVENTORY": json.dumps(INVENTORY),
+                         "LIST_STATUS": str(read), "DEPLOY_STATUS": str(deploy)},
+                )
+                self.assertEqual(result.returncode, read or deploy, result.stderr)
+                self.assertEqual(list(temp.iterdir()), [])
+                expected = ["list"] if env == PUBLIC else []
+                if not read:
+                    expected.append("deploy")
+                    sent = {"EXAMPLE": "fictional"}
+                    if stage == "controlled":
+                        sent["OURS_TRIAL_TEST_EMAIL_SHA256"] = PRIVATE[DIGEST]
+                    self.assertEqual(json.loads((self.root / "transmitted").read_text()), sent)
+                self.assertEqual(actions.read_text().splitlines(), expected)
+                for marker in ["fictional", PRIVATE[DIGEST], "JWT_SECRET"]:
+                    self.assertNotIn(marker, result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

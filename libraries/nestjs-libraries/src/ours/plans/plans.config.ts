@@ -203,6 +203,9 @@ export const pricingDisplay = (env: NodeJS.ProcessEnv = process.env) => {
 // and changing plan means getting in touch.
 export type BillingMode = 'test' | 'stripe' | 'off';
 
+// This isolated local mode must never select a payment provider.
+export const autumnSandboxMode = () => process.env.OURS_BILLING_MODE === 'autumn-sandbox';
+
 // A live Stripe key takes real money, so it only counts when
 // OURS_STRIPE_ALLOW_LIVE=true says so on purpose. Anything else falls back to
 // "off", never to taking payments by accident.

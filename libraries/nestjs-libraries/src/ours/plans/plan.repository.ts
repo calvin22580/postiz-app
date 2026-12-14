@@ -209,6 +209,28 @@ export class PlanRepository {
     });
   }
 
+  // Read-only, including for an unopened workspace. A local trial is fine,
+  // but a paid plan, closure or any payment history rules out a sandbox.
+  canUseAutumnSandbox(orgId: string) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const where = { organizationId: orgId };
+      const org = await tx.organization.findFirst({
+        where: { id: orgId, deletedAt: null, paymentId: null, subscription: null },
+        select: { id: true },
+      });
+      if (!org) return false;
+      const row = await tx.oursPlanSubscription.findUnique({
+        where, select: { ...closureSelect, billingRevision: true },
+      });
+      if (row && (
+        row.plan !== TRIAL_PLAN_KEY || row.paymentProvider !== 'none' || row.externalId !== null ||
+        row.closedAt || row.closingBy || row.closingUntil || row.billingRevision !== 0
+      )) return false;
+      return !(await tx.oursBillingSubscription.count({ where })) &&
+        !(await tx.oursCheckoutReservation.count({ where }));
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
   // the first time we see an organisation it starts a trial; an existing row
   // is never changed here
   async startTrial(orgId: string, trialEndsAt: Date) {

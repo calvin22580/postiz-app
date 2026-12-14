@@ -117,7 +117,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
         return false;
       }
 
-      if (await showChannelLimit(response)) return false; // OURS (2026-11-18): plan channel limit message instead of a broken link
+      if (await showChannelLimit(response, decision.open)) return false; // OURS (2026-12-14): explain a refused connection before following a missing link
       if (response.status === 402) {
         const { message, canManageBillingUi } = await response
           .clone()

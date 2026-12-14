@@ -87,6 +87,7 @@ export class NoAuthIntegrationsController {
 
     const org = await this._organizationService.getOrgById(organization);
 
+    await this._integrationService.trialChannels.assertAllowed(org.id, integration); // OURS (2026-12-14): recheck the state workspace before authentication
     if (!integrationProvider.customFields) {
       await ioRedis.del(`login:${body.state}`);
     }
@@ -577,6 +578,7 @@ export class NoAuthIntegrationsController {
       throw new HttpException('Not a Chrome extension integration', 400);
     }
 
+    await this._integrationService.trialChannels.assertAllowed(organizationId, provider); // OURS (2026-12-14): extension reconnect
     const authResult = await integrationProvider.authenticate({
       code: body.cookies,
       codeVerifier: '',

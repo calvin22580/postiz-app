@@ -35,6 +35,7 @@ import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OwnerEmailDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
 import {
   TRIAL_ATTEMPT, TRIAL_CONSUME, TRIAL_ISSUE, TrialSignupRepository, trialAttemptLimits, trialSource,
@@ -157,12 +158,11 @@ function setup(usageRows = new Map<string, UsageRow>()) {
     // Prisma's unique constraint error names the address.
     if (find(user.email)) throw new Error(`Unique constraint failed: ${user.email}`);
     const account = { id: 'owner-' + randomUUID(), createdAt: new Date(), ...user } as User;
-    accounts.push(account);
     return { id: 'org-' + randomUUID(), users: [{ user: { ...account } }] };
   });
   const count = vi.fn(async () => 1);
   const repository = new OrganizationRepository(
-    { model: { organization: { create, count } } } as any, null as any, null as any
+    { model: { organization: { count } } } as any, null as any, null as any
   );
   const usageModel = {
     findMany: vi.fn(async ({ where }: { where: { organizationId: string; period: string } }) =>
@@ -202,7 +202,17 @@ function setup(usageRows = new Map<string, UsageRow>()) {
   const lead = vi.fn(async () => {});
   const track = vi.fn(async () => {});
   const auth = new AuthService(users as any, organisations, mail, null as any, { lead } as any, { track } as any);
-  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail, plans);
+  const recordSignup = vi.fn(async () => ({ id: 'signup' }));
+  const channels = new TrialChannelRepository(null as never, { model: {
+    $transaction: async (run: (tx: unknown) => ReturnType<typeof create>) => {
+      const workspace = await run({ organization: { create }, oursUsageCounter: { create: recordSignup } });
+      // Only this transaction's owner becomes visible on commit. A competing
+      // signup seeded by a test remains visible even when this one aborts.
+      accounts.push(workspace.users[0].user);
+      return workspace;
+    },
+  } } as any);
+  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail, plans, channels);
   const controller = new TrialSignupController(service, auth);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
   const interceptor = new TrialRecoveryInterceptor(new Reflector(), service);
@@ -268,7 +278,7 @@ function setup(usageRows = new Map<string, UsageRow>()) {
   return {
     send, complete, recover, forgot, resend, direct, seed, login, signup, codeFor, email, password, create, count,
     sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor, usageModel, usageRows, plans, giveBack,
-    capUsed, signIn,
+    capUsed, signIn, recordSignup,
   };
 }
 
@@ -389,6 +399,10 @@ describe('public trial sign-up', () => {
     const password = ' ' + f.password + ' ';
     await expect(f.complete({ password })).resolves.toEqual({ created: true });
     expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.recordSignup).toHaveBeenCalledWith({
+      data: { organizationId: (await f.create.mock.results[0].value).id, period: 'lifetime', metric: 'publicTrialSignups', used: 1 },
+      select: { id: true },
+    });
     const data = f.create.mock.calls[0][0].data;
     expect(data.name).toBe('Test business');
     expect(data.users.create.role).toBe('SUPERADMIN');
@@ -409,6 +423,16 @@ describe('public trial sign-up', () => {
     expect(logs.every(spy => spy.mock.calls.length === 0)).toBe(true);
     // The page then signs in as usual.
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
+  });
+
+  it('rolls back the account if its channel restriction cannot be recorded', async () => {
+    const f = setup();
+    await f.send();
+    f.recordSignup.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    expect(f.accounts).toHaveLength(0);
+    expect(redis.set).not.toHaveBeenCalled();
+    await expect(f.login()).rejects.toThrow('Invalid user name or password');
   });
 
   it('opens Business profile only on the new trial owner’s first successful password sign-in', async () => {
@@ -1100,7 +1124,7 @@ describe("upstream's password reset and activation resend while trials are on", 
 });
 
 describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
-  it('stays off with no counter reads or writes when absent, and touches nothing in the constructor', async () => {
+  it('stays off with no cap reads or writes when absent, and touches nothing in the constructor', async () => {
     quiet();
     expect(trialWorkspaceCap()).toBeNull();
     for (const [trials, cap] of [
@@ -1129,7 +1153,7 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
       expect(off.usageModel.upsert).not.toHaveBeenCalled();
     }
 
-    // With sign-up on and OURS_PUBLIC_TRIAL_CAP absent: existing behaviour, no DB counter.
+    // Without a cap there is no service-wide reservation. Each workspace still records its own signup.
     vi.stubEnv('OURS_PUBLIC_TRIALS', 'true');
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
     const f = setup();
@@ -1371,6 +1395,40 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     await expect(f.complete({ email: winner })).resolves.toEqual({ created: true });
     expect(f.capUsed()).toBe(1);
     expect(f.create).toHaveBeenCalledTimes(1);
+  });
+
+  // OURS (2026-12-14): the private reservation counts towards the public limit.
+  it('admits at most five more verified applicants with one lifetime place used', async () => {
+    quiet();
+    const f = setup();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + 50 * 60_000).toISOString());
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', createHash('sha256').update(f.email).digest('hex'));
+    await f.send();
+    await f.complete();
+    expect(f.capUsed()).toBe(1);
+
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', undefined);
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '6');
+    const applicants = Array.from({ length: 12 }, address);
+    for (const [i, email] of applicants.entries()) {
+      await f.send({ email }, {}, `198.51.100.${i + 1}`);
+    }
+    const results = await Promise.allSettled(applicants.map(email => f.complete({ email })));
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(5);
+    for (const result of results) {
+      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(ForbiddenException);
+    }
+    expect(f.capUsed()).toBe(6);
+    expect(f.create).toHaveBeenCalledTimes(6);
+    f.sendEmail.mockClear();
+    f.users.getUserByEmail.mockClear();
+    await expect(f.send()).rejects.toThrow(ForbiddenException);
+    await expect(f.send({ email: address() })).rejects.toThrow(ForbiddenException);
+    expect(f.users.getUserByEmail).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
   });
 
   it('admits only one workspace when simultaneous valid verifications race for the last slot', async () => {

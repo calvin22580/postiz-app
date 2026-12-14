@@ -138,7 +138,7 @@ const OnboardingStep1: FC<{ onNext: () => void; onSkip: () => void }> = ({
   const t = useT();
 
   const getIntegrations = useCallback(async () => {
-    return (await fetch('/integrations')).json();
+    return (await fetch('/integrations/available')).json(); // OURS (2026-12-14): workspace channel choices
   }, []);
 
   const load = useCallback(async (path: string) => {
