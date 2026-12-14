@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
 const sample = read('sample-week/index.html');
-const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
+const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const LOGIN_URL = 'https://app.kanosena.com/auth/login';
 const NON_MARKETING_PAGES = new Set([
   'app/index.html',
@@ -29,17 +29,17 @@ const days = () => Array.from(document.querySelectorAll<HTMLButtonElement>('#day
 const copy = () => document.querySelector<HTMLElement>('#drafts article:not([hidden]) p')!;
 const editor = () => get('editor') as HTMLTextAreaElement;
 
-it('leads with a self-serve trial CTA and keeps the sample secondary on the homepage', () => {
+it('offers an immediate sample and a way to request early access from the homepage', () => {
   const home = html(read('index.html'));
   const heroPrimary = home.querySelector('.hero .ctas a.btn-butter');
-  expect(heroPrimary?.getAttribute('href')).toBe(TRIAL_URL);
-  expect(heroPrimary?.textContent?.trim()).toBe('Start free trial');
-  expect(home.querySelector('.hero .ctas a.btn-ghost[href="/sample-week/"]')).toBeTruthy();
-  expect(home.querySelector('.hero a[href^="mailto:"]')).toBeNull();
+  expect(heroPrimary?.getAttribute('href')).toBe('/sample-week/');
+  expect(heroPrimary?.textContent?.trim()).toBe('Try a sample week');
+  expect(home.querySelector('.hero .ctas a.btn-ghost')?.getAttribute('href')).toBe(ACCESS_URL);
+  expect(home.querySelector('.hero .small')?.textContent).toContain('without an account');
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
-  expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
-  expect(home.querySelector('header a.btn-butter .hide-xs')?.textContent).toBe('Start free trial');
-  expect(home.querySelector('header a.btn-butter .show-xs')?.textContent).toBe('Free trial');
+  expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
+  expect(home.querySelector('header a.btn-butter .hide-xs')?.textContent).toBe('Request early access');
+  expect(home.querySelector('header a.btn-butter .show-xs')?.textContent).toBe('Early access');
 
   const howText = home.querySelector('#how')!.textContent || '';
   expect(howText).toContain('doesn’t schedule it or post it');
@@ -63,14 +63,15 @@ it('leads with a self-serve trial CTA and keeps the sample secondary on the home
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(
-    /we handle the rest|schedules them|sign up now|early access|invite a few/i,
+    /we handle the rest|schedules them|sign up now|start free trial|invite a few/i,
   );
   expect(read('index.html')).not.toContain('· LinkedIn');
 });
 
-it('uses plain self-serve trial links and drops early-access invitations across marketing pages', () => {
+it('keeps every early access link independent of edits while self-service sign-up is closed', () => {
   const marketingPages = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path));
   expect(marketingPages).toContain('index.html');
+  expect(marketingPages).toContain('social-media-for/roofers/index.html');
   expect(marketingPages).toContain('sample-week/index.html');
   expect(marketingPages).toContain('social-media-for/tradespeople/index.html');
   for (const path of marketingPages) {
@@ -78,26 +79,19 @@ it('uses plain self-serve trial links and drops early-access invitations across 
     const page = html(source);
     expect(page.querySelector(`header a[href="${LOGIN_URL}"]`), path).toBeTruthy();
     const headerCta = page.querySelector('header a.btn-butter');
-    expect(headerCta?.getAttribute('href'), path).toBe(TRIAL_URL);
-    expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Start free trial');
-    expect(headerCta?.querySelector('.show-xs')?.textContent, path).toBe('Free trial');
+    expect(headerCta?.getAttribute('href'), path).toBe(ACCESS_URL);
+    expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Request early access');
+    expect(headerCta?.querySelector('.show-xs')?.textContent, path).toBe('Early access');
 
-    const trialLinks = Array.from(page.querySelectorAll<HTMLAnchorElement>('a[href*="/auth/trial"]'));
-    expect(trialLinks.length, path).toBeGreaterThanOrEqual(2);
-    for (const link of trialLinks) {
-      expect(link.getAttribute('href'), path).toBe(TRIAL_URL);
+    const emailLinks = Array.from(page.querySelectorAll('a[href^="mailto:"]'))
+      .map((link) => link.getAttribute('href'));
+    expect(emailLinks.filter((link) => link === ACCESS_URL).length, path).toBeGreaterThanOrEqual(2);
+    for (const link of emailLinks) {
+      expect([ACCESS_URL, 'mailto:support@kanosena.com'], path).toContain(link);
     }
-
-    for (const mailto of Array.from(page.querySelectorAll<HTMLAnchorElement>('a[href^="mailto:"]'))) {
-      expect(mailto.getAttribute('href'), path).toBe('mailto:support@kanosena.com');
-    }
-
     expect(source, path).not.toMatch(
-      /request early access|request a sample|request your own sample|request my sample|ask for early access|email us your web|email us your website|we invite a few businesses|letting businesses in a few at a time|line about a recent job/i,
+      /\/auth\/trial|start (?:a |your )?(?:14-day )?free trial|sign up now|request (?:a|my|your own) sample|email us your web/i,
     );
-    if (path !== 'updates/index.html') {
-      expect(source, path).not.toMatch(/early access/i);
-    }
   }
 });
 
@@ -121,13 +115,13 @@ it('keeps the same promise on every page and in link previews', () => {
   expect(trade.querySelector('.hero a[href="/sample-week/"]')).toBeTruthy();
 });
 
-it('keeps five readable drafts, plain trial links and support email without JavaScript', () => {
+it('keeps five readable drafts, early access and support email without JavaScript', () => {
   const page = html(sample);
   expect(page.body.textContent).toContain('fictional UK roofer');
   expect(page.querySelector('#trial')!.textContent).toContain('support@kanosena.com');
-  expect(page.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
+  expect(page.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
   expect(page.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
-  expect(page.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
+  expect(page.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
   expect(page.querySelector('form')).toBeNull();
   expect(page.querySelectorAll('#drafts article:not([hidden]) p')).toHaveLength(5);
   expect(page.querySelector('script[src="./week.js"][defer]')).toBeTruthy();
@@ -186,8 +180,8 @@ describe('sample week', () => {
     expect(document.activeElement).toBe(get('summary'));
     expect(get('kept').textContent).toBe('Monday' + own);
     expect(get('kept').querySelector('b')).toBeNull();
-    expect(document.querySelector('#results a')?.getAttribute('href')).toBe(TRIAL_URL);
-    expect(document.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
+    expect(document.querySelector('#results a')?.getAttribute('href')).toBe(ACCESS_URL);
+    expect(document.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
     for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
       expect(link.getAttribute('href')).not.toContain('Example only');
     }

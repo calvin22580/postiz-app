@@ -21,8 +21,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   the guides, About and the terms ("8. Fees") all describe the app's 14-day
   free trial (`OURS_TRIAL_DAYS`); change them together if the trial changes,
   and update "8. Fees" when real payments start.
-- **Links:** "Start free trial" links to `https://app.kanosena.com/auth/trial`
-  (plain link, no tracking), log in goes to `https://app.kanosena.com/auth/login`,
+- While public sign-up is closed, lead with the sample week and offer
+  **Request early access** by email. Keep the subject fixed, with no visitor
+  data or tracking. Switch to trial links only after verifying admission is
+  open on the running app. Log in goes to `https://app.kanosena.com/auth/login`,
   and the footer links our About us, Connected accounts and Updates pages, our
   copies of the legal pages (`/privacy/`, `/terms/`, `/data-deletion/`), the
   support address, our LinkedIn Page and the source code.
@@ -36,12 +38,11 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 Like the homepage, `public/sample-week/index.html` is hand-written. Keep its
 five fictional drafts readable without JavaScript. The shorter alternatives
-live in `data-short`. The script keeps choices in memory only. The trial link
-is a plain URL to `https://app.kanosena.com/auth/trial` and must never include
-edits or tracking parameters. All pages use the K logo for link previews.
+live in `data-short`. The script keeps choices in memory only. The email link
+must never include edits or tracking parameters. All pages use the K logo for link previews.
 Weekly drafts and calendar scheduling are separate steps.
 
-Update the hand-written pages’ dates in `sitemap()` in `build-pages.mjs` when
+Update the hand-written pages’ dates in `lastModified()` in `build-pages.mjs` when
 their content changes. Run `pnpm exec vitest run --config ours/vitest.config.mts ours/site/pages`
 from the repo root to check the sample, brand and legal pages.
 
@@ -90,6 +91,9 @@ no build step:
 
 - Words live in `pages/trades.mjs`. Edit there, then run
   `node ours/site/build-pages.mjs` from the repo root and commit the output.
+- The roofing examples at `/social-media-for/roofers/` use
+  `pages/roofers.mjs`. Link this page from the hub, the tradespeople guide
+  and the sample week. All five examples should work without JavaScript.
 - The build also writes `public/sitemap.xml`. `public/robots.txt` points at it.
 - Shared styles for these pages are in `public/site.css` (same tokens as the
   homepage, which keeps its own inline copy).
@@ -97,8 +101,8 @@ no build step:
   say so; nothing is claimed about Kanosena customers or results; every rule
   that comes from a law or a regulator links to its source (unlinked rules are
   general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
-  updated when the facts are re-checked, and `LASTMOD` in build-pages.mjs when
-  a page changes.
+  updated when the facts are re-checked. Record significant changes for
+  individual pages in `lastModified()` in `build-pages.mjs`.
 - Trades were picked from UK keyword data (OpenSEO / DataForSEO, 27/11/2026).
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
