@@ -1,0 +1,404 @@
+// OURS (2026-12-14): run the shipped MCP HTTP handler and both MCP
+// versions on loopback. No real sign-in, database, provider or worker.
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import express from 'express';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import {
+  Client, StreamableHTTPClientTransport, UnauthorizedError, extractWWWAuthenticateParams,
+  type OAuthClientProvider, type OAuthDiscoveryState,
+  type StoredOAuthClientInformation, type StoredOAuthTokens,
+} from '@modelcontextprotocol/client';
+import { Module, ValidationPipe } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
+import { OAuthController, OAuthAuthorizedController } from '@gitroom/backend/api/routes/oauth.controller';
+import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
+import { withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
+import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
+import type { OAuthRepository } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.repository';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
+import { LoadToolsService } from '@gitroom/nestjs-libraries/chat/load.tools.service';
+import { IntegrationListTool } from '@gitroom/nestjs-libraries/chat/tools/integration.list.tool';
+import { IntegrationValidationTool } from '@gitroom/nestjs-libraries/chat/tools/integration.validation.tool';
+import { IntegrationSchedulePostTool } from '@gitroom/nestjs-libraries/chat/tools/integration.schedule.post';
+import { IntegrationTriggerTool } from '@gitroom/nestjs-libraries/chat/tools/integration.trigger.tool';
+import { PostsListTool } from '@gitroom/nestjs-libraries/chat/tools/posts.list.tool';
+import { MediaListTool } from '@gitroom/nestjs-libraries/chat/tools/media.list.tool';
+import { MediaStatusTool } from '@gitroom/nestjs-libraries/chat/tools/media.status.tool';
+import { UploadFromUrlTool } from '@gitroom/nestjs-libraries/chat/tools/upload.from.url.tool';
+import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { ConnectorService } from './connector.service';
+import { ConnectorRepository } from './connector.repository';
+import { startConnector } from './start.connector';
+
+// Keep the real tools, services and HTTP transports, but never initialise
+// infrastructure or load providers, the full agent registry or the sign-in UI.
+vi.mock('@gitroom/nestjs-libraries/throttler/throttler.provider', () => ({ ThrottlerRealIpGuard: class {} }));
+vi.mock('@gitroom/nestjs-libraries/chat/load.tools.service', () => ({ LoadToolsService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/chat/mcp.relay.service', () => ({ McpRelayService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({ PrismaRepository: class {}, PrismaTransaction: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/media/media.service', () => ({ MediaService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/automations/automation.service', () => ({ AutomationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
+  IntegrationManager: class {},
+  socialIntegrationList: [{ identifier: 'sandbox', maxLength: () => 5000, checkValidity: () => true }],
+}));
+vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/social.abstract', () => ({ RefreshToken: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/memory/brand.memory.service', () => ({ BrandMemoryService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
+vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({ UploadFactory: { createStorage: () => ({}) } }));
+vi.mock('@gitroom/nestjs-libraries/openai/openai.service', () => ({ OpenaiService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/short-linking/short.link.service', () => ({ ShortLinkService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/dtos/posts/create.post.dto', () => ({ CreatePostDto: class {} }));
+vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({ EncryptionService: class {} }));
+vi.mock('@prisma/client', () => ({
+  User: Object, Organization: Object, APPROVED_SUBMIT_FOR_ORDER: { NO: 'NO' }, CreationMethod: { MCP: 'MCP' }, State: { DRAFT: 'DRAFT' },
+}));
+vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
+vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
+vi.mock('sharp', () => ({ default: vi.fn() }));
+vi.mock('@gitroom/frontend/components/new-layout/logo', () => ({ Logo: (): null => null }));
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: vi.fn() }));
+vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({ useConnectorStatus: vi.fn() }));
+
+const owner = { id: 'example-owner' };
+const business = { id: 'example-roofing', name: 'Example Roofing' };
+const channel = { id: 'sample-week', name: 'Sample week', providerIdentifier: 'sandbox', disabled: false };
+
+function localOAuth() {
+  // One public client and one owner. Keep only the values the real OAuth
+  // service would send to storage, with the same code-to-token transition.
+  type App = Parameters<OAuthRepository['createDynamicApp']>[0];
+  type Grant = Parameters<OAuthRepository['createAuthorization']>[0];
+  let app: App;
+  let grant: Grant;
+  let token: string;
+  const createAuthorization = vi.fn(async (data: Grant) => { grant = data; });
+  const repo = {
+    deleteStaleDynamicApps: async () => 0,
+    createDynamicApp: async (data: App) => {
+      app = data;
+      return { ...data, createdAt: new Date() };
+    },
+    getAppByClientId: async (id: string) => id === app.clientId && { ...app, id: 'client', dynamic: true },
+    createAuthorization,
+    findByCode: async (code: string) => !token && code === grant?.authorizationCode && { ...grant, id: 'grant' },
+    exchangeCodeForToken: async (id: string, value: string) => {
+      expect(id).toBe('grant');
+      token = value;
+      return { organizationId: grant.organizationId, organization: { paymentId: null as string | null } };
+    },
+    findByAccessToken: async (value: string) => value === token && { organization: { id: grant.organizationId } },
+  };
+  const connections = {
+    findMany: async ({ where }: { where: { organizationId: string; userId: string } }) =>
+      token && where.organizationId === grant.organizationId && where.userId === grant.userId
+        ? [{ id: 'grant', createdAt: new Date(), oauthApp: { name: app.name } }]
+        : [],
+  };
+  return { oauth: new OAuthService(repo as never, null), createAuthorization, connections };
+}
+
+function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, connected: boolean) {
+  const integrations = {
+    getIntegrationsList: vi.fn(async (_org: string) => connected ? [channel] : []),
+    getIntegrationById: vi.fn(async (_org: string, id: string) => connected && id === channel.id ? channel : null),
+  };
+  const manager = {
+    getSocialIntegration: (id: string) => socialIntegrationList.find(p => p.identifier === id),
+    getAllTools: () => ({ sandbox: [] as never[] }),
+    getAllRulesDescription: () => ({ sandbox: '' }),
+  };
+  const rows: Record<string, unknown>[] = [];
+  const post = {
+    findFirst: async (): Promise<null> => null,
+    updateMany: async () => ({ count: 0 }),
+    upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => {
+      const row = { ...create, id: 'first-draft', createdAt: new Date(), integration: channel };
+      rows.push(row);
+      return row;
+    }),
+    findMany: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows : [],
+    count: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows.length : 0,
+  };
+  const db = { model: { post, tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
+  const workflow = { list: (): never[] => [], start: vi.fn() };
+  const repository = new PostsRepository(db, null, null, null, db, null, null);
+  const posts = new PostsService(repository, manager as never, integrations as never, null, null, null,
+    { client: { getRawClient: () => ({ workflow }) } } as never, null, null);
+  const assertActive = vi.fn();
+  const getProfile = vi.fn(async () => ({
+    profile: { demo: false, fields: { businessName: { claims: [{ origin: 'owner', value: business.name }] } } },
+  }));
+  const connector = new ConnectorService(new ConnectorRepository(db, db, null), oauth,
+    { assertActive } as never, { getProfile } as never, { brief: async () => 'Use short sentences.' } as never);
+  const tools = [
+    new IntegrationListTool(integrations as never),
+    new IntegrationValidationTool(manager as never),
+    new IntegrationSchedulePostTool(posts, integrations as never),
+    new IntegrationTriggerTool(manager as never, integrations as never, null),
+    new PostsListTool(posts),
+    new MediaListTool(null),
+    new MediaStatusTool(null),
+    new UploadFromUrlTool(null),
+  ];
+  const loader = { loadTools: async () => Object.fromEntries(tools.map(t => [t.name, t.run()])) };
+  return { integrations, workflow, post, assertActive, getProfile, posts, connector, loader };
+}
+
+afterEach(() => vi.unstubAllEnvs());
+
+type Mode = 'auto' | 'legacy';
+
+async function launch({ connected = true, mode = 'auto' }: { connected?: boolean; mode?: Mode } = {}) {
+  const gateway = express();
+  const server = gateway.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  onTestFinished(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('No local address');
+  const origin = 'http://127.0.0.1:' + address.port;
+  vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+  vi.stubEnv('OURS_UPSTREAM_MCP', 'false');
+  vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', 'true');
+  vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', 'Kanosena');
+  vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', origin + '/api');
+  vi.stubEnv('FRONTEND_URL', origin);
+  vi.stubEnv('JWT_SECRET', randomUUID());
+
+  const auth = localOAuth();
+  const { oauth, createAuthorization } = auth;
+  const tools = localTools(auth, connected);
+  @Module({
+    controllers: [OAuthController, OAuthAuthorizedController, ConnectorController],
+    providers: [
+      { provide: OAuthService, useValue: oauth },
+      { provide: McpRelayService, useValue: {} },
+      { provide: LoadToolsService, useValue: tools.loader },
+      { provide: PostsService, useValue: tools.posts },
+      { provide: ConnectorService, useValue: tools.connector },
+    ],
+  })
+  class LocalModule {}
+  const backend = express();
+  const app = await NestFactory.create(LocalModule, new ExpressAdapter(backend), { logger: false, abortOnError: false });
+  onTestFinished(() => app.close());
+  await startConnector(app, async () => { throw new Error('Unexpected upstream MCP'); });
+  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+  // Simulate the signed-in owner only on the app side, after MCP middleware.
+  app.use((req: express.Request, _res: express.Response, next: express.NextFunction) => {
+    Object.assign(req, { user: owner, org: business });
+    next();
+  });
+  await app.init();
+  // Model the public /api prefix and the Worker's root discovery routes.
+  gateway.use('/api', backend);
+  gateway.use((req, res, next) => req.path.startsWith('/.well-known/') ? backend(req, res) : next());
+  return { ...tools, ...assistant(origin, mode, createAuthorization) };
+}
+
+function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<typeof localOAuth>['createAuthorization']) {
+  const resource = origin + '/api/connector';
+  const requests: string[] = [];
+  let metadataUrl: URL;
+  const localFetch: typeof fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.origin !== origin) throw new Error('Only this loopback server is allowed');
+    const response = await fetch(input, { ...init, redirect: 'error' });
+    if (response.status === 401) metadataUrl = extractWWWAuthenticateParams(response).resourceMetadataUrl;
+    requests.push(response.status + ' ' + url.pathname);
+    return response;
+  };
+  const redirectUrl = origin + '/callback';
+  let registration: StoredOAuthClientInformation;
+  let tokens: StoredOAuthTokens;
+  let discovery: OAuthDiscoveryState;
+  let consent: URL;
+  let verifier: string;
+  const state = randomUUID();
+  const authProvider: OAuthClientProvider = {
+    redirectUrl,
+    clientMetadata: {
+      client_name: 'Example assistant', redirect_uris: [redirectUrl],
+      token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'],
+    },
+    state: () => state,
+    clientInformation: () => registration,
+    saveClientInformation: value => { registration = value; },
+    tokens: () => tokens,
+    saveTokens: value => { tokens = value; },
+    codeVerifier: () => verifier,
+    saveCodeVerifier: value => { verifier = value; },
+    discoveryState: () => discovery,
+    saveDiscoveryState: value => { discovery = value; },
+    redirectToAuthorization: url => { consent = url; },
+  };
+  function session() {
+    const client = new Client({ name: 'example', version: '1' }, { versionNegotiation: { mode } });
+    const transport = new StreamableHTTPClientTransport(new URL(resource), { authProvider, fetch: localFetch });
+    onTestFinished(() => client.close());
+    return { client, transport };
+  }
+
+  async function authorise(action: 'approve' | 'deny') {
+    const { client, transport } = session();
+    await expect(client.connect(transport)).rejects.toBeInstanceOf(UnauthorizedError);
+    expect(metadataUrl?.href).toBe(origin + '/.well-known/oauth-protected-resource/api/connector');
+    expect(requests).toEqual([
+      '401 /api/connector', '200 /.well-known/oauth-protected-resource/api/connector',
+      '200 /.well-known/oauth-authorization-server', '201 /api/oauth/register',
+    ]);
+    expect(discovery.resourceMetadata).toMatchObject({
+      resource, authorization_servers: [origin], scopes_supported: ['mcp:read', 'mcp:write'],
+    });
+    expect(discovery.authorizationServerMetadata).toMatchObject({
+      issuer: origin, authorization_response_iss_parameter_supported: true,
+      code_challenge_methods_supported: ['S256'], token_endpoint: origin + '/api/oauth/token',
+    });
+    expect(consent.origin + consent.pathname).toBe(origin + '/oauth/authorize-connector');
+    const params = Object.fromEntries(consent.searchParams);
+    expect(params).toMatchObject({ resource, redirect_uri: redirectUrl, response_type: 'code', code_challenge_method: 'S256' });
+    // Stand in for the browser. Use the same APIs and issuer helper as the page.
+    const check = await localFetch(origin + '/api/oauth/authorize' + consent.search);
+    expect(await check.json()).toMatchObject({ app: { name: 'Example assistant' } });
+    const status = await (await localFetch(origin + '/api/ours/connector/status')).json();
+    expect(status).toEqual({ workspace: business, issuer: origin, on: true, profileShared: true });
+    expect(createAuthorization).not.toHaveBeenCalled();
+    const choice = await localFetch(origin + '/api/oauth/authorize', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: params.client_id, state: params.state, redirect_uri: params.redirect_uri,
+        code_challenge: params.code_challenge, code_challenge_method: params.code_challenge_method,
+        action, ...(action === 'approve' ? { organization_id: status.workspace.id } : {}),
+      }),
+    });
+    const callback = new URL(withIssuer((await choice.json()).redirect, status.issuer));
+    expect(callback.origin + callback.pathname).toBe(redirectUrl);
+    expect(callback.searchParams.get('state')).toBe(state);
+    expect(callback.searchParams.get('iss')).toBe(origin);
+    if (action === 'deny') {
+      expect(callback.searchParams.get('error')).toBe('access_denied');
+      expect(callback.searchParams.has('code')).toBe(false);
+      expect(createAuthorization).not.toHaveBeenCalled();
+      return;
+    }
+    expect(createAuthorization).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      userId: owner.id, organizationId: business.id, codeChallengeMethod: 'S256',
+    }));
+    await transport.finishAuth(callback.searchParams);
+    expect(requests).toContain('200 /api/oauth/token');
+    expect(tokens.scope).toBe('mcp:read mcp:write');
+  }
+
+  return { origin, session, authorise, requests, localFetch };
+}
+
+it('discovers the protected resource and honours a fictional owner cancelling consent', async () => {
+  const fixture = await launch();
+  await fixture.authorise('deny');
+  expect(fixture.requests).not.toContain('200 /api/oauth/token');
+  expect(fixture.getProfile).not.toHaveBeenCalled();
+  expect(fixture.post.upsert).not.toHaveBeenCalled();
+});
+
+it('connects after consent and reports no channels without writing a post', async () => {
+  const fixture = await launch({ connected: false });
+  await fixture.authorise('approve');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28');
+  expect(await client.callTool({ name: 'integrationList', arguments: {} })).toMatchObject({ structuredContent: { output: [] } });
+  expect(fixture.integrations.getIntegrationsList).toHaveBeenCalledWith(business.id);
+  expect(fixture.post.upsert).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['auto', '2026-07-28'],
+  ['legacy', '2025-11-25'],
+] as const)('%s client reads the active business, saves its first draft and reconnects on %s', async (mode, version) => {
+  const fixture = await launch({ mode });
+  await fixture.authorise('approve');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  expect(client.getNegotiatedProtocolVersion()).toBe(version);
+  expect(client.getServerCapabilities()).toHaveProperty('tools');
+  expect(Boolean(client.getDiscoverResult())).toBe(mode === 'auto');
+  expect(client.getServerVersion()?.name).toBe('Kanosena');
+  expect(client.getInstructions()).toContain('You cannot approve, schedule or publish');
+  const { tools } = await client.listTools();
+  const names = tools.map(t => t.name).sort();
+  expect(names).toEqual([
+    'businessProfileTool', 'deletePostTool', 'integrationList', 'integrationSchedulePostTool',
+    'integrationSchema', 'mediaListTool', 'mediaStatusTool', 'postsListTool', 'triggerTool', 'uploadFromUrlTool',
+  ]);
+  expect(tools.find(t => t.name === 'integrationSchedulePostTool')?.annotations).toMatchObject({
+    readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false,
+  });
+  const profile = await client.callTool({ name: 'businessProfileTool', arguments: {} });
+  expect(profile.structuredContent).toEqual({
+    facts: { businessName: [{ value: business.name, source: 'entered by the owner' }] },
+    styleNotes: 'Use short sentences.',
+  });
+  expect(fixture.getProfile).toHaveBeenCalledWith(business.id);
+  const accounts = await client.callTool({ name: 'integrationList', arguments: {} });
+  expect(accounts.structuredContent).toMatchObject({
+    output: [{ id: channel.id, name: channel.name, platform: 'sandbox' }],
+  });
+  expect(fixture.integrations.getIntegrationsList).toHaveBeenCalledWith(business.id);
+  const rules = await client.callTool({ name: 'integrationSchema', arguments: { platform: 'sandbox', isPremium: false } });
+  expect(rules.structuredContent).toMatchObject({ output: { maxLength: 5000, tools: [] } });
+
+  const text = 'A note from Example Roofing.';
+  const date = '2027-06-08T10:00:00Z';
+  const review = async () => (await fixture.localFetch(fixture.origin + '/api/ours/connector')).json();
+  expect(await review()).toMatchObject({
+    connections: [{ name: 'Example assistant' }], waiting: [], waitingTotal: 0,
+  });
+  const saved = await client.callTool({
+    name: 'integrationSchedulePostTool',
+    arguments: { socialPost: [{
+      integrationId: channel.id, isPremium: false, date, shortLink: false,
+      postsAndComments: [{ content: text, attachments: [] }], settings: [],
+    }] },
+  });
+  expect(saved.isError).not.toBe(true);
+  expect(saved.structuredContent).toEqual({
+    output: [{ postId: 'first-draft', integration: channel.id, status: 'waiting_for_review' }],
+    reviewAt: fixture.origin + '/connect-claude',
+  });
+  expect(fixture.assertActive).toHaveBeenCalledExactlyOnceWith(business.id);
+  expect(fixture.integrations.getIntegrationById).toHaveBeenCalledWith(business.id, channel.id);
+  expect(fixture.post.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    create: expect.objectContaining({
+      state: 'DRAFT', creationMethod: 'MCP', content: text, publishDate: new Date(date),
+      organization: { connect: { id: business.id } },
+      integration: { connect: { id: channel.id, organizationId: business.id } },
+    }),
+  }));
+  expect(await review()).toMatchObject({
+    waitingTotal: 1, waiting: [{ id: 'first-draft', text, channel: { id: channel.id }, publishDate: new Date(date).toISOString() }],
+  });
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
+
+  await client.close();
+  const reconnect = fixture.session();
+  await reconnect.client.connect(reconnect.transport);
+  expect(reconnect.client.getNegotiatedProtocolVersion()).toBe(version);
+  expect((await reconnect.client.listTools()).tools.map(t => t.name).sort()).toEqual(names);
+  expect((await reconnect.client.callTool({ name: 'businessProfileTool', arguments: {} })).structuredContent)
+    .toEqual(profile.structuredContent);
+  expect(fixture.requests.filter(r => r === '401 /api/connector')).toHaveLength(1);
+  expect(fixture.requests.filter(r => r === '200 /api/oauth/token')).toHaveLength(1);
+  expect(fixture.post.upsert).toHaveBeenCalledTimes(1);
+});
