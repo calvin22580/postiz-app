@@ -23,6 +23,7 @@ function sandboxKey(orgId: string) {
   const env = process.env;
   const display = pricingDisplay(env);
   check(env.OURS_BILLING_MODE === 'autumn-sandbox' &&
+    env.OURS_CAPTION_WEEK_BUDGET === undefined &&
     (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
     loopback(env.FRONTEND_URL ?? '') && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
     !env.STRIPE_SECRET_KEY?.trim() && !env.STRIPE_PUBLISHABLE_KEY?.trim() &&

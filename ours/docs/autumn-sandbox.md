@@ -22,8 +22,9 @@ a payment card, a Stripe key or a connected social channel.
 
 3. Run one local backend process. Leave public sign-up, controlled trials,
    live payments and real posting disabled. Omit Stripe keys, the Stripe
-   webhook secret, paid AI keys and search provider credentials. Keep the defaults
-   of GBP, 14 trial days and no added VAT for these tests.
+   webhook secret, paid AI keys and search provider credentials. Leave
+   `OURS_CAPTION_WEEK_BUDGET` unset. Even a blank value blocks the sandbox.
+   Keep the defaults of GBP, 14 trial days and no added VAT for these tests.
 4. Start the local app and sign in as the business admin. Check for **Autumn
    sandbox** before selecting **Start test trial**. A page visit alone must
    leave the trial unstarted. Other team members can view usage.

@@ -82,6 +82,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(now);
   vi.stubGlobal('fetch', request.mockReset());
+  vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', undefined);
   for (const [key, value] of Object.entries({
     OURS_BILLING_MODE: 'autumn-sandbox', NODE_ENV: 'test', FRONTEND_URL: 'http://localhost:4200',
     OURS_AUTUMN_ORG_ID: org, AUTUMN_SECRET_KEY: 'am_sk_test_fictional',
@@ -142,6 +143,14 @@ describe('explicit local sandbox only', () => {
   it('revalidates settings before calling Autumn', async () => {
     const client = sandbox();
     vi.stubEnv('NODE_ENV', 'production');
+    await expect(client.read()).rejects.toMatchObject({ status: 503 });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each(['', '  ', 'invalid', `${org}@2026-12-07`])('rejects any defined caption budget (%s) before contacting Autumn', async (value) => {
+    const client = sandbox();
+    vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', value);
+    expect(sandbox).toThrow(expect.objectContaining({ status: 503 }));
     await expect(client.read()).rejects.toMatchObject({ status: 503 });
     expect(request).not.toHaveBeenCalled();
   });

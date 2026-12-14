@@ -17,6 +17,21 @@ export class AiUsageService {
 
   constructor(private _aiUsageRepository: AiUsageRepository) {}
 
+  // OURS (2026-12-14): guarded calls must persist before proceeding. Never
+  // swallow an ambiguous write or insert a second charge on settlement.
+  reserveCaptionCall(orgId: string, request: Parameters<AiUsageRepository['reserveCaptionCall']>[1]) {
+    return this._aiUsageRepository.reserveCaptionCall(orgId, request);
+  }
+
+  settleCaptionCall(orgId: string, id: string, model: string, usage: TokenUsage) {
+    const cost = costUsd(model, usage);
+    if (cost == null || !Number.isFinite(cost) || cost <= 0) throw new Error('Unknown caption cost.');
+    this._logger.log(
+      `Guarded caption model=${model} in=${usage.inputTokens} out=${usage.outputTokens} cost=${cost} USD`
+    );
+    return this._aiUsageRepository.settleCaptionCall(orgId, id, model, usage, cost);
+  }
+
   async logCall(orgId: string, feature: string, usage: AiCallUsage) {
     const cost = costUsd(usage.model, usage);
     this._logger.log(

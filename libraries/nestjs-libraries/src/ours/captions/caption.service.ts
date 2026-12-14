@@ -3,6 +3,7 @@
 // details are all in the profile → save as drafts waiting for approval.
 // Nothing is scheduled until the owner approves a caption, and in this
 // milestone a caption can only be scheduled on a Sandbox channel.
+import { assertCaptionScope, captionBudgetOn, CaptionWeekBudget } from './caption.week.budget';
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import {
   CreationMethod,
@@ -262,6 +263,14 @@ export class CaptionService {
 
     const tz = captionTimezone();
     const weekStart = nextWeekStart(tz);
+    // OURS (2026-12-14): refuse an out-of-scope week before taking a plan unit.
+    if (captionBudgetOn()) {
+      try {
+        assertCaptionScope(orgId, weekStart);
+      } catch {
+        throw new HttpException('Writing is unavailable for this week.', 400);
+      }
+    }
     const current = (await this.getWeek(orgId)).week;
     if (current?.status === OursCaptionWeekStatus.WRITING) {
       return this.getWeek(orgId);
@@ -320,16 +329,28 @@ export class CaptionService {
     checker?: CaptionChecker | null,
     ticket?: UsageTicket
   ) {
+    const guarded = captionBudgetOn();
     try {
       writer ??= createCaptionWriter();
       if (checker === undefined) checker = createCaptionChecker();
-      // Content engine E4: learn from the owner's latest actions first, then
-      // write with what brand memory holds (both do nothing when memory is off)
-      await this._brandMemoryService.learn(orgId);
+      // OURS (2026-12-14): a guarded week permits only these two calls.
+      // Reading the existing brief is local. Learning could make a third call.
+      let budget: CaptionWeekBudget | undefined;
+      if (guarded) {
+        // An in-flight Autumn hold stays a simulation even if the mode changes.
+        if (ticket?.period === null ||
+            !(writer instanceof AnthropicCaptionWriter) || !(checker instanceof AnthropicCaptionChecker)) {
+          throw new CaptionWriterError('The approved caption services are unavailable.');
+        }
+        budget = new CaptionWeekBudget(this._aiUsageService, orgId, week, writer.model, checker.model);
+      } else {
+        await this._brandMemoryService.learn(orgId);
+      }
       const brief = await this._brandMemoryService.brief(orgId);
       let output;
       try {
         output = await writer.write({
+          ...(budget ? { budget } : {}),
           facts,
           tone,
           days: [...POSTING_DAYS],
@@ -346,8 +367,10 @@ export class CaptionService {
       }
       await this.logUsages(orgId, output.usages);
       const dates = postingDates(week.weekStart);
-      const raw = await this.check(orgId, output.raw, facts, checker, (day, platform) =>
-        dates[day] ? postingTime(longDate(dates[day]), platform) : undefined
+      const raw = await this.check(
+        orgId, output.raw, facts, checker,
+        (day, platform) => dates[day] ? postingTime(longDate(dates[day]), platform) : undefined,
+        budget
       );
 
       const { captions, dropped, reasons } = groundCaptions(
@@ -386,13 +409,17 @@ export class CaptionService {
     } catch (e) {
       if (ticket?.period === null) await this._planService.giveBack(orgId, ticket);
       const known = e instanceof CaptionWriterError;
-      if (!known) {
+      if (guarded) {
+        this._logger.error('Guarded caption week stopped. Reconcile any unresolved usage before further work.');
+      } else if (!known) {
         this._logger.error(`Caption writing failed for org=${orgId}: ${(e as Error)?.stack}`);
       }
       await this._captionRepository.failWeek(
         orgId,
         week.id,
-        known ? (e as Error).message : WRITING_ERROR,
+        guarded
+          ? 'Writing stopped. Please contact support before trying again.'
+          : known ? (e as Error).message : WRITING_ERROR,
         week.startedAt
       );
     }
@@ -703,6 +730,7 @@ export class CaptionService {
     writer: CaptionWriter = createCaptionWriter(),
     checker: CaptionChecker | null = createCaptionChecker()
   ) {
+    if (captionBudgetOn()) throw new HttpException('Rewrites are unavailable for this week.', 400);
     const draft = await this.waitingDraft(orgId, draftId);
     const { profile } = await this._businessProfileService.getProfile(orgId);
     if (!profile || profile.status !== 'READY') {
@@ -916,7 +944,8 @@ export class CaptionService {
     raw: RawCaptionPlan,
     facts: CaptionFact[],
     checker: CaptionChecker | null,
-    postsAt?: (day: number, platform: string) => string | undefined
+    postsAt?: (day: number, platform: string) => string | undefined,
+    budget?: CaptionWeekBudget
   ): Promise<RawCaptionPlan> {
     if (!checker) {
       return raw;
@@ -924,7 +953,10 @@ export class CaptionService {
     try {
       // Content engine E4: what the owner has shown they don't want
       const brief = await this._brandMemoryService.brief(orgId, ['avoid', 'phrases']);
-      const output = await checker.check({ facts, captions: captionsToCheck(raw, postsAt), ...(brief ? { brief } : {}) });
+      const output = await checker.check({
+        facts, captions: captionsToCheck(raw, postsAt),
+        ...(brief ? { brief } : {}), ...(budget ? { budget } : {}),
+      });
       await this.logUsages(orgId, output.usages, CAPTION_CHECK_FEATURE);
       const checked = applyChecks(raw, output.results);
       this._logger.log(
@@ -932,6 +964,7 @@ export class CaptionService {
       );
       return checked.raw;
     } catch (e) {
+      if (budget) throw e;
       if (e instanceof CaptionCheckerError) {
         await this.logUsages(orgId, e.usages, CAPTION_CHECK_FEATURE);
       }
