@@ -487,6 +487,28 @@ describe('using the forms', () => {
     expect(mock.fetch.mock.calls).toEqual([['/auth/oauth/GOOGLE']]);
   });
 
+  it('offers a private trial link only while public trials are on', () => {
+    const target = window.location.origin + '/oauth/authorize-connector?state=fixture';
+    const path = '/auth/login?returnUrl=' + encodeURIComponent(target);
+    try {
+      for (const publicTrials of [false, true]) {
+        window.history.replaceState(null, '', path);
+        act(() => view.render(withVars(Login, { publicTrials, registrationClosed: true })));
+        const link = document.querySelector<HTMLAnchorElement>('a[href^="/auth"]:not([href="/auth/forgot"])')!;
+        if (publicTrials) {
+          expect(link.getAttribute('href')).toMatch(/^\/auth\?resume=[a-f0-9-]{36}$/);
+          expect(link.rel).toBe('noreferrer');
+        } else {
+          expect(link.getAttribute('href')).toBe('/auth');
+        }
+        act(() => view.render(null));
+      }
+    } finally {
+      sessionStorage.removeItem('kanosena.authReturn');
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('email sign-in works on our hosted app, where there is no Google to press', async () => {
     mock.fetch.mockResolvedValue({ status: 200 });
     act(() => view.render(withVars(Login, signInVars({ FRONTEND_URL: hosted, ...googleChannel }))));

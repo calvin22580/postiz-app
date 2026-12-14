@@ -71,6 +71,11 @@ export async function proxy(request: NextRequest) {
     return topResponse;
   }
 
+  // OURS (2026-12-14): return to AI assistants, never relay caller-supplied query parameters.
+  if (!authCookie && nextUrl.pathname === '/connect-claude') {
+    return NextResponse.redirect(new URL('/auth/login?returnUrl=%2Fconnect-claude', nextUrl.href));
+  }
+
   // If the URL is logout, delete the cookie and redirect to login
   if (nextUrl.href.indexOf('/auth/logout') > -1) {
     const response = NextResponse.redirect(

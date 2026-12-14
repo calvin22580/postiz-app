@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { TrialEarlyAccess } from './trial.early.access';
-import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { useAuthReturnLink } from '../sign-in/auth.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
 import {
@@ -87,38 +87,6 @@ const secondaryButtonClass =
 const touchLinkClass =
   'inline-flex min-h-[44px] items-center text-white underline underline-offset-4 hover:text-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:rounded';
 
-function scrubTrialUrlQuery(): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    const url = new URL(window.location.href);
-    if (url.search) {
-      // Leave same-site redirects on the shared sign-in path for the existing
-      // return URL component. Public trial links always start clean.
-      const target = url.pathname === '/auth' && url.searchParams.get('returnUrl');
-      url.search = '';
-      if (target) {
-        try {
-          const destination = new URL(target);
-          if (destination.origin === url.origin && destination.protocol === url.protocol) {
-            url.searchParams.set('returnUrl', destination.toString());
-          }
-        } catch {
-          // Ignore invalid return addresses and still clear the ad parameters.
-        }
-      }
-      window.history.replaceState(
-        window.history.state,
-        '',
-        url.pathname + url.search + url.hash
-      );
-    }
-  } catch {
-    // Ignore restricted history APIs in embedded or privacy-hardened browsers.
-  }
-}
-
 function isWarningError(kind: TrialCompleteErrorKind): boolean {
   return kind === 'disabled' || kind === 'throttled' || kind === 'unavailable';
 }
@@ -133,7 +101,8 @@ export function TrialRegistration() {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
-  const { getAndClear: clearReturnUrl } = useReturnUrl();
+  // OURS (2026-12-14): only an explicit return on /auth survives the query scrub.
+  const signInHref = useAuthReturnLink('/auth/login');
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -165,19 +134,8 @@ export function TrialRegistration() {
   const completeHeadingRef = useRef<HTMLHeadingElement>(null);
   const createdHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  // Clear stale post-login redirects and any upstream marketing/ad-click
-  // storage written on landing so trial sign-up stays private and clean.
+  // Keep upstream marketing data out of the trial, including on resends.
   const clearPrivacyStorage = useCallback(() => {
-    try {
-      if (
-        window.location.pathname !== '/auth' ||
-        !new URLSearchParams(window.location.search).has('returnUrl')
-      ) {
-        clearReturnUrl();
-      }
-    } catch {
-      // Ignore blocked storage in strict private browsing.
-    }
     try {
       if (typeof localStorage !== 'undefined') {
         for (const key of TRIAL_PRIVACY_STORAGE_KEYS) {
@@ -187,11 +145,10 @@ export function TrialRegistration() {
     } catch {
       // Ignore blocked storage in strict private browsing.
     }
-  }, [clearReturnUrl]);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
-    scrubTrialUrlQuery();
     clearPrivacyStorage();
     return () => {
       mountedRef.current = false;
@@ -498,7 +455,7 @@ export function TrialRegistration() {
         </div>
 
         <Link
-          href="/auth/login"
+          href={signInHref}
           onClick={clearPrivacyStorage}
           className={primaryButtonClass}
           style={{ backgroundColor: brand.colour }}
@@ -579,7 +536,7 @@ export function TrialRegistration() {
           </p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <Link
-              href="/auth/login"
+              href={signInHref}
               onClick={clearPrivacyStorage}
               className={clsx('font-medium', touchLinkClass)}
             >
@@ -628,7 +585,7 @@ export function TrialRegistration() {
               {submitError.kind === 'duplicate' && (
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
                   <Link
-                    href="/auth/login"
+                    href={signInHref}
                     onClick={clearPrivacyStorage}
                     className={clsx('font-medium', touchLinkClass)}
                   >
@@ -649,7 +606,7 @@ export function TrialRegistration() {
                 submitError.kind === 'unexpected') && (
                 <div>
                   <Link
-                    href="/auth/login"
+                    href={signInHref}
                     onClick={clearPrivacyStorage}
                     className={clsx('font-medium', touchLinkClass)}
                   >
@@ -913,7 +870,7 @@ export function TrialRegistration() {
               submitError.kind === 'validation') && (
               <div>
                 <Link
-                  href="/auth/login"
+                  href={signInHref}
                   onClick={clearPrivacyStorage}
                   className={clsx('font-medium', touchLinkClass)}
                 >
@@ -976,7 +933,7 @@ export function TrialRegistration() {
         <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
           <span>Already have an account?</span>
           <Link
-            href="/auth/login"
+            href={signInHref}
             onClick={clearPrivacyStorage}
             className={clsx('font-medium', touchLinkClass)}
           >

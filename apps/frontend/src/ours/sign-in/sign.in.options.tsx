@@ -4,6 +4,8 @@
 // Google out (ours/sign-in/sign.in.config.ts), and then the heading and the
 // "or" divider must not stay behind with nothing between them.
 import { FC, ReactNode } from 'react';
+import Link from 'next/link';
+import { useAuthReturnLink } from './auth.return';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 
 // Mirrors the choices login.tsx and register.tsx make: upstream's legacy
@@ -46,6 +48,16 @@ export const OursIfSocialSignIn: FC<{ children: ReactNode; gap?: boolean }> = ({
     return <>{children}</>;
   }
   return gap ? <div className="h-[32px]" /> : null;
+};
+
+// OURS (2026-12-14): a client-side route change keeps the consent page as
+// document.referrer, even on a trial reload. Start a clean document instead.
+export const OursSignUpLink: FC<{ children: ReactNode; className: string }> = (props) => {
+  const { publicTrials } = useVariables();
+  const href = useAuthReturnLink('/auth');
+  return publicTrials && href !== '/auth'
+    ? <a href={href} rel="noreferrer" {...props} />
+    : <Link href="/auth" {...props} />;
 };
 
 // While public trials are on, the link under the sign-in form offers the free

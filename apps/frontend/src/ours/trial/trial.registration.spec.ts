@@ -775,8 +775,10 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     const removeItem = vi.fn();
     vi.stubGlobal('localStorage', { getItem: () => target, removeItem });
     render(createElement(TrialRegistration));
-    expect(window.location.search).toBe('?returnUrl=' + encodeURIComponent(target));
-    expect(removeItem).not.toHaveBeenCalledWith('returnUrl');
+    expect(window.location.search).toMatch(/^\?resume=[a-f0-9-]{36}$/);
+    const link = screen.getByRole('link', { name: 'Sign in' });
+    expect(link.getAttribute('href')).toBe('/auth/login' + window.location.search);
+    expect(removeItem).toHaveBeenCalledWith('returnUrl');
     expect(removeItem).toHaveBeenCalledWith('utm');
     expect(mock.fetch).not.toHaveBeenCalled();
   });

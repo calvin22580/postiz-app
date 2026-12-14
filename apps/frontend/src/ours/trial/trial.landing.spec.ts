@@ -23,7 +23,18 @@ async function land(headers: Record<string, string>, returnUrl?: string) {
     origin: 'https://app.example.invalid', protocol: 'https:',
     pathname: '/auth/login', href: 'https://app.example.invalid/auth/login', reload: vi.fn(),
   };
-  const storage = new Map(returnUrl ? [['returnUrl', returnUrl]] : []);
+  const storage = new Map([['returnUrl', location.origin + '/abandoned']]);
+  const tab = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => tab.get(key) ?? null,
+    removeItem: (key: string) => tab.delete(key),
+  });
+  if (returnUrl) {
+    location.href += '?resume=active';
+    tab.set('kanosena.authReturn', JSON.stringify({
+      id: 'active', target: returnUrl, expires: Date.now() + 60_000,
+    }));
+  }
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
     removeItem: (key: string) => storage.delete(key),
@@ -32,6 +43,7 @@ async function land(headers: Record<string, string>, returnUrl?: string) {
   renderToStaticMarkup(createElement(LayoutContext, { children: 'Sign in' }));
   await afterRequest('/auth/login', { method: 'POST' }, new Response(null, { headers }));
   expect(storage.has('returnUrl')).toBe(false);
+  expect(tab.size).toBe(0);
   return location;
 }
 
