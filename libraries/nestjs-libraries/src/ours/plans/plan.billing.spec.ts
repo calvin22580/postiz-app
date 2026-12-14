@@ -7,6 +7,7 @@
 // the clocks say, across restarts, repeats, replacements and organisations,
 // while an unpaid or paused subscription can still come back.
 // plan.billing.db.spec.ts runs the same rules on a real PostgreSQL.
+import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
@@ -15,7 +16,7 @@ import { Logger } from '@nestjs/common';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { formatDay, planStatus, PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { billingUpdateFor, StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
-import { PAID_PLANS, stripeLookupKey, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { PAID_PLANS, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 type Row = Record<string, unknown>;
@@ -201,16 +202,7 @@ const growth = PAID_PLANS[1];
 const at = (time: string, day = '01') => new Date(`2030-02-${day}T${time}.000Z`);
 const seconds = (date: Date) => date.getTime() / 1000;
 
-const subscription = (over: Record<string, unknown> = {}, plan = starter) =>
-  ({
-    id: 'sub_1',
-    object: 'subscription',
-    status: 'active',
-    customer: 'cus_1',
-    metadata: { organizationId: 'org-1', plan: plan.key },
-    items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey(plan.key) } }] },
-    ...over,
-  }) as unknown as Stripe.Subscription;
+const subscription = paidSubscription;
 
 const live = (orgId: string, externalId = 'sub_1', planKey = starter.key, billingAnchor?: Date): BillingUpdate => ({
   state: 'live',

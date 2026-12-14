@@ -8,8 +8,9 @@
 // Skipped unless OURS_PLAN_TEST_DATABASE_URL names a throwaway database on
 // this machine (localhost) with this schema pushed and the Prisma client
 // generated from it. Never point it at a shared or production database. It
-// only writes ours_plan_subscription and ours_billing_subscription rows for
+// only writes plan, usage, checkout and billing records for
 // organisation ids it makes up, and removes them afterwards.
+import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
@@ -18,8 +19,8 @@ import { Logger } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { formatDay, PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
-import { stripeLookupKey, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { stripeClient, StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
+import { PAID_PLANS, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -160,15 +161,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     return {
       reads,
       set: (orgId: string, id: string, over: Record<string, unknown> = {}) =>
-        now.set(id, {
-          id,
-          object: 'subscription',
-          status: 'active',
-          customer: 'cus_1',
-          metadata: { organizationId: orgId, plan: 'starter' },
-          items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
-          ...over,
-        } as unknown as Stripe.Subscription),
+        now.set(id, paidSubscription({ id, metadata: { organizationId: orgId, plan: 'starter' }, ...over })),
       hold: (when: 'before' | 'after') => {
         const reached = gate();
         const released = gate();
@@ -235,6 +228,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   });
   afterAll(async () => {
     if (main) {
+      await main.db.oursUsageCounter.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursCheckoutReservation.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursBillingSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursPlanSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
@@ -261,6 +255,55 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     });
     return { reached: reached.opened, release: released.open };
   };
+
+  it('refuses schedule 26 after a £0 Growth upgrade until the £70 proration is paid', async () => {
+    const org = newOrg();
+    const id = 'sub_' + randomUUID();
+    const details = { id, metadata: { organizationId: org } };
+    const starter = paidSubscription(details);
+    const previous = starter.latest_invoice as Stripe.Invoice;
+    const growth = paidSubscription(details, PAID_PLANS[1], 'gbp', previous);
+    const client = stripeClient();
+    let current = starter;
+    vi.spyOn(client.subscriptions, 'retrieve').mockImplementation(async () => current as Stripe.Response<Stripe.Subscription>);
+    vi.spyOn(client.invoices, 'retrieve').mockResolvedValue(previous as Stripe.Response<Stripe.Invoice>);
+    const update = async (sub: Stripe.Subscription) => {
+      current = sub;
+      expect(await deliver(main.plans, org, id)).toEqual(OK);
+    };
+    const claim = () => main.plans.claim(org, 'postsScheduled');
+    const allowance = () => main.plans.allowance(org, 'postsScheduled');
+    await update(starter);
+    for (let n = 0; n < 25; n++) await claim();
+    const before = await allowance();
+    expect(before).toMatchObject({ used: 25, limit: 25 });
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    const open: Stripe.Invoice = {
+      ...(growth.latest_invoice as Stripe.Invoice), status: 'open', amount_paid: 0, amount_remaining: 7000, payments: undefined,
+    };
+    for (const sub of [
+      { ...growth, status: 'past_due' as const, latest_invoice: open },
+      { ...growth, latest_invoice: open },
+      { ...growth, latest_invoice: previous },
+      { ...starter, status: 'past_due' as const, latest_invoice: {
+        ...previous, billing_reason: 'subscription_cycle' as const, status: 'open' as const,
+        amount_paid: 0, amount_remaining: 7900, payments: undefined,
+      } },
+      { ...growth, status: 'trialing' as const },
+    ]) {
+      await update(sub);
+      await expect(claim()).rejects.toMatchObject({ status: 403 });
+      expect(await allowance()).toEqual(before);
+    }
+    await update(growth);
+    await update(growth);
+    expect(await allowance()).toEqual({ ...before, limit: 50 });
+    await claim();
+    expect(await allowance()).toEqual({ ...before, limit: 50, used: 26 });
+    await update({ ...growth, status: 'canceled', latest_invoice: null });
+    await update(growth);
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+  });
 
   it('keeps the plan ended when the first confirmation is saved after the cancellation', async () => {
     const org = newOrg();
@@ -1800,14 +1843,9 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
           );
         } else if (path === 'discovery-cancelled') {
           stripe.set(orgOther, subLegacy, { status: 'canceled', ended_at: inSeconds(t(15)) });
-          stripe.reads.mockImplementationOnce(async () => ({
-            id: subLegacy,
-            object: 'subscription',
-            status: 'active',
-            customer: 'cus_1',
-            metadata: { organizationId: orgOther, plan: 'starter' },
-            items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
-          }) as unknown as Stripe.Subscription);
+          stripe.reads.mockImplementationOnce(async () =>
+            paidSubscription({ id: subLegacy, metadata: { organizationId: orgOther, plan: 'starter' } })
+          );
           expect(await deliverCheckout(peer.plans, subLegacy)).toEqual(OK);
           expect(errorLog).toHaveBeenCalledWith(
             expect.stringContaining(`org=${orgOther}: stripe ${subLegacy} belongs to another organisation`)
@@ -2141,14 +2179,9 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
           );
         } else if (path === 'discovery-cancelled') {
           stripe.set(orgUnopened, subOwned, { status: 'canceled', ended_at: inSeconds(t(15)) });
-          stripe.reads.mockImplementationOnce(async () => ({
-            id: subOwned,
-            object: 'subscription',
-            status: 'active',
-            customer: 'cus_1',
-            metadata: { organizationId: orgUnopened, plan: 'starter' },
-            items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey('starter') } }] },
-          }) as unknown as Stripe.Subscription);
+          stripe.reads.mockImplementationOnce(async () =>
+            paidSubscription({ id: subOwned, metadata: { organizationId: orgUnopened, plan: 'starter' } })
+          );
           expect(await deliverCheckout(peer.plans, subOwned)).toEqual(OK);
           expect(errorLog).toHaveBeenCalledWith(
             expect.stringContaining(`org=${orgUnopened}: stripe ${subOwned} belongs to another organisation`)

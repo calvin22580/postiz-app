@@ -1,6 +1,7 @@
 // OURS: paying for a plan with Stripe. Live keys never switch payments on by
 // accident, the owner is never charged a price we don't show, and the plan
 // only changes when a signed Stripe event says so.
+import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
 import { Logger } from '@nestjs/common';
@@ -34,16 +35,7 @@ const price = (plan = growth, over: Partial<Stripe.Price> = {}) =>
     ...over,
   }) as Stripe.Price;
 
-const subscription = (over: Record<string, unknown> = {}, plan = growth) =>
-  ({
-    id: 'sub_1',
-    object: 'subscription',
-    status: 'active',
-    customer: 'cus_1',
-    metadata: { organizationId: 'org-1', plan: plan.key },
-    items: { data: [{ id: 'si_1', price: price(plan) }] },
-    ...over,
-  }) as unknown as Stripe.Subscription;
+const subscription = (over: Record<string, unknown> = {}, plan = growth) => paidSubscription(over, plan);
 
 // a Stripe client with only the calls we make, all recorded. Customers live
 // in a store that retrieve reads fresh; search returns what it was given,
@@ -636,7 +628,7 @@ describe('what a Stripe subscription means for the plan', () => {
       externalId: 'sub_1',
       planKey: 'growth',
     });
-    expect(billingUpdateFor(subscription({ status: 'past_due' }))).toMatchObject({ state: 'live' });
+    expect(billingUpdateFor(subscription({ status: 'past_due' }))).toEqual({ state: 'ignore' });
     const endedAt = Date.UTC(2026, 10, 2, 10) / 1000;
     // cancelled and expired ones are over for good; unpaid and paused ones
     // come back when paid or resumed
@@ -657,7 +649,99 @@ describe('what a Stripe subscription means for the plan', () => {
     expect(billingUpdateFor(subscription({ status: 'incomplete' }))).toEqual({ state: 'ignore' });
     expect(billingUpdateFor(subscription({ metadata: {} }))).toEqual({ state: 'ignore' });
     const unknown = subscription({ items: { data: [{ id: 'si_1', price: price(growth, { lookup_key: 'other' }) }] } });
-    expect(billingUpdateFor(unknown)).toMatchObject({ state: 'live', planKey: 'stripe price other' });
+    expect(billingUpdateFor(unknown)).toEqual({ state: 'ignore' });
+  });
+
+  it('accepts a paid cycle with VAT and the configured currency, including a direct charge', () => {
+    const sub = paidSubscription({}, starter, 'eur');
+    const bill = sub.latest_invoice as Stripe.Invoice;
+    bill.billing_reason = 'subscription_cycle';
+    const payment = bill.payments!.data[0];
+    payment.payment = { type: 'charge', charge: 'ch_fixture' };
+    payment.amount_paid = bill.amount_due = bill.amount_paid = 9480;
+    expect(billingUpdateFor(sub)).toEqual({ state: 'ignore' });
+    vi.stubEnv('OURS_CURRENCY', 'EUR');
+    try {
+      expect(billingUpdateFor(sub)).toMatchObject({ state: 'live', planKey: 'starter' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each(['trialing', 'past_due', 'incomplete'] as const)('cannot grant on %s even with an old paid invoice', (status) => {
+    expect(billingUpdateFor(subscription({ status }))).toEqual({ state: 'ignore' });
+  });
+
+  it.each([
+    'no invoice', 'unexpanded invoice', 'pending update', 'paused collection', 'multiple items', 'truncated items',
+    'two units', 'wrong amount', 'wrong interval', 'metered', 'another mode', 'wrong currency', 'wrong customer',
+    'wrong subscription', 'open', 'zero', 'remaining balance', 'underpayment', 'manual invoice', 'missing payment',
+    'wrong payment invoice', 'partial allocation', 'payment not settled', 'external payment', 'no intent',
+    'unrelated line', 'other item', 'prior period', 'truncated lines', 'previous price',
+  ])('withholds an active grant for %s', (reason) => {
+    const sub = subscription();
+    const item = sub.items.data[0];
+    const bill = sub.latest_invoice as Stripe.Invoice;
+    const payment = bill.payments!.data[0];
+    const line = bill.lines.data[0];
+    switch (reason) {
+      case 'no invoice': sub.latest_invoice = null; break;
+      case 'unexpanded invoice': sub.latest_invoice = bill.id; break;
+      case 'pending update': sub.pending_update = {} as Stripe.Subscription.PendingUpdate; break;
+      case 'paused collection': sub.pause_collection = { behavior: 'void', resumes_at: null }; break;
+      case 'multiple items': sub.items.data.push({ ...item, id: 'si_other' }); break;
+      case 'truncated items': sub.items.has_more = true; break;
+      case 'two units': item.quantity = 2; break;
+      case 'wrong amount': item.price.unit_amount = starter.monthlyPence; break;
+      case 'wrong interval': item.price.recurring!.interval_count = 12; break;
+      case 'metered': item.price.recurring!.usage_type = 'metered'; break;
+      case 'another mode': payment.livemode = true; break;
+      case 'wrong currency': bill.currency = 'usd'; break;
+      case 'wrong customer': bill.customer = 'cus_other'; break;
+      case 'wrong subscription': bill.parent!.subscription_details!.subscription = 'sub_other'; break;
+      case 'open': bill.status = 'open'; break;
+      case 'zero': payment.amount_paid = bill.amount_paid = bill.amount_due = 0; break;
+      case 'remaining balance': bill.amount_remaining = 1; break;
+      case 'underpayment': payment.amount_paid = bill.amount_paid = bill.amount_due = 1; break;
+      case 'manual invoice': bill.billing_reason = 'manual'; break;
+      case 'missing payment': bill.payments = undefined; break;
+      case 'wrong payment invoice': payment.invoice = 'in_other'; break;
+      case 'partial allocation': payment.amount_paid = 1; break;
+      case 'payment not settled': payment.status = 'open'; break;
+      case 'external payment': payment.payment = { type: 'payment_record', payment_record: 'pyr_other' }; break;
+      case 'no intent': payment.payment = { type: 'payment_intent' }; break;
+      case 'unrelated line': line.invoice = 'in_other'; break;
+      case 'other item': line.parent!.subscription_item_details!.subscription_item = 'si_other'; break;
+      case 'prior period': item.current_period_end += 86400; break;
+      case 'truncated lines': bill.lines.has_more = true; break;
+      case 'previous price': line.pricing!.price_details!.price = 'price_starter'; break;
+    }
+    expect(billingUpdateFor(sub)).toEqual({ state: 'ignore' });
+  });
+
+  it('requires a linked paid debit behind a mid-month proration, in either line order', () => {
+    const previous = paidSubscription().latest_invoice as Stripe.Invoice;
+    const sub = paidSubscription({}, growth, 'gbp', previous);
+    const bill = sub.latest_invoice as Stripe.Invoice;
+    const [credit, debit] = bill.lines.data;
+    for (const line of bill.lines.data) {
+      line.amount /= 2;
+      line.period = { ...line.period, start: line.period.start + 15 * 86400 };
+    }
+    bill.amount_due = bill.amount_paid = bill.payments!.data[0].amount_paid = 3500;
+    const decide = () => billingUpdateFor(sub, new Date(), [previous]);
+    expect(billingUpdateFor(sub)).toEqual({ state: 'ignore' });
+    expect(decide()).toMatchObject({ state: 'live', planKey: 'growth' });
+    bill.lines.data.reverse();
+    expect(decide()).toMatchObject({ state: 'live', planKey: 'growth' });
+    previous.status = 'open';
+    expect(decide()).toEqual({ state: 'ignore' });
+    previous.status = 'paid';
+    debit.pricing!.price_details!.price = 'price_other';
+    expect(decide()).toEqual({ state: 'ignore' });
+    debit.pricing!.price_details!.price = 'price_growth';
+    credit.parent!.subscription_item_details!.proration_details!.credited_items!.invoice_line_items = ['il_other'];
+    expect(decide()).toEqual({ state: 'ignore' });
   });
 
   it('dates an end with Stripe’s own date where it keeps one', () => {
@@ -734,6 +818,33 @@ describe('Stripe webhook', () => {
     expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
   });
 
+  it('uses invoice.paid only to re-read the subscription and linked payments, retrying a lookup failure', async () => {
+    const { service, repo } = makeService(null);
+    const previous = paidSubscription().latest_invoice as Stripe.Invoice;
+    const sub = paidSubscription({}, growth, 'gbp', previous);
+    const lookup = vi.spyOn(stripeClient().subscriptions, 'retrieve')
+      .mockResolvedValue(sub as Stripe.Response<Stripe.Subscription>);
+    const prior = vi.spyOn(stripeClient().invoices, 'retrieve')
+      .mockRejectedValueOnce(new Error('Offline invoice read failed'))
+      .mockResolvedValue(previous as Stripe.Response<Stripe.Invoice>);
+    const { body, header } = signed({
+      type: 'invoice.paid', livemode: false,
+      data: { object: { object: 'invoice', id: 'in_old', parent: { subscription_details: { subscription: sub.id } } } },
+    });
+    const send = () => service.paymentWebhook('stripe', body, header);
+    expect(await send()).toEqual({ ok: false, retry: true });
+    expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
+    expect(await send()).toEqual({ ok: true, retry: false });
+    expect(lookup).toHaveBeenCalledWith(sub.id, { expand: ['latest_invoice.payments'] });
+    expect(prior).toHaveBeenCalledWith(previous.id, { expand: ['payments'] });
+    expect(repo.applyBillingUpdate).toHaveBeenCalledWith(
+      'stripe', expect.objectContaining({ state: 'live', planKey: 'growth' }), expect.any(Date), 7
+    );
+    sub.latest_invoice = previous;
+    expect(await send()).toEqual({ ok: true, retry: false });
+    expect(repo.applyBillingUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('starts the plan when checkout completes, reading the subscription fresh', async () => {
     const lookup = vi
       .spyOn(StripePaymentProvider.prototype, 'subscriptionFor')
@@ -778,6 +889,13 @@ describe('Stripe webhook', () => {
         data: { object: { object: 'checkout.session', subscription: 'sub_1' } },
       });
       expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
+      if (n === 2) {
+        expect(lookup).toHaveBeenCalledTimes(1);
+        expect(repo.billingRevision).not.toHaveBeenCalled();
+        expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
+        lookup.mockRestore();
+        continue;
+      }
       expect(lookup).toHaveBeenCalledTimes(2);
       expect(repo.billingRevision.mock.calls).toEqual([
         [
@@ -792,7 +910,7 @@ describe('Stripe webhook', () => {
         ],
       ]);
       // only the read made after it can be applied
-      expect(repo.applyBillingUpdate).toHaveBeenCalledTimes(n === 2 ? 0 : 1);
+      expect(repo.applyBillingUpdate).toHaveBeenCalledTimes(1);
       lookup.mockRestore();
     }
   });

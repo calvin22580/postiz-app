@@ -19,6 +19,7 @@
 // closure attempt holds them with its own token (two tabs of one account are
 // two attempts), checks again before each cancellation call, and lets go of
 // or closes with its own hold only; a hold doesn't lapse while a call may run.
+import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
@@ -333,12 +334,7 @@ const syntheticStripe = () => {
   // a subscription on Stripe, for the organisation and plan in metadata
   const add = (id: string, metadata: Row, change: Row = {}) => {
     subscriptions.set(id, {
-      id,
-      object: 'subscription',
-      status: 'active',
-      customer: 'cus_1',
-      metadata,
-      items: { data: [{ id: `si_${id}`, price: { lookup_key: stripeLookupKey(metadata.plan) } }] },
+      ...paidSubscription({ id, metadata }, PAID_PLANS.find((p) => p.key === metadata.plan)),
       billing_cycle_anchor: Math.floor(Date.now() / 1000),
       ...change,
     });
@@ -1556,7 +1552,7 @@ describe('a payment page and account closure for the same business', () => {
     await expect(app.remove()).rejects.toMatchObject(blocked);
   });
 
-  const ourPrice = { items: { data: [{ id: 'si_page', price: { lookup_key: stripeLookupKey(starter.key) } }] } };
+  const ourPrice = (id: string) => ({ items: paidSubscription({ id }).items });
   const notOurPrice = { items: { data: [{ id: 'si_page', price: { lookup_key: 'price_not_ours' } }] } };
   const over = (status: string) => ({ status, ended_at: Math.floor(NOW.getTime() / 1000) });
   it.each([
@@ -1586,7 +1582,7 @@ describe('a payment page and account closure for the same business', () => {
       expect(await deliver(restarted.plans, 'checkout.session.completed', stripe.completed(0, sub))).toEqual(OK);
       expect(store.open('sole')).toBe(2);
       // Stripe decides: the page that completed with it settles, and only that one
-      stripe.set(sub, decided);
+      stripe.set(sub, typeof decided === 'function' ? decided(sub) : decided);
       expect(await deliver(restarted.plans, type, { object: 'subscription', id: sub })).toEqual(OK);
       expect(store.checkouts('sole')).toEqual([
         expect.objectContaining({ externalId: sub, outcome: 'completed', settledAt: NOW }),

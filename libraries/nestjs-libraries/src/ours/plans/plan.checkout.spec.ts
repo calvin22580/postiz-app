@@ -11,6 +11,7 @@
 // business, whichever is saved first (PlanRepository). account.deletion.spec.ts
 // runs the whole flow with account closure, and plan.closure.db.spec.ts on
 // PostgreSQL.
+import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
 import { HttpException, Logger } from '@nestjs/common';
@@ -191,14 +192,7 @@ describe('PlanService and a signed Checkout event', () => {
     delete process.env.OURS_STRIPE_WEBHOOK_SECRET;
   });
 
-  const subscription = {
-    id: 'sub_1',
-    object: 'subscription',
-    status: 'active',
-    customer: 'cus_1',
-    metadata: { organizationId: 'org-1', plan: growth.key },
-    items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey(growth.key) } }] },
-  } as unknown as Stripe.Subscription;
+  const subscription = paidSubscription({}, growth);
 
   // PlanService over a repository that records what it is asked
   const makeService = () => {

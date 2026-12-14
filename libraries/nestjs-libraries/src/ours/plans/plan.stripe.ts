@@ -6,7 +6,7 @@
 //   second checkout finds the first one's subscription instead of paying
 //   twice.
 // - A first plan goes through Stripe Checkout. The plan changes when Stripe's
-//   webhook says the subscription is active, never on the redirect back.
+//   webhook confirms payment for the active plan, never on the redirect back.
 // - Moving between plans, card details, invoices and cancelling go through
 //   Stripe's customer portal.
 // - Prices are found by lookup key (stripeLookupKey) and must match the
@@ -16,6 +16,7 @@ import { HttpException, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import Stripe from 'stripe';
 import {
+  PAID_PLANS,
   PlanDefinition,
   planForStripeLookupKey,
   pricingDisplay,
@@ -33,7 +34,8 @@ import type {
 
 const CHECKOUT_FAILED = 'We couldn’t open the payment page. Please try again, or get in touch and we’ll sort it out.';
 
-// subscriptions that still give the owner their plan
+// Existing subscriptions to manage in the portal, including during collection.
+// Granting a plan is stricter (billingUpdateFor).
 export const LIVE_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = ['active', 'trialing', 'past_due'];
 // subscriptions that are over (or paused): the plan ends. "incomplete" means
 // the first payment hasn't gone through yet, so we wait.
@@ -56,6 +58,7 @@ export const TERMINAL_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = ['ca
 export const STRIPE_PLAN_EVENTS = [
   'checkout.session.completed',
   'checkout.session.expired',
+  'invoice.paid',
   'customer.subscription.created',
   'customer.subscription.updated',
   'customer.subscription.deleted',
@@ -217,7 +220,13 @@ export class StripePaymentProvider implements PlanPaymentProvider {
           return { state: 'ignore' };
         }
         const subscription = await this.subscriptionFor(event);
-        return subscription ? billingUpdateFor(subscription) : { state: 'ignore' };
+        if (!subscription) return { state: 'ignore' };
+        const previous = await this.creditedInvoices(subscription);
+        const decision = billingUpdateFor(subscription, new Date(), previous);
+        if (subscription.status === 'active' && decision.state === 'ignore') {
+          this._logger.warn('Stripe subscription active without a verified payment for the current plan. Check billing.');
+        }
+        return decision;
       },
     };
   }
@@ -242,17 +251,37 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   // The subscription an event is about, read fresh from Stripe so events
   // arriving out of order still end in the right state.
   async subscriptionFor(event: Stripe.Event): Promise<Stripe.Subscription | null> {
-    const object = event.data.object as { object?: string; id?: string; subscription?: unknown };
+    const object = event.data.object as Stripe.Subscription | Stripe.Checkout.Session | Stripe.Invoice;
     const id =
       object.object === 'subscription'
         ? object.id
-        : typeof object.subscription === 'string'
-          ? object.subscription
-          : (object.subscription as { id?: string } | null)?.id;
-    if (!id) {
-      return null;
+        : object.object === 'invoice'
+          ? referenceId(object.parent?.subscription_details?.subscription)
+          : referenceId(object.subscription);
+    if (!id) return null;
+    const subscription = await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] });
+    const live = !this.isTest();
+    if (subscription.id !== id || subscription.livemode !== live) return null;
+    if (event.livemode !== undefined && event.livemode !== live) return null;
+    return subscription;
+  }
+
+  // A credit names its original bill. Limit the reads to one per step up
+  // our monthly tiers. Never carry payment evidence between deliveries.
+  private async creditedInvoices(sub: Stripe.Subscription): Promise<Stripe.Invoice[]> {
+    const previous: Stripe.Invoice[] = [];
+    if (sub.status !== 'active' || sub.pending_update || sub.pause_collection || !planForItem(sub)) return previous;
+    let invoice = sub.latest_invoice;
+    while (invoice && typeof invoice !== 'string' && previous.length < PAID_PLANS.length - 1) {
+      if (invoice.billing_reason !== 'subscription_update' || !settled(sub, invoice)) break;
+      const credit = invoice.lines?.data?.find((line) => line.amount < 0);
+      const id = credit && creditedItems(credit)?.invoice;
+      if (!id || id === invoice.id || previous.some((prior) => prior.id === id)) break;
+      invoice = await this._stripe.invoices.retrieve(id, { expand: ['payments'] });
+      if (invoice.id !== id) break;
+      previous.push(invoice);
     }
-    return this._stripe.subscriptions.retrieve(id);
+    return previous;
   }
 
   private async priceFor(plan: PlanDefinition) {
@@ -424,22 +453,119 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   }
 }
 
-// What a subscription means for our plan row
-export const billingUpdateFor = (subscription: Stripe.Subscription, now: Date = new Date()): BillingUpdate => {
-  const orgId = subscription.metadata?.organizationId;
-  if (!orgId) {
-    return { state: 'ignore' };
+// OURS (2026-12-14): a signed event asks us to look again. Only the current
+// subscription and actual Stripe payments can buy more allowance.
+const referenceId = (value: string | { id: string } | null | undefined) =>
+  typeof value === 'string' ? value : value?.id;
+
+const planForItem = (sub: Stripe.Subscription) => {
+  const item = sub.items?.data?.[0];
+  const price = item?.price;
+  const plan = planForStripeLookupKey(price?.lookup_key);
+  if (!plan || !price.id || !item.id || item.subscription !== sub.id) return null;
+  if (sub.items.has_more !== false || sub.items.data.length !== 1 || item.quantity !== 1) return null;
+  if (!Number.isSafeInteger(item.current_period_start) || !Number.isSafeInteger(item.current_period_end)) return null;
+  if (typeof sub.livemode !== 'boolean' ||
+      sub.currency !== pricingDisplay().currency.toLowerCase() || price.currency !== sub.currency ||
+      price.livemode !== sub.livemode || price.unit_amount !== plan.monthlyPence ||
+      (price.unit_amount_decimal != null && Number(price.unit_amount_decimal) !== plan.monthlyPence) ||
+      price.type !== 'recurring' || price.billing_scheme !== 'per_unit' || price.transform_quantity ||
+      price.recurring?.interval !== 'month' || price.recurring.interval_count !== 1 ||
+      price.recurring.usage_type !== 'licensed') return null;
+  return plan;
+};
+
+// A zero bill, a write-off or marking an invoice paid out of band is not a
+// successful charge. Clover exposes the actual allocation via InvoicePayment.
+const settled = (sub: Stripe.Subscription, invoice: Stripe.Invoice) =>
+  !!invoice.id && invoice.status === 'paid' && invoice.livemode === sub.livemode &&
+  invoice.currency === sub.currency && !!referenceId(sub.customer) &&
+  referenceId(invoice.customer) === referenceId(sub.customer) &&
+  invoice.parent?.type === 'subscription_details' &&
+  referenceId(invoice.parent.subscription_details?.subscription) === sub.id &&
+  Number.isSafeInteger(invoice.amount_due) && invoice.amount_due > 0 &&
+  invoice.amount_paid === invoice.amount_due && invoice.amount_remaining === 0 &&
+  invoice.payments?.data?.some((p) =>
+    p.status === 'paid' && p.livemode === sub.livemode && p.currency === sub.currency &&
+    referenceId(p.invoice) === invoice.id && p.amount_paid === invoice.amount_paid &&
+    ((p.payment?.type === 'payment_intent' && !!referenceId(p.payment.payment_intent)) ||
+     (p.payment?.type === 'charge' && !!referenceId(p.payment.charge)))
+  );
+
+const linePrice = (line: Stripe.InvoiceLineItem) => referenceId(line.pricing?.price_details?.price);
+const creditedItems = (line: Stripe.InvoiceLineItem) =>
+  line.parent?.subscription_item_details?.proration_details?.credited_items;
+
+// A change can cost less than a month. Require the new debit and exactly
+// one credit for unused time. Stripe can credit an *unpaid* prior invoice,
+// so trace the credit to its paid debit, down to the original monthly bill.
+const paidForItem = (
+  sub: Stripe.Subscription,
+  invoice: Stripe.Invoice,
+  previous: readonly Stripe.Invoice[],
+  priceId: string,
+  credited?: Stripe.InvoiceLineItem
+): boolean => {
+  const item = sub.items.data[0];
+  const lines = invoice.lines?.data;
+  const change = invoice.billing_reason === 'subscription_update';
+  if (!settled(sub, invoice) || invoice.lines?.has_more !== false ||
+      lines?.length !== (change ? 2 : 1)) return false;
+  const debit = lines.find((l) => l.amount > 0);
+  if (!debit?.id || linePrice(debit) !== priceId || !Number.isSafeInteger(debit.period?.start)) return false;
+  if (debit.period.start < item.current_period_start || debit.period.start >= item.current_period_end) return false;
+  const matches = lines.every((line) => {
+    const details = line.parent?.subscription_item_details;
+    return line.invoice === invoice.id && line.currency === sub.currency && line.livemode === sub.livemode &&
+      Number.isSafeInteger(line.amount) && line.quantity === 1 && line.parent?.type === 'subscription_item_details' &&
+      details?.subscription === sub.id && details.subscription_item === item.id && details.proration === change &&
+      line.period?.end === item.current_period_end && line.period.start === debit.period.start;
+  });
+  if (!matches) return false;
+  if (credited && (creditedItems(credited)?.invoice_line_items?.[0] !== debit.id ||
+      credited.period.start < debit.period.start || -credited.amount > debit.amount)) return false;
+
+  // Mid-month charges vary with the remaining time. A full period must
+  // match the plan price, before any VAT added to the final payment.
+  if (debit.period.start === item.current_period_start) {
+    const fullPrice = credited
+      ? PAID_PLANS.some((p) => p.monthlyPence === debit.amount)
+      : debit.amount === item.price.unit_amount;
+    if (!fullPrice) return false;
   }
-  if (LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
-    const lookupKey = subscription.items.data[0]?.price?.lookup_key;
+  if (!change) {
+    return (invoice.billing_reason === 'subscription_create' || invoice.billing_reason === 'subscription_cycle') &&
+      debit.period.start === item.current_period_start && invoice.amount_paid >= debit.amount;
+  }
+  const credit = lines.find((l) => l.amount < 0);
+  if (!credit || debit.amount + credit.amount <= 0 || invoice.amount_paid < debit.amount + credit.amount) return false;
+  const source = creditedItems(credit);
+  const [prior, ...earlier] = previous;
+  const oldPrice = linePrice(credit);
+  return !!prior && source?.invoice === prior.id && source.invoice_line_items?.length === 1 &&
+    !!oldPrice && oldPrice !== priceId && paidForItem(sub, prior, earlier, oldPrice, credit);
+};
+
+// Unsettled changes (including past_due renewals) leave the last paid
+// decision, usage and billing anchor alone. Ends never need payment evidence.
+export const billingUpdateFor = (
+  subscription: Stripe.Subscription,
+  now: Date = new Date(),
+  previous: readonly Stripe.Invoice[] = []
+): BillingUpdate => {
+  const orgId = subscription.metadata?.organizationId;
+  if (typeof orgId !== 'string' || !orgId.trim() || !subscription.id) return { state: 'ignore' };
+  if (subscription.status === 'active' && !subscription.pending_update && !subscription.pause_collection) {
+    const plan = planForItem(subscription);
+    const invoice = subscription.latest_invoice;
+    if (!plan || !invoice || typeof invoice === 'string') return { state: 'ignore' };
+    const priceId = subscription.items.data[0].price.id;
+    if (!paidForItem(subscription, invoice, previous, priceId)) return { state: 'ignore' };
     return {
       state: 'live',
       orgId,
       externalId: subscription.id,
-      // an unknown price comes through as is, so it's logged as an error
-      planKey: planForStripeLookupKey(lookupKey)?.key || `stripe price ${lookupKey || 'without lookup key'}`,
-      // the allowance resets on the day Stripe bills, even if this event
-      // arrived late
+      planKey: plan.key,
       ...(subscription.billing_cycle_anchor ? { billingAnchor: new Date(subscription.billing_cycle_anchor * 1000) } : {}),
     };
   }
