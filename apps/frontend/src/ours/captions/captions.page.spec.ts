@@ -308,6 +308,30 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
   });
 
+  it('stops on a lost approval response, reports the uncertainty and refreshes once', async () => {
+    const mutate = vi.fn().mockResolvedValue(undefined);
+    const captions = [
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ];
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, mutate });
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error('offline'));
+    render(createElement(CaptionsPage));
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+
+    absent(null, 'captions-approve-all-progress', 'captions-approve-all-limit');
+    const message = screen.getByTestId('captions-approve-all-result').textContent;
+    expect(message).toContain('scheduled 1 post');
+    expect(message).toContain('couldn’t confirm');
+    expect(message).toContain('Instagram');
+    expect(message).toContain('calendar');
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
   it('retains linked Sandbox and real-channel approval workflows', () => {
     const captions = [
       makeCaption('c-1', 'facebook', '2026-12-14', { notInProfile: ['20% off'], previousText: 'Earlier draft.' }),

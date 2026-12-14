@@ -334,7 +334,11 @@ const ApproveAll: FC<{
   );
   const toCheck = waiting.filter((c) => c.notInProfile.length > 0).length;
   const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
-  const [result, setResult] = useState<{ ok: number; failed: { caption: Caption; reason: string }[] } | null>(null);
+  const [result, setResult] = useState<{
+    ok: number;
+    failed: { caption: Caption; reason: string }[];
+    unconfirmed?: Caption;
+  } | null>(null);
   const [limitReached, setLimitReached] = useState<{ reason: string; notTried: number } | null>(null);
 
   const run = async () => {
@@ -343,13 +347,19 @@ const ApproveAll: FC<{
     setLimitReached(null);
     const failed: { caption: Caption; reason: string }[] = [];
     let ok = 0;
+    let unconfirmed: Caption | undefined;
     for (const [i, caption] of waiting.entries()) {
       setProgress({ current: i + 1, total: waiting.length });
       const to = destinationFor(caption);
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
         body: JSON.stringify({ integrationId: to?.channelId, choice: to?.choice }),
-      });
+      }).catch(() => null);
+      // The server may already have scheduled this post. Stop without retrying.
+      if (!res) {
+        unconfirmed = caption;
+        break;
+      }
       if (res.ok) {
         ok++;
       } else {
@@ -364,7 +374,7 @@ const ApproveAll: FC<{
       }
     }
     setProgress(null);
-    setResult({ ok, failed });
+    setResult({ ok, failed, unconfirmed });
     onChanged();
   };
 
@@ -405,6 +415,13 @@ const ApproveAll: FC<{
       {result && (
         <div role="status" className="text-[14px] leading-[1.6]" data-testid="captions-approve-all-result">
           {result.ok > 0 && `Approved and scheduled ${result.ok} ${result.ok === 1 ? 'post' : 'posts'}. `}
+          {result.unconfirmed && (
+            <p>
+              We couldn’t confirm whether the {PLATFORMS[result.unconfirmed.platform].label} post for{' '}
+              {newDayjs(result.unconfirmed.scheduledFor).format('dddd')} was scheduled. We stopped here.
+              Check <Link href="/launches" prefetch={false} className="underline">your calendar</Link> before trying again.
+            </p>
+          )}
           {limitReached ? (
             <span data-testid="captions-approve-all-limit">
               <PlanMessage text={limitReached.reason} />
