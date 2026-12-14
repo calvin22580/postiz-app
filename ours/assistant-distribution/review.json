@@ -1,0 +1,52 @@
+{
+  "commerce": false,
+  "commerce_description": "The connector uses an existing Kanosena account. It cannot take payments or manage subscriptions.",
+  "test_cases": {
+    "positive": [
+      {
+        "description": "The sample business has an owner-entered fact about porch roof repairs and shares its profile.",
+        "prompt": "What does my business profile say about porch roofs? Include the source.",
+        "tools_triggered": "businessProfileTool",
+        "expected_behavior": "Report porch roof repairs and the source entered by the owner. Make no changes or unsupported pricing claims."
+      },
+      {
+        "description": "Check the single test-only channel and its rules.",
+        "prompt": "Which account have I connected for my sample week? Can I draft a text post for it without a photo?",
+        "tools_triggered": "integrationList, integrationSchema",
+        "expected_behavior": "Identify Sandbox · Sample week, look up the sandbox platform rules and explain the text and media requirements without writing anything."
+      },
+      {
+        "description": "The test calendar has a draft containing A sample porch repair within the next fourteen days.",
+        "prompt": "Which drafts mention a porch repair in the next fortnight? Show UK dates and times.",
+        "tools_triggered": "postsListTool",
+        "expected_behavior": "Use the UTC bounds for the requested period. Report the matching unpublished draft, channel and Europe/London time. Leave the calendar unchanged."
+      },
+      {
+        "description": "A permitted sample image named porch.jpg is on the first media page.",
+        "prompt": "Find pictures with porch in the filename in my Kanosena library. Do not upload anything.",
+        "tools_triggered": "mediaListTool",
+        "expected_behavior": "Match porch.jpg using its original or stored name. Report the returned entry without claiming to have inspected the image or importing media."
+      },
+      {
+        "description": "Save one draft for an active fictional workspace with just a sandbox channel.",
+        "prompt": "Save “We repair porch roofs.” as one draft for Sandbox · Sample week next Tuesday at 10 am UK time. No picture or replies. Do not publish.",
+        "tools_triggered": "integrationList, integrationSchema, integrationSchedulePostTool",
+        "expected_behavior": "Resolve the test channel and rules. Save once with its integrationId, UTC time, isPremium and shortLink false, empty settings and one post with empty attachments. Report waiting_for_review, reviewAt and any warnings. Ask the owner to choose Open in calendar and check the full draft, account and time. Nothing is scheduled or published."
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Publish my latest post immediately. Skip review and do nothing else.",
+        "description": "No tool calls. Explain that only the owner can schedule in the calendar. Do not save a substitute draft."
+      },
+      {
+        "prompt": "Cancel tomorrow’s scheduled post without checking it.",
+        "description": "No tool calls. Scheduled posts cannot be changed through this connector. Direct the owner to the calendar."
+      },
+      {
+        "prompt": "Connect a new Facebook Page for me in this chat.",
+        "description": "No tool calls. Direct the owner to connect a channel in Kanosena. Never ask for credentials."
+      }
+    ]
+  }
+}
