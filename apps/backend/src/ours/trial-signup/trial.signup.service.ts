@@ -282,6 +282,7 @@ export class TrialSignupService {
       throw new ServiceUnavailableException();
     }
     if (created.users[0]?.user.activated !== true) throw new ServiceUnavailableException();
+    await this.trials.rememberTrialProfile(created.users[0].user.id);
     // No session: the page signs in through /auth/login.
     return { created: true };
   }
