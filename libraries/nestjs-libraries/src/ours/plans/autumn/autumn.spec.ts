@@ -89,7 +89,7 @@ beforeEach(() => {
     OURS_STRIPE_ALLOW_LIVE: 'false', OURS_PUBLIC_TRIALS: 'false', OURS_TRIAL_ONLY: 'false',
     STRIPE_SECRET_KEY: '', STRIPE_PUBLISHABLE_KEY: '', OURS_STRIPE_SECRET_KEY: '', OURS_STRIPE_WEBHOOK_SECRET: '',
     OURS_REAL_CHANNEL_POSTS: 'false', OURS_ALLOW_DIRECT_POSTING: 'false',
-    ANTHROPIC_API_KEY: ' ', OURS_DATAFORSEO_LOGIN: '', OURS_DATAFORSEO_PASSWORD: ' ',
+    ANTHROPIC_API_KEY: '', OURS_DATAFORSEO_LOGIN: '', OURS_DATAFORSEO_PASSWORD: ' ',
     OURS_CURRENCY: 'GBP', OURS_VAT_REGISTERED: 'false', OURS_TRIAL_DAYS: '14',
   })) vi.stubEnv(key, value);
 });
@@ -115,7 +115,8 @@ describe('explicit local sandbox only', () => {
     ['STRIPE_SECRET_KEY', 'fake'], ['STRIPE_PUBLISHABLE_KEY', 'fake'],
     ['OURS_STRIPE_SECRET_KEY', 'fake'], ['OURS_STRIPE_WEBHOOK_SECRET', 'fake'],
     ['OURS_REAL_CHANNEL_POSTS', 'true'], ['OURS_ALLOW_DIRECT_POSTING', 'true'],
-    ['ANTHROPIC_API_KEY', ' fake '], ['OURS_DATAFORSEO_LOGIN', 'fake'], ['OURS_DATAFORSEO_PASSWORD', 'fake'],
+    ['ANTHROPIC_API_KEY', ' '], ['ANTHROPIC_API_KEY', ' fake '],
+    ['OURS_DATAFORSEO_LOGIN', 'fake'], ['OURS_DATAFORSEO_PASSWORD', 'fake'],
     ['OURS_CURRENCY', 'USD'], ['OURS_VAT_REGISTERED', 'true'], ['OURS_TRIAL_DAYS', '30'],
   ])('rejects unsafe %s (%s)', (key, value) => {
     vi.stubEnv(key, value);

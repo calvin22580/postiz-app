@@ -24,6 +24,9 @@ a payment card, a Stripe key or a connected social channel.
    live payments and real posting disabled. Omit Stripe keys, the Stripe
    webhook secret, paid AI keys and search provider credentials. Leave
    `OURS_CAPTION_WEEK_BUDGET` unset. Even a blank value blocks the sandbox.
+   Omit `ANTHROPIC_API_KEY` entirely. A value made of spaces still selects a paid writer.
+   If a paid writer or checker appears after a test week is reserved, the job
+   stops and returns the reservation before writing.
    Keep the defaults of GBP, 14 trial days and no added VAT for these tests.
 4. Start the local app and sign in as the business admin. Check for **Autumn
    sandbox** before selecting **Start test trial**. A page visit alone must

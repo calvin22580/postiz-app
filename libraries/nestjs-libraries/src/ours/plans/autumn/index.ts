@@ -30,7 +30,8 @@ function sandboxKey(orgId: string) {
     !env.OURS_STRIPE_SECRET_KEY?.trim() && !env.OURS_STRIPE_WEBHOOK_SECRET?.trim() &&
     env.OURS_PUBLIC_TRIALS !== 'true' && env.OURS_TRIAL_ONLY !== 'true' &&
     env.OURS_REAL_CHANNEL_POSTS !== 'true' && env.OURS_ALLOW_DIRECT_POSTING !== 'true' &&
-    !env.ANTHROPIC_API_KEY?.trim() && !env.OURS_DATAFORSEO_LOGIN?.trim() && !env.OURS_DATAFORSEO_PASSWORD?.trim() &&
+    // The writer factories treat any non-empty value, including whitespace, as a paid key.
+    !env.ANTHROPIC_API_KEY && !env.OURS_DATAFORSEO_LOGIN?.trim() && !env.OURS_DATAFORSEO_PASSWORD?.trim() &&
     display.currency === 'GBP' && !display.vatRegistered && trialDays(env) === 14 &&
     env.AUTUMN_SECRET_KEY && /^am_sk_test_[A-Za-z0-9_-]+$/.test(env.AUTUMN_SECRET_KEY) && env.OURS_AUTUMN_ORG_ID?.trim());
   if (orgId !== env.OURS_AUTUMN_ORG_ID) throw new HttpException('Sandbox access denied.', 403);

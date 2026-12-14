@@ -164,6 +164,17 @@ describe('caption factories and Autumn holds', () => {
     expect(f.failWeek).toHaveBeenCalledOnce();
   });
 
+  it('returns a sandbox hold if a paid writer becomes available after reservation', async () => {
+    vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', undefined);
+    const f = fixture();
+    await f.service.runWriting(org, week, facts, 'warm', undefined, null, ['facebook'], undefined, hold);
+    expect(f.stream).not.toHaveBeenCalled();
+    expect(f.memory.learn).not.toHaveBeenCalled();
+    expect(f.plans.giveBack).toHaveBeenCalledExactlyOnceWith(org, hold);
+    expect(f.plans.confirm).not.toHaveBeenCalled();
+    expect(f.failWeek).toHaveBeenCalledOnce();
+  });
+
   it('releases a hold and fails the attempt when default checker creation throws', async () => {
     vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', undefined);
     const f = fixture();

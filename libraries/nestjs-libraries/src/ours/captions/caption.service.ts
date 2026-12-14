@@ -333,13 +333,19 @@ export class CaptionService {
     try {
       writer ??= createCaptionWriter();
       if (checker === undefined) checker = createCaptionChecker();
+      // Keep an Autumn reservation demo-only even if the worker configuration
+      // changes after the claim. Brand learning also selects its own provider.
+      if (ticket?.period === null && (
+        guarded || captionWriterName() !== 'demo' || writer.name !== 'demo' ||
+        (checker && checker.name !== 'demo')
+      )) {
+        throw new CaptionWriterError('The test week requires demo writing.');
+      }
       // OURS (2026-12-14): a guarded week permits only these two calls.
       // Reading the existing brief is local. Learning could make a third call.
       let budget: CaptionWeekBudget | undefined;
       if (guarded) {
-        // An in-flight Autumn hold stays a simulation even if the mode changes.
-        if (ticket?.period === null ||
-            !(writer instanceof AnthropicCaptionWriter) || !(checker instanceof AnthropicCaptionChecker)) {
+        if (!(writer instanceof AnthropicCaptionWriter) || !(checker instanceof AnthropicCaptionChecker)) {
           throw new CaptionWriterError('The approved caption services are unavailable.');
         }
         budget = new CaptionWeekBudget(this._aiUsageService, orgId, week, writer.model, checker.model);
