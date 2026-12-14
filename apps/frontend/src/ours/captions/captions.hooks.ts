@@ -219,8 +219,9 @@ export interface CaptionChannel {
 
 export const useCaptionChannels = () => {
   const fetch = useFetch();
+  const orgId = useUser()?.orgId;
   return useSWR<{ sandboxEnabled: boolean; realEnabled: boolean; channels: CaptionChannel[] }>(
-    'ours-caption-channels',
+    orgId ? `ours-caption-channels:${orgId}` : null,
     async () => {
       const res = await fetch('/ours/captions/channels');
       if (!res.ok) throw new Error('load failed');

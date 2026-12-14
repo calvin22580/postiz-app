@@ -258,43 +258,36 @@ const RealChannelBar: FC<{
   </Notice>
 );
 
-const ChannelBar: FC<{
+const manualSummary = (total: number, waiting: number, approvedCount: number) => {
+  if (!total) return 'No drafts saved for this week.';
+  if (waiting === total) return `${total} ${total === 1 ? 'draft' : 'drafts'} saved for this week.`;
+  if (waiting > 0) return `${waiting} of ${total} posts ${waiting === 1 ? 'is a saved draft' : 'are saved drafts'}.`;
+  if (approvedCount === total) return total === 1 ? '1 post is approved.' : `All ${total} posts are approved.`;
+  if (approvedCount > 0) return `${approvedCount} of ${total} posts ${approvedCount === 1 ? 'is' : 'are'} approved.`;
+  return total === 1 ? '1 draft is rejected.' : `All ${total} drafts are rejected.`;
+};
+
+const ManualNote: FC<{ waiting: number; approvedCount: number; canConnect: boolean }> = ({
+  waiting, approvedCount, canConnect,
+}) => {
+  const calendar = <Link href="/launches" prefetch={false} className="underline">your calendar</Link>;
+  return (
+    <Notice testId="captions-channel-note">
+      {waiting > 0
+        ? <>Choose <strong>Copy text</strong>, then paste the draft into your social app. Copying doesn’t schedule or publish anything.</>
+        : approvedCount > 0
+          ? <>Open {calendar} to view your approved {approvedCount === 1 ? 'post' : 'posts'}.</>
+          : <>Choose <strong>Bring back</strong> on a rejected draft to edit or copy it.</>}
+      {waiting > 0 && canConnect && <> To schedule posts here, connect a channel in {calendar}.</>}
+    </Notice>
+  );
+};
+
+const SandboxChannelBar: FC<{
+  channels: CaptionChannel[];
   channelId: string | null;
   setChannelId: (id: string) => void;
-}> = ({ channelId, setChannelId }) => {
-  const { data } = useCaptionChannels();
-  if (!data) return null;
-  if (!data.sandboxEnabled && !data.realEnabled) {
-    return (
-      <Notice testId="captions-channel-note">
-        Your drafts are saved. To share one, choose Copy text and paste the words into a new post in your calendar.
-      </Notice>
-    );
-  }
-  if (!data.channels.length) {
-    return (
-      <Notice testId="captions-channel-note">
-        {data.realEnabled ? (
-          <>
-            To approve and schedule these posts, connect your social media
-            channels from{' '}
-            <Link href="/launches" className="underline">
-              your calendar
-            </Link>
-            .
-          </>
-        ) : (
-          <>
-            To try approving and scheduling, connect the Sandbox test channel from{' '}
-            <Link href="/launches" className="underline">
-              your calendar
-            </Link>
-            . It never publishes anything.
-          </>
-        )}
-      </Notice>
-    );
-  }
+}> = ({ channels, channelId, setChannelId }) => {
   return (
     <Notice testId="captions-channel-note">
       <label className="flex flex-wrap items-center gap-[10px]">
@@ -304,7 +297,7 @@ const ChannelBar: FC<{
           onChange={(e) => setChannelId(e.target.value)}
           className={SELECT_CLASS}
         >
-          {data.channels.map((c) => (
+          {channels.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
@@ -340,7 +333,7 @@ const ApproveAll: FC<{
     new Set([...targets.filter((d) => d.real), ...targets.filter((d) => !d.real)].map((d) => d.channelName))
   );
   const toCheck = waiting.filter((c) => c.notInProfile.length > 0).length;
-  const [progress, setProgress] = useState<number | null>(null);
+  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const [result, setResult] = useState<{ ok: number; failed: { caption: Caption; reason: string }[] } | null>(null);
   const [limitReached, setLimitReached] = useState<{ reason: string; notTried: number } | null>(null);
 
@@ -351,7 +344,7 @@ const ApproveAll: FC<{
     const failed: { caption: Caption; reason: string }[] = [];
     let ok = 0;
     for (const [i, caption] of waiting.entries()) {
-      setProgress(i + 1);
+      setProgress({ current: i + 1, total: waiting.length });
       const to = destinationFor(caption);
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
@@ -383,9 +376,9 @@ const ApproveAll: FC<{
     <div className="flex flex-col gap-[10px]">
       {progress !== null ? (
         <span className="text-[14px]" aria-live="polite" data-testid="captions-approve-all-progress">
-          Approving {progress} of {waiting.length}…
+          Approving {progress.current} of {progress.total}…
         </span>
-      ) : confirming ? (
+      ) : confirming && waiting.length > 0 ? (
         <div className="flex flex-wrap items-center gap-[10px]" data-testid="captions-approve-all-confirm">
           <span className="text-[14px]">
             Schedule {waiting.length} {waiting.length === 1 ? 'post' : 'posts'} on {listOf(names)}?
@@ -438,10 +431,10 @@ const ApproveAll: FC<{
 
 // Story Mode week progress: one segment per post, filled as each is approved.
 // Rejected posts drop out of the count.
-const WeekProgress: FC<{ week: CaptionWeek }> = ({ week }) => {
+const WeekProgress: FC<{ week: CaptionWeek; manualOnly?: boolean }> = ({ week, manualOnly = false }) => {
   const kept = week.captions.filter((c) => c.status !== 'REJECTED');
   const approved = kept.filter((c) => c.status === 'APPROVED').length;
-  if (!kept.length) return null;
+  if (!kept.length || (manualOnly && approved < kept.length)) return null;
   return (
     <div className="flex flex-col gap-[8px]" data-testid="captions-progress">
       <div className="flex gap-[4px]" aria-hidden="true">
@@ -457,7 +450,7 @@ const WeekProgress: FC<{ week: CaptionWeek }> = ({ week }) => {
       </div>
       <span className="text-[14px] font-[600]">
         {approved === kept.length
-          ? `All ${kept.length} posts approved. That’s your week.`
+          ? `${kept.length === 1 ? '1 post' : `All ${kept.length} posts`} approved. That’s your week.`
           : `${approved} of ${kept.length} approved`}
       </span>
     </div>
@@ -469,10 +462,14 @@ const ReviewBar: FC<{
   filter: Filter;
   setFilter: (f: Filter) => void;
   destinationFor: (caption: Caption) => Destination | null;
+  manualOnly: boolean;
   onChanged: () => void;
-}> = ({ week, filter, setFilter, destinationFor, onChanged }) => {
+}> = ({ week, filter, setFilter, destinationFor, manualOnly, onChanged }) => {
   const count = (status: Filter) =>
     status === 'all' ? week.captions.length : week.captions.filter((c) => c.status === status).length;
+  const filters = FILTERS.filter((f) => f.key !== 'APPROVED' || !manualOnly || count('APPROVED') > 0).map((f) =>
+    manualOnly && f.key === 'PENDING_APPROVAL' ? { ...f, label: 'Saved drafts' } : f
+  );
   const waiting = week.captions.filter(
     // a post whose time has passed can't be scheduled any more
     (c) => c.status === 'PENDING_APPROVAL' && new Date(c.scheduledFor).getTime() > Date.now() + week.minLeadMs
@@ -482,9 +479,9 @@ const ReviewBar: FC<{
       className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[16px]"
       data-testid="captions-review-bar"
     >
-      <WeekProgress week={week} />
+      <WeekProgress week={week} manualOnly={manualOnly} />
       <div role="tablist" aria-label="Show posts" className="flex flex-wrap gap-[8px]">
-        {FILTERS.map((f) => (
+        {filters.map((f) => (
           <button
             key={f.key}
             type="button"
@@ -503,26 +500,28 @@ const ReviewBar: FC<{
           </button>
         ))}
       </div>
-      {week.captions.some((c) => destinationFor(c)) && (
-        <ApproveAll waiting={waiting} destinationFor={destinationFor} onChanged={onChanged} />
-      )}
+      {/* A channel refresh can remove every destination while a batch is running.
+          Keep its result visible. ApproveAll hides the action if none are ready. */}
+      <ApproveAll waiting={waiting} destinationFor={destinationFor} onChanged={onChanged} />
     </div>
   );
 };
 
 const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = ({ week, onChanged }) => {
   const latestCopy = useRef<CaptionCopy | null>(null);
-  const { data: channels } = useCaptionChannels();
+  const { data, error } = useCaptionChannels();
+  // An old list can still be cached after a failed refresh.
+  const channels = error ? undefined : data;
   const { data: brandKit } = useBrandKit();
   const brandVersion = brandKit ? `${brandKit.colour}-${brandKit.updatedAt}` : 'default';
   // Sandbox only (as before real channels): one channel for every post
-  const [channelId, setChannelId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!channelId && channels?.channels.length) setChannelId(channels.channels[0].id);
-  }, [channels, channelId]);
+  const [selectedSandbox, setSelectedSandbox] = useState<string | null>(null);
+  const sandbox = channels?.channels.find((c) => c.id === selectedSandbox) ?? channels?.channels[0];
   // OURS_REAL_CHANNEL_POSTS: a channel per platform (its own first), and
   // what was picked from a channel's own list
   const realMode = !!channels?.realEnabled && channels.channels.length > 0;
+  const manualOnly =
+    !channels?.channels.length || (!channels.realEnabled && !channels.sandboxEnabled);
   const platforms = Array.from(new Set(week.captions.map((c) => c.platform)));
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [choices, setChoices] = useState<Record<string, string>>({});
@@ -531,11 +530,8 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
     return options.find((c) => c.id === picked[platform]) || options[0] || null;
   };
   const destinationFor = (caption: Caption): Destination | null => {
-    if (!channels) return null;
-    if (!realMode) {
-      const channel = channels.channels.find((c) => c.id === channelId);
-      return channel ? { channelId: channel.id, channelName: channel.name, real: false } : null;
-    }
+    if (!channels || manualOnly) return null;
+    if (!realMode) return sandbox ? { channelId: sandbox.id, channelName: sandbox.name, real: false } : null;
     const channel = channelFor(caption.platform);
     if (!channel) return null;
     return {
@@ -555,21 +551,28 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
   }, {} as Record<string, Caption[]>);
   const waiting = week.captions.filter((c) => c.status === 'PENDING_APPROVAL').length;
   const approvedCount = week.captions.filter((c) => c.status === 'APPROVED').length;
+  const activeFilter: Filter = filter === 'APPROVED' && manualOnly && !approvedCount ? 'all' : filter;
   const shown = Object.entries(days)
-    .map(([day, captions]) => [day, captions.filter((c) => filter === 'all' || c.status === filter)] as const)
+    .map(([day, captions]) => [day, captions.filter((c) => activeFilter === 'all' || c.status === activeFilter)] as const)
     .filter(([, captions]) => captions.length);
 
   return (
     <>
       <p className="text-[15px] leading-[1.6] text-textItemBlur" data-testid="captions-summary">
-        {waiting
-          ? `${waiting} of ${week.captions.length} posts are waiting for your approval.`
-          : approvedCount === week.captions.length
-          ? `All ${week.captions.length} posts are approved.`
-          : `Nothing is waiting for you. ${approvedCount} of ${week.captions.length} posts are approved.`}{' '}
-        {channels?.sandboxEnabled && !channels.realEnabled
-          ? 'Approval here is a test. To share a draft on your own account, choose Copy text and paste it into a new post in your calendar.'
-          : 'Nothing is posted until you approve it.'}
+        {!week.captions.length || manualOnly ? (
+          manualSummary(week.captions.length, waiting, approvedCount)
+        ) : (
+          <>
+            {waiting
+              ? `${waiting} of ${week.captions.length} posts are waiting for your approval.`
+              : approvedCount === week.captions.length
+              ? `All ${week.captions.length} posts are approved.`
+              : `Nothing is waiting for you. ${approvedCount} of ${week.captions.length} posts are approved.`}{' '}
+            {channels?.sandboxEnabled && !channels.realEnabled
+              ? 'Approval here is a test. To share a draft on your own account, choose Copy text and paste it into a new post in your calendar.'
+              : 'Nothing is posted until you approve it.'}
+          </>
+        )}
       </p>
       {week.demo && (
         <Notice tone="demo" testId="captions-demo-notice">
@@ -623,22 +626,27 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
           choices={choices}
           choose={(id, value) => setChoices((all) => ({ ...all, [id]: value }))}
         />
-      ) : (
-        <ChannelBar channelId={channelId} setChannelId={setChannelId} />
-      )}
+      ) : channels && !manualOnly ? (
+        <SandboxChannelBar channels={channels.channels} channelId={sandbox?.id ?? null} setChannelId={setSelectedSandbox} />
+      ) : week.captions.length > 0 ? (
+        <ManualNote waiting={waiting} approvedCount={approvedCount} canConnect={!!channels?.realEnabled} />
+      ) : null}
       <ReviewBar
         week={week}
-        filter={filter}
+        filter={activeFilter}
         setFilter={setFilter}
         destinationFor={destinationFor}
+        manualOnly={manualOnly}
         onChanged={onChanged}
       />
-      {!shown.length && (
+      {week.captions.length > 0 && !shown.length && (
         <p className="text-[15px] text-textItemBlur" data-testid="captions-filter-empty">
-          {filter === 'REJECTED'
+          {activeFilter === 'REJECTED'
             ? 'You haven’t rejected any posts.'
-            : filter === 'APPROVED'
+            : activeFilter === 'APPROVED'
             ? 'You haven’t approved any posts yet.'
+            : manualOnly
+            ? 'There are no saved drafts to show.'
             : 'Nothing is waiting for your approval.'}
         </p>
       )}
@@ -657,6 +665,7 @@ const WeekList: FC<{ week: CaptionWeek; onChanged: () => Promise<unknown> }> = (
               week={week}
               destination={destinationFor(c)}
               canConnect={realMode}
+              manualOnly={manualOnly}
               brandVersion={brandVersion}
               latestCopy={latestCopy}
               onChanged={onChanged}
@@ -842,13 +851,14 @@ export const CaptionsPage: FC = () => {
               <p className="text-[16px] leading-[1.6] text-textItemBlur">
                 We’ll write posts for up to five weekdays in the week starting{' '}
                 {formatDay(nextWeekStart)}, in a version for each channel your
-                plan includes, starting with the ones you’ve connected. Nothing
-                is posted until you approve it.
+                plan includes, starting with the ones you’ve connected. You can
+                edit and copy drafts without connecting an account. Writing
+                drafts doesn’t schedule or publish them.
               </p>
               <p className="text-[14px] leading-[1.6] text-textItemBlur">
-                We only use details from your business profile, so fewer
-                available facts can mean fewer days. A shorter finished week
-                still uses one week of your allowance.
+                A name and one service may give you just one day of drafts.
+                Add another service or the area you cover for more ideas.
+                A shorter finished week still uses one week of your allowance.
               </p>
               <Link
                 href="/business-profile"
@@ -920,7 +930,7 @@ export const CaptionsPage: FC = () => {
         </div>
       )}
 
-      {week?.status === 'READY' && <WeekList week={week} onChanged={() => mutate()} />}
+      {week?.status === 'READY' && <WeekList key={week.id} week={week} onChanged={() => mutate()} />}
 
       {/* before the first week, so the owner can set their nation first */}
       {!week && <UkDatesPanel />}

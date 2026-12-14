@@ -2,12 +2,12 @@
 // OURS (2026-12-12): switched-business recovery vs transient retry on /captions.
 // Offline render checks only; no running app, AI calls or network requests.
 import { createElement, type ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SWRConfig, type Cache } from 'swr';
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
-import { captionWeekKey, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { captionWeekKey, type CaptionWeek, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
   type BusinessProfile,
   profileNavigation,
@@ -142,6 +142,32 @@ afterEach(() => {
   vi.useRealTimers();
   cleanup();
   reloadSpy.mockRestore();
+});
+
+it('leaves the previous business’s channels behind while the next list loads', async () => {
+  const cache = new Map();
+  const first = { id: 'sandbox-a', name: 'Business A' };
+  request.mockImplementation(async (path: string) => {
+    expect(path).toBe('/ours/captions/channels');
+    return jsonResponse({
+      realEnabled: false,
+      sandboxEnabled: true,
+      channels: currentUser.value?.orgId === 'org-a' ? [first] : [],
+    });
+  });
+  const { result, rerender } = renderHook(() => useCaptionChannels(), {
+    wrapper: ({ children }) =>
+      createElement(SWRConfig, { value: { provider: () => cache } }, children),
+  });
+  await waitFor(() => expect(result.current.data?.channels).toEqual([first]));
+  currentUser.value = { orgId: 'org-b' };
+  rerender();
+  expect(result.current.data).toBeUndefined();
+  await waitFor(() => expect(result.current.data?.channels).toEqual([]));
+  currentUser.value = undefined;
+  rerender();
+  expect(result.current.data).toBeUndefined();
+  expect(request).toHaveBeenCalledTimes(2);
 });
 
 describe('CaptionsPage switched-business recovery vs transient retry', () => {
