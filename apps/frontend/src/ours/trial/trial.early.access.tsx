@@ -3,7 +3,7 @@ import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
 
 export function TrialEarlyAccess() {
-  const email = legalFacts().contactEmail;
+  const email = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || legalFacts().contactEmail;
   return (
     <div className="flex min-w-0 flex-col items-start text-sm leading-[1.5]">
       <p>To ask about early access, email us. Leave out passwords and codes.</p>

@@ -145,6 +145,8 @@ jobs:
               echo "Recheck the first-five prerequisites and start a fresh dispatch."
               exit 1
             fi
+            # Reject conflicting local switches before calling Cloudflare.
+            test "$(python3 -B check-controlled-trial.py --before-inventory)" = inventory-required
             # A Worker keeps omitted secrets. Verify names only, before building.
             stage="$(pnpm exec wrangler secret list --format json | python3 -B check-controlled-trial.py)"
           else

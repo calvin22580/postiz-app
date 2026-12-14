@@ -57,6 +57,8 @@ class ReleaseTest(unittest.TestCase):
         self.check(SOURCE, CLOSED, "", "closed")
         self.check(SOURCE, {**CLOSED, DIGEST: "obsolete"}, "", "closed")
         self.check(SOURCE, PUBLIC)
+        self.check(SOURCE, PRIVATE)
+        self.check(SOURCE, {**CLOSED, "PRIVATE_TEST_CONFIRMED": "invalid"})
         private = config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
         self.check(private, PRIVATE, "", "controlled")
         self.check(private, CLOSED)
@@ -94,6 +96,7 @@ class ReleaseTest(unittest.TestCase):
             "OURS_REAL_CHANNEL_POSTS", "OURS_ALLOW_DIRECT_POSTING", "DISABLE_X_ANALYTICS",
             "SANDBOX_CHANNEL_ENABLED", "OURS_TRIAL_HOURLY_LIMIT", "NOT_SECURED",
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
+            "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -153,12 +156,19 @@ esac
         temp = self.root / "temp"
         temp.mkdir()
         self.source.write_text(json.dumps(config()))
-        rerun = subprocess.run(
-            ["/bin/bash", "-c", SCRIPT], cwd=self.root, capture_output=True, text=True,
-            env={**PUBLIC, "PATH": str(self.root), "GITHUB_RUN_ATTEMPT": "2"},
-        )
-        self.assertEqual(rerun.returncode, 1)
-        self.assertFalse((self.root / "actions").exists())
+        for source, flags in [
+            (config(), {"GITHUB_RUN_ATTEMPT": "2"}),
+            (config(), {"PRIVATE_TEST_CONFIRMED": "true"}),
+            (config(), {"PRIVATE_SETTINGS_PRESENT": "true"}),
+            (CONFIG, {}),
+        ]:
+            self.source.write_text(json.dumps(source))
+            rejected = subprocess.run(
+                ["/bin/bash", "-c", SCRIPT], cwd=self.root, capture_output=True, text=True,
+                env={**PUBLIC, "PATH": str(self.root), "GITHUB_RUN_ATTEMPT": "1", **flags},
+            )
+            self.assertEqual(rejected.returncode, 1)
+            self.assertFalse((self.root / "actions").exists())
         for stage, cfg, env, read, deploy in [
             ("closed", SOURCE, {**CLOSED, DIGEST: "obsolete"}, 0, 0),
             ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0),

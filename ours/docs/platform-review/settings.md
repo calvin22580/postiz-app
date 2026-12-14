@@ -36,7 +36,7 @@ Instagram (Standalone) is not used: Meta no longer offers Instagram Login to new
 
 ## Secrets for the live site
 
-Put these on the Cloudflare Worker that serves app.kanosena.com (Workers & Pages → the app's Worker → Settings → Variables and Secrets → Add → type **Secret**). Never in chat, never in the repo.
+Use the [reviewed deployment procedure](../../deploy/cloudflare/README.md) for the Worker serving app.kanosena.com. Never edit Worker variables or secrets in the dashboard or via the settings API. This can detach the container and take the app offline. Keep values out of chat, logs and the repository.
 
 | Secret | Comes from |
 |---|---|

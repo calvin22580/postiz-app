@@ -1296,6 +1296,14 @@ function expectEarlyAccess(section: HTMLElement) {
 }
 
 describe('manual early-access enquiries', () => {
+  it('uses the configured public contact address and a fixed subject', async () => {
+    enablePublicTrials();
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT_EMAIL', 'access@example.invalid');
+    await refuseTrial('start');
+    const link = within(screen.getByRole('alert')).getByRole('link', { name: 'access@example.invalid' });
+    expect(link.getAttribute('href')).toBe('mailto:access@example.invalid?subject=Early%20access%20to%20Kanosena');
+  });
+
   it.each(['start', 'resend', 'complete'])('keeps %s refusals private', async step => {
     enablePublicTrials();
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');

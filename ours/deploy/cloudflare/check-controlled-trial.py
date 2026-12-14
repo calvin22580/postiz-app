@@ -32,7 +32,13 @@ def check_first_five_bindings(cfg, forbidden):
         "CLOUDFLARE_ACCESS_KEY", "CLOUDFLARE_SECRET_ACCESS_KEY",
     }
     if (not isinstance(required, list) or not baseline.issubset(required)
-            or len(set(required)) != len(required) or sys.stdin.isatty()):
+            or len(set(required)) != len(required)):
+        refuse()
+    if sys.argv[1:] == ["--before-inventory"]:
+        # Deliberately not a stage the deploy step can accept.
+        print("inventory-required")
+        sys.exit(0)
+    if sys.stdin.isatty():
         refuse()
     secrets = json.load(sys.stdin, object_pairs_hook=no_duplicates)
     if not isinstance(secrets, list):
@@ -51,6 +57,8 @@ def check_first_five_bindings(cfg, forbidden):
         refuse()
 
 try:
+    if sys.argv[1:] not in ([], ["--before-inventory"]):
+        refuse()
     source = pathlib.Path("wrangler.jsonc").read_text(encoding="utf-8")
     cfg = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", source), object_pairs_hook=no_duplicates)
     settings = cfg["vars"]
@@ -86,6 +94,8 @@ try:
     first_five = os.environ.get("FIRST_FIVE_CONFIRMED", "false")
     if first_five not in {"true", "false"}:
         refuse()
+    if sys.argv[1:] and first_five != "true":
+        refuse()
     if first_five == "true":
         # One occupied lifetime place and five more. Recount before dispatch.
         if mode != ("true", "6") or "env" in cfg:
@@ -99,9 +109,12 @@ try:
             refuse()
         check_first_five_bindings(cfg, forbidden | {
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID", "NOT_SECURED",
+            "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
         })
         print("first-five")
     elif mode == ("false", "0") and "OURS_TRIAL_TEST_UNTIL" not in settings:
+        if os.environ.get("PRIVATE_TEST_CONFIRMED", "false") != "false":
+            refuse()
         print("closed")
     elif mode == ("true", "1"):
         end = settings.get("OURS_TRIAL_TEST_UNTIL", "")
