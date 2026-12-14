@@ -1,0 +1,197 @@
+// OURS: server-only, fictional Autumn sandbox. No automatic enrolment.
+import { HttpException } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { METRICS, MeteredKey, PAID_PLANS, pricingDisplay, TRIAL_PLAN, trialDays } from '../plans.config';
+import { AutumnSnapshot, balance, check, features, inactive, parse, snapshot, validateCatalogue } from './validation';
+
+export type { AutumnSnapshot, AutumnSandbox };
+
+function loopback(origin: string) {
+  // Check the spelling too. URL normalises dot paths, alternate IPv4 forms and backslashes.
+  if (!/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?\/?$/i.test(origin)) return false;
+  try {
+    return new URL(origin).port !== '0';
+  } catch {
+    return false;
+  }
+}
+
+function sandboxKey(orgId: string) {
+  const env = process.env;
+  const display = pricingDisplay(env);
+  check(env.OURS_BILLING_MODE === 'autumn-sandbox' &&
+    (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
+    loopback(env.FRONTEND_URL ?? '') && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
+    env.OURS_PUBLIC_TRIALS !== 'true' && env.OURS_TRIAL_ONLY !== 'true' &&
+    display.currency === 'GBP' && !display.vatRegistered && trialDays(env) === 14 &&
+    env.AUTUMN_SECRET_KEY && /^am_sk_test_[A-Za-z0-9_-]+$/.test(env.AUTUMN_SECRET_KEY) && env.OURS_AUTUMN_ORG_ID?.trim());
+  if (orgId !== env.OURS_AUTUMN_ORG_ID) throw new HttpException('Sandbox access denied.', 403);
+  return env.AUTUMN_SECRET_KEY;
+}
+
+export function autumnSandbox(orgId: string): AutumnSandbox | null {
+  if (process.env.OURS_BILLING_MODE !== 'autumn-sandbox') return null;
+  sandboxKey(orgId);
+  return new AutumnSandbox(orgId);
+}
+
+const ai: Partial<Record<MeteredKey, [string, number]>> = {
+  captionWeeks: ['ai_caption_week', 20],
+  rewrites: ['ai_rewrite', 1],
+  profileBuilds: ['ai_profile_read', 5],
+  blogPosts: ['ai_blog_post', 10],
+};
+
+// Only the original in-process ticket can settle the locks, even across adapter instances.
+export type AutumnHold = { readonly metric: MeteredKey };
+const holds = new WeakMap<AutumnHold, { customer: string; locks: string[] }>();
+const missing = Symbol('missing');
+const ttl = 15 * 60 * 1000;
+
+class AutumnSandbox {
+  readonly #orgId: string;
+  readonly #customer: string;
+
+  constructor(orgId: string) {
+    this.#orgId = orgId;
+    this.#customer = 'qa_' + createHash('sha256').update('kanosena:autumn-sandbox:' + orgId).digest('hex');
+  }
+
+  async #post(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    const key = sandboxKey(this.#orgId);
+    try {
+      const response = await fetch('https://api.useautumn.com/v1/' + method, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-api-version': '2.6.0' },
+        body: JSON.stringify(method === 'plans.list' ? {} : { customer_id: this.#customer, ...params }),
+      });
+      if (method === 'customers.get' && response.status === 404) return missing;
+      if (response.ok) return await response.json();
+    } catch {
+      // Neither network exceptions nor provider responses are safe to forward.
+    }
+    throw new HttpException('Sandbox billing is unavailable.', 503);
+  }
+
+  async read(): Promise<AutumnSnapshot> {
+    validateCatalogue(await this.#post('plans.list'));
+    const data = await this.#post('customers.get');
+    return data === missing ? inactive('unstarted') : snapshot(data, this.#customer);
+  }
+
+  async startTrial(): Promise<AutumnSnapshot> {
+    const current = await this.read();
+    if (current.status !== 'unstarted') return current;
+    // Only the creator can attach. A race or an interrupted creation grants nothing.
+    const creationId = randomUUID();
+    const customer = await this.#post('customers.get_or_create', {
+      create_in_stripe: false, send_email_receipts: false,
+      config: { disable_overage_billing: true },
+      metadata: { fictional: true, creation_id: creationId },
+    });
+    check(snapshot(customer, this.#customer, creationId).status === 'trial-ended');
+    return this.#attach(TRIAL_PLAN.key);
+  }
+
+  async simulatePaid(planKey: string): Promise<AutumnSnapshot> {
+    const plan = PAID_PLANS.find((p) => p.key === planKey);
+    if (!plan) throw new HttpException('Unknown sandbox plan.', 400);
+    const current = await this.read();
+    if (current.status === 'unstarted') throw new HttpException('Start the sandbox trial first.', 403);
+    if (current.planKey === planKey) return current;
+    check(plan.monthlyPence !== null);
+    const price = plan.monthlyPence / 100;
+    const preview = await this.#post('billing.preview_attach', attachParams(planKey));
+    const amounts = z.object({ total: z.number().finite(), subtotal: z.number().finite().optional() });
+    const quote = parse(amounts.extend({
+      customer_id: z.literal(this.#customer), currency: z.literal('gbp'),
+      incoming: z.array(z.object({
+        plan_id: z.literal(planKey),
+        plan: z.object({ id: z.literal(planKey), price: z.object({ amount: z.literal(price) }) }).optional(),
+      })).length(1),
+      redirect_to_checkout: z.literal(false).optional(),
+      next_cycle: amounts.nullish(),
+    }), preview);
+    // No-billing previews may be zero. Only a paid switch can have a prorated current cycle.
+    const next = quote.next_cycle;
+    if (next) check(next.total === price && (next.subtotal ?? price) === price);
+    check((quote.subtotal ?? quote.total) === quote.total);
+    check(quote.total === price || quote.total === 0 ||
+      (current.status === 'active' && next && quote.total < price));
+    return this.#attach(planKey);
+  }
+
+  async #attach(planKey: string) {
+    const result = await this.#post('billing.attach', attachParams(planKey));
+    parse(z.object({
+      customer_id: z.literal(this.#customer), payment_url: z.null().optional(),
+      invoice: z.null().optional(), required_action: z.null().optional(), client_secret: z.null().optional(),
+    }), result);
+    const updated = await this.read();
+    check(updated.planKey === planKey && (updated.status === 'trial' || updated.status === 'active'));
+    return updated;
+  }
+
+  async reserve(metric: MeteredKey): Promise<AutumnHold> {
+    check(METRICS.some(({ key }) => key === metric));
+    const state = await this.read();
+    const weighted = ai[metric];
+    const used = state.usage[metric];
+    if (used === undefined || used >= state.limits[metric] ||
+        (weighted && state.credits.used + weighted[1] > state.credits.limit)) {
+      throw exhausted();
+    }
+    const locks: string[] = [];
+    const reserveOne = async (feature: string, pool: string, cost: number, limit: number) => {
+      const id = randomUUID();
+      const data = await this.#post('balances.check', {
+        feature_id: feature, required_balance: 1, send_event: true,
+        // Omit overage_behavior. Autumn defaults to reject. Both explicit modes permit overspend or partial holds.
+        lock: { enabled: true, lock_id: id, expires_at: Date.now() + ttl },
+      });
+      const { allowed } = parse(z.object({ allowed: z.boolean() }), data);
+      if (allowed) locks.push(id);
+      parse(z.object({ customer_id: z.literal(this.#customer) }), data);
+      if (!allowed) throw exhausted();
+      const result = parse(z.object({ required_balance: z.literal(cost), balance }), data);
+      check(result.balance.feature_id === pool && result.balance.granted === limit);
+    };
+    try {
+      await reserveOne(features[metric], features[metric], 1, state.limits[metric]);
+      if (weighted) await reserveOne(weighted[0], 'ai_credits', weighted[1], state.credits.limit);
+    } catch (error) {
+      await this.#finalize(locks, 'release');
+      throw error;
+    }
+    const hold = Object.freeze({ metric });
+    holds.set(hold, { customer: this.#customer, locks });
+    return hold;
+  }
+
+  async settle(hold: AutumnHold, action: 'release' | 'confirm'): Promise<void> {
+    const entry = holds.get(hold);
+    if (!entry || entry.customer !== this.#customer || !['release', 'confirm'].includes(action)) {
+      throw new HttpException('Invalid sandbox reservation.', 403);
+    }
+    sandboxKey(this.#orgId);
+    holds.delete(hold);
+    await this.#finalize(entry.locks, action);
+  }
+
+  async #finalize(locks: string[], action: 'release' | 'confirm') {
+    const results = await Promise.allSettled(locks.map(async (lock_id) => {
+      const data = await this.#post('balances.finalize', { lock_id, action });
+      parse(z.object({ success: z.literal(true) }), data);
+    }));
+    check(results.every((result) => result.status === 'fulfilled'));
+  }
+}
+
+function attachParams(plan_id: string) {
+  return { plan_id, no_billing_changes: true, redirect_mode: 'never' };
+}
+
+function exhausted() {
+  return new HttpException('This sandbox allowance is unavailable or used up.', 403);
+}
