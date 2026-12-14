@@ -43,11 +43,23 @@ Use the existing `public/site.css` as the base. Marketing styles live in
 
 The homepage's `public/demo.js` switches between prewritten drafts and a
 sample chat. Edits, rewrites and calendar previews are local to the page.
-Keep both examples readable without JavaScript. The homepage and the public
-guide at `/ai-assistants/` share the same first request in `build-pages.mjs`.
-`public/marketing.js` copies only that text on request and selects it for
-manual copying if clipboard access fails. Signed-in setup uses
-`/connect-claude` on the app host. Availability depends on the account.
+Keep both examples readable without JavaScript. The homepage’s simple
+request works in chat without connecting an account.
+
+## AI assistant guides
+
+Edit `pages/assistants.mjs` for the public connection prompt at
+`/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
+other MCP guides. Each page includes its full prompt plus a static
+`prompt.txt` alongside it. The guide prompts ask for manual setup, owner
+sign-in and separate confirmation before saving one draft. No live
+discovery, sign-in or configuration change happens on this site. Keep
+availability and client instructions under review before release.
+
+`public/assistants.css` only styles these pages. `public/marketing.js`
+copies the chosen prompt or server address on request and selects it
+for manual copying if clipboard access fails. The existing signed-in
+`/connect-claude` page on the app host is for reviewing saved drafts.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 copy the matching PNG from `apps/frontend/public/icons/platforms/` into

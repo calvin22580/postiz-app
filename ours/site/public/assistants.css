@@ -1,0 +1,120 @@
+/* OURS (2026-12-14): connection guides only. */
+main .wrap { max-width: 1060px }
+.hero { text-align: center; padding: 22px 0 104px }
+.hero .crumbs ol { margin-bottom: 18px }
+.hero .eyebrow { margin-bottom: 6px }
+.hero h1 { margin: auto; max-width: none }
+.hero .lede { margin: 16px auto 0; max-width: 32em; text-wrap: balance }
+.guide-start, .guide-pair {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(28px, 5vw, 72px); align-items: start;
+}
+.guide-start { margin-top: -64px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px }
+.guide-start > div { padding: clamp(20px, 2.4vw, 32px) }
+.prompt-card {
+  background: white; border: var(--edge); border-radius: 24px 24px 24px 5px;
+  box-shadow: 4px 5px var(--k-ink); position: relative;
+}
+.guide-start h2, .guide-block h2 {
+  font: 400 clamp(23px, 2.6vw, 32px)/1.26 var(--k-font-display);
+  letter-spacing: -.012em;
+}
+.guide-start h2 { font-size: clamp(21px, 2vw, 25px) }
+.guide-start p, .guide-block p { margin-top: 12px; line-height: 1.48 }
+.prompt-card #copy-request { margin: 0 }
+.prompt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; margin-top: 18px }
+.guide-start a, .guide-block a { font-weight: 700 }
+.guide-start .entry-check { padding-top: 0; margin-top: 44px }
+.entry-check strong {
+  display: inline-block; font: 700 25px/1.15 var(--k-font-hand);
+  padding: 4px 12px; background: var(--k-pool); border: var(--edge); border-radius: 10px; transform: rotate(-3deg);
+}
+.entry-check p { margin: 20px 0 10px }
+details.help, .prompt-card details { border-top: 1px solid var(--k-line); margin-top: 20px }
+.help summary, .prompt-card summary { padding-top: 12px; cursor: pointer; font-weight: 700 }
+#first-request, .guide-block code {
+  font: 400 16px/1.55 var(--k-font-ui); white-space: pre-wrap;
+  user-select: all; -webkit-user-select: all; overflow-wrap: anywhere;
+}
+#first-request { max-height: 19em; padding: 14px; background: var(--k-cloud); border-radius: 12px; overflow: auto }
+.guide-block.wrap { padding-top: clamp(46px, 5vw, 70px) }
+.client-list {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-top: 24px;
+}
+.client-list a {
+  grid-column: span 2; border-radius: 18px; background: white; border: 2px solid transparent;
+  color: inherit; line-height: 1.3; display: flex; align-items: center; gap: 14px; padding: 18px;
+  text-decoration: none; box-shadow: var(--k-shadow-card);
+}
+.client-list a:nth-child(n+4), .other-guides .client-list a { grid-column: span 3 }
+.client-list a:hover, .client-list a:target { border-color: var(--k-ink); box-shadow: 3px 4px var(--k-ink) }
+.client-list a::after { content: "→"; margin-left: auto; font-size: 22px; color: var(--k-violet-deep) }
+.client-list strong { font-size: 20px }
+.client-list small, .setup-list small { display: block; margin-top: 4px; color: var(--k-muted); font-weight: 500; font-size: 15px }
+.client-list svg {
+  background: var(--k-butter); border: var(--edge); border-radius: 12px; padding: 6px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  transform: rotate(-5deg);
+}
+.client-list a:nth-child(2n) svg { background: var(--k-pool); transform: rotate(5deg) }
+.client-list a:nth-child(3n) svg { background: var(--k-bubble) }
+.guide-block .server {
+  margin-top: 26px; border: 2px dashed #9488bd; border-radius: 18px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 18px 22px;
+}
+.server button { margin-left: auto }
+.server [role=status]:empty { display: none }
+.server [role=status] { margin: 0; font-size: 15px; flex-basis: 100%; color: var(--k-violet-deep) }
+.guide-block code { font: 500 .91em/1.5 ui-monospace, monospace; color: #46249a }
+.setup-list { margin: 26px 0 0; padding: 0; list-style: none; counter-reset: step }
+.setup-list li {
+  position: relative; padding: 24px 24px 24px 84px; background: white;
+  border-radius: 18px; margin-top: 12px; box-shadow: var(--k-shadow-card);
+}
+.setup-list li::before {
+  position: absolute; left: 24px; top: 22px; width: 38px; height: 38px;
+  display: grid; place-items: center; background: var(--k-butter); border: var(--edge); border-radius: 12px;
+  font: 400 19px/1 var(--k-font-display); transform: rotate(-5deg); content: counter(step); counter-increment: step;
+}
+ul.setup-list li::before { content: "→"; background: var(--k-pool) }
+.guide-block h3 { font-size: 22px; line-height: 1.3 }
+.setup-list p { max-width: 44em; margin-top: 6px }
+.setup-list .btn, .command { margin-top: 14px }
+.guide-block .command { display: block; background: var(--k-cloud); padding: 14px; border-radius: 10px }
+.owner-checks { background: white; padding: 0 0 56px; margin-top: 64px }
+.owner-checks h2 { margin-bottom: 28px }
+.guide-block blockquote {
+  font-weight: 600; margin: 22px 0; padding: 20px; background: var(--k-butter);
+  border: var(--edge); border-radius: 18px 18px 18px 4px; box-shadow: 3px 4px var(--k-ink);
+}
+@media (max-width: 840px) {
+  .client-list { grid-template-columns: 1fr 1fr }
+  .client-list a:nth-child(n) { grid-column: auto }
+  .client-list a:only-child, .client-list a:last-child:nth-child(odd) { grid-column: 1/-1 }
+  .prompt-actions { gap: 14px; font-size: 16px }
+}
+@media (max-width: 700px) {
+  .guide-start, .guide-pair, .client-list { grid-template-columns: minmax(0, 1fr) }
+  .hero { padding: 14px 0 74px }
+  .hero .crumbs ol { margin-bottom: 16px }
+  .hero .eyebrow { font-size: 12px }
+  .hero h1 { line-height: 1.42 }
+  .hero .lede { margin-top: 12px; font-size: 17px }
+  .guide-start { margin-top: -44px }
+  .guide-start .entry-check { margin-top: 22px; padding: 0 4px }
+  .guide-start p { font-size: 16px }
+  .entry-check strong { font-size: 23px }
+  .client-list a { padding: 14px }
+  .server button { margin-left: 0 }
+  .setup-list li { padding: 18px }
+  .setup-list li::before { top: 16px; left: 18px; width: 32px; height: 32px; font-size: 16px }
+  .setup-list h3 { margin-left: 48px; min-height: 38px; display: flex; align-items: center; font-size: 19px }
+  .owner-checks { margin-top: 42px; padding-bottom: 42px }
+}
+@media (max-width: 425px) {
+  .prompt-actions .btn { width: 100% }
+  .prompt-actions { justify-content: center }
+}
+@media (max-width: 359px) {
+  .prompt-card #copy-request { font-size: 15px; padding-inline: 10px }
+}

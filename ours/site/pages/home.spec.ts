@@ -43,12 +43,14 @@ it('links to assistant setup and keeps draft review separate from scheduling', (
   expect(main.querySelector('a[href="https://app.kanosena.com/connect-claude"]')).toBeTruthy();
   expect(main.textContent).toContain('Calendar editor');
   expect(main.textContent).toContain('Saving a draft from chat won’t publish it');
-  for (const id of ['request', 'claude', 'chatgpt', 'review']) {
+  for (const id of ['request', 'review']) {
     expect(page().querySelector('#assistants-menu a[href="/ai-assistants/#' + id + '"]')).toBeTruthy();
     expect(main.querySelector('#' + id)).toBeTruthy();
   }
   const first = main.querySelector('#first-request')!;
-  expect(first.textContent).toBe(page().getElementById('first-request')!.textContent);
+  expect(first.textContent).not.toBe(page().getElementById('first-request')!.textContent);
+  expect(first.textContent).toContain('https://app.kanosena.com/api/connector');
+  expect(page().getElementById('first-request')!.textContent).not.toContain('https://');
   expect(first.compareDocumentPosition(main.querySelector('a[href$="/connect-claude"]')!))
     .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
@@ -80,6 +82,7 @@ describe('first request', () => {
     writeText.mockRejectedValueOnce(new Error('denied'));
     click('copy-request');
     await Promise.resolve();
+    expect(get('first-request').closest('details')!.open).toBe(true);
     expect(document.activeElement).toBe(get('first-request'));
     expect(window.getSelection()?.toString()).toBe(get('first-request').textContent);
     expect(get('copy-status').textContent).toContain('selected text');

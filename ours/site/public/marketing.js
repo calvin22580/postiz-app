@@ -1,4 +1,4 @@
-// OURS (2026-12-14): enhance the static menu and first request.
+// OURS (2026-12-14): enhance the static menu and copy only the selected public text.
 (() => {
   for (const menu of document.querySelectorAll('header [popover]')) {
     menu.addEventListener('click', (event) => {
@@ -6,19 +6,25 @@
     });
   }
 
-  const button = document.getElementById('copy-request');
-  if (!button) return;
-  const request = document.getElementById('first-request');
-  const status = document.getElementById('copy-status');
-  button.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(request.textContent);
-      status.textContent = 'Copied. Paste it into your chat.';
-    } catch {
-      request.focus();
-      window.getSelection()?.selectAllChildren(request);
-      status.textContent = 'Copy the selected text using your device’s Copy command.';
-    }
-  };
-  button.hidden = false;
+  function enableCopy(buttonId, textId, statusId, success) {
+    const button = document.getElementById(buttonId);
+    if (!button) return;
+    const text = document.getElementById(textId);
+    const status = document.getElementById(statusId);
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(text.textContent);
+        status.textContent = success;
+      } catch {
+        const details = text.closest('details');
+        if (details) details.open = true;
+        text.focus();
+        window.getSelection()?.selectAllChildren(text);
+        status.textContent = 'Copy the selected text using your device’s Copy command.';
+      }
+    };
+    button.hidden = false;
+  }
+  enableCopy('copy-request', 'first-request', 'copy-status', 'Copied. Paste it into your chat.');
+  enableCopy('copy-address', 'server-address', 'address-status', 'Server address copied.');
 })();
