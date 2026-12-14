@@ -117,10 +117,16 @@ export const CaptionCard: FC<{
   destination: Destination | null;
   // real channels are on, so a post with no channel can say how to get one
   canConnect: boolean;
+  // no approval destination is available, so drafts are copied manually
+  manualOnly?: boolean;
+  approvingAll?: boolean;
   brandVersion: string;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
-}> = ({ caption, week, destination, canConnect, brandVersion, latestCopy, onChanged }) => {
+}> = ({
+  caption, week, destination, canConnect, manualOnly = false, approvingAll = false,
+  brandVersion, latestCopy, onChanged,
+}) => {
   const fetch = useFetch();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
@@ -154,7 +160,7 @@ export const CaptionCard: FC<{
   }, [caption.status]);
 
   // "Copy text" puts the saved words, exactly as shown, on the clipboard for
-  // the owner to paste into a post in the calendar. It only touches the
+  // the owner to paste into a social app or the calendar. It only touches the
   // clipboard: nothing is sent, saved, approved or scheduled.
   const textRef = useRef<HTMLParagraphElement>(null);
   const [copied, setCopied] = useState<Copied | null>(null);
@@ -279,16 +285,18 @@ export const CaptionCard: FC<{
 
   const header = (
     <div className="flex items-center justify-between gap-[12px] flex-wrap">
-      <div className="flex items-center gap-[10px]">
+      <div className="flex flex-wrap items-center gap-[10px]">
         <img
           src={`/icons/platforms/${caption.platform}.png`}
           alt=""
           className={clsx('h-[24px] w-[24px] rounded-full', rejected && 'grayscale')}
         />
         <span className="text-[15px] font-[600]">{platform.label}</span>
-        <span className="text-[14px] text-textItemBlur">
-          {newDayjs(shownAt).format('HH:mm')}
-        </span>
+        {(!manualOnly || approved) && (
+          <span className="text-[14px] text-textItemBlur">
+            {newDayjs(shownAt).format('HH:mm')}
+          </span>
+        )}
         {/* the privacy policy and terms promise AI drafts are labelled */}
         {!week.demo && (
           <span className="text-[13px] text-textItemBlur" data-testid="caption-written-by-ai">
@@ -313,7 +321,9 @@ export const CaptionCard: FC<{
           ? APPROVED_STICKER[standing.state]
           : rejected
             ? 'Rejected'
-            : 'Waiting for your approval'}
+            : manualOnly
+              ? 'Ready to copy'
+              : 'Waiting for your approval'}
       </span>
     </div>
   );
@@ -367,7 +377,9 @@ export const CaptionCard: FC<{
           </div>
         </div>
         <div className="flex items-center justify-between gap-[12px] flex-wrap">
-          <span className="text-[13px] text-textItemBlur">This post won’t be scheduled.</span>
+          <span className="text-[13px] text-textItemBlur">
+            {manualOnly ? 'Set aside until you bring it back.' : 'This post won’t be scheduled.'}
+          </span>
           <SecondaryButton
             testId="caption-restore"
             disabled={!!busy}
@@ -452,7 +464,7 @@ export const CaptionCard: FC<{
               className="flex flex-col gap-[8px] rounded-[10px] border border-newBorder p-[12px]"
             >
               <span className="text-[13px] text-textItemBlur">
-                This is a new version. Approve it as usual, or go back to the earlier one:
+                This is a new version. {manualOnly ? 'Copy it when you’re ready' : 'Approve it as usual'}, or go back to the earlier one:
               </span>
               <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-[1.5] text-textItemBlur" data-testid="caption-previous-text">
                 {caption.previousText}
@@ -469,7 +481,8 @@ export const CaptionCard: FC<{
               data-testid="caption-check-note"
               className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
             >
-              Check before approving: {describeDetails(caption.notInProfile)}{' '}
+              {manualOnly ? 'Check before sharing:' : 'Check before approving:'}{' '}
+              {describeDetails(caption.notInProfile)}{' '}
               {caption.notInProfile.length === 1 ? 'isn’t' : 'aren’t'} in your business profile.
               That’s fine if it’s true.
             </div>
@@ -542,7 +555,7 @@ export const CaptionCard: FC<{
               <ApproveButton
                 testId="caption-approve"
                 onClick={approve}
-                disabled={!!busy || (!!destination.chooseLabel && !destination.choice)}
+                disabled={approvingAll || !!busy || (!!destination.chooseLabel && !destination.choice)}
               >
                 {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
               </ApproveButton>
@@ -595,7 +608,7 @@ export const CaptionCard: FC<{
               data-outcome={copyShown?.outcome}
               className={copyShown ? 'basis-full text-[13px] leading-[1.5]' : 'sr-only'}
             >
-              {copyShown && <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar} />}
+              {copyShown && <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar && !manualOnly} />}
             </p>
           </div>
         )

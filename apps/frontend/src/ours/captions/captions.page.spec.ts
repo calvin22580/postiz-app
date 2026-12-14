@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-// OURS: first-week promise and short-week notice on the weekly posts screen.
+// OURS: first-week promise, short-week notice and no-destination draft UI on the weekly posts screen.
 // Offline render checks only; no running app, AI calls or network requests.
 import { createElement, type ReactNode } from 'react';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
-import type { Caption, CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import type { Caption, CaptionChannel, CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
 
 const mocks = vi.hoisted(() => ({
   serverFetch: vi.fn(),
@@ -53,8 +53,11 @@ vi.mock('next/link', async () => {
 import { CaptionsPage } from '@gitroom/frontend/ours/captions/captions.page';
 
 const NEXT_WEEK_START = '2026-12-14';
+const SANDBOX_CHANNEL: CaptionChannel = { id: 'sandbox-1', name: 'Sandbox · Bakery', identifier: 'sandbox', platform: null, choose: null };
+const FACEBOOK_CHANNEL: CaptionChannel = { id: 'facebook-1', name: 'Harbour Lane Page', identifier: 'facebook', platform: 'facebook', choose: null };
+const setClipboard = (clipboard: unknown) => Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
 
-const makeCaption = (id: string, platform: Caption['platform'], day: string): Caption => ({
+const makeCaption = (id: string, platform: Caption['platform'], day: string, over: Partial<Caption> = {}): Caption => ({
   id,
   platform,
   scheduledFor: `${day}T12:30:00.000Z`,
@@ -74,6 +77,7 @@ const makeCaption = (id: string, platform: Caption['platform'], day: string): Ca
   maxLength: 2000,
   notInProfile: [],
   graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+  ...over,
 });
 
 const makeWeek = (captions: Caption[], over: Partial<CaptionWeek> = {}): CaptionWeek => ({
@@ -93,6 +97,8 @@ const makeWeek = (captions: Caption[], over: Partial<CaptionWeek> = {}): Caption
 });
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T12:00:00.000Z'));
   setUserTimezone('Europe/London');
   mocks.serverFetch.mockReset();
   mocks.profile.mockReturnValue({
@@ -111,7 +117,7 @@ beforeEach(() => {
     data: {
       sandboxEnabled: true,
       realEnabled: false,
-      channels: [{ id: 'sandbox-1', name: 'Sandbox · Bakery', identifier: 'sandbox', platform: null, choose: null }],
+      channels: [SANDBOX_CHANNEL],
     },
   });
   mocks.memory.mockReturnValue({
@@ -121,6 +127,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  setClipboard(undefined);
   setUserTimezone(null);
 });
 
@@ -132,8 +140,10 @@ describe('CaptionsPage copy', () => {
     const note = screen.getByTestId('captions-first-week-note');
     expect(note.textContent).toContain('We’ll write posts for up to five weekdays in the week starting Monday 14/12/2026');
     expect(note.textContent).toContain('in a version for each channel your plan includes, starting with the ones you’ve connected');
-    expect(note.textContent).toContain('Nothing is posted until you approve it.');
-    expect(note.textContent).toContain('fewer available facts can mean fewer days');
+    expect(note.textContent).toContain('edit and copy drafts without connecting an account');
+    expect(note.textContent).toContain('doesn’t schedule or publish');
+    expect(note.textContent).toContain('just one day of drafts');
+    expect(note.textContent).toContain('another service or the area you cover');
     expect(note.textContent).toContain('A shorter finished week still uses one week of your allowance.');
     expect(note.textContent).not.toContain('a post for each weekday');
 
@@ -204,5 +214,342 @@ describe('CaptionsPage copy', () => {
     expect(screen.getByTestId('captions-profile-link').getAttribute('href')).toBe('/business-profile');
     expect(screen.queryByTestId('captions-first-week-note')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
+  });
+});
+
+describe('CaptionsPage channel and manual draft states', () => {
+  const renderWeek = (captions: Caption[], channels: unknown) => {
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, error: undefined, isLoading: false, mutate: vi.fn() });
+    mocks.channels.mockReturnValue(channels);
+    return render(createElement(CaptionsPage));
+  };
+  const calendarHref = (root: HTMLElement) => within(root).getByRole('link', { name: 'your calendar' }).getAttribute('href');
+  const tabs = () => screen.getAllByRole('tab').map((el) => el.textContent);
+  const absent = (root: HTMLElement | null, ...ids: string[]) =>
+    ids.forEach((id) => expect((root ? within(root) : screen).queryByTestId(id)).toBeNull());
+
+  it.each([
+    { label: 'loading', channels: { data: undefined, isLoading: true } },
+    { label: 'failed', channels: { data: undefined, error: new Error('load failed'), isLoading: false } },
+    { label: 'failed refresh with a cached destination', channels: { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] }, error: new Error('refresh failed') } },
+    { label: 'flags off', channels: { data: { sandboxEnabled: false, realEnabled: false, channels: [] } } },
+    { label: 'flags off with stale channel', channels: { data: { sandboxEnabled: false, realEnabled: false, channels: [SANDBOX_CHANNEL] } } },
+    { label: 'sandbox flag on with no channels', channels: { data: { sandboxEnabled: true, realEnabled: false, channels: [] } } },
+  ])('lets the owner copy without a calendar or channel when $label', async ({ channels }) => {
+    const captions = [makeCaption('c-1', 'facebook', '2026-12-14'), makeCaption('c-2', 'instagram', '2026-12-15'), makeCaption('c-3', 'linkedin', '2026-12-16')];
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    renderWeek(captions, channels);
+
+    const summary = screen.getByTestId('captions-summary').textContent || '';
+    expect(summary).toContain('3 drafts saved');
+    expect(summary).not.toContain('approval');
+    expect(summary).not.toContain('Sandbox');
+
+    const note = screen.getByTestId('captions-channel-note');
+    expect(note.textContent).toContain('Copy text');
+    expect(note.textContent).toContain('doesn’t schedule or publish');
+    expect(note.textContent).not.toContain('Sandbox');
+    expect(note.textContent).toContain('your social app');
+    expect(within(note).queryByRole('link')).toBeNull();
+    expect(tabs()).toEqual(['All 3', 'Saved drafts 3', 'Rejected 0']);
+    absent(null, 'captions-progress', 'captions-approve-all', 'caption-approve', 'caption-no-channel');
+    expect(screen.getAllByTestId('caption-status').map((el) => el.textContent)).toEqual(['Ready to copy', 'Ready to copy', 'Ready to copy']);
+
+    await act(async () => {
+      fireEvent.click(screen.getAllByTestId('caption-copy')[0]);
+    });
+    expect(writeText).toHaveBeenCalledWith(captions[0].text);
+    const copyStatus = screen.getAllByTestId('caption-copy-status')[0];
+    expect(copyStatus.textContent).toContain('Copied');
+    expect(copyStatus.textContent).not.toContain('calendar');
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('copies the saved edit on a manual week without making an approval request', async () => {
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    const draft = makeCaption('c-1', 'facebook', '2026-12-14');
+    const { rerender } = renderWeek([draft], { data: { realEnabled: false, sandboxEnabled: false, channels: [] } });
+    const text = 'Sourdough loaves are ready every morning.';
+    const week = mocks.week();
+    week.mutate.mockImplementation(async () => {
+      mocks.week.mockReturnValue({ ...week, data: { ...week.data, week: makeWeek([{ ...draft, text }]) } });
+      rerender(createElement(CaptionsPage));
+    });
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: text } });
+    absent(null, 'caption-copy', 'caption-approve');
+    await act(async () => { fireEvent.click(screen.getByTestId('caption-edit-save')); });
+    await act(async () => { fireEvent.click(screen.getByTestId('caption-copy')); });
+    expect(writeText).toHaveBeenCalledWith(text);
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/captions/c-1/text', expect.objectContaining({ method: 'PUT' }));
+  });
+
+  it('resets the filter, selected channel and approval summary when a different week loads', async () => {
+    const captions = [makeCaption('c-1', 'facebook', '2026-12-14')];
+    const { rerender } = renderWeek(captions, { data: {
+      sandboxEnabled: true, realEnabled: false,
+      channels: [SANDBOX_CHANNEL, { ...SANDBOX_CHANNEL, id: 'second', name: 'Sandbox · Deli' }],
+    } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'second' } });
+    fireEvent.click(screen.getByTestId('captions-filter-REJECTED'));
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('1 post');
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions, { id: 'week-2' }), nextWeekStart: NEXT_WEEK_START } });
+    rerender(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-filter-all').getAttribute('aria-selected')).toBe('true');
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe(SANDBOX_CHANNEL.id);
+    absent(null, 'captions-approve-all-result');
+  });
+
+  it('selects the saved words when the browser cannot copy and needs no connected account', async () => {
+    const draft = makeCaption('c-1', 'facebook', '2026-12-14');
+    setClipboard({ writeText: async () => { throw new Error('denied'); } });
+    renderWeek([draft], { data: { sandboxEnabled: true, realEnabled: false, channels: [] } });
+    await act(async () => { fireEvent.click(screen.getByTestId('caption-copy')); });
+    expect(window.getSelection()?.toString()).toBe(draft.text);
+    const status = screen.getByTestId('caption-copy-status');
+    expect(status.textContent).toContain('copy them yourself');
+    expect(status.textContent).not.toContain('calendar');
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps batch progress and a partial result when the channel refresh fails', async () => {
+    const channels = { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } };
+    const { rerender } = renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ], channels);
+    let completeSecond!: (res: Response) => void;
+    const second = new Promise<Response>((resolve) => { completeSecond = resolve; });
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true }).mockReturnValueOnce(second);
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+
+    mocks.channels.mockReturnValue({ ...channels, error: new Error('refresh failed') });
+    rerender(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-approve-all-progress').textContent).toContain('2 of 3');
+    absent(null, 'captions-approve-all', 'caption-approve');
+    await act(async () => {
+      completeSecond(new Response(JSON.stringify({ message: 'Plan limit reached.' }), { status: 403 }));
+    });
+    expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('scheduled 1 post');
+    expect(screen.getByTestId('captions-approve-all-limit').textContent).toContain('Plan limit reached.');
+    absent(null, 'captions-approve-all', 'caption-approve');
+    mocks.channels.mockReturnValue(channels);
+    rerender(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-approve-all-limit').textContent).toContain('2 posts are still waiting');
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps earlier failures and counts every unscheduled post at a plan limit', async () => {
+    renderWeek([
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ], { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Shorten this post.' }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Plan limit reached.' }), { status: 403 }));
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(screen.getByTestId('captions-approve-all-limit').textContent).toContain('3 posts are still waiting');
+    const result = screen.getByTestId('captions-approve-all-result').textContent;
+    expect(result).toContain('Shorten this post.');
+    expect(result?.match(/Plan limit reached/g)).toHaveLength(1);
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['lost channel', 'lost and recovered', 'different channel', 'unmounted'])(
+    'finishes only the pending request if the batch changes (%s)',
+    async (change) => {
+      const channels = { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } };
+      const { rerender, unmount } = renderWeek([
+        makeCaption('c-1', 'facebook', '2026-12-14'),
+        makeCaption('c-2', 'instagram', '2026-12-15'),
+        makeCaption('c-3', 'linkedin', '2026-12-16'),
+      ], channels);
+      const mutate = mocks.week().mutate;
+      let finish!: (res: Response) => void;
+      const second = new Promise<Response>((resolve) => { finish = resolve; });
+      mocks.serverFetch.mockResolvedValueOnce({ ok: true }).mockReturnValueOnce(second).mockResolvedValue({ ok: true });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+      if (change === 'unmounted') {
+        unmount();
+      } else {
+        mocks.channels.mockReturnValue(change === 'different channel'
+          ? { data: { ...channels.data, channels: [{ ...SANDBOX_CHANNEL, id: 'replacement' }] } }
+          : { ...channels, error: new Error('refresh failed') });
+        rerender(createElement(CaptionsPage));
+        if (change === 'lost and recovered') {
+          mocks.channels.mockReturnValue(channels);
+          rerender(createElement(CaptionsPage));
+        }
+      }
+      await act(async () => { finish(new Response()); });
+      expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+      expect(mutate).toHaveBeenCalledTimes(change === 'unmounted' ? 0 : 1);
+      if (change !== 'unmounted') {
+        const message = screen.getByTestId('captions-approve-all-result').textContent;
+        expect(message).toContain('scheduled 2 posts');
+        expect(message).toContain('stopped');
+      }
+    }
+  );
+
+  it('requires a new confirmation when the channel recovers or the chosen destination changes', () => {
+    const channels = { data: { sandboxEnabled: true, realEnabled: false, channels: [
+      SANDBOX_CHANNEL, { ...SANDBOX_CHANNEL, id: 'second', name: 'Sandbox · Deli' },
+    ] } };
+    const { rerender } = renderWeek([makeCaption('c-1', 'facebook', '2026-12-14')], channels);
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    mocks.channels.mockReturnValue({ error: new Error('offline') });
+    rerender(createElement(CaptionsPage));
+    mocks.channels.mockReturnValue(channels);
+    rerender(createElement(CaptionsPage));
+    absent(null, 'captions-approve-all-yes');
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'second' } });
+    absent(null, 'captions-approve-all-yes');
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 502, 504])('stops on an uncertain approval response (%i) and refreshes once', async (status) => {
+    const mutate = vi.fn().mockResolvedValue(undefined);
+    const captions = [
+      makeCaption('c-1', 'facebook', '2026-12-14'),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+      makeCaption('c-3', 'linkedin', '2026-12-16'),
+    ];
+    mocks.week.mockReturnValue({ data: { week: makeWeek(captions), nextWeekStart: NEXT_WEEK_START }, mutate });
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    mocks.serverFetch.mockResolvedValueOnce({ ok: true });
+    if (status) mocks.serverFetch.mockResolvedValueOnce(new Response(null, { status }));
+    else mocks.serverFetch.mockRejectedValueOnce(new Error('offline'));
+    mocks.serverFetch.mockResolvedValue({ ok: true });
+    render(createElement(CaptionsPage));
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+
+    absent(null, 'captions-approve-all-progress', 'captions-approve-all-limit');
+    const message = screen.getByTestId('captions-approve-all-result').textContent;
+    expect(message).toContain('scheduled 1 post');
+    expect(message).toContain('couldn’t confirm');
+    expect(message).toContain('Instagram');
+    expect(message).toContain('calendar');
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains linked Sandbox and real-channel approval workflows', () => {
+    const captions = [
+      makeCaption('c-1', 'facebook', '2026-12-14', { notInProfile: ['20% off'], previousText: 'Earlier draft.' }),
+      makeCaption('c-2', 'instagram', '2026-12-15'),
+    ];
+    renderWeek(captions, { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } });
+    expect(screen.getByTestId('captions-summary').textContent).toContain('waiting for your approval');
+    expect((within(screen.getByTestId('captions-channel-note')).getByRole('combobox') as HTMLSelectElement).value).toBe('sandbox-1');
+    expect(screen.getByTestId('captions-progress').textContent).toContain('0 of 2 approved');
+    expect(tabs()).toEqual(['All 2', 'Waiting 2', 'Approved 0', 'Rejected 0']);
+    expect(screen.getByTestId('captions-approve-all').textContent).toBe('Approve all 2 waiting');
+    expect(screen.getAllByTestId('caption-approve')[0].textContent).toContain('Sandbox · Bakery');
+    expect(screen.getByTestId('caption-check-note').textContent).toContain('Check before approving');
+    expect(screen.getByTestId('caption-previous').textContent).toContain('Approve it as usual');
+
+    cleanup();
+    renderWeek(captions, { data: { sandboxEnabled: false, realEnabled: true, channels: [] } });
+    expect(screen.getByTestId('captions-summary').textContent).toContain('2 drafts saved');
+    expect(calendarHref(screen.getByTestId('captions-channel-note'))).toBe('/launches');
+    expect(tabs()).toEqual(['All 2', 'Saved drafts 2', 'Rejected 0']);
+    absent(null, 'captions-approve-all', 'caption-approve');
+
+    cleanup();
+    renderWeek(captions, { data: { sandboxEnabled: false, realEnabled: true, channels: [FACEBOOK_CHANNEL] } });
+    expect(screen.getByTestId('captions-channel-note').textContent).toContain('Where posts go');
+    expect((within(screen.getByTestId('captions-destination-facebook')).getByRole('combobox') as HTMLSelectElement).value).toBe('facebook-1');
+    expect(calendarHref(screen.getByTestId('captions-destination-instagram'))).toBe('/launches');
+    expect(screen.getByTestId('captions-approve-all').textContent).toBe('Approve all 1 waiting');
+    const [fbCard, igCard] = screen.getAllByTestId('caption-card');
+    expect((within(fbCard).getByTestId('caption-approve') as HTMLButtonElement).disabled).toBe(false);
+    expect(within(fbCard).getByTestId('caption-approve').textContent).toContain('Harbour Lane Page');
+    absent(igCard, 'caption-approve');
+    expect(within(igCard).getByTestId('caption-no-channel').textContent).toContain('Instagram');
+  });
+
+  it('keeps manual card copy, hidden actions and disabled states accurate for mixed statuses', () => {
+    renderWeek(
+      [
+        makeCaption('c-1', 'facebook', '2026-12-14', { notInProfile: ['20% off'], previousText: 'Earlier draft.', rewritesLeft: 0 }),
+        makeCaption('c-2', 'instagram', '2026-12-15', { status: 'APPROVED', calendar: { publishDate: '2026-12-15T12:30:00.000Z', state: 'QUEUE', deleted: false, sandbox: true } }),
+        makeCaption('c-3', 'linkedin', '2026-12-16', { status: 'REJECTED' }),
+      ],
+      { data: { sandboxEnabled: true, realEnabled: false, channels: [] } }
+    );
+
+    const summary = screen.getByTestId('captions-summary').textContent || '';
+    expect(summary).toContain('1 of 3 posts is a saved draft');
+    expect(summary).not.toContain('Nothing is');
+    expect(screen.getByTestId('captions-channel-note').textContent).toContain('your social app');
+    absent(null, 'captions-progress', 'captions-approve-all');
+    expect(tabs()).toEqual(['All 3', 'Saved drafts 1', 'Approved 1', 'Rejected 1']);
+
+    const [draftCard, approvedCard, rejectedCard] = screen.getAllByTestId('caption-card');
+    expect(within(draftCard).getByTestId('caption-status').textContent).toBe('Ready to copy');
+    expect((within(draftCard).getByTestId('caption-copy') as HTMLButtonElement).disabled).toBe(false);
+    expect((within(draftCard).getByTestId('caption-rewrite') as HTMLButtonElement).disabled).toBe(true);
+    expect(within(draftCard).getByTestId('caption-check-note').textContent).toContain('Check before sharing');
+    expect(within(draftCard).getByTestId('caption-previous').textContent).toContain('Copy it when you’re ready');
+    expect(within(draftCard).getByTestId('caption-previous').textContent).not.toContain('Approve');
+    absent(draftCard, 'caption-approve');
+
+    expect(within(approvedCard).getByTestId('caption-status').textContent).toBe('Approved and scheduled');
+    expect(within(approvedCard).getByTestId('caption-approved').textContent).toContain('Sandbox channel (test only)');
+    absent(approvedCard, 'caption-copy', 'caption-approve', 'caption-edit', 'caption-reject');
+
+    expect(within(rejectedCard).getByTestId('caption-status').textContent).toBe('Rejected');
+    expect(rejectedCard.textContent).not.toContain('won’t be scheduled');
+    expect((within(rejectedCard).getByTestId('caption-restore') as HTMLButtonElement).disabled).toBe(false);
+    absent(rejectedCard, 'caption-copy', 'caption-approve', 'caption-edit', 'caption-rewrite');
+  });
+
+  it.each<{ label: string; statuses: Caption['status'][]; summary: string; noteText: string; progress: string | null; expectedTabs: string[] }>([
+    { label: 'saved and rejected', statuses: ['PENDING_APPROVAL', 'PENDING_APPROVAL', 'REJECTED'], summary: '2 of 3 posts are saved drafts', noteText: 'Copy text', progress: null, expectedTabs: ['All 3', 'Saved drafts 2', 'Rejected 1'] },
+    { label: 'all approved', statuses: ['APPROVED', 'APPROVED'], summary: 'All 2 posts are approved', noteText: 'approved posts', progress: 'All 2 posts approved', expectedTabs: ['All 2', 'Saved drafts 0', 'Approved 2', 'Rejected 0'] },
+    { label: 'approved and rejected', statuses: ['APPROVED', 'REJECTED'], summary: '1 of 2 posts is approved', noteText: 'approved post', progress: '1 post approved', expectedTabs: ['All 2', 'Saved drafts 0', 'Approved 1', 'Rejected 1'] },
+    { label: 'all rejected', statuses: ['REJECTED', 'REJECTED'], summary: 'All 2 drafts are rejected', noteText: 'Bring back', progress: null, expectedTabs: ['All 2', 'Saved drafts 0', 'Rejected 2'] },
+    { label: 'empty week', statuses: [], summary: 'No drafts saved', noteText: '', progress: null, expectedTabs: ['All 0', 'Saved drafts 0', 'Rejected 0'] },
+  ])('keeps counts and guidance accurate for $label in manual mode', ({ statuses, summary, noteText, progress, expectedTabs }) => {
+    const captions = statuses.map((status, i) => makeCaption(`c-${i}`, 'facebook', `2026-12-1${4 + i}`, { status }));
+    renderWeek(captions, { data: { sandboxEnabled: false, realEnabled: false, channels: [] } });
+
+    expect(screen.getByTestId('captions-summary').textContent).toContain(summary);
+    if (noteText) {
+      const note = screen.getByTestId('captions-channel-note');
+      expect(note.textContent).toContain(noteText);
+      if (statuses.includes('APPROVED')) expect(calendarHref(note)).toBe('/launches');
+    } else {
+      absent(null, 'captions-channel-note');
+    }
+    expect(tabs()).toEqual(expectedTabs);
+    absent(null, 'captions-approve-all', 'caption-approve');
+    if (progress) expect(screen.getByTestId('captions-progress').textContent).toContain(progress);
+    else absent(null, 'captions-progress');
+    if (statuses.includes('REJECTED')) expect((screen.getAllByTestId('caption-restore')[0] as HTMLButtonElement).disabled).toBe(false);
+    if (!captions.length) {
+      absent(null, 'captions-filter-empty');
+    } else if (!statuses.includes('PENDING_APPROVAL')) {
+      absent(null, 'caption-copy');
+      fireEvent.click(screen.getByTestId('captions-filter-PENDING_APPROVAL'));
+      expect(screen.getByTestId('captions-filter-empty').textContent).toContain('no saved drafts');
+    }
   });
 });
