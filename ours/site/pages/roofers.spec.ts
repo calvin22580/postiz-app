@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { roofers } from './roofers.mjs';
 
 const root = join(__dirname, '..', 'public');
 const route = '/social-media-for/roofers/';
@@ -20,6 +21,9 @@ it('connects the roofing examples to both the sample week and trade guides', () 
   }
   const examples = page.querySelectorAll('section:not(#reply) blockquote p');
   expect(examples).toHaveLength(5);
+  expect(Array.from(examples, (e) => e.textContent)).toEqual(roofers.examples.map((e) => e.post));
+  expect(page.title).toBe(roofers.title);
+  expect(page.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(roofers.description);
   expect(new Set(Array.from(examples, (e) => e.textContent)).size).toBe(5);
   expect(page.querySelector('.lede')?.textContent).toContain('fictional');
   expect(page.querySelector('#reply blockquote')?.textContent).toContain('garage');

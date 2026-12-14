@@ -1,5 +1,5 @@
 // OURS: builds the kanosena.com guide pages ("Social media for your trade")
-// from pages/trades.mjs, the company pages (About us, Connected accounts,
+// from pages/trades.mjs and pages/roofers.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
@@ -44,7 +44,7 @@ const lastModified = (path) => ({
 // identical while Google's OAuth branding human review (submitted 10/12/2026) is open.
 const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const CLOSING_LINE =
-  'Email us to request early access. Tell us what your business does and where you work. A website is optional.';
+  `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 
 const esc = (s) =>
@@ -331,7 +331,7 @@ ${header}
         <p>We draft. You decide.</p>
       </div>
       <ul class="helps">
-        <li><b>Share your business details</b><span>Verify your email, then add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
+        <li><b>Share your business details</b><span>Once you have access, verify your email and add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
         <li><b>We draft your posts</b><span>We write from your profile and add simple graphics in your colours. A short profile can mean fewer drafts.</span></li>
         <li><b>You review and edit</b><span>Keep the words you like, edit any draft, reject it or ask for a new version.</span></li>
         <li><b>You choose what to share</b><span>Approving a weekly draft doesn’t schedule it. Copy the text you want, or separately schedule posts in your calendar on supported connected channels where available. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>

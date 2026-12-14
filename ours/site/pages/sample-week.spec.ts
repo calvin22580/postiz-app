@@ -68,6 +68,17 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(read('index.html')).not.toContain('· LinkedIn');
 });
 
+it('explains the invitation before asking visitors to verify their email', () => {
+  const firstAnswer = html(read('index.html')).querySelector('.faq details p');
+  expect(firstAnswer?.textContent).toMatch(/(?:access|invit).*verify your email/i);
+  const guides = pagePaths().filter((path) => path.startsWith('social-media-for/'));
+  const steps = guides.map((path) => html(read(path)).querySelector('#how li:first-child'));
+  expect(steps.filter(Boolean).length).toBeGreaterThan(0);
+  for (const step of steps) {
+    if (step) expect(step.textContent).toMatch(/(?:access|invit).*verify your email/i);
+  }
+});
+
 it('keeps every early access link independent of edits while self-service sign-up is closed', () => {
   const marketingPages = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path));
   expect(marketingPages).toContain('index.html');
@@ -82,6 +93,9 @@ it('keeps every early access link independent of edits while self-service sign-u
     expect(headerCta?.getAttribute('href'), path).toBe(ACCESS_URL);
     expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Request early access');
     expect(headerCta?.querySelector('.show-xs')?.textContent, path).toBe('Early access');
+
+    const closing = page.querySelector('.closing');
+    if (closing) expect(closing.textContent, path).toContain('support@kanosena.com');
 
     const emailLinks = Array.from(page.querySelectorAll('a[href^="mailto:"]'))
       .map((link) => link.getAttribute('href'));

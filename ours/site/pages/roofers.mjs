@@ -12,8 +12,8 @@ export const roofers = {
     {
       id: 'local-work',
       title: 'Tell people where you can visit',
-      post: 'We’re booking quote visits in Selby and Tadcaster for the week of 8 June. If you’d like us to look at your guttering, message us with your village and a day that suits you. We’ll confirm a time before we visit.',
-      note: 'Replace both towns and the week with your real plans. Make clear whether the slot is for a quote or for the work itself. Update the post once those visits are booked.',
+      post: 'We’re booking quote visits in Selby and Tadcaster next week. If you’d like us to look at your guttering, message us with your village and a day that suits you. We’ll confirm a time before we visit.',
+      note: 'Replace the towns and timing with your real plans. Make clear whether the slot is for a quote or for the work itself. Update the post once those visits are booked.',
     },
     {
       id: 'finished-job',
