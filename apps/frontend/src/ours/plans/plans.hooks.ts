@@ -1,6 +1,8 @@
 'use client';
 // OURS: data for the plan and usage screen (Milestone 7).
+// OURS (2026-12-14): keep each business’s plan and Autumn test credits separate.
 import useSWR from 'swr';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
 // blogPosts: only sent while blog posts are switched on (B1)
@@ -16,6 +18,11 @@ export interface PlanCard {
 }
 
 export interface PlanOverview {
+  organizationId: string;
+  autumn?: {
+    unstarted: boolean;
+    credits: { used: number; limit: number };
+  };
   plan: Omit<PlanCard, 'limits'> & {
     status: 'trial' | 'trial-ended' | 'ended' | 'active';
     // calendar date, YYYY-MM-DD
@@ -30,32 +37,58 @@ export interface PlanOverview {
   metrics: { key: MetricKey; title: string }[];
   pricing: { currency: string; locale: string; vatRegistered: boolean; vatRate: number };
   billing: {
-    mode: 'test' | 'stripe' | 'off';
+    mode: 'test' | 'stripe' | 'off' | 'autumn-sandbox';
     // opt-in OURS_TRIAL_ONLY=true: no in-app upgrades or checkouts offered
     trialOnly: boolean;
     canChange: boolean;
     // card details, invoices and cancelling on Stripe's billing page
     canManage: boolean;
-    // Stripe test keys: no real money moves, and the screen says so
+    // Both Stripe test keys and the Autumn sandbox move no real money.
     testPayments: boolean;
   };
   // set when changing plan means paying first (Stripe Checkout or portal)
   redirect?: string;
 }
 
+// Check both reads and writes before showing, caching or acting on a response.
+export const readOverview = async (res: Response, orgId: string): Promise<PlanOverview> => {
+  const data: PlanOverview = await res.json();
+  if (typeof data?.organizationId !== 'string' || !data.organizationId) throw new Error('Invalid plan');
+  if (data.organizationId !== orgId) throw new BusinessSwitchedError();
+  if (
+    !data.billing || !data.plan || !data.period || !data.pricing || !data.channels ||
+    !Array.isArray(data.usage) || !Array.isArray(data.plans) || !Array.isArray(data.metrics)
+  ) throw new Error('Invalid plan');
+  if (data.billing.mode === 'autumn-sandbox') {
+    const { unstarted, credits } = data.autumn ?? {};
+    if (
+      typeof data.billing.canChange !== 'boolean' ||
+      typeof unstarted !== 'boolean' ||
+      !Number.isFinite(credits?.used) ||
+      !Number.isFinite(credits?.limit)
+    ) throw new Error('Invalid sandbox plan');
+  }
+  return data;
+};
+
 // refreshInterval: keep checking, e.g. just back from paying, while Stripe
 // tells us the payment went through
 export const usePlanOverview = (
+  orgId: string | undefined,
   refreshInterval: number | ((latest?: PlanOverview) => number) = 0
 ) => {
   const fetch = useFetch();
   return useSWR<PlanOverview>(
-    'ours-plan',
+    orgId ? `ours-plan:${orgId}` : null,
     async () => {
       const res = await fetch('/ours/plan');
-      if (!res.ok) throw new Error('load failed');
-      return res.json();
+      if (!orgId || !res.ok) throw new Error('load failed');
+      return readOverview(res, orgId);
     },
-    { revalidateOnFocus: false, refreshInterval }
+    {
+      revalidateOnFocus: false,
+      shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
+      refreshInterval,
+    }
   );
 };

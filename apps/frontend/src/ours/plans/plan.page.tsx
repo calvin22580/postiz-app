@@ -2,12 +2,15 @@
 // OURS: "Plan and usage" (Milestone 7). What the owner's plan includes, how
 // much of it they've used this month, and the plans they can move to.
 // Prices come from the backend's plan config, in GBP by default.
+// OURS (2026-12-14): a separate, card-free Autumn sandbox for the current business.
 import { FC, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { isTestPlan, useCurrentPage, usePlanChange } from './plan.actions';
+import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
 import {
   MetricKey,
@@ -212,6 +215,7 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
 
 // Card details, invoices and cancelling, on Stripe's own billing page
 const ManageBilling: FC = () => {
+  const current = useCurrentPage();
   const fetch = useFetch();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -226,7 +230,8 @@ const ManageBilling: FC = () => {
         setBusy(false);
         return;
       }
-      window.location.href = (await res.json()).url;
+      const { url } = await res.json();
+      if (current.current) window.location.href = url;
     } catch {
       setMessage('We couldn’t open your billing page. Please try again.');
       setBusy(false);
@@ -258,11 +263,51 @@ const ManageBilling: FC = () => {
   );
 };
 
+const SandboxPlan: FC<{ data: PlanOverview }> = ({ data }) => {
+  const { plan, period, billing } = data;
+  const end = plan.trialEndsAt ? ` on ${formatDate(plan.trialEndsAt)}` : '';
+  const status = {
+    trial: end ? `Your test trial ends${end}.` : 'Your test trial is active.',
+    'trial-ended': `Your test trial ended${end}.`,
+    ended: `Your test plan ended${end}.`,
+    active: period.resetsOn
+      ? `Your monthly allowance resets on ${formatDate(period.resetsOn)}.`
+      : 'Your test plan is active.',
+  };
+  return (
+    <Card testId="plan-current">
+      <div className="flex flex-wrap items-start justify-between gap-[16px]">
+        <div className="flex flex-col gap-[4px]" role="status">
+          <span className="text-[13px] text-textItemBlur">Your test plan</span>
+          <h2 className="text-[20px] font-[600]" data-testid="plan-current-name">
+            {plan.name}
+          </h2>
+          <p className="text-[14px]">{status[plan.status]}</p>
+        </div>
+        {plan.monthlyPence !== null && <Price pence={plan.monthlyPence} pricing={data.pricing} />}
+      </div>
+      {!billing.canChange && (
+        <p className="text-[14px] text-textItemBlur">Only a team admin can change the test plan.</p>
+      )}
+    </Card>
+  );
+};
+
+const CreditGuide: FC<{ data: PlanOverview }> = ({ data }) => (
+  <p className="text-[14px] leading-[1.6] text-textItemBlur">
+    A week of drafts uses 20 credits. A rewrite uses 1 credit and a website read uses 5 credits.
+    {data.metrics.some((m) => m.key === 'blogPosts') && ' A blog post uses 10 credits.'}{' '}
+    Each feature also has its own limit. You can’t buy extra credits or spend beyond your allowance.
+  </p>
+);
+
 const Usage: FC<{ data: PlanOverview }> = ({ data }) => (
   <Card testId="plan-usage">
     <div className="flex flex-col gap-[4px]">
       <h2 className="text-[17px] font-[600]">
-        {data.plan.key === 'trial' ? 'Used in your free trial' : 'Used this month'}
+        {data.billing.mode === 'autumn-sandbox'
+          ? 'Feature usage'
+          : data.plan.key === 'trial' ? 'Used in your free trial' : 'Used this month'}
       </h2>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
         A week, website read or post that fails isn’t counted. A new version of a post counts once it’s
@@ -283,11 +328,13 @@ const Usage: FC<{ data: PlanOverview }> = ({ data }) => (
     </ul>
     {data.fairUseReached && (
       <Notice tone="attention" testId="plan-fair-use">
-        {data.billing.trialOnly
-          ? data.plan.key === 'trial'
-            ? 'You’ve reached the fair-use limit for AI writing in your free trial, so new posts and rewrites are paused.'
-            : 'You’ve reached this period’s fair-use limit for AI writing, so new posts and rewrites are paused until your allowance resets.'
-          : 'You’ve reached this period’s fair-use limit for AI writing, so new posts and rewrites are paused until your allowance resets. If you need more before then, please get in touch.'}
+        {data.billing.mode === 'autumn-sandbox'
+          ? 'You’ve reached the fair-use limit for AI writing. New posts and rewrites are paused.'
+          : data.billing.trialOnly
+            ? data.plan.key === 'trial'
+              ? 'You’ve reached the fair-use limit for AI writing in your free trial, so new posts and rewrites are paused.'
+              : 'You’ve reached this period’s fair-use limit for AI writing, so new posts and rewrites are paused until your allowance resets.'
+            : 'You’ve reached this period’s fair-use limit for AI writing, so new posts and rewrites are paused until your allowance resets. If you need more before then, please get in touch.'}
       </Notice>
     )}
   </Card>
@@ -299,7 +346,14 @@ const PlanOption: FC<{
   busy: string | null;
   onChoose: (key: string) => void;
 }> = ({ card, data, busy, onChoose }) => {
+  const sandbox = data.billing.mode === 'autumn-sandbox';
   const current = data.plan.key === card.key;
+  const stripe = data.billing.mode === 'stripe';
+  const label = sandbox
+    ? `Test ${card.name}`
+    : stripe && data.plan.status !== 'active'
+      ? `Choose ${card.name}`
+      : `Switch to ${card.name}`;
   return (
     <li
       className={clsx(
@@ -327,7 +381,7 @@ const PlanOption: FC<{
       <div className="mt-auto">
         {current ? (
           <span className="inline-flex h-[40px] items-center text-[14px] font-[500]" data-testid="plan-option-current">
-            Your plan
+            {sandbox ? 'Current test plan' : 'Your plan'}
           </span>
         ) : (
           data.billing.canChange && (
@@ -341,13 +395,7 @@ const PlanOption: FC<{
                 busy && 'opacity-60'
               )}
             >
-              {busy === card.key
-                ? data.billing.mode === 'stripe'
-                  ? 'Opening payment…'
-                  : 'Switching…'
-                : data.billing.mode === 'stripe' && data.plan.status !== 'active'
-                  ? `Choose ${card.name}`
-                  : `Switch to ${card.name}`}
+              {busy === card.key ? (stripe ? 'Opening payment…' : 'Switching…') : label}
             </button>
           )
         )}
@@ -356,50 +404,54 @@ const PlanOption: FC<{
   );
 };
 
-const Plans: FC<{ data: PlanOverview; locked: boolean; onChanged: (next: PlanOverview) => void }> = ({
-  data,
-  locked,
-  onChanged,
-}) => {
-  const fetch = useFetch();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+const Plans: FC<{
+  data: PlanOverview;
+  locked: boolean;
+  onChanged: (next: PlanOverview) => void;
+  onSwitched: () => void;
+}> = ({ data, locked, onChanged, onSwitched }) => {
+  const { choose, busy, message } = usePlanChange(data, onChanged, onSwitched);
+  const sandbox = data.billing.mode === 'autumn-sandbox';
   const contact = legalFacts().contactEmail;
+  const cards = sandbox ? data.plans.filter((card) => isTestPlan(card.key)) : data.plans;
 
-  const choose = async (key: string) => {
-    setBusy(key);
-    setMessage(null);
-    try {
-      const res = await fetch('/ours/plan', { method: 'PUT', body: JSON.stringify({ plan: key }) });
-      if (!res.ok) {
-        setMessage((await readError(res)) || 'We couldn’t change your plan. Please try again.');
-        return;
-      }
-      const next: PlanOverview = await res.json();
-      if (next.redirect) {
-        // pay first: the plan changes once Stripe confirms the payment
-        window.location.href = next.redirect;
-        return;
-      }
-      onChanged(next);
-    } catch {
-      setMessage('We couldn’t change your plan. Please try again.');
-    } finally {
-      setBusy(null);
-    }
-  };
+  if (sandbox && data.autumn?.unstarted) {
+    return (
+      <Card testId="plan-autumn-unstarted">
+        <h2 className="text-[20px] font-[600]">Your test trial hasn’t started yet</h2>
+        <p className="text-[15px]">
+          {data.billing.canChange
+            ? 'Start a trial to see how credits work, then try different plans for this business.'
+            : 'Ask a team admin to start the test trial for this business.'}
+        </p>
+        <CreditGuide data={data} />
+        {data.billing.canChange && (
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => choose()}
+            className="self-start h-[40px] px-[16px] rounded-full bg-btnPrimary text-white text-[14px] font-[500] disabled:opacity-60"
+          >
+            {busy ? 'Starting…' : 'Start test trial'}
+          </button>
+        )}
+        {message && <div role="alert" className="text-[14px]">{message}</div>}
+      </Card>
+    );
+  }
 
   return (
     <section className="flex flex-col gap-[16px]" data-testid="plan-options">
       <div className="flex flex-col gap-[4px]">
-        <h2 className="text-[17px] font-[600]">Plans</h2>
+        <h2 className="text-[17px] font-[600]">{sandbox ? 'Test plans' : 'Plans'}</h2>
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
-          Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing
-          is ever posted without your approval.
+          {sandbox
+            ? 'These monthly prices are for comparison only. Changing your test plan won’t cost you anything.'
+            : 'Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing is ever posted without your approval.'}
         </p>
       </div>
       <ul className="grid grid-cols-3 gap-[16px] tablet:grid-cols-1 mobile:grid-cols-1">
-        {data.plans.map((card) => (
+        {cards.map((card) => (
           <PlanOption key={card.key} card={card} data={data} busy={locked ? 'locked' : busy} onChoose={choose} />
         ))}
       </ul>
@@ -429,48 +481,62 @@ const Plans: FC<{ data: PlanOverview; locked: boolean; onChanged: (next: PlanOve
   );
 };
 
-// Back from Stripe: ?checkout=success|cancelled, or ?billing=updated
-// Read once, then taken out of the address, so a reload later doesn't say
-// "thank you" again.
-const useReturnFromPayment = () => {
+// A business switch also resets pending actions, errors and payment timers.
+export const PlanPage: FC = () => {
+  const user = useUser();
+  const orgId = typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
+  return <BusinessPlan key={orgId} orgId={orgId} />;
+};
+
+const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
   const params = useSearchParams();
   const router = useRouter();
+  // Capture a Stripe return once. Wait for the server to confirm the billing
+  // mode before clearing the URL, showing a payment notice or polling.
   const [returned] = useState(
     () => params?.get('checkout') || (params?.get('billing') === 'updated' ? 'updated' : null)
   );
-  useEffect(() => {
-    if (returned) {
-      router.replace('/plan');
-    }
-  }, [returned, router]);
-  return returned;
-};
-
-export const PlanPage: FC = () => {
-  const returned = useReturnFromPayment();
+  const [switched, setSwitched] = useState(false);
   const [waitedEnough, setWaitedEnough] = useState(false);
   // Just paid: keep checking until Stripe's confirmation reaches us, for up
   // to a minute. After a change on Stripe's billing page, check for half a
   // minute (we can't tell which plan was picked there).
   const waiting = (returned === 'success' || returned === 'updated') && !waitedEnough;
   const { data, error, mutate } = usePlanOverview(
+    switched ? undefined : orgId,
     waiting
       ? (latest?: PlanOverview) => {
-          if (latest?.billing.trialOnly && (returned === 'success' || !latest.billing.canManage)) return 0;
-          return returned === 'success' && latest?.plan.status === 'active' ? 0 : 3000;
+          if (!latest || latest.billing.mode === 'autumn-sandbox') return 0;
+          if (latest.billing.trialOnly && (returned === 'success' || !latest.billing.canManage)) return 0;
+          return returned === 'success' && latest.plan.status === 'active' ? 0 : 3000;
         }
       : 0
   );
+  const sandbox = data?.billing.mode === 'autumn-sandbox';
+  const handleReturn = !!data && !error && !sandbox && !!returned;
   useEffect(() => {
+    if (handleReturn) router.replace('/plan');
+  }, [handleReturn, router]);
+  useEffect(() => {
+    if (!handleReturn) return;
     if (returned !== 'success' && returned !== 'updated') {
       return;
     }
     const timer = setTimeout(() => setWaitedEnough(true), returned === 'success' ? 60000 : 30000);
     return () => clearTimeout(timer);
-  }, [returned]);
+  }, [handleReturn, returned]);
   const trialOnly = Boolean(data?.billing.trialOnly);
   // no second checkout while the first one is still being confirmed
-  const confirming = !trialOnly && returned === 'success' && !waitedEnough && data?.plan.status !== 'active';
+  const confirming = handleReturn && returned === 'success' && !waitedEnough && data.plan.status !== 'active';
+  const options = data && !trialOnly && (
+    <Plans
+      key={data.billing.mode}
+      data={data}
+      locked={confirming}
+      onChanged={(next) => mutate(next, { revalidate: false })}
+      onSwitched={() => setSwitched(true)}
+    />
+  );
 
   return (
     <Shell>
@@ -482,7 +548,14 @@ export const PlanPage: FC = () => {
           What your plan includes and how much of it you’ve used.
         </p>
       </div>
-      {error ? (
+      {switched || error instanceof BusinessSwitchedError ? (
+        <Notice tone="attention" testId="plan-switched">
+          Your business has changed.{' '}
+          <button type="button" className="underline" onClick={() => window.location.reload()}>
+            Reload to see the current business
+          </button>
+        </Notice>
+      ) : error ? (
         <Notice testId="plan-error">
           We couldn’t load your plan.{' '}
           <button type="button" className="underline" onClick={() => mutate()}>
@@ -494,6 +567,26 @@ export const PlanPage: FC = () => {
           <div className="h-[140px] rounded-[18px] bg-newBgLineColor animate-pulse" />
           <div className="h-[260px] rounded-[18px] bg-newBgLineColor animate-pulse" />
         </div>
+      ) : sandbox && data.autumn ? (
+        <>
+          <Notice testId="plan-autumn-sandbox">
+            <strong>Autumn sandbox.</strong> You’re testing plans for this business. No card is needed and
+            you won’t be charged.
+          </Notice>
+          {!data.autumn.unstarted && (
+            <>
+              <SandboxPlan data={data} />
+              <Card testId="plan-credits">
+                <ul>
+                  <Meter title="Test credits used" {...data.autumn.credits} testId="plan-meter-credits" />
+                </ul>
+                <CreditGuide data={data} />
+              </Card>
+              <Usage data={data} />
+            </>
+          )}
+          {options}
+        </>
       ) : (
         <>
           {!trialOnly && data.billing.mode === 'test' && (
@@ -530,9 +623,7 @@ export const PlanPage: FC = () => {
           )}
           <CurrentPlan data={data} />
           <Usage data={data} />
-          {!trialOnly && (
-            <Plans data={data} locked={confirming} onChanged={(next) => mutate(next, { revalidate: false })} />
-          )}
+          {options}
         </>
       )}
     </Shell>

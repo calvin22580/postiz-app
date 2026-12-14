@@ -3,6 +3,7 @@
 // offers, test-mode/test-payment banners, checkout banners and email-to-change
 // prompts stay hidden while trialOnly is on, plain British English trial/expiry
 // copy renders cleanly, and existing subscribers keep billing management.
+// OURS (2026-12-14): plan reads are scoped to the signed-in business.
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +20,9 @@ const state = vi.hoisted(() => ({
   refreshInterval: undefined as unknown,
 }));
 
+vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
+  useUser: () => ({ orgId: 'org-a' }),
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: state.replace }),
   useSearchParams: () => new URLSearchParams(state.search),
@@ -27,7 +31,7 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => state.fetch,
 }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
-  usePlanOverview: (refreshInterval?: unknown) => {
+  usePlanOverview: (_orgId: string, refreshInterval?: unknown) => {
     state.refreshInterval = refreshInterval;
     return { data: state.overview ?? undefined, mutate: state.mutate };
   },
@@ -64,6 +68,7 @@ const makeOverview = (over: {
   plans?: PlanOverview['plans'];
   fairUseReached?: boolean;
 } = {}): PlanOverview => ({
+  organizationId: 'org-a',
   plan: {
     key: 'trial',
     name: 'Free trial',
