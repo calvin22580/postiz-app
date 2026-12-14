@@ -212,8 +212,9 @@ export class AnthropicCaptionWriter implements CaptionWriter {
         throw new CaptionWriterError('The AI service is busy. Please try again in a few minutes.');
       }
       if (e instanceof Anthropic.APIError) {
-        // the owner sees a short message; the reason is only in the server log
-        this._logger.error(`AI call failed (${e.status ?? 'network'}): ${e.message}`);
+        this._logger.error(budget
+          ? `Guarded writer failed (${e.status ?? 'network'}).`
+          : `AI call failed (${e.status ?? 'network'}): ${e.message}`);
         throw new CaptionWriterError(`The AI service returned an error (${e.status ?? 'network'}). Please try again.`);
       }
       throw e;

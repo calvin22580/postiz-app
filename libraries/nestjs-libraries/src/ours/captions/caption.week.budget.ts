@@ -22,7 +22,12 @@ const logger = new Logger('CaptionWeekBudget');
 export const captionBudgetOn = () => process.env.OURS_CAPTION_WEEK_BUDGET !== undefined;
 
 export function assertCaptionScope(orgId: string, weekStart: string) {
-  if (process.env.ANTHROPIC_BASE_URL !== undefined || process.env.ANTHROPIC_CUSTOM_HEADERS !== undefined ||
+  // A missing or blank API key must never select a different billed account
+  // via a workstation profile or token. Debug logs may include request data.
+  if (!process.env.ANTHROPIC_API_KEY?.trim() ||
+      process.env.ANTHROPIC_AUTH_TOKEN !== undefined || process.env.ANTHROPIC_PROFILE !== undefined ||
+      process.env.ANTHROPIC_LOG !== undefined ||
+      process.env.ANTHROPIC_BASE_URL !== undefined || process.env.ANTHROPIC_CUSTOM_HEADERS !== undefined ||
       typeof orgId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(orgId) ||
       process.env.OURS_CAPTION_WEEK_BUDGET !== `${orgId}@${weekStart}`) {
     throw new Error(disabled);

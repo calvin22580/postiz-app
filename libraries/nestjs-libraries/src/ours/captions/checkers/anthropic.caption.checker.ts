@@ -151,7 +151,9 @@ export class AnthropicCaptionChecker implements CaptionChecker {
         .finalMessage();
     } catch (e) {
       if (e instanceof Anthropic.APIError) {
-        this._logger.error(`Caption check failed (${e.status ?? 'network'}): ${e.message}`);
+        this._logger.error(budget
+          ? `Guarded checker failed (${e.status ?? 'network'}).`
+          : `Caption check failed (${e.status ?? 'network'}): ${e.message}`);
         throw new CaptionCheckerError(`The caption check failed (${e.status ?? 'network'}).`);
       }
       throw e;

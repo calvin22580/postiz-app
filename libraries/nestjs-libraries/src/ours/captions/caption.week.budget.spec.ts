@@ -1,6 +1,7 @@
 // OURS (2026-12-14): synthetic usage only. No SDK client, database or network.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
+import Anthropic from '@anthropic-ai/sdk';
 import { Prisma } from '@prisma/client';
 import { AiUsageRepository } from '../ai/ai.usage.repository';
 import { AiUsageService } from '../ai/ai.usage.service';
@@ -85,6 +86,10 @@ beforeEach(() => {
   vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', 'fictional@2026-12-21');
   vi.stubEnv('ANTHROPIC_BASE_URL', undefined);
   vi.stubEnv('ANTHROPIC_CUSTOM_HEADERS', undefined);
+  vi.stubEnv('ANTHROPIC_API_KEY', 'fictional');
+  vi.stubEnv('ANTHROPIC_AUTH_TOKEN', undefined);
+  vi.stubEnv('ANTHROPIC_PROFILE', undefined);
+  vi.stubEnv('ANTHROPIC_LOG', undefined);
   vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
   vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 });
@@ -123,12 +128,30 @@ describe('one guarded caption week', () => {
     ]);
   });
 
-  it.each(['ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS'])('refuses an SDK override before reservation (%s)', async (key) => {
+  it.each(['ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_LOG', 'ANTHROPIC_PROFILE', 'ANTHROPIC_AUTH_TOKEN'])('refuses an SDK override before reservation (%s)', async (key) => {
     vi.stubEnv(key, 'override');
     const f = fixture();
     await f.run();
     expect(f.create).not.toHaveBeenCalled();
     expect(f.stream).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, '', '  '])('refuses to fall back to other SDK credentials (%s)', async (key) => {
+    vi.stubEnv('ANTHROPIC_API_KEY', key);
+    const f = fixture();
+    await f.run();
+    expect(f.create).not.toHaveBeenCalled();
+    expect(f.stream).not.toHaveBeenCalled();
+  });
+
+  it.each(['writer', 'checker'])('keeps provider errors out of the guarded %s log', async (step) => {
+    const f = fixture();
+    if (step === 'checker') f.reply.mockResolvedValueOnce(response(writerModel, plan));
+    f.reply.mockRejectedValueOnce(new Anthropic.APIError(500, undefined, 'private-provider-detail', new Headers()));
+    await f.run();
+    expect(f.finishWeek).not.toHaveBeenCalled();
+    expect(f.rows.at(-1)?.costUsd).toBeNull();
+    expect(JSON.stringify(vi.mocked(Logger.prototype.error).mock.calls)).not.toContain('private-provider-detail');
   });
 
   it.each([-1, 1.1, NaN, Infinity])('rejects an invalid spend allowance %s even with no rows', async (maxPriorMicros) => {
