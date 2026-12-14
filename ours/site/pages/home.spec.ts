@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // OURS (2026-12-14): exercise the published page and the real standalone script.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -14,14 +14,24 @@ const editor = () => get('caption') as HTMLTextAreaElement;
 it('has a complete static sample and limits new connections to supported accounts', () => {
   const home = page();
   expect(home.querySelectorAll('#posts article:not([hidden])')).toHaveLength(3);
-  for (const id of ['tools', 'writer', 'planner', 'choices']) {
+  for (const id of ['tools', 'writer', 'planner', 'choices', 'workflows', 'copy-request']) {
     expect(home.getElementById(id)?.hidden).toBe(true);
   }
-  expect(read('demo.js')).not.toMatch(
+  expect(home.querySelector('#chat:not([hidden]) #first-request')?.textContent).toContain('Don’t schedule or publish');
+  expect(read('demo.js') + read('marketing.js')).not.toMatch(
     /\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|innerHTML)\b/,
   );
   const accounts = page('connected-accounts/');
-  const names = Array.from(home.querySelectorAll('.networks li'), (el) => el.textContent);
+  const icons = Array.from(home.querySelectorAll<HTMLImageElement>('.networks li img'));
+  const names = icons.map((icon) => icon.alt);
+  for (const icon of icons) {
+    const target = icon.closest('a')!.getAttribute('href')!;
+    const id = target.split('#')[1];
+    expect(target).toBe('/connected-accounts/#' + id);
+    expect(accounts.getElementById(id)?.querySelector('h3')?.textContent).toBe(icon.alt);
+    expect(icon.getAttribute('src')).toBe('/platforms/' + id + '.png');
+    expect(home.querySelector('#channels-menu a[href="' + target + '"]')?.textContent).toBe(icon.alt);
+  }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual(['Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Tumblr']);
   expect(accounts.querySelector('#earlier h3')?.textContent).toBe('X');
@@ -33,15 +43,77 @@ it('links to assistant setup and keeps draft review separate from scheduling', (
   expect(main.querySelector('a[href="https://app.kanosena.com/connect-claude"]')).toBeTruthy();
   expect(main.textContent).toContain('Calendar editor');
   expect(main.textContent).toContain('Saving a draft from chat won’t publish it');
+  for (const id of ['request', 'claude', 'chatgpt', 'review']) {
+    expect(page().querySelector('#assistants-menu a[href="/ai-assistants/#' + id + '"]')).toBeTruthy();
+    expect(main.querySelector('#' + id)).toBeTruthy();
+  }
+  const first = main.querySelector('#first-request')!;
+  expect(first.textContent).toBe(page().getElementById('first-request')!.textContent);
+  expect(first.compareDocumentPosition(main.querySelector('a[href$="/connect-claude"]')!))
+    .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+describe('first request', () => {
+  const writeText = vi.fn();
+  beforeEach(async () => {
+    document.body.replaceChildren(...Array.from(page('ai-assistants/').body.children));
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    vi.resetModules();
+    const modulePath = '../public/marketing.js';
+    await import(modulePath);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    writeText.mockReset();
+  });
+
+  it('copies only the public prompt after an explicit click', async () => {
+    expect(writeText).not.toHaveBeenCalled();
+    expect(get('copy-request').hidden).toBe(false);
+    click('copy-request');
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith(get('first-request').textContent);
+    expect(get('copy-status').textContent).toContain('Copied');
+  });
+
+  it('selects the prompt for manual copying when access is denied', async () => {
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    click('copy-request');
+    await Promise.resolve();
+    expect(document.activeElement).toBe(get('first-request'));
+    expect(window.getSelection()?.toString()).toBe(get('first-request').textContent);
+    expect(get('copy-status').textContent).toContain('selected text');
+  });
 });
 
 describe('bakery preview', () => {
   beforeEach(async () => {
     document.body.replaceChildren(...Array.from(page().body.children));
     get('calendar').scrollIntoView = vi.fn();
+    get('try').scrollIntoView = vi.fn();
     vi.resetModules();
     const modulePath = '../public/demo.js';
     await import(modulePath);
+  });
+
+  it('keeps work in progress while switching and returns to drafts from the calendar', () => {
+    const [week, chat] = Array.from(get('workflows').querySelectorAll('button'));
+    expect(get('chat').hidden).toBe(true);
+    click('change');
+    editor().value = 'Unsaved changes';
+    chat.click();
+    expect(chat.getAttribute('aria-pressed')).toBe('true');
+    expect(week.getAttribute('aria-pressed')).toBe('false');
+    expect(get('chat').hidden).toBe(false);
+    expect(get('week').hidden).toBe(true);
+    week.click();
+    expect(get('writer').hidden).toBe(false);
+    expect(editor().value).toBe('Unsaved changes');
+    chat.click();
+    get('calendar').querySelector('a')!.click();
+    expect(get('week').hidden).toBe(false);
+    expect(get('chat').hidden).toBe(true);
+    expect(week.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('protects edits and remembers both versions for each weekday', () => {

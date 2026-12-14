@@ -43,12 +43,14 @@ export const promises = [
 export const platforms = [
   {
     name: 'Facebook Pages',
+    icon: 'facebook',
     status: 'now',
     sees: 'Your Facebook name and ID, and the name, ID and picture of the Pages you manage and choose to connect.',
     does: 'Show the Pages you manage so you can pick one, publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.',
   },
   {
     name: 'Instagram professional accounts',
+    icon: 'instagram',
     note: 'Business or creator accounts linked to a Facebook Page.',
     status: 'now',
     sees: 'The username, ID and picture of the Instagram account linked to the Page you connect.',
@@ -112,6 +114,7 @@ export const platforms = [
   },
   {
     name: 'Discord servers',
+    icon: 'discord',
     note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.',
@@ -126,6 +129,7 @@ export const platforms = [
   },
   {
     name: 'Tumblr',
+    icon: 'tumblr',
     note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Tumblr username, and the name, title, web address and picture of your blogs.',

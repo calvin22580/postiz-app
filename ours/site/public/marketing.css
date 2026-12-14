@@ -21,15 +21,52 @@ header { background: var(--k-violet); border-bottom: 1px solid #ffffff36 }
 .brand { gap: 6px }
 .brand svg { width: 44px; height: 44px }
 header nav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; font-size: 16px }
-.menu-toggle, header #menu { display: none }
+.nav-trigger {
+  display: inline-flex; gap: 9px; align-items: center; min-height: 44px;
+  font-size: 16px; font-weight: 650; padding: 0 4px 0 0; background: none; border: 0;
+}
+.nav-trigger::after {
+  content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.nav-trigger:has(+ :popover-open)::after { transform: translateY(2px) rotate(225deg) }
+.nav-trigger:hover { text-decoration: underline; text-underline-offset: 4px }
+.menu-toggle, header [popover] { display: none }
 .menu-toggle { background: none; border: none; color: white; width: 44px; height: 44px; place-content: center }
-header #menu:popover-open {
+header [popover]:popover-open {
   position: fixed; inset: 70px 12px auto auto; margin: 0; padding: 10px;
   max-height: calc(100dvh - 85px); width: min(320px, 92vw); overflow: auto;
-  display: grid; gap: 0; border: var(--edge); border-radius: 18px; box-shadow: 4px 5px var(--k-ink);
+  display: grid; gap: 0; background: white; color: var(--k-ink);
+  border: var(--edge); border-radius: 18px; box-shadow: 4px 5px var(--k-ink);
 }
-#menu a { color: var(--k-ink); padding: 0 14px; border-radius: 10px }
-#menu a:hover { background: var(--k-cloud) }
+header .nav-panel:popover-open { left: calc(50% - 170px); right: auto; width: 340px }
+@supports (left: anchor(left)) {
+  [popovertarget="assistants-menu"] { anchor-name: --assistants }
+  [popovertarget="channels-menu"] { anchor-name: --channels }
+  header #assistants-menu:popover-open { left: anchor(--assistants center, 35%) }
+  header #channels-menu:popover-open { left: anchor(--channels center, 50%) }
+  header .nav-panel:popover-open { transform: translateX(-50%) }
+}
+header [popover] a, #menu summary {
+  color: var(--k-ink); padding: 9px 14px; border-radius: 10px; white-space: normal;
+  gap: 10px; line-height: 1.35; cursor: pointer; font-weight: 650;
+}
+header [popover] img { width: 24px; height: 24px; border-radius: 6px }
+header [popover] a:hover, #menu summary:hover { background: var(--k-cloud); text-decoration: none }
+#menu summary { padding-block: 12px; font-size: 16px }
+#menu details[open] { background: var(--k-cloud); border-radius: 10px }
+#menu details a { display: flex; padding-left: 26px }
+#menu details a:hover { text-decoration: underline }
+#menu a, #menu summary { scroll-margin-block: 8px }
+.nav-panel a:first-child { color: var(--k-violet-deep) }
+#now li:target { outline: 3px solid var(--k-violet) }
+.first-request {
+  background: white; color: var(--k-ink); border: var(--edge); box-shadow: 4px 5px var(--k-ink);
+  padding: clamp(20px, 3vw, 36px); border-radius: 24px 24px 24px 5px;
+}
+#first-request { font-size: clamp(17px, 1.6vw, 21px); font-weight: 550; line-height: 1.48; user-select: all; -webkit-user-select: all }
+#copy-request { margin-top: 20px }
+#copy-status:not(:empty) { font-size: 15px; margin-top: 12px; color: var(--k-violet-deep) }
 .hero { padding: 32px 0 68px }
 .crumbs ol { margin-bottom: 32px }
 .hero h1, .section-head h2, .closing h2, .copy h2, .copy h3, .split > h2 {
@@ -100,6 +137,10 @@ header #menu:popover-open {
 /* Let the existing horizontal scroll area handle wide policy tables. */
 .legal-page table { overflow-wrap: normal }
 .legal-page .table-wrap:focus-visible { outline: 3px solid var(--k-violet-deep); outline-offset: 3px }
+@media (max-width: 1160px) {
+  .bar nav { gap: 16px }
+  .bar .wide > a, .nav-trigger { font-size: 15px }
+}
 @media (max-width: 1040px) {
   header .wide { display: none }
   .menu-toggle { display: grid }
@@ -149,6 +190,11 @@ header #menu:popover-open {
   .faq details, .rules li, .accts li { padding: 16px }
 }
 
-@media (max-width: 379px) {
+@media (min-width: 360px) and (max-width: 379px) {
+  .bar .brand { font-size: 14px }
+  .bar .btn-sm { padding-inline: 8px }
+  .bar nav { gap: 6px }
+}
+@media (max-width: 359px) {
   .bar .brand span { display: none }
 }

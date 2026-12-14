@@ -41,11 +41,18 @@ navigation, footer, email links, guide cards and supported account list.
 Use the existing `public/site.css` as the base. Marketing styles live in
 `public/marketing.css` to keep the reviewed app page unchanged.
 
-The homepage's `public/demo.js` uses prewritten drafts. Edits, rewrites and
-calendar previews are local to the page. Preserve the static articles and
-keep all controls hidden until the script is ready. The public guide at
-`/ai-assistants/` points signed-in owners to `/connect-claude` on the app
-host. Availability depends on their account.
+The homepage's `public/demo.js` switches between prewritten drafts and a
+sample chat. Edits, rewrites and calendar previews are local to the page.
+Keep both examples readable without JavaScript. The homepage and the public
+guide at `/ai-assistants/` share the same first request in `build-pages.mjs`.
+`public/marketing.js` copies only that text on request and selects it for
+manual copying if clipboard access fails. Signed-in setup uses
+`/connect-claude` on the app host. Availability depends on the account.
+
+For newly available channels, set the `icon` in `pages/company.mjs` and
+copy the matching PNG from `apps/frontend/public/icons/platforms/` into
+`public/platforms/`. The icon name also identifies the account details
+linked from the homepage and navigation.
 
 ## Sample week (`/sample-week/`)
 

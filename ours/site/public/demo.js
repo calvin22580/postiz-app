@@ -87,9 +87,26 @@
     get('calendar').scrollIntoView({ block: 'center' });
   };
 
-  get('menu').addEventListener('click', (e) => {
-    if (e.target.closest('a')) get('menu').hidePopover?.();
-  });
+  const workflows = [...get('workflows').children];
+  function showWorkflow(id) {
+    for (const button of workflows) {
+      const panel = button.getAttribute('aria-controls');
+      get(panel).hidden = panel !== id;
+      button.setAttribute('aria-pressed', String(panel === id));
+    }
+  }
+  for (const button of workflows) {
+    button.onclick = () => {
+      showWorkflow(button.getAttribute('aria-controls'));
+      get('try').scrollIntoView({ block: 'start' });
+    };
+  }
+  // The sample and calendar links must reopen the editor even after switching.
+  for (const link of document.querySelectorAll('a[href="#week"], a[href="#try"]')) {
+    link.addEventListener('click', () => showWorkflow('week'));
+  }
+  showWorkflow(location.hash === '#chat' ? 'chat' : 'week');
+  get('workflows').hidden = false;
   choices.forEach((button, i) => { button.onclick = () => choose(i); });
   choose(0);
   get('choices').hidden = get('local').hidden = false;

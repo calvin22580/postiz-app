@@ -33,50 +33,72 @@
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/marketing.css">
 <link rel="stylesheet" href="/home.css">
+<script defer src="/marketing.js"></script>
 <script defer src="/demo.js"></script>
 </head>
 <body>
 <!-- header -->
 <main id="main">
   <div class="hero home">
-    <div class="wrap hero-grid">
-      <div>
-        <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span><br>A week of<br>social posts,<br><em>ready to edit.</em></h1>
-        <p class="lede">Describe a job or service. Kanosena writes the captions and creates graphics in your colours. You decide what to schedule.</p>
-        <div class="ctas">
-          <a class="btn btn-butter" href="/sample-week/">Try a sample week</a>
-          <a class="btn btn-ghost" href="<!-- access -->">Request early access</a>
-        </div>
-        <p class="small">Five drafts to try without an account. Access by invitation.</p>
+    <div class="wrap intro">
+      <svg class="flourish" viewBox="0 0 204 174" aria-hidden="true">
+        <path d="M-10 8C58 9 99 59 91 100C82 154 22 128 43 92C70 46 156 84 187 154M149 143L189 157L193 116"/>
+      </svg>
+      <svg class="glints" viewBox="0 0 154 160" aria-hidden="true">
+        <path d="M102 8Q94 68 48 71Q94 78 96 132Q102 79 150 73Q103 66 102 8Z"/>
+        <path d="M29 94Q26 121 5 123Q25 127 26 152Q30 128 51 125Q29 122 29 94Z"/>
+      </svg>
+      <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span><span class="outcome">Turn a day’s work<br>into a week of <em>posts.</em></span></h1>
+      <p class="lede">Tell Kanosena what you made, fixed or delivered. Our AI drafts social posts and makes graphics in your colours. You decide what to schedule.</p>
+      <div class="ctas">
+        <a class="btn btn-butter" href="#try">Try a sample week<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6m8-12 6 6-6 6" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/></svg></a>
       </div>
+      <p class="small">Try without an account. Nothing goes live.</p>
+      <div class="networks">
+        <ul aria-label="Supported accounts"><!-- networks --></ul>
+        <a href="/connected-accounts/#now">Check account types</a>
+      </div>
+    </div>
 
-      <div id="week" tabindex="-1" role="region" aria-labelledby="demo-title">
+    <div class="wrap playground" id="try" tabindex="-1">
+      <div id="workflows" role="group" aria-label="Choose a way to create" hidden>
+        <button aria-pressed="true" aria-controls="week">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4M13 20h8"/></svg>
+          Kanosena drafts
+        </button>
+        <button aria-pressed="false" aria-controls="chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H9l-6 4zM8 9h8M8 13h5"/></svg>
+          Your AI assistant
+        </button>
+      </div>
+      <noscript><p><a href="#week">Kanosena drafts</a> · <a href="#chat">Your AI assistant</a></p></noscript>
+      <div id="week" class="studio" tabindex="-1" role="region" aria-labelledby="demo-title">
         <div class="demo-top">
           <h2 id="demo-title">Weekly drafts</h2>
           <span class="stk">Demo</span>
         </div>
         <p class="demo-note">Fictional bakery · Nothing will be posted</p>
         <div id="choices" hidden role="group" aria-label="Choose a sample draft">
-          <button aria-pressed="true">Monday</button>
-          <button aria-pressed="false">Wednesday</button>
-          <button aria-pressed="false">Friday</button>
+          <button aria-pressed="true" aria-label="Monday">Mon<span>day</span></button>
+          <button aria-pressed="false" aria-label="Wednesday">Wed<span>nesday</span></button>
+          <button aria-pressed="false" aria-label="Friday">Fri<span>day</span></button>
         </div>
         <div class="paper">
           <div id="posts">
             <article data-alt="We bake our sourdough every morning. Pop in for a loaf on your way to work.">
-              <h3><span>Facebook</span> Monday</h3>
+              <h3><span><img src="/platforms/facebook.png" alt="" width="26" height="26">Facebook</span> Monday</h3>
               <div class="poster"><div><small>DAILY BREAD</small>Morning<br>loaves</div><img src="/loaf.svg" alt="" width="200" height="150"></div>
               <p>Sourdough’s out of the oven. If you’re passing on your way to work, pop in and pick up a loaf for lunch.</p>
               <small>From your profile · Fresh sourdough every morning</small>
             </article>
             <article data-alt="Take a break with a bun. Ours are made with cinnamon and a twist of orange.">
-              <h3><span>Instagram</span> Wednesday</h3>
+              <h3><span><img src="/platforms/instagram.png" alt="" width="26" height="26">Instagram</span> Wednesday</h3>
               <div class="poster buns"><div><small>DAILY BREAD</small>Cinnamon<br>twists</div><img src="/bun.svg" alt="" width="200" height="150"></div>
               <p>What’s that extra bit of warmth in our cinnamon buns? We grate orange zest into the filling before we roll them up.</p>
               <small>From your profile · Orange and cinnamon buns</small>
             </article>
             <article data-alt="Planning a slow Saturday breakfast? Order your loaf today and pick it up tomorrow.">
-              <h3><span>Facebook</span> Friday</h3>
+              <h3><span><img src="/platforms/facebook.png" alt="" width="26" height="26">Facebook</span> Friday</h3>
               <div class="poster weekend"><div><small>DAILY BREAD</small>Saturday<br>pick-up</div><img src="/loaf.svg" alt="" width="200" height="150"></div>
               <p>Save a loaf for the weekend. Order today and we’ll put yours aside for collection on Saturday morning.</p>
               <small>From your profile · Saturday collections</small>
@@ -107,13 +129,25 @@
         </div>
         <p class="demo-note" id="local" hidden>Prewritten examples. Edits stay on this page.</p>
       </div>
-    </div>
-  </div>
-
-  <div class="networks">
-    <div class="wrap">
-      <a href="/connected-accounts/#now">Supported accounts</a>
-      <ul><!-- networks --></ul>
+      <div id="chat" class="studio" tabindex="-1" role="region" aria-labelledby="chat-title">
+        <div class="demo-top">
+          <h2 id="chat-title">Start in chat</h2>
+          <span class="stk">Demo</span>
+        </div>
+        <p class="demo-note">Paste this into Claude or ChatGPT. No Kanosena login needed.</p>
+        <div class="conversation">
+          <!-- request -->
+          <div class="exchange">
+            <h3>How it could go</h3>
+            <p><strong>Assistant</strong> What did you make this week? What makes it yours?</p>
+            <p><strong>Example baker</strong> Cinnamon buns. We grate orange zest into the filling.</p>
+            <p class="reply"><strong>Sample draft</strong> What’s that hint of citrus in our cinnamon buns? It’s fresh orange zest, grated straight into the filling.</p>
+            <a class="route" href="/ai-assistants/">How to save a draft from chat</a>
+          </div>
+        </div>
+        <p class="demo-note">Saving to Kanosena needs an enabled account. Your assistant can’t schedule or publish.</p>
+      </div>
+      <p class="another"><a href="/sample-week/">Try a roofer’s five Facebook drafts</a></p>
     </div>
   </div>
 
@@ -174,7 +208,7 @@
         <p>When AI assistants are enabled for your account, connect Claude or ChatGPT to save drafts in Kanosena. Check the details in your calendar before you schedule anything.</p>
         <a href="/ai-assistants/" class="btn btn-butter">See how to connect</a>
       </div>
-      <blockquote class="prompt"><span class="hand">Try asking</span>“Turn our Saturday collection reminder into a shorter Facebook post. Save it as a draft in Kanosena.”</blockquote>
+      <blockquote class="prompt"><span class="hand">After connecting</span>“Turn our Saturday collection reminder into a shorter Facebook post. Save it as a draft in Kanosena.”</blockquote>
     </div>
   </section>
 
@@ -195,7 +229,7 @@
     <div class="wrap">
       <div class="section-head">
         <h2>You stay <span class="hl">in charge</span></h2>
-        <p>It's your business and your name. We built Kanosena around that.</p>
+        <p>Steady Lamp Ltd runs Kanosena. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>.</p>
       </div>
       <ul class="rules">
         <!-- promises -->

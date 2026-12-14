@@ -32,9 +32,11 @@ const editor = () => get('editor') as HTMLTextAreaElement;
 it('offers an immediate sample and a way to request early access from the homepage', () => {
   const home = html(read('index.html'));
   const heroPrimary = home.querySelector('.hero .ctas a.btn-butter');
-  expect(heroPrimary?.getAttribute('href')).toBe('/sample-week/');
+  expect(heroPrimary?.getAttribute('href')).toBe('#try');
   expect(heroPrimary?.textContent?.trim()).toBe('Try a sample week');
-  expect(home.querySelector('.hero .ctas a.btn-ghost')?.getAttribute('href')).toBe(ACCESS_URL);
+  expect(home.querySelectorAll('.hero .ctas a')).toHaveLength(1);
+  expect(home.querySelector('#try #week')).toBeTruthy();
+  expect(home.querySelector('#try a[href="/sample-week/"]')).toBeTruthy();
   expect(home.querySelector('.hero .small')?.textContent).toContain('without an account');
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
   expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
