@@ -19,7 +19,7 @@
 // closure attempt holds them with its own token (two tabs of one account are
 // two attempts), checks again before each cancellation call, and lets go of
 // or closes with its own hold only; a hold doesn't lapse while a call may run.
-import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
+import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
@@ -305,13 +305,7 @@ const syntheticStripe = () => {
     webhooks: signer.webhooks,
     prices: {
       list: async ({ lookup_keys }: { lookup_keys: string[] }) => ({
-        data: PAID_PLANS.filter((p) => stripeLookupKey(p.key) === lookup_keys[0]).map((p) => ({
-          id: `price_${p.key}`,
-          unit_amount: p.monthlyPence,
-          currency: 'gbp',
-          recurring: { interval: 'month' },
-          lookup_key: stripeLookupKey(p.key),
-        })),
+        data: PAID_PLANS.filter((p) => stripeLookupKey(p.key) === lookup_keys[0]).map((p) => monthlyPrice(p)),
       }),
     },
     customers: {

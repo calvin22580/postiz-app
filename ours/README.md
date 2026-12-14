@@ -609,7 +609,7 @@ Settings (all optional):
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
 | `OURS_STRIPE_PORTAL_CONFIGURATION` | | Optional `bpc_…` id of a customer portal set up for our plans. Stripe's default portal settings are used otherwise. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
-| `OURS_CURRENCY` | `GBP` | Currency the prices are shown in. |
+| `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |
 | `OURS_VAT_REGISTERED` | `false` | `true` shows prices as "+ VAT" with the VAT-inclusive figure. |
 | `OURS_VAT_RATE` | `0.2` | VAT rate used when registered. |
 
@@ -625,33 +625,54 @@ permissions (`pages_manage_metadata`, `pages_messaging`,
 
 ### Payments with Stripe (`OURS_BILLING_MODE=stripe`)
 
-Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
-`PlanService.stripeWebhook` / `syncStripeSubscription`.
+The [Stripe adapter](../libraries/nestjs-libraries/src/ours/plans/plan.stripe.ts)
+handles Checkout, the portal and payment checks. `PlanService.paymentWebhook`
+applies each decision through `applyBillingUpdate`. Keep checkout closed until
+the [Stripe rollout checklist](docs/stripe-rollout.md) passes.
 
-- **First plan:** Stripe Checkout, a monthly subscription. The plan changes
-  only when Stripe's webhook says the subscription is active, never on the
-  redirect back. `/plan?checkout=success` waits for it (up to a minute).
-- **Changing plan while paying:** Stripe's customer portal shows the prorated
-  amount and confirms. **Card, invoices and cancelling:** the same portal
-  (`GET /ours/plan/billing`).
-- **Cancelled or unpaid:** at the end of the paid period the plan ends. New
-  work stops with "Your plan ended on DD/MM/YYYY…", and posts already
-  scheduled still go out (same as an ended trial). An unpaid or paused
-  subscription comes back when it is paid or resumed; a cancelled one never
-  does.
-- **Prices** are found by lookup key `ours_plan_<key>_monthly` (`starter`,
-  `growth`, `pro`). Checkout refuses if Stripe's amount, currency or interval
-  differs from `plans.config.ts`, so a customer is never charged a price we
-  don't show. Changing a price means a new Stripe price with the same lookup
-  key (`transfer_lookup_key`) and the new amount in `plans.config.ts`.
-- **Webhook:** `POST <backend>/ours/stripe/webhook` (on the live site
-  `https://app.kanosena.com/api/ours/stripe/webhook`). Events:
-  `checkout.session.completed`, `customer.subscription.created`,
-  `customer.subscription.updated`, `customer.subscription.deleted`. The
-  code also handles `checkout.session.expired`, but the endpoint isn't
-  subscribed to it (see "What stays manual" below).
-  Each is checked against `OURS_STRIPE_WEBHOOK_SECRET`, and the
-  subscription is read fresh from Stripe, so order and repeats don't matter.
+- **First payment and upgrades** require a fresh, active subscription with
+  `metadata.organizationId`, one eligible item and a fully paid latest invoice.
+  One paid allocation to a PaymentIntent or charge must cover the bill.
+  Customer, subscription, item, price, period, currency and mode must agree.
+  A prorated upgrade needs one new debit and one linked credit. Each credit
+  must identify the exact debit on a previous paid invoice, back to the
+  original monthly charge (up to two prior invoices).
+  The redirect to `/plan?checkout=success` only waits for confirmation.
+- **Pending or unverifiable payments** give no new allowance. This includes
+  `trialing`, `past_due`, collection on hold, a pending update, a zero bill
+  and a payment marked paid outside Stripe. The last allowance, usage and
+  billing date stay in place. Payment can arrive later through `invoice.paid`
+  without another subscription update. A paid switch keeps that month's use.
+  Unsupported changes such as credit-only downgrades need reconciliation or
+  a later qualifying paid cycle.
+- **Ends** apply without checking a price or payment. `unpaid` and `paused`
+  can recover after a verified payment. `canceled` and `incomplete_expired`
+  are permanent. Existing scheduled posts still go out.
+- **Prices** use `ours_plan_<key>_monthly` for `starter`, `growth` and `pro`.
+  Checkout, app-initiated switches and grants require the configured amount
+  and currency, matching test or live mode, one licensed unit billed per unit
+  every month, and no quantity transformation or custom amount. A purchase
+  needs an active price. Archiving alone leaves an existing paid subscription
+  valid. Moving a lookup key can break recognition of the old price. Reconcile
+  existing subscribers before replacing any price.
+- **Switches** check the existing subscription item and the destination price
+  before opening Stripe's confirmation page. Use a distinct product for each
+  plan. `GET /ours/plan/billing` remains available for cards, invoices and
+  cancellation. Stripe controls any additional switches offered inside that
+  portal. Verify the selected configuration separately, including the default
+  when no configuration ID is set.
+- **Webhook** at `POST <backend>/ours/stripe/webhook` (public app path
+  `https://app.kanosena.com/api/ours/stripe/webhook`) needs
+  `checkout.session.completed`, `invoice.paid`, `customer.subscription.created`,
+  `customer.subscription.updated` and `customer.subscription.deleted`.
+  Verify `checkout.session.expired` separately for automatic expiry handling.
+  Match the endpoint to the installed Stripe SDK's `2026-02-25.clover` API
+  version. Verify delivery and version before rollout. Each event must pass
+  the raw-body signature check against `OURS_STRIPE_WEBHOOK_SECRET`.
+  A signed paid invoice supplies only a subscription reference from
+  `parent.subscription_details.subscription` or the older top-level
+  `subscription`. Conflicting or malformed references are ignored. All grant
+  evidence comes from fresh reads, including on duplicate deliveries.
   Deliveries handled at the same time, by any number of processes, are
   applied one at a time per organisation, in the order Stripe was read. Each
   notes the organisation's `billingRevision` before reading Stripe, and is
@@ -718,20 +739,21 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   `endedRevision` so an interrupted recovery forces in-flight unpaid reads
   to retry; and Stripe keeps no `unpaid_at` timestamp, so an unpaid end is
   dated only when observed before cancellation.
-  It never throws; a failure answers 500 and Stripe retries. A second live
-  subscription for one organisation, a subscription named by another
-  organisation, or a price we don't know, is logged as an error for a person
-  to check.
+  Read or storage failures return 500 for redelivery. Unverified active
+  payments (including unknown prices) are acknowledged with a warning and
+  require investigation. Check duplicate subscriptions and ownership errors
+  separately.
 - **One Stripe customer per organisation**, tagged
-  `metadata.organizationId`. A new checkout first looks for it and its live
-  subscription, so a second click or tab opens the portal instead of a
-  second subscription. Paused, cancelled and unpaid subscriptions end the
-  plan on the date Stripe ended them: `ended_at`, or `canceled_at` once
+  `metadata.organizationId`. When the app finds a live subscription, it
+  checks the proposed switch before opening the portal. A failed check
+  stops the change without creating a second subscription.
+  Paused, cancelled and unpaid subscriptions end the plan on the date
+  Stripe ended them, using `ended_at`, or `canceled_at` once
   cancelled, or `trial_end` once paused. Stripe keeps no date for unpaid, so
   that end dates from the first read that saw it, and the date stays the
   same whichever delivery is saved first. Later reads of the same end, a
   cancellation after an unpaid month included, keep its first date until
-  the subscription is paid for or resumed. A plan that ended before
+  a fresh read verifies an active, paid subscription. A plan that ended before
   `ours_billing_subscription` existed (12/12/2026) keeps its end date the
   same way.
 - **Legacy subscription ownership (plans from before 12/12/2026):** before
@@ -777,11 +799,10 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   subscription, read fresh from Stripe, has been applied for the same
   business (`decided` on its `ours_billing_subscription` row): at once if
   one already was, or with that decision, in whichever order they arrive,
-  across restarts. A first payment still going through (`incomplete`) or a
-  price we don't know leaves the row waiting until Stripe's later event
-  for that subscription (paid up, cancelled or expired) is applied. A
-  subscription event on its own settles only a row a completion tied to
-  it; a paid-up read kept without being applied, or a subscription the plan
+  across restarts. An unverified payment or unknown price leaves the row
+  waiting for a later decision. A subscription event or `invoice.paid`
+  can settle only a row that completion tied to that subscription.
+  A paid-up read kept without being applied, or a subscription the plan
   moved off, settles none. The last check marks the businesses closed
   (`closedAt`) in the same step, and no payment page opens for them after
   that. A subscription confirmed for a closed business gives it no plan and
@@ -840,10 +861,9 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   attempt's hold is never cleared. Leave `closedAt` as it is (a closed
   business goes with the next deletion). The owner can then delete their
   account again, or pay. Write down what was checked.
-- **What stays manual:** the webhook endpoint isn't subscribed to
-  `checkout.session.expired`. The code handles it, but subscribing the
-  endpoint to it changes Stripe's configuration and needs separate approval
-  first. Until then a page left unpaid holds deletion until a person checks.
+- **Manual expiry checks** remain necessary until delivery of
+  `checkout.session.expired` is verified. Changing the endpoint needs separate
+  approval. Without delivery a page left unpaid holds deletion until a person checks.
   Nothing here assumes a page has expired after any set time: Stripe decides
   how long each one stays open, and it can be paid until it closes. Pages
   opened before this release, a page Stripe failed to open or whose row
@@ -984,17 +1004,12 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
 - **VAT:** with `OURS_VAT_REGISTERED=true`, Checkout adds VAT with Stripe Tax
   (`automatic_tax`), so Stripe Tax must be set up with the UK registration
   first. Prices in Stripe stay before VAT ("exclusive").
-- **Going live:** rows still hold test subscription ids; they're treated as
-  "none" when Stripe says they don't exist, so nothing needs clearing for
-  payments. Test subscriptions on record in `ours_billing_subscription` still
-  stop that business's account being deleted until a person checks them
-  against Stripe's test mode and reconciles them as above. Don't clear them
-  in bulk: a test row and a live row look the same in the database.
-- **Setup for a new Stripe account or sandbox:** one product per plan with a
-  monthly GBP price at the plan's amount and its lookup key; a webhook
-  endpoint with the events above; the customer portal switched on, with
-  "switch plans" listing the three prices. Then set the secrets above and
-  `OURS_BILLING_MODE=stripe`.
+- **Before any new account, sandbox or live rollout**, follow the
+  [Stripe checklist](docs/stripe-rollout.md), including signed `invoice.paid`
+  delivery and hosted portal acceptance. Check test and live records in their
+  own mode. A missing subscription in one mode can still exist in the other.
+  Test rows can block account deletion and have no separate mode marker.
+  Reconcile them individually and preserve their history.
 
 To move a customer to a plan by hand while `OURS_BILLING_MODE=off`, set
 `plan` on their row in `ours_plan_subscription` (Prisma Studio) to `starter`,

@@ -79,9 +79,11 @@ webhooks (`POST /ours/stripe/webhook`) and billing portal management
 ## Before opening trials
 
 Keep the existing billing provider available to subscribers. Confirm the
-billing portal lets them see invoices and cancel. Check that its plan changes
-match the intended offer. The switch stops both upgrades and downgrades in
-the app.
+billing portal lets them see invoices and cancel. Verify hosted plan changes
+are disabled while checkout is closed. The switch stops both upgrades and
+downgrades in the app. It does not control Stripe's hosted settings. Before
+a separate paid release, complete the [Stripe rollout checklist](stripe-rollout.md),
+including signed `invoice.paid` delivery and portal acceptance.
 
 Review previously opened payment pages separately. Switching off new checkouts
 does not invalidate links already issued. Reconcile outstanding sessions and

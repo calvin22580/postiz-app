@@ -133,6 +133,16 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       const customer = await this.customerFor(orgId, current, true, normalizeEmail(email));
       const subscription = await this.liveSubscription(customer!);
       if (subscription) {
+        // OURS (2026-12-14): check the existing item as well as the
+        // destination. Never turn an unsupported switch into a new Checkout.
+        const currentPlan = planForItem(subscription);
+        const currentProduct = referenceId(subscription.items?.data?.[0]?.price?.product);
+        const nextProduct = referenceId(price.product);
+        if (!currentPlan || subscription.livemode !== price.livemode ||
+            subscription.metadata?.organizationId !== orgId || customerId(subscription) !== customer ||
+            !currentProduct || !nextProduct || (currentPlan.key !== plan.key && currentProduct === nextProduct)) {
+          throw new HttpException(CHECKOUT_FAILED, 502);
+        }
         // already paying: confirm the switch on Stripe's portal, which shows
         // the prorated amount before anything is charged
         const session = await this._stripe.billingPortal.sessions.create({
@@ -156,6 +166,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       const bind = await openCheckout?.();
       const session = await this._stripe.checkout.sessions.create({
         mode: 'subscription',
+        currency: price.currency,
         customer: customer!,
         line_items: [{ price: price.id, quantity: 1 }],
         client_reference_id: orgId,
@@ -180,7 +191,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       if (e instanceof HttpException) {
         throw e;
       }
-      this._logger.error(`Stripe checkout failed for org=${orgId}: ${(e as Error).message}`);
+      this._logger.error('Stripe checkout failed');
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
   }
@@ -197,8 +208,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         ...portalConfiguration(),
       });
       return session.url;
-    } catch (e) {
-      this._logger.error(`Stripe portal failed for org=${orgId}: ${(e as Error).message}`);
+    } catch {
+      this._logger.error('Stripe portal failed');
       throw new HttpException('We couldn’t open your billing page. Please try again.', 502);
     }
   }
@@ -209,7 +220,9 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       return null;
     }
     // the subscription and the checkout session both carry it (changePlan)
-    const orgId = (event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined)?.metadata?.organizationId;
+    // Invoice metadata cannot identify the owner, even as a revision hint.
+    const object = event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined;
+    const orgId = event.type === 'invoice.paid' ? undefined : object?.metadata?.organizationId;
     // from the signed event itself, so every read settles the same page
     const checkout = checkoutOutcomeFor(event);
     return {
@@ -242,8 +255,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         signature,
         (process.env.OURS_STRIPE_WEBHOOK_SECRET || '').trim()
       );
-    } catch (e) {
-      this._logger.warn(`Stripe webhook signature rejected: ${(e as Error).message}`);
+    } catch {
+      this._logger.warn('Stripe webhook signature rejected');
       return null;
     }
   }
@@ -251,18 +264,21 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   // The subscription an event is about, read fresh from Stripe so events
   // arriving out of order still end in the right state.
   async subscriptionFor(event: Stripe.Event): Promise<Stripe.Subscription | null> {
-    const object = event.data.object as Stripe.Subscription | Stripe.Checkout.Session | Stripe.Invoice;
-    const id =
-      object.object === 'subscription'
-        ? object.id
-        : object.object === 'invoice'
-          ? referenceId(object.parent?.subscription_details?.subscription)
-          : referenceId(object.subscription);
+    const live = !this.isTest();
+    if (event.livemode !== undefined && event.livemode !== live) return null;
+    const object = event.data?.object;
+    let id: string | undefined;
+    if (event.type === 'invoice.paid') {
+      if (event.livemode !== live || object?.object !== 'invoice') return null;
+      id = invoiceSubscriptionId(object, live);
+    } else if (event.type.startsWith('customer.subscription.') && object?.object === 'subscription') {
+      id = object.id;
+    } else if (event.type === 'checkout.session.completed' && object?.object === 'checkout.session') {
+      id = referenceId(object.subscription);
+    }
     if (!id) return null;
     const subscription = await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] });
-    const live = !this.isTest();
     if (subscription.id !== id || subscription.livemode !== live) return null;
-    if (event.livemode !== undefined && event.livemode !== live) return null;
     return subscription;
   }
 
@@ -289,20 +305,14 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     let price: Stripe.Price | undefined;
     try {
       price = (await this._stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 })).data[0];
-    } catch (e) {
-      this._logger.error(`Stripe price lookup failed for ${lookupKey}: ${(e as Error).message}`);
+    } catch {
+      this._logger.error(`Stripe price lookup failed for ${lookupKey}`);
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
-    const currency = pricingDisplay().currency.toLowerCase();
-    if (
-      !price ||
-      price.unit_amount !== plan.monthlyPence ||
-      price.currency !== currency ||
-      price.recurring?.interval !== 'month'
-    ) {
-      this._logger.error(
-        `Stripe price ${lookupKey} is missing or doesn't match the plan (${plan.monthlyPence} ${currency} a month)`
-      );
+    // Only new purchases need an active price. Archiving it doesn't
+    // invalidate an existing subscriber's paid month.
+    if (price?.active !== true || planForPrice(price, !this.isTest())?.key !== plan.key) {
+      this._logger.error(`Stripe price ${lookupKey} is missing or doesn't match the plan`);
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
     return price;
@@ -331,7 +341,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
           if (!isMissing(e)) {
             throw e;
           }
-          this._logger.warn(`Stripe subscription ${current.externalId} for org=${orgId} no longer exists`);
+          this._logger.warn('Stripe subscription on record no longer exists');
         }
       }
       const recent = await this.recentCustomer(orgId);
@@ -442,8 +452,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         await this._stripe.customers.update(id, { email });
       }
       this.remember(orgId, id, true);
-    } catch (e) {
-      this._logger.warn(`Stripe customer email update failed for ${id}, org=${orgId}: ${(e as Error).message}`);
+    } catch {
+      this._logger.warn('Stripe customer email update failed');
     }
   }
 
@@ -458,21 +468,49 @@ export class StripePaymentProvider implements PlanPaymentProvider {
 const referenceId = (value: string | { id: string } | null | undefined) =>
   typeof value === 'string' ? value : value?.id;
 
-const planForItem = (sub: Stripe.Subscription) => {
-  const item = sub.items?.data?.[0];
-  const price = item?.price;
+// OURS (2026-12-14): older signed invoices used a top-level subscription.
+// Accept only unambiguous references. Neither shape supplies payment evidence.
+const invoiceSubscriptionId = (invoice: Stripe.Invoice & { subscription?: unknown }, live: boolean) => {
+  if (invoice.livemode !== undefined && invoice.livemode !== live) return undefined;
+  const subscriptionId = (value: unknown) => {
+    const ref = value as Partial<Stripe.Subscription> | null;
+    if (ref?.object !== undefined && ref.object !== 'subscription') return undefined;
+    if (ref?.livemode !== undefined && ref.livemode !== live) return undefined;
+    const id = typeof value === 'string' ? value : ref?.id;
+    return typeof id === 'string' && /^sub_[a-zA-Z0-9_-]{1,251}$/.test(id) ? id : undefined;
+  };
+  const legacy = subscriptionId(invoice.subscription);
+  if (invoice.parent === undefined) return legacy;
+  if (invoice.parent?.type !== 'subscription_details') return undefined;
+  const nested = subscriptionId(invoice.parent.subscription_details?.subscription);
+  if (invoice.subscription !== undefined && legacy !== nested) return undefined;
+  return nested;
+};
+
+// Checkout and portal targets must be prices we can recognise again on
+// the paid subscription. Compare decimal strings without rounding fractions.
+const planForPrice = (price: Stripe.Price | undefined, live: boolean) => {
   const plan = planForStripeLookupKey(price?.lookup_key);
-  if (!plan || !price.id || !item.id || item.subscription !== sub.id) return null;
-  if (sub.items.has_more !== false || sub.items.data.length !== 1 || item.quantity !== 1) return null;
-  if (!Number.isSafeInteger(item.current_period_start) || !Number.isSafeInteger(item.current_period_end)) return null;
-  if (typeof sub.livemode !== 'boolean' ||
-      sub.currency !== pricingDisplay().currency.toLowerCase() || price.currency !== sub.currency ||
-      price.livemode !== sub.livemode || price.unit_amount !== plan.monthlyPence ||
-      (price.unit_amount_decimal != null && Number(price.unit_amount_decimal) !== plan.monthlyPence) ||
-      price.type !== 'recurring' || price.billing_scheme !== 'per_unit' || price.transform_quantity ||
+  if (!plan || typeof price?.id !== 'string' || !price.id.trim() ||
+      price.livemode !== live || price.currency !== pricingDisplay().currency.toLowerCase() ||
+      price.unit_amount !== plan.monthlyPence || price.custom_unit_amount != null ||
+      price.type !== 'recurring' || price.billing_scheme !== 'per_unit' || price.transform_quantity != null ||
       price.recurring?.interval !== 'month' || price.recurring.interval_count !== 1 ||
       price.recurring.usage_type !== 'licensed') return null;
+  const decimal = price.unit_amount_decimal;
+  if (decimal != null && (typeof decimal !== 'string' || decimal.replace(/\.0+$/, '') !== String(plan.monthlyPence))) {
+    return null;
+  }
   return plan;
+};
+
+const planForItem = (sub: Stripe.Subscription) => {
+  const item = sub.items?.data?.[0];
+  if (!item?.id || item.subscription !== sub.id || item.quantity !== 1 ||
+      sub.items.has_more !== false || sub.items.data.length !== 1) return null;
+  if (!Number.isSafeInteger(item.current_period_start) || !Number.isSafeInteger(item.current_period_end)) return null;
+  if (typeof sub.livemode !== 'boolean' || item.price?.currency !== sub.currency) return null;
+  return planForPrice(item.price, sub.livemode);
 };
 
 // A zero bill, a write-off or marking an invoice paid out of band is not a

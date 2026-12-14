@@ -1,7 +1,7 @@
 // OURS: paying for a plan with Stripe. Live keys never switch payments on by
 // accident, the owner is never charged a price we don't show, and the plan
 // only changes when a signed Stripe event says so.
-import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
+import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
 import { Logger } from '@nestjs/common';
@@ -26,14 +26,7 @@ const starter = PAID_PLANS[0];
 const growth = PAID_PLANS[1];
 
 const price = (plan = growth, over: Partial<Stripe.Price> = {}) =>
-  ({
-    id: `price_${plan.key}`,
-    unit_amount: plan.monthlyPence,
-    currency: 'gbp',
-    recurring: { interval: 'month' },
-    lookup_key: stripeLookupKey(plan.key),
-    ...over,
-  }) as Stripe.Price;
+  ({ ...monthlyPrice(plan), ...over });
 
 const subscription = (over: Record<string, unknown> = {}, plan = growth) => paidSubscription(over, plan);
 
@@ -122,9 +115,11 @@ describe('Stripe billing mode', () => {
 
 describe('StripePaymentProvider', () => {
   beforeEach(() => {
+    vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_test_x');
     process.env.FRONTEND_URL = 'https://app.example.test/';
   });
   afterEach(() => {
+    vi.unstubAllEnvs();
     delete process.env.FRONTEND_URL;
     delete process.env.OURS_VAT_REGISTERED;
   });
@@ -184,6 +179,7 @@ describe('StripePaymentProvider', () => {
   it('refuses when Stripe’s price doesn’t match the price we show', async () => {
     for (const wrong of [
       [],
+      [monthlyPrice(starter)],
       [price(growth, { unit_amount: 15900 })],
       [price(growth, { currency: 'usd' })],
       [price(growth, { recurring: { interval: 'year' } as Stripe.Price.Recurring })],
@@ -195,6 +191,85 @@ describe('StripePaymentProvider', () => {
       expect(calls.checkout).not.toHaveBeenCalled();
     }
   });
+
+  // OURS (2026-12-14): the exact same malformed price cannot be sold
+  // (first purchase or switch) or granted, even with a paid invoice.
+  it.each([
+    'two months', 'no count', 'metered', 'tiered', 'transformed', 'custom', 'one time',
+    'mode', 'no mode', 'lookup', 'wrong plan', 'amount', 'fraction', 'currency', 'no id',
+  ])('refuses %s before a payment page and on a paid read', async (fault) => {
+    const sub = paidSubscription();
+    const target = sub.items.data[0].price;
+    switch (fault) {
+      case 'two months': target.recurring!.interval_count = 2; break;
+      case 'no count': Reflect.deleteProperty(target.recurring!, 'interval_count'); break;
+      case 'metered': target.recurring!.usage_type = 'metered'; break;
+      case 'tiered': target.billing_scheme = 'tiered'; break;
+      case 'transformed': target.transform_quantity = { divide_by: 2, round: 'up' }; break;
+      case 'custom': target.custom_unit_amount = { minimum: 1, maximum: null, preset: null }; break;
+      case 'one time': target.type = 'one_time'; break;
+      case 'mode': target.livemode = true; break;
+      case 'no mode': Reflect.deleteProperty(target, 'livemode'); break;
+      case 'lookup': target.lookup_key = null; break;
+      case 'wrong plan': target.lookup_key = stripeLookupKey(growth.key); break;
+      case 'amount': target.unit_amount = 7901; break;
+      case 'fraction': target.unit_amount_decimal = '7900.000000000001'; break;
+      case 'currency': target.currency = 'usd'; break;
+      case 'no id': target.id = ''; break;
+    }
+    expect(billingUpdateFor(sub)).toEqual({ state: 'ignore' });
+    for (const subs of [[], [subscription()]]) {
+      const { stripe, calls } = fakeStripe({ prices: [target], subs, customers: [{ id: 'cus_1' }] });
+      const reserve = vi.fn();
+      await expect(new StripePaymentProvider(stripe).changePlan('org-1', starter, null, undefined, reserve))
+        .rejects.toMatchObject({ status: 502 });
+      expect(reserve).not.toHaveBeenCalled();
+      expect(calls.checkout).not.toHaveBeenCalled();
+      expect(calls.portal).not.toHaveBeenCalled();
+      expect(calls.search).not.toHaveBeenCalled();
+    }
+  });
+
+  it('uses the configured currency and only offers active prices for new purchases', async () => {
+    vi.stubEnv('OURS_CURRENCY', 'EUR');
+    const sub = paidSubscription({}, starter, 'eur');
+    const target = sub.items.data[0].price;
+    target.unit_amount_decimal = '7900.00';
+    const { stripe, calls } = fakeStripe({ prices: [target] });
+    const provider = new StripePaymentProvider(stripe);
+    await provider.changePlan('org-1', starter, null);
+    expect(calls.checkout.mock.calls[0][0]).toMatchObject({
+      currency: 'eur', line_items: [{ price: target.id, quantity: 1 }],
+    });
+    target.active = false;
+    await expect(provider.changePlan('org-1', starter, null)).rejects.toMatchObject({ status: 502 });
+    expect(calls.checkout).toHaveBeenCalledTimes(1);
+    expect(billingUpdateFor(sub)).toMatchObject({ state: 'live', planKey: 'starter' });
+  });
+
+  it.each(['quantity', 'price', 'mode', 'multiple items', 'truncated', 'product'])(
+    'keeps management and cancellation available when the current %s prevents a switch', async (fault) => {
+      const sub = paidSubscription();
+      const item = sub.items.data[0];
+      switch (fault) {
+        case 'quantity': item.quantity = 2; break;
+        case 'price': item.price.recurring!.interval_count = 2; break;
+        case 'mode': sub.livemode = item.price.livemode = true; break;
+        case 'multiple items': sub.items.data.push(item); break;
+        case 'truncated': sub.items.has_more = true; break;
+        case 'product': item.price.product = monthlyPrice(growth).product; break;
+      }
+      const { stripe, calls } = fakeStripe({ sub, subs: [sub] });
+      const provider = new StripePaymentProvider(stripe);
+      const row = { paymentProvider: 'stripe', externalId: sub.id };
+      await expect(provider.changePlan('org-1', growth, row)).rejects.toMatchObject({ status: 502 });
+      expect(calls.checkout).not.toHaveBeenCalled();
+      expect(calls.portal).not.toHaveBeenCalled();
+      expect(await provider.manageUrl('org-1', row)).toBe('https://billing.stripe.test/p');
+      expect(calls.portal.mock.calls[0][0].flow_data).toBeUndefined();
+      expect(calls.prices).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('confirms a switch on Stripe’s portal when already paying', async () => {
     const paying = subscription({}, starter);
@@ -258,9 +333,11 @@ describe('StripePaymentProvider customer and email safety', () => {
   const endedOnRecord: CurrentBilling = { paymentProvider: 'stripe', externalId: 'sub_1' };
 
   beforeEach(() => {
+    vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_test_x');
     process.env.FRONTEND_URL = 'https://app.example.test/';
   });
   afterEach(() => {
+    vi.unstubAllEnvs();
     delete process.env.FRONTEND_URL;
     vi.restoreAllMocks();
   });
@@ -474,7 +551,7 @@ describe('StripePaymentProvider customer and email safety', () => {
       const result = await provider.changePlan('org-1', growth, null, 'owner@bakery.test');
       expect(result).toEqual({ status: 'redirect', url: 'https://checkout.stripe.test/c' });
       expect(calls.checkout.mock.calls[0][0].customer).toBe('cus_old');
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('cus_old'));
+      expect(warn).toHaveBeenCalledWith('Stripe customer email update failed');
 
       await provider.changePlan('org-1', growth, null, 'owner@bakery.test');
       expect(calls.updateCustomer).toHaveBeenCalledTimes(2);
@@ -818,6 +895,86 @@ describe('Stripe webhook', () => {
     expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
   });
 
+  const parent = (subscription: unknown) => ({ type: 'subscription_details', subscription_details: { subscription } });
+  const paidEvent = (fields: Record<string, unknown>, livemode = false) => signed({
+    type: 'invoice.paid', livemode,
+    data: { object: { object: 'invoice', id: 'in_event', livemode: false, ...fields } },
+  });
+
+  it.each([
+    ['legacy', { subscription: 'sub_1' }],
+    ['expanded legacy', { subscription: { object: 'subscription', id: 'sub_1' } }],
+    ['Clover', { parent: parent('sub_1') }],
+    ['matching references', { parent: parent({ id: 'sub_1' }), subscription: 'sub_1' }],
+  ] as const)('recovers delayed payment via %s using only fresh evidence on each delivery', async (_, fields) => {
+    const { service, repo } = makeService(null);
+    const previous = paidSubscription().latest_invoice as Stripe.Invoice;
+    const sub = paidSubscription({}, growth, 'gbp', previous);
+    const bill = sub.latest_invoice as Stripe.Invoice;
+    const lookup = vi.spyOn(stripeClient().subscriptions, 'retrieve')
+      .mockResolvedValue(sub as Stripe.Response<Stripe.Subscription>);
+    const prior = vi.spyOn(stripeClient().invoices, 'retrieve')
+      .mockResolvedValue(previous as Stripe.Response<Stripe.Invoice>);
+    const { body, header } = paidEvent({ ...fields, metadata: { organizationId: 'org-wrong' }, amount_paid: 1 });
+    const send = () => service.paymentWebhook('stripe', body, header);
+    expect(await service.paymentWebhook('stripe', Buffer.concat([body, Buffer.from(' ')]), header))
+      .toEqual({ ok: false, retry: false });
+    expect(lookup).not.toHaveBeenCalled();
+    bill.amount_paid = 0;
+    bill.amount_remaining = 7000;
+    await send();
+    expect(prior).not.toHaveBeenCalled();
+    bill.amount_paid = 7000;
+    bill.amount_remaining = 0;
+    const original = previous.lines.data[0].id;
+    previous.lines.data[0].id = 'il_unrelated';
+    await send();
+    expect(prior).toHaveBeenCalledTimes(1);
+    expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
+    previous.lines.data[0].id = original;
+    await send();
+    expect(repo.applyBillingUpdate).toHaveBeenCalledWith('stripe',
+      expect.objectContaining({ state: 'live', orgId: 'org-1', planKey: 'growth' }), expect.any(Date), 7);
+    expect(repo.billingRevision).toHaveBeenCalledTimes(1);
+    expect(repo.billingRevision).toHaveBeenCalledWith('org-1', expect.anything());
+    previous.amount_paid = 0;
+    await send();
+    expect(repo.applyBillingUpdate).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledWith('sub_1', { expand: ['latest_invoice.payments'] });
+  });
+
+  it('ignores signed malformed or conflicting invoice references and wrong modes before reading Stripe', async () => {
+    const { service, repo } = makeService(null);
+    const lookup = vi.spyOn(stripeClient().subscriptions, 'retrieve').mockRejectedValue(new Error('Unexpected read'));
+    for (const fields of [
+      {}, { subscription: 'cus_1' }, { subscription: ' sub_1' }, { subscription: 'sub_1/path' },
+      { subscription: { id: 1 } }, { subscription: { object: 'customer', id: 'sub_1' } },
+      { subscription: { id: 'sub_1', livemode: true } }, { subscription: 'sub_1', livemode: true },
+      { subscription: 'sub_1', parent: parent('sub_2') }, { subscription: 'sub_1', parent: parent(null) },
+      { subscription: 'sub_1', parent: { type: 'quote_details' } }, { subscription: '', parent: parent('sub_1') },
+      { parent: parent('sub_1'), object: 'checkout.session', subscription: 'sub_1' },
+    ]) {
+      const { body, header } = paidEvent(fields);
+      expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
+    }
+    const { body, header } = paidEvent({ subscription: 'sub_1', livemode: true }, true);
+    await service.paymentWebhook('stripe', body, header);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a fresh subscription in the other mode or with another id', async () => {
+    const { service, repo } = makeService(null);
+    const lookup = vi.spyOn(stripeClient().subscriptions, 'retrieve');
+    const { body, header } = paidEvent({ subscription: 'sub_1' });
+    for (const sub of [subscription({ livemode: true }), subscription({ id: 'sub_2' })]) {
+      lookup.mockResolvedValue(sub as Stripe.Response<Stripe.Subscription>);
+      expect(await service.paymentWebhook('stripe', body, header)).toEqual({ ok: true, retry: false });
+    }
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
+  });
+
   it('uses invoice.paid only to re-read the subscription and linked payments, retrying a lookup failure', async () => {
     const { service, repo } = makeService(null);
     const previous = paidSubscription().latest_invoice as Stripe.Invoice;
@@ -827,12 +984,11 @@ describe('Stripe webhook', () => {
     const prior = vi.spyOn(stripeClient().invoices, 'retrieve')
       .mockRejectedValueOnce(new Error('Offline invoice read failed'))
       .mockResolvedValue(previous as Stripe.Response<Stripe.Invoice>);
-    const { body, header } = signed({
-      type: 'invoice.paid', livemode: false,
-      data: { object: { object: 'invoice', id: 'in_old', parent: { subscription_details: { subscription: sub.id } } } },
-    });
+    const { body, header } = paidEvent({ parent: parent(sub.id) });
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const send = () => service.paymentWebhook('stripe', body, header);
     expect(await send()).toEqual({ ok: false, retry: true });
+    expect(error).toHaveBeenCalledWith('stripe webhook failed, requesting redelivery');
     expect(repo.applyBillingUpdate).not.toHaveBeenCalled();
     expect(await send()).toEqual({ ok: true, retry: false });
     expect(lookup).toHaveBeenCalledWith(sub.id, { expand: ['latest_invoice.payments'] });

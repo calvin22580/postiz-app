@@ -741,8 +741,9 @@ export class PlanService {
       }
       this._logger.warn(`${providerName} webhook for org=${orgId}: billing kept changing while it was read, asking for it again`);
       return { ok: false, retry: true };
-    } catch (e) {
-      this._logger.error(`${providerName} webhook failed: ${(e as Error).message}`);
+    } catch {
+      // Provider errors may include request identifiers or payloads.
+      this._logger.error(`${providerName} webhook failed, requesting redelivery`);
       return { ok: false, retry: true };
     }
   }

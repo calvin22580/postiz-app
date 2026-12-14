@@ -2,6 +2,12 @@
 import type Stripe from 'stripe';
 import { PAID_PLANS, stripeLookupKey } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
+export const monthlyPrice = (plan = PAID_PLANS[0], currency = 'gbp') => ({
+  id: 'price_' + plan.key, lookup_key: stripeLookupKey(plan.key), unit_amount: plan.monthlyPence, currency,
+  active: true, product: 'prod_' + plan.key, type: 'recurring', billing_scheme: 'per_unit', livemode: false,
+  recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
+}) as Stripe.Price;
+
 export const paidSubscription = (
   over: Record<string, unknown> = {},
   plan = PAID_PLANS[0],
@@ -12,11 +18,7 @@ export const paidSubscription = (
   const amount = plan.monthlyPence!;
   const invoice = 'in_' + plan.key;
   const customer = 'cus_1';
-  const price = {
-    id: 'price_' + plan.key, lookup_key: stripeLookupKey(plan.key), unit_amount: amount, currency,
-    type: 'recurring', billing_scheme: 'per_unit', livemode: false,
-    recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' },
-  };
+  const price = monthlyPrice(plan, currency);
   const start = Math.floor(Date.now() / 1000) - 3600;
   const period = previous?.lines.data[0].period ?? { start, end: start + 30 * 86400 };
   const line = (value: number, priceId: string, credited?: Stripe.InvoiceLineItem) => ({
