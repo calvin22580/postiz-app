@@ -997,6 +997,8 @@ export class CaptionService {
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
     const profileFacts = fields ? factsFromProfile(fields) : [];
+    // OURS (2026-12-14): the supervised writing budget never permits rewrites.
+    const maxRewrites = captionBudgetOn() ? 0 : MAX_REWRITES;
     const drawnLayout = (d: StoredCaptionDraft) => {
       const wanted = this.graphicLayoutFor(d);
       if (!wanted || !fields) return null;
@@ -1014,7 +1016,7 @@ export class CaptionService {
       preferences: (week.preferences || null) as Pick<WriterPreferences, 'favour' | 'avoid' | 'simulated' | 'basedOn'> | null,
       // rewrites come from the demo writer when no AI service is connected
       demoRewrites: captionWriterName() === 'demo',
-      maxRewrites: MAX_REWRITES,
+      maxRewrites,
       // posts closer than this to their time can't be approved any more
       minLeadMs: MIN_LEAD_MS,
       captions: drafts.map((d) => ({
@@ -1033,7 +1035,7 @@ export class CaptionService {
         editedAt: d.editedAt,
         rejectedAt: d.rejectedAt,
         rejectReason: d.rejectReason,
-        rewritesLeft: Math.max(0, MAX_REWRITES - d.rewriteCount),
+        rewritesLeft: Math.max(0, maxRewrites - d.rewriteCount),
         // the version before the AI rewrites, while the owner can go back to it
         previousText: d.status === OursCaptionStatus.PENDING_APPROVAL ? d.previousText : null,
         maxLength: CAPTION_PLATFORMS.find((p) => p.key === d.platform)?.maxLength || 0,

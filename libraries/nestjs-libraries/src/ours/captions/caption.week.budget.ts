@@ -76,7 +76,9 @@ function verifiedUsage(message: Anthropic.Beta.BetaMessage, model: string) {
       u.fallback_credit != null || (u.server_tool_use && Object.values(u.server_tool_use).some((n) => n !== 0)) ||
       (u.cache_read_input_tokens ?? 0) !== 0 || (u.cache_creation_input_tokens ?? 0) !== 0 ||
       !Number.isSafeInteger(u.input_tokens) || u.input_tokens <= 0 || u.input_tokens > maxInput ||
-      !Number.isSafeInteger(u.output_tokens) || u.output_tokens <= 0 || u.output_tokens > maxOutput) {
+      !Number.isSafeInteger(u.output_tokens) || u.output_tokens < 0 || u.output_tokens > maxOutput ||
+      // A refusal can bill only the input. Record it, then stop before the next step.
+      (u.output_tokens === 0 && message.stop_reason !== 'refusal')) {
     throw new Error(disabled);
   }
   return {

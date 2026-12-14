@@ -420,6 +420,8 @@ describe('one guarded caption week', () => {
     { usage: { ...usage, server_tool_use: { web_search_requests: 1 } } },
     { usage: { ...usage, iterations: [{ ...usage, type: 'message', model: writerModel, input_tokens: 1 }] } },
     { usage: { ...usage, output_tokens: 16001 } },
+    { usage: { ...usage, output_tokens: 0 } },
+    { usage: { ...usage, output_tokens: -1 }, stop_reason: 'refusal' },
     { usage: { ...usage, input_tokens: 96001 } },
     { usage: { ...usage, input_tokens: NaN } },
     { usage: { ...usage, cache_creation_input_tokens: 1 } },
@@ -451,6 +453,20 @@ describe('one guarded caption week', () => {
     await f.run();
     await f.run();
     expect(f.rows[1].costUsd).toBe(0.006);
+    expect(f.stream).toHaveBeenCalledOnce();
+  });
+
+  it('accounts for input on a zero-output refusal and never dispatches the checker', async () => {
+    const f = fixture();
+    f.reply.mockResolvedValueOnce({
+      model: writerModel, content: [], stop_reason: 'refusal', usage: { ...usage, output_tokens: 0 },
+    });
+    await f.run();
+    expect(f.rows[1]).toMatchObject({ inputTokens: 1000, outputTokens: 0, costUsd: 0.004 });
+    expect(f.finishWeek).not.toHaveBeenCalled();
+    expect(f.failWeek).toHaveBeenCalledOnce();
+    expect(f.stream).toHaveBeenCalledOnce();
+    await f.run();
     expect(f.stream).toHaveBeenCalledOnce();
   });
 

@@ -792,6 +792,20 @@ describe('CaptionService review', () => {
     expect(edited.rewritesLeft).toBe(MAX_REWRITES);
   });
 
+  it('shows no rewrites whenever a supervised budget blocks the action', async () => {
+    const { service, repo } = makeService();
+    repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY' } as never);
+    repo.getDrafts.mockResolvedValue([draft(), draft({ id: 'd2', rewriteCount: 1 })] as never);
+    try {
+      vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', 'org-1@2030-01-07');
+      const { week } = await service.getWeekForScreen('org-1');
+      expect(week?.maxRewrites).toBe(0);
+      expect(week?.captions.map((item) => item.rewritesLeft)).toEqual([0, 0]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects a waiting caption and can bring it back', async () => {
     const { service, repo } = makeService();
     repo.getDraft.mockResolvedValue(draft());
