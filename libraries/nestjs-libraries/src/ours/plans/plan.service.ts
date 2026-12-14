@@ -577,7 +577,12 @@ export class PlanService {
     }
   }
 
-  async changePlan(orgId: string, key: string, canManage: boolean, email?: string) {
+  async changePlan(
+    orgId: string,
+    key: string,
+    canManage: boolean,
+    email?: string
+  ): Promise<Awaited<ReturnType<PlanService['overview']>> & { redirect?: string }> {
     if (trialOnlyMode()) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
