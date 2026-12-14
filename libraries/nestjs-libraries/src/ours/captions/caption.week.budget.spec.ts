@@ -5,6 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Prisma } from '@prisma/client';
 import { AiUsageRepository } from '../ai/ai.usage.repository';
 import { AiUsageService } from '../ai/ai.usage.service';
+import type { UsageTicket } from '../plans/plan.service';
 import { CaptionService } from './caption.service';
 import { AnthropicCaptionWriter } from './writers/anthropic.caption.writer';
 import { AnthropicCaptionChecker } from './checkers/anthropic.caption.checker';
@@ -121,7 +122,7 @@ afterEach(() => {
 });
 
 describe('caption factories and Autumn holds', () => {
-  const hold = { metric: 'captionWeeks', period: null } as const;
+  const hold: UsageTicket = { metric: 'captionWeeks', period: null };
 
   it('uses both default adapters for a guarded week without a third call for learning', async () => {
     const f = fixture();
