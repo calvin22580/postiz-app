@@ -11,6 +11,7 @@ const request = vi.hoisted(() => vi.fn());
 const status = vi.hoisted(() => ({
   on: true,
   profileShared: false,
+  lookups: { discord: true, pinterest: false },
   workspace: { id: 'org-q', name: 'Demo & Co' } as { id: string; name: string } | undefined,
 }));
 vi.mock('next/navigation', () => ({
@@ -60,7 +61,7 @@ describe('consent screen permissions', () => {
     try {
       const html = renderConsent(true);
       expect(html).toContain('Read-only access');
-      expect(html).not.toMatch(/checkbox|save individual posts|look up details|pictures and videos from public links/);
+      expect(html).not.toMatch(/checkbox|save individual posts|Discord|Pinterest|pictures and videos from public links/);
     } finally {
       consent.scope = 'mcp:read mcp:write';
     }
@@ -85,15 +86,35 @@ describe('consent screen permissions', () => {
     expect(html).toContain('app.invalid');
     expect(html).not.toContain('wrong.invalid');
     expect(html).toContain('Demo &amp; Co');
-    expect(html).toMatch(/look up .*boards.*people to mention/i);
+    expect(html).toContain('connected Discord servers for channel names and IDs');
+    expect(html).not.toMatch(/Pinterest|people to mention|refresh a connection/i);
+    expect(html).toContain('Anyone with the new link can view the copy');
+    expect(html).toContain('replace the imported file');
+    expect(html).toContain('Checks may fetch media links');
+    expect(html).toContain('Shortening links can send them to another service');
     expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
     expect(html).toMatch(/pictures and videos from public links/i);
     expect(html).toContain('save individual posts as drafts, without replies');
-    expect(html).toMatch(/delete drafts saved by any connected assistant[^<]*replies/i);
+    expect(html).toMatch(/permanently delete waiting drafts saved by any connected assistant[^<]*replies/i);
     expect(html).toContain('publish or schedule');
     expect(html).toContain('change or delete scheduled or published posts');
     expect(html).toContain('schedule each draft in the calendar editor');
   });
+
+  it.each([[false, false], [false, true], [true, true]])(
+    'describes only enabled lookups (Discord %s, Pinterest %s)', (discord, pinterest) => {
+      const previous = status.lookups;
+      try {
+        status.lookups = { discord, pinterest };
+        const html = renderConsent(false);
+        expect(html.includes('Discord servers')).toBe(discord);
+        expect(html.includes('Pinterest accounts for board names and IDs')).toBe(pinterest);
+        expect(html.includes('destination lookups')).toBe(discord || pinterest);
+      } finally {
+        status.lookups = previous;
+      }
+    }
+  );
 
   it.each([undefined, { id: '', name: 'Demo' }, { id: 'other', name: '  ' }])(
     'allows cancellation but refuses access without a named organisation (%j)',

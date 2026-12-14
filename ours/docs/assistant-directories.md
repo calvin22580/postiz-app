@@ -33,16 +33,16 @@ The prompt only offers agent changes for Claude Code, Codex CLI and Gemini CLI o
 | Support | support@kanosena.com |
 | Privacy and terms | [Privacy](https://app.kanosena.com/privacy.html) · [Terms](https://app.kanosena.com/terms.html) |
 | Category | Productivity, subject to portal choices |
-| Access | Read and write. Requires a Kanosena account. Saving needs a connected channel and an active plan or trial. |
+| Access | Read-only by default. Optional draft access. Requires a Kanosena account. Saving needs a connected channel and an active plan or trial. |
 | Short description | Draft social posts from your business profile and save them for review. |
 
 ### Description
 
-Turn a customer question or an idea into a social post for the right account. Your assistant can use checked facts and writing preferences from your Kanosena business profile when sharing is enabled. Check what’s already in your calendar, find a picture in your media library or import media from a public link you provide.
+Turn a customer question or an idea into a social post for the right account. Your assistant can use checked facts and writing preferences from your Kanosena business profile when sharing is enabled. Check what’s already in your calendar or find a picture in your media library. With optional draft access, your assistant can import media from a public link. Anyone with the new link can view the copy.
 
-Your assistant writes the words in chat. Save individual drafts to Kanosena and follow the review link. Previews can be incomplete. Open each draft in the calendar editor to check the full wording, media, links, replies, account and local time. You decide whether to schedule it there.
+Your assistant writes the words in chat. With draft access, save individual drafts to Kanosena and follow the review link. Previews can be incomplete. Open each draft in the calendar editor to check the full wording, media, links, replies, account and local time. You decide whether to schedule it there.
 
-The connection can delete waiting drafts saved by any assistant in the authorised workspace, including replies. It cannot approve, schedule or publish posts. Disconnect under AI assistants to revoke access.
+Draft access also lets the assistant permanently delete waiting drafts saved by any assistant in the authorised workspace, including replies. The assistant cannot approve, schedule or publish posts. Disconnect under AI assistants to revoke access.
 
 ### Starter requests
 
@@ -51,6 +51,17 @@ The connection can delete waiting drafts saved by any assistant in the authorise
 - What’s in my calendar next week? Separate drafts from scheduled posts.
 
 **Release notes** — Read checked profile facts where enabled, inspect connected channels, calendar posts and media, and save individual drafts with warnings and a link to calendar review. Replies can be added in the editor. Waiting assistant drafts can be removed.
+
+## Remote tools
+
+Refresh cached tools after upgrade. Both protocols use the same permissions. Read access covers local channel rules, connected channels, calendar posts, media and status, plus the profile when shared. Older connections without a recorded scope keep only these reads on the connector. Reconnect and explicitly allow draft access for destination lookups, media imports, saves or deletions. The client must request both scopes.
+
+`integrationSchema` returns only rules, length and settings. The former `triggerTool` is gone. Lookups contact the chosen account, return only IDs and names, and cannot refresh credentials or disconnect it. Confirm the destination with the owner. Never guess an ID.
+
+- `listDiscordChannels` supplies the `channel` setting where Discord is enabled. Listing a channel does not guarantee permission to send.
+- `listPinterestBoards` supplies `board` only where Pinterest is enabled. The provider reads one page of up to 250. An empty list can also mean a failed request. Missing destinations, optional music and mention searches need owner input or the editor.
+
+[OpenAI sections 6.1–6.3](https://developers.openai.com/plugins/plugin-guidelines) and [MCP annotations](https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations) distinguish additive saves from destructive changes. The existing `integrationSchedulePostTool` only adds drafts. A retry can duplicate them. Media checks can fetch URLs and optional link shortening can create redirects. Importing public media can replace the imported file during adjustment. Import and deletion carry destructive hints. [Anthropic’s checklist](https://claude.com/docs/connectors/building/review-criteria) describes destructive hints for modifications and deletions. Confirm acceptance of the additive save during authorised review.
 
 ## Review script
 

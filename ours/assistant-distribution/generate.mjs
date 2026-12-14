@@ -42,8 +42,8 @@ const listing = {
   shortDescription: 'Draft social posts for review',
   longDescription: [
     'Check connected channels and calendar posts, look up channel settings and find pictures in your media library. When shared, your business profile supplies checked facts, sources and writing preferences.',
-    'Sign in to an existing Kanosena account and check the business before allowing access. Provider lookups can refresh a channel connection. You can import media from public links and permanently remove a waiting draft saved by any assistant for that business, including its replies.',
-    'An active plan or trial lets you save one post per draft. Choose Open in calendar and check the full text, replies, media, links, account and time. The assistant cannot approve, schedule or publish posts, change scheduled posts or connect new channels.',
+    'Sign in to an existing Kanosena account and check the business before allowing access. Access is read-only by default. With optional draft access, the assistant can ask Discord for channels or Pinterest for boards where enabled, import public copies of media and permanently remove waiting drafts saved by any assistant for that business, including replies.',
+    'Saving one post per draft requires draft access and an active plan or trial. Media checks may fetch URLs and optional link shortening can share links with another service. Choose Open in calendar and check the full text, replies, media, links, account and time. The assistant cannot approve, schedule or publish posts, change scheduled posts or connect new channels.',
   ].join('\n\n'),
   developerName: author.name,
   category: 'Productivity',

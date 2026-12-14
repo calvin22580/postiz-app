@@ -36,9 +36,12 @@ const setup = () => {
   const assertCanSave = vi.fn();
   const tools = connectorTools({
     upstream,
-    connectorService: { assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn() },
+    connectorService: {
+      assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn(),
+      channelRules: vi.fn(), supportsLookup: () => false, discordChannels: vi.fn(), pinterestBoards: vi.fn(),
+    },
     postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
-    profileOn: false,
+    profileOn: false, access: 'draft',
   });
   const save = tools.integrationSchedulePostTool;
   const execute = (socialPost: unknown[]) =>
@@ -61,9 +64,11 @@ describe('assistant connector tool guidance', () => {
 
   it('explains when to avoid saving, how to supply plain text and which drafts can be deleted', () => {
     const { tools, schema } = setup();
-    for (const text of [connectorInstructions(false), tools.integrationSchedulePostTool.description]) {
+    for (const text of [connectorInstructions(tools), tools.integrationSchedulePostTool.description]) {
       expect(text).toMatch(/do not call .*only to publish, skip approval or change a scheduled post/i);
       expect(text).toContain('one post only');
+      expect(text).toMatch(/owner asks to save/i);
+      expect(text).toMatch(/duplicate drafts.*calendar before retrying/i);
       expect(text).toContain('Previews are partial');
       expect(text).toMatch(/calendar editor.*words, replies, links, media, destination and time/);
       expect(text).not.toContain('approveAt');
@@ -75,6 +80,15 @@ describe('assistant connector tool guidance', () => {
 });
 
 describe('assistant draft inputs', () => {
+  it('rejects incomplete settings and attempts to override the selected platform before writing', async () => {
+    const { execute, assertCanSave, posts } = setup();
+    for (const setting of [{ key: 'channel' }, { key: '__type', value: 'another-platform' }]) {
+      expect(await execute([{ ...post, settings: [setting] }])).toMatchObject({ error: true });
+    }
+    expect(assertCanSave).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('rejects a thread anywhere in a batch before checking the plan or writing a post', async () => {
     const { tools, assertCanSave, posts, execute } = setup();
     const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });

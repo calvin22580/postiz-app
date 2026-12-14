@@ -212,7 +212,7 @@ const SignedIn: FC<{
       <div className="flex flex-col gap-[8px]">
         <p className="text-[15px] font-[600]">This app can</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
-          <li>view your connected channels and media library</li>
+          <li>view your connected channels, posting rules, media library and upload status</li>
           <li>read draft, scheduled, published and failed posts in your calendar, including their settings</li>
           {connector.profileShared && <li>read checked business facts, their sources and any writing preferences</li>}
         </ul>
@@ -222,17 +222,20 @@ const SignedIn: FC<{
           <label className="flex items-center gap-[8px] text-[15px] font-[600]">
             <input type="checkbox" disabled={submitting} checked={allowWrite}
               onChange={(event) => setAllowWrite(event.target.checked)} aria-describedby="extra-permissions" />
-            Also allow draft and media changes
+            {connector.lookups?.discord || connector.lookups?.pinterest
+              ? 'Also allow destination lookups and changes to drafts and media'
+              : 'Also allow changes to drafts and media'}
           </label>
           <ul id="extra-permissions" className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]">
-            <li>look up details on connected platforms, such as pages, boards and people to mention. This can refresh a connection or mark it for reconnection.</li>
-            <li>upload pictures and videos from public links to your media library</li>
-            <li>save individual posts as drafts, without replies</li>
-            <li>delete drafts saved by any connected assistant, including any replies on those drafts</li>
+            {connector.lookups?.discord && <li>ask connected Discord servers for channel names and IDs</li>}
+            {connector.lookups?.pinterest && <li>ask connected Pinterest accounts for board names and IDs</li>}
+            <li>import pictures and videos from public links. The source receives a request. <strong>Anyone with the new link can view the copy.</strong> Adjusting it can replace the imported file.</li>
+            <li>save individual posts as drafts, without replies, during an active plan or trial. Checks may fetch media links. Shortening links can send them to another service.</li>
+            <li>permanently delete waiting drafts saved by any connected assistant, including any replies on those drafts</li>
           </ul>
         </div>
       )}
-      {!allowWrite && <p className="text-[15px] font-[600]">Read-only access. This app can’t upload media, save drafts or delete them.</p>}
+      {!allowWrite && <p className="text-[15px] font-[600]">Read-only access. This app can’t contact connected platforms, upload media, save drafts or delete them.</p>}
       <div className="flex flex-col gap-[8px]">
         <p className="text-[15px] font-[600]">This app can’t</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">

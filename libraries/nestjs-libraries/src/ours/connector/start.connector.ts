@@ -101,15 +101,18 @@ export const startConnector = async (
   const upstream = await loadToolsService.loadTools();
   // Separate registries enforce both discovery and execution, including
   // clients with cached tool lists. Never switch tools on a shared server.
-  const createServer = (readOnly: boolean) => new MCPServer({
-    name: connectorName(),
-    version: '1.0.0',
-    protocolVersion: '2026-07-28',
-    instructions: connectorInstructions(profileOn, process.env, readOnly),
-    tools: connectorTools({ upstream, connectorService, postsService, profileOn, readOnly }),
-  });
-  const readServer = createServer(true);
-  const draftServer = createServer(false);
+  const createServer = (access: 'read' | 'draft') => {
+    const tools = connectorTools({ upstream, connectorService, postsService, profileOn, access });
+    return new MCPServer({
+      name: connectorName(),
+      version: '1.0.0',
+      protocolVersion: '2026-07-28',
+      instructions: connectorInstructions(tools),
+      tools,
+    });
+  };
+  const readServer = createServer('read');
+  const draftServer = createServer('draft');
 
   const resource = connectorUrl();
   const resourceUrl = new URL(resource);
@@ -176,7 +179,7 @@ export const startConnector = async (
     }
 
     const { subject, claims } = result.tokenValidation!;
-    const server = subject === 'draft' || subject === 'legacy' ? draftServer : readServer;
+    const server = subject === 'draft' ? draftServer : readServer;
     endListenStream(req, res);
     fixAcceptHeader(req);
     await runWithContext({ requestId: randomUUID(), auth: claims!.organization }, async () => {

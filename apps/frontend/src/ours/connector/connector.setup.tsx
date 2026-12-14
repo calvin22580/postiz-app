@@ -148,8 +148,9 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
           {setup.profileShared
             ? <>Your assistant can read your <a className={link} href="/business-profile">business profile</a>, sources and writing preferences. </>
             : 'Profile sharing is off. Supply only the facts you want to use. '}
-          It can read channels, calendar posts and media, import public media, save drafts and delete
-          any assistant’s drafts and their replies in this workspace. It can’t approve, schedule or publish.
+          Read-only access covers channels, calendar posts and media. If you also allow draft access, the assistant
+          can check destinations on supported accounts, import publicly accessible media copies, save drafts and
+          permanently delete any assistant’s waiting drafts and replies in this workspace. It can’t approve, schedule or publish.
         </p>
       </div>
       <details className="border-t border-newSep pt-[12px]">
@@ -158,7 +159,7 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
           <li>Wrong business? Decline access. Switch workspace in {name}, then reconnect. Revoke old access under AI assistants → Connected apps.</li>
           <li>Enable the connector in your chat, refresh its tools or reconnect. If asked for a key, stop and check with your admin. In a new chat, paste the prompt again only if nothing was saved.</li>
           {setup.profileShared && <li>Missing facts? Check your <a className={link} href="/business-profile">business profile</a> or give your assistant just the facts needed for this draft.</li>}
-          <li>Saving needs a connected channel, permission to write and an active plan or trial. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
+          <li>Saving needs a connected channel, draft access and an active plan or trial. For read-only connections, reconnect and choose draft access if offered. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
           <li>If a save stopped halfway, refresh Drafts for review before asking for just the missing posts. Check warnings and add required media in the editor.</li>
         </ul>
       </details>

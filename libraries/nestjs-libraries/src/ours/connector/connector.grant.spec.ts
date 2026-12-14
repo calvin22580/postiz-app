@@ -47,7 +47,7 @@ describe('assistant consent', () => {
     expect(connectorConsent(undefined, {}, app)).toEqual({});
     expect(connectorApproval(undefined, {}, app)).toBeUndefined();
     expect(connectorExchange('ordinary', { resource: backend })).toBeUndefined();
-    expect(connectorAccess('pos_example')).toBe('legacy');
+    expect(connectorAccess('pos_example')).toBe('read');
   });
 
   it('reports a replaced consent as an invalid grant', async () => {

@@ -55,6 +55,9 @@ describe('signed-out guide', () => {
     const text = GET();
     expect(text.headers.get('Content-Type')).toContain('text/plain');
     expect(await text.text()).toBe(starterPrompt('other', setup));
+    expect(screen.getByTestId('connector-what-it-can-do').textContent).toMatch(
+      /Read-only access.*allow draft access.*publicly accessible media copies.*waiting drafts/
+    );
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -124,6 +127,7 @@ describe('AI assistants', () => {
       expect(prompt).toContain(url);
       expect(prompt).not.toMatch(/private/i);
       expect(prompt).toMatch(/businessProfileTool.*integrationList.*integrationSchema/);
+      expect(prompt).toMatch(/read-only.*leave the drafts in chat.*listDiscordChannels.*listPinterestBoards.*permission/);
       expect(prompt).toMatch(/confirmation before saving[\s\S]*integrationSchedulePostTool.*no replies.*UTC/);
       expect(prompt).toMatch(/Never upload, delete, approve, schedule or publish.*waiting_for_review.*reviewAt/);
       expect(prompt).toMatch(/Never request credentials, start login, grant consent or bypass restrictions/);

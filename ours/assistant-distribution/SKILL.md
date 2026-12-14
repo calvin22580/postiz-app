@@ -15,6 +15,10 @@ For setup, offer to list the connected channels with `integrationList`. With per
 - Use `postsListTool` to check a requested period, converting local times to UTC. Find existing media with `mediaListTool`. Do not import files or run provider lookups during setup.
 - Show the proposed words, media, account and suggested local time. Clarify the time zone. If the owner only wants copy, leave it in chat.
 
+If access is read-only or the save tool is unavailable, leave drafts in chat. Only with draft access and the owner’s permission, use the available destination tools for the selected account. `listDiscordChannels` contacts Discord and `listPinterestBoards` contacts Pinterest. Confirm the chosen ID with the owner. Never guess or use other provider methods.
+
+A media import fetches a public URL and creates a public copy. Adjustment may replace the imported file. Explain this and get permission before importing. Draft checks may fetch media URLs. Keep shortLink false unless the owner explicitly agrees to send links to a shortening service.
+
 ## Save only on request
 
 Never approve, schedule or publish, change a scheduled post or substitute a draft for a request to publish. If the owner explicitly wants this draft saved, confirm any unclear details first. Call `integrationSchedulePostTool` once with one socialPost item, the selected integration ID, proposed UTC date, channel settings and exactly one entry in postsAndComments. Leave replies for the calendar editor. Do not split a thread into independent posts.

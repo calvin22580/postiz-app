@@ -41,6 +41,8 @@ export type ConnectorOverview =
 export interface ConnectorStatus {
   on: boolean;
   profileShared: boolean;
+  // Enabled destination reads are part of optional draft access only.
+  lookups?: { discord: boolean; pinterest: boolean };
   // our OAuth issuer, added to every answer the consent screen sends back
   issuer?: string;
   workspace?: { id: string; name: string };

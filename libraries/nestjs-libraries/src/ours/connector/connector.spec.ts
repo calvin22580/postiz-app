@@ -34,7 +34,9 @@ import {
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service', () => ({ OAuthService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
-vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.repository', () => ({ BusinessProfileRepository: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/memory/brand.memory.service', () => ({ BrandMemoryService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/connector/connector.repository', () => ({ ConnectorRepository: class {} }));
 
@@ -119,14 +121,7 @@ const fakeTool = (id: string) =>
 const upstreamTools = () => ({
   integrationList: fakeTool('integrationList'),
   integrationSchema: fakeTool('integrationSchema'),
-  triggerTool: createTool({
-    id: 'triggerTool',
-    description: 'triggerTool',
-    inputSchema: z.object({}),
-    execute: async () => {
-      throw new Error('The channel was disconnected because its token expired, the user needs to reconnect it in Postiz');
-    },
-  }),
+  triggerTool: fakeTool('triggerTool'),
   postsListTool: fakeTool('postsListTool'),
   mediaListTool: fakeTool('mediaListTool'),
   mediaStatusTool: createTool({
@@ -175,6 +170,10 @@ const upstreamTools = () => ({
 const toolDeps = (over: Record<string, any> = {}) => ({
   upstream: upstreamTools() as any,
   connectorService: {
+    channelRules: vi.fn(),
+    supportsLookup: (platform: string) => platform === 'discord',
+    discordChannels: vi.fn(),
+    pinterestBoards: vi.fn(),
     assertCanSave: vi.fn(async () => undefined),
     deleteWaiting: vi.fn(async (_org: string, _group: string) => ({ postId: 'p1' })),
     businessFacts: vi.fn(async () => ({ facts: { businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }] }, styleNotes: null })),
@@ -189,6 +188,7 @@ const toolDeps = (over: Record<string, any> = {}) => ({
     ]) as unknown as ConnectorToolDeps['postsService']['getPostsRecursively'],
   },
   profileOn: true,
+  access: 'draft' as const,
   env: LIVE_ENV,
   ...over,
 });
@@ -222,7 +222,7 @@ describe('connector tools', () => {
         'mediaListTool',
         'mediaStatusTool',
         'postsListTool',
-        'triggerTool',
+        'listDiscordChannels',
         'uploadFromUrlTool',
       ].sort()
     );
@@ -244,9 +244,7 @@ describe('connector tools', () => {
       expect(tool.description).not.toMatch(/postiz/i);
     }
     expect(tools.mediaStatusTool.description).toMatch(/uploadFromUrlTool/);
-    await expect(tools.triggerTool.execute({}, {})).rejects.toThrow(
-      'the user needs to reconnect it in Kanosena'
-    );
+    expect(tools).not.toHaveProperty('triggerTool');
     const upload = await tools.uploadFromUrlTool.execute({ url: 'https://private.example/a.png' }, {});
     expect(upload.error).toBe(
       'Failed to upload media from URL: blocked. Only public http(s) URLs work: the owner can upload local or private files to the media library in Kanosena'
@@ -331,8 +329,8 @@ describe('connector tools', () => {
   });
 
   it('directs the assistant to the calendar for owner review', () => {
-    expect(connectorInstructions(true, LIVE_ENV)).toMatch(/cannot approve, schedule or publish/);
-    expect(connectorInstructions(false, LIVE_ENV)).not.toMatch(/businessProfileTool/);
+    expect(connectorInstructions(connectorTools(toolDeps()), LIVE_ENV)).toMatch(/cannot approve, schedule or publish/);
+    expect(connectorInstructions(connectorTools(toolDeps({ profileOn: false })), LIVE_ENV)).not.toMatch(/businessProfileTool/);
   });
 });
 
@@ -349,10 +347,15 @@ describe('ConnectorService', () => {
     };
     const oauth = { revokeApp: vi.fn(async () => ({ success: true })) };
     const plans = { assertActive: vi.fn(async () => undefined) };
-    const profiles = { getProfile: vi.fn(async () => ({ profile: null })) };
+    const profiles = { getProfile: vi.fn(async () => null) };
     const memory = { brief: vi.fn(async () => '') };
-    const service = new ConnectorService(repo as never, oauth as never, plans as never, profiles as never, memory as never);
-    return { service, repo, oauth, plans, profiles, memory };
+    const integrations = { getIntegrationById: vi.fn() };
+    const providers = { isHiddenProvider: vi.fn(() => false), getSocialIntegration: vi.fn() };
+    const service = new ConnectorService(
+      repo as never, oauth as never, plans as never, profiles as never, memory as never,
+      integrations as never, providers as never
+    );
+    return { service, repo, oauth, plans, profiles, memory, integrations, providers };
   };
 
   const savedBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
@@ -396,9 +399,9 @@ describe('ConnectorService', () => {
   it('says whether it is on, with the issuer the consent screen adds', () => {
     const { service } = setup();
     process.env.NEXT_PUBLIC_BACKEND_URL = 'https://app.kanosena.com/api';
-    expect(service.status()).toEqual({ on: true, profileShared: true, issuer: 'https://app.kanosena.com' });
+    expect(service.status()).toEqual({ on: true, profileShared: true, lookups: { discord: true, pinterest: true }, issuer: 'https://app.kanosena.com' });
     process.env.NEXT_PUBLIC_BACKEND_URL = '';
-    expect(service.status()).toEqual({ on: true, profileShared: true, issuer: undefined });
+    expect(service.status()).toEqual({ on: true, profileShared: true, lookups: { discord: true, pinterest: true }, issuer: undefined });
     delete process.env.OURS_MCP_CONNECTOR;
     expect(service.status()).toEqual({ on: false, profileShared: false });
   });
@@ -410,18 +413,36 @@ describe('ConnectorService', () => {
     expect(overview.connections).toEqual([{ id: 'auth-1', name: 'Claude', connectedAt: NOW.toISOString() }]);
   });
 
+  it('avoids lookups on hidden, inactive and unrelated connections', async () => {
+    const { service, integrations, providers } = setup();
+    providers.isHiddenProvider.mockReturnValueOnce(true);
+    expect(await service.pinterestBoards('org-1', 'channel')).toBeNull();
+    expect(integrations.getIntegrationById).not.toHaveBeenCalled();
+    for (const inactive of [
+      { disabled: true }, { refreshNeeded: true }, { inBetweenSteps: true },
+      { deletedAt: new Date() }, { providerIdentifier: 'slack' },
+    ]) {
+      integrations.getIntegrationById.mockResolvedValueOnce({
+        providerIdentifier: 'discord', internalId: 'server', ...inactive,
+      });
+      expect(await service.discordChannels('org-1', 'channel')).toBeNull();
+      expect(integrations.getIntegrationById).toHaveBeenLastCalledWith('org-1', 'channel');
+    }
+    expect(providers.getSocialIntegration).not.toHaveBeenCalled();
+  });
+
   it('gives the assistant only checked facts, never a demo profile', async () => {
     const { service, profiles } = setup();
     const fields = emptyFields();
     fields.businessName = { claims: [{ value: 'Kett Plumbing', origin: 'website', sources: [{ url: 'https://example.test/', quote: 'Kett Plumbing' }] }] };
     fields.openingHours = { claims: [{ value: 'Mon to Fri, 8am to 5pm', origin: 'owner', sources: [] }] };
-    profiles.getProfile.mockResolvedValue({ profile: { fields, demo: false } } as any);
+    profiles.getProfile.mockResolvedValue({ fields, extractor: 'owner' } as any);
     const real = await service.businessFacts('org-1');
     expect(real.facts).toEqual({
       businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }],
       openingHours: [{ value: 'Mon to Fri, 8am to 5pm', source: 'entered by the owner' }],
     });
-    profiles.getProfile.mockResolvedValue({ profile: { fields, demo: true } } as any);
+    profiles.getProfile.mockResolvedValue({ fields, extractor: 'demo' } as any);
     const demo = await service.businessFacts('org-1');
     expect(demo.facts).toEqual({});
     expect(demo.note).toMatch(/profile is empty/);

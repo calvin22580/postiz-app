@@ -124,10 +124,10 @@ export async function consumeConnectorGrant(
 }
 
 // Only after the database has matched the complete, unrevoked bearer.
-// Pre-existing pos_ grants have no scope/audience record. Preserve their
-// previous connector behaviour without minting them for new connector consent.
+// Ordinary and historical pos_ grants cannot prove draft consent. Keep
+// local reads available, but require fresh connector consent for more.
 export function connectorAccess(token: string) {
-  if (token.startsWith('pos_')) return 'legacy';
+  if (token.startsWith('pos_')) return 'read';
   const scope = boundScope(token, TOKEN);
   return scope === DRAFT ? 'draft' : scope === READ ? 'read' : null;
 }

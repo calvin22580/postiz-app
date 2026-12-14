@@ -45,14 +45,37 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({ Pri
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/media/media.service', () => ({ MediaService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/automations/automation.service', () => ({ AutomationService: class {} }));
-vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
-  IntegrationManager: class {},
-  socialIntegrationList: [{ identifier: 'sandbox', maxLength: () => 5000, checkValidity: () => true }],
-}));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', async () => {
+  const { FacebookDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/facebook.dto');
+  const { InstagramDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/instagram.dto');
+  const { TumblrDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/tumblr.dto');
+  const { ThreadsDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/threads.dto');
+  const { LinkedinDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/linkedin.dto');
+  const { OursTikTokDto } = await import('@gitroom/nestjs-libraries/ours/tiktok/tiktok.settings.dto');
+  const { XDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/x.dto');
+  const { DiscordDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/discord.dto');
+  const { PinterestSettingsDto } = await import('@gitroom/nestjs-libraries/dtos/posts/providers-settings/pinterest.dto');
+  return {
+    IntegrationManager: class {},
+    socialIntegrationList: [
+      { identifier: 'sandbox', maxLength: () => 5000, checkValidity: () => true },
+      { identifier: 'facebook', dto: FacebookDto, maxLength: () => 5000, checkValidity: () => true },
+      { identifier: 'instagram', dto: InstagramDto, maxLength: () => 2200, checkValidity: () => true },
+      { identifier: 'tumblr', dto: TumblrDto, maxLength: () => 32768, checkValidity: () => true },
+      { identifier: 'x', dto: XDto, maxLength: () => 280, checkValidity: () => true },
+      { identifier: 'threads', dto: ThreadsDto, maxLength: () => 500, checkValidity: () => true },
+      { identifier: 'telegram', maxLength: () => 4096, checkValidity: () => true },
+      { identifier: 'linkedin-page', dto: LinkedinDto, maxLength: () => 3000, checkValidity: () => true },
+      { identifier: 'tiktok', dto: OursTikTokDto, maxLength: () => 2000, checkValidity: () => true },
+      { identifier: 'discord', dto: DiscordDto, maxLength: () => 1980, checkValidity: () => true },
+      { identifier: 'pinterest', dto: PinterestSettingsDto, maxLength: () => 500, checkValidity: () => true },
+    ],
+  };
+});
 vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/integrations/social.abstract', () => ({ RefreshToken: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
-vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.repository', () => ({ BusinessProfileRepository: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/memory/brand.memory.service', () => ({ BrandMemoryService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
 vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({ UploadFactory: { createStorage: () => ({}) } }));
@@ -82,6 +105,8 @@ function localOAuth() {
   let app: App;
   let grant: Grant;
   let token: string;
+  const unscoped = 'pos_' + randomUUID();
+  const storedUnscoped = AuthService.fixedEncryption(unscoped);
   const createAuthorization = vi.fn(async (data: Grant) => { grant = data; });
   // Exercise the real conditional exchange query with an in-memory Prisma seam.
   const update = async ({ where, data }: { where: Record<string, unknown>; data: Record<string, string> }) => {
@@ -104,7 +129,9 @@ function localOAuth() {
     createAuthorization,
     findByCode: async (code: string) => !token && code === grant?.authorizationCode && { ...grant, id: 'grant' },
     exchangeCodeForToken: storage.exchangeCodeForToken.bind(storage),
-    findByAccessToken: async (value: string) => value === token && { organization: { id: grant.organizationId } },
+    findByAccessToken: async (value: string) => value === storedUnscoped
+      ? { organization: business }
+      : value === token && { organization: { id: grant.organizationId } },
   };
   const connections = {
     findMany: async ({ where }: { where: { organizationId: string; userId: string } }) =>
@@ -112,25 +139,30 @@ function localOAuth() {
         ? [{ id: 'grant', createdAt: new Date(), oauthApp: { name: app.name } }]
         : [],
   };
-  return { oauth: new OAuthService(repo as never, null), createAuthorization, connections };
+  return { oauth: new OAuthService(repo as never, null), createAuthorization, connections, unscoped };
 }
 
-function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, connected: boolean) {
+function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, connected: boolean, platform: string) {
+  const account = { ...channel, providerIdentifier: platform, internalId: 'example-server', token: 'fixture-only' };
+  const items = [{ id: '123456', name: 'Example destination', privateField: 'omit' }];
+  const channels = vi.fn(async () => items);
+  const boards = vi.fn(async () => items);
   const integrations = {
-    getIntegrationsList: vi.fn(async (_org: string) => connected ? [channel] : []),
-    getIntegrationById: vi.fn(async (_org: string, id: string) => connected && id === channel.id ? channel : null),
+    getIntegrationsList: vi.fn(async (_org: string) => connected ? [account] : []),
+    getIntegrationById: vi.fn(async (_org: string, id: string) => connected && id === channel.id && _org === business.id ? account : null),
   };
   const manager = {
-    getSocialIntegration: (id: string) => socialIntegrationList.find(p => p.identifier === id),
-    getAllTools: () => ({ sandbox: [] as never[] }),
-    getAllRulesDescription: () => ({ sandbox: '' }),
+    isHiddenProvider: (id: string) => id === 'pinterest' && platform !== 'pinterest',
+    getSocialIntegration: (id: string) => ({ ...socialIntegrationList.find(p => p.identifier === id), channels, boards }),
+    getAllTools: vi.fn(() => ({ [platform]: [{ methodName: 'providerAction', description: 'Private', dataSchema: [] as never[] }] })),
+    getAllRulesDescription: () => ({ [platform]: 'Example rules' }),
   };
   const rows: Record<string, unknown>[] = [];
   const post = {
     findFirst: async (): Promise<null> => null,
     updateMany: async () => ({ count: 0 }),
     upsert: vi.fn(async ({ create }: { create: Record<string, unknown> }) => {
-      const row = { ...create, id: 'first-draft', createdAt: new Date(), integration: channel };
+      const row = { ...create, id: 'first-draft', createdAt: new Date(), integration: account };
       rows.push(row);
       return row;
     }),
@@ -144,29 +176,40 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     { client: { getRawClient: () => ({ workflow }) } } as never, null, null);
   const assertActive = vi.fn();
   const getProfile = vi.fn(async () => ({
-    profile: { demo: false, fields: { businessName: { claims: [{ origin: 'owner', value: business.name }] } } },
+    extractor: 'owner', fields: { businessName: { claims: [{ origin: 'owner', value: business.name }] } },
   }));
   const connector = new ConnectorService(new ConnectorRepository(db, db, null), oauth,
-    { assertActive } as never, { getProfile } as never, { brief: async () => 'Use short sentences.' } as never);
+    { assertActive } as never, { getProfile } as never, { brief: async () => 'Use short sentences.' } as never,
+    integrations as never, manager as never);
+  const file = { id: 'photo', path: 'https://media.example.test/roof.jpg', status: 'ready' };
+  const media = {
+    getMedia: vi.fn(async () => ({ pages: 1, results: [
+      { ...file, name: 'roof.jpg', originalName: 'roof.jpg', createdAt: new Date(0) },
+    ] })),
+    uploadFromUrl: vi.fn(async () => ({ ...file, status: 'processing' })),
+    getMediaUploadStatus: vi.fn(async () => file),
+  };
   const tools = [
     new IntegrationListTool(integrations as never),
     new IntegrationValidationTool(manager as never),
     new IntegrationSchedulePostTool(posts, integrations as never),
     new IntegrationTriggerTool(manager as never, integrations as never, null),
     new PostsListTool(posts),
-    new MediaListTool(null),
-    new MediaStatusTool(null),
-    new UploadFromUrlTool(null),
+    new MediaListTool(media as never),
+    new MediaStatusTool(media as never),
+    new UploadFromUrlTool(media as never),
   ];
   const loader = { loadTools: async () => Object.fromEntries(tools.map(t => [t.name, t.run()])) };
-  return { integrations, workflow, post, assertActive, getProfile, posts, connector, loader };
+  return { integrations, channels, boards, manager, media, workflow, post, assertActive, getProfile, posts, connector, loader };
 }
 
 afterEach(() => vi.unstubAllEnvs());
 
 type Mode = 'auto' | 'legacy';
 
-async function launch({ connected = true, mode = 'auto' }: { connected?: boolean; mode?: Mode } = {}) {
+async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true }: {
+  connected?: boolean; mode?: Mode; platform?: string; profileShared?: boolean;
+} = {}) {
   const gateway = express();
   const server = gateway.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -179,7 +222,7 @@ async function launch({ connected = true, mode = 'auto' }: { connected?: boolean
   const origin = 'http://127.0.0.1:' + address.port;
   vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
   vi.stubEnv('OURS_UPSTREAM_MCP', 'false');
-  vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', 'true');
+  vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', String(profileShared));
   vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', 'Kanosena');
   vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', origin + '/api');
   vi.stubEnv('FRONTEND_URL', origin);
@@ -187,7 +230,7 @@ async function launch({ connected = true, mode = 'auto' }: { connected?: boolean
 
   const auth = localOAuth();
   const { oauth, createAuthorization } = auth;
-  const tools = localTools(auth, connected);
+  const tools = localTools(auth, connected, platform);
   @Module({
     controllers: [OAuthController, OAuthAuthorizedController, ConnectorController],
     providers: [
@@ -213,10 +256,14 @@ async function launch({ connected = true, mode = 'auto' }: { connected?: boolean
   // Model the public /api prefix and the Worker's root discovery routes.
   gateway.use('/api', backend);
   gateway.use((req, res, next) => req.path.startsWith('/.well-known/') ? backend(req, res) : next());
-  return { ...tools, ...assistant(origin, mode, createAuthorization) };
+  const settings = { profileShared, lookups: { discord: true, pinterest: platform === 'pinterest' } };
+  return { ...tools, unscoped: auth.unscoped, ...assistant(origin, mode, createAuthorization, settings) };
 }
 
-function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<typeof localOAuth>['createAuthorization']) {
+function assistant(
+  origin: string, mode: Mode, createAuthorization: ReturnType<typeof localOAuth>['createAuthorization'],
+  settings: { profileShared: boolean; lookups: { discord: boolean; pinterest: boolean } }
+) {
   const resource = origin + '/api/connector';
   const requests: string[] = [];
   let metadataUrl: URL;
@@ -252,14 +299,17 @@ function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<t
     saveDiscoveryState: value => { discovery = value; },
     redirectToAuthorization: url => { consent = url; },
   };
-  function session() {
+  function session(existing?: string) {
     const client = new Client({ name: 'example', version: '1' }, { versionNegotiation: { mode } });
-    const transport = new StreamableHTTPClientTransport(new URL(resource), { authProvider, fetch: localFetch });
+    const provider = existing
+      ? { ...authProvider, tokens: () => ({ access_token: existing, token_type: 'bearer' }) }
+      : authProvider;
+    const transport = new StreamableHTTPClientTransport(new URL(resource), { authProvider: provider, fetch: localFetch });
     onTestFinished(() => client.close());
     return { client, transport };
   }
 
-  async function authorise(action: 'approve' | 'deny', access: 'read' | 'draft' | 'declineWrite' = 'draft') {
+  async function authorise(action: 'approve' | 'deny', access: 'read' | 'draft' | 'declineWrite') {
     const { client, transport } = session();
     await expect(client.connect(transport)).rejects.toBeInstanceOf(UnauthorizedError);
     expect(metadataUrl?.href).toBe(origin + '/.well-known/oauth-protected-resource/api/connector');
@@ -291,7 +341,7 @@ function assistant(origin: string, mode: Mode, createAuthorization: ReturnType<t
       connector: { resource, scope: access === 'read' ? 'mcp:read' : 'mcp:read mcp:write' },
     });
     const status = await (await localFetch(origin + '/api/ours/connector/status')).json();
-    expect(status).toEqual({ workspace: business, issuer: origin, on: true, profileShared: true });
+    expect(status).toEqual({ workspace: business, issuer: origin, on: true, ...settings });
     expect(createAuthorization).not.toHaveBeenCalled();
     const choice = await localFetch(origin + '/api/oauth/authorize', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -353,7 +403,7 @@ it('preserves an ordinary static OAuth app’s code, token lookup and refresh wh
 
 it('discovers the protected resource and honours a fictional owner cancelling consent', async () => {
   const fixture = await launch();
-  await fixture.authorise('deny');
+  await fixture.authorise('deny', 'declineWrite');
   expect(fixture.requests).not.toContain('200 /api/oauth/token');
   expect(fixture.getProfile).not.toHaveBeenCalled();
   expect(fixture.post.upsert).not.toHaveBeenCalled();
@@ -370,29 +420,154 @@ it('connects after consent and reports no channels without writing a post', asyn
   expect(fixture.post.upsert).not.toHaveBeenCalled();
 });
 
+// Assert the negotiated client's own catalogue every time, including after
+// reconnect. A cached draft catalogue must not confer any extra access.
+async function checkCatalogue(
+  client: Client, mode: Mode, access: 'read' | 'draft', { profile = true, pinterest = false } = {}
+) {
+  expect(client.getNegotiatedProtocolVersion()).toBe(mode === 'auto' ? '2026-07-28' : '2025-11-25');
+  expect(client.getServerCapabilities()).toHaveProperty('tools');
+  expect(Boolean(client.getDiscoverResult())).toBe(mode === 'auto');
+  expect(client.getServerVersion()?.name).toBe('Kanosena');
+  const instructions = client.getInstructions();
+  expect(instructions).toContain('You cannot approve, schedule or publish');
+  expect(instructions).toContain('Only the owner can schedule in the calendar editor');
+  expect(instructions.includes('businessProfileTool')).toBe(profile);
+  const { tools } = await client.listTools();
+  const inputs: Record<string, string[]> = {
+    integrationList: [], integrationSchema: ['isPremium', 'platform'],
+    mediaListTool: [], mediaStatusTool: ['id'], postsListTool: ['endDate', 'startDate'],
+  };
+  if (profile) inputs.businessProfileTool = [];
+  if (access === 'draft') {
+    inputs.integrationSchedulePostTool = ['socialPost'];
+    inputs.deletePostTool = ['id'];
+    inputs.uploadFromUrlTool = ['url'];
+    inputs.listDiscordChannels = ['integrationId'];
+    if (pinterest) inputs.listPinterestBoards = ['integrationId'];
+  }
+  expect(tools.map(t => t.name).sort()).toEqual(Object.keys(inputs).sort());
+  expect(JSON.stringify([client.getInstructions(), tools])).not.toMatch(/triggerTool|methodName|dataSchema|callable-tools|Postiz/i);
+  for (const t of tools) {
+    const save = t.name === 'integrationSchedulePostTool';
+    const upload = t.name === 'uploadFromUrlTool';
+    const remove = t.name === 'deletePostTool';
+    expect([...(t.inputSchema.required ?? [])].sort(), t.name).toEqual(inputs[t.name]);
+    expect(t.outputSchema?.type, t.name).toBe('object');
+    expect(t.name.length).toBeLessThanOrEqual(64);
+    expect(t.description?.trim()).toBeTruthy();
+    expect(t.annotations, t.name).toMatchObject({
+      title: expect.stringMatching(/\S/), readOnlyHint: !save && !upload && !remove,
+      destructiveHint: upload || remove, idempotentHint: !save && !upload, openWorldHint: save || upload,
+    });
+  }
+  const rules = tools.find(t => t.name === 'integrationSchema');
+  expect(rules?.outputSchema).toHaveProperty('properties.output.properties', {
+    maxLength: expect.anything(), rules: expect.anything(), settings: expect.anything(),
+  });
+  if (access === 'read') {
+    expect(instructions).toContain('read-only');
+    expect(JSON.stringify([instructions, tools])).not.toMatch(
+      /listDiscordChannels|listPinterestBoards|uploadFromUrlTool|integrationSchedulePostTool|deletePostTool/
+    );
+    return tools;
+  }
+  expect(instructions).toContain('listDiscordChannels');
+  expect(instructions.includes('listPinterestBoards')).toBe(pinterest);
+  expect(instructions).toContain('public copy');
+  expect(instructions).toContain('permanent deletion');
+  const draftSchema = tools.find(t => t.name === 'integrationSchedulePostTool')?.inputSchema;
+  expect(draftSchema).toHaveProperty('properties.socialPost.items.required', expect.arrayContaining([
+    'date', 'integrationId', 'isPremium', 'shortLink', 'settings', 'postsAndComments',
+  ]));
+  expect(draftSchema).toHaveProperty('properties.socialPost.items.properties.postsAndComments.items.required',
+    expect.arrayContaining(['content', 'attachments']));
+  expect(draftSchema).toHaveProperty('properties.socialPost.items.properties.settings.items.required',
+    expect.arrayContaining(['key', 'value']));
+  return tools;
+}
+
+async function rejectDraftCalls(client: Client, requests: string[]) {
+  for (const [name, args] of [
+    ['triggerTool', { integrationId: channel.id, methodName: 'providerAction', dataSchema: [] }],
+    ['listDiscordChannels', { integrationId: channel.id }],
+    ['listPinterestBoards', { integrationId: channel.id }],
+    ['uploadFromUrlTool', { url: 'https://example.test/photo.jpg' }],
+    ['deletePostTool', { id: 'draft' }],
+    ['integrationSchedulePostTool', { socialPost: [{
+      integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
+      postsAndComments: [{ content: 'Do not save', attachments: [] }], settings: [],
+    }] }],
+  ] as const) {
+    const before = requests.length;
+    const result = await client.callTool({ name, arguments: args }).catch((err: Error) => err);
+    expect(requests.slice(before), name).toContain('200 /api/connector');
+    expect(result instanceof Error || result.isError === true, name).toBe(true);
+  }
+}
+
 it.each([
-  ['auto', 'read'],
-  ['legacy', 'declineWrite'],
-] as const)('%s client keeps %s consent read-only through reconnect', async (mode, access) => {
-  const fixture = await launch({ mode });
+  ['auto', 'read', 'discord'],
+  ['legacy', 'declineWrite', 'pinterest'],
+  ['auto', 'declineWrite', 'pinterest'],
+  ['legacy', 'read', 'discord'],
+] as const)('%s client keeps %s consent read-only through reconnect', async (mode, access, platform) => {
+  const fixture = await launch({ mode, platform });
+  const remove = vi.spyOn(fixture.connector, 'deleteWaiting');
+  const findDraft = vi.spyOn(fixture.posts, 'getPostsRecursively');
   await fixture.authorise('approve', access);
   for (let attempt = 0; attempt < 2; attempt++) {
     const { client, transport } = fixture.session();
     await client.connect(transport);
-    expect(client.getInstructions()).toContain('read-only');
-    const { tools } = await client.listTools();
-    expect(tools.map(t => t.name).sort()).toEqual([
-      'businessProfileTool', 'integrationList', 'integrationSchema', 'mediaListTool', 'mediaStatusTool', 'postsListTool',
-    ]);
-    expect(tools.every(t => t.annotations?.readOnlyHint)).toBe(true);
+    await checkCatalogue(client, mode, 'read');
+    const accounts = await client.callTool({ name: 'integrationList', arguments: {} });
+    expect(accounts.structuredContent).toMatchObject({ output: [{ id: channel.id, platform }] });
+    const media = await client.callTool({ name: 'mediaListTool', arguments: {} });
+    expect(media.structuredContent).toMatchObject({ output: [{ id: 'photo' }] });
+    const status = await client.callTool({ name: 'mediaStatusTool', arguments: { id: 'photo' } });
+    expect(status.structuredContent).toMatchObject({ id: 'photo', status: 'ready' });
+    const calendar = await client.callTool({
+      name: 'postsListTool', arguments: { startDate: '2027-06-08T00:00:00', endDate: '2027-06-09T00:00:00' },
+    });
+    expect(calendar.structuredContent).toEqual({ output: { posts: [] } });
+    const rules = await client.callTool({ name: 'integrationSchema', arguments: { platform, isPremium: false } });
+    expect(rules.structuredContent).toEqual({
+      output: { maxLength: expect.any(Number), rules: 'Example rules', settings: expect.any(Object) },
+    });
+    expect(JSON.stringify(rules)).not.toMatch(/providerAction|methodName|dataSchema|triggerTool|"tools"/);
     expect((await client.callTool({ name: 'businessProfileTool', arguments: {} })).structuredContent)
       .toMatchObject({ facts: { businessName: [{ value: business.name }] } });
+    await rejectDraftCalls(client, fixture.requests);
     await client.close();
   }
   expect(fixture.requests.filter(r => r === '200 /api/oauth/token')).toHaveLength(1);
+  expect(fixture.manager.getAllTools).not.toHaveBeenCalled();
+  expect(fixture.integrations.getIntegrationById).not.toHaveBeenCalled();
+  expect(fixture.channels).not.toHaveBeenCalled();
+  expect(fixture.boards).not.toHaveBeenCalled();
+  expect(fixture.media.uploadFromUrl).not.toHaveBeenCalled();
+  expect(findDraft).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
   expect(fixture.assertActive).not.toHaveBeenCalled();
   expect(fixture.post.upsert).not.toHaveBeenCalled();
   expect(fixture.workflow.start).not.toHaveBeenCalled();
+});
+
+it('keeps an unscoped token read-only alongside a draft client with profile sharing off', async () => {
+  const fixture = await launch({ platform: 'discord', profileShared: false });
+  await fixture.authorise('approve', 'draft');
+  const draft = fixture.session();
+  await draft.client.connect(draft.transport);
+  await checkCatalogue(draft.client, 'auto', 'draft', { profile: false });
+  const existing = fixture.session(fixture.unscoped);
+  await existing.client.connect(existing.transport);
+  await checkCatalogue(existing.client, 'auto', 'read', { profile: false });
+  await rejectDraftCalls(existing.client, fixture.requests);
+  expect(fixture.channels).not.toHaveBeenCalled();
+  const result = await draft.client.callTool({ name: 'listDiscordChannels', arguments: { integrationId: channel.id } });
+  expect(result.structuredContent).toEqual({ output: [{ id: '123456', name: 'Example destination' }] });
+  expect(fixture.channels).toHaveBeenCalledTimes(1);
+  expect(fixture.getProfile).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -400,23 +575,11 @@ it.each([
   ['legacy', '2025-11-25'],
 ] as const)('%s client reads the active business, saves its first draft and reconnects on %s', async (mode, version) => {
   const fixture = await launch({ mode });
-  await fixture.authorise('approve');
+  await fixture.authorise('approve', 'draft');
   const { client, transport } = fixture.session();
   await client.connect(transport);
   expect(client.getNegotiatedProtocolVersion()).toBe(version);
-  expect(client.getServerCapabilities()).toHaveProperty('tools');
-  expect(Boolean(client.getDiscoverResult())).toBe(mode === 'auto');
-  expect(client.getServerVersion()?.name).toBe('Kanosena');
-  expect(client.getInstructions()).toContain('You cannot approve, schedule or publish');
-  const { tools } = await client.listTools();
-  const names = tools.map(t => t.name).sort();
-  expect(names).toEqual([
-    'businessProfileTool', 'deletePostTool', 'integrationList', 'integrationSchedulePostTool',
-    'integrationSchema', 'mediaListTool', 'mediaStatusTool', 'postsListTool', 'triggerTool', 'uploadFromUrlTool',
-  ]);
-  expect(tools.find(t => t.name === 'integrationSchedulePostTool')?.annotations).toMatchObject({
-    readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false,
-  });
+  await checkCatalogue(client, mode, 'draft');
   const profile = await client.callTool({ name: 'businessProfileTool', arguments: {} });
   expect(profile.structuredContent).toEqual({
     facts: { businessName: [{ value: business.name, source: 'entered by the owner' }] },
@@ -429,7 +592,10 @@ it.each([
   });
   expect(fixture.integrations.getIntegrationsList).toHaveBeenCalledWith(business.id);
   const rules = await client.callTool({ name: 'integrationSchema', arguments: { platform: 'sandbox', isPremium: false } });
-  expect(rules.structuredContent).toMatchObject({ output: { maxLength: 5000, tools: [] } });
+  expect(rules.structuredContent).toEqual({
+    output: { maxLength: 5000, rules: 'Example rules', settings: 'No additional settings required' },
+  });
+  expect(JSON.stringify(rules)).not.toMatch(/providerAction|methodName|dataSchema|triggerTool/);
 
   const text = 'A note from Example Roofing.';
   const date = '2027-06-08T10:00:00Z';
@@ -467,10 +633,158 @@ it.each([
   const reconnect = fixture.session();
   await reconnect.client.connect(reconnect.transport);
   expect(reconnect.client.getNegotiatedProtocolVersion()).toBe(version);
-  expect((await reconnect.client.listTools()).tools.map(t => t.name).sort()).toEqual(names);
+  await checkCatalogue(reconnect.client, mode, 'draft');
+  const upload = await reconnect.client.callTool({
+    name: 'uploadFromUrlTool', arguments: { url: 'https://example.test/photo.jpg', adjust: true },
+  });
+  expect(upload.structuredContent).toMatchObject({ id: 'photo', status: 'processing' });
+  expect(fixture.media.uploadFromUrl).toHaveBeenCalledExactlyOnceWith(business.id, 'https://example.test/photo.jpg', true);
   expect((await reconnect.client.callTool({ name: 'businessProfileTool', arguments: {} })).structuredContent)
     .toEqual(profile.structuredContent);
   expect(fixture.requests.filter(r => r === '401 /api/connector')).toHaveLength(1);
   expect(fixture.requests.filter(r => r === '200 /api/oauth/token')).toHaveLength(1);
   expect(fixture.post.upsert).toHaveBeenCalledTimes(1);
+});
+
+// Trial and existing workspace channels, plus Pinterest where enabled. The
+// provider calls are in memory. The settings DTOs and draft writer are real.
+it.each([
+  ['discord', 'listDiscordChannels', 'channel'],
+  ['pinterest', 'listPinterestBoards', 'board'],
+  ['instagram', '', 'post_type'],
+  ['facebook', '', ''],
+  ['tumblr', '', ''],
+  ['threads', '', ''],
+  ['linkedin-page', '', ''],
+  ['telegram', '', ''],
+  ['x', '', ''],
+  ['tiktok', '', ''],
+])('discovers the required settings and saves the first %s draft', async (platform, lookup, key) => {
+  const fixture = await launch({ platform });
+  await fixture.authorise('approve', 'draft');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  const tools = await checkCatalogue(client, 'auto', 'draft', { pinterest: platform === 'pinterest' });
+  const list = await client.callTool({ name: 'integrationList', arguments: {} });
+  const [account] = (list.structuredContent as { output: { id: string; platform: string }[] }).output;
+  expect(account.platform).toBe(platform);
+  const schema = await client.callTool({
+    name: 'integrationSchema', arguments: { platform: account.platform, isPremium: false },
+  });
+  expect(JSON.stringify(schema)).not.toMatch(/providerAction|methodName|dataSchema|triggerTool/);
+  expect(fixture.manager.getAllTools).not.toHaveBeenCalled();
+  const settings: Record<string, string | boolean> = {};
+  if (key) expect(schema.structuredContent).toHaveProperty('output.settings.required', expect.arrayContaining([key]));
+  if (lookup) {
+    const tool = tools.find(t => t.name === lookup);
+    expect(tool?.annotations).toMatchObject({
+      title: expect.stringMatching(/\S/), readOnlyHint: true, destructiveHint: false,
+      openWorldHint: false, idempotentHint: true,
+    });
+    expect(tool?.inputSchema.required).toEqual(['integrationId']);
+    const result = await client.callTool({ name: lookup, arguments: { integrationId: account.id } });
+    expect(result.structuredContent).toEqual({ output: [{ id: '123456', name: 'Example destination' }] });
+    expect(JSON.stringify(result)).not.toContain('privateField');
+    const [chosen] = (result.structuredContent as { output: { id: string }[] }).output;
+    settings[key] = chosen.id;
+    if (platform === 'discord') {
+      expect(fixture.channels).toHaveBeenCalledExactlyOnceWith('', {}, 'example-server');
+      expect(fixture.boards).not.toHaveBeenCalled();
+    } else {
+      expect(fixture.boards).toHaveBeenCalledExactlyOnceWith('fixture-only');
+      expect(fixture.channels).not.toHaveBeenCalled();
+    }
+  } else if (key) {
+    settings[key] = 'post';
+  } else if (platform === 'x') {
+    settings.who_can_reply_post = 'everyone';
+  } else if (platform === 'tiktok') {
+    Object.assign(settings, {
+      privacy_level: 'SELF_ONLY', comment: false, duet: false, stitch: false,
+      brand_content_toggle: false, brand_organic_toggle: false,
+      autoAddMusic: 'no', content_posting_method: 'DIRECT_POST',
+    });
+  }
+  for (const field of Object.keys(settings)) {
+    expect(schema.structuredContent).toHaveProperty('output.settings.properties.' + field);
+  }
+  const library = await client.callTool({ name: 'mediaListTool', arguments: { search: 'roof' } });
+  const [image] = (library.structuredContent as { output: { path: string }[] }).output;
+  expect(fixture.media.getMedia).toHaveBeenCalledWith(business.id, 1, 'roof');
+  const saved = await client.callTool({
+    name: 'integrationSchedulePostTool',
+    arguments: { socialPost: [{
+      integrationId: account.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
+      postsAndComments: [{ content: 'Example roof repair', attachments: [image.path] }],
+      settings: Object.entries(settings).map(([key, value]) => ({ key, value })),
+    }] },
+  });
+  expect(saved.structuredContent).toEqual({
+    output: [{ postId: 'first-draft', integration: channel.id, status: 'waiting_for_review' }],
+    reviewAt: fixture.origin + '/connect-claude',
+  });
+  expect(fixture.post.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    create: expect.objectContaining({
+      state: 'DRAFT', settings: JSON.stringify({ __type: platform, ...settings }),
+    }),
+  }));
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
+  expect(fixture.media.uploadFromUrl).not.toHaveBeenCalled();
+});
+
+it('refuses generic calls, unexpected fields and unrelated connections before querying any destination', async () => {
+  const fixture = await launch({ platform: 'pinterest' });
+  await fixture.authorise('approve', 'draft');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  for (const [name, args] of [
+    ['triggerTool', { integrationId: channel.id, methodName: 'providerAction', dataSchema: [] }],
+    ['listPinterestBoards', { integrationId: channel.id, methodName: 'providerAction' }],
+    ['listDiscordChannels', { integrationId: channel.id }],
+    ['listPinterestBoards', { integrationId: 'another-business' }],
+  ] as const) {
+    const result = await client.callTool({ name, arguments: args }).catch((err: Error) => err);
+    expect(result instanceof Error || result.isError === true, name).toBe(true);
+  }
+  expect(fixture.channels).not.toHaveBeenCalled();
+  expect(fixture.boards).not.toHaveBeenCalled();
+  expect(fixture.post.upsert).not.toHaveBeenCalled();
+});
+
+it('imports one public file through a fake service and checks the final path without another upload', async () => {
+  const fixture = await launch();
+  await fixture.authorise('approve', 'draft');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  const url = 'https://example.test/photo.jpg';
+  const upload = await client.callTool({ name: 'uploadFromUrlTool', arguments: { url, adjust: true } });
+  expect(upload.structuredContent).toMatchObject({ id: 'photo', status: 'processing' });
+  const status = await client.callTool({ name: 'mediaStatusTool', arguments: { id: 'photo' } });
+  expect(status.structuredContent).toEqual({ id: 'photo', status: 'ready', path: 'https://media.example.test/roof.jpg' });
+  expect(fixture.media.uploadFromUrl).toHaveBeenCalledExactlyOnceWith(business.id, url, true);
+  expect(fixture.media.getMediaUploadStatus).toHaveBeenCalledExactlyOnceWith(business.id, 'photo');
+  expect(fixture.post.upsert).not.toHaveBeenCalled();
+});
+
+it('reads calendar previews and routes a confirmed removal only through the waiting-draft check', async () => {
+  const fixture = await launch();
+  const draft = {
+    id: 'draft', state: 'DRAFT', group: 'draft-group', content: 'Example',
+    publishDate: new Date('2027-06-08T10:00:00Z'), integration: channel,
+  };
+  const read = vi.spyOn(fixture.posts, 'getPosts').mockResolvedValue([draft] as never);
+  vi.spyOn(fixture.posts, 'getPostsRecursively').mockResolvedValue([draft] as never);
+  const remove = vi.spyOn(fixture.connector, 'deleteWaiting').mockResolvedValue({ postId: draft.id });
+  await fixture.authorise('approve', 'draft');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  const range = { startDate: '2027-06-08T00:00:00', endDate: '2027-06-09T00:00:00' };
+  const calendar = await client.callTool({ name: 'postsListTool', arguments: range });
+  expect(calendar.structuredContent).toMatchObject({ output: { posts: [{ id: draft.id, state: 'DRAFT' }] } });
+  expect(read).toHaveBeenCalledWith(business.id, range);
+  expect(remove).not.toHaveBeenCalled();
+  const deleted = await client.callTool({ name: 'deletePostTool', arguments: { id: draft.id } });
+  expect(deleted.structuredContent).toEqual({ output: { postId: draft.id } });
+  expect(remove).toHaveBeenCalledExactlyOnceWith(business.id, draft.group);
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
 });
