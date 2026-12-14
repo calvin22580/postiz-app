@@ -120,10 +120,10 @@ export class AuthService {
         throw new Error('User is not activated');
       }
 
-      // OURS (2026-12-14): spend the trial owner's profile hint only after issuing a session. Team invitations take priority.
+      // OURS (2026-12-14): only joining a team takes priority over the new owner's profile.
       const jwt = await this.jwt(user);
       const trialProfile = await takeTrialProfile(user);
-      return { addedOrg, jwt, trialProfile: trialProfile && !addToOrg };
+      return { addedOrg, jwt, trialProfile: trialProfile && !addedOrg };
     }
 
     const user = await this.loginOrRegisterProvider(

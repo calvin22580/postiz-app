@@ -449,9 +449,24 @@ describe('public trial sign-up', () => {
     expect((await f.signIn()).headers.has('onboarding')).toBe(false);
   });
 
-  it('skips the reminder store entirely for an established account', async () => {
+  it('still opens the trial profile when the team invitation was already used', async () => {
     const f = setup();
-    f.seed({ createdAt: new Date(Date.now() - 15 * 86400 * 1000) });
+    await f.send();
+    await f.complete();
+    f.joins[0].mockResolvedValueOnce(false);
+    const first = await f.signIn(f.email, 'live-invite');
+    expect(f.joins[0]).toHaveBeenCalledOnce();
+    expect(first.cookie).not.toHaveBeenCalledWith('showorg', expect.anything(), expect.anything());
+    expect(first.headers.get('onboarding')).toBe('business-profile');
+    expect((await f.signIn()).headers.has('onboarding')).toBe(false);
+  });
+
+  it.each([
+    ['established', new Date(Date.now() - 15 * 86400 * 1000)],
+    ['missing a valid creation time', new Date(NaN)],
+  ] as const)('skips the reminder store for an account that is %s', async (_, createdAt) => {
+    const f = setup();
+    f.seed({ createdAt });
     const login = await f.signIn();
     expect(login.headers.get('reload')).toBe('true');
     expect(login.headers.has('onboarding')).toBe(false);

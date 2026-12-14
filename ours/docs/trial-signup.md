@@ -24,7 +24,7 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 
 ## First sign-in
 
-The first successful password sign-in for a new trial opens **Business profile**. The owner can choose **Enter my details instead** and save without a website or connected channels. A team invitation or a valid same-site return address takes priority. Later sign-ins use the usual destination even if the owner left the profile empty.
+The first successful password sign-in for a new trial opens **Business profile**. The owner can choose **Enter my details instead** and save without a website or connected channels. Joining a team or following a valid same-site return address takes priority. An invitation already used by someone else leaves the profile step in place. Later sign-ins use the usual destination even if the owner left the profile empty.
 
 The server remembers this first visit for up to 14 days from account creation, across browsers and even if sign-up closes. A failed password check leaves the reminder alone. On success the server removes it in a single Redis command, so only one simultaneous sign-in can receive the `business-profile` value in the existing `onboarding` header. The app uses a fixed path for that value.
 
@@ -141,7 +141,7 @@ To reset a limit, wait for its window to end. In an emergency, delete the matchi
 
 ## Limits to know
 
-- **Restart:** the live app runs Redis inside the container without persistence. A container restart or redeploy clears every Redis attempt count of every kind and every code, so the Redis limits bound bursts, not lifetime totals, and a code sent just before a restart stops working. By contrast, `OURS_PUBLIC_TRIAL_CAP` (when set) lives in Postgres and survives restarts, redeploys and deletions. Reset links and activation links are signed tokens, not stored in Redis, and keep working.
+- A container restart or redeploy clears Redis attempt counts, unused codes and first sign-in reminders. Codes sent just before a restart stop working. Owners can still sign in and open **Business profile** from the calendar. Redis limits cover bursts of requests. The lifetime count for `OURS_PUBLIC_TRIAL_CAP` lives in Postgres and survives restarts, redeploys and deletions. Signed reset and activation links keep working.
 - **Recovery needs Redis while sign-up is on:** with Redis down or the email setup incomplete, password resets and activation resends answer 503 instead of being sent without a limit. With sign-up off they are upstream's again, with no limit.
 - **Anti-abuse:** there is no CAPTCHA or bot check. The per-source limit can be avoided by an attacker with many addresses; outside Cloudflare, the source header can be set by the client. The service-wide ceilings are the hard bound on emails of each kind. An attacker can use them to block real sign-ups, password resets or activation resends for up to an hour, use up one address's three of a kind for a day (including a real owner's resets), or void someone's live codes with five wrong guesses (a new code then works, if that address has sends left). The same-origin rule on the reset and resend is a check on browsers only: a script can send any `Origin`.
 - **Guessing:** with the default limits an address has at most 3 codes a day, each allowing at most 5 guesses: well under one chance in a million a day of guessing a code.

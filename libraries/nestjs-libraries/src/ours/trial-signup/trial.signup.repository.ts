@@ -128,8 +128,8 @@ const profileKey = (id: string) => `${PREFIX}:profile:${digest('profile', id)}`;
 // Called after password and activation checks, even if sign-up has closed.
 // DEL grants the hint to just one login. Older accounts skip Redis entirely.
 export async function takeTrialProfile(user: { id: string; createdAt: Date }) {
-  if (!(user.createdAt instanceof Date) ||
-      user.createdAt.getTime() + PROFILE_SECONDS * 1000 <= Date.now()) return false;
+  const created = user.createdAt instanceof Date ? user.createdAt.getTime() : NaN;
+  if (!Number.isFinite(created) || created + PROFILE_SECONDS * 1000 <= Date.now()) return false;
   try {
     return (await strictRedis(() => ioRedis.del(profileKey(user.id)))) === 1;
   } catch {
