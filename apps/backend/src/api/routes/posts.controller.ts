@@ -12,7 +12,7 @@ import {
   Req, Header, // OURS (2026-12-15): private, session-bound calendar edits
 } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
-import { calendarGroup, calendarSession, type CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor'; // OURS (2026-12-15): bind saved drafts to the editor read
+import { calendarSession, type CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor'; // OURS (2026-12-15): bind saved drafts to the editor read
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service'; // OURS (2026-12-12): signed-in scheduling allowance
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
@@ -201,7 +201,7 @@ export class PostsController {
     @Param('group') group: string,
     @Req() req: CalendarRequest
   ) {
-    return calendarGroup(await this._postsService.getPostsByGroup(org.id, group), calendarSession(org.id, req));
+    return this._calendar.getPostsByGroup(org.id, group, calendarSession(org.id, req)); // OURS (2026-12-15): bind the active membership
   }
 
   @Get('/:id')

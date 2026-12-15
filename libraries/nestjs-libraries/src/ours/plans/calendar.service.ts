@@ -1,9 +1,9 @@
 // OURS: only the signed-in calendar calls this service. Weekly approvals
 // already claim their own place before calling PostsService directly.
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
-import { checkCalendarEdits, type CalendarSession } from './calendar.editor';
+import { calendarGroup, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
@@ -15,6 +15,13 @@ export class CalendarService {
     private _plans: PlanService
   ) {}
 
+  async getPostsByGroup(orgId: string, group: string, session: CalendarSession) {
+    const data = await this._posts.getPostsByGroup(orgId, group);
+    const assistant = [data, ...data.siblings].some(item => item.posts[0]?.creationMethod === 'MCP');
+    const member = assistant ? await this._calendar.member(orgId, session) : undefined;
+    return calendarGroup(data, session, member);
+  }
+
   async createPost(orgId: string, body: CreatePostDto, session?: CalendarSession) {
     // The editor also assigns IDs to unsaved posts. Only a stored root
     // already queued on this channel is an edit of an existing schedule.
@@ -23,7 +30,9 @@ export class CalendarService {
       orgId, body.posts.flatMap(post => post.value.map(part => part.id)).filter(Boolean),
       body.posts.map(post => post.group).filter(Boolean)
     );
-    checkCalendarEdits(body.posts, existing, session);
+    const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
+    const member = assistant ? await this._calendar.member(orgId, session) : undefined;
+    checkCalendarEdits(body.posts, existing, session, member);
     const pending = new Map<Post, UsageTicket>();
     try {
       // Reserve the entire request before starting any channel's workflow.
@@ -51,7 +60,7 @@ export class CalendarService {
 
       return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
         const before = existing.get(rootId(post));
-        const result = await this._calendar.save(orgId, before, write, before?.creationMethod === 'MCP' ? session : undefined);
+        const result = await this._calendar.save(orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined);
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
         const ticket = pending.get(post);
@@ -66,13 +75,16 @@ export class CalendarService {
   }
 
   changeDate(orgId: string, id: string, date: string, action: 'schedule' | 'update') {
-    if (action !== 'schedule') return this._posts.changeDate(orgId, id, date, action);
-
     return this._posts.changeDate(orgId, id, date, action, async (post, write) => {
       if (post.parentPostId || post.deletedAt) throw new NotFoundException('Post not found');
+      // Old clients send no version, including date-only moves. Never infer
+      // approval from the current state of an assistant post.
+      if (post.creationMethod === 'MCP') {
+        throw new ConflictException('Open this post in the Calendar editor to change its date or time.');
+      }
       // Dragging a draft leaves it a draft. Only a failed or published
       // post gets a new schedule here.
-      if (post.state === 'DRAFT' || post.state === 'QUEUE') {
+      if (action !== 'schedule' || post.state === 'DRAFT' || post.state === 'QUEUE') {
         return this._calendar.save(orgId, post, write);
       }
       let ticket: UsageTicket;

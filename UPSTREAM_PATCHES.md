@@ -103,3 +103,6 @@ Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up 
 | 15/12/2026 | `apps/backend/src/api/routes/oauth.controller.ts` | Require the displayed sign-in check to cover the connector’s registered tools before approval. |
 | 15/12/2026 | `libraries/nestjs-libraries/src/database/prisma/oauth/oauth.service.ts` | Bind connector codes and bearers to the available tools for the approved scope. Refuse ordinary and older tokens for all connector access. |
 | 15/12/2026 | `apps/backend/src/services/auth/public.auth.middleware.ts` | Keep the 401 for self-registered clients and explain how to approve assistant access separately. |
+| 15/12/2026 | `apps/frontend/src/components/launches/calendar.tsx` | Keep assistant cards out of drag and drop and direct owners to the editor for date changes. |
+| 15/12/2026 | `apps/backend/src/api/routes/posts.controller.ts` | Route signed-in group reads through CalendarService to bind each assistant check to the current team membership. |
+| 15/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts` | Resolve assistant media for display without writing repairs to the opened post or its thread. Keep ordinary repairs and worker defaults. |

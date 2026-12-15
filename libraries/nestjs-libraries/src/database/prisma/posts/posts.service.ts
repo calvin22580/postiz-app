@@ -604,7 +604,7 @@ export class PostsService {
     return this._postRepository.searchPosts(orgId, query);
   }
 
-  async updateMedia(id: string, imagesList: any[], convertToJPEG = false) {
+  async updateMedia(id: string, imagesList: any[], convertToJPEG = false, persist = true) { // OURS (2026-12-15): display-only resolution
     try {
       let imageUpdateNeeded = false;
       const getImageList = await Promise.all(
@@ -705,7 +705,7 @@ export class PostsService {
           })
       );
 
-      if (imageUpdateNeeded) {
+      if (imageUpdateNeeded && persist) { // OURS (2026-12-15): keep the version read by the editor
         await this._postRepository.updateImages(
           id,
           JSON.stringify(getImageList)
@@ -846,7 +846,8 @@ export class PostsService {
           image: await this.updateMedia(
             post.id,
             JSON.parse(post.image || '[]'),
-            convertToJPEG
+            convertToJPEG,
+            posts[0].creationMethod !== 'MCP' && post.creationMethod !== 'MCP' // OURS (2026-12-15): no write on assistant reads, including replies
           ),
         }))
       ),

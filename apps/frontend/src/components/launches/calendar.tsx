@@ -853,6 +853,7 @@ export const CalendarColumn: FC<{
 
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
+      if (post?.creationMethod === 'MCP') return; // OURS (2026-12-15): only the editor checks the opened version
       let action: 'schedule' | 'update' = 'schedule';
 
       // Check if post is already published or queued in the past
@@ -1259,6 +1260,7 @@ export const CalendarItem: FC<{
   const preview = useCallback(() => {
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
+  const assistant = post.creationMethod === 'MCP'; // OURS (2026-12-15): assistant dates require the editor
   const [{ opacity }, dragRef] = useDrag(
     () => ({
       type: 'post',
@@ -1271,12 +1273,13 @@ export const CalendarItem: FC<{
         opacity: monitor.isDragging() ? 0 : 1,
       }),
     }),
-    []
+    [post.id, post.intervalInDays, date] // OURS (2026-12-15): drag only the current card
   );
   return (
     <div
       // @ts-ignore
-      ref={dragRef}
+      ref={assistant ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source
+      title={assistant ? 'Open the editor to change the date or time' : undefined}
       className={clsx(
         'w-full flex h-full flex-1 flex-col group',
         'relative',
@@ -1465,6 +1468,8 @@ export const CalendarItem: FC<{
           <SandboxCalendarMarker identifier={post.integration?.providerIdentifier} display={display} />
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
+            {/* OURS (2026-12-15): explain where to move assistant posts, including on touch screens */}
+            {assistant && <span className="text-[12px]">Open editor to move</span>}
           </div>
             <div className="w-full relative">
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">

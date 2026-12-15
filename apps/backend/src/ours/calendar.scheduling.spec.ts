@@ -68,7 +68,17 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const beforeSave = vi.fn();
   const onWrite = vi.fn();
   let serial = 0;
+  const member = {
+    id: 'original-membership', userId: 'owner', updatedAt: new Date(1),
+    user: { updatedAt: new Date(2) }, organization: { updatedAt: new Date(3) },
+  };
+  const access = {
+    userOrganization: { findFirst: vi.fn(async () => member), updateMany: vi.fn(async () => ({ count: 1 })) },
+    user: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    organization: { updateMany: vi.fn(async () => ({ count: 1 })) },
+  };
   const database = (target: typeof rows) => ({
+    ...access,
     post: {
       findMany: async ({ where }: any) => [...target.values()].filter(
         (p) => p.organizationId === where.organizationId && (where.group ? p.group === where.group :
@@ -80,10 +90,6 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
         const row = target.get(where.id);
         if (!row) return null;
         const same = Object.entries(where).every(([key, value]) => {
-          if (key === 'organization') {
-            expect(value).toMatchObject({ users: { some: { userId: 'owner', disabled: false } } });
-            return true;
-          }
           const storedValue = row[key as keyof typeof row];
           return value instanceof Date && storedValue instanceof Date
             ? storedValue.getTime() === value.getTime()
@@ -149,9 +155,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const repository = new PostsRepository(db, db, db, db, db, db, { decryptFields: (row: unknown) => row } as never);
   const provider = { checkValidity: () => true, maxLength: () => 100 };
   const integrations = { getIntegrationById: async (_org: string, id: string) => ({ id, providerIdentifier: 'sandbox' }) };
+  const media = { getMediaById: async (id: string) => ({ id, status: 'ready', path: 'https://media.invalid/ready.jpg' }) };
   const posts = new PostsService(
     repository, { getSocialIntegration: () => provider } as never, integrations as never,
-    null, null, null, null, null, null
+    media as never, null, null, null, null, null
   );
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
   const calendar = new CalendarService(posts, new CalendarRepository(db, transaction as never), plans);
@@ -167,7 +174,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
     return controller.changeDate(org, id, date, action);
   };
-  return { save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
+  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
 }
 
 describe('signed-in calendar scheduling', () => {
@@ -423,6 +430,51 @@ describe('signed-in Calendar edits of assistant posts', () => {
     expect(app.rows.get(next.id)).toEqual(next);
     expect(app.usage.updateMany).not.toHaveBeenCalled();
     expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it.each(['DRAFT', 'QUEUE', 'PUBLISHED', 'ERROR'] as const)('refuses old date requests for %s assistant posts', async state => {
+    const app = await editor();
+    app.rows.set('assistant', { ...app.initial, state });
+    for (const action of ['schedule', 'update', undefined] as const) {
+      await expect(app.controller.changeDate(org, 'assistant', date, action)).rejects.toMatchObject({
+        status: 409, message: expect.stringContaining('editor'),
+      });
+    }
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('resolves media on the opened version without repairing the assistant post', async () => {
+    const initial = { ...stored('assistant', 'DRAFT'), creationMethod: 'MCP', group: 'editor-group',
+      image: JSON.stringify([{ id: 'missing' }, { id: 'replaced', path: 'https://media.invalid/old.jpg' }]) };
+    const app = setup(0, initial);
+    const group = await app.controller.getPostsByGroup(org, initial.group, request());
+    expect(group.posts[0].image.map(item => item.path)).toEqual(Array(2).fill('https://media.invalid/ready.jpg'));
+    expect(app.onWrite).not.toHaveBeenCalled();
+    await app.controller.createPost(org, body('draft', ...calendarEdit([channel(initial.id)], [group])), request());
+    expect(app.onWrite).toHaveBeenCalledOnce();
+  });
+
+  it('refuses an old editor after rejoining or changing content in the same millisecond', async () => {
+    const app = await editor();
+    app.access.userOrganization.findFirst.mockResolvedValueOnce({ ...app.member, id: 'new-membership' });
+    await expect(app.save('schedule')).rejects.toMatchObject({ status: 409 });
+    const changed = { ...app.initial, content: 'A newer edit' };
+    app.rows.set(changed.id, changed);
+    await expect(app.save('schedule')).rejects.toMatchObject({ status: 409 });
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it.each(['userOrganization', 'user', 'organization'] as const)('rolls back and refunds a lost %s check', async key => {
+    const app = await editor();
+    app.access[key].updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(app.save('schedule')).rejects.toMatchObject({ status: 409 });
+    expect(app.rows.get(app.initial.id)).toEqual(app.initial);
+    expect(app.refund).toHaveBeenCalledOnce();
+    expect(app.used()).toBe(0);
     expect(app.workflow).not.toHaveBeenCalled();
   });
 
