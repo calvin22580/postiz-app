@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+// OURS (2026-12-15): cover hosted and self-hosted onboarding and the one-save prompt.
 // OURS (2026-12-14): exercise the real connector hook and both setup surfaces.
 // Only the signed-in overview uses the mock fetch provider.
 import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,6 +68,15 @@ describe('signed-out guide', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('offers a plain text prompt without JavaScript, with the desktop warning before setup', async () => {
+    const html = renderToStaticMarkup(createElement(Guide));
+    expect(html).toMatch(/<noscript>.*href="\/ai-assistants\.txt".*<\/noscript>/);
+    const prompt = await GET().text();
+    expect(prompt).toMatch(/VS Code and Cursor desktop.*skip all setup and tool calls[\s\S]*manual setup/);
+    expect(prompt).toContain('leave a complete draft in chat');
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('keeps support and legal links without promising setup or drafts when switched off', () => {
     vi.stubEnv('OURS_MCP_CONNECTOR', 'false');
     vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT_EMAIL', 'help@example.invalid');
@@ -98,13 +109,44 @@ describe('signed-out guide', () => {
     }
   );
 
-  it('only links to validated configuration forms, including URL-only desktop payloads', () => {
+  it.each(['vscode', 'cursor'] as const)('offers chat only before any hosted %s setup', async (client) => {
+    render(createElement(Guide));
+    const label = clients[client] + ' (chat only)';
+    expect(screen.getByRole('option', { name: label })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: label })).toBeTruthy();
+    select(client);
+    const warning = screen.getByText(/blocks automatic registration/, { selector: 'p' });
+    expect(warning.textContent).toMatch(/web callbacks.*Codex CLI or Claude Code/);
+    expect(warning.compareDocumentPosition(button('Copy prompt')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(shortcut(client, setup)).toBeUndefined();
+    expect(screen.queryByRole('link', { name: /Open in (VS Code|Cursor)/ })).toBeNull();
+    expect(screen.queryByText('Copy address')).toBeNull();
+    expect(screen.queryByText(/First time with/)).toBeNull();
+    fireEvent.click(button('Copy prompt'));
+    await screen.findByText('Copied');
+    const prompt = clipboard.mock.calls[0][0];
+    expect(prompt).toMatch(/Use only facts I supply.*Do not attempt setup, call tools or save anything/);
+    expect(prompt).not.toMatch(/integrationSchedulePostTool|mcp add|MCP: Add Server|MCP settings|api\/connector/);
+  });
+
+  it('keeps validated desktop shortcuts and manual setup for self-hosted servers', () => {
+    const url = 'https://self.example.test/custom/connector';
+    const selfHosted = { ...setup, url };
+    render(createElement(ConnectorSetup, { setup: selfHosted }));
+    for (const client of ['vscode', 'cursor'] as const) {
+      select(client);
+      expect(screen.getByTestId('connector-open-' + client).getAttribute('href')).toBe(shortcut(client, selfHosted)?.href);
+      expect(screen.queryByText(/blocks automatic registration/)).toBeNull();
+      expect(starterPrompt(client, selfHosted)).toContain('manual setup');
+      expect(starterPrompt(client, selfHosted)).toContain(url);
+    }
+    expect(starterPrompt('other', selfHosted)).not.toContain('web callbacks');
     expect(shortcut('claude', { ...setup, installLink: 'https://elsewhere.invalid/' })).toBeUndefined();
     expect(shortcut('chatgpt', setup)?.href).toBe('https://chatgpt.com/plugins');
-    const vs = shortcut('vscode', setup)!.href;
+    const vs = shortcut('vscode', selfHosted)!.href;
     expect(vs.startsWith('vscode:mcp/install?')).toBe(true);
     expect(JSON.parse(decodeURIComponent(vs.split('?')[1]))).toEqual({ type: 'http', url, name: 'kanosena' });
-    const cursor = new URL(shortcut('cursor', setup)!.href);
+    const cursor = new URL(shortcut('cursor', selfHosted)!.href);
     expect(cursor.protocol + '//' + cursor.host + cursor.pathname).toBe('cursor://anysphere.cursor-deeplink/mcp/install');
     expect(cursor.searchParams.get('name')).toBe('kanosena');
     expect(JSON.parse(atob(cursor.searchParams.get('config')!))).toEqual({ url });
@@ -142,13 +184,25 @@ describe('AI assistants', () => {
       await screen.findByText('Copied');
       const prompt = clipboard.mock.calls.at(-1)![0];
       expect(prompt).toBe(starterPrompt(key, setup));
-      expect(prompt).toContain(url);
       expect(prompt).not.toMatch(/private/i);
-      expect(prompt).toMatch(/businessProfileTool.*integrationList.*integrationSchema/);
-      expect(prompt).toMatch(/read-only.*leave the drafts in chat.*listDiscordChannels.*listPinterestBoards.*permission/);
-      expect(prompt).toMatch(/confirmation before saving[\s\S]*integrationSchedulePostTool.*no replies.*UTC/);
-      expect(prompt).toMatch(/Never upload, delete, approve, schedule or publish.*waiting_for_review.*reviewAt/);
+      expect(prompt).toMatch(/^Write one useful social post.*plain UK English.*complete draft in chat first, then offer/);
       expect(prompt).toMatch(/Never request credentials, start login, grant consent or bypass restrictions/);
+      expect(prompt).toContain('Never change callbacks or use a relay');
+      if (key === 'vscode' || key === 'cursor') continue;
+      expect(prompt).toContain(url);
+      expect(prompt).toContain('businessProfileTool');
+      expect(prompt).toMatch(/no account.*unsupported.*consent fails or is declined.*read-only/);
+      expect(prompt).toMatch(/save tool is missing.*no suitable connected channel.*facts I supply.*complete draft in chat/);
+      expect(prompt).toContain('Attempt no writes or destination lookups');
+      expect(prompt).toMatch(/existing or inherited server.*Reuse an exact match.*Never replace or duplicate/);
+      expect(prompt).toMatch(/check the app and business.*choose permissions myself.*separate tick/);
+      expect(prompt).toMatch(/integrationList.*integrationSchema.*length limits.*settings.*required media/);
+      expect(prompt).toMatch(/permission.*listDiscordChannels.*listPinterestBoards.*Confirm the destination.*Never guess IDs/);
+      expect(prompt).toMatch(/exact wording.*channel.*media.*time zone.*explicit confirmation.*one draft/);
+      expect(prompt).toMatch(/Only then call integrationSchedulePostTool once.*one socialPost item.*one post in postsAndComments/);
+      expect(prompt).toMatch(/no replies.*UTC.*shortLink: false/);
+      expect(prompt).toContain('Never upload, delete, approve, schedule or publish');
+      expect(prompt).toMatch(/only for waiting_for_review.*reviewAt exactly.*#draft=.*Open in calendar.*full draft.*editor.*never retry automatically.*check the calendar/);
     }
     expect(request.mock.calls).toEqual([['/ours/connector']]);
   });
@@ -156,7 +210,7 @@ describe('AI assistants', () => {
   it('limits agent configuration to permissioned changes on the exact hosted endpoint', () => {
     for (const key of ['codex', 'code', 'gemini'] as const) {
       const prompt = starterPrompt(key, setup);
-      expect(prompt).toMatch(/existing server.*conflict.*explicit permission.*without starting login/);
+      expect(prompt).toMatch(/conflict.*explicit permission.*if supported without starting login/);
       expect(prompt).toContain('Never replace or duplicate');
       expect(starterPrompt(key, { ...setup, url: 'https://other.invalid/api/connector' })).not.toContain('Only after I agree');
     }
@@ -165,7 +219,20 @@ describe('AI assistants', () => {
     expect(starterPrompt('gemini', setup)).toContain('gemini mcp add --scope user --transport http kanosena ' + url);
     const codex = starterPrompt('codex', setup);
     expect(codex).toContain('[mcp_servers.kanosena]\nurl = "' + url + '"');
-    expect(codex).not.toContain('codex mcp add kanosena');
+    expect(codex).not.toContain('codex mcp add');
+    expect(codex).toMatch(/Leave oauth_resource unset/);
+    expect(codex).toMatch(/login kanosena.*myself.*fresh session.*check \/mcp/);
+    expect(starterPrompt('gemini', setup)).toContain('/mcp auth kanosena');
+  });
+
+  it('shows owners how to check existing CLI connections and sign in themselves', () => {
+    render(createElement(ConnectorSetup, { setup }));
+    select('code');
+    expect(screen.getByTestId('connector-panel-code').textContent).toMatch(/\/mcp.*inherited.*project.*claude mcp login kanosena/);
+    select('gemini');
+    expect(screen.getByTestId('connector-panel-gemini').textContent).toMatch(/gemini mcp list privately.*user scope.*\/mcp auth kanosena/);
+    select('codex');
+    expect(screen.getByTestId('connector-panel-codex').textContent).toMatch(/codex mcp list privately.*oauth_resource unset.*fresh session.*\/mcp/);
   });
 
   it('copies manual commands and offers selected text after clipboard refusal', async () => {
@@ -178,6 +245,8 @@ describe('AI assistants', () => {
     expect(clipboard).toHaveBeenCalledWith('codex mcp add kanosena --url ' + url);
     fireEvent.click(button('Copy sign-in command'));
     expect(clipboard).toHaveBeenCalledWith('codex mcp login kanosena');
+    fireEvent.click(button('Copy draft access command'));
+    expect(clipboard).toHaveBeenLastCalledWith('codex mcp login kanosena --oauth-client-registration dcr --scopes mcp:read,mcp:write');
     clipboard.mockRejectedValueOnce(new Error('clipboard blocked'));
     fireEvent.click(button('Copy prompt'));
     await screen.findByText(/Copy the selected text/);

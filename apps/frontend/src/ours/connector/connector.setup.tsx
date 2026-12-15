@@ -1,10 +1,12 @@
 'use client';
+// OURS (2026-12-15): show hosted desktop limits before copy or installation.
 // OURS (2026-12-14): public and signed-in setup. No workspace data needed.
 import { useId, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import {
-  canOfferSetup, clients, command, manualSteps, shortcut, starterPrompt, validEndpoint,
+  canOfferSetup, clients, codexDraftLogin, command, desktopBlocked, desktopNotice,
+  manualSteps, shortcut, starterPrompt, validEndpoint,
   type Client, type Setup,
 } from './assistant.setup';
 
@@ -80,8 +82,8 @@ function ClientHelp({ client, setup }: { client: Client; setup: Setup }) {
       {client === 'claude' && <p>{add && 'Check the pre-filled form, add the connector and choose Connect. '}Free allows one custom connector. On Team or Enterprise, an owner adds it first.</p>}
       {client === 'chatgpt' && <p>Full custom tools need a Business admin or owner, or an authorised Enterprise or Edu member. Use ChatGPT on the web.</p>}
       {client === 'vscode' && <p>Use the desktop app. If your sign-in callback is refused, stop and contact support.</p>}
-      {client === 'cursor' && <p>Use a desktop version that accepts Cursor install links. Check the server address before installing.</p>}
-      {canOfferSetup(client, setup.url) && <p>Your assistant can offer to add the server with your permission. You handle sign-in.</p>}
+      {client === 'cursor' && <p>Use a desktop version that accepts Cursor install links. Stop if registration is refused.</p>}
+      {canOfferSetup(client, setup.url) && <p>If your app supports it, your assistant can offer to add a missing connection. Check the change and give permission first. You handle sign-in.</p>}
       <details open={client === 'other' || client === 'chatgpt' || (!add && !canOfferSetup(client, setup.url))}>
         <summary className={clsx(link, 'cursor-pointer py-[4px]')}>
           {cli ? 'Show manual commands' : 'Setup steps and server address'}
@@ -91,7 +93,13 @@ function ClientHelp({ client, setup }: { client: Client; setup: Setup }) {
           {cli ? <CopyText label="command" value={cli} /> : (
             <div data-testid="connector-address"><CopyText label="address" value={setup.url} /></div>
           )}
-          {client === 'codex' && <CopyText label="sign-in command" value="codex mcp login kanosena" />}
+          {client === 'codex' && (
+            <>
+              <CopyText label="sign-in command" value="codex mcp login kanosena" />
+              <p>Already read-only? You can stay that way. To request draft access when reconnecting, run this instead, then start a fresh session and check /mcp.</p>
+              <CopyText label="draft access command" value={codexDraftLogin} />
+            </>
+          )}
         </div>
       </details>
     </div>
@@ -100,6 +108,9 @@ function ClientHelp({ client, setup }: { client: Client; setup: Setup }) {
 
 export function ConnectorSetup({ setup }: { setup: Setup }) {
   const [client, setClient] = useState<Client>('claude');
+  const blocked = desktopBlocked(client, setup.url);
+  const notice = desktopNotice(setup.url);
+  const optionLabel = (key: Client) => desktopBlocked(key, setup.url) ? `${clients[key]} (chat only)` : clients[key];
   const group = useId();
   const options = Object.keys(clients) as Client[];
   if (!validEndpoint(setup.url)) {
@@ -111,7 +122,7 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
         Choose your assistant
         <select className={clsx(focus, 'w-full min-h-[46px] bg-newBgColorInner rounded-[8px] border border-newSep px-[12px] text-[16px]')}
           value={client} onChange={(event) => setClient(event.target.value as Client)}>
-          {options.map((key) => <option key={key} value={key}>{clients[key]}</option>)}
+          {options.map((key) => <option key={key} value={key}>{optionLabel(key)}</option>)}
         </select>
       </label>
       <fieldset className="hidden sm:block min-w-0">
@@ -121,48 +132,55 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
             <label key={key} className="cursor-pointer">
               <input className="sr-only peer" type="radio" name={group} value={key} checked={key === client}
                 onChange={() => setClient(key)} data-testid={`connector-app-${key}`} />
-              <span className="flex justify-center min-h-[42px] items-center gap-[6px] rounded-full border border-newSep px-[6px] text-[14px] peer-focus-visible:ring-2 peer-focus-visible:ring-current peer-focus-visible:ring-offset-2 peer-checked:border-btnPrimary peer-checked:bg-newBgColorInner peer-checked:font-[600]">
+              <span className="flex justify-center min-h-[42px] items-center gap-[6px] rounded-full border border-newSep px-[6px] text-center text-balance leading-tight text-[14px] peer-focus-visible:ring-2 peer-focus-visible:ring-current peer-focus-visible:ring-offset-2 peer-checked:border-btnPrimary peer-checked:bg-newBgColorInner peer-checked:font-[600]">
                 {key === client && <span aria-hidden="true" className="shrink-0 w-[9px] h-[9px] rounded-full bg-btnPrimary" />}
-                {clients[key]}
+                {optionLabel(key)}
               </span>
             </label>
           ))}
         </div>
       </fieldset>
       <div className="flex flex-col gap-[10px]" key={client}>
-        <h2 className="text-[18px] font-[600]">Start with one prompt</h2>
+        <h2 className="text-[18px] font-[600]">{blocked ? 'Draft in chat only' : 'Start with one post'}</h2>
+        {notice && (blocked || client === 'other') && <p>{notice}</p>}
         <p>
-          Paste this into {client === 'other' ? 'your assistant' : clients[client]} to get connected and draft three posts for next week.
-          Check the wording and times before confirming the save.
+          Paste this into {client === 'other' ? 'your assistant' : clients[client]} for one post. Ask for more if you like it.
+          {blocked ? ' Skip setup. Never share credentials in chat or change callbacks.' : ` You can draft in chat without a ${name} account.`}
         </p>
+        <noscript><a className={link} href="/ai-assistants.txt">Open the plain text prompt to copy it</a></noscript>
         <CopyText label="prompt" value={starterPrompt(client, setup)} prompt />
       </div>
-      <div className="flex flex-col gap-[12px] border-t border-newSep pt-[16px]">
-        <h3 className="font-[600]">First time with {client === 'other' ? 'this app' : clients[client]}?</h3>
-        <ClientHelp key={client} client={client} setup={setup} />
-        <p>
-          Sign in to {name} yourself. Check the app, workspace and permissions before allowing access.
-          Never share passwords or keys in chat. Then continue the prompt.
-        </p>
-        <p className="text-[14px] text-textItemBlur" data-testid="connector-what-it-can-do">
-          {setup.profileShared
-            ? <>Your assistant can read your <a className={link} href="/business-profile">business profile</a>, sources and writing preferences. </>
-            : 'Profile sharing is off. Supply only the facts you want to use. '}
-          Read-only access covers channels, calendar posts and media. If you also allow draft access, the assistant
-          can check destinations on supported accounts, import publicly accessible media copies, save drafts and
-          permanently delete any assistant’s waiting drafts and replies in this workspace. It can’t approve, schedule or publish.
-        </p>
-      </div>
-      <details className="border-t border-newSep pt-[12px]">
-        <summary className={clsx(focus, 'cursor-pointer py-[6px] font-[600]')}>Missing tools or drafts?</summary>
-        <ul className="mt-[8px] flex flex-col gap-[8px] list-disc ps-[20px]">
-          <li>Wrong business? Decline access. Switch workspace in {name}, then reconnect. Revoke old access under AI assistants → Connected apps.</li>
-          <li>Enable the connector in your chat, refresh its tools or reconnect. If asked for a key, stop and check with your admin. In a new chat, paste the prompt again only if nothing was saved.</li>
-          {setup.profileShared && <li>Missing facts? Check your <a className={link} href="/business-profile">business profile</a> or give your assistant just the facts needed for this draft.</li>}
-          <li>Saving needs a connected channel, draft access and an active plan or trial. For read-only connections, reconnect and choose draft access if offered. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
-          <li>If a save stopped halfway, refresh Drafts for review before asking for just the missing posts. Check warnings and add required media in the editor.</li>
-        </ul>
-      </details>
+      {!blocked && (
+        <>
+          <div className="flex flex-col gap-[12px] border-t border-newSep pt-[16px]">
+            <h3 className="font-[600]">First time with {client === 'other' ? 'this app' : clients[client]}?</h3>
+            <p>
+              Check existing connections first. Sign in to {name} yourself and check the app and business.
+              Keep read-only access or tick the extra permission for drafts if offered. Confirm the save separately.
+              Never share passwords, codes, tokens or keys in chat.
+            </p>
+            <ClientHelp key={client} client={client} setup={setup} />
+            <p className="text-[14px] text-textItemBlur" data-testid="connector-what-it-can-do">
+              {setup.profileShared
+                ? <>Your assistant can read your <a className={link} href="/business-profile">business profile</a>, sources and writing preferences. </>
+                : 'Profile sharing is off. Supply only the facts you want to use. '}
+              Read-only access covers channels, calendar posts and media. If you also allow draft access, the assistant
+              can check destinations on supported accounts, import publicly accessible media copies, save drafts and
+              permanently delete any assistant’s waiting drafts and replies in this workspace. It can’t approve, schedule or publish.
+            </p>
+          </div>
+          <details className="border-t border-newSep pt-[12px]">
+            <summary className={clsx(focus, 'cursor-pointer py-[6px] font-[600]')}>Missing tools or drafts?</summary>
+            <ul className="mt-[8px] flex flex-col gap-[8px] list-disc ps-[20px]">
+              <li>Wrong business? Decline access. Switch workspace in {name}, then reconnect. Revoke old access under AI assistants → Connected apps.</li>
+              <li>If sign-in fails or your app asks for credentials, stop setup. Never change callbacks or use a relay. Give your assistant the facts for a complete draft in chat.</li>
+              {setup.profileShared && <li>Missing facts? Check your <a className={link} href="/business-profile">business profile</a> or give your assistant just the facts needed for this draft.</li>}
+              <li>Saving needs a connected channel, draft access and an active plan or trial. To add draft access later, reconnect and tick the extra permission if offered. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
+              <li>Confirm the wording, channel, media and time before one save. If the result is unclear, check your calendar before trying again. Choose “Open in calendar” to review the full draft in the editor.</li>
+            </ul>
+          </details>
+        </>
+      )}
     </section>
   );
 }
