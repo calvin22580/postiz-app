@@ -63,18 +63,6 @@ describe('consent screen permissions', () => {
     }
   });
 
-  it('offers no write controls for a read-only request', () => {
-    consent.scope = 'mcp:read';
-    try {
-      const html = renderConsent(true);
-      expect(html).toContain('Read-only access');
-      expect(html).not.toContain('Leave unticked');
-      expect(html).not.toMatch(/checkbox|save individual posts|Discord|Pinterest|pictures and videos from public links/);
-    } finally {
-      consent.scope = 'mcp:read mcp:write';
-    }
-  });
-
   // OURS (2026-12-15): the current decision is also the description of Allow access.
   it('describes the default, draft choice and risks before either decision', () => {
     request.mockReset();
@@ -86,7 +74,11 @@ describe('consent screen permissions', () => {
       }) as HTMLInputElement;
       const choice = screen.getByRole('status');
       const allow = screen.getByRole('button', { name: 'Allow access', description: /Read-only access.*can’t contact/ });
-      expect(allow.getAttribute('aria-describedby')).toBe(choice.id);
+      expect(choice.getAttribute('aria-atomic')).toBe('true');
+      expect(choice.textContent).not.toMatch(/Business|Return to/);
+      expect(screen.getByRole('button', {
+        name: 'Allow access', description: /Read-only access.*Business Demo & Co.*Return to app\.invalid/,
+      })).toBe(allow);
       expect(screen.getByRole('button', { name: 'Cancel', description: /existing connections unchanged/ })).toBeTruthy();
       expect(save.checked).toBe(false);
       expect(screen.getByTestId('consent-cannot').textContent).toMatch(/can’t approve, publish or schedule posts.*authorised team member.*Calendar/);
@@ -96,7 +88,7 @@ describe('consent screen permissions', () => {
       expect(choice.textContent).toContain('Import media from public links. No draft deletion.');
       fireEvent.click(screen.getByRole('checkbox', { name: /Permanently delete/ }));
       expect(screen.getByRole('button', {
-        name: 'Allow access', description: /Import media.*Permanently delete any assistant’s waiting drafts and their replies/,
+        name: 'Allow access', description: /Import media.*Permanently delete any assistant’s waiting drafts and their replies.*Business Demo & Co.*Return to app\.invalid/,
       })).toBe(allow);
       fireEvent.click(save);
       expect(choice.textContent).toContain('Read-only access');
@@ -105,14 +97,60 @@ describe('consent screen permissions', () => {
     } finally { page.unmount(); }
   });
 
-  it('keeps the local host and warning together, without exposing the callback path or port', () => {
-    const previous = app.redirectUrl;
-    app.redirectUrl = 'http://127.0.0.1:33418/callback?client=sample';
+  it.each([
+    ['mcp:read', true],
+    ['mcp:read mcp:write', false],
+  ] as const)('describes fixed read-only access without a live choice (%s, saves %s)', (scope, saves) => {
+    consent.scope = scope;
+    status.draftSave = saves;
     const page = render(createElement(ConsentPage, { logged: true }));
     try {
-      const target = screen.getByTestId('consent-return').textContent;
-      expect(target).toMatch(/127\.0\.0\.1.*an app on this computer.*just started connecting from that app/);
-      expect(target).not.toMatch(/33418|callback|client=|wrong.invalid/);
+      expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(page.container.textContent).not.toMatch(/Leave unticked|save individual posts|Discord|Pinterest|pictures and videos from public links/);
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Your choice' })).toBeNull();
+      expect(screen.getByRole('button', {
+        name: 'Allow access', description: /Read-only access.*can’t contact.*Business Demo & Co.*Return to app\.invalid/,
+      })).toBeTruthy();
+    } finally {
+      consent.scope = 'mcp:read mcp:write';
+      status.draftSave = true;
+      page.unmount();
+    }
+  });
+
+  it.each([
+    ['http://127.0.0.1:33418/callback?client=sample', '127.0.0.1', true],
+    ['https://return.invalid/callback?client=sample', 'return.invalid', false],
+    ['example://desktop.invalid/callback?client=sample', 'desktop.invalid', false],
+    ['example:/callback?client=sample', '', false],
+    ['', '', false],
+  ] as const)('repeats only the business and checked destination for %s', (address, host, local) => {
+    const previous = app.redirectUrl;
+    app.redirectUrl = address;
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      fireEvent.click(screen.getByRole('checkbox'));
+      const identity = screen.getByTestId('consent-workspace');
+      const destination = screen.getByTestId('consent-destination');
+      expect(Array.from(identity.querySelectorAll('bdi'), node => node.textContent))
+        .toEqual([status.consent.account, status.workspace?.name]);
+      expect(Array.from(destination.querySelectorAll('bdi'), node => node.textContent))
+        .toEqual([status.workspace?.name, ...(host ? [host] : [])]);
+      expect(destination.textContent).not.toContain(status.consent.account);
+      expect(screen.getByRole('status').contains(destination)).toBe(false);
+      expect(screen.getByRole('status').textContent).toContain('Read, save drafts');
+      expect(page.container.textContent).not.toMatch(/33418|callback|client=|wrong\.invalid|https?:|example:/);
+      if (host) {
+        const target = screen.getByTestId('consent-return').textContent;
+        expect(target).toContain('Return to ' + host);
+        expect(destination.textContent).toContain(target);
+        expect(target?.includes('an app on this computer')).toBe(local);
+        if (local) expect(target).toContain('just started connecting from that app');
+      } else {
+        expect(screen.queryByTestId('consent-return')).toBeNull();
+        expect(destination.textContent).not.toMatch(/Return to|on this computer/);
+      }
     } finally {
       app.redirectUrl = previous;
       page.unmount();
@@ -266,6 +304,8 @@ describe('consent screen permissions', () => {
       try {
         const allow = screen.getByRole('button', { name: 'Allow access' });
         expect(allow.hasAttribute('disabled')).toBe(true);
+        expect(screen.queryByTestId('consent-destination')).toBeNull();
+        expect(screen.queryByRole('status')).toBeNull();
         fireEvent.click(allow);
         expect(request).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(false);
@@ -284,6 +324,8 @@ describe('consent screen permissions', () => {
       fireEvent.click(allow);
       expect((await screen.findByRole('alert')).textContent).toContain('organisation changed');
       expect(allow.hasAttribute('disabled')).toBe(true);
+      expect(screen.queryByTestId('consent-destination')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
       expect(JSON.parse(request.mock.calls[0][1].body).organization_id).toBe('org-q');
       expect(request).toHaveBeenCalledTimes(1);
     } finally {

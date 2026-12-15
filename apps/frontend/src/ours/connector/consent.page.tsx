@@ -209,6 +209,13 @@ const SignedIn: FC<{
   const locked = submitting || switched || !workspace;
   const offersDrafts = consent.scope === 'mcp:read mcp:write' && connector.draftSave;
   const destinations = connector.lookups?.discord || connector.lookups?.pinterest;
+  const returnDetails = back.host && (
+    <>
+      <p><span className="text-textItemBlur">Return to</span> <bdi className="font-semibold">{back.host}</bdi></p>
+      {back.loopback && <p className="w-full text-sm">This address points to an app on this computer. Only allow access if you just started connecting from that app.</p>}
+    </>
+  );
+  const unconfirmed = 'We couldn’t confirm your account and business. Reload this page before allowing access.';
   // Global styles suppress outlines, and WebKit drops box shadows on native checkboxes.
   const focus = 'focus-visible:!outline focus-visible:!outline-2 focus-visible:!outline-newTextColor focus-visible:!outline-offset-2';
   const checkbox = 'size-5 shrink-0 accent-btnPrimary ' + focus;
@@ -233,13 +240,12 @@ const SignedIn: FC<{
                 <strong><bdi>{workspace.name}</bdi></strong>
               </>
             ) : (
-              'We couldn’t confirm your account and business. Reload this page before allowing access.'
+              unconfirmed
             )}
           </div>
-          {back.host && (
+          {returnDetails && (
             <div className="flex flex-wrap items-baseline gap-1 md:contents" data-testid="consent-return">
-              <p><span className="text-textItemBlur">Return to</span> <bdi className="font-semibold">{back.host}</bdi></p>
-              {back.loopback && <p className="w-full text-sm">This address points to an app on this computer. Only allow access if you just started connecting from that app.</p>}
+              {returnDetails}
             </div>
           )}
         </div>
@@ -320,16 +326,27 @@ const SignedIn: FC<{
           </p>
         )}
         <div className="col-span-full flex flex-wrap items-center gap-3 rounded-xl bg-newBgColor p-3">
-          <div className="flex-[1_1_22rem]" role="status" aria-atomic="true" id="consent-choice">
-            <h2 className="font-semibold">Your choice</h2>
-            {allowWrite ? (
-              <p>
-                <strong>{destinations ? 'Read, save drafts and look up destinations.' : 'Read and save drafts.'}</strong>
-                {connector.mediaImport && (allowImport ? ' Import media from public links.' : ' No media import.')}
-                {connector.draftDelete && (allowDelete ? ' Permanently delete any assistant’s waiting drafts and their replies.' : ' No draft deletion.')}
-              </p>
-            ) : (
-              <p><strong>Read-only access.</strong> This connection can’t contact connected platforms, upload media, save drafts or delete them.</p>
+          <div className="min-w-0 flex-[1_1_22rem]" id="consent-decision">
+            {!workspace && <p>{unconfirmed}</p>}
+            {workspace && !switched && (
+              <>
+                {offersDrafts && <h2 className="font-semibold">Your choice</h2>}
+                <div id="consent-choice" role={offersDrafts ? 'status' : undefined} aria-atomic={offersDrafts || undefined}>
+                  {allowWrite ? (
+                    <p>
+                      <strong>{destinations ? 'Read, save drafts and look up destinations.' : 'Read and save drafts.'}</strong>
+                      {connector.mediaImport && (allowImport ? ' Import media from public links.' : ' No media import.')}
+                      {connector.draftDelete && (allowDelete ? ' Permanently delete any assistant’s waiting drafts and their replies.' : ' No draft deletion.')}
+                    </p>
+                  ) : (
+                    <p><strong>Read-only access.</strong> This connection can’t contact connected platforms, upload media, save drafts or delete them.</p>
+                  )}
+                </div>
+                <div className="mt-2 space-y-1 md:hidden" data-testid="consent-destination">
+                  <p><span className="text-textItemBlur">Business</span> <strong><bdi>{workspace.name}</bdi></strong></p>
+                  {returnDetails}
+                </div>
+              </>
             )}
           </div>
           <div className="flex flex-[1_1_18rem] flex-wrap gap-3 md:max-w-[19rem]">
@@ -337,7 +354,7 @@ const SignedIn: FC<{
               disabled={submitting} onClick={() => choose('deny')} data-testid="consent-deny">
               Cancel
             </button>
-            <button type="button" className={button + ' bg-btnPrimary text-white'} aria-describedby="consent-choice"
+            <button type="button" className={button + ' bg-btnPrimary text-white'} aria-describedby="consent-decision"
               disabled={locked} onClick={() => choose('approve')} data-testid="consent-allow">
               Allow access
             </button>
