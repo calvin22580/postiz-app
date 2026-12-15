@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
 <title>What we do with the accounts you connect | Kanosena</title>
-<meta name="description" content="Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, X, Tumblr and Discord now; LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.">
+<meta name="description" content="Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, Tumblr and Discord now. LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.">
 <link rel="canonical" href="https://kanosena.com/connected-accounts/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="What we do with the accounts you connect">
-<meta property="og:description" content="Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, X, Tumblr and Discord now; LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.">
+<meta property="og:description" content="Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, Tumblr and Discord now. LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.">
 <meta property="og:url" content="https://kanosena.com/connected-accounts/">
 <meta property="og:image" content="https://kanosena.com/logo-512.png">
 <meta property="og:image:width" content="512">
@@ -25,6 +25,8 @@
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/marketing.css">
+<script defer src="/marketing.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -34,7 +36,7 @@
    "@id": "https://kanosena.com/connected-accounts/#webpage",
    "url": "https://kanosena.com/connected-accounts/",
    "name": "What we do with the accounts you connect",
-   "description": "Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, X, Tumblr and Discord now; LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.",
+   "description": "Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, Tumblr and Discord now. LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.",
    "inLanguage": "en-GB",
    "isPartOf": {
     "@id": "https://kanosena.com/#website"
@@ -42,7 +44,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-12",
+   "dateModified": "2026-12-15",
    "breadcrumb": {
     "@id": "https://kanosena.com/connected-accounts/#breadcrumb"
    }
@@ -71,14 +73,62 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header>
+<header id="top">
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
-    <nav aria-label="Main">
-      <a class="hide-sm" href="/#how">How it works</a>
-      <a class="hide-sm" href="/#pricing">Pricing</a>
+    <nav class="wide" aria-label="Main">
+      <button class="nav-trigger" popovertarget="assistants-menu">AI assistants</button>
+      <div popover class="nav-panel" id="assistants-menu">
+        <a href="/ai-assistants/">AI assistants overview</a>
+        <a href="/ai-assistants/#request">Connection prompt</a>
+        <a href="/ai-assistants/claude/">Claude</a>
+        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
+        <a href="/ai-assistants/codex/">Codex CLI</a>
+        <a href="/ai-assistants/claude-code/">Claude Code</a>
+        <a href="/ai-assistants/mcp/">Other MCP apps</a>
+        <a href="/ai-assistants/#review">Review a draft</a>
+      </div>
+      <a href="/#how">How it works</a>
+      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
+      <div popover class="nav-panel" id="channels-menu">
+        <a href="/connected-accounts/">Channels overview</a>
+        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
+        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
+        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
+        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
+      </div>
+      <a href="/social-media-for/">Guides by trade</a>
+      <a href="/#questions">Questions</a>
+    </nav>
+    <nav aria-label="Access">
       <a href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+        <a href="/#how">How it works</a>
+        <details><summary>AI assistants</summary>
+          <a href="/ai-assistants/">AI assistants overview</a>
+          <a href="/ai-assistants/#request">Connection prompt</a>
+        <a href="/ai-assistants/claude/">Claude</a>
+        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
+        <a href="/ai-assistants/codex/">Codex CLI</a>
+        <a href="/ai-assistants/claude-code/">Claude Code</a>
+        <a href="/ai-assistants/mcp/">Other MCP apps</a>
+        <a href="/ai-assistants/#review">Review a draft</a>
+        </details>
+        <details><summary>Channels</summary>
+          <a href="/connected-accounts/">All accounts</a>
+          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
+        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
+        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
+        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
+        </details>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+        <a href="/#questions">Questions</a>
+        <a href="/about/">About us</a>
     </nav>
   </div>
 </header>
@@ -95,6 +145,12 @@
 
   <section id="promises">
     <div class="wrap">
+      <div class="section-head">
+        <h2>Before you connect</h2>
+        <nav aria-label="Account information"><a href="#now">Current accounts</a>
+        <a href="#next">On the way</a>
+        <a href="#disconnect">Disconnecting</a></nav>
+      </div>
       <ul class="rules">
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Nothing goes out without your yes</h3><p>Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.</p></div></li>
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No made-up facts</h3><p>Posts are written from your business details and website if you share one. We don’t invent prices, offers, reviews or claims about your business.</p></div></li>
@@ -111,30 +167,42 @@
         <p>You sign in on the platform’s own page and choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them. Approving a weekly draft doesn’t schedule it. Use the calendar to choose what to share and when.</p>
       </div>
       <ul class="accts">
-        <li>
+        <li id="facebook">
           <div class="acct-top"><h3>Facebook Pages</h3><span class="stk ok">Available now</span></div>
           
           <dl><dt>What we see</dt><dd>Your Facebook name and ID, and the name, ID and picture of the Pages you manage and choose to connect.</dd><dt>What we do with it</dt><dd>Show the Pages you manage so you can pick one, publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.</dd></dl>
+          <a class="route" href="/channels/facebook/">First post guide for Facebook Pages</a>
         </li>
-        <li>
+        <li id="instagram">
           <div class="acct-top"><h3>Instagram professional accounts</h3><span class="stk ok">Available now</span></div>
           <p class="acct-note">Business or creator accounts linked to a Facebook Page.</p>
           <dl><dt>What we see</dt><dd>The username, ID and picture of the Instagram account linked to the Page you connect.</dd><dt>What we do with it</dt><dd>Publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.</dd></dl>
+          <a class="route" href="/channels/instagram/">First post guide for Instagram professional accounts</a>
         </li>
-        <li>
-          <div class="acct-top"><h3>X</h3><span class="stk ok">Available now</span></div>
-          <p class="acct-note">Weekly drafts are available. You choose what to share in the calendar.</p>
-          <dl><dt>What we see</dt><dd>Your X user ID, name, username and picture, and whether your account is verified.</dd><dt>What we do with it</dt><dd>Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.</dd></dl>
-        </li>
-        <li>
+        <li id="discord">
           <div class="acct-top"><h3>Discord servers</h3><span class="stk ok">Available now</span></div>
           <p class="acct-note">Weekly drafts are available. You choose what to share in the calendar.</p>
           <dl><dt>What we see</dt><dd>Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.</dd><dt>What we do with it</dt><dd>Publish the posts you approve to the channel you choose. Our bot doesn’t read the messages in your server.</dd></dl>
+          <a class="route" href="/channels/discord/">First post guide for Discord servers</a>
         </li>
-        <li>
+        <li id="tumblr">
           <div class="acct-top"><h3>Tumblr</h3><span class="stk ok">Available now</span></div>
           <p class="acct-note">Weekly drafts are available. You choose what to share in the calendar.</p>
           <dl><dt>What we see</dt><dd>Your Tumblr username, and the name, title, web address and picture of your blogs.</dd><dt>What we do with it</dt><dd>Publish the posts you approve to the blog you pick, and show you their likes, reblogs and notes.</dd></dl>
+          <a class="route" href="/channels/tumblr/">First post guide for Tumblr</a>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="earlier">
+    <div class="wrap">
+      <div class="section-head"><h2>Available in some workspaces</h2></div>
+      <ul class="accts">
+        <li>
+          <div class="acct-top"><h3>X</h3><span class="stk wait">Check access</span></div>
+          <p class="acct-note">Access to X depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.</p>
+          <dl><dt>What we see</dt><dd>Your X user ID, name, username and picture, and whether your account is verified.</dd><dt>What we do with it</dt><dd>Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.</dd></dl>
         </li>
       </ul>
     </div>
@@ -267,18 +335,29 @@
 <footer>
   <div class="wrap">
     <div class="foot">
-      <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
-      <nav class="foot-links" aria-label="Footer">
+      <div>
+        <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
+        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
+      </div>
+      <nav aria-label="Product"><strong>Product</strong>
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
         <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Account eligibility</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+      </nav>
+      <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>
-        <a href="/connected-accounts/">Connected accounts</a>
         <a href="/updates/">Updates</a>
+        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
+        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
+      </nav>
+      <nav aria-label="Help"><strong>Help</strong>
+        <a href="/#questions">Questions</a>
         <a href="/privacy/">Privacy policy</a>
         <a href="/terms/">Terms of service</a>
         <a href="/data-deletion/">Data deletion</a>
-        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
-        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
-        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
       </nav>
     </div>
     <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>

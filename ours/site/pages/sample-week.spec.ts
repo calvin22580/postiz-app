@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OURS: run the same static markup and script the owner gets, with no app or network.
+// OURS (2026-12-15): run the same static markup and script the owner gets, with no app or network.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,9 +32,11 @@ const editor = () => get('editor') as HTMLTextAreaElement;
 it('offers an immediate sample and a way to request early access from the homepage', () => {
   const home = html(read('index.html'));
   const heroPrimary = home.querySelector('.hero .ctas a.btn-butter');
-  expect(heroPrimary?.getAttribute('href')).toBe('/sample-week/');
+  expect(heroPrimary?.getAttribute('href')).toBe('#try');
   expect(heroPrimary?.textContent?.trim()).toBe('Try a sample week');
-  expect(home.querySelector('.hero .ctas a.btn-ghost')?.getAttribute('href')).toBe(ACCESS_URL);
+  expect(home.querySelectorAll('.hero .ctas a')).toHaveLength(1);
+  expect(home.querySelector('#try #week')).toBeTruthy();
+  expect(home.querySelector('#try a[href="/sample-week/"]')).toBeTruthy();
   expect(home.querySelector('.hero .small')?.textContent).toContain('without an account');
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
   expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
@@ -48,9 +50,8 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(howText).toMatch(/supported connected channels/i);
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
-  expect(pricingText).toContain('£79');
-  expect(pricingText).toContain('£149');
-  expect(pricingText).toContain('£299');
+  expect(pricingText).toContain('Access is by invitation');
+  expect(home.body.textContent).not.toMatch(/£\s*\d/);
   expect(pricingText).toMatch(/14-day free trial/i);
   expect(pricingText).toMatch(/no card needed/i);
   expect(pricingText).toMatch(/no automatic charge/i);
@@ -66,6 +67,23 @@ it('offers an immediate sample and a way to request early access from the homepa
     /we handle the rest|schedules them|sign up now|start free trial|invite a few/i,
   );
   expect(read('index.html')).not.toContain('· LinkedIn');
+});
+
+it('shows where templates are used and keeps the chat demo separate from setup', () => {
+  const home = html(read('index.html'));
+  expect(home.querySelector('h1')?.textContent).toContain('social posts');
+  const lede = home.querySelector('.intro .lede')!.textContent;
+  expect(lede).toContain('weekly drafts');
+  expect(lede).toContain('You decide what to schedule');
+  expect(lede).toContain('graphic template in your brand colours');
+  expect(home.querySelector('#how')?.textContent).toContain('When AI writing is off, templates');
+  expect(home.querySelector('#how')?.textContent).toContain('Graphics use templates');
+  expect(home.querySelector('#how')?.textContent).toContain('fewer days');
+  const chat = home.querySelector('#chat')!;
+  expect(chat.querySelector('.demo-note')?.textContent).toContain('assistant and its provider');
+  expect(chat.querySelector('#copy-request')?.textContent).toBe('Copy chat prompt');
+  expect(chat.querySelector('#first-request')?.textContent).toContain('Don’t use tools or connect to anything');
+  expect(home.querySelector('#pricing')?.textContent).toContain('If we offer you a 14-day free trial');
 });
 
 it('explains the invitation before asking visitors to verify their email', () => {
@@ -89,6 +107,13 @@ it('keeps every early access link independent of edits while self-service sign-u
     const source = read(path);
     const page = html(source);
     expect(page.querySelector(`header a[href="${LOGIN_URL}"]`), path).toBeTruthy();
+    expect(page.body.textContent, path).not.toMatch(
+      /our AI drafts|uses AI to write|AI (?:makes|creates) graphics|invited businesses get|every weekday|only you can schedule|full access/i,
+    );
+    if (page.querySelector('#example .week') && page.querySelector('#how')) {
+      expect(page.querySelector('#example')?.textContent, path).toContain('graphic templates');
+      expect(page.querySelector('#how')?.textContent, path).toContain('When AI writing is off');
+    }
     const headerCta = page.querySelector('header a.btn-butter');
     expect(headerCta?.getAttribute('href'), path).toBe(ACCESS_URL);
     expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Request early access');
@@ -119,14 +144,63 @@ it('keeps the same promise on every page and in link previews', () => {
       /we handle the rest|approved posts go out|only the posts you approve are scheduled|we schedule them|goes out Mon|og-image\.png/i,
     );
     const page = html(source);
-    expect(page.querySelector('meta[property="og:image"]')?.getAttribute('content'), path)
-      .toBe('https://kanosena.com/logo-512.png');
     if (path === 'app/index.html' || path === 'about/index.html' || path.startsWith('social-media-for/') && page.querySelector('#how')) {
       expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it');
     }
   }
   const trade = html(read('social-media-for/tradespeople/index.html'));
   expect(trade.querySelector('.hero a[href="/sample-week/"]')).toBeTruthy();
+});
+
+it('shares the right artwork on each page and keeps the search logo', () => {
+  const pages = pagePaths();
+  expect(pages).toEqual(expect.arrayContaining([
+    'index.html', 'sample-week/index.html', 'social-media-for/roofers/index.html',
+    'ai-assistants/index.html', ...['chatgpt', 'claude', 'claude-code', 'codex', 'mcp']
+      .map(slug => `ai-assistants/${slug}/index.html`),
+  ]));
+  const descriptions = {
+    home: 'Kanosena. We draft. You decide. Weekly social posts for UK small businesses.',
+    assistants: 'Kanosena. From chat to draft. Social posts with your AI assistant.',
+    roofers: 'Kanosena. Five posts for roofers. Facebook examples you can adapt.',
+  };
+  for (const path of pages) {
+    const page = html(read(path));
+    const card = path === 'index.html' ? 'home'
+      : path.startsWith('ai-assistants/') ? 'assistants'
+      : ['sample-week/index.html', 'social-media-for/roofers/index.html'].includes(path) ? 'roofers'
+      : null;
+    const image = card ? `https://kanosena.com/share-${card}.png` : 'https://kanosena.com/logo-512.png';
+    const alt = card ? descriptions[card] : 'Kanosena';
+    const meta = (key: string) => Array.from(
+      page.head.querySelectorAll(`meta[${key.startsWith('og:') ? 'property' : 'name'}="${key}"]`),
+      tag => tag.getAttribute('content'),
+    );
+    expect(meta('og:image'), path).toEqual([image]);
+    expect(meta('og:image:width'), path).toEqual([card ? '1200' : '512']);
+    expect(meta('og:image:height'), path).toEqual([card ? '630' : '512']);
+    expect(meta('og:image:alt'), path).toEqual([alt]);
+    expect(meta('og:image:type'), path).toEqual(card ? ['image/png'] : []);
+    expect(meta('twitter:card'), path).toEqual([card ? 'summary_large_image' : 'summary']);
+    expect(meta('twitter:image'), path).toEqual(card ? [image] : []);
+    expect(meta('twitter:image:alt'), path).toEqual(card ? [alt] : []);
+  }
+  expect(read('index.html')).toContain('"logo":"https://kanosena.com/logo-512.png"');
+});
+
+it('keeps the retired automatic posting preview out of public files', () => {
+  for (const file of readdirSync(join(__dirname, '..', 'public'), { recursive: true })) {
+    if (/\.(html|css|js|svg|xml|txt)$|^_headers$/.test(file)) {
+      expect(read(file), file).not.toMatch(/og-image\.png/i);
+    }
+  }
+});
+
+it.each(['home', 'assistants', 'roofers'])('ships a 1200 × 630 PNG for %s', (name) => {
+  const png = readFileSync(join(__dirname, '..', 'public', `share-${name}.png`));
+  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+  expect(png.subarray(12, 16).toString()).toBe('IHDR');
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
 });
 
 it('keeps five readable drafts, early access and support email without JavaScript', () => {
