@@ -176,6 +176,8 @@ it('shares the right artwork on each page and keeps the search logo', () => {
       page.head.querySelectorAll(`meta[${key.startsWith('og:') ? 'property' : 'name'}="${key}"]`),
       tag => tag.getAttribute('content'),
     );
+    expect(meta('og:site_name'), path).toEqual(['Kanosena']);
+    expect(meta('og:locale'), path).toEqual(['en_GB']);
     expect(meta('og:image'), path).toEqual([image]);
     expect(meta('og:image:width'), path).toEqual([card ? '1200' : '512']);
     expect(meta('og:image:height'), path).toEqual([card ? '630' : '512']);
