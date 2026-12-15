@@ -336,7 +336,8 @@ const inOwnWords = (
 
 const ownDescriptions = (name: string): Partial<Record<string, string>> => ({
   integrationList: 'List connected channels in this workspace. Omit the group filter to list them all.',
-  postsListTool: 'Read main calendar posts for a requested UTC date range, optionally filtered by customer. Includes drafts, scheduled, published and failed posts and their settings. These previews omit replies and attachments.',
+  // OURS (2026-12-15): long ranges can exceed a client's response limit.
+  postsListTool: 'Read main calendar posts for a requested UTC date range, optionally filtered by customer. Ask only for the dates needed. Split busy calendars into weeks or days. If a result looks incomplete, narrow the range before reporting gaps. Includes drafts, scheduled, published and failed posts and their settings. These previews omit replies and attachments.',
   mediaListTool: 'Find existing media by original filename or browse newest first, 18 per page. Processing uploads are excluded. Use the selected path as a draft attachment.',
   mediaStatusTool: 'Check an upload by the media ID from uploadFromUrlTool. While processing, wait about 10 seconds before checking again. Use the final ready path, which may change. A warning means the original was kept. A failed file cannot be used.',
   uploadFromUrlTool: `With owner permission, fetch a public HTTP(S) image or video URL and store a public copy in the ${name} media library. The source receives a request. A retry may create another copy. Local or private files must be uploaded by the owner.

@@ -690,7 +690,10 @@ async function checkCatalogue(
   const guidance: Record<string, [string, ...string[]]> = {
     integrationList: ['List Integrations', 'connected channels', 'group filter'],
     integrationSchema: ['Read channel rules and settings', 'character limit', 'does not verify live account permissions'],
-    postsListTool: ['List Posts', 'UTC date range', 'drafts, scheduled, published and failed posts', 'omit replies and attachments'],
+    postsListTool: [
+      'List Posts', 'UTC date range', 'weeks or days', 'narrow the range before reporting gaps',
+      'drafts, scheduled, published and failed posts', 'omit replies and attachments',
+    ],
     mediaListTool: ['List Media', 'original filename', 'Processing uploads are excluded'],
     mediaStatusTool: ['Media Status', ...(allowImport ? ['uploadFromUrlTool', 'final ready path'] : ['existing media item by its ID'])],
     businessProfileTool: ['Read business profile', 'shared facts', 'writing preferences', 'Demo facts are excluded'],
