@@ -178,6 +178,10 @@
   .note-card { margin-top: -10px }
   .another { font-size: 15px }
 }
+/* Keep the introduction on three lines across the mobile font swap. */
+@media (min-width: 370px) and (max-width: 600px) {
+  .home .lede { letter-spacing: -.01em }
+}
 @media (max-width: 379px) {
   #workflows svg { display: none }
   #workflows button { font-size: 14px }
