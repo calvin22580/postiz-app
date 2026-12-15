@@ -364,7 +364,15 @@ export class DemoCaptionWriter implements CaptionWriter {
     if (service >= 0 && highlight > service && highlight < options.length - 1) {
       options.splice(service, 0, ...options.splice(highlight, 1));
     }
-    const ideas = byPreference(options, input.preferences);
+    // OURS (2026-12-15): the introduction and a highlight can produce
+    // the same post. Keep the preferred one without hiding saved rewrites.
+    const seen = new Set<string>();
+    const ideas = byPreference(options, input.preferences).filter((idea) => {
+      const key = JSON.stringify(idea.versions[0]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
 
     // Contact details make a good end to the week; fill the days in order.
     // An idea of a kind to use less isn't kept for the end (Milestone 8).

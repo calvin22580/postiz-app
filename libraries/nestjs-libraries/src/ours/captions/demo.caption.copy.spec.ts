@@ -150,6 +150,24 @@ describe('demo copy for a first week', () => {
     }
   });
 
+  it('uses the next service when a highlight repeats the introduction and keeps the old rewrite', async () => {
+    const detail = 'We send a floor plan before each viewing.';
+    const name = fact('businessName', 'Example Homes');
+    const highlight = fact('highlights', detail);
+    const facts = [name, fact('whatTheyDo', detail), highlight,
+      fact('services', 'Property viewings'), fact('services', 'Lettings', 1)];
+    const posts = await week(facts);
+    for (const { key } of CAPTION_PLATFORMS) {
+      const rows = posts.filter((post) => post.platform === key);
+      expect(rows.map((post) => post.theme)).toEqual([
+        'Introducing the business', 'Spotlight: Property viewings', 'Spotlight: Lettings',
+      ]);
+      expect(new Set(rows.map((post) => post.text)).size).toBe(3);
+    }
+    const old = (await week([name, highlight]))[0];
+    expect((await rewrite(facts, old)).text).toContain(detail);
+  });
+
   it('respects preferences and the last contact slot even with a short highlight', async () => {
     const facts = [
       fact('businessName', 'ABC'), fact('highlights', 'By hand'),
