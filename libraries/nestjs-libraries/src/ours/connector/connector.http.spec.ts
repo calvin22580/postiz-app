@@ -101,7 +101,8 @@ vi.mock('@gitroom/frontend/components/new-layout/logo', () => ({ Logo: (): null 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: vi.fn() }));
 vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({ useConnectorStatus: vi.fn() }));
 
-const owner = { id: 'example-owner' };
+const owner = { id: 'example-owner', email: 'example-owner@example.invalid' };
+const member = { id: 'example-member', email: 'example-member@example.invalid' };
 const business = { id: 'example-roofing', name: 'Example Roofing' };
 const channel = { id: 'sample-week', name: 'Sample week', providerIdentifier: 'sandbox', disabled: false };
 
@@ -128,7 +129,7 @@ function localOAuth(model?: PrismaClient) {
     expect(where.organizationId).toBe(business.id);
     expect(where.userId).toBe(owner.id);
     expect(where.organization).toMatchObject({ users: { some: {
-      id: 'member', userId: owner.id, organizationId: business.id, disabled: false,
+      id: 'membership-' + owner.id, userId: owner.id, organizationId: business.id, disabled: false,
     } } });
     expect(where.revokedAt).toBeNull();
     expect(where.authorizationCode === grant.authorizationCode).toBe(true);
@@ -136,11 +137,19 @@ function localOAuth(model?: PrismaClient) {
     token = data.accessToken;
     return { organizationId: grant.organizationId, organization: { paymentId: null as string | null } };
   };
-  const storage = new OAuthRepository(null, { model: { oAuthAuthorization: { update } } } as never, null);
+  const userOrganization = {
+    findFirst: async ({ where }: { where: { userId: string; organizationId: string } }) => {
+      expect(where).toMatchObject({
+        disabled: false, organization: { deletedAt: null }, user: { activated: true, deletedAt: null },
+      });
+      if (where.organizationId !== business.id || ![owner.id, member.id].includes(where.userId)) return null;
+      return { id: 'membership-' + where.userId, createdAt: new Date(0) };
+    },
+  };
+  const storage = new OAuthRepository(null, { model: { oAuthAuthorization: { update }, userOrganization } } as never, null);
   const identity = { userId: owner.id, organizationId: business.id, createdAt: new Date() };
   const repo = {
-    connectorMembership: async (userId: string, organizationId: string) =>
-      userId === owner.id && organizationId === business.id ? { id: 'member', createdAt: new Date(0) } : null,
+    connectorMembership: storage.connectorMembership.bind(storage),
     deleteStaleDynamicApps: async () => 0,
     createDynamicApp: async (data: App) => {
       app = data;
@@ -233,7 +242,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
 afterEach(() => vi.unstubAllEnvs());
 
 type Mode = 'auto' | 'legacy';
-type SignedIn = { user: typeof owner; org: typeof business };
+type SignedIn = { user: typeof owner; org: typeof business; auth: string };
 
 async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true, model, user = owner, org = business }: {
   connected?: boolean; mode?: Mode; platform?: string; profileShared?: boolean; model?: PrismaClient;
@@ -277,9 +286,9 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   await startConnector(app, async () => { throw new Error('Unexpected upstream MCP'); });
   app.useGlobalPipes(new ValidationPipe({ transform: true }));
   // Simulate the signed-in user only on the app side, after MCP middleware.
-  const signedIn = { user, org };
+  const signedIn = { user, org, auth: randomUUID() as string };
   app.use((req: express.Request, _res: express.Response, next: express.NextFunction) => {
-    Object.assign(req, signedIn);
+    Object.assign(req, { user: signedIn.user, org: signedIn.org });
     next();
   });
   await app.init();
@@ -293,8 +302,9 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
 function assistant(
   origin: string, mode: Mode, createAuthorization: ReturnType<typeof localOAuth>['createAuthorization'],
   settings: { profileShared: boolean; lookups: { discord: boolean; pinterest: boolean } },
-  { user, org: business }: SignedIn, model?: PrismaClient
+  signedIn: SignedIn, model?: PrismaClient
 ) {
+  const { user, org: business } = signedIn;
   const resource = origin + '/api/connector';
   const requests: string[] = [];
   let metadataUrl: URL;
@@ -341,7 +351,52 @@ function assistant(
     return { client, transport };
   }
 
-  async function authorise(action: 'approve' | 'deny', access: 'read' | 'draft' | 'declineWrite') {
+  // OURS (2026-12-15): only the browser sends the simulated login. Use the
+  // current session on each request, but approve exactly what was displayed.
+  async function reviewConsent(query: URLSearchParams, connector: Parameters<typeof consentChoice>[0], draft: boolean) {
+    const status = async () => {
+      const response = await localFetch(origin + '/api/ours/connector/status?consent=1', {
+        headers: { auth: signedIn.auth },
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      return response.json();
+    };
+    const displayed = await status();
+    expect(displayed).toEqual({
+      workspace: business, issuer: origin, on: true, ...settings,
+      consent: { account: user.email[0] + '…@example.invalid', check: expect.stringMatching(/^[a-f0-9]{64}$/) },
+    });
+    expect(createAuthorization).not.toHaveBeenCalled();
+    return async (action: 'approve' | 'deny') => {
+      const choice = await localFetch(origin + '/api/oauth/authorize', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', auth: signedIn.auth },
+        body: JSON.stringify({
+          client_id: query.get('client_id'), state: query.get('state'), redirect_uri: query.get('redirect_uri'),
+          code_challenge: query.get('code_challenge'), code_challenge_method: query.get('code_challenge_method'),
+          kanosena_connector: consentChoice(connector, draft, action === 'approve' ? displayed.consent.check : undefined),
+          action, ...(action === 'approve' ? { organization_id: displayed.workspace.id } : {}),
+        }),
+      });
+      if (choice.status === 409) {
+        expect(choice.headers.has('location')).toBe(false);
+        const problem = await choice.json();
+        for (const key of ['redirect', 'code', 'access_token']) expect(key in problem).toBe(false);
+        expect(createAuthorization).not.toHaveBeenCalled();
+        return null;
+      }
+      expect(choice.status).toBe(201);
+      if (action === 'approve') {
+        const latest = await status();
+        expect(latest.consent?.check === displayed.consent.check).toBe(true);
+      }
+      return new URL(withIssuer((await choice.json()).redirect, displayed.issuer));
+    };
+  }
+
+  async function authorise(
+    action: 'approve' | 'deny', access: 'read' | 'draft' | 'declineWrite', beforeDenial?: () => void
+  ) {
     const { client, transport } = session();
     await expect(client.connect(transport)).rejects.toBeInstanceOf(UnauthorizedError);
     expect(metadataUrl?.href).toBe(origin + '/.well-known/oauth-protected-resource/api/connector');
@@ -372,26 +427,27 @@ function assistant(
       app: { name: 'Example assistant' },
       connector: { resource, scope: access === 'read' ? 'mcp:read' : 'mcp:read mcp:write' },
     });
-    const status = await (await localFetch(origin + '/api/ours/connector/status')).json();
-    expect(status).toEqual({ workspace: business, issuer: origin, on: true, ...settings });
-    expect(createAuthorization).not.toHaveBeenCalled();
-    const choice = await localFetch(origin + '/api/oauth/authorize', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: params.client_id, state: params.state, redirect_uri: params.redirect_uri,
-        code_challenge: params.code_challenge, code_challenge_method: params.code_challenge_method,
-        kanosena_connector: consentChoice(request.connector, access === 'draft'),
-        action, ...(action === 'approve' ? { organization_id: status.workspace.id } : {}),
-      }),
-    });
-    const callback = new URL(withIssuer((await choice.json()).redirect, status.issuer));
+    const decide = await reviewConsent(query, request.connector, access === 'draft');
+    if (beforeDenial) {
+      beforeDenial();
+      expect((await decide('approve')) === null).toBe(true);
+    }
+    const callback = await decide(action);
+    if (!callback) throw new Error('Unexpected consent conflict');
     expect(callback.origin + callback.pathname).toBe(redirectUrl);
-    expect(callback.searchParams.get('state')).toBe(state);
+    expect(callback.searchParams.get('state') === state).toBe(true);
     expect(callback.searchParams.get('iss')).toBe(origin);
     if (action === 'deny') {
       expect(callback.searchParams.get('error')).toBe('access_denied');
       expect(callback.searchParams.has('code')).toBe(false);
       expect(createAuthorization).not.toHaveBeenCalled();
+      expect(requests.some(path => path.endsWith(' /api/oauth/token'))).toBe(false);
+      expect(Boolean(tokens)).toBe(false);
+      if (model) {
+        expect(await model.oAuthAuthorization.count({
+          where: { organizationId: business.id, oauthApp: { clientId: params.client_id } },
+        })).toBe(0);
+      }
       return;
     }
     expect(createAuthorization).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -446,7 +502,7 @@ function assistant(
     return response.status;
   }
 
-  return { origin, session, authorise, requests, localFetch, probe, originalSession: () => session(tokens.access_token) };
+  return { origin, session, reviewConsent, authorise, requests, localFetch, probe, originalSession: () => session(tokens.access_token) };
 }
 
 it('preserves an ordinary static OAuth app’s code, token lookup and refresh while the connector is on', async () => {
@@ -483,6 +539,20 @@ it('discovers the protected resource and honours a fictional owner cancelling co
   expect(fixture.getProfile).not.toHaveBeenCalled();
   expect(fixture.post.upsert).not.toHaveBeenCalled();
 });
+
+it.each(['member', 'session'] as const)(
+  'rejects stale approval after a change of %s in the same business but still honours denial',
+  async change => {
+    const fixture = await launch();
+    await fixture.authorise('deny', change === 'member' ? 'draft' : 'read', () => {
+      if (change === 'member') fixture.signedIn.user = member;
+      else fixture.signedIn.auth = randomUUID();
+    });
+    expect(fixture.requests).toContain('409 /api/oauth/authorize');
+    expect(fixture.post.upsert).not.toHaveBeenCalled();
+    expect(fixture.workflow.start).not.toHaveBeenCalled();
+  }
+);
 
 it('connects after consent and reports no channels without writing a post', async () => {
   const fixture = await launch({ connected: false });
@@ -967,12 +1037,11 @@ function storage() {
 }
 
 const other = { id: 'other-business', name: 'Other business' };
-const member = { id: 'example-member' };
 async function seed(model: PrismaClient) {
   await model.organization.createMany({ data: [business, other] });
-  for (const { id } of [owner, member]) {
+  for (const { id, email } of [owner, member]) {
     await model.user.create({
-      data: { id, email: id + '@example.invalid', providerName: 'LOCAL', timezone: 0 },
+      data: { id, email, providerName: 'LOCAL', timezone: 0 },
       select: { id: true },
     });
   }
@@ -1031,6 +1100,10 @@ it.skipIf(!socket)('PostgreSQL allows ordinary static refresh but refuses it aft
 it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped to the selected business', async () => {
   const model = storage();
   await seed(model);
+  // Both members are active and have the same masked label. The second
+  // member can authorise their own draft grant below, never the owner's.
+  const switched = await launch({ model });
+  await switched.authorise('deny', 'draft', () => { switched.signedIn.user = member; });
   const read = await launch({ model, platform: 'pinterest' });
   await read.authorise('approve', 'declineWrite');
   const reader = read.session();
@@ -1158,7 +1231,7 @@ it.skipIf(!socket)('PostgreSQL keeps media untouched and refuses a stale marker 
   const users = await Promise.all(['first', 'second'].map(name => model.user.create({
     data: { email: name + '-review@example.invalid', providerName: 'LOCAL', timezone: 0,
       organizations: { create: { organizationId: org.id, role: 'SUPERADMIN' } } },
-    select: { id: true },
+    select: { id: true, email: true },
   })));
   const { id: integrationId } = await model.integration.create({
     data: { organizationId: org.id, name: 'Example', providerIdentifier: 'discord',
@@ -1217,7 +1290,7 @@ it.skipIf(!socket).each([
     const user = await model.user.create({
       data: { email: change + '-' + access + '@example.invalid', providerName: 'LOCAL', timezone: 0,
         organizations: { create: { organizationId: org.id, role: 'USER' } } },
-      select: { id: true },
+      select: { id: true, email: true },
     });
     const account = await model.integration.create({
       data: { name: channel.name, type: 'social', internalId: 'local', providerIdentifier: 'sandbox',
@@ -1286,7 +1359,7 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining,
   const user = await model.user.create({
     data: { email: 'exchange@example.invalid', providerName: 'LOCAL', timezone: 0,
       organizations: { create: { organizationId: org.id, role: 'ADMIN' } } },
-    select: { id: true },
+    select: { id: true, email: true },
   });
   const fixture = await launch({ model, org, user });
   const secret = randomUUID();
