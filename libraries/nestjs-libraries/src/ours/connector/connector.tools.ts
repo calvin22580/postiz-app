@@ -108,8 +108,15 @@ export const draftWarnings = async (
   return warnings;
 };
 
-const SAVE_GUIDANCE =
-  'Use saveDraftsForReview only when the owner asks to save independent drafts for review. Confirm the exact post, channel and proposed time first. Do not call it when asked only to publish, skip approval or change a scheduled post. Each draft can contain one post only. The owner can add replies in the calendar editor where supported. Never turn replies into separate posts. A retry can duplicate drafts. Check the calendar before retrying an uncertain or partial save.';
+// OURS (2026-12-15): direct connections may have no starter prompt or skill.
+const SAVE_GUIDANCE = [
+  'Use saveDraftsForReview only when the owner asks to save independent drafts for review.',
+  'Show the exact text, business, account, channel, destination, channel settings, links, media and proposed local date, time and time zone for each draft.',
+  'Wait for the owner to confirm all these details explicitly before saving. Ask again after any change or in a new session.',
+  'Do not call it when asked only to publish, skip approval or change a scheduled post.',
+  'Each draft can contain one post only. The owner can add replies in the calendar editor where supported. Never turn replies into separate posts.',
+  'A retry can duplicate drafts. Check the calendar before retrying an uncertain or partial save.',
+].join(' ');
 
 const SAVE_EFFECTS =
   'Media checks can fetch URLs for attachments. Channel rules may strip links. Use shortLink false unless the owner explicitly agrees to shortening. With shortLink true, a configured service may receive eligible URLs and the business ID and create redirects that this connector cannot undo, even if saving fails. After saving, the draft writer checks for running workflows with the saved post ID and can stop a match. It starts no publishing workflow.';
@@ -515,7 +522,7 @@ export const connectorInstructions = (tools: Record<string, ToolReturn>, env: No
   return [
     shared, SAVE_GUIDANCE, 'Dates are suggestions in UTC.', REVIEW_GUIDANCE,
     lookups.length && `For destination IDs, use only ${lookups.join(' and ')}. These lookups contact the connected platform.`,
-    'Confirm the exact destination with the owner. Never guess IDs. Ask the owner to complete missing details in the editor.',
+    'Never guess IDs. Ask the owner to complete missing details in the editor.',
     tools.uploadFromUrlTool && 'Before importing media, confirm the owner wants a public copy. The source receives a request and adjustment can replace the imported file.',
     SAVE_EFFECTS,
     tools.deleteWaitingAssistantDraft && 'Before using deleteWaitingAssistantDraft, confirm permanent deletion of the exact waiting draft and its replies with the owner. This includes drafts saved by other assistants.',

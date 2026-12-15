@@ -68,6 +68,9 @@ describe('assistant connector tool guidance', () => {
       expect(text).toMatch(/do not call .*only to publish, skip approval or change a scheduled post/i);
       expect(text).toContain('one post only');
       expect(text).toMatch(/owner asks to save/i);
+      expect(text).toContain('text, business, account, channel, destination, channel settings, links, media');
+      expect(text).toContain('local date, time and time zone for each draft');
+      expect(text).toMatch(/confirm all these details explicitly before saving.*again after any change or in a new session/);
       expect(text).toMatch(/duplicate drafts.*calendar before retrying/i);
       expect(text).toContain('Previews are partial');
       expect(text).toMatch(/calendar editor.*words, replies, links, media, destination and time/);
