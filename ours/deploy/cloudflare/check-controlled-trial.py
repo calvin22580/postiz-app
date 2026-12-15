@@ -4,6 +4,15 @@ import datetime, json, os, pathlib, re, sys
 CODE_CAP = "OURS_TRIAL_CODE_CAP"
 HOSTED_GUARD = "OURS_HOSTED_TRIAL_GUARD"
 
+# OURS (2026-12-15): no project-funded generation or research approved for this wave.
+# Match the app's spelling of ELEVENSLABS. OAuth and owner-connected apps are separate.
+PAID_PROVIDER_BINDINGS = {
+    "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CUSTOM_HEADERS",
+    "OPENAI_API_KEY", "TAVILY_API_KEY", "FAL_KEY", "EVOLINK_API_KEY",
+    "ELEVENSLABS_API_KEY", "RUNPOD_API_KEY", "DEEPGRAM_API_KEY",
+    "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD",
+}
+
 def refuse():
     sys.exit("Controlled trial configuration refused. Check the reviewed release settings.")
 
@@ -38,6 +47,11 @@ def check_first_five_bindings(cfg, forbidden):
     if (not isinstance(required, list) or not baseline.issubset(required)
             or len(set(required)) != len(required)):
         refuse()
+    # The workflow omits exactly empty inputs. They never clear retained bindings.
+    if (PAID_PROVIDER_BINDINGS.intersection(settings)
+            or PAID_PROVIDER_BINDINGS.intersection(required)
+            or any(os.environ.get("WORKER_" + k) for k in PAID_PROVIDER_BINDINGS)):
+        refuse()
     if sys.argv[1:] == ["--before-inventory"]:
         # Deliberately not a stage the deploy step can accept.
         print("inventory-required")
@@ -57,7 +71,7 @@ def check_first_five_bindings(cfg, forbidden):
         if name in settings or name in forbidden or name.startswith(private):
             refuse()
         names.add(name)
-    if not names.issuperset(required):
+    if not names.issuperset(required) or PAID_PROVIDER_BINDINGS.intersection(names):
         refuse()
 
 try:

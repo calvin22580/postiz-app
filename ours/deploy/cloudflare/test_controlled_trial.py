@@ -140,6 +140,28 @@ class ReleaseTest(unittest.TestCase):
                 self.check(config(), {**PUBLIC, "WORKER_" + name: "conflict"})
                 self.check(config(), inventory=INVENTORY + [{"name": name}])
 
+    # OURS (2026-12-15): exercise each source independently, including omitted inputs.
+    def test_first_five_provider_bindings(self):
+        names = [
+            "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CUSTOM_HEADERS",
+            "OPENAI_API_KEY", "TAVILY_API_KEY", "FAL_KEY", "EVOLINK_API_KEY",
+            "ELEVENSLABS_API_KEY", "RUNPOD_API_KEY", "DEEPGRAM_API_KEY",
+            "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD",
+        ]
+        empty = {"WORKER_" + k: "" for k in names}
+        incoming = dict.fromkeys(empty, "1")
+        self.check(config(), {**PUBLIC, **empty}, INVENTORY + [
+            {"name": "OPENAI_OAUTH_CLIENT_ID"}, {"name": "OPENAI_APP_CHALLANGE"},
+        ], "first-five")
+        for name in names:
+            with self.subTest(name=name):
+                self.check(config(**{name: ""}))
+                self.check(config(), {**PUBLIC, "WORKER_" + name: "1"})
+                self.check(config(), {**PUBLIC, **empty}, INVENTORY + [{"name": name}])
+        self.check(SOURCE, {**CLOSED, **incoming}, "", "closed")
+        private = config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
+        self.check(private, {**PRIVATE, **incoming}, "", "controlled")
+
     def test_target_and_inventory(self):
         for change in [
             {"name": "other"}, {"keep_vars": True}, {"workers_dev": True}, {"env": {}},
@@ -194,6 +216,8 @@ esac
         temp.mkdir()
         self.source.write_text(json.dumps(config()))
         for source, flags in [
+            (config(), {"WORKER_ANTHROPIC_API_KEY": " "}),
+            ({**config(), "secrets": {"required": [*CONFIG["secrets"]["required"], "OPENAI_API_KEY"]}}, {}),
             (config(), {"WORKER_OURS_TRIAL_CODE_CAP": "2"}),
             (config(OURS_TRIAL_CODE_CAP="0"), {}),
             (config(), {"GITHUB_RUN_ATTEMPT": "2"}),
@@ -208,6 +232,19 @@ esac
             )
             self.assertEqual(rejected.returncode, 1)
             self.assertFalse((self.root / "actions").exists())
+        # Empty workflow slots must still reach the name check and cannot mask a retained key.
+        self.source.write_text(json.dumps(config()))
+        slots = {"WORKER_ANTHROPIC_API_KEY": "", "WORKER_OURS_DATAFORSEO_LOGIN": "",
+                 "WORKER_OURS_DATAFORSEO_PASSWORD": ""}
+        rejected = subprocess.run(
+            ["/bin/bash", "-c", SCRIPT], cwd=self.root, capture_output=True, text=True,
+            env={**PUBLIC, **slots, "PATH": str(self.root), "GITHUB_RUN_ATTEMPT": "1",
+                 "RUNNER_TEMP": str(temp), "WORKER_EXAMPLE": "1", "DEPLOY_STATUS": "0",
+                 "INVENTORY": json.dumps(INVENTORY + [{"name": "ANTHROPIC_API_KEY"}]), "LIST_STATUS": "0"},
+        )
+        self.assertEqual(rejected.returncode, 1)
+        self.assertEqual((self.root / "actions").read_text().splitlines(), ["list"])
+        self.assertNotIn("ANTHROPIC_API_KEY", rejected.stdout + rejected.stderr)
         for stage, cfg, env, read, deploy in [
             ("closed", SOURCE, {**CLOSED, DIGEST: "obsolete"}, 0, 0),
             ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0),
@@ -221,7 +258,7 @@ esac
                 actions.write_text("")
                 result = subprocess.run(
                     ["/bin/bash", "-c", SCRIPT], cwd=self.root, capture_output=True, text=True,
-                    env={**env, "PATH": str(self.root), "RUNNER_TEMP": str(temp), "GITHUB_RUN_ATTEMPT": "1",
+                    env={**env, **slots, "PATH": str(self.root), "RUNNER_TEMP": str(temp), "GITHUB_RUN_ATTEMPT": "1",
                          "WORKER_EXAMPLE": "fictional", "INVENTORY": json.dumps(INVENTORY),
                          "LIST_STATUS": str(read), "DEPLOY_STATUS": str(deploy)},
                 )
