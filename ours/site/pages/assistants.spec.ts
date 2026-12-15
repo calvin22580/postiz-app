@@ -102,7 +102,10 @@ it.each(paths)('explains both consent screens before connection actions on %s', 
   expect(card.querySelector('a[href="#connections"]')).toBeTruthy();
   expect(card.querySelector('a[href="#chat-only"]')).toBeTruthy();
   expect(card.closest('details, [hidden]')).toBeNull();
-  for (const action of doc.querySelectorAll('main #copy-request, main [href$="prompt.txt"], #first-request, .setup-list, #server-address, #copy-address')) {
+  const actions = doc.querySelectorAll(
+    'main #copy-request, main [href$="prompt.txt"], #first-request, .setup-list, #server-address, #copy-address',
+  );
+  for (const action of Array.from(actions)) {
     expect(disclosure.at(-1)!.compareDocumentPosition(action)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   }
 });

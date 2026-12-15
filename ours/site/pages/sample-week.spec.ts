@@ -2,7 +2,7 @@
 // OURS (2026-12-15): run the same static markup and script the owner gets, with no app or network.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
 const sample = read('sample-week/index.html');
@@ -16,12 +16,13 @@ const NON_MARKETING_PAGES = new Set([
 ]);
 // This is a standalone script loaded by a deferred script tag, with no module exports.
 const sampleScript = '../public/sample-week/week.js';
-const pagePaths = (folder = ''): string[] =>
+const publicFiles = (folder = ''): string[] =>
   readdirSync(join(__dirname, '..', 'public', folder), { withFileTypes: true }).flatMap((entry) => {
     const path = folder ? `${folder}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) return pagePaths(path);
-    return entry.isFile() && entry.name === 'index.html' ? [path] : [];
+    if (entry.isDirectory()) return publicFiles(path);
+    return entry.isFile() ? [path] : [];
   });
+const pagePaths = () => publicFiles().filter((path) => basename(path) === 'index.html');
 const html = (source: string) => new DOMParser().parseFromString(source, 'text/html');
 const get = (id: string) => document.getElementById(id)!;
 const click = (id: string) => get(id).click();
@@ -191,7 +192,7 @@ it('shares the right artwork on each page and keeps the search logo', () => {
 });
 
 it('keeps the retired automatic posting preview out of public files', () => {
-  for (const file of readdirSync(join(__dirname, '..', 'public'), { recursive: true })) {
+  for (const file of publicFiles()) {
     if (/\.(html|css|js|svg|xml|txt)$|^_headers$/.test(file)) {
       expect(read(file), file).not.toMatch(/og-image\.png/i);
     }
