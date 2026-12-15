@@ -1,5 +1,6 @@
 'use client';
 
+import { reviewListPath } from '@gitroom/frontend/ours/connector/draft.link'; // OURS (2026-12-15): no scope repair on review
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useCallback } from 'react';
 import useSWR from 'swr';
@@ -8,7 +9,7 @@ export const useIntegrationList = () => {
   const fetch = useFetch();
 
   const load = useCallback(async (path: string) => {
-    return (await (await fetch(path)).json()).integrations;
+    return (await (await fetch(reviewListPath(path))).json()).integrations;
   }, []);
 
   return useSWR('/integrations/list', load, {

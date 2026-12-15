@@ -357,7 +357,7 @@ describe('ConnectorService', () => {
     const providers = { isHiddenProvider: vi.fn(() => false), getSocialIntegration: vi.fn() };
     const service = new ConnectorService(
       repo as never, oauth as never, plans as never, profiles as never, memory as never,
-      integrations as never, providers as never, {} as never
+      integrations as never, providers as never
     );
     return { service, repo, oauth, plans, profiles, memory, integrations, providers };
   };

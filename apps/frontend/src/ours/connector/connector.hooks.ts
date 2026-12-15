@@ -9,8 +9,8 @@ export interface WaitingPost {
   id: string;
   group: string;
   handle: string;
-  // OURS (2026-12-15): in-memory proof for this version and signed-in session.
-  editorCheck?: string;
+  // OURS (2026-12-15): opaque calendar marker for this version and signed-in session.
+  calendarMark?: string;
   updatedAt: string;
   text: string;
   image: string | null;

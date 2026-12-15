@@ -205,3 +205,16 @@ describe('public trial channel access', () => {
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 });
+
+// OURS (2026-12-15): the shared list normally starts a provider lookup
+// for missing scopes. The read-only assistant review must skip it.
+it('skips the background scope check only for review lists', async () => {
+  const { web, service, store } = setup('discord');
+  store.getIntegrationsList.mockResolvedValue([]);
+  const repair = vi.spyOn(service, 'fillMissingScopes').mockResolvedValue(undefined);
+  expect(await web.getIntegrationList(existing, '1')).toEqual({ integrations: [] });
+  expect(store.getIntegrationsList).toHaveBeenCalledWith(existing.id);
+  expect(repair).not.toHaveBeenCalled();
+  await web.getIntegrationList(existing);
+  expect(repair).toHaveBeenCalledExactlyOnceWith(existing.id, []);
+});

@@ -3,8 +3,6 @@
 // can still open the saved day to review drafts in the calendar.
 // OURS (2026-12-14): share the signed-out setup and prioritise drafts on return.
 import { ConnectorSetup } from './connector.setup';
-// OURS (2026-12-15): explicit editor access from a checked, focused preview.
-import { linkedDraft, useDraftEditor } from './use.draft.editor';
 import { draftHandle } from './draft.link';
 import { FC, useId, useState, useSyncExternalStore } from 'react';
 import { SWRConfig } from 'swr';
@@ -60,9 +58,12 @@ export const calendarLink = (date: string) => {
   return `/launches?display=day&startDate=${d}&endDate=${d}`;
 };
 
-type Review = Pick<ReturnType<typeof useConnector>, 'refresh' | 'begin'> & {
-  editor?: ReturnType<typeof useDraftEditor>;
-};
+type Review = Pick<ReturnType<typeof useConnector>, 'refresh' | 'begin'>;
+
+function linkedDraft(posts: WaitingPost[], handle: string) {
+  const matches = posts.filter(p => p.handle === handle);
+  return matches.length === 1 ? matches[0] : undefined;
+}
 
 const useConnectorDelete = ({ begin, refresh }: Review) => {
   const fetch = useFetch();
@@ -94,29 +95,35 @@ const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = 
   const detailsId = useId();
   const { busy, remove } = useConnectorDelete(review);
   const toaster = useToaster();
-  const editor = focused && review.editor;
+  // OURS (2026-12-15): leave editing to a separate, ordinary calendar action.
+  const mark = focused && post.calendarMark && /^[a-f0-9]{64}$/.test(post.calendarMark)
+    ? post.calendarMark : undefined;
   const suggested = newDayjs(post.publishDate);
-  const open = async () => {
+  const open = async (highlight: boolean) => {
+    const started = Date.now();
     const latest = await review.refresh();
-    if (!latest?.on) return;
-    const match = latest.waiting.find(p => p.id === post.id);
-    if (match && match.updatedAt === post.updatedAt && match.publishDate === post.publishDate &&
+    if (!latest?.on || document.hidden || (focused && draftHandle(window.location.hash) !== post.handle)) return;
+    const match = linkedDraft(latest.waiting, post.handle);
+    const elapsed = Date.now() - started;
+    if (elapsed >= 0 && elapsed < 30000 && match && match.id === post.id && match.group === post.group &&
+        match.calendarMark === post.calendarMark && match.updatedAt === post.updatedAt &&
+        match.publishDate === post.publishDate && match.text === post.text && match.image === post.image &&
         match.channel.id === post.channel.id && match.channel.name === post.channel.name &&
-        match.channel.disabled === post.channel.disabled) {
-      window.location.assign(calendarLink(match.publishDate));
+        match.channel.identifier === post.channel.identifier && match.channel.disabled === post.channel.disabled) {
+      window.location.assign(calendarLink(match.publishDate) + (highlight && mark ? '#review=' + mark : ''));
     } else {
       toaster.show('This draft changed. Check the latest details before opening the calendar.', 'warning');
     }
   };
   return (
     <li className="flex gap-[14px] py-[16px] first:pt-0 last:pb-0" data-testid="connector-waiting-post">
-      {post.image && (
+      {!focused && post.image && (
         <img src={post.image} alt="" className="w-[72px] h-[72px] mobile:w-[44px] mobile:h-[44px] rounded-[8px] object-cover shrink-0" />
       )}
       <div className="flex-1 min-w-0 flex flex-col gap-[8px]">
         <div id={detailsId} className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-[14px]">
           <img
-            src={post.channel.picture || '/no-picture.jpg'}
+            src={(!focused && post.channel.picture) || '/no-picture.jpg'}
             alt=""
             className="w-[22px] h-[22px] rounded-full object-cover"
           />
@@ -137,8 +144,8 @@ const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = 
         )}
         {focused && (
           <p className="text-[14px] leading-[1.6] text-textItemBlur">
-            {editor
-              ? 'Open this draft directly or view the whole day. '
+            {mark
+              ? 'Find this draft highlighted in the calendar or view the whole day. '
               : 'On the day shown, match the channel, time and preview. Use “Show more” if needed. '}
             Check the full post, replies, links, media and account in the calendar editor. Opening it won’t schedule or publish anything.
           </p>
@@ -150,16 +157,15 @@ const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = 
             <>
               <button
                 type="button"
-                onClick={editor ? editor.open : open}
-                disabled={!!editor && editor.busy}
+                onClick={() => open(!!mark)}
                 aria-describedby={detailsId}
                 className={clsx(primary, 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2')}
                 data-testid="connector-open-calendar"
               >
-                {editor && editor.busy ? 'Checking draft…' : 'Open in calendar'}
+                {focused && !mark ? 'View day' : 'Open in calendar'}
               </button>
-              {editor && (
-                <button type="button" onClick={open}
+              {mark && (
+                <button type="button" onClick={() => open(false)}
                   className={secondary} aria-describedby={detailsId} data-testid="connector-view-day">
                   View day
                 </button>
@@ -285,7 +291,6 @@ const Overview: FC<{ userId: string; orgId: string; handle: string }> = ({ userI
   const { data, error, refresh, isValidating } = review;
   const waiting = !isValidating && data?.on && <Waiting posts={data.waiting} total={data.waitingTotal} review={review} />;
   const selected = data?.on && handle && handle !== 'invalid' ? linkedDraft(data.waiting, handle) : undefined;
-  const editor = useDraftEditor(userId, orgId, selected, review);
 
   return (
     <Shell>
@@ -320,7 +325,7 @@ const Overview: FC<{ userId: string; orgId: string; handle: string }> = ({ userI
         <Notice testId="connector-off">AI assistants are unavailable. You can still review existing drafts in your <a className="underline focus-visible:ring-2" href="/launches">calendar</a>.</Notice>
       ) : handle ? (
         <>
-          {selected ? <Waiting posts={[selected]} total={1} focused review={{ ...review, editor }} /> : (
+          {selected ? <Waiting posts={[selected]} total={1} focused review={review} /> : (
             <Notice testId="connector-missing">
               This link doesn’t match a waiting draft here. Check the business above. The draft may have changed or been removed.
               {data.waitingTotal > data.waiting.length && ` Only the first ${data.waiting.length} drafts are shown. Check the calendar for later dates.`}

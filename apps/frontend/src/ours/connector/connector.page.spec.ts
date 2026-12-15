@@ -6,9 +6,14 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SWRConfig } from 'swr';
 import { CalendarWeekProvider, useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
-import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
+import { newDayjs, setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { minifyPosts } from '@gitroom/helpers/utils/posts.list.minify';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
+import { RepeatComponent } from '@gitroom/frontend/components/launches/repeat.component';
+import { reviewListPath } from './draft.link';
+import { CalendarReview, DraftMarker, useReviewedPost } from './calendar.review';
 import { ModalManager } from '@gitroom/frontend/components/layout/new-modal';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { UserContext } from '@gitroom/frontend/components/layout/user.context';
@@ -297,73 +302,34 @@ describe('assistant draft review', () => {
 });
 
 // OURS (2026-12-15): keep the real modal manager, existing-post provider,
-// AddEditModal and calendar store. Stop at the inner editor's controls.
+// AddEditModal, repeat control and calendar store for the reset regression.
 vi.mock('@gitroom/frontend/components/new-launch/manage.modal', () => ({
-  ManageModal: () => createElement('p', null, 'Editor controls'),
+  ManageModal: () => {
+    const { repeater, setRepeater } = useLaunchStore();
+    return createElement(RepeatComponent, { repeat: repeater ?? null, onChange: setRepeater });
+  },
 }));
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, label: string) => label,
 }));
 
-describe('linked calendar editor', () => {
-  const target = { ...draft, editorCheck: 'd'.repeat(64) };
-  const other = { ...target, id: 'collision', group: 'other', handle: reviewHandle('collision') };
+describe('linked calendar review', () => {
+  const target = { ...draft, calendarMark: 'd'.repeat(64) };
+  const other = { ...target, calendarMark: 'f'.repeat(64), id: 'collision', group: 'other', handle: reviewHandle('collision') };
   const listed = { ...overview, waiting: [other, target] };
-  const root = {
-    ...draft, organizationId: user.orgId, integrationId: draft.channel.id, state: 'DRAFT',
-    creationMethod: 'MCP', parentPostId: null as string | null, deletedAt: null as string | null, content: 'Full wording', image: [] as never[],
-  };
-  const group = { group: draft.group, integration: draft.channel.id, posts: [root], siblings: [] as never[], settings: {} };
-  const channel = { ...draft.channel, originalName: draft.channel.name, refreshNeeded: false, inBetweenSteps: false };
-  const edit = (data = group) => Response.json({ data, channel });
-  const linked = (account = user) => createElement(ModalManager, { children: view(account) });
   const launch = async () => {
-    const page = render(linked());
+    const page = render(view());
     fireEvent.click(await screen.findByText('Open in calendar'));
     return page;
   };
   beforeEach(() => {
     window.history.replaceState(null, '', '/connect-claude#draft=' + target.handle);
-    request.mockImplementation(async path => path === '/ours/connector/editor' ? edit() : reply(listed));
+    request.mockImplementation(async () => reply(listed));
   });
-  it('opens only the clicked original with its full wording even with the same channel, preview and minute', async () => {
-    const page = render(linked());
-    const button = await screen.findByText('Open in calendar');
-    expect(request).toHaveBeenCalledExactlyOnceWith('/ours/connector');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByText('View day')).toBeTruthy();
-    fireEvent.click(button);
-    await screen.findByText('Editor controls');
-    expect(document.activeElement).toBe(screen.getByRole('dialog'));
-    const store = useLaunchStore.getState();
-    expect(store.selectedIntegrations.map(s => s.integration.id)).toEqual([channel.id]);
-    expect(store.internal).toMatchObject([{ integrationValue: [{ id: target.id, content: '<p>Full wording</p>' }] }]);
-    expect(store.date.format('YYYY-MM-DD HH:mm')).toBe('2021-07-01 00:30');
-    expect(window.location.hash).toBe('#draft=' + target.handle);
-    expect(request.mock.calls).toEqual([['/ours/connector'], ['/ours/connector/editor', {
-      method: 'POST', body: JSON.stringify({ userId: user.id, orgId: user.orgId, handle: target.handle,
-        updatedAt: target.updatedAt, editorCheck: target.editorCheck }),
-    }], ['/ours/connector']]);
-    page.rerender(linked({ ...user, orgId: 'other' }));
-    await screen.findByTestId('connector-changed');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(useLaunchStore.getState().internal).toEqual([]);
-  });
-  it.each([{ id: other.id }, { state: 'QUEUE' }, { deletedAt: draft.updatedAt }, { parentPostId: 'another' },
-    { organizationId: 'other' }, { group: 'other' }, { creationMethod: 'WEB' }, { integrationId: 'other' }])(
-    'refuses mismatched editor data %j', async change => {
-      request.mockResolvedValueOnce(reply(listed)).mockResolvedValueOnce(edit({
-        ...group, posts: [{ ...root, ...change } as typeof root],
-      }));
-      await launch();
-      await waitFor(() => expect(toast).toHaveBeenCalled());
-      expect(screen.queryByRole('dialog')).toBeNull();
-    }
-  );
-  it.each([{ editorCheck: 'c'.repeat(64) }, { updatedAt: draft.createdAt }, { group: 'another' },
+  it.each([{ calendarMark: 'c'.repeat(64) }, { updatedAt: draft.createdAt }, { group: 'another' },
     { channel: { ...draft.channel, disabled: true } }, { handle: other.handle }])(
     'requires a final matching listed preview after loading %j', async change => {
-      request.mockResolvedValueOnce(reply(listed)).mockResolvedValueOnce(edit())
+      request.mockResolvedValueOnce(reply(listed))
         .mockResolvedValueOnce(reply({ ...listed, waiting: [other, { ...target, ...change }] }));
       await launch();
       await waitFor(() => expect(toast).toHaveBeenCalled());
@@ -371,27 +337,27 @@ describe('linked calendar editor', () => {
     }
   );
   it.each(['account', 'business', 'focus', 'pagehide', 'fragment'])(
-    'discards an editor response arriving after a change of %s', async reason => {
+    'discards a calendar check arriving after a change of %s', async reason => {
       const late = pending<Response>();
       request.mockResolvedValueOnce(reply(listed)).mockReturnValueOnce(late.promise);
       const page = await launch();
-      if (reason === 'account') page.rerender(linked({ ...user, id: 'other' }));
-      else if (reason === 'business') page.rerender(linked({ ...user, orgId: 'other' }));
+      if (reason === 'account') page.rerender(view({ ...user, id: 'other' }));
+      else if (reason === 'business') page.rerender(view({ ...user, orgId: 'other' }));
       else if (reason === 'fragment') {
         window.history.replaceState(null, '', '/connect-claude#draft=' + other.handle);
         fireEvent(window, new Event('hashchange'));
       } else fireEvent(window, new Event(reason));
-      await act(async () => late.finish(edit()));
+      await act(async () => late.finish(reply(listed)));
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(toast).not.toHaveBeenCalled();
     }
   );
   it('discards an old final read after a newer refresh marks the draft resolved', async () => {
     const late = pending<Response>();
-    request.mockResolvedValueOnce(reply(listed)).mockResolvedValueOnce(edit()).mockReturnValueOnce(late.promise)
+    request.mockResolvedValueOnce(reply(listed)).mockReturnValueOnce(late.promise)
       .mockResolvedValueOnce(reply({ ...listed, waiting: [other], waitingTotal: 1 }));
     await launch();
-    await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     fireEvent(window, new Event('focus'));
     await screen.findByTestId('connector-missing');
     await act(async () => late.finish(reply(listed)));
@@ -405,7 +371,7 @@ describe('linked calendar editor', () => {
     await launch();
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31000);
     try {
-      await act(async () => late.finish(edit()));
+      await act(async () => late.finish(reply(listed)));
       await waitFor(() => expect(toast).toHaveBeenCalled());
       expect(screen.queryByRole('dialog')).toBeNull();
     } finally {
@@ -413,22 +379,135 @@ describe('linked calendar editor', () => {
     }
   });
 
-  it('keeps the day option after refusing a changed or unavailable editor read', async () => {
+  it('recovers from a failed refresh without loading an editor or an external image', async () => {
     request.mockResolvedValueOnce(reply(listed)).mockResolvedValueOnce(new Response(null, { status: 409 }));
-    await launch();
-    await waitFor(() => expect(toast).toHaveBeenCalled());
+    const page = render(view());
+    const button = await screen.findByText('Open in calendar');
     expect(screen.getByText('View day')).toBeTruthy();
+    expect(page.container.querySelector('img[src="/sample/photo.jpg"]')).toBeNull();
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByText('Try again'));
+    await screen.findByText('View day');
+    expect(request.mock.calls).toEqual(Array(3).fill(['/ours/connector']));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('offers only the day for an unverified link and no substitute for an ambiguous handle', async () => {
     request.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply({ ...listed, waiting: [target, target] }));
-    render(linked());
-    await screen.findByText('Open in calendar');
-    expect(screen.queryByText('View day')).toBeNull();
+    render(view());
+    await screen.findByText('View day');
+    expect(screen.queryByText('Open in calendar')).toBeNull();
     fireEvent.click(screen.getByText('Refresh'));
     await screen.findByTestId('connector-missing');
     expect(screen.queryByText('Open in calendar')).toBeNull();
     expect(request.mock.calls).toEqual([['/ours/connector'], ['/ours/connector']]);
   });
+});
+
+describe('ordinary calendar handoff', () => {
+  it.each([
+    ['/connect-claude#draft=' + draft.handle, '?review=1'],
+    ['/launches?display=day#review=' + 'a'.repeat(64), '?review=1'],
+    ['/launches?display=day', ''],
+    ['/automations', ''],
+  ])('uses the appropriate channel read at %s', (url, suffix) => {
+    window.history.replaceState(null, '', url);
+    expect(reviewListPath('/integrations/list')).toBe('/integrations/list' + suffix);
+  });
+
+  const mark = 'a'.repeat(64);
+  const check = { id: draft.id, group: draft.group, content: 'Full post', channelId: draft.channel.id, publishDate: draft.publishDate };
+  const row = { ...check, state: 'DRAFT', creationMethod: 'MCP', integration: { id: check.channelId } };
+  const other = { ...row, id: 'other' };
+  function Slot() {
+    const { posts } = useCalendar();
+    const reviewed = useReviewedPost(posts);
+    return createElement('div', { 'data-id': reviewed?.id }, reviewed && createElement(DraftMarker));
+  }
+  const calendar = (account = user) => createElement(
+    UserContext.Provider, { value: account as never },
+    createElement(CalendarWeekProvider, {
+      integrations: [], children: createElement(CalendarReview, { children: createElement(Slot) }),
+    })
+  );
+  const start = (posts: object[], result: () => Promise<Response> = async () => Response.json(check)) => {
+    window.history.replaceState(null, '', calendarLink(draft.publishDate) + '#review=' + mark);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    request.mockImplementation(async (path: string) => {
+      if (path === '/ours/connector/review') return result();
+      if (path.startsWith('/posts?')) return Response.json(minifyPosts({ posts }));
+      if (['/sets', '/signatures/default'].includes(path)) return Response.json([]);
+      throw new Error('Unexpected request');
+    });
+    return render(calendar(), {
+      wrapper: ({ children }) => createElement(SWRConfig, { value: { provider: () => new Map() } }, children),
+    });
+  };
+
+  it('focuses only the verified row, makes no edit request and drops the marker with the fragment', async () => {
+    start([other, row]);
+    const marker = await screen.findByTestId('reviewed-draft');
+    expect(document.activeElement).toBe(marker);
+    expect(marker.parentElement?.dataset.id).toBe(draft.id);
+    expect(request.mock.calls.filter(([path]) => !/^\/(posts\?|sets$|signatures\/default$)/.test(path)))
+      .toEqual([['/ours/connector/review', { method: 'POST', body: JSON.stringify({ userId: user.id, orgId: user.orgId, mark }) }]]);
+    window.history.replaceState(null, '', calendarLink(draft.publishDate));
+    fireEvent(window, new Event('hashchange'));
+    expect(screen.queryByTestId('reviewed-draft')).toBeNull();
+  });
+
+  it.each([{ state: 'QUEUE' }, { creationMethod: 'WEB' }, { group: 'new' }, { integration: { id: 'another' } },
+    { id: 'gone' }, { content: 'changed' }, { publishDate: draft.createdAt }])(
+    'does not label a substitute or changed row %j', async change => {
+      start([other, { ...row, ...change }]);
+      await screen.findByText(/couldn’t match/);
+      expect(screen.queryByTestId('reviewed-draft')).toBeNull();
+    }
+  );
+
+  it('refuses ambiguous calendar entries', async () => {
+    start([row, row]);
+    await screen.findByText(/couldn’t match/);
+    expect(screen.queryByTestId('reviewed-draft')).toBeNull();
+  });
+
+  it('removes an existing highlight when the session check fails on return', async () => {
+    start([row], vi.fn().mockResolvedValueOnce(Response.json(check))
+      .mockResolvedValue(new Response(null, { status: 409 })));
+    await screen.findByTestId('reviewed-draft');
+    fireEvent(window, new PageTransitionEvent('pageshow', { persisted: true }));
+    await screen.findByText(/couldn’t match/);
+    expect(screen.queryByTestId('reviewed-draft')).toBeNull();
+  });
+
+  it('drops a late check after switching business', async () => {
+    const late = pending<Response>();
+    const page = start([row], vi.fn().mockReturnValueOnce(late.promise)
+      .mockResolvedValue(new Response(null, { status: 409 })));
+    await waitFor(() => expect(request.mock.calls.some(([path]) => path === '/ours/connector/review')).toBe(true));
+    page.rerender(calendar({ ...user, orgId: 'next' }));
+    await screen.findByText(/couldn’t match/);
+    await act(async () => late.finish(Response.json(check)));
+    expect(screen.queryByTestId('reviewed-draft')).toBeNull();
+  });
+});
+
+it('clears weekly repeat when the ordinary editor unmounts before a new post', async () => {
+  const integrations = [draft.channel] as never;
+  const editor = () => createElement(AddEditModal, {
+    date: newDayjs(draft.publishDate), integrations, allIntegrations: integrations, mutate: vi.fn(), reopenModal: vi.fn(),
+  });
+  const value = { integration: draft.channel.id, group: draft.group, settings: {},
+    posts: [{ ...draft, content: 'Full wording', image: [] as never[] }] };
+  const existing = render(createElement(ModalManager, {
+    children: createElement(ExistingDataContextProvider, { value, children: editor() }),
+  }));
+  fireEvent.click(await screen.findByText('Repeat Post Every...'));
+  fireEvent.click(screen.getByText('Week'));
+  expect(useLaunchStore.getState().repeater).toBe(7);
+  existing.unmount();
+  expect(useLaunchStore.getState().repeater).toBeUndefined();
+  render(createElement(ModalManager, { children: editor() }));
+  await screen.findByText('Repeat Post Every...');
+  expect(useLaunchStore.getState().repeater).toBeUndefined();
 });

@@ -207,7 +207,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
   }));
   const connector = new ConnectorService(new ConnectorRepository(db, db, db), oauth,
     { assertActive } as never, { getProfile } as never, { brief: async () => 'Use short sentences.' } as never,
-    integrations as never, manager as never, posts);
+    integrations as never, manager as never);
   const file = { id: 'photo', path: 'https://media.example.test/roof.jpg', status: 'ready' };
   const media = {
     getMedia: vi.fn(async () => ({ pages: 1, results: [
@@ -726,8 +726,8 @@ it.each([
   expect(fixture.post.upsert).toHaveBeenCalledTimes(1);
 });
 
-// OURS (2026-12-15): signed-in read through Nest and the calendar group loader.
-it('binds editor reads to the preview, session and listed waiting root without writing', async () => {
+// OURS (2026-12-15): signed-in read through Nest without the calendar group loader.
+it('binds the calendar marker to a listed root, account and session without loading the editor', async () => {
   const fixture = await launch();
   const url = fixture.origin + '/api/ours/connector';
   const first = randomUUID();
@@ -740,39 +740,42 @@ it('binds editor reads to the preview, session and listed waiting root without w
   };
   fixture.rows.push(row);
   const review = await (await fixture.localFetch(url, { headers: { auth: first } })).json();
-  const { handle, updatedAt, editorCheck } = review.waiting[0];
-  expect(editorCheck).toMatch(/^[a-f0-9]{64}$/);
+  const { calendarMark: mark } = review.waiting[0];
+  expect(mark).toMatch(/^[a-f0-9]{64}$/);
   expect(JSON.stringify(review)).not.toContain(first);
-  const body = { orgId: business.id, userId: owner.id, handle, updatedAt, editorCheck };
-  const read = (change = {}, auth: string = first) => fixture.localFetch(url + '/editor', {
+  const body = { orgId: business.id, userId: owner.id, mark };
+  const read = (change = {}, auth: string = first) => fixture.localFetch(url + '/review', {
     method: 'POST', headers: { 'Content-Type': 'application/json', auth },
     body: JSON.stringify({ ...body, ...change }),
   });
   const group = vi.spyOn(fixture.posts, 'getPostsByGroup');
-  for (const change of [{ userId: 'other' }, { orgId: 'other' }, { editorCheck: '' },
-    { handle: 'a'.repeat(32) }, { updatedAt: new Date(0).toISOString() }]) {
+  for (const change of [{ userId: 'other' }, { orgId: 'other' }, { mark: '' }, { mark: 'a'.repeat(64) }]) {
     expect((await read(change)).status).toBe(409);
   }
   expect((await read({}, randomUUID())).status).toBe(409);
   expect((await read({}, '')).status).toBe(409);
-  expect(group).not.toHaveBeenCalled();
+  fixture.signedIn.user = member;
+  expect((await read({ userId: member.id })).status).toBe(409);
+  fixture.signedIn.user = owner;
   const response = await read();
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toContain('no-store');
-  expect(group).toHaveBeenCalledExactlyOnceWith(business.id, row.group);
-  const result = await response.json();
-  expect(result).toMatchObject({
-    data: { group: row.group, posts: [{ id: row.id, content: row.content, state: 'DRAFT' }] },
-    channel: { id: channel.id, identifier: 'sandbox' },
+  expect(await response.json()).toEqual({
+    id: row.id, group: row.group, content: row.content, publishDate: date.toISOString(), channelId: channel.id,
   });
-  expect(JSON.stringify(result)).not.toContain('fixture-only');
-  for (const change of [{ state: 'QUEUE' }, { creationMethod: 'WEB' }, { deletedAt: date },
-    { updatedAt: new Date(0) }, { integrationId: 'another' }, { organizationId: 'other' }]) {
+  for (const change of [{ group: 'replacement' }, { content: 'changed' }, { updatedAt: new Date(0) },
+    { publishDate: new Date(0) }, { integration: { ...channel, id: 'another' } }]) {
     fixture.rows[0] = { ...row, ...change };
     expect((await read()).status).toBe(409);
   }
+  fixture.rows.splice(0, 1, row, row);
+  expect((await read()).status).toBe(409);
   fixture.rows.length = 0;
   expect((await read()).status).toBe(409);
+  expect((await fixture.localFetch(url + '/editor', { method: 'POST' })).status).toBe(404);
+  expect(group).not.toHaveBeenCalled();
+  expect(fixture.channels).not.toHaveBeenCalled();
+  expect(fixture.boards).not.toHaveBeenCalled();
   expect(fixture.post.upsert).not.toHaveBeenCalled();
   expect(fixture.workflow.start).not.toHaveBeenCalled();
 });
@@ -1114,23 +1117,20 @@ it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped
     output: [{ postId: rows[0].id, integration: channel.id, status: 'waiting_for_review' }],
     reviewAt: draft.origin + '/connect-claude#draft=' + review.waiting[0].handle,
   });
-  const { handle, editorCheck } = review.waiting[0];
-  const edit = (orgId: string) => draft.localFetch(url + '/editor', {
+  const { calendarMark: mark } = review.waiting[0];
+  const check = (orgId: string) => draft.localFetch(url + '/review', {
     method: 'POST', headers: { 'Content-Type': 'application/json', auth },
-    body: JSON.stringify({ userId: owner.id, orgId, handle, editorCheck, updatedAt: review.waiting[0].updatedAt }),
+    body: JSON.stringify({ userId: owner.id, orgId, mark }),
   });
   draft.signedIn.org = other;
-  expect((await edit(other.id)).status).toBe(409);
+  expect((await check(other.id)).status).toBe(409);
   draft.signedIn.org = business;
-  const editor = await edit(business.id);
-  expect(editor.status).toBe(200);
-  expect(editor.headers.get('cache-control')).toContain('no-store');
-  const loaded = await editor.json();
-  expect(loaded).toMatchObject({
-    data: { group: rows[0].group, posts: [{ id: rows[0].id, content, state: 'DRAFT' }] },
-    channel: { id: channel.id, identifier: 'sandbox' },
+  const verified = await check(business.id);
+  expect(verified.status).toBe(200);
+  expect(verified.headers.get('cache-control')).toContain('no-store');
+  expect(await verified.json()).toEqual({
+    group: rows[0].group, id: rows[0].id, content, channelId: channel.id, publishDate: review.waiting[0].publishDate,
   });
-  expect(loaded.channel).not.toHaveProperty('token');
   expect((await draft.localFetch(url + '/posts/' + rows[0].group + '/approve', { method: 'POST' })).status).toBe(410);
   const remove = (id: string, updatedAt: string) => draft.localFetch(url + '/posts/' + rows[0].group, {
     method: 'DELETE', headers: { 'Content-Type': 'application/json' },
@@ -1143,11 +1143,62 @@ it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped
   expect((await remove(id, new Date(0).toISOString())).status).toBe(409);
   expect((await remove(id, updatedAt)).status).toBe(200);
   expect(await overview()).toMatchObject({ waitingTotal: 0, waiting: [] });
+  expect((await check(business.id)).status).toBe(409);
   expect(await audit.post.count({
     where: { id, organizationId: business.id, state: 'DRAFT', deletedAt: { not: null }, publishedAt: null },
   })).toBe(1);
   expect(draft.workflow.start).not.toHaveBeenCalled();
   expect(draft.media.uploadFromUrl).not.toHaveBeenCalled();
+});
+
+it.skipIf(!socket)('PostgreSQL keeps media untouched and refuses a stale marker after a second owner changes the root', async () => {
+  const model = storage();
+  const colleague = storage();
+  const org = await model.organization.create({ data: { name: 'Review fixture' }, select: { id: true, name: true } });
+  const users = await Promise.all(['first', 'second'].map(name => model.user.create({
+    data: { email: name + '-review@example.invalid', providerName: 'LOCAL', timezone: 0,
+      organizations: { create: { organizationId: org.id, role: 'SUPERADMIN' } } },
+    select: { id: true },
+  })));
+  const { id: integrationId } = await model.integration.create({
+    data: { organizationId: org.id, name: 'Example', providerIdentifier: 'discord',
+      type: 'social', internalId: 'fixture', token: '' }, select: { id: true },
+  });
+  const data = { organizationId: org.id, integrationId, content: 'Same text', publishDate: new Date('2031-01-05T09:00:00Z'),
+    image: JSON.stringify([{ id: 'missing-path' }]), creationMethod: 'MCP' as const, state: 'DRAFT' as const };
+  await model.post.createMany({ data: ['first', 'second'].map(group => ({ ...data, group })) });
+  const fixture = await launch({ model, org, user: users[0] });
+  const auth = randomUUID();
+  const url = fixture.origin + '/api/ours/connector';
+  const marker = async () => (await (await fixture.localFetch(url, { headers: { auth } })).json()).waiting[0];
+  const target = await marker();
+  const where = { id: target.id, organizationId: org.id };
+  const stored = () => colleague.post.findFirstOrThrow({ where, select: {
+    id: true, group: true, state: true, content: true, image: true, updatedAt: true,
+  } });
+  const check = (mark: string) => fixture.localFetch(url + '/review', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', auth },
+    body: JSON.stringify({ orgId: org.id, userId: fixture.signedIn.user.id, mark }),
+  });
+  const initial = await stored();
+  expect((await check(target.calendarMark)).status).toBe(200);
+  expect(await stored()).toEqual(initial);
+  fixture.signedIn.user = users[1];
+  expect((await check(target.calendarMark)).status).toBe(409);
+  expect((await check((await marker()).calendarMark)).status).toBe(200);
+  await colleague.post.update({ where, data: { content: 'Changed by colleague' } });
+  fixture.signedIn.user = users[0];
+  expect((await check(target.calendarMark)).status).toBe(409);
+  const latest = await marker();
+  expect(latest.id).toBe(target.id);
+  expect((await check(latest.calendarMark)).status).toBe(200);
+  await colleague.post.update({ where, data: { state: 'QUEUE' } });
+  const queued = await stored();
+  expect((await check(latest.calendarMark)).status).toBe(409);
+  expect((await marker()).id).not.toBe(target.id);
+  expect(await stored()).toEqual(queued);
+  expect(fixture.channels).not.toHaveBeenCalled();
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
 });
 
 // The same grant must stop at the next tool call, even on an open session.

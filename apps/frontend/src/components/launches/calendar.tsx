@@ -67,6 +67,7 @@ import {
 import { Button } from '@gitroom/react/form/button';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-11-21): Sandbox label on calendar rows
+import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -499,6 +500,8 @@ export const DayView = () => {
   return (
     <div className="flex flex-col gap-[10px] flex-1 relative">
       <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
+        {/* OURS (2026-12-15): verify after loading the ordinary day. */}
+        <CalendarReview>
         {options.map((option, index) => (
           <Fragment key={option[0].time}>
             {/* sits in the 20px gap under the previous slot */}
@@ -521,6 +524,7 @@ export const DayView = () => {
             </div>
           </Fragment>
         ))}
+        </CalendarReview>
         {nowIndex === options.length && (
           <DayNowLine now={now} className="-mt-[20px]" />
         )}
@@ -826,12 +830,14 @@ export const CalendarColumn: FC<{
   const showLessFunc = useCallback(() => {
     setShowAll(false);
   }, []);
+  // OURS (2026-12-15): keep the exact draft visible in a crowded slot.
+  const reviewed = useReviewedPost(postList);
   const list = useMemo(() => {
-    if (showAll) {
+    if (showAll || (reviewed && postList.indexOf(reviewed) >= 3)) {
       return postList;
     }
     return postList.slice(0, 3);
-  }, [postList, showAll]);
+  }, [postList, showAll, reviewed]);
 
   // currentHour comes from one shared clock, so passed hours get blocked
   // while the calendar stays open
@@ -1069,9 +1075,11 @@ export const CalendarColumn: FC<{
             <div
               key={post.id}
               className={clsx(
-                'text-textColor p-[2.5px] relative flex flex-col justify-center items-center'
+                'text-textColor p-[2.5px] relative flex flex-col justify-center items-center',
+                post === reviewed && 'ring-2 ring-inset ring-btnPrimary rounded-[10px]' // OURS (2026-12-15): highlight only
               )}
             >
+              {post === reviewed && <DraftMarker />}
               <div
                 className={clsx(
                   'relative w-full flex flex-col items-center p-[2.5px]',
@@ -1096,7 +1104,7 @@ export const CalendarColumn: FC<{
               </div>
             </div>
           ))}
-          {!showAll && postList.length > 3 && (
+          {!showAll && list.length < postList.length && (
             <div
               className="text-center hover:underline py-[5px] text-textColor"
               onClick={showAllFunc}

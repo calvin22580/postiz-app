@@ -21,6 +21,9 @@ describe('assistant drafts', () => {
     const repo = new ConnectorRepository({ model: { post } } as never, null as never, null as never);
     await repo.waitingPosts('business');
     await repo.countWaiting('business');
+    expect(post.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: [{ publishDate: 'asc' }, { id: 'asc' }], take: 50,
+    }));
     for (const read of [post.findMany, post.count]) {
       expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
         where: {

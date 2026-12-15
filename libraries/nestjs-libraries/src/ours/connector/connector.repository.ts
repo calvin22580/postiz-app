@@ -47,7 +47,8 @@ export class ConnectorRepository {
         parentPostId: null,
         integration: { organizationId: orgId, deletedAt: null },
       },
-      orderBy: { publishDate: 'asc' },
+      // OURS (2026-12-15): keep tied drafts stable at the list boundary.
+      orderBy: [{ publishDate: 'asc' }, { id: 'asc' }],
       take: WAITING_LIMIT,
       select: WAITING_SELECT,
     });

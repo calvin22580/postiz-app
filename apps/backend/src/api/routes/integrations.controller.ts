@@ -133,12 +133,13 @@ export class IntegrationsController {
   }
 
   @Get('/list')
-  async getIntegrationList(@GetOrgFromRequest() org: Organization) {
+  // OURS (2026-12-15): an assistant review must not trigger provider scope repair.
+  async getIntegrationList(@GetOrgFromRequest() org: Organization, @Query('review') review?: string) {
     const list = await this._integrationService.getIntegrationsList(org.id);
 
     // the permissions of channels connected before they were saved, read in
     // the background: the next load has them
-    this._integrationService.fillMissingScopes(org.id, list).catch(() => {});
+    if (review !== '1') this._integrationService.fillMissingScopes(org.id, list).catch(() => {});
 
     return {
       integrations: await Promise.all(
