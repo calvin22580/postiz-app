@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OURS: run the same static markup and script the owner gets, with no app or network.
+// OURS (2026-12-15): run the same static markup and script the owner gets, with no app or network.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -69,6 +69,23 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(read('index.html')).not.toContain('· LinkedIn');
 });
 
+it('shows where templates are used and keeps the chat demo separate from setup', () => {
+  const home = html(read('index.html'));
+  expect(home.querySelector('h1')?.textContent).toContain('social posts');
+  const lede = home.querySelector('.intro .lede')!.textContent;
+  expect(lede).toContain('weekly drafts');
+  expect(lede).toContain('You decide what to schedule');
+  expect(lede).toContain('graphic template in your brand colours');
+  expect(home.querySelector('#how')?.textContent).toContain('When AI writing is off, templates');
+  expect(home.querySelector('#how')?.textContent).toContain('Graphics use templates');
+  expect(home.querySelector('#how')?.textContent).toContain('fewer days');
+  const chat = home.querySelector('#chat')!;
+  expect(chat.querySelector('.demo-note')?.textContent).toContain('assistant and its provider');
+  expect(chat.querySelector('#copy-request')?.textContent).toBe('Copy chat prompt');
+  expect(chat.querySelector('#first-request')?.textContent).toContain('Don’t use tools or connect to anything');
+  expect(home.querySelector('#pricing')?.textContent).toContain('If we offer you a 14-day free trial');
+});
+
 it('explains the invitation before asking visitors to verify their email', () => {
   const firstAnswer = html(read('index.html')).querySelector('.faq details p');
   expect(firstAnswer?.textContent).toMatch(/(?:access|invit).*verify your email/i);
@@ -90,6 +107,13 @@ it('keeps every early access link independent of edits while self-service sign-u
     const source = read(path);
     const page = html(source);
     expect(page.querySelector(`header a[href="${LOGIN_URL}"]`), path).toBeTruthy();
+    expect(page.body.textContent, path).not.toMatch(
+      /our AI drafts|uses AI to write|AI (?:makes|creates) graphics|invited businesses get|every weekday|only you can schedule|full access/i,
+    );
+    if (page.querySelector('#example .week') && page.querySelector('#how')) {
+      expect(page.querySelector('#example')?.textContent, path).toContain('graphic templates');
+      expect(page.querySelector('#how')?.textContent, path).toContain('When AI writing is off');
+    }
     const headerCta = page.querySelector('header a.btn-butter');
     expect(headerCta?.getAttribute('href'), path).toBe(ACCESS_URL);
     expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Request early access');

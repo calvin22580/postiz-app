@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OURS (2026-12-14): keep the static journey usable without a login or client script.
+// OURS (2026-12-15): keep the static journey usable without a login or client script.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -32,8 +32,11 @@ it.each(channels)('shows an example and the requirements for %s before asking fo
   ]) expect(main.querySelector('a[href="' + target + '"]'), target).toBeTruthy();
   expect(main.querySelector('#draft #first-request')?.textContent)
     .toContain('Show the draft here. Don’t save, schedule or publish it.');
-  expect(main.querySelector('#copy-request[hidden]')).toBeTruthy();
-  expect(main.querySelector('.closing')?.textContent).toContain('Only you can schedule it in Calendar');
+  expect(main.querySelector('#copy-request[hidden]')?.textContent).toBe('Copy chat prompt');
+  expect(main.querySelector('#draft .copy')?.textContent).toContain('assistant and its provider');
+  expect(main.querySelector('#first-request')?.textContent).toContain('Don’t use tools or connect to anything');
+  expect(main.querySelector('.closing')?.textContent).toContain('The connection can’t publish or schedule');
+  expect(main.querySelector('.closing')?.textContent).toContain('An authorised team member can schedule in the Calendar editor');
   expect(doc.querySelector('form, iframe, script[src^="http"], img[src^="http"]')).toBeNull();
 });
 

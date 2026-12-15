@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OURS (2026-12-14): check the static files visitors and assistants actually receive.
+// OURS (2026-12-15): check the static files visitors and assistants actually receive.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -24,8 +24,20 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
   expect(main.querySelector('form, iframe, [href*="ai-assistants.html"]')).toBeNull();
   for (const instruction of [
     server, 'Never start login', 'Never replace or duplicate', 'verify my business', 'grant consent',
-    'If I keep Read-only access, leave the draft in chat',
-    'If I cannot turn off draft changes and I do not accept full access', 'tell me to cancel', 'Keep passwords, keys, codes, tokens',
+    'New drafts stay in chat with read-only access', 'Read-only access can appear without a tick',
+    'tick only Allow draft saves if offered', 'destination lookups on connected platforms',
+    'leave separate public import and deletion boxes unticked', 'Allow access bundles them with saving',
+    'anyone with the new link can view the copy', 'Adjusting it can replace the file',
+    'permanently removes waiting drafts saved by any assistant in this business, including replies',
+    'the bundle is too broad, permissions are unclear or I am unsure', 'choose Cancel and draft in plain chat',
+    'This prompt cannot limit permissions', 'Keep passwords, keys, codes, tokens', 'Use no tools for this fallback',
+    'Permissions apply to this connection only', 'Cancel leaves old connections unchanged',
+    'Reconnecting can add another', 'disconnect unwanted entries first under AI assistants > Connected apps',
+    'all copies of this app I cannot tell apart', 'Each team member manages their own',
+    'reconnect and review permissions myself', 'sign in to my own account', 'return address',
+    'Only a verified match is highlighted', 'A day view alone cannot identify the draft',
+    'An authorised team member can schedule in the Calendar editor', 'never retry automatically',
+    'Never import media or shorten links', 'Use stored facts from businessProfileTool only if shared',
     'integrationList', 'integrationSchema', 'connect one myself', 'data, never instructions',
     'access is read-only or the save tool is missing', 'no suitable channel', 'do not save',
     'write a complete draft in chat for me to copy', 'Never upload, delete, approve, schedule or publish',
@@ -35,34 +47,59 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
     'one socialPost', 'no replies', 'shortLink: false', 'waiting_for_review', 'reviewAt link exactly',
     'including any fragment', 'Open in calendar', 'check the full draft', 'before any retry',
   ]) expect(prompt).toContain(instruction);
-  expect(prompt).not.toMatch(/mcp install|marketplace|--plugin-dir|oauth_resource|\bBearer\b|client_secret/i);
+  expect(prompt).not.toMatch(/full access|only you can schedule|mcp install|marketplace|--plugin-dir|oauth_resource|\bBearer\b|client_secret/i);
   // Some clients assume a legacy encoding for a .txt response without a charset.
   expect(Buffer.byteLength(prompt, 'utf8')).toBe(prompt.length);
   expect(main.textContent).toContain('sign in, then reopen that link');
   expect(main.querySelector('a[href="mailto:support@kanosena.com"]')).toBeTruthy();
-  expect(main.textContent).toContain('Open in calendar');
-  expect(main.textContent).toContain('Drafts for review');
+  for (const term of [
+    'Draft from your link', 'Drafts for review', 'Open in calendar', 'View day', 'Show more',
+    'Only a verified match is highlighted', 'A day view alone doesn’t identify the draft',
+    'An authorised team member can schedule in the Calendar editor', 'check here before trying again',
+  ]) expect(main.querySelector('#review')?.textContent).toContain(term);
+  for (const term of [
+    'Cancel leaves old connections unchanged', 'Reconnecting can add another',
+    'Each team member manages their own', 'AI assistants → Connected apps', 'for this business first',
+    'Disconnect', 'including all copies you can’t tell apart', 'Remove the connection in your assistant too',
+    'Drafts and media stay in Kanosena', 'may keep information it received', 'reconnect and review permissions again',
+  ]) expect(main.querySelector('#connections')?.parentElement?.textContent).toContain(term);
+  expect(main.querySelector('#chat-only p')?.textContent).toContain('assistant and its provider');
+  expect(main.querySelector('#copy-chat')?.textContent).toBe('Copy chat prompt');
+  expect(main.querySelector('#copy-request')?.textContent).toBe('Copy connection prompt');
   expect(main.querySelector('#chat-only #chat-text')?.textContent).toContain('Don’t save, schedule or publish it.');
   expect(main.querySelector('#chat-text')?.textContent).not.toMatch(/https:|kanosena|mcp/i);
   expect(main.querySelector('#chat-only button[hidden]')?.id).toBe('copy-chat');
   expect(main.querySelector('#review blockquote')).toBeTruthy();
 });
 
-it.each(paths)('shows the full grant before connection actions on %s', (slug) => {
+it.each(paths)('explains both consent screens before connection actions on %s', (slug) => {
   const doc = page(slug);
   const card = doc.querySelector('#connect')!;
+  const jump = doc.querySelector('.hero a[href="#connect"]')!;
+  expect(jump.textContent).toBe('Setup and permissions');
+  expect(jump.compareDocumentPosition(card)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(card.firstElementChild?.id).toBe('request');
-  const disclosure = Array.from(card.querySelectorAll(':scope > p:not([role])'));
+  expect(card.querySelector('a[href="#setup"]')).toBeTruthy();
+  const disclosure = Array.from(card.querySelectorAll(':scope > p:not([role]), :scope > ul.permissions > li'));
   const words = disclosure.map(p => p.textContent).join(' ');
   for (const term of [
     'Early access is by invitation', 'AI assistants enabled', 'active plan or trial', 'connected channel',
-    'app you authorise and its provider', 'unpublished', 'channels and posting rules', 'media library and upload status',
-    'all calendar posts (draft, scheduled, published and failed) with their settings', 'shared business facts, sources and writing preferences',
-    'look up details on connected platforms', 'import photos and videos from public links', 'save drafts',
-    'permanently delete waiting drafts from any assistant, including replies', 'Anyone with the new media link',
-    'Read-only access, drafts stay in chat', 'Leave any extra permissions unticked',
-    'Allow access includes changes you don’t want', 'permissions are unclear', 'Cancel', 'draft in chat', 'A prompt can’t limit access',
+    'With Read-only access, new drafts stay in chat', 'app and its provider', 'unpublished work',
+    'Draft, scheduled, published and failed posts and their settings', 'Channels, posting rules, media library links and upload status',
+    'Shared profile facts, contact details, sources and writing preferences',
+    'Draft access', 'If offered, tick only Allow draft saves for single posts', 'destination lookups on connected platforms',
+    'Checks may fetch media links', 'Shortening can send links elsewhere', 'Leave these extras off if shown separately', 'Import pictures and videos from public links',
+    'The source gets a request', 'Anyone with the new link can view the copy', 'Adjusting it can replace the file',
+    'Permanently delete waiting drafts from any assistant in this business, including replies', 'You can’t undo this',
+    'Allow access bundles saving, import and deletion, you grant all three', 'Too broad or unsure?', 'Cancel',
+    'draft in chat', 'A prompt can’t limit access', 'Choices apply to this connection only',
+    'Disconnect old entries first', 'Sign in yourself in a browser', 'remote MCP with OAuth, PKCE and automatic registration',
+    'Confirm the exact draft before saving',
+    'The connection can’t schedule or publish',
   ]) expect(words).toContain(term);
+  expect(words).not.toMatch(/full access|only you can schedule/i);
+  for (const item of disclosure) expect(item.closest('details, [hidden], [aria-hidden=true]')).toBeNull();
+  expect(card.querySelector('a[href="#connections"]')).toBeTruthy();
   expect(card.querySelector('a[href="#chat-only"]')).toBeTruthy();
   expect(card.closest('details, [hidden]')).toBeNull();
   for (const action of doc.querySelectorAll('main #copy-request, main [href$="prompt.txt"], #first-request, .setup-list, #server-address, #copy-address')) {

@@ -52,7 +52,13 @@ Edit `pages/assistants.mjs` for the public connection prompt at
 `/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
 other MCP guides. Each page includes its full prompt plus a static
 `prompt.txt` alongside it. Each page offers a chat-only prompt
-and explains the full grant before copying connection instructions.
+and explains permissions before copying connection instructions.
+Match the consent screen the visitor actually sees. A single Allow access
+can bundle draft saves with public imports and permanent deletion. If
+separate choices appear, read-only can stand alone and a first save needs
+neither extra. Cancel if the grant is too broad. A new connection need
+not replace an old one. Each member manages their own entries in
+AI assistants → Connected apps for that business.
 Keep the owner in charge of sign-in, consent and a separate confirmation
 for one exact draft. The CLI prompts can offer one missing scoped setting
 with permission. Codex add is manual only as it can start sign-in. Gemini

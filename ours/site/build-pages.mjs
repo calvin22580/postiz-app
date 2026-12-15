@@ -1,4 +1,4 @@
-// OURS (2026-12-14): assembles the home and sample templates with the shared site frame.
+// OURS (2026-12-15): assembles the home and sample templates with the shared site frame.
 // Builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs and pages/roofers.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
@@ -38,17 +38,16 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
   '/': '2026-12-15',
-  '/sample-week/': '2026-12-14',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-14'])),
+  '/sample-week/': '2026-12-15',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-15'])),
   [ACCOUNTS_PATH]: '2026-12-15',
   [UPDATES_PATH]: '2026-12-15',
-  [`${HUB_PATH}dental-practices/`]: '2026-12-14',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-15'])),
   [AI_PATH]: '2026-12-15',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-15'])),
   [HUB_PATH]: '2026-12-14',
-  [`${HUB_PATH}tradespeople/`]: '2026-12-14',
   [ROOFERS_PATH]: '2026-12-14',
-  [ABOUT_PATH]: '2026-12-14',
+  [ABOUT_PATH]: '2026-12-15',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -348,7 +347,7 @@ ${header}
             <a class="btn btn-butter" href="${ACCESS_URL}">Request early access</a>
             <a class="btn btn-ghost" href="${t.slug === 'tradespeople' ? '/sample-week/' : '#example'}">${t.slug === 'tradespeople' ? 'Try a sample week' : 'See example drafts'}</a>
           </div>
-          <p class="small">Access is by invitation. Invited businesses get a 14-day free trial with no card needed and no automatic charge.</p>
+          <p class="small">Access is by invitation. If offered, the 14-day free trial needs no card and has no automatic charge.</p>
         </div>
         ${tradeArt(t)}
       </div>
@@ -405,7 +404,7 @@ ${header}
     <div class="wrap">
       <div class="section-head">
         <h2>Weekly drafts, <span class="hl">ready to review</span></h2>
-        <p>Kanosena writes weekly social drafts with branded graphics in your colours, based on your business details and your website if you have one. Here is how a few drafts could look for a made-up business.</p>
+        <p>Kanosena drafts posts from your business profile. Pair them with graphic templates in your colours. Here’s an example for a fictional business.</p>
       </div>
       <div class="week" aria-label="Example of the weekly approval screen for a made-up business">
         <div class="week-top">
@@ -416,7 +415,7 @@ ${header}
         ${t.example.cards.map(card).join('\n        ')}
         </div>
         <p class="week-note">This is an illustration. <a href="/sample-week/">Try editing a sample week</a>.</p>
-        <p class="week-note">Drafts are built from your business profile — and show the source page when pulled from your website. Edit any word before you approve it, or ask for a new version.</p>
+        <p class="week-note">Drafts are built from your business profile — and show the source page when pulled from your website. Edit any word before you approve it.</p>
       </div>
     </div>
   </section>
@@ -429,8 +428,8 @@ ${header}
       </div>
       <ul class="helps">
         <li><b>Share your business details</b><span>Once you have access, verify your email and add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
-        <li><b>We draft your posts</b><span>We write from your profile and add simple graphics in your colours. A short profile can mean fewer drafts.</span></li>
-        <li><b>You review and edit</b><span>Keep the words you like, edit any draft, reject it or ask for a new version.</span></li>
+        <li><b>We draft your posts</b><span>When AI writing is off, we use templates to turn your details into posts. A short profile can mean fewer drafts covering fewer days.</span></li>
+        <li><b>You review and edit</b><span>Keep the words you like, edit any draft, reject it or ask for a new version where available.</span></li>
         <li><b>You choose what to share</b><span>Approving a weekly draft doesn’t schedule it. Copy the text you want, or separately schedule posts in your calendar on supported connected channels where available. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
       </ul>
     </div>
@@ -595,7 +594,7 @@ ${pageHeader}
       ${bc.html}
       ${heroContent ?? `<span class="eyebrow">${esc(eyebrow)}</span>
       <h1>${h1Html}</h1>
-      <p class="lede">${esc(lede)}</p>`}
+      <p class="lede">${esc(lede)}${path.startsWith(AI_PATH) ? ' <a href="#connect">Setup and permissions</a>' : ''}</p>`}
     </div>
   </div>
 
@@ -636,8 +635,8 @@ function aboutPage() {
   <section id="what">
     <div class="wrap narrow prose">
       <h2>What we do</h2>
-      <p>Small businesses know social media matters, but writing posts every week takes time most owners don’t have. Kanosena uses your business details — and your website if you have one — to draft weekly social posts with simple graphics in your colours. Approving a weekly draft doesn’t schedule it. You can copy the text or separately schedule posts in your calendar on supported connected channels where available.</p>
-      <p>Access is by invitation for now. Invited businesses get a 14-day free trial with no card needed and no automatic charge when it ends. You can connect Facebook Pages, linked Instagram professional accounts, Tumblr blogs and Discord servers, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>Kanosena turns your business details into weekly social posts. Graphics use templates in your brand colours. When AI writing is off, the words come from templates too. Approving a weekly draft doesn’t schedule it. You can copy the text or separately schedule posts in your calendar on supported connected channels where available.</p>
+      <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. You can connect Facebook Pages, linked Instagram professional accounts, Tumblr blogs and Discord servers, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -968,8 +967,8 @@ function roofersPage() {
 }
 
 const request = `<div class="first-request">
-          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t save, schedule or publish it.</p>
-          <button class="btn btn-violet" id="copy-request" hidden>Copy first request</button>
+          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
+          <button class="btn btn-violet" id="copy-request" hidden>Copy chat prompt</button>
           <p role="status" id="copy-status"></p>
         </div>`;
 

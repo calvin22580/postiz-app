@@ -1,10 +1,11 @@
-/* OURS (2026-12-14): connection guides only. */
+/* OURS (2026-12-15): connection guides only. */
 main .wrap { max-width: 1060px }
 .hero { text-align: center; padding: 22px 0 104px }
 .hero .crumbs ol { margin-bottom: 18px }
 .hero .eyebrow { margin-bottom: 6px }
 .hero h1 { margin: auto; max-width: none }
 .hero .lede { margin: 16px auto 0; max-width: 32em; text-wrap: balance }
+.hero .lede a { display: block; width: fit-content; margin: 6px auto 0; color: inherit; font-weight: 700 }
 .guide-start, .guide-pair {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(28px, 5vw, 72px); align-items: start;
@@ -21,6 +22,9 @@ main .wrap { max-width: 1060px }
 }
 .guide-start h2 { font-size: clamp(21px, 2vw, 25px) }
 .guide-start p, .guide-block p { margin-top: 12px; line-height: 1.48 }
+.permissions { margin: 8px 0 0; padding-inline-start: 1.2em; line-height: 1.4 }
+.permissions li + li { margin-top: 6px }
+#connections { margin-top: 24px }
 .prompt-card #copy-request { margin: 0 }
 .prompt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; margin-top: 18px }
 .guide-start a, .guide-block a { font-weight: 700 }
@@ -105,7 +109,7 @@ ul.setup-list li::before { content: "→"; background: var(--k-pool) }
   .hero h1 { line-height: 1.42 }
   .hero .lede { margin-top: 12px; font-size: 17px }
   .guide-start { margin-top: -44px }
-  .guide-start p { font-size: 16px }
+  .guide-start p, .permissions { font-size: 16px }
   .client-list a { padding: 14px }
   .server button { margin-left: 0 }
   .setup-list li { padding: 18px }

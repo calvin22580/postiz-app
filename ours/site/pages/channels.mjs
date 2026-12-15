@@ -1,4 +1,4 @@
-// OURS (2026-12-14): first posts for the current public channels. All examples are fictional.
+// OURS (2026-12-15): first posts for the current public channels. All examples are fictional.
 export const CHANNELS_PATH = '/channels/';
 export const channelPath = platform => CHANNELS_PATH + platform.icon + '/';
 
@@ -119,19 +119,19 @@ export function channelPage(platform, esc, accountsPath, aiPath, accessUrl) {
   <section id="draft" class="wrap split">
     <div class="copy">
       <h2>Draft without a channel</h2>
-      <p>Paste this request into your usual chat. You can copy the finished draft without connecting Kanosena.</p>
+      <p>Use a plain chat with tools off. Your assistant and its provider can see what you paste. Leave out personal details. No Kanosena connection needed.</p>
       <p>Prefer to try editing first? <a href="/sample-week/">Edit a roofer’s sample week</a> without signing in.</p>
     </div>
     <div class="first-request">
-      <p id="first-request" tabindex="0">${esc(prompt)} Show the draft here. Don’t save, schedule or publish it.</p>
-      <button class="btn btn-violet" id="copy-request" hidden>Copy request</button>
+      <p id="first-request" tabindex="0">${esc(prompt)} Don’t use tools or connect to anything. Show the draft here. Don’t save, schedule or publish it.</p>
+      <button class="btn btn-violet" id="copy-request" hidden>Copy chat prompt</button>
       <p role="status" id="copy-status"></p>
     </div>
   </section>`,
     pageClosing: `<section class="closing">
     <div class="wrap">
       <h2>Ready to save a draft?</h2>
-      <p>If assistant access is enabled, saving needs an active plan or trial, a connected channel and draft permission. Confirm the exact draft before saving. Your assistant can’t publish. Only you can schedule it in Calendar.</p>
+      <p>Saving from chat needs assistant access, an active plan or trial, a connected channel and draft permission. Check permissions first and confirm the exact draft. The connection can’t publish or schedule. An authorised team member can schedule in the Calendar editor.</p>
       <p>For an invitation, email support@kanosena.com.</p>
       <div class="ctas">
         <a class="btn btn-butter" href="${accessUrl}">Request early access</a>

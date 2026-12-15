@@ -1,4 +1,4 @@
-// OURS: content for the kanosena.com guide pages ("Social media for your
+// OURS (2026-12-15): content for the kanosena.com guide pages ("Social media for your
 // trade"). build-pages.mjs turns this into static HTML under
 // public/social-media-for/. Edit the words here, then run the build.
 //
@@ -75,7 +75,7 @@ export const trades = [
     faq: [
       ['Will you post offers or prices I haven’t mentioned?', 'No. Drafts are written from your business profile and website if you share one. If a price or an offer isn’t there, it won’t appear in a post. You can update your business profile at any time.'],
       ['Can I change a post before it goes out?', 'Yes. Edit any word, reject a post or ask for a new version. Scheduling is a separate step. You can change or cancel a scheduled post before it goes out.'],
-      ['Do I need to take photos?', 'No. Each draft comes with a simple branded graphic in your own colours, so you have something ready to review even when there is no time for photos.'],
+      ['Do I need to take photos?', 'No. Choose a graphic template in your brand colours when there’s no time for photos.'],
     ],
   },
 
@@ -136,7 +136,7 @@ export const trades = [
     },
     faq: [
       ['Will you mention treatments I don’t offer?', 'No. Drafts are written from the business profile you check (and your website if you share one). If a treatment isn’t there, it won’t appear in a post.'],
-      ['Will you use photos of my clients?', 'No. Each post comes with a simple branded graphic in your colours. If you post photos of clients yourself, get their agreement first.'],
+      ['Will you use photos of my clients?', 'No. You can choose a graphic template in your colours. If you post photos of clients yourself, get their agreement first.'],
       ['Can I stop a post at the last minute?', 'Yes. You can change or cancel a scheduled post at any time before it goes out.'],
     ],
   },
@@ -396,7 +396,7 @@ export const trades = [
     },
     faq: [
       ['Will posts call our dentists specialists?', 'Only if your business profile or website says so. Drafts are written from your profile, and you check every draft before sharing it.'],
-      ['Will you post before-and-after photos?', 'No. Each post comes with a simple branded graphic in your colours. We don’t create or alter clinical photos.'],
+      ['Will you post before-and-after photos?', 'No. You can choose a graphic template in your colours. We don’t create or alter clinical photos.'],
       ['Which platforms do you post to?', 'You can schedule posts for a Facebook Page, a linked Instagram professional account, Tumblr or a Discord server. LinkedIn Pages are on the way.'],
     ],
   },
