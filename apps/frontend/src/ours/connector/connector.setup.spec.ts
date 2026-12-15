@@ -68,6 +68,14 @@ describe('signed-out guide', () => {
     expect(screen.getByTestId('connector-what-it-can-do').textContent).toMatch(
       /Read-only access.*Draft access adds saves.*public media copies.*waiting drafts.*each need a separate tick/
     );
+    const access = screen.getByTestId('connector-what-it-can-do');
+    expect(access.textContent).toMatch(/unpublished posts.*app and its provider.*business ID.*Anyone with the new link/);
+    expect(access.compareDocumentPosition(screen.getByTestId('connector-add-to-claude')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(guidance).toContain('Earlier draft access needs fresh sign-in and explicit consent');
+    expect(guidance).toContain('Unchanged read-only connections can stay as they are');
+    expect(screen.getByText('saveDraftsForReview').parentElement?.textContent).toContain('Never use a scheduling tool instead');
+    expect(screen.getByText(/leave all boxes unticked/, { selector: 'p' }).textContent).toContain('tick only “Allow draft saves”');
+    expect(screen.getByText(/bundles saves, imports and deletion/).textContent).toContain('choose Cancel');
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -125,12 +133,12 @@ describe('signed-out guide', () => {
     expect(shortcut(client, setup)).toBeUndefined();
     expect(screen.queryByRole('link', { name: /Open in (VS Code|Cursor)/ })).toBeNull();
     expect(screen.queryByText('Copy address')).toBeNull();
-    expect(screen.queryByText(/First time with/)).toBeNull();
+    expect(screen.queryByText(/Want to save a draft for review/)).toBeNull();
     fireEvent.click(button('Copy prompt'));
     await screen.findByText('Copied');
     const prompt = clipboard.mock.calls[0][0];
     expect(prompt).toMatch(/Use only facts I supply.*Do not attempt setup, call tools or save anything/);
-    expect(prompt).not.toMatch(/integrationSchedulePostTool|mcp add|MCP: Add Server|MCP settings|api\/connector/);
+    expect(prompt).not.toMatch(/saveDraftsForReview|connect to Kanosena|integrationSchedulePostTool|mcp add|MCP: Add Server|MCP settings|api\/connector/);
   });
 
   it('keeps validated desktop shortcuts and manual setup for self-hosted servers', () => {
@@ -189,8 +197,9 @@ describe('AI assistants', () => {
       await screen.findByText('Copied');
       const prompt = clipboard.mock.calls.at(-1)![0];
       expect(prompt).toBe(starterPrompt(key, setup));
-      expect(prompt).not.toMatch(/private/i);
-      expect(prompt).toMatch(/^Write one useful social post.*plain UK English.*complete draft in chat first, then offer/);
+      expect(prompt).not.toMatch(/\bprivate\b|bakery|private-id|private-group|private-app|private-channel/i);
+      expect(prompt).toMatch(/^Write one useful social post.*plain UK English.*one short message.*customers to do.*public facts.*No checklist/);
+      expect(prompt).toMatch(/Before setup or tools.*complete draft in chat first, ready to copy/);
       expect(prompt).toMatch(/Never request credentials, start login, grant consent or bypass restrictions/);
       expect(prompt).toContain('Never change callbacks or use a relay');
       if (key === 'vscode' || key === 'cursor') continue;
@@ -207,12 +216,47 @@ describe('AI assistants', () => {
       expect(prompt).toMatch(/integrationList.*integrationSchema.*length limits.*settings.*required media/);
       expect(prompt).toMatch(/permission.*listDiscordChannels.*listPinterestBoards.*Confirm the destination.*Never guess IDs/);
       expect(prompt).toMatch(/exact wording.*channel.*media.*time zone.*explicit confirmation.*one draft/);
-      expect(prompt).toMatch(/Only then call integrationSchedulePostTool once.*one socialPost item.*one post in postsAndComments/);
+      expect(prompt).toMatch(/Only then call saveDraftsForReview once.*one socialPost item.*one post in postsAndComments/);
       expect(prompt).toMatch(/no replies.*UTC.*shortLink: false/);
       expect(prompt).toContain('Never upload, delete, approve, schedule or publish');
       expect(prompt).toMatch(/only for waiting_for_review.*reviewAt exactly.*#draft=.*Open in calendar.*View day.*channel, time and preview.*full draft.*editor.*never retry automatically.*check the calendar/);
     }
     expect(request.mock.calls).toEqual([['/ours/connector']]);
+  });
+
+  it.each(['hosted', 'self-hosted'])('keeps the same opening and consent rules across %s clients', (host) => {
+    const url = host === 'hosted' ? setup.url : 'https://self.example.test:8443/custom/connector';
+    for (const key of Object.keys(clients) as Client[]) {
+      for (const profileShared of [false, true]) {
+        const prompt = starterPrompt(key, { ...setup, url, profileShared });
+        expect(prompt).not.toMatch(/integrationSchedulePostTool|deletePostTool|deleteWaitingAssistantDraft/);
+        const opening = prompt.split('\n')[0];
+        expect(opening).toContain('What would you like customers to do, and what public facts can I use?');
+        expect(opening).toContain('you and your provider see my answers');
+        if (host === 'hosted' && (key === 'vscode' || key === 'cursor')) {
+          expect(prompt).not.toMatch(/connect to Kanosena|saveDraftsForReview|businessProfileTool/);
+          expect(prompt).toContain('Do not attempt setup, call tools or save anything');
+          continue;
+        }
+        expect(opening).toContain('Shall we keep it in chat or connect to Kanosena?');
+        expect(prompt).toMatch(/ready to copy[\s\S]*Stop there unless I ask to connect or save[\s\S]*Only if I ask for setup/);
+        expect(prompt).toContain('Earlier draft access needs fresh sign-in and explicit consent');
+        expect(prompt).toContain('Unchanged read-only connections can stay as they are');
+        expect(prompt).toContain('ask me to sign in again and review permissions myself');
+        expect(prompt).toContain('tell me to sign in myself then reopen the link');
+        expect(prompt).toContain('leave all boxes unticked for read-only access');
+        expect(prompt).toContain('If Allow access bundles saving, import and deletion, accepting grants all three');
+        expect(prompt).toContain('choose Cancel and stay in chat with tools off');
+        expect(prompt).toContain('Do not use an older connection instead');
+        expect(prompt).toContain('Only saveDraftsForReview can save this draft. If the server or client lacks it, stop and keep the post in chat.');
+        expect(prompt).toContain('Never try an older tool or a scheduling tool instead');
+        expect(prompt).toMatch(/explicit confirmation.*ask again.*call saveDraftsForReview once.*one socialPost item.*one post in postsAndComments.*no replies.*shortLink: false/);
+        expect(prompt).toMatch(/only for waiting_for_review.*reviewAt exactly.*#draft=.*verified match.*full draft.*authorised team member.*never retry automatically/);
+        expect(prompt.includes('businessProfileTool')).toBe(profileShared);
+        expect(prompt.includes('shared profile details')).toBe(profileShared);
+        expect(prompt).toContain(url);
+      }
+    }
   });
 
   it('limits agent configuration to permissioned changes on the exact hosted endpoint', () => {
