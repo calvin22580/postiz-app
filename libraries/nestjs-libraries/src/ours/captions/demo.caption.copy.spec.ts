@@ -1,0 +1,161 @@
+// OURS (2026-12-15): fictional first-week profiles, through the real
+// platform and grounding checks. No accounts, providers or stored drafts.
+import { describe, expect, it } from 'vitest';
+import { CheckedCaption, groundCaptions } from './caption.grounding';
+import { CAPTION_PLATFORMS, CaptionFact, POSTING_DAYS } from './caption.plan';
+import { DemoCaptionWriter } from './writers/demo.caption.writer';
+import { momentsForWeek, momentToFact } from '../seasonal/seasonal.service';
+
+const writer = new DemoCaptionWriter();
+const fact = (field: CaptionFact['field'], value: string, index = 0): CaptionFact =>
+  ({ id: `${field}.${index}`, field, value });
+const roof = [fact('businessName', 'Example Roofing'), fact('services', 'Clay tile replacement')];
+const dates = (week: string) => momentsForWeek('england', week).filter((m) => m.usedInPosts).map(momentToFact);
+const ids = (post: CheckedCaption) => post.facts.map((f) => f.id);
+const write = async (facts: CaptionFact[]) => {
+  const { raw, usages } = await writer.write({ facts, tone: 'warm', days: [...POSTING_DAYS] });
+  expect(usages).toEqual([]);
+  return groundCaptions(raw, facts, POSTING_DAYS.length);
+};
+const week = async (facts: CaptionFact[]) => {
+  const { captions, reasons } = await write(facts);
+  expect(reasons).toEqual([]);
+  return captions;
+};
+const rewrite = async (facts: CaptionFact[], post: CheckedCaption, attempt = 0) => {
+  const { raw, usages } = await writer.rewrite({
+    facts, tone: 'warm', day: POSTING_DAYS[post.day], platform: post.platform,
+    theme: post.theme, current: post.text, attempt,
+  });
+  expect(usages).toEqual([]);
+  const { captions, reasons } = groundCaptions(raw, facts, 1);
+  expect(reasons).toEqual([]);
+  expect(captions).toHaveLength(1);
+  expect(captions[0]).toMatchObject({ theme: post.theme, platform: post.platform, facts: post.facts });
+  expect(captions[0].text).not.toBe(post.text);
+  return captions[0];
+};
+
+// The detail filter catches invented numbers and offers. These unsupported
+// implications can still pass it, including the old "always happy" line.
+const ungrounded = /\b(happy|glad|love|proud|thanks|always|any time|welcome|customers|clients|team|businesses|homeowners|open|closed|available|availability|discount|sale|book|today|hurry|guarantee|expert|trusted|reviews?|results?|advice for|eligible|diagnosis|symptoms|personal details|comments?)\b|[£%\d]/i;
+
+describe('demo copy for a first week', () => {
+  it('starts with the service and a practical question, without padding the week', async () => {
+    const posts = await week(roof);
+    expect(posts).toHaveLength(CAPTION_PLATFORMS.length);
+    for (const post of posts) {
+      expect(post.day).toBe(0);
+      expect(post.theme).toBe('Spotlight: Clay tile replacement');
+      expect(ids(post)).toEqual(['businessName.0', 'services.0']);
+      expect(post.text).toMatch(/^Clay tile replacement[\s\S]*what’s included\?/i);
+      expect(post.text).toContain('Example Roofing');
+      expect(post.text).not.toMatch(/christmas|quick hello|spotlight/i);
+    }
+    const [facebook, instagram, linkedin] = posts;
+    expect(facebook.text).toBe('Clay tile replacement – what’s included? Message Example Roofing for the details.');
+    expect(instagram.text).toMatch(/\n\n#ExampleRoofing$/);
+    expect(linkedin.text.length).toBeGreaterThan(facebook.text.length);
+    expect(new Set([facebook.text, instagram.text, linkedin.text]).size).toBe(3);
+  });
+
+  it.each(['2026-12-21', '2026-12-28', '2026-11-23'])(
+    'keeps only the nearest supplied occasion conditional, including substitute days, week of %s',
+    async (start) => {
+      const calendar = dates(start);
+      const facts = [...roof, ...calendar];
+      const posts = await week(facts);
+      expect(posts).toHaveLength(2 * CAPTION_PLATFORMS.length);
+      for (const post of posts) {
+        if (post.day === 1) {
+          expect(ids(post)).toEqual(['businessName.0', 'services.0']);
+          expect(post.text).not.toContain(calendar[0].label);
+          continue;
+        }
+        expect(ids(post)).toEqual(['businessName.0', 'services.0', calendar[0].id]);
+        for (const { text } of [post, await rewrite(facts, post)]) {
+          expect(text).toMatch(/^Clay tile replacement/);
+          expect(text).toContain(calendar[0].label);
+          expect(text).toMatch(/if |planning around/i);
+          expect(text).toMatch(/notice|how long|how much time|when to get started/i);
+          expect(text).not.toMatch(ungrounded);
+        }
+      }
+    }
+  );
+
+  it('keeps the richer introduction once and rewrites the older LinkedIn draft', async () => {
+    const intro = fact('whatTheyDo', 'Example Roofing replaces clay tiles.');
+    const facts = [...roof, intro, ...dates('2026-12-21')];
+    const posts = await week(facts);
+    expect(posts).toHaveLength(3 * CAPTION_PLATFORMS.length);
+    const older = 'A quick introduction to Example Roofing. Example Roofing replaces clay tiles. We are always happy to talk to new customers.';
+    const saved = posts.find((p) => p.theme === 'Introducing the business' && p.platform === 'linkedin')!;
+    expect(saved.text).toBe('Example Roofing replaces clay tiles. Ask us what you’d need to arrange before getting started.');
+    for (const post of [...posts, await rewrite(facts, { ...saved, text: older })]) {
+      expect(post.text).not.toMatch(ungrounded);
+      expect(post.text.match(/Example Roofing/g)).toHaveLength(1);
+      if (post.day !== 2) expect(post.text).toContain(intro.value);
+    }
+  });
+
+  it('varies the question for each service and retains punctuation in the saved key', async () => {
+    const facts = [
+      fact('businessName', 'Example Cycles'),
+      fact('services', 'Puncture repairs.'),
+      fact('services', 'Brake adjustments', 1),
+      fact('services', 'Wheel truing', 2),
+    ];
+    const posts = (await week(facts)).filter((p) => p.platform === 'facebook');
+    expect(posts).toHaveLength(3);
+    expect(posts[0].text).toContain('Puncture repairs – what’s included?');
+    expect(posts[1].text).toContain('Brake adjustments – where do you start?');
+    expect(posts[2].text).toContain('Wheel truing – how long should you allow?');
+    for (const post of posts) {
+      expect(post.theme).toBe(`Spotlight: ${facts[post.day + 1].value}`);
+      expect(ids(post)).toEqual(['businessName.0', `services.${post.day}`]);
+      expect((await rewrite(facts, post)).text).not.toMatch(/\.\.|\. –/);
+    }
+  });
+
+  it.each([
+    ['Example Dental', 'Dental check-ups'],
+    ['Example Law', 'Will writing'],
+    ['Example Finance', 'Mortgage advice'],
+  ])('keeps %s enquiries general, including every rewrite voice', async (name, service) => {
+    const facts = [fact('businessName', name), fact('services', service)];
+    for (const original of await week(facts)) {
+      const second = await rewrite(facts, original);
+      const third = await rewrite(facts, second, 1);
+      expect(new Set([original.text, second.text, third.text]).size).toBe(3);
+      for (const { text } of [original, second, third]) {
+        expect(text).toContain(service);
+        expect(text).toContain(name);
+        expect(text.match(/\?/g)).toHaveLength(1);
+        expect(text).not.toMatch(ungrounded);
+      }
+    }
+  });
+
+  it('keeps long qualifications intact, respects shorter platforms and rewrites saved themes safely', async () => {
+    const prefix = 'We replace clay tiles on pitched roofs. '.repeat(9);
+    const facts = [
+      roof[0], fact('services', prefix + 'Excludes garages.'),
+      fact('services', prefix + 'Excludes extensions.', 1),
+    ];
+    const { captions, reasons } = await write(facts);
+    expect(reasons).toEqual([
+      'day 0 x: length', 'day 0 bluesky: length', 'day 1 x: length', 'day 1 bluesky: length',
+    ]);
+    const posts = captions.filter((p) => p.platform === 'linkedin');
+    expect(posts).toHaveLength(2);
+    expect(posts[0].theme).toHaveLength(120);
+    expect(posts[0].theme).toBe(posts[1].theme);
+    for (const post of posts) {
+      expect(post.text).toContain(facts[post.day + 1].value);
+      expect((await rewrite(facts, post)).text).toContain(facts[post.day + 1].value);
+    }
+    await expect(rewrite(facts, { ...posts[1], text: 'An edit without the original service.' }))
+      .rejects.toThrow('Demo mode has no other version');
+  });
+});
