@@ -213,6 +213,36 @@ export const CaptionCard: FC<{
       Copy text
     </CopyButton>
   );
+  // Keep the live region mounted beside the action before its first use.
+  const copyStatus = (
+    <p
+      role="status"
+      data-testid="caption-copy-status"
+      data-outcome={copyShown?.outcome}
+      className={copyShown ? 'basis-full text-[13px] leading-[1.5]' : 'sr-only'}
+    >
+      {copyShown && (
+        <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar && !manualOnly} manualOnly={manualOnly} />
+      )}
+    </p>
+  );
+  // OURS (2026-12-15): offer the saved words before the graphic, but
+  // always let the owner see any details to check before copying.
+  const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
+  const manualCopy = manualDraft && mode === 'view' && (
+    <>
+      <button
+        type="button"
+        data-testid="caption-copy"
+        onClick={copyText}
+        disabled={!!busy}
+        className="min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-btnPrimary disabled:opacity-60"
+      >
+        Copy text
+      </button>
+      {copyStatus}
+    </>
+  );
 
   const act = async (
     kind: NonNullable<typeof busy>,
@@ -287,13 +317,18 @@ export const CaptionCard: FC<{
 
   const header = (
     <div className="flex items-center justify-between gap-[12px] flex-wrap">
-      <div className="flex flex-wrap items-center gap-[10px]">
+      <div className={clsx('flex flex-wrap items-center gap-x-[10px]', manualDraft ? 'flex-1 gap-y-[4px]' : 'gap-y-[10px]')}>
         <img
           src={`/icons/platforms/${caption.platform}.png`}
           alt=""
           className={clsx('h-[24px] w-[24px] rounded-full', rejected && 'grayscale')}
         />
         <span className="text-[15px] font-[600]">{platform.label}</span>
+        {manualDraft && (
+          <span data-testid="caption-status" className="text-[13px] text-textItemBlur">
+            {mode === 'view' ? 'Saved draft' : 'Draft'}
+          </span>
+        )}
         {(!manualOnly || approved) && (
           <span className="text-[14px] text-textItemBlur">
             {newDayjs(shownAt).format('HH:mm')}
@@ -311,22 +346,24 @@ export const CaptionCard: FC<{
           </span>
         )}
       </div>
-      <span
-        data-testid="caption-status"
-        className={clsx(
-          'k-sticker',
-          approved ? 'k-sticker-ok' : rejected ? 'k-sticker-off' : 'k-sticker-wait',
-          justApproved && 'k-sticker-slap'
-        )}
-      >
-        {approved
-          ? APPROVED_STICKER[standing.state]
-          : rejected
-            ? 'Rejected'
-            : manualOnly
-              ? 'Ready to copy'
+      {manualDraft ? (
+        caption.notInProfile.length === 0 && manualCopy
+      ) : (
+        <span
+          data-testid="caption-status"
+          className={clsx(
+            'k-sticker',
+            approved ? 'k-sticker-ok' : rejected ? 'k-sticker-off' : 'k-sticker-wait',
+            justApproved && 'k-sticker-slap'
+          )}
+        >
+          {approved
+            ? APPROVED_STICKER[standing.state]
+            : rejected
+              ? 'Rejected'
               : 'Waiting for your approval'}
-      </span>
+        </span>
+      )}
     </div>
   );
 
@@ -488,6 +525,9 @@ export const CaptionCard: FC<{
               That’s fine if it’s true.
             </div>
           )}
+          {caption.notInProfile.length > 0 && manualCopy && (
+            <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
+          )}
         </div>
         <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
       </div>
@@ -552,7 +592,7 @@ export const CaptionCard: FC<{
       ) : (
         mode === 'view' && (
           <div className="flex gap-[10px] flex-wrap">
-            {inCalendar && copyButton}
+            {!manualDraft && inCalendar && copyButton}
             {destination && (
               <ApproveButton
                 testId="caption-approve"
@@ -562,7 +602,7 @@ export const CaptionCard: FC<{
                 {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
               </ApproveButton>
             )}
-            {!inCalendar && copyButton}
+            {!manualDraft && !inCalendar && copyButton}
             <SecondaryButton
               testId="caption-edit"
               disabled={!!busy}
@@ -603,15 +643,7 @@ export const CaptionCard: FC<{
                 Connect {aPlatform(caption.platform)} channel from your calendar to approve this post.
               </span>
             )}
-            {/* always there, so screen readers hear what copying did */}
-            <p
-              role="status"
-              data-testid="caption-copy-status"
-              data-outcome={copyShown?.outcome}
-              className={copyShown ? 'basis-full text-[13px] leading-[1.5]' : 'sr-only'}
-            >
-              {copyShown && <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar && !manualOnly} />}
-            </p>
+            {!manualDraft && copyStatus}
           </div>
         )
       )}
@@ -621,7 +653,11 @@ export const CaptionCard: FC<{
 
 // What "Copy text" did. When approving won't schedule the post on the owner's
 // own account, it says how to schedule it in the calendar.
-const CopyNote: FC<{ outcome: Copied['outcome']; inCalendar: boolean }> = ({ outcome, inCalendar }) => {
+const CopyNote: FC<{
+  outcome: Copied['outcome'];
+  inCalendar: boolean;
+  manualOnly: boolean;
+}> = ({ outcome, inCalendar, manualOnly }) => {
   const calendar = (
     <Link href="/launches" prefetch={false} className="underline">
       your calendar
@@ -633,6 +669,9 @@ const CopyNote: FC<{ outcome: Copied['outcome']; inCalendar: boolean }> = ({ out
     ) : (
       <>Copied.</>
     );
+  }
+  if (manualOnly) {
+    return <>Your browser didn’t let us copy it. Select the words in this draft and copy them yourself.</>;
   }
   return inCalendar ? (
     <>

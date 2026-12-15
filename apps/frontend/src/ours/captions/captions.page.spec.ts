@@ -326,7 +326,7 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(within(note).queryByRole('link')).toBeNull();
     expect(tabs()).toEqual(['All 3', 'Saved drafts 3', 'Rejected 0']);
     absent(null, 'captions-progress', 'captions-approve-all', 'caption-approve', 'caption-no-channel');
-    expect(screen.getAllByTestId('caption-status').map((el) => el.textContent)).toEqual(['Ready to copy', 'Ready to copy', 'Ready to copy']);
+    expect(screen.getAllByTestId('caption-status').map((el) => el.textContent)).toEqual(['Saved draft', 'Saved draft', 'Saved draft']);
 
     await act(async () => {
       fireEvent.click(screen.getAllByTestId('caption-copy')[0]);
@@ -575,7 +575,7 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(tabs()).toEqual(['All 3', 'Saved drafts 1', 'Approved 1', 'Rejected 1']);
 
     const [draftCard, approvedCard, rejectedCard] = screen.getAllByTestId('caption-card');
-    expect(within(draftCard).getByTestId('caption-status').textContent).toBe('Ready to copy');
+    expect(within(draftCard).getByTestId('caption-status').textContent).toBe('Saved draft');
     expect((within(draftCard).getByTestId('caption-copy') as HTMLButtonElement).disabled).toBe(false);
     expect((within(draftCard).getByTestId('caption-rewrite') as HTMLButtonElement).disabled).toBe(true);
     expect(within(draftCard).getByTestId('caption-check-note').textContent).toContain('Check before sharing');

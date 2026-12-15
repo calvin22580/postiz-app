@@ -10,7 +10,9 @@ import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 const serverFetch = vi.hoisted(() => vi.fn());
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
 // the graphic loads its own preview from the server; it isn't part of this
-vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({ CaptionGraphic: (): null => null }));
+vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({
+  CaptionGraphic: () => createElement('div', { 'data-testid': 'graphic' }),
+}));
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -63,6 +65,7 @@ const props = (over: Partial<Props> = {}): Props => ({
   ...over,
 });
 const card = (p: Props) => createElement(CaptionCard, p);
+const manual: Partial<Props> = { manualOnly: true, destination: null };
 
 const setClipboard = (clipboard: unknown) =>
   Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
@@ -92,6 +95,44 @@ afterEach(() => {
 });
 
 describe('Copy text', () => {
+  it('puts one manual action and its live result in the header, with no automatic copy', async () => {
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    render(card(props({ ...manual, caption: caption({ editedAt: '2026-12-15T09:00:00Z' }) })));
+    const copy = screen.getByRole('button', { name: 'Copy text' });
+    const result = screen.getByRole('status');
+    expect(copy.nextElementSibling).toBe(result);
+    expect(result.textContent).toBe('');
+    expect(result.compareDocumentPosition(screen.getByTestId('caption-text')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('caption-status').textContent).toBe('Saved draft');
+    expect(screen.getByTestId('caption-written-by-ai').textContent).toContain('Written by AI');
+    expect(screen.getByTestId('caption-edited').textContent).toContain('Edited by you');
+    expect(writeText).not.toHaveBeenCalled();
+    copy.focus();
+    await act(async () => fireEvent.click(copy));
+    expect(document.activeElement).toBe(copy);
+    expect(screen.getByRole('status')).toBe(result);
+    expect(result.textContent).toBe('Copied.');
+    expect(writeText.mock.calls).toEqual([[TEXT]]);
+    expect(serverFetch).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('keeps a manual check before copying and selects only the current words on refusal', async () => {
+    setClipboard(undefined);
+    render(card(props({ ...manual, caption: caption({ previousText: NEW_TEXT, notInProfile: ['20% off'] }) })));
+    const copy = screen.getByRole('button', { name: 'Copy text' });
+    const check = screen.getByTestId('caption-check-note');
+    expect(check.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(copy.compareDocumentPosition(screen.getByTestId('graphic')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => fireEvent.click(copy));
+    expect(window.getSelection()?.toString()).toBe(TEXT);
+    expect(copy.nextElementSibling).toBe(screen.getByRole('status'));
+    expect(status().textContent).toContain('copy them yourself');
+    expect(status().textContent).not.toMatch(/above|below|calendar|Copied/);
+    expect(serverFetch).not.toHaveBeenCalled();
+  });
+
   it('copies the saved words exactly as shown and touches nothing else', async () => {
     const writeText = vi.fn(async () => {});
     setClipboard({ writeText });
@@ -253,13 +294,13 @@ describe('Copy text', () => {
     expect(serverFetch).not.toHaveBeenCalled();
   });
 
-  it('waits for the saved edit to come back before offering Copy text again', async () => {
+  it.each([false, true])('waits for the saved edit before offering Copy text again (manual only %s)', async (manualOnly) => {
     let finish = () => {};
     const onChanged = () => new Promise<void>((resolve) => (finish = resolve));
     const writeText = vi.fn(async () => {});
     setClipboard({ writeText });
     serverFetch.mockResolvedValueOnce({ ok: true });
-    const p = props({ onChanged });
+    const p = props({ onChanged, ...(manualOnly ? manual : {}) });
     const { rerender } = render(card(p));
     fireEvent.click(screen.getByTestId('caption-edit'));
     fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: NEW_TEXT } });
@@ -285,18 +326,46 @@ describe('Copy text', () => {
     expect(status().textContent).toBe('');
   });
 
-  it('isn’t offered while editing or rewriting, so unsaved or old words are never copied', () => {
+  it.each([false, true])('isn’t offered while editing or rewriting (manual only %s)', (manualOnly) => {
     setClipboard({ writeText: vi.fn(async () => {}) });
-    render(card(props()));
+    render(card(props(manualOnly ? manual : {})));
 
     fireEvent.click(screen.getByTestId('caption-edit'));
     fireEvent.change(screen.getByTestId('caption-edit-text'), { target: { value: 'Words not saved yet' } });
     expect(screen.queryByTestId('caption-copy')).toBeNull();
+    expect(screen.queryByTestId('caption-copy-status')).toBeNull();
+    if (manualOnly) expect(screen.getByTestId('caption-status').textContent).toBe('Draft');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     fireEvent.click(screen.getByTestId('caption-rewrite'));
     expect(screen.getByTestId('caption-rewrite-panel')).toBeTruthy();
     expect(screen.queryByTestId('caption-copy')).toBeNull();
+    expect(screen.queryByTestId('caption-copy-status')).toBeNull();
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it('disables manual copying during rejection and clears the result when the draft returns', async () => {
+    let finish = () => {};
+    const onChanged = () => new Promise<void>((resolve) => (finish = resolve));
+    serverFetch.mockResolvedValue({ ok: true });
+    const writeText = vi.fn(async () => {});
+    setClipboard({ writeText });
+    const p = props({ ...manual, onChanged });
+    const { rerender } = render(card(p));
+    const copy = screen.getByTestId('caption-copy') as HTMLButtonElement;
+    await act(async () => fireEvent.click(copy));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-reject')));
+    expect(copy.disabled).toBe(true);
+    fireEvent.click(copy);
+    rerender(card({ ...p, caption: caption({ status: 'REJECTED' }) }));
+    await act(async () => finish());
+    expect(screen.queryByTestId('caption-copy')).toBeNull();
+    expect(screen.queryByTestId('caption-copy-status')).toBeNull();
+    await act(async () => fireEvent.click(screen.getByTestId('caption-restore')));
+    rerender(card(p));
+    await act(async () => finish());
+    expect(status().textContent).toBe('');
+    expect(writeText).toHaveBeenCalledTimes(1);
   });
 
   it('blocks a previously opened rewrite panel when a refresh removes the allowance', () => {
