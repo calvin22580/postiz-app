@@ -106,3 +106,7 @@ Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up 
 | 15/12/2026 | `apps/frontend/src/components/launches/calendar.tsx` | Keep assistant cards out of drag and drop, direct owners to the editor for date changes and reserve a line of text inside the review highlight. |
 | 15/12/2026 | `apps/backend/src/api/routes/posts.controller.ts` | Route signed-in group reads through CalendarService to bind each assistant check to the current team membership. |
 | 15/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts` | Resolve assistant media for display without writing repairs to the opened post or its thread. Keep ordinary repairs and worker defaults. |
+| 15/12/2026 | `apps/backend/src/api/routes/public.controller.ts` | Use the public thread policy for share links. Never include unfiltered child rows. |
+| 15/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts`, `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | Keep signed-in reads team-scoped. Restrict preview comments to the same visible posts, including after validation. |
+| 15/12/2026 | `apps/frontend/src/components/launches/calendar.tsx` | Hide the public preview action on unpublished assistant cards and simulated assistant releases. |
+| 15/12/2026 | `libraries/nestjs-libraries/src/chat/tools/integration.schedule.post.ts` | Keep the existing result field and direct users to signed-in review instead of a closed public preview. |

@@ -1,3 +1,4 @@
+import { assistantReviewLink } from '@gitroom/nestjs-libraries/ours/connector/connector.review'; // OURS (2026-12-15): signed-in review only
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
@@ -91,7 +92,7 @@ A single LinkedIn post with one comment
 - postsAndComments array length will be one
 
 Do not use this to update or delete existing posts.
-On success, each item in output contains a previewUrl the user can open to see the post.
+On success, previewUrl takes the user to Kanosena to review their work after signing in.
 If validation fails, the result contains output.errors describing what to fix; the call can be retried with corrected parameters.
 `,
       inputSchema: z.object({
@@ -164,7 +165,7 @@ If validation fails, the result contains output.errors describing what to fix; t
               previewUrl: z
                 .string()
                 .describe(
-                  'Public preview page of the created post, share it with the user'
+                  'Give the user this link to review their work after signing in'
                 ),
             })
           )
@@ -283,11 +284,11 @@ If validation fails, the result contains output.errors describing what to fix; t
               },
             ],
           }, 'MCP');
-          // Same public preview page the calendar "Preview Post" button opens.
+          // OURS (2026-12-15): keep the output key, point to signed-in review.
           finalOutput.push(
             ...output.map((p) => ({
               ...p,
-              previewUrl: `${process.env.FRONTEND_URL}/p/${p.postId}?share=true`,
+              previewUrl: assistantReviewLink(p.postId, post.type === 'draft'),
             }))
           );
         }

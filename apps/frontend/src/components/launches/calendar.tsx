@@ -67,6 +67,7 @@ import {
 import { Button } from '@gitroom/react/form/button';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-11-21): Sandbox label on calendar rows
+import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 
 // Extend dayjs with necessary plugins
@@ -1387,15 +1388,18 @@ export const CalendarItem: FC<{
         ) : (
           <></>
         )}{' '}
-        <div
-          className={clsx(
-            'hidden group-hover:block hover:underline cursor-pointer',
-            post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
-          )}
-          onClick={preview}
-        >
-          <Preview />
-        </div>
+        {/* OURS (2026-12-15): the eye opens an anonymous share link. */}
+        {canSharePreview(post) && (
+          <div
+            className={clsx(
+              'hidden group-hover:block hover:underline cursor-pointer',
+              post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
+            )}
+            onClick={preview}
+          >
+            <Preview />
+          </div>
+        )}
         <div
           className={clsx(
             'hidden group-hover:block hover:underline cursor-pointer',

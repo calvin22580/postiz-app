@@ -1,3 +1,4 @@
+import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
 import { Injectable } from '@nestjs/common';
@@ -36,7 +37,7 @@ export class PostsRepository {
   constructor(
     private _post: PrismaRepository<'post'>,
     private _popularPosts: PrismaRepository<'popularPosts'>,
-    private _comments: PrismaRepository<'comments'>,
+    private _comments: PrismaRepository<'comments' | '$transaction'>, // OURS (2026-12-15): recheck preview on write
     private _tags: PrismaRepository<'tags'>,
     private _tagsPosts: PrismaRepository<'tagsPosts'>,
     private _errors: PrismaRepository<'errors'>,
@@ -1290,9 +1291,24 @@ export class PostsRepository {
     );
   }
 
-  getCommentsForPosts(postIds: string[]) {
-    return this._comments.model.comments.findMany({
+  // OURS (2026-12-15): one preview policy for public links and comments.
+  getPublicPreview(id: string) {
+    return publicPreview(this._post.model, id);
+  }
+
+  // OURS (2026-12-15): read comments in the same snapshot as visibility.
+  getPreviewComments(id: string) {
+    return this._comments.model.$transaction(async tx => {
+      const posts = await publicPreview(tx, id);
+      if (!posts.length) return [];
+      return this.getCommentsForPosts(tx, posts[0].organizationId, posts.map(p => p.id));
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  private getCommentsForPosts(tx: Prisma.TransactionClient, organizationId: string, postIds: string[]) {
+    return tx.comments.findMany({
       where: {
+        organizationId, // OURS (2026-12-15): match the preview team
         postId: {
           in: postIds,
         },
@@ -1312,10 +1328,12 @@ export class PostsRepository {
     });
   }
 
-  getCommentById(id: string) {
+  getCommentById(id: string, organizationId: string, postIds?: string[]) { // OURS (2026-12-15): scope parent comments
     return this._comments.model.comments.findFirst({
       where: {
         id,
+        organizationId, // OURS (2026-12-15): restrict replies to visible posts
+        ...(postIds ? { postId: { in: postIds } } : {}),
         deletedAt: null,
       },
       include: {
@@ -1420,6 +1438,7 @@ export class PostsRepository {
   }
 
   createComment(
+    previewId: string, // OURS (2026-12-15): recheck the original preview after validation
     orgId: string,
     userId: string | null,
     postId: string,
@@ -1432,7 +1451,7 @@ export class PostsRepository {
       anchorQuote?: string;
     } = {}
   ) {
-    return this._comments.model.comments.create({
+    return savePreviewComment(this._comments.model, previewId, { // OURS (2026-12-15): refuse a changed preview
       data: {
         organizationId: orgId,
         userId,
