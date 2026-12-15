@@ -74,7 +74,8 @@ export const returnPlace = (redirectUri?: string) => {
   try {
     const url = new URL(redirectUri || '');
     const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    return { host: loopback ? 'an app on this computer' : url.hostname, loopback };
+    // OURS (2026-12-15): show the return hostname for desktop clients too.
+    return { host: url.hostname, loopback };
   } catch {
     return { host: '', loopback: false };
   }
@@ -222,7 +223,7 @@ const SignedIn: FC<{
       {back.host && (
         <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="consent-return">
           After you choose, you’ll return to <bdi className="font-[600] text-newTextColor [overflow-wrap:anywhere]">{back.host}</bdi>.
-          {back.loopback && ' Only allow this if you started connecting from an app on this computer just now.'}
+          {back.loopback && ' This address points to an app on this computer. Only allow access if you just started connecting from that app.'}
         </p>
       )}
       <div className="flex flex-col gap-[8px]">
@@ -252,7 +253,7 @@ const SignedIn: FC<{
             This connection can save individual posts as drafts, without replies, during an active plan or trial.
             {connector.lookups?.discord && ' It can ask connected Discord servers for channel names and IDs.'}
             {connector.lookups?.pinterest && ' It can ask connected Pinterest accounts for board names and IDs.'}
-            {' '}Checks may fetch media links. Shortening links can send them to another service.
+            {' '}Checks may fetch media links. Shortening links can send the URLs and your business ID to the link service.
           </div>
           {allowWrite && (connector.draftDelete || connector.mediaImport) && (
             <fieldset className="flex flex-col gap-[12px] ps-[26px]">

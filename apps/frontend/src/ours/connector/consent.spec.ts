@@ -116,7 +116,7 @@ describe('consent screen permissions', () => {
     expect(html).not.toMatch(/Pinterest|people to mention|refresh a connection/i);
     expect(html).not.toContain('Anyone with the new link can view the copy');
     expect(html).toContain('Checks may fetch media links');
-    expect(html).toContain('Shortening links can send them to another service');
+    expect(html).toContain('Shortening links can send the URLs and your business ID to the link service');
     expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
     expect(html).not.toMatch(/pictures and videos from public links/i);
     expect(html).toContain('save individual posts as drafts, without replies');
@@ -327,12 +327,13 @@ describe('consent screen return address', () => {
     expect(back.host).toBe('evil.example');
   });
 
-  it('says when it goes back to an app on this computer', () => {
-    expect(returnPlace(returnAddress('pcd_abc', 'http://127.0.0.1:33418/callback', null))).toEqual({
-      host: 'an app on this computer',
-      loopback: true,
-    });
-  });
+  it.each(['localhost', '127.0.0.1', '[::1]'])(
+    'shows the local return host %s with the warning and no port, path or query',
+    (host) => {
+      const target = returnAddress('pcd_abc', `http://${host}:33418/callback?client=sample`, null);
+      expect(returnPlace(target)).toEqual({ host, loopback: true });
+    }
+  );
 
   it('names nothing when there is no address', () => {
     expect(returnPlace(returnAddress('pca_abc', 'https://claude.ai/x', null)).host).toBe('');
