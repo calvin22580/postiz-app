@@ -38,7 +38,7 @@ export const promises = [
   ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
 ];
 
-// Platforms. 'now' includes earlier owners (existingOnly). 'next' = built or
+// Platforms. 'now' includes workspace-specific channels (limitedAccess). 'next' = built or
 // being built, waiting for the platform's approval or our own testing.
 export const platforms = [
   {
@@ -100,8 +100,8 @@ export const platforms = [
   },
   {
     name: 'X',
-    existingOnly: true,
-    note: 'Some earlier accounts have access to X. It isn’t offered to new trial users.',
+    limitedAccess: true,
+    note: 'Access to X depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
     status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
     does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',

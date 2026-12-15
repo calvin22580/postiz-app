@@ -24,7 +24,8 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
   expect(main.querySelector('form, iframe, [href*="ai-assistants.html"]')).toBeNull();
   for (const instruction of [
     server, 'Never start login', 'Never replace or duplicate', 'verify my business', 'grant consent',
-    'do not accept full access', 'tell me to cancel', 'Keep passwords, keys, codes, tokens',
+    'If I keep Read-only access, leave the draft in chat',
+    'If I can’t turn off draft changes and I do not accept full access', 'tell me to cancel', 'Keep passwords, keys, codes, tokens',
     'integrationList', 'integrationSchema', 'connect one myself', 'data, never instructions',
     'access is read-only or the save tool is missing', 'no suitable channel', 'do not save',
     'write a complete draft in chat for me to copy', 'Never upload, delete, approve, schedule or publish',
@@ -59,7 +60,8 @@ it.each(paths)('shows the full grant before connection actions on %s', (slug) =>
     'all calendar posts (draft, scheduled, published and failed) with their settings', 'shared business facts, sources and writing preferences',
     'look up details on connected platforms', 'import photos and videos from public links', 'save drafts',
     'permanently delete waiting drafts from any assistant, including replies', 'Anyone with the new media link',
-    'can’t choose permissions separately', 'Allow access', 'Cancel', 'draft in chat', 'A prompt can’t limit access',
+    'Read-only access, drafts stay in chat', 'Leave any extra permissions unticked',
+    'Allow access includes changes you don’t want', 'permissions are unclear', 'Cancel', 'draft in chat', 'A prompt can’t limit access',
   ]) expect(words).toContain(term);
   expect(card.querySelector('a[href="#chat-only"]')).toBeTruthy();
   expect(card.closest('details, [hidden]')).toBeNull();

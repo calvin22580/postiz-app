@@ -108,7 +108,7 @@ The name "Kanosena" must stay in the main heading of both the homepage and
 this page, and in the `application-name` tag: Google compares the consent
 screen's app name with the page. While Google's OAuth branding human review
 (submitted 10/12/2026) is open, `appPage()` keeps its frozen header and closing
-so `public/app/index.html` stays byte-for-byte unchanged. Its original list includes X for earlier accounts.
+so `public/app/index.html` stays byte-for-byte unchanged. Its original list includes X. The connected accounts page explains how to check availability in a workspace.
 
 ## Legal pages (privacy, terms, data deletion)
 
@@ -170,7 +170,7 @@ and footer as the guides.
   explain why we ask for Google data, which is why the page carries the
   Limited Use sentence. Move a platform from `next` to `now` only once
   customers can connect it on the live app. The homepage omits accounts
-  marked `existingOnly`. Update the FAQ and About text in the same commit.
+  marked `limitedAccess`. Update the FAQ and About text in the same commit.
 - **Updates** is a short dated log of real changes (newest first). Add an
   entry when something changes that a customer would care about: a new
   platform, a new feature switched on, a price change. Never backdate, never

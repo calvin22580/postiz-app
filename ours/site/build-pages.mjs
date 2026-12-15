@@ -32,7 +32,7 @@ const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
 const ROOFERS_PATH = HUB_PATH + 'roofers/';
-const available = platforms.filter(p => p.status === 'now' && !p.existingOnly);
+const available = platforms.filter(p => p.status === 'now' && !p.limitedAccess);
 const channelPaths = available.map(channelPath);
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 // Only significant page edits change the date. Shared navigation can change separately.
@@ -40,8 +40,8 @@ const lastModified = (path) => ({
   '/': '2026-12-15',
   '/sample-week/': '2026-12-14',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-14'])),
-  [ACCOUNTS_PATH]: '2026-12-14',
-  [UPDATES_PATH]: '2026-12-14',
+  [ACCOUNTS_PATH]: '2026-12-15',
+  [UPDATES_PATH]: '2026-12-15',
   [`${HUB_PATH}dental-practices/`]: '2026-12-14',
   [AI_PATH]: '2026-12-15',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-15'])),
@@ -674,8 +674,8 @@ function aboutPage() {
 }
 
 function platformCard(p) {
-  const sticker = p.existingOnly
-    ? '<span class="stk wait">Earlier accounts</span>'
+  const sticker = p.limitedAccess
+    ? '<span class="stk wait">Check access</span>'
     : p.status === 'now'
       ? '<span class="stk ok">Available now</span>'
       : '<span class="stk wait">On the way</span>';
@@ -689,7 +689,7 @@ function platformCard(p) {
 }
 
 function accountsPage() {
-  const earlier = platforms.filter((p) => p.existingOnly);
+  const earlier = platforms.filter((p) => p.limitedAccess);
   const next = platforms.filter((p) => p.status === 'next');
   const body = `<section id="promises">
     <div class="wrap">
@@ -717,7 +717,7 @@ function accountsPage() {
 
   <section id="earlier">
     <div class="wrap">
-      <div class="section-head"><h2>Earlier accounts</h2></div>
+      <div class="section-head"><h2>Available in some workspaces</h2></div>
       <ul class="accts">
         ${earlier.map(platformCard).join('\n        ')}
       </ul>
@@ -834,7 +834,7 @@ function appPage() {
 function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap narrow">
-      <p class="history">These are dated announcements. X is limited to earlier accounts. <a href="/connected-accounts/#now">Check current availability</a>.</p>
+      <p class="history">These are dated announcements. Access to X depends on your workspace. <a href="/connected-accounts/#now">Check current availability</a>.</p>
       <ol class="updates">
         ${updates
           .map(

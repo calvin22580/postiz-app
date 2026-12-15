@@ -39,7 +39,8 @@ it('has a complete static sample and limits new connections to supported account
   expect(accounts.querySelector('#earlier h3')?.textContent).toBe('X');
   expect(home.querySelector('footer [href="/app/"]')).toBeNull();
   expect(home.querySelector('footer [href="/connected-accounts/"]')?.textContent).toBe('Account eligibility');
-  expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toContain('X is limited');
+  expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toBe('Can I connect X?');
+  expect(accounts.querySelector('#earlier')?.textContent).toContain('Check Add Channel in your calendar');
   expect(home.querySelector('.assistant blockquote')?.textContent).toContain(
     'exact text, account, destination, photo and local time. Wait for my confirmation before saving one draft',
   );
