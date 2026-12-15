@@ -6,9 +6,9 @@
 // upstream's OAuth endpoints (GET /oauth/authorize to check the request,
 // POST /oauth/authorize to allow or deny); only the screen is ours, so
 // upstream's own screen at /oauth/authorize is left as it is.
-import { FC, useCallback, useMemo, useState } from 'react';
+import { FC, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import useSWR from 'swr';
+import useSWR, { SWRConfig } from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Logo } from '@gitroom/frontend/components/new-layout/logo';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
@@ -117,7 +117,9 @@ const Problem: FC<{ message: string }> = ({ message }) => (
   </Frame>
 );
 
-export const consentChoice = (consent: Consent, allowWrite: boolean) => ({
+// OURS (2026-12-15): only the approval body carries the displayed session check.
+export const consentChoice = (consent: Consent, allowWrite: boolean, consentCheck?: string) => ({
+  ...(consentCheck ? { consentCheck } : {}),
   resource: consent.resource,
   scope: consent.scope,
   allowWrite: allowWrite && consent.scope === 'mcp:read mcp:write',
@@ -131,17 +133,39 @@ const SignedIn: FC<{
 }> = ({ params, appName, savedRedirect, consent }) => {
   const [allowWrite, setAllowWrite] = useState(false);
   const fetch = useFetch();
-  const { data: connector, error: connectorError } = useConnectorStatus();
+  const { data: connector, error: connectorError, recheck } = useConnectorStatus(true);
+  const login = connector?.consent;
+  const active = useRef(false);
+  useLayoutEffect(() => {
+    active.current = true;
+    const leave = () => { active.current = false; };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      leave();
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, []);
   const [submitting, setSubmitting] = useState(false);
   const [switched, setSwitched] = useState(false);
   const current = connector?.workspace;
-  const workspace = current?.id && current.name?.trim() ? current : null;
+  const workspace = current?.id && current.name?.trim() && login?.account?.trim() &&
+    /^[a-f0-9]{64}$/.test(login.check) ? current : null;
   const [error, setError] = useState('');
   const back = returnPlace(returnAddress(params.client_id, params.redirect_uri, savedRedirect));
 
   const choose = useCallback(
     async (action: 'approve' | 'deny') => {
-      if (action === 'approve' && (!workspace || switched)) return;
+      if (!active.current || submitting || (action === 'approve' && (!workspace || switched))) return;
+      const stop = (message: string) => {
+        setSwitched(true);
+        setError(message);
+        setSubmitting(false);
+      };
       setSubmitting(true);
       setError('');
       const res = await fetch('/oauth/authorize', {
@@ -150,31 +174,38 @@ const SignedIn: FC<{
           client_id: params.client_id,
           state: params.state,
           action,
-          kanosena_connector: consentChoice(consent, allowWrite),
+          kanosena_connector: consentChoice(consent, allowWrite, action === 'approve' ? login?.check : undefined),
           ...(action === 'approve' && workspace ? { organization_id: workspace.id } : {}),
           ...(params.redirect_uri ? { redirect_uri: params.redirect_uri } : {}),
           ...(params.code_challenge ? { code_challenge: params.code_challenge } : {}),
           ...(params.code_challenge_method ? { code_challenge_method: params.code_challenge_method } : {}),
         }),
       }).catch((): null => null);
+      if (!active.current) return;
       if (res?.status === 409) {
-        setSwitched(true);
-        setError('Your organisation changed. Reload this page and check the business name before allowing access.');
-        setSubmitting(false);
-        return;
+        return stop('Your sign-in or organisation changed. Reload this page and check your account and business before allowing access.');
       }
       const body = res?.ok ? await res.json().catch(() => null) : null;
+      if (!active.current) return;
       if (body?.redirect) {
+        if (action === 'approve') {
+          const latest = await recheck().catch((): null => null);
+          if (!active.current) return;
+          if (!latest?.on || latest.consent?.check !== login?.check) {
+            return stop('We couldn’t confirm your sign-in after approval. Check Connected apps under AI assistants before trying again.');
+          }
+        }
         window.location.href = withIssuer(body.redirect, connector?.issuer);
         return;
       }
       // The server may already have accepted the decision. Never repeat it
       // automatically or claim the connection succeeded after a lost reply.
       const problem = res && !res.ok ? await readError(res) : null;
+      if (!active.current) return;
       setError(problem || 'We couldn’t confirm your choice. Please check Connected apps under AI assistants before trying again.');
       setSubmitting(false);
     },
-    [fetch, params, connector?.issuer, switched, workspace, consent, allowWrite]
+    [fetch, params, connector?.issuer, login, recheck, submitting, switched, workspace, consent, allowWrite]
   );
 
   if (connectorError) {
@@ -198,9 +229,9 @@ const SignedIn: FC<{
       </h1>
       <p className="text-[15px] leading-[1.5] [overflow-wrap:anywhere]" data-testid="consent-workspace">
         {workspace ? (
-          <>This app will have access to <strong><bdi>{workspace.name}</bdi></strong>. Check this is the right business before you continue.</>
+          <>You’re signed in as <bdi>{login.account}</bdi>. This app will have access to <strong><bdi>{workspace.name}</bdi></strong>. Check both before you continue.</>
         ) : (
-          'We couldn’t confirm your organisation. Reload this page before allowing access.'
+          'We couldn’t confirm your account and business. Reload this page before allowing access.'
         )}
       </p>
       {back.host && (
@@ -220,7 +251,7 @@ const SignedIn: FC<{
       {consent.scope === 'mcp:read mcp:write' && (
         <div className="flex flex-col gap-[8px]">
           <label className="flex items-center gap-[8px] text-[15px] font-[600]">
-            <input type="checkbox" disabled={submitting} checked={allowWrite}
+            <input type="checkbox" disabled={submitting || switched || !workspace} checked={allowWrite}
               onChange={(event) => setAllowWrite(event.target.checked)} aria-describedby="extra-permissions" />
             {connector.lookups?.discord || connector.lookups?.pinterest
               ? 'Also allow destination lookups and changes to drafts and media'
@@ -315,5 +346,10 @@ export const ConsentPage: FC<{ logged: boolean }> = ({ logged }) => {
       </Frame>
     );
   }
-  return <SignedIn key={JSON.stringify(params)} consent={data.connector} params={params} appName={appName} savedRedirect={data.app?.redirectUrl} />;
+  // A fresh review must never inherit an earlier tab or login's cached status.
+  return (
+    <SWRConfig key={JSON.stringify(params)} value={{ provider: () => new Map() }}>
+      <SignedIn consent={data.connector} params={params} appName={appName} savedRedirect={data.app?.redirectUrl} />
+    </SWRConfig>
+  );
 };

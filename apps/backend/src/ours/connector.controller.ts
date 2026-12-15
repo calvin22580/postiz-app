@@ -1,6 +1,7 @@
 // OURS (2026-12-12): the signed-in assistant screen and connected apps.
 // Only the calendar editor can schedule an assistant draft.
-import { Body, ConflictException, Controller, Delete, Get, GoneException, Header, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, GoneException, Header, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
+import { displayedLogin } from './connector.consent';
 import { createHmac } from 'node:crypto';
 import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
@@ -35,13 +36,22 @@ function checkContext(org: Organization, user: User, expected: ReviewContext) {
 export class ConnectorController {
   constructor(private _connectorService: ConnectorService) {}
 
+  // OURS (2026-12-15): the menu needs no account label or consent check.
   @Get('/status')
-  status(@GetOrgFromRequest() org: Organization) {
+  @Header('Cache-Control', 'private, no-store')
+  status(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Req() req: Request,
+    @Query('consent') consent?: string
+  ) {
     const status = this._connectorService.status();
-    // Consent needs only the signed-in organisation. Never send the raw
-    // organisation, the user record or a list of other businesses.
     if (!status.on || !org?.id || !org.name?.trim()) return status;
-    return { ...status, workspace: { id: org.id, name: org.name } };
+    const login = consent === '1' && displayedLogin(req, user, org);
+    return {
+      ...status, workspace: { id: org.id, name: org.name },
+      ...(login ? { consent: login } : {}),
+    };
   }
 
   @Get('/')

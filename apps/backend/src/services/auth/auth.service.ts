@@ -15,6 +15,7 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
+import { connectorOn } from '@gitroom/nestjs-libraries/ours/connector/connector.config'; // OURS (2026-12-15): distinguish connector logins
 import { takeTrialProfile } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository'; // OURS (2026-12-14): first trial sign-in
 import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
@@ -468,6 +469,9 @@ export class AuthService {
       iat?: number;
       exp?: number;
     };
+
+    // OURS (2026-12-15): distinguish repeat sign-ins within one second for connector consent.
+    if (user.activated && connectorOn()) Object.assign(payload, { jti: makeSecureId(24) });
 
     // as long as the auth cookie lives
     return AuthChecker.signJWT(payload, { expiresIn: '365d' });

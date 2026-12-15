@@ -8,10 +8,11 @@ import {
   HttpStatus,
   Post,
   Query,
+  Req, // OURS (2026-12-15): signed-in consent
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { Response } from 'express';
+import { Request, Response } from 'express'; // OURS (2026-12-15): signed-in consent
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
@@ -30,6 +31,7 @@ import { extractBasicCredentials } from '@gitroom/nestjs-libraries/chat/oauth-ty
 import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 
+import { requireDisplayedLogin } from '@gitroom/backend/ours/connector.consent'; // OURS (2026-12-15): signed-in consent
 import { connectorApproval, connectorConsent } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-14): assistant consent
 
 @ApiTags('OAuth')
@@ -219,7 +221,8 @@ export class OAuthAuthorizedController {
     @Body() body: ApproveOAuthDto,
     @GetUserFromRequest() user: User,
     @GetOrgFromRequest() org: Organization,
-    @Body('kanosena_connector') connector?: unknown // OURS (2026-12-14): assistant choice
+    @Body('kanosena_connector') connector: unknown, // OURS (2026-12-14): assistant choice
+    @Req() req: Request // OURS (2026-12-15): signed-in consent
   ) {
     const app = await this._oauthService.validateAuthorizationRequest(
       body.client_id,
@@ -249,6 +252,9 @@ export class OAuthAuthorizedController {
         HttpStatus.CONFLICT
       );
     }
+
+    // OURS (2026-12-15): only local assistant approvals need the displayed login.
+    if (connector !== undefined) requireDisplayedLogin(connector, req, user, org);
 
     const code = await this._oauthService.createAuthorizationCode(
       app.id,

@@ -53,22 +53,23 @@ export interface ConnectorStatus {
   // our OAuth issuer, added to every answer the consent screen sends back
   issuer?: string;
   workspace?: { id: string; name: string };
+  consent?: { account: string; check: string };
 }
 
-// Settings and the signed-in workspace for consent, with no additional database reads.
-export const useConnectorStatus = () => {
+// OURS (2026-12-15): never refresh the displayed login in place. A final
+// uncached read can confirm it without replacing what the owner reviewed.
+export const useConnectorStatus = (consent = false) => {
   const fetch = useFetch();
-  return useSWR<ConnectorStatus>(
-    'ours-connector-status',
-    async () => {
-      const res = await fetch('/ours/connector/status');
-      if (!res.ok) throw new Error('load failed');
-      return res.json();
-    },
-    // Keep the displayed organisation steady until a deliberate reload.
-    // The authorisation route rejects a different active organisation.
+  const load = useCallback(async (): Promise<ConnectorStatus> => {
+    const res = await fetch('/ours/connector/status' + (consent ? '?consent=1' : ''), { cache: 'no-store' });
+    if (!res.ok) throw new Error('load failed');
+    return res.json();
+  }, [fetch, consent]);
+  const { data, error } = useSWR(
+    consent ? 'ours-connector-consent-login' : 'ours-connector-status', load,
     { revalidateOnFocus: false, revalidateOnReconnect: false }
   );
+  return { data, error, recheck: load };
 };
 
 // OURS (2026-12-14): the layout can outlive a change of session in

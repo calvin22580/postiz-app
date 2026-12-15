@@ -3,13 +3,15 @@
 // and names the place upstream really sends the owner back to.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const consent = vi.hoisted(() => ({ resource: 'https://app.invalid/api/connector', scope: 'mcp:read mcp:write' }));
 const request = vi.hoisted(() => vi.fn());
+const recheck = vi.hoisted(() => vi.fn());
 const status = vi.hoisted(() => ({
   on: true,
+  consent: { account: 'o…@example.invalid', check: 'a'.repeat(64) },
   profileShared: false,
   lookups: { discord: true, pinterest: false },
   workspace: { id: 'org-q', name: 'Demo & Co' } as { id: string; name: string } | undefined,
@@ -18,10 +20,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams({ client_id: 'pca_test', response_type: 'code', redirect_uri: 'https://wrong.invalid', ...consent }),
 }));
 vi.mock('swr', () => ({
+  SWRConfig: ({ children }: { children: React.ReactNode }) => children,
   default: () => ({ data: { connector: consent, app: { name: 'Sample & Co', redirectUrl: 'https://app.invalid/callback' } } }),
 }));
 vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
-  useConnectorStatus: () => ({ data: status }),
+  useConnectorStatus: () => ({ data: status, recheck }),
 }));
 vi.mock('@gitroom/frontend/components/new-layout/logo', () => ({ Logo: (): null => null }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
@@ -48,7 +51,9 @@ describe('consent screen permissions', () => {
       expect(request.mock.calls[0][0]).toBe('/oauth/authorize');
       const sent = JSON.parse(request.mock.calls[0][1].body);
       expect(sent.action).toBe(action);
-      expect(sent.kanosena_connector).toEqual({ ...consent, allowWrite: false });
+      expect(sent.kanosena_connector).toEqual({
+        ...consent, allowWrite: false, ...(action === 'approve' ? { consentCheck: status.consent.check } : {}),
+      });
       expect(sent.organization_id).toBe(action === 'approve' ? 'org-q' : undefined);
       expect(choose.hasAttribute('disabled')).toBe(false);
     } finally {
@@ -74,7 +79,7 @@ describe('consent screen permissions', () => {
       fireEvent.click(screen.getByRole('checkbox'));
       fireEvent.click(screen.getByRole('button', { name: 'Allow access' }));
       await screen.findByRole('alert');
-      expect(JSON.parse(request.mock.calls[0][1].body).kanosena_connector).toEqual({ ...consent, allowWrite: true });
+      expect(JSON.parse(request.mock.calls[0][1].body).kanosena_connector).toEqual({ ...consent, allowWrite: true, consentCheck: status.consent.check });
     } finally {
       page.unmount();
     }
@@ -86,6 +91,8 @@ describe('consent screen permissions', () => {
     expect(html).toContain('app.invalid');
     expect(html).not.toContain('wrong.invalid');
     expect(html).toContain('Demo &amp; Co');
+    expect(html).toContain(status.consent.account);
+    expect(html).not.toContain(status.consent.check);
     expect(html).toContain('connected Discord servers for channel names and IDs');
     expect(html).not.toMatch(/Pinterest|people to mention|refresh a connection/i);
     expect(html).toContain('Anyone with the new link can view the copy');
@@ -148,6 +155,76 @@ describe('consent screen permissions', () => {
       expect(request).toHaveBeenCalledTimes(1);
     } finally {
       page.unmount();
+    }
+  });
+
+  // OURS (2026-12-15): refuse unbound choices and suppress late callbacks.
+  it('allows only Cancel when the session check is missing', () => {
+    const previous = status.consent.check;
+    status.consent.check = '';
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      expect(screen.getByTestId('consent-allow').hasAttribute('disabled')).toBe(true);
+      expect(screen.getByTestId('consent-deny').hasAttribute('disabled')).toBe(false);
+    } finally {
+      status.consent.check = previous;
+      page.unmount();
+    }
+  });
+
+  it('does not follow an approval after a same-business login change', async () => {
+    request.mockReset().mockResolvedValueOnce(Response.json({ redirect: '#wrong-login' }));
+    recheck.mockReset().mockResolvedValueOnce({ ...status, consent: { ...status.consent, check: 'b'.repeat(64) } });
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      fireEvent.click(screen.getByTestId('consent-allow'));
+      expect((await screen.findByRole('alert')).textContent).toContain('sign-in');
+      expect(screen.getByTestId('consent-allow').hasAttribute('disabled')).toBe(true);
+      expect(window.location.hash).toBe('');
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      page.unmount();
+      window.location.hash = '';
+    }
+  });
+
+  it('keeps an approved callback on hold if the final sign-in check fails', async () => {
+    request.mockReset().mockResolvedValueOnce(Response.json({ redirect: '#unconfirmed' }));
+    recheck.mockReset().mockRejectedValueOnce(new Error('offline'));
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      fireEvent.click(screen.getByTestId('consent-allow'));
+      expect((await screen.findByRole('alert')).textContent).toContain('Check Connected apps');
+      expect(screen.getByTestId('consent-allow').hasAttribute('disabled')).toBe(true);
+      expect(window.location.hash).toBe('');
+      expect(request).toHaveBeenCalledTimes(1);
+    } finally {
+      page.unmount();
+      window.location.hash = '';
+    }
+  });
+
+  it('ignores a reply after leaving consent and allows a fresh decision', async () => {
+    let resolve!: (response: Response) => void;
+    request.mockReset().mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }))
+      .mockResolvedValueOnce(Response.json({ redirect: '#fresh' }));
+    recheck.mockReset().mockResolvedValue(status);
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByTestId('consent-allow'));
+      page.rerender(createElement(ConsentPage, { logged: false }));
+      page.rerender(createElement(ConsentPage, { logged: true }));
+      await act(async () => { resolve(Response.json({ redirect: '#old' })); });
+      expect(window.location.hash).toBe('');
+      expect(recheck).not.toHaveBeenCalled();
+      expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+      fireEvent.click(screen.getByTestId('consent-allow'));
+      await waitFor(() => expect(window.location.hash).toBe('#fresh'));
+      expect(recheck).toHaveBeenCalledTimes(1);
+    } finally {
+      page.unmount();
+      window.location.hash = '';
     }
   });
 

@@ -224,6 +224,21 @@ describe('invited workspace', () => {
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
   });
 
+  // OURS (2026-12-15): two logins in one JWT timestamp must still invalidate old consent.
+  it('gives consecutive sign-ins distinct session claims within the same second', async () => {
+    const f = setup();
+    vi.useFakeTimers();
+    vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+    f.users.getUserByEmail.mockImplementation(async () => ({ id: 'owner', activated: true } as User));
+    await f.login();
+    await f.login();
+    vi.stubEnv('OURS_MCP_CONNECTOR', 'false');
+    await f.login();
+    const [first, second, ordinary] = vi.mocked(AuthChecker.signJWT).mock.calls;
+    expect(first[0]).not.toEqual(second[0]);
+    expect(ordinary[0]).not.toHaveProperty('jti');
+  });
+
   it('binds a private link to this installation as well as the account and address', () => {
     const user = { id: 'owner', email: address() };
     ownerActivation(user);

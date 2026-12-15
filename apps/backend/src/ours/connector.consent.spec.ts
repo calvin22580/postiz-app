@@ -1,6 +1,7 @@
 // OURS (2026-12-12): the signed-in business the owner saw must match the
 // one the OAuth controller grants access to. No external requests or secrets.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Request } from 'express';
 import { ValidationPipe } from '@nestjs/common';
 import type { Organization, User } from '@prisma/client';
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
@@ -16,7 +17,7 @@ const org = { id: 'business-a', name: 'Example Roofing', users: [{ id: 'other' }
 const user = { id: 'owner' } as User;
 const status = (on: boolean, workspace: Organization = org) => new ConnectorController({
   status: () => ({ on, profileShared: false }),
-} as never).status(workspace);
+} as never).status(workspace, user, {} as Request);
 
 describe('business named on the assistant consent page', () => {
   it('shares only the current name and id when enabled', () => {
@@ -41,9 +42,85 @@ describe('business named on the assistant consent page', () => {
       { client_id: 'app', action: 'approve', organization_id: info.workspace.id },
       { type: 'body', metatype: ApproveOAuthDto }
     );
-    await expect(controller.approveOrDeny(choice, user, { ...org, id: 'business-b' })).rejects.toMatchObject({ status: 409 });
+    await expect(controller.approveOrDeny(choice, user, { ...org, id: 'business-b' }, undefined, {} as Request)).rejects.toMatchObject({ status: 409 });
     expect(oauth.createAuthorizationCode).not.toHaveBeenCalled();
-    await controller.approveOrDeny(choice, user, org);
+    await controller.approveOrDeny(choice, user, org, undefined, {} as Request);
     expect(oauth.createAuthorizationCode).toHaveBeenCalledExactlyOnceWith('app', user.id, org.id, undefined);
+  });
+});
+
+// OURS (2026-12-15): synthetic AuthMiddleware results, never real sessions.
+describe('assistant approval belongs to the displayed login', () => {
+  const member = { ...user, email: 'owner@example.invalid' };
+  const session = (auth?: string, header?: string) =>
+    ({ cookies: { auth }, headers: { auth: header } } as unknown as Request);
+  const first = session('first', 'ignored');
+  const fresh = session('second');
+  const display = (req = first, who = member, business = org) => new ConnectorController({
+    status: () => ({ on: true }),
+  } as never).status(business, who, req, '1') as { consent?: { account: string; check: string } };
+  const body: ApproveOAuthDto = {
+    client_id: 'app', action: 'approve', state: 'original', organization_id: org.id,
+    redirect_uri: 'https://assistant.invalid/return', code_challenge: 'challenge', code_challenge_method: 'S256',
+  };
+  const choice = { resource: 'https://example.invalid/api/connector', scope: 'mcp:read mcp:write', allowWrite: false };
+  function setup() {
+    vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+    vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', 'https://example.invalid/api');
+    const createAuthorizationCode = vi.fn(async () => 'example');
+    const controller = new OAuthAuthorizedController({
+      validateAuthorizationRequest: async () => ({ id: 'app', dynamic: true }),
+      createAuthorizationCode,
+    } as never);
+    return { controller, createAuthorizationCode };
+  }
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('returns a masked account and opaque check only with a confirmed login', () => {
+    expect(display()).toEqual({
+      on: true, workspace: { id: org.id, name: org.name },
+      consent: { account: 'o…@example.invalid', check: expect.stringMatching(/^[a-f0-9]{64}$/) },
+    });
+    expect(display(session())).not.toHaveProperty('consent');
+    expect(display(first, { ...member, id: '' })).not.toHaveProperty('consent');
+    expect(display(first, member, { ...org, name: ' ' })).not.toHaveProperty('consent');
+  });
+
+  it('refuses a different member even with the same label, a different window, and a fresh login', async () => {
+    const { controller, createAuthorizationCode } = setup();
+    const proof = display().consent?.check;
+    for (const [who, business, req, consentCheck] of [
+      [{ ...member, id: 'colleague' }, org, first, proof],
+      [{ ...member, id: 'colleague' }, org, fresh, proof],
+      [member, { ...org, name: 'Renamed' }, first, proof],
+      [member, { ...org, id: 'other' }, first, proof],
+      [member, org, session('different', 'first'), proof],
+      [member, org, session(), proof],
+      [member, org, fresh, proof],
+      [member, org, first, undefined],
+      [member, org, first, '0'.repeat(64)],
+      [member, org, first, [proof]],
+    ] as const) {
+      await expect(controller.approveOrDeny({ ...body, organization_id: business.id }, who, business,
+        { ...choice, allowWrite: true, consentCheck }, req)).rejects.toMatchObject({ status: 409 });
+    }
+    expect(createAuthorizationCode).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('allows a fresh review with draft access set to %s', async (allowWrite) => {
+    const { controller, createAuthorizationCode } = setup();
+    const consentCheck = display(fresh).consent?.check;
+    const result = await controller.approveOrDeny(body, member, org, { ...choice, allowWrite, consentCheck }, session(undefined, 'second'));
+    expect(createAuthorizationCode).toHaveBeenCalledExactlyOnceWith('app', user.id, org.id,
+      expect.objectContaining({ connectorScope: allowWrite ? choice.scope : 'mcp:read' }));
+    expect(result.redirect).toBe(body.redirect_uri + '?code=example&state=original');
+  });
+
+  it('returns an owner rejection without a check or a code, even after a switch', async () => {
+    const { controller, createAuthorizationCode } = setup();
+    const result = await controller.approveOrDeny({ ...body, action: 'deny', organization_id: undefined },
+      { ...member, id: 'other' }, org, choice, fresh);
+    expect(result.redirect).toBe(body.redirect_uri + '?error=access_denied&state=original');
+    expect(createAuthorizationCode).not.toHaveBeenCalled();
   });
 });
