@@ -1,6 +1,6 @@
 // Check a generated tree and its exact archives offline. Schema inputs must be local, pinned copies.
 import assert from 'node:assert/strict';
-import { accessSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 import { candidates, digest } from './generate.mjs';
@@ -15,8 +15,28 @@ const env = {
   NEXT_PUBLIC_BACKEND_URL: 'https://app.kanosena.com/api',
   FRONTEND_URL: 'https://app.kanosena.com',
 };
-const url = config.connectorUrl(env);
+const { draftHandle } = require('../../apps/frontend/src/ours/connector/draft.link.ts');
+const url = 'https://app.kanosena.com/api/connector';
+const review = 'https://app.kanosena.com/connect-claude';
+const draftPrefix = review + '#draft=';
+const guide = 'https://kanosena.com/ai-assistants/';
+const support = 'https://kanosena.com/about/';
+const privacy = 'https://kanosena.com/privacy/';
+const terms = 'https://kanosena.com/terms/';
+const logo = 'https://kanosena.com/logo-512.png';
+const author = {
+  name: 'Steady Lamp Ltd',
+  email: 'support@kanosena.com',
+  url: 'https://kanosena.com/',
+};
+assert.equal(config.connectorUrl(env), url);
+assert.equal(config.reviewUrl(env), review);
 const metadata = config.authorizationServerMetadata(env);
+
+assert.equal(metadata.authorization_endpoint, 'https://app.kanosena.com/oauth/authorize-connector');
+assert.equal(metadata.registration_endpoint, 'https://app.kanosena.com/api/oauth/register');
+assert.equal(metadata.token_endpoint, 'https://app.kanosena.com/api/oauth/token');
+assert.deepEqual(metadata.scopes_supported, ['mcp:read', 'mcp:write']);
 
 const hashes = {
   plugin: '0a4aad95ce337878ad38802ebf0daa3fde76abe3f65400c86bcbb1ec0b3ab883',
@@ -64,12 +84,12 @@ function checkListing(plugin) {
   assert.equal(ui.developerName, plugin.author.name);
   assert.equal(ui.logo, './assets/kanosena.png');
   assert.equal(ui.composerIcon, ui.logo);
-  for (const key of ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL']) {
-    const link = new URL(ui[key]);
-    assert.equal(link.origin, 'https://kanosena.com');
-    assert.ok(!link.username && !link.password && link.href.length <= 1024);
-    accessSync(join(import.meta.dirname, '../site/public', link.pathname, 'index.html'));
-  }
+  assert.equal(ui.websiteURL, guide);
+  assert.equal(ui.supportURL, support);
+  assert.equal(ui.privacyPolicyURL, privacy);
+  assert.equal(ui.termsOfServiceURL, terms);
+  assert.equal(ui.displayName, 'Kanosena');
+  assert.equal(ui.brandColor, '#6B3BFF');
   assert.ok(ui.capabilities.length <= 20 && ui.capabilities.every((s) => s.length <= 120));
   assert.equal(ui.defaultPrompt.length, 3);
   assert.equal(new Set(ui.defaultPrompt).size, 3);
@@ -89,9 +109,67 @@ function checkListing(plugin) {
     ),
     'utf8'
   );
+  const expectedTools = [
+    'businessProfileTool',
+    'integrationList, integrationSchema',
+    'postsListTool',
+    'mediaListTool',
+    'integrationList, integrationSchema, integrationSchedulePostTool',
+  ];
+  assert.deepEqual(
+    positive.map((c) => c.tools_triggered),
+    expectedTools
+  );
   for (const c of positive) {
     assert.ok(c.tools_triggered.trim() && c.expected_behavior.trim());
     for (const tool of c.tools_triggered.split(', ')) assert.ok(tools.includes("'" + tool + "'"));
+  }
+  for (const tool of ['listDiscordChannels', 'listPinterestBoards']) {
+    assert.ok(tools.includes("destinationTool('" + tool + "'"), tool);
+  }
+  const save = positive.at(-1).expected_behavior;
+  assert.ok(save.includes('Wait for explicit confirmation'));
+  assert.deepEqual(save.match(/https?:\/\/\S+/gi), [draftPrefix]);
+  checkReview(save);
+}
+
+function checkReview(text) {
+  assert.ok(text.includes('waiting_for_review') && text.includes('reviewAt'));
+  assert.ok(text.includes('Open in calendar'));
+  const rule =
+    draftPrefix + ' followed by exactly 32 lowercase hexadecimal characters and nothing else';
+  assert.ok(text.replaceAll('`', '').includes(rule), 'Incomplete review link rule');
+}
+
+function checkHelp(files) {
+  const handle = '0123456789abcdef'.repeat(2);
+  assert.equal(draftHandle(new URL(draftPrefix + handle).hash), handle);
+  for (const base of [
+    'portable/kanosena/',
+    'claude/plugins/kanosena/',
+    'codex/plugins/kanosena/',
+  ]) {
+    const skill = files[base + 'skills/kanosena-start/SKILL.md'].toString();
+    assert.match(skill, /^---\nname: kanosena-start\ndescription: .{1,1024}\n---\n/);
+    checkReview(skill);
+    assert.deepEqual(skill.match(/https?:\/\/[^\s`]+/gi), [url, draftPrefix]);
+    for (const phrase of [
+      '`' + url + '`',
+      'Earlier grants require reconnection',
+      'keep the draft in chat',
+      'listDiscordChannels',
+      'listPinterestBoards',
+      'shortLink: false',
+      'links and media',
+      'explicit confirmation',
+      'Never retry automatically',
+    ])
+      assert.ok(skill.includes(phrase), phrase);
+    if (base.startsWith('codex/')) continue;
+    const help = files[base + 'README.md'].toString();
+    assert.deepEqual(help.match(/https?:\/\/[^\s`)]+/gi), [url, review]);
+    assert.ok(help.includes('[AI assistants](' + review + ')'));
+    assert.ok(help.includes('Earlier grants require reconnection'));
   }
 }
 
@@ -110,6 +188,10 @@ export function checkFormats(files, validate) {
   const registry = json('registry/server.json');
   validate.server(registry);
   assert.equal(registry.name, 'com.kanosena/kanosena');
+  assert.equal(registry.version, '1.0.0');
+  assert.equal(registry.title, 'Kanosena');
+  assert.equal(registry.websiteUrl, guide);
+  assert.deepEqual(registry.icons, [{ src: logo, mimeType: 'image/png', sizes: ['512x512'] }]);
   const serverSource = readFileSync(
     join(
       import.meta.dirname,
@@ -125,7 +207,11 @@ export function checkFormats(files, validate) {
   const transport = json('portable/kanosena/mcp.json');
   validate.plugin(portable);
   validate.mcp(transport);
-  assert.deepEqual(transport.mcpServers, { kanosena: remote });
+  assert.deepEqual(transport, {
+    $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json',
+    mcpServers: { kanosena: remote },
+  });
+  assert.ok(!('extensions' in portable));
   const claude = json('claude/plugins/kanosena/.claude-plugin/plugin.json');
   assert.deepEqual(json('claude/plugins/kanosena/.mcp.json'), {
     mcpServers: { kanosena: { type: 'http', url } },
@@ -153,14 +239,25 @@ export function checkFormats(files, validate) {
   });
   for (const plugin of [claude, portable, codex]) {
     assert.equal(plugin.name, 'kanosena');
-    assert.equal(plugin.version, '0.1.2');
-    assert.ok(plugin.author.name && plugin.license && plugin.description);
+    assert.equal(plugin.version, '0.1.3');
+    assert.equal(plugin.homepage, guide);
+    assert.deepEqual(plugin.author, author);
+    assert.equal(plugin.license, 'AGPL-3.0-only');
+    assert.equal(plugin.description, registry.description);
   }
   assert.equal(claude.icon, codex.interface.logo);
+  assert.equal(claude.displayName, 'Kanosena');
+  assert.equal(claude.supportUrl, support);
+  assert.equal(claude.privacyPolicyUrl, privacy);
+  assert.equal(claude.termsOfServiceUrl, terms);
+  assert.ok(!('extensions' in claude) && !('interface' in claude) && !('mcpServers' in claude));
   assert.ok(!('hooks' in claude) && !('hooks' in codex));
   const a = json('claude/.claude-plugin/marketplace.json');
   const b = json('codex/.agents/plugins/marketplace.json');
   assert.equal(a.name, 'kanosena-private');
+  assert.deepEqual(a.owner, { name: author.name, email: author.email });
+  assert.equal(a.description, registry.description);
+  assert.equal(a.plugins[0].description, registry.description);
   assert.equal(b.name, a.name);
   for (const store of [a, b]) {
     assert.equal(store.plugins.length, 1);
@@ -177,16 +274,7 @@ export function checkFormats(files, validate) {
   assert.equal(png.readUInt32BE(16), 512);
   assert.equal(png.readUInt32BE(20), 512);
   assert.ok(png.length <= 5 * 1024 * 1024);
-  const skill = files['portable/kanosena/skills/kanosena-start/SKILL.md'].toString();
-  assert.match(skill, /^---\nname: kanosena-start\ndescription: .{1,1024}\n---\n/);
-  for (const word of [
-    'waiting_for_review',
-    'reviewAt',
-    'Open in calendar',
-    config.reviewUrl(env),
-  ]) {
-    assert.ok(skill.includes(word));
-  }
+  checkHelp(files);
 }
 
 export function verify(directory, validate) {

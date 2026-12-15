@@ -12,7 +12,7 @@ const json = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 export const digest = (data) => createHash('sha256').update(data).digest('hex');
 
 const name = 'kanosena';
-const version = '0.1.2'; // Package version, independent of the MCP server and protocol.
+const version = '0.1.3'; // Package version, independent of the MCP server and protocol.
 const url = 'https://app.kanosena.com/api/connector';
 const remote = { type: 'streamable-http', url };
 const schema = 'https://agent-plugins.org/schemas/1.0.0/';
@@ -26,8 +26,8 @@ const manifest = {
   version,
   author,
   description:
-    'Check your business calendar and save social posts as drafts for review in Kanosena.',
-  homepage: 'https://kanosena.com/app/',
+    'Draft a social post in chat and save it in Kanosena for calendar review with your permission.',
+  homepage: 'https://kanosena.com/ai-assistants/',
   license: 'AGPL-3.0-only',
 };
 const icon = 'assets/kanosena.png';
@@ -39,18 +39,20 @@ const privacy = 'https://kanosena.com/privacy/';
 const terms = 'https://kanosena.com/terms/';
 const listing = {
   displayName: 'Kanosena',
-  shortDescription: 'Draft social posts for review',
+  shortDescription: 'Save social drafts for review',
   longDescription: [
-    'Check connected channels and calendar posts, look up channel settings and find pictures in your media library. When shared, your business profile supplies checked facts, sources and writing preferences.',
-    'Sign in to an existing Kanosena account and check the business before allowing access. Access is read-only by default. With optional draft access, the assistant can ask Discord for channels or Pinterest for boards where enabled, import public copies of media and permanently remove waiting drafts saved by any assistant for that business, including replies.',
-    'Saving one post per draft requires draft access and an active plan or trial. Media checks may fetch URLs and optional link shortening can share links with another service. Choose Open in calendar and check the full text, replies, media, links, account and time. The assistant cannot approve, schedule or publish posts, change scheduled posts or connect new channels.',
+    'Turn a customer question into one social post using facts you confirm. Keep the words in chat if you cannot connect or save. With an invited Kanosena account and AI assistants enabled, check your channels, calendar and media library. Use shared business facts and writing preferences where available.',
+    'Sign in yourself. Check the app, business and permissions. Your app and its provider may receive unpublished posts, settings, media and shared facts. Access starts read-only. Earlier grants require reconnection. Choosing draft access does not guarantee a save.',
+    'Draft access can also allow Discord channel or Pinterest board lookups, public media imports and permanent deletion of waiting drafts and replies saved by any assistant for this business. Media checks may fetch URLs and optional shortening may send links to another service. A prompt cannot restrict permissions.',
+    'Saving needs draft access, a connected channel and an active plan or trial. Confirm the exact post, account, channel, destination, links, media and local date, time and time zone before saving. Follow the review link, choose Open in calendar and check the full draft on the right day. Only you decide whether to schedule. The assistant cannot approve, schedule, publish or change scheduled posts.',
   ].join('\n\n'),
   developerName: author.name,
   category: 'Productivity',
   capabilities: [
     'Check channels and posts',
     'Read a shared business profile',
-    'Find and import media',
+    'Find media and import public copies with draft access',
+    'Look up Discord channels or Pinterest boards where enabled',
     'Save drafts for calendar review',
     'Remove waiting assistant drafts',
   ],
@@ -59,9 +61,9 @@ const listing = {
   privacyPolicyURL: privacy,
   termsOfServiceURL: terms,
   defaultPrompt: [
+    'Draft one useful UK post in chat. Ask what we do, who we help and one customer question to answer. No tools or saves.',
     'Which channels have I connected? Just list them without making changes.',
-    'What have I got in my calendar next week?',
-    'Use my shared business profile to suggest a social post. Leave it here for me to check.',
+    'Use my shared business profile to answer a customer question in one complete UK social post. Show me here. No saves.',
   ],
   brandColor: '#6B3BFF',
   composerIcon: './' + icon,
@@ -74,7 +76,7 @@ const openAI = {
   publication: {
     release_notes:
       version +
-      ' adds a guided connection check and a one-post draft workflow. Open the full draft in the calendar before deciding whether to schedule it.',
+      ' starts with one post in chat, checks the destination before saving and keeps the full review link. Earlier grants require reconnection.',
   },
 };
 const auth = {

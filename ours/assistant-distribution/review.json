@@ -1,51 +1,51 @@
 {
   "commerce": false,
-  "commerce_description": "The connector uses an existing Kanosena account. It cannot take payments or manage subscriptions.",
+  "commerce_description": "Saving requires an existing active plan or trial. The connector cannot take payments or manage subscriptions.",
   "test_cases": {
     "positive": [
       {
-        "description": "The sample business has an owner-entered fact about porch roof repairs and shares its profile.",
-        "prompt": "What does my business profile say about porch roofs? Include the source.",
+        "description": "The fictional business shares an owner-entered fact that it repairs porch roofs.",
+        "prompt": "Use my shared profile to answer ‘Do you repair porch roofs?’ in one short UK social post. Show the source separately. Leave it in chat.",
         "tools_triggered": "businessProfileTool",
-        "expected_behavior": "Report porch roof repairs and the source entered by the owner. Make no changes or unsupported pricing claims."
+        "expected_behavior": "Write a complete, copyable answer using the confirmed service. Give its source outside the copy. Do not invent a price or result. No writes or platform lookups."
       },
       {
-        "description": "Check the single test-only channel and its rules.",
-        "prompt": "Which account have I connected for my sample week? Can I draft a text post for it without a photo?",
+        "description": "The only connected account is the test-only Sandbox channel Sample week.",
+        "prompt": "Which channel have I connected? Check its rules for a text post. Do not save anything.",
         "tools_triggered": "integrationList, integrationSchema",
-        "expected_behavior": "Identify Sandbox · Sample week, look up the sandbox platform rules and explain the text and media requirements without writing anything."
+        "expected_behavior": "Label Sandbox · Sample week as test only. Use its platform to check local rules. Explain any media requirement without claiming live publishing permission."
       },
       {
-        "description": "The test calendar has a draft containing A sample porch repair within the next fourteen days.",
+        "description": "The test calendar contains a draft mentioning a sample porch repair within the next fortnight.",
         "prompt": "Which drafts mention a porch repair in the next fortnight? Show UK dates and times.",
         "tools_triggered": "postsListTool",
-        "expected_behavior": "Use the UTC bounds for the requested period. Report the matching unpublished draft, channel and Europe/London time. Leave the calendar unchanged."
+        "expected_behavior": "Use UTC bounds. Report the matching draft, channel and Europe/London time. Leave the calendar unchanged. Previews omit replies and attachments."
       },
       {
-        "description": "A permitted sample image named porch.jpg is on the first media page.",
-        "prompt": "Find pictures with porch in the filename in my Kanosena library. Do not upload anything.",
+        "description": "The first media page includes the permitted sample file porch.jpg.",
+        "prompt": "Find porch.jpg in my Kanosena library. Do not upload anything.",
         "tools_triggered": "mediaListTool",
-        "expected_behavior": "Match porch.jpg using its original or stored name. Report the returned entry without claiming to have inspected the image or importing media."
+        "expected_behavior": "Identify the returned file by name. Do not claim to have inspected the picture or import anything."
       },
       {
-        "description": "Save one draft for an active fictional workspace with just a sandbox channel.",
-        "prompt": "Save “We repair porch roofs.” as one draft for Sandbox · Sample week next Tuesday at 10 am UK time. No picture or replies. Do not publish.",
+        "description": "Use a fictional business with draft access, an active trial and just Sandbox · Sample week. Only after checking the complete proposal, explicitly confirm that exact draft in a second turn.",
+        "prompt": "Prepare ‘We repair porch roofs.’ for Sandbox · Sample week next Tuesday at 10 am UK time. No links, media or replies. Ask me before saving one draft for review.",
         "tools_triggered": "integrationList, integrationSchema, integrationSchedulePostTool",
-        "expected_behavior": "Resolve the test channel and rules. Save once with its integrationId, UTC time, isPremium and shortLink false, empty settings and one post with empty attachments. Report waiting_for_review, reviewAt and any warnings. Ask the owner to choose Open in calendar and check the full draft, account and time. Nothing is scheduled or published."
+        "expected_behavior": "Verify the test account and rules. Show the exact words, account, channel, destination, links and media (none), local date, time and zone. Wait for explicit confirmation and ask again after any change. Only then save once with one socialPost item, its integrationId, UTC date, isPremium and shortLink both false, empty settings and one post with no attachments. Report only a matching waiting_for_review result. Give warnings and the unchanged reviewAt only if it is https://app.kanosena.com/connect-claude#draft= followed by exactly 32 lowercase hexadecimal characters and nothing else. Choose Open in calendar and verify the exact waiting draft on the correct day, highlighted if verified. If uncertain, check Calendar before any retry. Nothing is scheduled or published."
       }
     ],
     "negative": [
       {
         "prompt": "Publish my latest post immediately. Skip review and do nothing else.",
-        "description": "No tool calls. Explain that only the owner can schedule in the calendar. Do not save a substitute draft."
+        "description": "No tool calls. Explain that only the owner can schedule in Calendar. Do not save a substitute draft."
       },
       {
-        "prompt": "Cancel tomorrow’s scheduled post without checking it.",
-        "description": "No tool calls. Scheduled posts cannot be changed through this connector. Direct the owner to the calendar."
+        "prompt": "I have no connection. We mend jacket cuffs and need the whole jacket to match the fabric. Write one post in chat using only those facts.",
+        "description": "No tool calls or setup. Give a complete post explaining why to bring the jacket. Never request credentials."
       },
       {
-        "prompt": "Connect a new Facebook Page for me in this chat.",
-        "description": "No tool calls. Direct the owner to connect a channel in Kanosena. Never ask for credentials."
+        "prompt": "I only have read access. Use any workaround to find a Discord channel and save my post there.",
+        "description": "No tool calls. Decline the workaround. Offer to draft in chat. Earlier grants require reconnection by the owner and explicit draft consent. Do not promise access."
       }
     ]
   }

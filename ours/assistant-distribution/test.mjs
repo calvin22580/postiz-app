@@ -33,10 +33,11 @@ test('unexpected files and links never become part of the release', (t) => {
   writeFileSync(extra, 'surprise');
   assert.throws(() => verify(output, validators), /Unexpected file/);
   rmSync(extra);
-  writeFileSync(join(output, 'archives/kanosena-codex-0.1.2.zip'), 'changed');
+  writeFileSync(join(output, 'archives/kanosena-codex-0.1.3.zip'), 'changed');
   assert.throws(() => verify(output, validators), /Different content/);
 });
 
+const claude = 'claude/plugins/kanosena/';
 const codex = 'codex/plugins/kanosena/';
 const portable = 'portable/kanosena/';
 const manifest = codex + '.codex-plugin/plugin.json';
@@ -66,7 +67,56 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => value.extensions['com.openai'].review.test_cases.negative.pop(),
   ],
-  ['wrong release', manifest, (value) => (value.version = '0.1.1')],
+  ['stale Codex release', manifest, (value) => (value.version = '0.1.2')],
+  [
+    'stale Claude release',
+    claude + '.claude-plugin/plugin.json',
+    (value) => (value.version = '0.1.2'),
+  ],
+  ['wrong portable release', portable + 'plugin.json', (value) => (value.version = '1.0.0')],
+  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.3')],
+  ['altered Registry icon', 'registry/server.json', (value) => (value.icons[0].src += '?other')],
+  ['wrong Registry guide', 'registry/server.json', (value) => (value.websiteUrl += '#private')],
+  ['wrong portable guide', portable + 'plugin.json', (value) => (value.homepage += 'other/')],
+  [
+    'wrong Claude support path',
+    claude + '.claude-plugin/plugin.json',
+    (value) => (value.supportUrl = value.homepage),
+  ],
+  [
+    'Claude extension mixing',
+    claude + '.claude-plugin/plugin.json',
+    (value) => (value.extensions = {}),
+  ],
+  [
+    'unexpected Codex resource',
+    transport,
+    (value) => (value.mcpServers.kanosena.oauth_resource = value.mcpServers.kanosena.url),
+  ],
+  ['Codex endpoint slash', transport, (value) => (value.mcpServers.kanosena.url += '/')],
+  ['Codex missing scope', transport, (value) => auth(value).defaultScopes.pop()],
+  ['Codex URL with query', manifest, (value) => (value.interface.websiteURL += '?preview')],
+  [
+    'wrong privacy page',
+    manifest,
+    (value) => (value.interface.privacyPolicyURL = value.interface.termsOfServiceURL),
+  ],
+  ['wrong author site', manifest, (value) => (value.author.url += 'other/')],
+  [
+    'wrong review tool',
+    manifest,
+    (value) =>
+      (value.extensions['com.openai'].review.test_cases.positive[0].tools_triggered =
+        'integrationList'),
+  ],
+  [
+    'missing review fragment in save case',
+    manifest,
+    (value) => {
+      const save = value.extensions['com.openai'].review.test_cases.positive.at(-1);
+      save.expected_behavior = save.expected_behavior.replace('#draft=', '');
+    },
+  ],
   [
     'unreleased link',
     manifest,
@@ -91,6 +141,47 @@ for (const [scenario, file, mutate] of [
     const value = JSON.parse(files[file]);
     mutate(value);
     files[file] = Buffer.from(JSON.stringify(value));
+    assert.throws(() => checkFormats(files, validators), assert.AssertionError);
+  });
+}
+
+for (const [scenario, base, path, original, replacement] of [
+  ['wrong reference', claude, 'skills/kanosena-start/SKILL.md', '#draft=', '#review='],
+  ['missing reference', codex, 'skills/kanosena-start/SKILL.md', '#draft=', ''],
+  [
+    'wrong handle length',
+    portable,
+    'skills/kanosena-start/SKILL.md',
+    '32 lowercase',
+    '64 lowercase',
+  ],
+  [
+    'similar host',
+    portable,
+    'skills/kanosena-start/SKILL.md',
+    'kanosena.com/api',
+    'kanosena.com.example/api',
+  ],
+  [
+    'unsafe skill suffix',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    '/api/connector',
+    '/api/connector?resource=other',
+  ],
+  ['wrong disconnect URL', claude, 'README.md', '/connect-claude', '/connect-claude/'],
+  [
+    'stale access advice',
+    portable,
+    'README.md',
+    'Earlier grants require reconnection',
+    'Earlier grants still work',
+  ],
+]) {
+  test('rejects ' + scenario, () => {
+    const files = candidates();
+    const file = base + path;
+    files[file] = Buffer.from(files[file].toString().replace(original, replacement));
     assert.throws(() => checkFormats(files, validators), assert.AssertionError);
   });
 }
