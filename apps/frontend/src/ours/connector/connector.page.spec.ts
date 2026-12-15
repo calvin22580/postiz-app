@@ -212,6 +212,19 @@ describe('assistant draft review', () => {
     expect(screen.getByText(draft.text)).toBeTruthy();
   });
 
+  it('explains what remains when disconnecting a single app link', async () => {
+    vi.mocked(deleteDialog).mockResolvedValueOnce(false);
+    render(view());
+    const links = await screen.findByTestId('connector-connections');
+    expect(links.textContent).toContain('Each team member manages their own connections');
+    fireEvent.click(within(links).getByText('Disconnect'));
+    expect(deleteDialog).toHaveBeenCalledWith(
+      expect.stringMatching(/Helper.*this connection only.*saved drafts and media.*already received/),
+      'Disconnect'
+    );
+    expect(request.mock.calls).toEqual([['/ours/connector']]);
+  });
+
   it.each(['Delete', 'Disconnect'])('drops a pending %s confirmation after a user change', async action => {
     const confirm = pending<boolean>();
     vi.mocked(deleteDialog).mockReturnValueOnce(confirm.promise);

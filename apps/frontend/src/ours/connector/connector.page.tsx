@@ -232,8 +232,8 @@ const ConnectionRow: FC<{ connection: AssistantConnection; review: Review }> = (
       </div>
       <button type="button" className={quiet} disabled={busy} onClick={() => remove(
         `/connections/${encodeURIComponent(connection.id)}`,
-        `Disconnect ${connection.name}? It won’t be able to see your channels or save posts until you connect it again.`,
-        'Disconnect', `${connection.name} disconnected`
+        `Disconnect this link to ${connection.name}? This stops access through this connection only. Other connections, saved drafts and media stay in place. The app may keep information it already received.`,
+        'Disconnect', 'This connection has been removed.'
       )}>
         Disconnect
       </button>
@@ -244,6 +244,10 @@ const ConnectionRow: FC<{ connection: AssistantConnection; review: Review }> = (
 const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = ({ connections, review }) => (
   <Card testId="connector-connections">
     <h2 id="connections" tabIndex={-1} className="text-[17px] font-[600]">Connected apps</h2>
+    <p className="text-[14px] leading-[1.6] text-textItemBlur">
+      This list includes assistants and other apps you connected for this business.
+      Each team member manages their own connections.
+    </p>
     {connections.length ? (
       <ul className="flex flex-col divide-y divide-newBorder">
         {connections.map((c) => (
@@ -251,7 +255,7 @@ const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = 
         ))}
       </ul>
     ) : (
-      <p className="text-[15px] leading-[1.6]">No apps are connected yet.</p>
+      <p className="text-[15px] leading-[1.6]">You haven’t connected any apps here yet.</p>
     )}
   </Card>
 );
