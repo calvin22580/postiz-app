@@ -159,7 +159,8 @@ it('keeps manual setup links and commands scoped to the right app', () => {
     expect(doc.querySelector('.setup-list')?.textContent).toContain('yourself');
   }
   const codex = page('codex/').querySelector('#first-request')!.textContent!;
-  expect(codex).toContain('~/.codex/config.toml');
+  expect(codex).toContain('If CODEX_HOME is set, use $CODEX_HOME/config.toml. Otherwise use ~/.codex/config.toml.');
+  expect(codex).toContain('If the active file is unclear, stop setup');
   expect(codex).toContain('[mcp_servers.kanosena]\nurl = "' + server + '"');
   expect(codex).not.toContain('codex mcp add kanosena');
   expect(codex).toContain('Do not run codex mcp add');
