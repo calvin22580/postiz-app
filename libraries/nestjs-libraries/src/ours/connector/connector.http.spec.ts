@@ -22,7 +22,7 @@ import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.servic
 import { OAuthController, OAuthAuthorizedController } from '@gitroom/backend/api/routes/oauth.controller';
 import { PublicAuthMiddleware } from '@gitroom/backend/services/auth/public.auth.middleware';
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
-import { consentChoice, reviewQuery, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
+import { consentChoice, reviewQuery, withIssuer } from '@gitroom/helpers/ours/consent.form';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { OAuthRepository } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.repository';

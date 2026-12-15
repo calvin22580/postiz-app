@@ -6,6 +6,7 @@
 // upstream's OAuth endpoints (GET /oauth/authorize to check the request,
 // POST /oauth/authorize to allow or deny); only the screen is ours, so
 // upstream's own screen at /oauth/authorize is left as it is.
+import { type Consent, consentChoice, reviewQuery, withIssuer } from '@gitroom/helpers/ours/consent.form';
 import { connectionGuidance } from './assistant.setup';
 import { FC, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -16,10 +17,7 @@ import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 
-interface Consent {
-  resource: string;
-  scope: 'mcp:read' | 'mcp:read mcp:write';
-}
+export { consentChoice, reviewQuery, withIssuer };
 
 interface OAuthRequest {
   connector?: Consent;
@@ -70,19 +68,6 @@ const useOAuthRequest = (params: ReturnType<typeof useOAuthParams>) => {
 export const returnAddress = (clientId?: string, redirectUri?: string, savedRedirect?: string | null) =>
   clientId?.startsWith('pcd_') ? redirectUri : savedRedirect || undefined;
 
-// RFC 9207: every answer carries our issuer, so the app knows it came from us
-// (we say so in our OAuth metadata, authorization_response_iss_parameter_supported).
-export const withIssuer = (redirect: string, issuer?: string) => {
-  if (!issuer) return redirect;
-  try {
-    const url = new URL(redirect);
-    url.searchParams.set('iss', issuer);
-    return url.toString();
-  } catch {
-    return redirect;
-  }
-};
-
 // Where the owner goes back to after choosing. A loopback address is an app
 // on this computer, which any program could pretend to be, so it says so.
 export const returnPlace = (redirectUri?: string) => {
@@ -117,26 +102,6 @@ const Problem: FC<{ message: string }> = ({ message }) => (
     <p className="text-[15px] leading-[1.6] text-textItemBlur">{message}</p>
   </Frame>
 );
-
-// OURS (2026-12-15): only the approval body carries the displayed session check.
-export const consentChoice = (
-  consent: Consent, save: boolean, login?: { check: string; revision: string },
-  extras = { allowDelete: false, allowImport: false }
-) => {
-  const allowWrite = !!login && save && consent.scope === 'mcp:read mcp:write';
-  return {
-    ...(login ? { consentCheck: login.check, revision: login.revision } : {}),
-    resource: consent.resource, scope: consent.scope, allowWrite,
-    allowDelete: allowWrite && extras.allowDelete,
-    allowImport: allowWrite && extras.allowImport,
-  };
-};
-
-export const reviewQuery = (params: { client_id?: string; redirect_uri?: string; code_challenge?: string }, scope: string) =>
-  new URLSearchParams({
-    consent: '2', client_id: params.client_id || '', redirect_uri: params.redirect_uri || '',
-    code_challenge: params.code_challenge || '', scope,
-  }).toString();
 
 const SignedIn: FC<{
   consent: Consent;
