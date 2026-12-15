@@ -14,6 +14,9 @@ const editor = () => get('caption') as HTMLTextAreaElement;
 it('has a complete static sample and limits new connections to supported accounts', () => {
   const home = page();
   expect(home.querySelectorAll('#posts article:not([hidden])')).toHaveLength(3);
+  expect(home.querySelector('.poster.buns')?.textContent).toMatch(/Cinnamon\s*buns/);
+  expect(home.querySelector('#calendar')?.textContent).toContain('Cinnamon buns');
+  expect(home.body.textContent).not.toMatch(/cinnamon\s*twists|fresh orange zest/i);
   for (const id of ['tools', 'writer', 'planner', 'choices', 'workflows', 'copy-request']) {
     expect(home.getElementById(id)?.hidden).toBe(true);
   }
