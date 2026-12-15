@@ -9,6 +9,8 @@ export interface WaitingPost {
   id: string;
   group: string;
   handle: string;
+  // OURS (2026-12-15): in-memory proof for this version and signed-in session.
+  editorCheck?: string;
   updatedAt: string;
   text: string;
   image: string | null;
@@ -122,14 +124,17 @@ export const useConnector = (userId: string, orgId: string) => {
       if (document.hidden) generation.current++;
       else void refresh();
     };
+    const leaving = () => { generation.current++; };
     const restored = (event: PageTransitionEvent) => { if (event.persisted) void refresh(); };
     window.addEventListener('focus', visible);
     window.addEventListener('online', visible);
+    window.addEventListener('pagehide', leaving);
     window.addEventListener('pageshow', restored);
     document.addEventListener('visibilitychange', visible);
     return () => {
       window.removeEventListener('focus', visible);
       window.removeEventListener('online', visible);
+      window.removeEventListener('pagehide', leaving);
       window.removeEventListener('pageshow', restored);
       document.removeEventListener('visibilitychange', visible);
     };

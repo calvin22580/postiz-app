@@ -2,7 +2,8 @@
 // manages draft deletion and connections, and checks access to saves.
 // Scheduling belongs to the signed-in calendar editor.
 import { reviewHandle } from './connector.review';
-import { HttpException, Injectable } from '@nestjs/common';
+import { ConflictException, HttpException, Injectable } from '@nestjs/common';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
@@ -92,7 +93,8 @@ export class ConnectorService {
     private _profiles: BusinessProfileRepository,
     private _brandMemoryService: BrandMemoryService,
     private _integrations: IntegrationService,
-    private _providers: IntegrationManager
+    private _providers: IntegrationManager,
+    private _posts: PostsService
   ) {}
 
   private assertOn() {
@@ -132,6 +134,53 @@ export class ConnectorService {
       })),
       waiting: waiting.map(presentWaiting),
       waitingTotal,
+    };
+  }
+
+  // OURS (2026-12-15): only an independent, listed assistant draft.
+  // Derive the group from the waiting list, never from the request.
+  async editor(orgId: string, handle: string, updatedAt: string) {
+    this.assertOn();
+    const unavailable = new ConflictException('Check the latest draft in the calendar.');
+    if (!orgId || !handle || !updatedAt) throw unavailable;
+    const matches = (await this._connectorRepository.waitingPosts(orgId))
+      .filter(p => reviewHandle(p.id) === handle);
+    const draft = matches[0];
+    if (matches.length !== 1 || !draft.group || draft.updatedAt.toISOString() !== updatedAt ||
+        draft.integration.disabled !== false) throw unavailable;
+
+    const channel = (await this._integrations.getIntegrationsList(orgId))
+      .find(p => p.id === draft.integration.id);
+    if (!channel || channel.disabled !== false || channel.refreshNeeded || channel.inBetweenSteps ||
+        channel.providerIdentifier !== draft.integration.providerIdentifier ||
+        this._providers.isHiddenProvider(channel.providerIdentifier)) throw unavailable;
+    const provider = this._providers.getSocialIntegration(channel.providerIdentifier);
+    if (!provider || this._integrations.needsPageSelection(channel, provider)) throw unavailable;
+
+    // Use the calendar's own settings, media and tags. Never import a
+    // different root, another channel or a partially resolved thread.
+    const data = await this._posts.getPostsByGroup(orgId, draft.group);
+    const root = data.posts[0];
+    if (data.siblings.length || data.group !== draft.group || data.integration !== channel.id ||
+        root?.id !== draft.id || root.parentPostId !== null || root.creationMethod !== 'MCP' ||
+        root.updatedAt.toISOString() !== updatedAt || root.publishDate.getTime() !== draft.publishDate.getTime() ||
+        data.posts.some((p, index) => p.organizationId !== orgId || p.group !== draft.group ||
+          p.integrationId !== channel.id || p.deletedAt !== null || p.state !== 'DRAFT' ||
+          (index > 0 && p.parentPostId !== data.posts[index - 1].id))) throw unavailable;
+
+    // Only the selected channel, with the fields the existing editor uses.
+    return {
+      data,
+      channel: {
+        id: channel.id, name: channel.customName || channel.name, originalName: channel.name,
+        identifier: channel.providerIdentifier, internalId: channel.internalId,
+        editor: provider.editor, stripLinks: !!provider.stripLinks?.(),
+        picture: channel.picture || '/no-picture.jpg', display: channel.profile,
+        type: channel.type, time: JSON.parse(channel.postingTimes),
+        disabled: false, refreshNeeded: false, inBetweenSteps: false,
+        additionalSettings: channel.additionalSettings || '[]',
+        changeProfilePicture: !!provider.changeProfilePicture, changeNickName: !!provider.changeNickname,
+      },
     };
   }
 

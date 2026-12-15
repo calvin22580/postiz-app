@@ -82,7 +82,7 @@ vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({ UploadFactor
 vi.mock('@gitroom/nestjs-libraries/openai/openai.service', () => ({ OpenaiService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/short-linking/short.link.service', () => ({ ShortLinkService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/dtos/posts/create.post.dto', () => ({ CreatePostDto: class {} }));
-vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({ EncryptionService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({ EncryptionService: class {}, integrationEncryptedFields: [] as never[] }));
 vi.mock('@prisma/client', () => ({
   User: Object, Organization: Object, APPROVED_SUBMIT_FOR_ORDER: { NO: 'NO' }, CreationMethod: { MCP: 'MCP' }, State: { DRAFT: 'DRAFT' },
 }));
@@ -143,11 +143,12 @@ function localOAuth() {
 }
 
 function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, connected: boolean, platform: string) {
-  const account = { ...channel, providerIdentifier: platform, internalId: 'example-server', token: 'fixture-only' };
+  const account = { ...channel, postingTimes: '[]', providerIdentifier: platform, internalId: 'example-server', token: 'fixture-only' };
   const items = [{ id: '123456', name: 'Example destination', privateField: 'omit' }];
   const channels = vi.fn(async () => items);
   const boards = vi.fn(async () => items);
   const integrations = {
+    needsPageSelection: () => false,
     getIntegrationsList: vi.fn(async (_org: string) => connected ? [account] : []),
     getIntegrationById: vi.fn(async (_org: string, id: string) => connected && id === channel.id && _org === business.id ? account : null),
   };
@@ -171,7 +172,8 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
   };
   const db = { model: { post, tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
   const workflow = { list: (): never[] => [], start: vi.fn() };
-  const repository = new PostsRepository(db, null, null, null, db, null, null);
+  const repository = new PostsRepository(db, null, null, null, db, null,
+    { decryptFields: async (row: unknown) => row } as never);
   const posts = new PostsService(repository, manager as never, integrations as never, null, null, null,
     { client: { getRawClient: () => ({ workflow }) } } as never, null, null);
   const assertActive = vi.fn();
@@ -180,7 +182,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
   }));
   const connector = new ConnectorService(new ConnectorRepository(db, db, null), oauth,
     { assertActive } as never, { getProfile } as never, { brief: async () => 'Use short sentences.' } as never,
-    integrations as never, manager as never);
+    integrations as never, manager as never, posts);
   const file = { id: 'photo', path: 'https://media.example.test/roof.jpg', status: 'ready' };
   const media = {
     getMedia: vi.fn(async () => ({ pages: 1, results: [
@@ -200,7 +202,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     new UploadFromUrlTool(media as never),
   ];
   const loader = { loadTools: async () => Object.fromEntries(tools.map(t => [t.name, t.run()])) };
-  return { integrations, channels, boards, manager, media, workflow, post, assertActive, getProfile, posts, connector, loader };
+  return { integrations, channels, boards, manager, media, workflow, post, rows, assertActive, getProfile, posts, connector, loader };
 }
 
 afterEach(() => vi.unstubAllEnvs());
@@ -649,6 +651,57 @@ it.each([
   expect(fixture.requests.filter(r => r === '401 /api/connector')).toHaveLength(1);
   expect(fixture.requests.filter(r => r === '200 /api/oauth/token')).toHaveLength(1);
   expect(fixture.post.upsert).toHaveBeenCalledTimes(1);
+});
+
+// OURS (2026-12-15): signed-in read through Nest and the calendar group loader.
+it('binds editor reads to the preview, session and listed waiting root without writing', async () => {
+  const fixture = await launch();
+  const url = fixture.origin + '/api/ours/connector';
+  const first = randomUUID();
+  const date = new Date('2031-01-05T09:00:00Z');
+  const row = {
+    id: 'exact', group: 'original', organizationId: business.id, integrationId: channel.id,
+    integration: { ...channel, token: 'fixture-only' }, content: 'Complete text', image: '[]',
+    state: 'DRAFT', creationMethod: 'MCP', parentPostId: null as string | null, deletedAt: null as Date | null,
+    updatedAt: date, createdAt: date, publishDate: date,
+  };
+  fixture.rows.push(row);
+  const review = await (await fixture.localFetch(url, { headers: { auth: first } })).json();
+  const { handle, updatedAt, editorCheck } = review.waiting[0];
+  expect(editorCheck).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify(review)).not.toContain(first);
+  const body = { orgId: business.id, userId: owner.id, handle, updatedAt, editorCheck };
+  const read = (change = {}, auth: string = first) => fixture.localFetch(url + '/editor', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', auth },
+    body: JSON.stringify({ ...body, ...change }),
+  });
+  const group = vi.spyOn(fixture.posts, 'getPostsByGroup');
+  for (const change of [{ userId: 'other' }, { orgId: 'other' }, { editorCheck: '' },
+    { handle: 'a'.repeat(32) }, { updatedAt: new Date(0).toISOString() }]) {
+    expect((await read(change)).status).toBe(409);
+  }
+  expect((await read({}, randomUUID())).status).toBe(409);
+  expect((await read({}, '')).status).toBe(409);
+  expect(group).not.toHaveBeenCalled();
+  const response = await read();
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(group).toHaveBeenCalledExactlyOnceWith(business.id, row.group);
+  const result = await response.json();
+  expect(result).toMatchObject({
+    data: { group: row.group, posts: [{ id: row.id, content: row.content, state: 'DRAFT' }] },
+    channel: { id: channel.id, identifier: 'sandbox' },
+  });
+  expect(JSON.stringify(result)).not.toContain('fixture-only');
+  for (const change of [{ state: 'QUEUE' }, { creationMethod: 'WEB' }, { deletedAt: date },
+    { updatedAt: new Date(0) }, { integrationId: 'another' }, { organizationId: 'other' }]) {
+    fixture.rows[0] = { ...row, ...change };
+    expect((await read()).status).toBe(409);
+  }
+  fixture.rows.length = 0;
+  expect((await read()).status).toBe(409);
+  expect(fixture.post.upsert).not.toHaveBeenCalled();
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
 });
 
 it('rejects stale account and workspace actions before calling either service', async () => {

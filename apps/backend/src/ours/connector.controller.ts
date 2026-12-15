@@ -1,6 +1,8 @@
 // OURS (2026-12-12): the signed-in assistant screen and connected apps.
 // Only the calendar editor can schedule an assistant draft.
-import { Body, ConflictException, Controller, Delete, Get, GoneException, Header, Param, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, GoneException, Header, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { createHmac } from 'node:crypto';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -10,6 +12,17 @@ import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/conne
 // OURS (2026-12-14): another tab can change both session cookies. The
 // request identity is authoritative. Never use body IDs as query scope.
 type ReviewContext = { userId: string; orgId: string };
+// OURS (2026-12-15): tie this preview to the same authenticated session
+// even across a fresh login as the same person. AuthMiddleware runs first.
+type DraftVersion = { handle: string; updatedAt: string };
+function editorCheck(req: Request, org: Organization, user: User, draft: DraftVersion) {
+  const auth = req.cookies?.auth || req.headers.auth;
+  if (!auth || typeof auth !== 'string') return undefined;
+  return createHmac('sha256', auth)
+    .update(JSON.stringify(['assistant-editor', user.id, org.id, org.name, draft.handle, draft.updatedAt]))
+    .digest('hex');
+}
+
 function checkContext(org: Organization, user: User, expected: ReviewContext) {
   if (!org?.id || !user?.id || !org.name?.trim() ||
       expected?.orgId !== org.id || expected?.userId !== user.id) {
@@ -33,11 +46,31 @@ export class ConnectorController {
 
   @Get('/')
   @Header('Cache-Control', 'private, no-store')
-  async overview(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User) {
+  async overview(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User, @Req() req: Request) {
     if (!org?.id || !user?.id) throw new ConflictException('Reload to check your account.');
     const overview = await this._connectorService.overview(org.id, user.id);
     if (!overview.on) return overview;
-    return { ...overview, userId: user.id, workspace: { id: org.id, name: org.name } };
+    return {
+      ...overview, userId: user.id, workspace: { id: org.id, name: org.name },
+      waiting: overview.waiting.map(post => ({ ...post, editorCheck: editorCheck(req, org, user, post) })),
+    };
+  }
+
+  // Read only. Keep the version and session check out of URLs.
+  @Post('/editor')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  async editor(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Req() req: Request,
+    @Body() expected: ReviewContext & DraftVersion & { editorCheck: string }
+  ) {
+    checkContext(org, user, expected);
+    if (!expected.editorCheck || expected.editorCheck !== editorCheck(req, org, user, expected)) {
+      throw new ConflictException('Refresh the draft to check your session.');
+    }
+    return this._connectorService.editor(org.id, expected.handle, expected.updatedAt);
   }
 
   // Old pages may still send this request. Never look up the draft or

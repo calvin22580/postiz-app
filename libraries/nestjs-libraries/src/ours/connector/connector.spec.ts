@@ -32,6 +32,8 @@ import {
   previewText,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 
+// OURS (2026-12-15): isolate the calendar loader here. The HTTP suite runs it.
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service', () => ({ OAuthService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.repository', () => ({ BusinessProfileRepository: class {} }));
@@ -355,7 +357,7 @@ describe('ConnectorService', () => {
     const providers = { isHiddenProvider: vi.fn(() => false), getSocialIntegration: vi.fn() };
     const service = new ConnectorService(
       repo as never, oauth as never, plans as never, profiles as never, memory as never,
-      integrations as never, providers as never
+      integrations as never, providers as never, {} as never
     );
     return { service, repo, oauth, plans, profiles, memory, integrations, providers };
   };
