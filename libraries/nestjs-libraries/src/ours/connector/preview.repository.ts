@@ -2,19 +2,28 @@
 // then read the thread in that scope, without loading channel credentials.
 import { NotFoundException } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { previewThread } from './preview.policy';
+import { previewBranch, previewThread } from './preview.policy';
 
-export async function publicPreview(db: Pick<Prisma.TransactionClient, 'post'>, id: string, organizationId?: string) {
+type Reader = Pick<Prisma.TransactionClient, 'post'>;
+
+async function previewScope(db: Reader, id: string, organizationId?: string) {
   const scope = await db.post.findUnique({
     where: { id, organizationId, deletedAt: null },
     select: { organizationId: true, group: true, integrationId: true },
   });
-  if (!scope) return [];
+  if (!scope) return null;
+  const where: Prisma.PostWhereInput = {
+    ...scope, deletedAt: null, integration: { organizationId: scope.organizationId },
+  };
+  return { scope, where };
+}
+
+export async function publicPreview(db: Reader, id: string) {
+  const match = await previewScope(db, id);
+  if (!match) return [];
+  const { scope, where } = match;
   const rows = await db.post.findMany({
-    where: {
-      ...scope, deletedAt: null,
-      integration: { organizationId: scope.organizationId },
-    },
+    where,
     include: {
       integration: { select: {
         id: true, name: true, picture: true, providerIdentifier: true, profile: true,
@@ -27,14 +36,47 @@ export async function publicPreview(db: Pick<Prisma.TransactionClient, 'post'>, 
   }));
 }
 
-// Validation (including CAPTCHA) can take time. A reply might have moved
-// under an assistant draft since the first read.
-export function savePreviewComment(
+const closed = () => new NotFoundException('Post not found');
+
+// Validation can take time. Recheck the branch and hold the target and its
+// ancestors through commit. As in Calendar, writing back the same timestamp
+// locks the row without advancing its edit version. At Read Committed each
+// guard matches the current scope, origin, parent and version even after
+// waiting for another writer. Two comments on unchanged posts can both save.
+export async function savePreviewComment(
   db: Pick<PrismaClient, '$transaction'>, previewId: string, args: { data: Prisma.CommentsUncheckedCreateInput }
 ) {
-  return db.$transaction(async tx => {
-    const posts = await publicPreview(tx, previewId, args.data.organizationId);
-    if (!posts.some(p => p.id === args.data.postId)) throw new NotFoundException('Post not found');
-    return tx.comments.create(args);
-  }, { isolationLevel: 'RepeatableRead' });
+  const { organizationId, postId, parentId } = args.data;
+  try {
+    return await db.$transaction(async tx => {
+      const match = await previewScope(tx, previewId, organizationId);
+      if (!match) throw closed();
+      const { scope, where } = match;
+      const rows = await tx.post.findMany({
+        where,
+        select: { id: true, parentPostId: true, creationMethod: true, updatedAt: true },
+      });
+      const { ancestors, posts } = previewBranch(rows, previewId);
+      const target = posts.findIndex(p => p.id === postId);
+      if (target < 0) throw closed();
+      for (const row of [...ancestors, ...posts.slice(0, target + 1)]) {
+        const held = await tx.post.updateMany({
+          where: { ...scope, ...row, deletedAt: null },
+          data: { updatedAt: row.updatedAt },
+        });
+        if (held.count !== 1) throw closed();
+      }
+      if (parentId != null) {
+        const parent: Prisma.CommentsWhereInput = { id: parentId, organizationId, postId, parentId: null, deletedAt: null };
+        const version = await tx.comments.findFirst({ where: parent, select: { updatedAt: true } });
+        if (!version) throw closed();
+        const held = await tx.comments.updateMany({ where: { ...parent, ...version }, data: version });
+        if (held.count !== 1) throw closed();
+      }
+      return tx.comments.create(args);
+    }, { isolationLevel: 'ReadCommitted' });
+  } catch (error) {
+    if ((error as Prisma.PrismaClientKnownRequestError)?.code === 'P2034') throw closed();
+    throw error;
+  }
 }

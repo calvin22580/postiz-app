@@ -1280,7 +1280,8 @@ export const CalendarItem: FC<{
     <div
       // @ts-ignore
       ref={assistant ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source
-      title={assistant ? 'Open the editor to change the date or time' : undefined}
+      // OURS (2026-12-15): distinguish public previews from platform links.
+      title={assistant ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : undefined}
       className={clsx(
         'w-full flex h-full flex-1 flex-col group',
         'relative',

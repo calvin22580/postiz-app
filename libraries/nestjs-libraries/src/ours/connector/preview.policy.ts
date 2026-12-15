@@ -1,59 +1,42 @@
-// OURS (2026-12-15): the calendar and the public reader use the same rule.
-// A simulated release has a published state but never reaches a platform.
-import { SANDBOX_IDENTIFIER } from '../sandbox/sandbox.config';
+// OURS (2026-12-15): Calendar cards are roots. A published state can survive
+// unsent edits, so assistant threads never have an anonymous Kanosena preview.
+type Card = { creationMethod: string };
+type Row = Card & { id: string; parentPostId: string | null };
 
-type Card = {
-  creationMethod: string;
-  state: string;
-  integration: { providerIdentifier: string };
-};
+export const canSharePreview = (post: Card) => post.creationMethod !== 'MCP';
 
-export const canSharePreview = (post: Card, assistantParent = false) =>
-  (!assistantParent && post.creationMethod !== 'MCP') ||
-  (post.state === 'PUBLISHED' && post.integration.providerIdentifier !== SANDBOX_IDENTIFIER);
-
-// Calendar edits can add WEB replies. Resolve the ancestry even for a direct
-// reply link. Only follow the requested branch, never the rest of a batch.
-export function previewThread<T extends Card & { id: string; parentPostId: string | null }>(
-  rows: T[], id: string
-): T[] {
+// A direct link to a WEB reply must also pass every ancestor. Keep those
+// ancestors separate from the visible posts so only writes need to hold them.
+export function previewBranch<T extends Row>(rows: T[], id: string): { ancestors: T[]; posts: T[] } {
   const byId = new Map(rows.map(row => [row.id, row]));
-  const path: T[] = [];
+  const ancestors: T[] = [];
   const seen = new Set<string>();
   const requested = byId.get(id);
-  if (!requested) return [];
   let row = requested;
   while (true) {
-    if (seen.has(row.id)) return [];
+    // Missing, deleted, outside this team/group/channel, circular or private.
+    if (!row || seen.has(row.id) || !canSharePreview(row)) return { ancestors: [], posts: [] };
     seen.add(row.id);
-    path.push(row);
+    if (row !== requested) ancestors.push(row);
     if (row.parentPostId === null) break;
-    const parent = byId.get(row.parentPostId);
-    if (!parent) return []; // Missing, deleted or outside this team, group or channel.
-    row = parent;
+    row = byId.get(row.parentPostId);
   }
 
-  let assistant = false;
-  for (const ancestor of path.reverse()) {
-    assistant ||= ancestor.creationMethod === 'MCP';
-    if (!canSharePreview(ancestor, assistant)) return [];
-  }
-
-  const result = [requested];
-  const children = new Map<string, T[]>();
+  const posts = [requested];
+  const children = new Map<string, T>();
   for (const child of rows) {
-    if (child.parentPostId === null) continue;
-    const siblings = children.get(child.parentPostId) ?? [];
-    siblings.push(child);
-    children.set(child.parentPostId, siblings);
+    if (child.parentPostId !== null && !children.has(child.parentPostId) && canSharePreview(child)) {
+      children.set(child.parentPostId, child);
+    }
   }
   let current = requested;
   while (true) {
-    const child = children.get(current.id)?.find(item => canSharePreview(item, assistant));
-    if (!child || seen.has(child.id)) return result;
-    assistant ||= child.creationMethod === 'MCP';
+    const child = children.get(current.id);
+    if (!child || seen.has(child.id)) return { ancestors: ancestors.reverse(), posts };
     seen.add(child.id);
-    result.push(child);
+    posts.push(child);
     current = child;
   }
 }
+
+export const previewThread = <T extends Row>(rows: T[], id: string) => previewBranch(rows, id).posts;

@@ -6,9 +6,9 @@ import { canSharePreview, previewThread } from './preview.policy';
 const post = (id: string, parentPostId: string | null = null, creationMethod = 'WEB', state = 'DRAFT') =>
   ({ id, parentPostId, creationMethod, state, integration: { providerIdentifier: 'example' } });
 
-it.each(['DRAFT', 'QUEUE', 'ERROR'])('closes %s assistant previews including direct links to editor replies', state => {
+it.each(['DRAFT', 'QUEUE', 'ERROR', 'PUBLISHED'])('closes %s assistant previews including direct links to editor replies', state => {
   const root = post('draft', null, 'MCP', state);
-  const rows = [root, post('editor', root.id), post('reply', 'editor', 'MCP', 'PUBLISHED')];
+  const rows = [root, post('editor', root.id, 'WEB', state), post('reply', 'editor', 'MCP', 'PUBLISHED')];
   expect(canSharePreview(root)).toBe(false);
   for (const row of rows) expect(previewThread(rows, row.id)).toEqual([]);
 });
@@ -26,14 +26,14 @@ it('preserves ordinary previews, stops before assistant content and ignores unre
   expect(previewThread([...rows].reverse(), root.id)).toEqual([root, reply]);
 });
 
-it('keeps a real published prefix public while later replies wait', () => {
-  const root = post('published', null, 'MCP', 'PUBLISHED');
+it('keeps ordinary published material shareable up to a published assistant reply', () => {
+  const root = post('published', null, 'WEB', 'PUBLISHED');
   const reply = post('sent', root.id, 'WEB', 'PUBLISHED');
-  const rows = [root, reply, post('waiting', reply.id)];
+  const rows = [root, reply, post('assistant', reply.id, 'MCP', 'PUBLISHED')];
   expect(canSharePreview(root)).toBe(true);
   expect(previewThread(rows, root.id)).toEqual([root, reply]);
   expect(previewThread(rows, reply.id)).toEqual([reply]);
-  expect(previewThread(rows, 'waiting')).toEqual([]);
+  expect(previewThread(rows, 'assistant')).toEqual([]);
 });
 
 it('distinguishes simulated releases from ordinary Sandbox shares', () => {
