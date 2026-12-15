@@ -378,6 +378,41 @@ describe('assistant draft review', () => {
     expect(request.mock.calls).toEqual([['/ours/connector'], ['/ours/connector']]);
   });
 
+  it('distinguishes drafts with the same channel and time in the deletion dialog', async () => {
+    const other = { ...future, channel: draft.channel, publishDate: draft.publishDate, text: 'A different post' };
+    request.mockResolvedValueOnce(reply({ ...overview, waiting: [draft, other] }));
+    render(view());
+    const buttons = await screen.findAllByText('Delete');
+    fireEvent.click(buttons[1]);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('Partial preview');
+    expect(dialog.textContent).toContain(other.text);
+    expect(dialog.textContent).not.toContain(draft.text);
+    expect(dialog.querySelector('img')).toBeNull();
+    fireEvent.click(within(dialog).getByText('Cancel'));
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps focus in Connected apps when an earlier draft deletion finishes after Cancel', async () => {
+    const deletion = pending<Response>();
+    render(view());
+    const buttons = await screen.findAllByText('Delete');
+    request.mockReturnValueOnce(deletion.promise);
+    fireEvent.click(buttons[1]);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('No text to preview.');
+    fireEvent.click(within(dialog).getByText('Delete draft'));
+    const disconnect = screen.getByText('Disconnect');
+    fireEvent.click(disconnect);
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Cancel'));
+    expect(document.activeElement).toBe(disconnect);
+    request.mockResolvedValueOnce(reply({ ...overview, waiting: [draft], waitingTotal: 1 }));
+    await act(async () => deletion.finish(Response.json({})));
+    const apps = await screen.findByTestId('connector-connections');
+    expect(document.activeElement).toBe(within(apps).getByText('Connected apps'));
+    expect(request.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(1);
+  });
+
   it('confirms once and suppresses a late deletion message after switching business', async () => {
     const page = render(view());
     fireEvent.click((await screen.findAllByText('Delete'))[0]);

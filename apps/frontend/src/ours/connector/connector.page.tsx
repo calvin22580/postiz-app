@@ -104,6 +104,12 @@ const useConnectorDelete = ({ begin, refresh, focusAfterRead }: Review, target: 
       if (current()) toaster.show('We couldn’t confirm the change. Check before trying again.', 'warning');
     } finally {
       setBusy(false);
+      // The owner may have moved to the other list while this request ran.
+      // The read removes both lists. Restore the heading only if focus is lost.
+      if (current()) {
+        const list = document.activeElement?.closest('ul')?.getAttribute('aria-labelledby');
+        if (list === 'connections' || list === 'review-drafts') focusAfterRead.current = list;
+      }
       void refresh();
     }
   };
@@ -200,6 +206,10 @@ const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = 
                     <bdi className="font-[600]">{post.channel.name}</bdi><br />
                     {suggested.format('ddd DD/MM/YYYY [at] HH:mm')} ({getTimezone()})
                   </p>
+                  <div>
+                    <p className="font-[600]">Partial preview</p>
+                    <p dir="auto" className="whitespace-pre-line">{post.text || 'No text to preview.'}</p>
+                  </div>
                   <p>Close the draft in the calendar first. This deletes the draft and any replies.
                     Other drafts and saved media stay in place. You can’t undo this.</p>
                 </ConnectorConfirmation>
@@ -229,7 +239,7 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number; review: Review; focused
       </p>}
     </div>
     {posts.length ? (
-      <ul className="flex flex-col divide-y divide-newBorder">
+      <ul aria-labelledby="review-drafts" className="flex flex-col divide-y divide-newBorder">
         {posts.map((p) => (
           <WaitingRow key={p.id} post={p} review={review} focused={focused} />
         ))}
@@ -333,7 +343,7 @@ const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = 
             No assistant permission here allows scheduling or publishing.
           </p>
         )}
-        <ul className="flex flex-col divide-y divide-newBorder">
+        <ul aria-labelledby="connections" className="flex flex-col divide-y divide-newBorder">
           {connections.map(c => (
             <ConnectionRow key={c.id} connection={c} reference={connectionReference(c.id, connections)} review={review} />
           ))}
