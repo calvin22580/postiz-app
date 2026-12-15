@@ -24,6 +24,9 @@ PRIVATE = {**CLOSED, "PRIVATE_TEST_CONFIRMED": "true", DIGEST: "a" * 64}
 
 
 def config(cap="6", **settings):
+    # Synthetic fixtures only. The deployed configuration remains closed.
+    if cap == "6":
+        settings.setdefault("OURS_TRIAL_CODE_CAP", "2")
     return {**CONFIG, "vars": {**CONFIG["vars"], "OURS_PUBLIC_TRIALS": "true",
                                 "OURS_PUBLIC_TRIAL_CAP": cap, **settings}}
 
@@ -69,6 +72,40 @@ class ReleaseTest(unittest.TestCase):
         for until in ["", "invalid", deadline(-1), deadline(44), deadline(61)]:
             self.check(config("1", OURS_TRIAL_TEST_UNTIL=until), PRIVATE)
 
+    def test_hosted_entrypoint_enforces_guard(self):
+        # Exercise only local stubs, including the final process replacement.
+        for name in ["redis-server", "nginx", "pnpm"]:
+            stub = self.root / name
+            stub.write_text("#!/bin/bash\n" + (
+                '[[ "$*" = "run pm2" && "$OURS_HOSTED_TRIAL_GUARD" = true ]]\n'
+                if name == "pnpm" else "exit 0\n"))
+            stub.chmod(0o700)
+        subprocess.run(["/bin/bash", str(HERE / "start.sh")], cwd=self.root,
+                       env={"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false"}, check=True)
+
+    def test_code_cap_is_required_only_for_the_wave(self):
+        key = "OURS_TRIAL_CODE_CAP"
+        missing = config()
+        del missing["vars"][key]
+        self.check(missing)
+        for value in [None, False, 1, "", "0", "-1", "+1", "01", " 1", "1 ", "1\n",
+                      "١", "1.0", "1e2", "Infinity", "2147483648", "9" * 100]:
+            with self.subTest(value=value):
+                self.check(config(**{key: value}))
+        for value in ["1", "2147483647"]:
+            self.check(config(**{key: value}), expected="first-five")
+        self.check(json.dumps(config()).replace('"2"', '"2", "OURS_TRIAL_CODE_CAP": "1"'))
+        self.check(config(), inventory=INVENTORY + [{"name": key}])
+        self.check({**config(), "secrets": {"required": [*CONFIG["secrets"]["required"], key]}})
+        private = config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
+        for cfg, env in [(CONFIG, CLOSED), (private, PRIVATE), (config(), PUBLIC)]:
+            for source in [key, "WORKER_" + key, "OURS_HOSTED_TRIAL_GUARD",
+                           "WORKER_OURS_HOSTED_TRIAL_GUARD"]:
+                for value in ["", "2"]:
+                    self.check(cfg, {**env, source: value})
+            if env != PUBLIC:
+                self.check({**cfg, "vars": {**cfg["vars"], key: "2"}}, env)
+
     def test_explicit_confirmation_and_exact_lifetime_cap(self):
         self.check(config(), expected="first-five")
         for key in PUBLIC:
@@ -90,7 +127,7 @@ class ReleaseTest(unittest.TestCase):
     def test_conflicting_settings_in_all_sources(self):
         for name in [
             "OURS_TRIAL_TEST_UNTIL", "OURS_TRIAL_TEST_EMAIL", "OURS_TRIAL_TEST_EMAIL_SHA256",
-            "OURS_TRIAL_TEST_OTHER", "NEXT_PUBLIC_OURS_TRIAL_HINT", "OURS_PUBLIC_TRIALS",
+            "OURS_HOSTED_TRIAL_GUARD", "OURS_TRIAL_TEST_OTHER", "NEXT_PUBLIC_OURS_TRIAL_HINT", "OURS_PUBLIC_TRIALS",
             "OURS_PUBLIC_TRIAL_CAP", "OURS_TRIAL_ONLY", "DISABLE_REGISTRATION",
             "OURS_OWNER_INVITE", "OURS_STRIPE_ALLOW_LIVE", "OURS_BILLING_MODE",
             "OURS_REAL_CHANNEL_POSTS", "OURS_ALLOW_DIRECT_POSTING", "DISABLE_X_ANALYTICS",
@@ -157,6 +194,8 @@ esac
         temp.mkdir()
         self.source.write_text(json.dumps(config()))
         for source, flags in [
+            (config(), {"WORKER_OURS_TRIAL_CODE_CAP": "2"}),
+            (config(OURS_TRIAL_CODE_CAP="0"), {}),
             (config(), {"GITHUB_RUN_ATTEMPT": "2"}),
             (config(), {"PRIVATE_TEST_CONFIRMED": "true"}),
             (config(), {"PRIVATE_SETTINGS_PRESENT": "true"}),

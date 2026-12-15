@@ -38,6 +38,12 @@ export const TRIAL_CAP_COUNTER = {
   metric: 'trialWorkspaces',
 } as const;
 
+// OURS (2026-12-15): a different lifetime counter, never per address or release.
+export const TRIAL_CODE_COUNTER = {
+  ...TRIAL_CAP_COUNTER,
+  metric: 'trialCodeAttempts',
+} as const;
+
 // Prisma Int (PostgreSQL int4) upper bound, so used < cap and increment: 1
 // stay within 32-bit signed Int range.
 export const TRIAL_CAP_MAX = 2_147_483_647;
@@ -133,6 +139,22 @@ export function trialTestRestriction(
   return { untilMs, emailDigest: Buffer.from(digestRaw, 'hex') };
 }
 
+// OURS (2026-12-15): the hosted entrypoint always sets the guard. A missing
+// allowance must never turn a hosted opening into uncapped self-hosting.
+// Called only for code requests, after validating the private restriction.
+function trialCodeCap(cap: number | null): number | null {
+  const { OURS_HOSTED_TRIAL_GUARD: hosted, OURS_TRIAL_CODE_CAP: raw } = process.env;
+  if (hosted !== undefined && hosted !== 'true') throw new ServiceUnavailableException();
+  if (raw === undefined && (
+    hosted === undefined || (cap === 1 && process.env.OURS_TRIAL_TEST_UNTIL !== undefined)
+  )) return null;
+  if (
+    cap !== 6 || typeof raw !== 'string' || !CANONICAL_CAP.test(raw) ||
+    Number(raw) < 1 || Number(raw) > TRIAL_CAP_MAX
+  ) throw new ServiceUnavailableException();
+  return Number(raw);
+}
+
 const matchesTrialTestEmail = (email: string, expectedDigest: Buffer) => {
   const actualDigest = createHash('sha256')
     .update(email.trim().toLowerCase(), 'utf8')
@@ -183,28 +205,32 @@ export class TrialSignupService {
   // Read-only check so step one sends no extra verification email to any
   // address once the durable cap is reached. Identical 403 without personal
   // data for new and existing addresses alike.
-  private async assertCapRoom(cap: number) {
-    let used: number;
+  private async assertCapRoom(cap: number, codeCap: number | null = null) {
+    let usage: Record<string, number>;
     try {
-      const usage = await this.plans.getUsage(
+      usage = await this.plans.getUsage(
         TRIAL_CAP_COUNTER.organizationId,
         TRIAL_CAP_COUNTER.period
       );
-      used = usage[TRIAL_CAP_COUNTER.metric] ?? 0;
     } catch {
       throw new ServiceUnavailableException();
     }
-    if (!Number.isSafeInteger(used) || used < 0) {
+    if (!usage || typeof usage !== 'object' || Array.isArray(usage)) {
       throw new ServiceUnavailableException();
     }
-    if (used >= cap) throw new ForbiddenException();
+    const check = (metric: string, limit: number) => {
+      const used = metric in usage ? usage[metric] : 0;
+      if (!Number.isSafeInteger(used) || used < 0) throw new ServiceUnavailableException();
+      if (used >= limit) throw new ForbiddenException();
+    };
+    check(TRIAL_CAP_COUNTER.metric, cap);
+    if (codeCap !== null) check(TRIAL_CODE_COUNTER.metric, codeCap);
   }
 
-  // Atomic durable reservation strictly after the code is verified and the
-  // address is confirmed new, before createOrgAndUser. No automatic refunds:
-  // a failed or timed-out create may still have committed on Postgres, so
-  // giving a slot back could under-count real workspaces and breach the cap.
-  private async reserveCapSlot(cap: number) {
+  // Never refund either reservation, even if a commit or dispatch is uncertain.
+  private async reserveCapSlot(
+    cap: number, counter: typeof TRIAL_CAP_COUNTER | typeof TRIAL_CODE_COUNTER
+  ) {
     if (cap === 0) {
       await this.assertCapRoom(0);
       throw new ForbiddenException();
@@ -212,15 +238,16 @@ export class TrialSignupService {
     let reserved: boolean;
     try {
       reserved = await this.plans.claim(
-        TRIAL_CAP_COUNTER.organizationId,
-        TRIAL_CAP_COUNTER.period,
-        TRIAL_CAP_COUNTER.metric,
+        counter.organizationId,
+        counter.period,
+        counter.metric,
         cap
       );
     } catch {
       throw new ServiceUnavailableException();
     }
-    if (!reserved) throw new ForbiddenException();
+    if (reserved === false) throw new ForbiddenException();
+    if (reserved !== true) throw new ServiceUnavailableException();
   }
 
   // Step one, and every resend. One answer whether or not the address has
@@ -230,20 +257,42 @@ export class TrialSignupService {
   // lookup or email.
   async request(email: string, source: string) {
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    let cap = this.check(normalizedEmail);
+    const cap = this.check(normalizedEmail);
+    const codeCap = trialCodeCap(cap);
+    const recheck = () => {
+      if (this.check(normalizedEmail) !== cap || trialCodeCap(cap) !== codeCap) {
+        throw new ServiceUnavailableException();
+      }
+    };
     await this.count('code', source, normalizedEmail);
-    cap = this.check(normalizedEmail);
+    recheck();
     if (cap !== null) {
-      await this.assertCapRoom(cap);
-      this.check(normalizedEmail);
+      await this.assertCapRoom(cap, codeCap);
+      recheck();
     }
-    const exists = await this.taken(normalizedEmail);
-    this.check(normalizedEmail);
-    if (exists) return { sent: true };
-    const code = await this.trials.issue(normalizedEmail);
-    this.check(normalizedEmail);
-    if (!(await this.deliver(normalizedEmail, code))) throw new ServiceUnavailableException();
+    await this.assertRegistrationClosed();
+    recheck();
+    if (codeCap !== null) {
+      // OURS (2026-12-15): spend the same unit even for an existing address.
+      // A probe of the last place, a slow lookup or a failed send must not
+      // identify an account. Acknowledge acceptance independently of all
+      // address-specific work. A crash can lose this attempt. Never replay it.
+      await this.reserveCapSlot(codeCap, TRIAL_CODE_COUNTER);
+      recheck();
+      void this.issueIfNew(normalizedEmail, recheck).catch(() => {});
+    } else {
+      await this.issueIfNew(normalizedEmail, recheck);
+    }
     return { sent: true };
+  }
+
+  private async issueIfNew(email: string, recheck: () => void) {
+    const exists = await this.hasAccount(email);
+    recheck();
+    if (exists) return;
+    const code = await this.trials.issue(email);
+    recheck();
+    if (!(await this.deliver(email, code))) throw new ServiceUnavailableException();
   }
 
   // Step two. Spend the code first and never restore it: a failure after
@@ -261,7 +310,7 @@ export class TrialSignupService {
     cap = this.check(email);
     if (exists) throw new ConflictException();
     if (cap !== null) {
-      await this.reserveCapSlot(cap);
+      await this.reserveCapSlot(cap, TRIAL_CAP_COUNTER);
       this.check(email);
     }
     let created: Awaited<ReturnType<OrganizationRepository['createOrgAndUser']>>;
@@ -338,8 +387,20 @@ export class TrialSignupService {
   // Only once the first workspace exists and upstream registration is
   // closed. Database errors can include the address.
   private async taken(email: string) {
+    await this.assertRegistrationClosed();
+    return this.hasAccount(email);
+  }
+
+  private async assertRegistrationClosed() {
     try {
       if (await this.auth.canRegister(Provider.LOCAL)) throw new Error();
+    } catch {
+      throw new ServiceUnavailableException();
+    }
+  }
+
+  private async hasAccount(email: string) {
+    try {
       return !!(await this.users.getUserByEmail(email));
     } catch {
       throw new ServiceUnavailableException();

@@ -1,5 +1,9 @@
 import datetime, json, os, pathlib, re, sys
 
+# OURS (2026-12-15): first-five attempts must be an explicit reviewed var.
+CODE_CAP = "OURS_TRIAL_CODE_CAP"
+HOSTED_GUARD = "OURS_HOSTED_TRIAL_GUARD"
+
 def refuse():
     sys.exit("Controlled trial configuration refused. Check the reviewed release settings.")
 
@@ -80,7 +84,7 @@ try:
     if any(settings.get(k) != v for k, v in required.items()):
         refuse()
     forbidden = {
-        "OURS_OWNER_INVITE", "OURS_STRIPE_ALLOW_LIVE", "OURS_REAL_CHANNEL_POSTS",
+        HOSTED_GUARD, "OURS_OWNER_INVITE", "OURS_STRIPE_ALLOW_LIVE", "OURS_REAL_CHANNEL_POSTS",
         "OURS_ALLOW_DIRECT_POSTING", "OURS_SEARCH_REPORT", "OURS_BLOG_POSTS",
         "OURS_TRIAL_DAYS", "NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS",
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
@@ -96,7 +100,18 @@ try:
         refuse()
     if sys.argv[1:] and first_five != "true":
         refuse()
+    # Reject alternate sources even when an input is empty or the var absent.
+    if any(k in os.environ for k in (CODE_CAP, HOSTED_GUARD, "WORKER_" + CODE_CAP)):
+        refuse()
+    if any(k in cfg["secrets"]["required"] for k in (CODE_CAP, HOSTED_GUARD)):
+        refuse()
+    if first_five != "true" and CODE_CAP in settings:
+        refuse()
     if first_five == "true":
+        limit = settings.get(CODE_CAP)
+        if (not isinstance(limit, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", limit)
+                or int(limit) > 2147483647):
+            refuse()
         # One occupied lifetime place and five more. Recount before dispatch.
         if mode != ("true", "6") or "env" in cfg:
             refuse()

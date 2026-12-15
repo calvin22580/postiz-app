@@ -166,10 +166,12 @@ export class TrialSignupRepository {
     const code = randomInt(0, 100_000_000).toString().padStart(8, '0');
     const lifetime = TRIAL_CODE_MINUTES * 60 * 1000;
     const now = Date.now();
-    await strictRedis(() => ioRedis.eval(
+    const issued = await strictRedis(() => ioRedis.eval(
       TRIAL_ISSUE, 1, codes(email),
       digest('code', email, code), now, now + lifetime, lifetime
     ));
+    // OURS (2026-12-15): never dispatch on ambiguous storage acknowledgement.
+    if (issued !== 1) throw new ServiceUnavailableException();
     return code;
   }
 

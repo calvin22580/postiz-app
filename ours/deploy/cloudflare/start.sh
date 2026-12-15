@@ -5,4 +5,7 @@
 set -e
 redis-server --daemonize yes --save '' --appendonly no --bind 127.0.0.1 --port 6379
 nginx
+# OURS (2026-12-15): distinguish hosted admission from ordinary self-hosts
+# even if the reviewed code allowance is missing from the Worker.
+export OURS_HOSTED_TRIAL_GUARD=true
 exec pnpm run pm2

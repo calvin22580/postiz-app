@@ -1055,6 +1055,7 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     expect(status.getAttribute('role')).toBe('status');
     expect(status.textContent).toContain('8-digit code');
     expect(status.textContent).toContain('10 minutes');
+    expect(status.textContent).not.toMatch(/we.ve sent|we.ll send|will arrive/i);
 
     // Typed fields preserved across resend
     expect(code.value).toBe('00998877');
@@ -1328,6 +1329,17 @@ describe('manual early-access enquiries', () => {
     expectEarlyAccess(alert);
     expect(alert.innerHTML).not.toMatch(/example.invalid|00123456|Fictional|secret|reserved|guarantee|raw/i);
     expect(mock.fetch).toHaveBeenCalledTimes(step === 'start' ? 1 : 2);
+  });
+
+  it('allows an existing code after a public refusal without another send or a reset promise', async () => {
+    enablePublicTrials();
+    await refuseTrial('start');
+    const alert = screen.getByRole('alert');
+    expectEarlyAccess(alert);
+    expect(alert.textContent).not.toMatch(/minute|hour|tomorrow|try again|we.ll email|we.ve sent/i);
+    fireEvent.click(within(alert).getByRole('button', { name: 'I already have a code' }));
+    expect(screen.getByTestId('trial-complete').textContent).toContain('owner@example.invalid');
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
   });
 
   async function refuseTrial(step: string, status = 403) {

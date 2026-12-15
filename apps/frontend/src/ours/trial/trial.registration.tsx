@@ -327,7 +327,7 @@ export function TrialRegistration() {
 
       if (outcome.kind === 'sent') {
         setResendStatus(
-          `If ${targetEmail} is new to ${brand.name}, we’ve sent a fresh 8-digit code. It expires in 10 minutes.`
+          `If ${targetEmail} is new to ${brand.name}, check your inbox or junk folder for a fresh 8-digit code. Codes expire in 10 minutes.`
         );
         return;
       }
@@ -821,7 +821,7 @@ export function TrialRegistration() {
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
           {brand.name} writes social media drafts from your business details. You
-          decide what to share. We’ll email you an 8-digit code if you’re new here.
+          decide what to share. Request an 8-digit code by email to get started.
         </p>
       </div>
 
@@ -846,7 +846,9 @@ export function TrialRegistration() {
           >
             <p>{submitError.message}</p>
             {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
-            {(submitError.kind === 'network' ||
+            {/* OURS (2026-12-15): the send allowance can run out before a code expires. */}
+            {((publicTrials && submitError.kind === 'disabled') ||
+              submitError.kind === 'network' ||
               submitError.kind === 'unexpected' ||
               submitError.kind === 'unavailable' ||
               submitError.kind === 'throttled') && (

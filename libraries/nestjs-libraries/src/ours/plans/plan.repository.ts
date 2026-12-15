@@ -1224,7 +1224,8 @@ export class PlanRepository {
       }
     }
     const { count } = await this._usage.model.oursUsageCounter.updateMany({
-      where: { organizationId: orgId, period, metric, used: { lt: limit } },
+      // OURS (2026-12-15): a corrupt negative count must never grant extra sends.
+      where: { organizationId: orgId, period, metric, used: { gte: 0, lt: limit } },
       data: { used: { increment: 1 } },
     });
     return count === 1;
