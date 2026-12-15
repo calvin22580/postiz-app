@@ -1738,6 +1738,31 @@ describe('hosted first-five code attempts', () => {
     expect(f.giveBack).not.toHaveBeenCalled();
   });
 
+  it.each(['lookup', 'issue'])('stops a reserved send when the last place goes during %s', async stage => {
+    const f = setup();
+    const counter = { ...TRIAL_CAP_COUNTER, used: 5 };
+    f.usageRows.set(usageKey(counter.organizationId, counter.period, counter.metric), counter);
+    if (stage === 'lookup') {
+      f.users.getUserByEmail.mockImplementationOnce(async () => {
+        counter.used++;
+        return undefined;
+      });
+    } else {
+      redis.eval.mockImplementationOnce(modelRedis).mockImplementationOnce(async (...args: Parameters<typeof modelRedis>) => {
+        const result = await modelRedis(...args);
+        counter.used++;
+        return result;
+      });
+    }
+    await expect(f.send()).resolves.toEqual({ sent: true });
+    await settle();
+    expect(f.capUsed()).toBe(6);
+    expect(f.usageRows.get(key)?.used).toBe(1);
+    expect(evals(TRIAL_ISSUE)).toHaveLength(stage === 'lookup' ? 0 : 1);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.giveBack).not.toHaveBeenCalled();
+  });
+
   it('does not spend attempts when rate-limited or out of workspace places', async () => {
     const f = setup();
     redis.eval.mockResolvedValueOnce(0);
@@ -1849,26 +1874,28 @@ describe('hosted first-five code attempts', () => {
       vi.stubEnv('OURS_TRIAL_CODE_CAP', '3');
       // Hold all requests after their empty read. Only the conditional write
       // can prevent overshoot, including on simultaneous initial creation.
-      let release!: () => void;
-      const ready = new Promise<void>(resolve => { release = resolve; });
+      let release!: (ready: boolean) => void;
+      const ready = new Promise<boolean>(resolve => { release = resolve; });
       let waiting = 0;
       for (const { f } of workers) {
         const claim = f.plans.claim.bind(f.plans);
         vi.spyOn(f.plans, 'claim').mockImplementationOnce(async (...args) => {
-          if (++waiting === workers.length) release();
-          await ready;
+          if (++waiting === workers.length) release(true);
+          if (!(await ready)) throw new Error('A request stopped before all workers were ready');
           return claim(...args);
         });
       }
-      const results = await Promise.allSettled(workers.map(({ f }) => f.send()));
-      await settle();
-      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(3);
-      for (const r of results) {
-        if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(ForbiddenException);
+      const results = await Promise.allSettled(workers.map(({ f }, index) =>
+        f.send({}, {}, '198.51.100.' + (index + 1)).finally(() => release(false))
+      ));
+      for (const result of results) {
+        if (result.status === 'rejected' && !(result.reason instanceof ForbiddenException)) throw result.reason;
       }
+      expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(3);
+      // The code may still be awaiting the second capacity read.
+      await vi.waitFor(() => expect(workers.flatMap(({ f }) => f.sendEmail.mock.calls)).toHaveLength(3));
       expect(await table.findMany()).toEqual([expect.objectContaining({ ...TRIAL_CODE_COUNTER, used: 3 })]);
       expect(evals(TRIAL_ISSUE)).toHaveLength(3);
-      expect(workers.flatMap(({ f }) => f.sendEmail.mock.calls)).toHaveLength(3);
       await disconnect();
 
       vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');

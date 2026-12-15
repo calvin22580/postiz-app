@@ -279,18 +279,26 @@ export class TrialSignupService {
       // address-specific work. A crash can lose this attempt. Never replay it.
       await this.reserveCapSlot(codeCap, TRIAL_CODE_COUNTER);
       recheck();
-      void this.issueIfNew(normalizedEmail, recheck).catch(() => {});
+      void this.issueIfNew(normalizedEmail, recheck, cap).catch(() => {});
     } else {
       await this.issueIfNew(normalizedEmail, recheck);
     }
     return { sent: true };
   }
 
-  private async issueIfNew(email: string, recheck: () => void) {
+  private async issueIfNew(email: string, recheck: () => void, workspaceCap: number | null = null) {
     const exists = await this.hasAccount(email);
     recheck();
     if (exists) return;
+    // OURS (2026-12-15): a different owner may have finished while the
+    // detached lookup or code write waited. This attempt is already counted,
+    // so check remaining workspaces only, never the mail counter.
+    if (workspaceCap !== null) {
+      await this.assertCapRoom(workspaceCap);
+      recheck();
+    }
     const code = await this.trials.issue(email);
+    if (workspaceCap !== null) await this.assertCapRoom(workspaceCap);
     recheck();
     if (!(await this.deliver(email, code))) throw new ServiceUnavailableException();
   }
