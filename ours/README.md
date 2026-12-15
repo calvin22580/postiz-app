@@ -620,7 +620,7 @@ Settings (all optional):
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
-| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Optional `bpc_…` ID for switch confirmations. Management always checks the default portal separately. |
+| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Verify a separate `bpc_…` ID before offering plan switches. Management always checks the default portal separately. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
 | `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |
 | `OURS_VAT_REGISTERED` | `false` | `true` shows prices as "+ VAT" with the VAT-inclusive figure. |
@@ -678,7 +678,13 @@ the [Stripe rollout checklist](docs/stripe-rollout.md) passes.
   and customer against the business and billing mode. The default portal
   must be readable, active, allow cancellation and disable subscription
   updates. The app pins that configuration for management, including during
-  trial-only rollback. Verify a separate configuration for switches.
+  trial-only rollback. Without a separate ID, Stripe [uses the default
+  configuration](https://docs.stripe.com/api/customer_portal/sessions/create)
+  for switch confirmations too. Keep switches closed until a separate
+  configuration has passed a [hosted confirmation](https://docs.stripe.com/customer-management/portal-deep-links)
+  in the intended sandbox. Check the offered products, monthly prices,
+  quantity of one and treatment of prorations. Verify a declined switch
+  leaves access unchanged and cancellation remains available.
 - **Webhook** at `POST <backend>/ours/stripe/webhook` (public app path
   `https://app.kanosena.com/api/ours/stripe/webhook`) needs
   `checkout.session.completed`, `invoice.paid`, `customer.subscription.created`,

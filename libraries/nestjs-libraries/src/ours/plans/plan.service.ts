@@ -684,7 +684,11 @@ export class PlanService {
     if (autumnSandboxMode()) throw new HttpException('There’s no billing to manage in test mode.', 400);
     const provider = paymentProviderFor(billingMode());
     const link = provider?.manageUrl ? await this._planRepository.billingForManagement(orgId, provider.name) : null;
-    const url = link && link !== 'conflict' ? await provider?.manageUrl?.(orgId, link) : null;
+    // OURS (2026-12-15): a conflicting record can still represent a subscription.
+    if (link === 'conflict') {
+      throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
+    }
+    const url = link ? await provider?.manageUrl?.(orgId, link) : null;
     if (!url) {
       throw new HttpException('There’s no billing to manage yet.', 400);
     }
