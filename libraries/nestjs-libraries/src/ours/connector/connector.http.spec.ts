@@ -1,8 +1,13 @@
 // OURS (2026-12-14): run the shipped MCP HTTP handler and both MCP
-// versions on loopback. No real sign-in, database, provider or worker.
+// versions on loopback. No real sign-in, provider or worker.
+// OURS (2026-12-15): optionally exercise storage on disposable PostgreSQL.
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { statSync } from 'node:fs';
+import { PrismaClient } from '@prisma/client';
+import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
+import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
 import express from 'express';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import {
@@ -83,9 +88,12 @@ vi.mock('@gitroom/nestjs-libraries/openai/openai.service', () => ({ OpenaiServic
 vi.mock('@gitroom/nestjs-libraries/short-linking/short.link.service', () => ({ ShortLinkService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/dtos/posts/create.post.dto', () => ({ CreatePostDto: class {} }));
 vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({ EncryptionService: class {}, integrationEncryptedFields: [] as never[] }));
-vi.mock('@prisma/client', () => ({
-  User: Object, Organization: Object, APPROVED_SUBMIT_FOR_ORDER: { NO: 'NO' }, CreationMethod: { MCP: 'MCP' }, State: { DRAFT: 'DRAFT' },
-}));
+vi.mock('@prisma/client', async importOriginal => {
+  const prisma = process.env.OURS_CONNECTOR_TEST_SOCKET
+    ? await importOriginal<typeof import('@prisma/client')>()
+    : { APPROVED_SUBMIT_FOR_ORDER: { NO: 'NO' }, CreationMethod: { MCP: 'MCP' }, State: { DRAFT: 'DRAFT' } };
+  return { ...prisma, User: Object, Organization: Object };
+});
 vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
 vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 vi.mock('sharp', () => ({ default: vi.fn() }));
@@ -97,7 +105,13 @@ const owner = { id: 'example-owner' };
 const business = { id: 'example-roofing', name: 'Example Roofing' };
 const channel = { id: 'sample-week', name: 'Sample week', providerIdentifier: 'sandbox', disabled: false };
 
-function localOAuth() {
+function localOAuth(model?: PrismaClient) {
+  if (model) {
+    const db = { model } as never;
+    const repo = new OAuthRepository(db, db, db);
+    const createAuthorization = vi.spyOn(repo, 'createAuthorization');
+    return { oauth: new OAuthService(repo, null), createAuthorization, connections: model.oAuthAuthorization, unscoped: '' };
+  }
   // One public client and one owner. Keep only the values the real OAuth
   // service would send to storage, with the same code-to-token transition.
   type App = Parameters<OAuthRepository['createDynamicApp']>[0];
@@ -112,6 +126,10 @@ function localOAuth() {
   const update = async ({ where, data }: { where: Record<string, unknown>; data: Record<string, string> }) => {
     expect(where.id).toBe('grant');
     expect(where.organizationId).toBe(business.id);
+    expect(where.userId).toBe(owner.id);
+    expect(where.organization).toMatchObject({ users: { some: {
+      id: 'member', userId: owner.id, organizationId: business.id, disabled: false,
+    } } });
     expect(where.revokedAt).toBeNull();
     expect(where.authorizationCode === grant.authorizationCode).toBe(true);
     expect(data.authorizationCode).toBeNull();
@@ -119,7 +137,10 @@ function localOAuth() {
     return { organizationId: grant.organizationId, organization: { paymentId: null as string | null } };
   };
   const storage = new OAuthRepository(null, { model: { oAuthAuthorization: { update } } } as never, null);
+  const identity = { userId: owner.id, organizationId: business.id, createdAt: new Date() };
   const repo = {
+    connectorMembership: async (userId: string, organizationId: string) =>
+      userId === owner.id && organizationId === business.id ? { id: 'member', createdAt: new Date(0) } : null,
     deleteStaleDynamicApps: async () => 0,
     createDynamicApp: async (data: App) => {
       app = data;
@@ -130,8 +151,8 @@ function localOAuth() {
     findByCode: async (code: string) => !token && code === grant?.authorizationCode && { ...grant, id: 'grant' },
     exchangeCodeForToken: storage.exchangeCodeForToken.bind(storage),
     findByAccessToken: async (value: string) => value === storedUnscoped
-      ? { organization: business }
-      : value === token && { organization: { id: grant.organizationId } },
+      ? { ...identity, organization: business }
+      : value === token && { ...identity, organization: { id: grant.organizationId } },
   };
   const connections = {
     findMany: async ({ where }: { where: { organizationId: string; userId: string } }) =>
@@ -142,12 +163,16 @@ function localOAuth() {
   return { oauth: new OAuthService(repo as never, null), createAuthorization, connections, unscoped };
 }
 
-function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, connected: boolean, platform: string) {
+function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, connected: boolean, platform: string, model?: PrismaClient) {
   const account = { ...channel, postingTimes: '[]', providerIdentifier: platform, internalId: 'example-server', token: 'fixture-only' };
   const items = [{ id: '123456', name: 'Example destination', privateField: 'omit' }];
   const channels = vi.fn(async () => items);
   const boards = vi.fn(async () => items);
-  const integrations = {
+  // Both IntegrationService methods used here delegate straight to this
+  // repository. The fixture channel holds no encrypted provider credentials.
+  const prisma = { model } as never;
+  const integrations = model ? Object.assign(new IntegrationRepository(prisma, null, null, null, null, null,
+    { decryptFields: (row: unknown) => row } as never), { needsPageSelection: () => false }) : {
     needsPageSelection: () => false,
     getIntegrationsList: vi.fn(async (_org: string) => connected ? [account] : []),
     getIntegrationById: vi.fn(async (_org: string, id: string) => connected && id === channel.id && _org === business.id ? account : null),
@@ -170,7 +195,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     findMany: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows : [],
     count: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows.length : 0,
   };
-  const db = { model: { post, tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
+  const db = { model: model ?? { post, tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
   const workflow = { list: (): never[] => [], start: vi.fn() };
   const repository = new PostsRepository(db, null, null, null, db, null,
     { decryptFields: async (row: unknown) => row } as never);
@@ -180,7 +205,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
   const getProfile = vi.fn(async () => ({
     extractor: 'owner', fields: { businessName: { claims: [{ origin: 'owner', value: business.name }] } },
   }));
-  const connector = new ConnectorService(new ConnectorRepository(db, db, null), oauth,
+  const connector = new ConnectorService(new ConnectorRepository(db, db, db), oauth,
     { assertActive } as never, { getProfile } as never, { brief: async () => 'Use short sentences.' } as never,
     integrations as never, manager as never, posts);
   const file = { id: 'photo', path: 'https://media.example.test/roof.jpg', status: 'ready' };
@@ -208,9 +233,11 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
 afterEach(() => vi.unstubAllEnvs());
 
 type Mode = 'auto' | 'legacy';
+type SignedIn = { user: typeof owner; org: typeof business };
 
-async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true }: {
-  connected?: boolean; mode?: Mode; platform?: string; profileShared?: boolean;
+async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true, model, user = owner, org = business }: {
+  connected?: boolean; mode?: Mode; platform?: string; profileShared?: boolean; model?: PrismaClient;
+  user?: typeof owner; org?: typeof business;
 } = {}) {
   const gateway = express();
   const server = gateway.listen(0, '127.0.0.1');
@@ -230,9 +257,9 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   vi.stubEnv('FRONTEND_URL', origin);
   vi.stubEnv('JWT_SECRET', randomUUID());
 
-  const auth = localOAuth();
+  const auth = localOAuth(model);
   const { oauth, createAuthorization } = auth;
-  const tools = localTools(auth, connected, platform);
+  const tools = localTools(auth, connected, platform, model);
   @Module({
     controllers: [OAuthController, OAuthAuthorizedController, ConnectorController],
     providers: [
@@ -249,9 +276,10 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   onTestFinished(() => app.close());
   await startConnector(app, async () => { throw new Error('Unexpected upstream MCP'); });
   app.useGlobalPipes(new ValidationPipe({ transform: true }));
-  // Simulate the signed-in owner only on the app side, after MCP middleware.
+  // Simulate the signed-in user only on the app side, after MCP middleware.
+  const signedIn = { user, org };
   app.use((req: express.Request, _res: express.Response, next: express.NextFunction) => {
-    Object.assign(req, { user: owner, org: business });
+    Object.assign(req, signedIn);
     next();
   });
   await app.init();
@@ -259,12 +287,13 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   gateway.use('/api', backend);
   gateway.use((req, res, next) => req.path.startsWith('/.well-known/') ? backend(req, res) : next());
   const settings = { profileShared, lookups: { discord: true, pinterest: platform === 'pinterest' } };
-  return { ...tools, unscoped: auth.unscoped, ...assistant(origin, mode, createAuthorization, settings) };
+  return { ...tools, signedIn, unscoped: auth.unscoped, ...assistant(origin, mode, createAuthorization, settings, signedIn, model) };
 }
 
 function assistant(
   origin: string, mode: Mode, createAuthorization: ReturnType<typeof localOAuth>['createAuthorization'],
-  settings: { profileShared: boolean; lookups: { discord: boolean; pinterest: boolean } }
+  settings: { profileShared: boolean; lookups: { discord: boolean; pinterest: boolean } },
+  { user, org: business }: SignedIn, model?: PrismaClient
 ) {
   const resource = origin + '/api/connector';
   const requests: string[] = [];
@@ -303,10 +332,11 @@ function assistant(
   };
   function session(existing?: string) {
     const client = new Client({ name: 'example', version: '1' }, { versionNegotiation: { mode } });
-    const provider = existing
-      ? { ...authProvider, tokens: () => ({ access_token: existing, token_type: 'bearer' }) }
-      : authProvider;
-    const transport = new StreamableHTTPClientTransport(new URL(resource), { authProvider: provider, fetch: localFetch });
+    // Fixed credentials let us check a rejected call without automatic re-authorisation.
+    const credentials = existing
+      ? { requestInit: { headers: { Authorization: 'Bearer ' + existing } } }
+      : { authProvider };
+    const transport = new StreamableHTTPClientTransport(new URL(resource), { ...credentials, fetch: localFetch });
     onTestFinished(() => client.close());
     return { client, transport };
   }
@@ -365,15 +395,58 @@ function assistant(
       return;
     }
     expect(createAuthorization).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      userId: owner.id, organizationId: business.id, codeChallengeMethod: 'S256',
+      userId: user.id, organizationId: business.id, codeChallengeMethod: 'S256',
     }));
+    const exchange = {
+      grant_type: 'authorization_code', client_id: params.client_id, code: callback.searchParams.get('code')!,
+      code_verifier: verifier, redirect_uri: redirectUrl, resource,
+    };
+    if (model) {
+      const pending = await model.oAuthAuthorization.count({
+        where: { userId: user.id, organizationId: business.id, oauthApp: { clientId: params.client_id, dynamic: true },
+          authorizationCode: AuthService.fixedEncryption(exchange.code), accessToken: null },
+      });
+      expect(pending).toBe(1);
+      await refusedExchange({ ...exchange, code_verifier: randomUUID().repeat(2) }, 'invalid_grant');
+      await refusedExchange({ ...exchange, resource: origin + '/api/other' }, 'invalid_target');
+      if (access !== 'draft') await refusedExchange({ ...exchange, scope: 'mcp:read mcp:write' }, 'invalid_scope');
+    }
     await transport.finishAuth(callback.searchParams);
+    if (model) {
+      expect(await model.oAuthAuthorization.count({
+        where: {
+          organizationId: business.id, userId: user.id, oauthApp: { clientId: params.client_id },
+          accessToken: AuthService.fixedEncryption(tokens.access_token), authorizationCode: null,
+          codeExpiresAt: null, redirectUri: null, codeChallenge: null, codeChallengeMethod: null,
+        },
+      })).toBe(1);
+      await refusedExchange(exchange, 'invalid_grant');
+      await refusedExchange({
+        grant_type: 'refresh_token', client_id: params.client_id, refresh_token: tokens.access_token,
+      }, 'unsupported_grant_type');
+    }
     expect(requests).toContain('200 /api/oauth/token');
     expect(tokens.scope).toBe(access === 'draft' ? 'mcp:read mcp:write' : 'mcp:read');
     expect(Boolean(tokens.refresh_token)).toBe(false);
   }
 
-  return { origin, session, authorise, requests, localFetch };
+  async function refusedExchange(body: Record<string, string>, error: string) {
+    const result = await localFetch(origin + '/api/oauth/token', { method: 'POST', body: new URLSearchParams(body) });
+    expect(result.status).toBe(400);
+    expect((await result.json()).error).toBe(error);
+  }
+
+  // Probe with the original grant without the SDK starting another sign-in.
+  async function probe(value = tokens.access_token) {
+    const response = await localFetch(resource, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + value, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    });
+    await response.body?.cancel();
+    return response.status;
+  }
+
+  return { origin, session, authorise, requests, localFetch, probe, originalSession: () => session(tokens.access_token) };
 }
 
 it('preserves an ordinary static OAuth app’s code, token lookup and refresh while the connector is on', async () => {
@@ -873,4 +946,345 @@ it('reads calendar previews and routes a confirmed removal only through the wait
   expect(deleted.structuredContent).toEqual({ output: { postId: draft.id } });
   expect(remove).toHaveBeenCalledExactlyOnceWith(business.id, draft.group);
   expect(fixture.workflow.start).not.toHaveBeenCalled();
+});
+
+// Opt in only with a private PostgreSQL socket and a fresh connector_test
+// schema. Registration can prune old dynamic apps, so never use a shared DB.
+// The harness drops the entire cluster, including all fictional accounts.
+const socket = process.env.OURS_CONNECTOR_TEST_SOCKET;
+function storage() {
+  if (!socket || !/^\/(?:private\/)?tmp\/kn-db\.\w{8}$/.test(socket) || !statSync(socket + '/.s.PGSQL.55737').isSocket()) {
+    throw new Error('Expected the disposable PostgreSQL socket');
+  }
+  const model = new PrismaClient({
+    datasourceUrl: 'postgresql://localqa@localhost:55737/postgres?schema=connector_test&host=' + socket,
+  });
+  onTestFinished(() => model.$disconnect());
+  return model;
+}
+
+const other = { id: 'other-business', name: 'Other business' };
+const member = { id: 'example-member' };
+async function seed(model: PrismaClient) {
+  await model.organization.createMany({ data: [business, other] });
+  for (const { id } of [owner, member]) {
+    await model.user.create({
+      data: { id, email: id + '@example.invalid', providerName: 'LOCAL', timezone: 0 },
+      select: { id: true },
+    });
+  }
+  await model.userOrganization.createMany({ data: [
+    { userId: owner.id, organizationId: business.id, role: 'SUPERADMIN' },
+    { userId: owner.id, organizationId: other.id, role: 'SUPERADMIN' },
+    { userId: member.id, organizationId: business.id, role: 'USER' },
+  ] });
+  const account = { ...channel, organizationId: business.id, type: 'social', internalId: 'local', token: '' };
+  await model.integration.createMany({ data: [
+    account,
+    { ...account, id: 'other-discord', organizationId: other.id, providerIdentifier: 'discord' },
+    { ...account, id: 'disabled-board', internalId: 'board', providerIdentifier: 'pinterest', disabled: true, token: 'fixture' },
+  ] });
+}
+
+it.skipIf(!socket)('PostgreSQL allows ordinary static refresh but refuses it after assistant consent', async () => {
+  vi.stubEnv('JWT_SECRET', randomUUID());
+  vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+  vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', 'http://127.0.0.1/api');
+  const model = storage();
+  const db = { model } as never;
+  const repo = new OAuthRepository(db, db, db);
+  const oauth = new OAuthService(repo, null);
+  const { id: org } = await model.organization.create({ data: { name: 'Static test' }, select: { id: true } });
+  const { id: user } = await model.user.create({
+    data: { email: 'static@example.invalid', providerName: 'LOCAL', timezone: 0,
+      organizations: { create: { organizationId: org, role: 'SUPERADMIN' } } },
+    select: { id: true },
+  });
+  const secret = randomUUID();
+  const app = await repo.createApp(org, {
+    name: 'Local client', clientId: randomUUID(), clientSecret: AuthService.fixedEncryption(secret),
+    redirectUrl: 'http://127.0.0.1/',
+  });
+  const code = await oauth.createAuthorizationCode(app.id, user, org);
+  const ordinary = await oauth.exchangeCodeForToken(code, app.clientId, secret);
+  const refresh = (value: string) => oauth.refreshAccessToken(app.clientId, secret, value);
+  expect((await refresh(ordinary.access_token)).access_token === ordinary.access_token).toBe(true);
+
+  const verifier = randomUUID().repeat(2);
+  const next = await oauth.createAuthorizationCode(app.id, user, org, {
+    connectorScope: 'mcp:read', redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
+    codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+  });
+  const invalid = { response: { error: 'invalid_grant' } };
+  await expect(refresh(ordinary.access_token)).rejects.toMatchObject(invalid);
+  const scoped = await oauth.exchangeCodeForToken(next, app.clientId, secret, verifier, app.redirectUrl,
+    { resource: 'http://127.0.0.1/api/connector' });
+  expect('refresh_token' in scoped).toBe(false);
+  await expect(refresh(scoped.access_token)).rejects.toMatchObject(invalid);
+  expect((await oauth.getOrgByOAuthToken(scoped.access_token)) === null).toBe(true);
+  expect((await oauth.getOrgByOAuthToken(scoped.access_token, true))?.organization.id).toBe(org);
+});
+
+it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped to the selected business', async () => {
+  const model = storage();
+  await seed(model);
+  const read = await launch({ model, platform: 'pinterest' });
+  await read.authorise('approve', 'declineWrite');
+  const reader = read.session();
+  await reader.client.connect(reader.transport);
+  await checkCatalogue(reader.client, 'auto', 'read', { pinterest: true });
+  await rejectDraftCalls(reader.client, read.requests);
+  expect(await model.post.count({ where: { organizationId: business.id } })).toBe(0);
+  expect(await read.probe()).toBe(200);
+  expect(read.workflow.start).not.toHaveBeenCalled();
+  expect(read.media.uploadFromUrl).not.toHaveBeenCalled();
+  vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', read.origin + '/other');
+  expect(await read.probe()).toBe(401);
+  vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', read.origin + '/api');
+  await reader.client.close();
+
+  // Read committed data on a separate connection, including the one-use code transition.
+  const audit = storage();
+  const grant = await audit.oAuthAuthorization.findFirstOrThrow({
+    where: { userId: owner.id, organizationId: business.id, revokedAt: null,
+      authorizationCode: null, codeChallenge: null, accessToken: { not: null } },
+    select: { id: true },
+  });
+  const disconnect = () => read.localFetch(read.origin + '/api/ours/connector/connections/' + grant.id, {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: read.signedIn.user.id, orgId: read.signedIn.org.id }),
+  });
+  read.signedIn.org = other;
+  expect((await disconnect()).status).toBe(404);
+  read.signedIn.org = business;
+  read.signedIn.user = member;
+  expect((await disconnect()).status).toBe(404);
+  read.signedIn.user = owner;
+  expect(await read.probe()).toBe(200);
+  expect((await disconnect()).status).toBe(200);
+  expect(await read.probe()).toBe(401);
+  expect(await audit.oAuthAuthorization.count({
+    where: { id: grant.id, organizationId: business.id, revokedAt: { not: null } },
+  })).toBe(1);
+
+  const draft = await launch({ model, platform: 'pinterest', user: member });
+  await draft.authorise('approve', 'draft');
+  const writer = draft.session();
+  await writer.client.connect(writer.transport);
+  await checkCatalogue(writer.client, 'auto', 'draft', { pinterest: true });
+  for (const [name, integrationId] of [
+    ['listDiscordChannels', 'other-discord'], ['listPinterestBoards', 'disabled-board'],
+  ]) {
+    const result = await writer.client.callTool({ name, arguments: { integrationId } });
+    expect(result.isError, name).toBe(true);
+  }
+  expect(draft.channels).not.toHaveBeenCalled();
+  expect(draft.boards).not.toHaveBeenCalled();
+  expect(await audit.post.count({ where: { organizationId: business.id } })).toBe(0);
+
+  const content = 'A note for review.';
+  const saved = await writer.client.callTool({
+    name: 'integrationSchedulePostTool',
+    arguments: { socialPost: [{
+      integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
+      postsAndComments: [{ content, attachments: [] }], settings: [],
+    }] },
+  });
+  expect(saved.isError).not.toBe(true);
+  expect(draft.assertActive).toHaveBeenCalledExactlyOnceWith(business.id);
+  const rows = await audit.post.findMany({
+    where: { organizationId: { in: [business.id, other.id] } },
+    select: { id: true, group: true, organizationId: true, integrationId: true, content: true,
+      state: true, creationMethod: true, publishedAt: true },
+  });
+  expect(rows).toMatchObject([{ organizationId: business.id, integrationId: channel.id,
+    content, state: 'DRAFT', creationMethod: 'MCP', publishedAt: null }]);
+  const url = draft.origin + '/api/ours/connector';
+  const auth = randomUUID();
+  const overview = async () => (await draft.localFetch(url, { headers: { auth } })).json();
+  expect((await overview()).connections).toHaveLength(1);
+  draft.signedIn.user = owner;
+  draft.signedIn.org = other;
+  expect(await overview()).toMatchObject({ workspace: other, connections: [], waiting: [], waitingTotal: 0 });
+  draft.signedIn.org = business;
+  const review = await overview();
+  expect(review).toMatchObject({ workspace: business, connections: [], waitingTotal: 1,
+    waiting: [{ id: rows[0].id, text: content, channel: { id: channel.id } }] });
+  expect(saved.structuredContent).toEqual({
+    output: [{ postId: rows[0].id, integration: channel.id, status: 'waiting_for_review' }],
+    reviewAt: draft.origin + '/connect-claude#draft=' + review.waiting[0].handle,
+  });
+  const { handle, editorCheck } = review.waiting[0];
+  const edit = (orgId: string) => draft.localFetch(url + '/editor', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', auth },
+    body: JSON.stringify({ userId: owner.id, orgId, handle, editorCheck, updatedAt: review.waiting[0].updatedAt }),
+  });
+  draft.signedIn.org = other;
+  expect((await edit(other.id)).status).toBe(409);
+  draft.signedIn.org = business;
+  const editor = await edit(business.id);
+  expect(editor.status).toBe(200);
+  expect(editor.headers.get('cache-control')).toContain('no-store');
+  const loaded = await editor.json();
+  expect(loaded).toMatchObject({
+    data: { group: rows[0].group, posts: [{ id: rows[0].id, content, state: 'DRAFT' }] },
+    channel: { id: channel.id, identifier: 'sandbox' },
+  });
+  expect(loaded.channel).not.toHaveProperty('token');
+  expect((await draft.localFetch(url + '/posts/' + rows[0].group + '/approve', { method: 'POST' })).status).toBe(410);
+  const remove = (id: string, updatedAt: string) => draft.localFetch(url + '/posts/' + rows[0].group, {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: owner.id, orgId: draft.signedIn.org.id, id, updatedAt }),
+  });
+  const { id, updatedAt } = review.waiting[0];
+  draft.signedIn.org = other;
+  expect((await remove(id, updatedAt)).status).toBe(409);
+  draft.signedIn.org = business;
+  expect((await remove(id, new Date(0).toISOString())).status).toBe(409);
+  expect((await remove(id, updatedAt)).status).toBe(200);
+  expect(await overview()).toMatchObject({ waitingTotal: 0, waiting: [] });
+  expect(await audit.post.count({
+    where: { id, organizationId: business.id, state: 'DRAFT', deletedAt: { not: null }, publishedAt: null },
+  })).toBe(1);
+  expect(draft.workflow.start).not.toHaveBeenCalled();
+  expect(draft.media.uploadFromUrl).not.toHaveBeenCalled();
+});
+
+// The same grant must stop at the next tool call, even on an open session.
+// Removing and re-adding a member must not restore their previous consent.
+it.skipIf(!socket).each([
+  ['removed', 'draft'], ['disabled', 'draft'], ['removed', 'read'], ['disabled', 'read'],
+] as const)(
+  'PostgreSQL denies the original assistant grant when a member is %s (%s)',
+  async (change, access) => {
+    const model = storage();
+    const db = { model } as never;
+    const teams = new OrganizationRepository(db, db, db);
+    const org = await model.organization.create({
+      data: { name: 'Membership test' }, select: { id: true, name: true },
+    });
+    const user = await model.user.create({
+      data: { email: change + '-' + access + '@example.invalid', providerName: 'LOCAL', timezone: 0,
+        organizations: { create: { organizationId: org.id, role: 'USER' } } },
+      select: { id: true },
+    });
+    const account = await model.integration.create({
+      data: { name: channel.name, type: 'social', internalId: 'local', providerIdentifier: 'sandbox',
+        organizationId: org.id, token: '' },
+      select: { id: true },
+    });
+    // An enabled membership of another business cannot authorise this one.
+    await model.organization.create({
+      data: { name: 'Second business', users: { create: { userId: user.id, role: 'SUPERADMIN' } } },
+      select: { id: true },
+    });
+    const fixture = await launch({ model, user, org, mode: access === 'read' ? 'legacy' : 'auto' });
+    await fixture.authorise('approve', access);
+    async function connect() {
+      const { client, transport } = fixture.originalSession();
+      await client.connect(transport);
+      return client;
+    }
+    async function list(existing?: Client) {
+      const start = fixture.requests.length;
+      try {
+        const client = existing ?? await connect();
+        const result = await client.callTool({ name: 'integrationList', arguments: {} });
+        expect(fixture.requests.slice(start)).toContain('200 /api/connector');
+        expect(result.structuredContent).toMatchObject({ output: [{ id: account.id }] });
+        return 'listed';
+      } catch (error) {
+        if (fixture.requests.slice(start).includes('401 /api/connector')) return 'denied';
+        throw error;
+      }
+    }
+    const open = await connect();
+    expect(await list(open)).toBe('listed');
+    const where = { organizationId: org.id, userId: user.id };
+    if (change === 'disabled') {
+      await teams.disableOrEnableNonSuperAdminUsers(org.id, true);
+      expect(await model.userOrganization.count({ where: { ...where, disabled: true } })).toBe(1);
+    } else {
+      await teams.deleteTeamMember(org.id, user.id);
+      expect(await model.userOrganization.count({ where })).toBe(0);
+    }
+    const blocked = { existing: await list(open), fresh: await list() };
+    expect(await fixture.probe()).toBe(401);
+    const denied = { existing: 'denied', fresh: 'denied' };
+    if (change === 'disabled') {
+      expect(blocked).toEqual(denied);
+      return;
+    }
+
+    await teams.addUserToOrg(user.id, randomUUID(), org.id, 'USER');
+    expect(await model.userOrganization.count({ where: { ...where, role: 'USER', disabled: false } })).toBe(1);
+    const restored = { existing: await list(open), fresh: await list() };
+    expect(await fixture.probe()).toBe(401);
+    expect({ removed: blocked, restored }).toEqual({ removed: denied, restored: denied });
+  }
+);
+
+// OURS (2026-12-15): approval, exchange and use can straddle a team change.
+it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining, including for legacy reads', async () => {
+  const model = storage();
+  const db = { model } as never;
+  const repo = new OAuthRepository(db, db, db);
+  const oauth = new OAuthService(repo, null);
+  const teams = new OrganizationRepository(db, db, db);
+  const org = await model.organization.create({ data: { name: 'Exchange test' }, select: { id: true, name: true } });
+  const user = await model.user.create({
+    data: { email: 'exchange@example.invalid', providerName: 'LOCAL', timezone: 0,
+      organizations: { create: { organizationId: org.id, role: 'ADMIN' } } },
+    select: { id: true },
+  });
+  const fixture = await launch({ model, org, user });
+  const secret = randomUUID();
+  const app = await repo.createApp(org.id, {
+    name: 'Test client', clientId: randomUUID(), clientSecret: AuthService.fixedEncryption(secret),
+    redirectUrl: fixture.origin + '/callback',
+  });
+  const ordinary = await oauth.exchangeCodeForToken(
+    await oauth.createAuthorizationCode(app.id, user.id, org.id), app.clientId, secret
+  );
+  const read = () => fixture.probe(ordinary.access_token);
+  expect(await read()).toBe(200);
+  await teams.disableOrEnableNonSuperAdminUsers(org.id, true);
+  expect(await read()).toBe(401);
+  await teams.deleteTeamMember(org.id, user.id);
+  expect(await read()).toBe(401);
+  await teams.addUserToOrg(user.id, randomUUID(), org.id, 'ADMIN');
+  expect(await read()).toBe(401);
+  const refreshed = await oauth.refreshAccessToken(app.clientId, secret, ordinary.access_token);
+  expect(refreshed.access_token === ordinary.access_token).toBe(true);
+
+  const verifier = randomUUID().repeat(2);
+  const approve = () => oauth.createAuthorizationCode(app.id, user.id, org.id, {
+    connectorScope: 'mcp:read', redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
+    codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+  });
+  const exchange = (code: string) => oauth.exchangeCodeForToken(code, app.clientId, secret, verifier,
+    app.redirectUrl, { resource: fixture.origin + '/api/connector' });
+  const pending = await approve();
+  const membership = await repo.connectorMembership(user.id, org.id);
+  const invalid = { response: { error: 'invalid_grant' } };
+  await teams.disableOrEnableNonSuperAdminUsers(org.id, true);
+  await expect(exchange(pending)).rejects.toMatchObject(invalid);
+  await expect(approve()).rejects.toMatchObject(invalid);
+  await teams.deleteTeamMember(org.id, user.id);
+  await expect(exchange(pending)).rejects.toMatchObject(invalid);
+  await teams.addUserToOrg(user.id, randomUUID(), org.id, 'ADMIN');
+  await expect(exchange(pending)).rejects.toMatchObject(invalid);
+  const grant = await model.oAuthAuthorization.findFirstOrThrow({
+    where: { organizationId: org.id, userId: user.id, oauthAppId: app.id, accessToken: null,
+      authorizationCode: AuthService.fixedEncryption(pending) },
+    select: { id: true },
+  });
+  // Even if the change arrived after the membership read, the write must
+  // still reject the earlier membership. No code has been consumed.
+  await expect(repo.exchangeCodeForToken(grant.id, AuthService.fixedEncryption(randomUUID()), {
+    userId: user.id, organizationId: org.id, membershipId: membership.id,
+    authorizationCode: AuthService.fixedEncryption(pending),
+  })).rejects.toMatchObject({ code: 'P2025' });
+  const fresh = await exchange(await approve());
+  expect((await oauth.getOrgByOAuthToken(fresh.access_token, true))?.organization.id).toBe(org.id);
 });

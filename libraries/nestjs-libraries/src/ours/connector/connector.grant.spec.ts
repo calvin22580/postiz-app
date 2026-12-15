@@ -1,4 +1,5 @@
 // OURS (2026-12-14): policy cases for the local assistant. No external calls.
+import { bindConsent, currentMember } from './connector.membership';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   connectorAccess, connectorApproval, connectorCode, connectorConsent, connectorExchange, consumeConnectorGrant,
@@ -51,9 +52,14 @@ describe('assistant consent', () => {
   });
 
   it('reports a replaced consent as an invalid grant', async () => {
-    const repository = { exchangeCodeForToken: vi.fn().mockRejectedValue({ code: 'P2025' }) };
-    const grant = connectorExchange(connectorCode(read), { resource });
-    await expect(consumeConnectorGrant(repository, { id: 'sample', organizationId: 'business' }, 'sample', grant))
+    const repository = {
+      connectorMembership: vi.fn().mockResolvedValue({ id: 'member', createdAt: new Date(0) }),
+      exchangeCodeForToken: vi.fn().mockRejectedValue({ code: 'P2025' }),
+    };
+    const auth = { id: 'sample', organizationId: 'business', userId: 'user', createdAt: new Date() };
+    const code = await bindConsent(repository, auth.userId, auth.organizationId, connectorCode(read));
+    const grant = connectorExchange(code, { resource });
+    await expect(consumeConnectorGrant(repository, auth, code, grant))
       .rejects.toMatchObject({ response: { error: 'invalid_grant' } });
   });
 
@@ -69,5 +75,47 @@ describe('assistant consent', () => {
     vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', backend + '/v2');
     expect(() => connectorExchange(readCode, { resource: backend + '/v2/connector' })).toThrow();
     expect(connectorAccess(narrowed.token)).toBeNull();
+  });
+});
+
+// OURS (2026-12-15): a new invitation is a different membership, even in
+// the same millisecond, and even when the old grant was read-only.
+describe('assistant membership', () => {
+  const auth = { id: 'sample', organizationId: 'business', userId: 'user', createdAt: new Date(10) };
+  const member = { id: 'member', createdAt: new Date(0) };
+  const invalid = { response: { error: 'invalid_grant' } };
+
+  it.each([read, draft] as const)('requires the original membership for %s codes and tokens', async scope => {
+    const repository = { connectorMembership: vi.fn(), exchangeCodeForToken: vi.fn() };
+    const issue = () => bindConsent(repository, auth.userId, auth.organizationId, connectorCode(scope));
+    repository.connectorMembership.mockResolvedValue(null);
+    await expect(issue()).rejects.toMatchObject(invalid);
+    repository.connectorMembership.mockResolvedValue(member);
+    const code = await issue();
+    const exchange = () => consumeConnectorGrant(repository, auth, code, connectorExchange(code, { resource }));
+    const replacement = { ...member, id: 'replacement' };
+    for (const membership of [null, replacement]) {
+      repository.connectorMembership.mockResolvedValue(membership);
+      await expect(exchange()).rejects.toMatchObject(invalid);
+    }
+    expect(repository.exchangeCodeForToken).not.toHaveBeenCalled();
+    repository.connectorMembership.mockResolvedValue(member);
+    const result = await exchange();
+    expect(repository.connectorMembership).toHaveBeenLastCalledWith(auth.userId, auth.organizationId);
+    expect((await currentMember(repository, auth, result.access_token))?.id).toBe(member.id);
+    repository.connectorMembership.mockResolvedValue(replacement);
+    expect(await currentMember(repository, auth, result.access_token)).toBeNull();
+  });
+
+  it('requires older uninterrupted membership for historical connector and ordinary grants', async () => {
+    const repository = { connectorMembership: vi.fn() };
+    for (const value of ['pos_example', connectorExchange(connectorCode(read), { resource }).token]) {
+      repository.connectorMembership.mockResolvedValue(member);
+      expect((await currentMember(repository, auth, value))?.id).toBe(member.id);
+      for (const createdAt of [auth.createdAt, new Date(11)]) {
+        repository.connectorMembership.mockResolvedValue({ ...member, createdAt });
+        expect(await currentMember(repository, auth, value)).toBeNull();
+      }
+    }
   });
 });

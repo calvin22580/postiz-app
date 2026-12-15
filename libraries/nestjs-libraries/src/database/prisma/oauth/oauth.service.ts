@@ -11,6 +11,7 @@ import { OAuthApp } from '@prisma/client';
 import type { SelfHostedInstance } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
+import { bindConsent, currentMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): assistant membership
 import { connectorCode, connectorExchange, consumeConnectorGrant, isConnectorToken, type ConnectorScope } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-14): scoped assistant grants
 
 const openAiOAuthClientId = () =>
@@ -472,7 +473,10 @@ export class OAuthService {
       connectorScope?: ConnectorScope; // OURS (2026-12-14): assistant permissions
     }
   ) {
-    const code = pkce?.connectorScope ? connectorCode(pkce.connectorScope) : makeSecureId(32); // OURS (2026-12-14): scoped codes
+    // OURS (2026-12-15): bind scoped codes to the member giving consent.
+    const code = pkce?.connectorScope
+      ? await bindConsent(this._oauthRepository, userId, organizationId, connectorCode(pkce.connectorScope))
+      : makeSecureId(32);
     const encryptedCode = AuthService.fixedEncryption(code);
     const codeExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -564,7 +568,7 @@ export class OAuthService {
 
     // OURS (2026-12-14): only our connector codes carry an audience and scope.
     const connector = connectorExchange(code, target);
-    if (connector) return consumeConnectorGrant(this._oauthRepository, auth, encryptedCode, connector);
+    if (connector) return consumeConnectorGrant(this._oauthRepository, auth, code, connector); // OURS (2026-12-15): check membership binding
 
     const token = 'pos_' + makeSecureId(40);
     const encryptedToken = AuthService.fixedEncryption(token);
@@ -831,7 +835,10 @@ export class OAuthService {
   async getOrgByOAuthToken(token: string, connector = false) {
     if (!connector && isConnectorToken(token)) return null; // OURS (2026-12-14): no userinfo or upstream access
     const encrypted = AuthService.fixedEncryption(token);
-    return this._oauthRepository.findByAccessToken(encrypted);
+    const grant = await this._oauthRepository.findByAccessToken(encrypted);
+    // OURS (2026-12-15): every connector request, including legacy reads.
+    if (connector && grant && !(await currentMember(this._oauthRepository, grant, token))) return null;
+    return grant;
   }
 
   async getUserInfo(authorization?: string) {

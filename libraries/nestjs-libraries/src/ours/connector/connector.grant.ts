@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import type { OAuthRepository } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.repository';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
+import { bindMembership, currentMember } from './connector.membership';
 import { connectorOn, connectorUrl, issuerIfSet } from './connector.config';
 
 const READ = 'mcp:read';
@@ -105,14 +106,19 @@ export function connectorExchange(code: string, request?: Request) {
 // Consume only this business's still-current grant and never return the
 // upstream identity, billing or refresh fields for assistant consent.
 export async function consumeConnectorGrant(
-  repository: Pick<OAuthRepository, 'exchangeCodeForToken'>,
-  auth: { id: string; organizationId: string },
-  authorizationCode: string,
+  repository: Pick<OAuthRepository, 'exchangeCodeForToken' | 'connectorMembership'>,
+  auth: { id: string; organizationId: string; userId: string; createdAt: Date },
+  code: string,
   grant: { token: string; scope: ConnectorScope }
 ) {
+  // OURS (2026-12-15): removal and re-invitation require fresh consent.
+  const member = await currentMember(repository, auth, code);
+  if (!member) throw new BadRequestException({ error: 'invalid_grant' });
+  const token = bindMembership(grant.token, member.id);
   try {
-    await repository.exchangeCodeForToken(auth.id, AuthService.fixedEncryption(grant.token), {
-      organizationId: auth.organizationId, authorizationCode,
+    await repository.exchangeCodeForToken(auth.id, AuthService.fixedEncryption(token), {
+      organizationId: auth.organizationId, userId: auth.userId, membershipId: member.id,
+      authorizationCode: AuthService.fixedEncryption(code),
     });
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') {
@@ -120,7 +126,7 @@ export async function consumeConnectorGrant(
     }
     throw error;
   }
-  return { access_token: grant.token, token_type: 'bearer', scope: grant.scope };
+  return { access_token: token, token_type: 'bearer', scope: grant.scope };
 }
 
 // Only after the database has matched the complete, unrevoked bearer.

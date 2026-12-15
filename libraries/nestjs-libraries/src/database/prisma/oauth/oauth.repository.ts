@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
+import { enabledMember, connectorConsentWhere, type ConnectorConsent } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): current assistant membership
+
 @Injectable()
 export class OAuthRepository {
   constructor(
     private _oauthApp: PrismaRepository<'oAuthApp'>,
-    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>,
+    private _oauthAuth: PrismaRepository<'oAuthAuthorization' | 'userOrganization'>, // OURS (2026-12-15): assistant membership
     private _oauthSelfHosted: PrismaRepository<'oAuthSelfHostedAuthorization'>
   ) {}
 
@@ -206,10 +208,18 @@ export class OAuthRepository {
     });
   }
 
+  // OURS (2026-12-15): verify the exact assistant membership without returning user data.
+  connectorMembership(userId: string, organizationId: string) {
+    return this._oauthAuth.model.userOrganization.findFirst({
+      where: enabledMember(userId, organizationId),
+      select: { id: true, createdAt: true },
+    });
+  }
+
   // OURS (2026-12-14): a superseded assistant code must not replace a newer grant.
-  exchangeCodeForToken(id: string, encryptedToken: string, consent?: { authorizationCode: string; organizationId: string }) {
+  exchangeCodeForToken(id: string, encryptedToken: string, consent?: ConnectorConsent) {
     return this._oauthAuth.model.oAuthAuthorization.update({
-      where: consent ? { id, ...consent, revokedAt: null } : { id },
+      where: consent ? connectorConsentWhere(id, consent) : { id }, // OURS (2026-12-15): recheck membership
       select: {
         organizationId: true,
         organization: {
