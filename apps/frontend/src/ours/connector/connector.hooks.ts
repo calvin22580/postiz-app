@@ -82,7 +82,7 @@ export const useConnectorStatus = (consent?: string) => {
 // another tab. Never display a response under the wrong account or business.
 type ReviewResult = { data: ConnectorOverview; error?: never } | { error: 'workspace' | 'load'; data?: never };
 
-export const useConnector = (userId: string, orgId: string) => {
+export const useConnector = (userId: string, orgId: string, beforeRefresh: () => void) => {
   const fetch = useFetch();
   // Keep failures in the same result as successful reads. SWR then drops
   // late failures too, and a failed refresh replaces the previous preview.
@@ -132,10 +132,11 @@ export const useConnector = (userId: string, orgId: string) => {
   };
   const refresh = useCallback(async () => {
     if (!mounted.current) return;
+    beforeRefresh();
     const version = ++generation.current;
     const latest = await mutate();
     return version === generation.current ? latest?.data : undefined;
-  }, [mutate]);
+  }, [mutate, beforeRefresh]);
   useEffect(() => {
     const visible = () => {
       if (document.hidden) generation.current++;

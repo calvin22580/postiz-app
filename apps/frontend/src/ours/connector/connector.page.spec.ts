@@ -393,7 +393,7 @@ describe('assistant draft review', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps focus in Connected apps when an earlier draft deletion finishes after Cancel', async () => {
+  it.each([false, true])('keeps focus in Connected apps after Cancel and a pending deletion (intervening refresh %s)', async intervening => {
     const deletion = pending<Response>();
     render(view());
     const buttons = await screen.findAllByText('Delete');
@@ -402,7 +402,14 @@ describe('assistant draft review', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('No text to preview.');
     fireEvent.click(within(dialog).getByText('Delete draft'));
-    const disconnect = screen.getByText('Disconnect');
+    if (intervening) {
+      const refresh = pending<Response>();
+      request.mockReturnValueOnce(refresh.promise);
+      fireEvent.click(screen.getByText('Refresh drafts and apps'));
+      expect(screen.queryByText('Disconnect')).toBeNull();
+      await act(async () => refresh.finish(reply()));
+    }
+    const disconnect = await screen.findByText('Disconnect');
     fireEvent.click(disconnect);
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Cancel'));
     expect(document.activeElement).toBe(disconnect);

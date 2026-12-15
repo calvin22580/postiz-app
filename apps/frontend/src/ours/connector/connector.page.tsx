@@ -5,7 +5,7 @@
 import { connectionGuidance } from './assistant.setup';
 import { ConnectorSetup } from './connector.setup';
 import { draftHandle, visitCalendar } from './draft.link';
-import { FC, MutableRefObject, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { FC, MutableRefObject, useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SWRConfig } from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import clsx from 'clsx';
@@ -104,12 +104,6 @@ const useConnectorDelete = ({ begin, refresh, focusAfterRead }: Review, target: 
       if (current()) toaster.show('We couldn’t confirm the change. Check before trying again.', 'warning');
     } finally {
       setBusy(false);
-      // The owner may have moved to the other list while this request ran.
-      // The read removes both lists. Restore the heading only if focus is lost.
-      if (current()) {
-        const list = document.activeElement?.closest('ul')?.getAttribute('aria-labelledby');
-        if (list === 'connections' || list === 'review-drafts') focusAfterRead.current = list;
-      }
       void refresh();
     }
   };
@@ -398,7 +392,13 @@ export const ConnectorPage: FC = () => {
 const Overview: FC<{
   userId: string; orgId: string; handle: string; focusAfterRead: Review['focusAfterRead'];
 }> = ({ userId, orgId, handle, focusAfterRead }) => {
-  const review = { ...useConnector(userId, orgId), focusAfterRead };
+  // Capture focus at each read, even if another refresh finished while a
+  // deletion was pending. The hook skips the callback after a business change.
+  const rememberList = useCallback(() => {
+    const list = document.activeElement?.closest('ul')?.getAttribute('aria-labelledby');
+    if (list === 'connections' || list === 'review-drafts') focusAfterRead.current = list;
+  }, [focusAfterRead]);
+  const review = { ...useConnector(userId, orgId, rememberList), focusAfterRead };
   const { data, error, refresh, isValidating } = review;
   useLayoutEffect(() => {
     if (isValidating || !focusAfterRead.current || (!data && !error)) return;
