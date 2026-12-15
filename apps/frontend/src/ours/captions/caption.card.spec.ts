@@ -103,6 +103,8 @@ describe('Copy text', () => {
     const result = screen.getByRole('status');
     expect(copy.nextElementSibling).toBe(result);
     expect(result.textContent).toBe('');
+    const slot = result.className;
+    expect(result.classList.contains('sr-only')).toBe(false);
     expect(result.compareDocumentPosition(screen.getByTestId('caption-text')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId('caption-status').textContent).toBe('Saved draft');
     expect(screen.getByTestId('caption-written-by-ai').textContent).toContain('Written by AI');
@@ -111,11 +113,31 @@ describe('Copy text', () => {
     copy.focus();
     await act(async () => fireEvent.click(copy));
     expect(document.activeElement).toBe(copy);
+    expect(screen.getByRole('button', { name: 'Copy text' })).toBe(copy);
+    expect(screen.getByTestId('caption-status').textContent).toBe('Saved draft');
     expect(screen.getByRole('status')).toBe(result);
+    expect(result.className).toBe(slot);
+    expect(screen.getAllByText('Copied.')).toEqual([result]);
     expect(result.textContent).toBe('Copied.');
     expect(writeText.mock.calls).toEqual([[TEXT]]);
     expect(serverFetch).not.toHaveBeenCalled();
     expect(network).not.toHaveBeenCalled();
+  });
+
+  it('keeps one live result and the selected draft on refusal, then reuses the original slot', async () => {
+    setClipboard({ writeText: vi.fn().mockRejectedValueOnce(new Error('Denied')).mockResolvedValue(undefined) });
+    render(card(props(manual)));
+    const copy = screen.getByRole('button', { name: 'Copy text' });
+    const result = screen.getByRole('status');
+    const slot = result.className;
+    await act(async () => fireEvent.click(copy));
+    expect(screen.getByRole('status')).toBe(result);
+    expect(result.textContent).toContain('copy them yourself');
+    expect(window.getSelection()?.toString()).toBe(TEXT);
+    await act(async () => fireEvent.click(copy));
+    expect(screen.getByRole('status')).toBe(result);
+    expect(result.className).toBe(slot);
+    expect(result.textContent).toBe('Copied.');
   });
 
   it('keeps a manual check before copying and selects only the current words on refusal', async () => {

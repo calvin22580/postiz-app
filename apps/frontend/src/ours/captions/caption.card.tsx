@@ -213,13 +213,23 @@ export const CaptionCard: FC<{
       Copy text
     </CopyButton>
   );
-  // Keep the live region mounted beside the action before its first use.
+  // OURS (2026-12-15): keep one live region beside the action. In the
+  // header, one line below the platform fits beside the 44px button. Let
+  // longer instructions take the full width when the clipboard is denied.
+  const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
+  const headerCopy = manualDraft && mode === 'view' && caption.notInProfile.length === 0;
+  const manualFallback = copyShown?.outcome === 'manual';
   const copyStatus = (
     <p
       role="status"
       data-testid="caption-copy-status"
       data-outcome={copyShown?.outcome}
-      className={copyShown ? 'basis-full text-[13px] leading-[1.5]' : 'sr-only'}
+      className={clsx(
+        'text-[13px] leading-[1.5]',
+        !manualDraft && (copyShown ? 'basis-full' : 'sr-only'),
+        headerCopy && (manualFallback ? 'col-span-full row-start-3 mt-[12px]' : 'col-start-1 row-start-2 min-h-[1.5em]'),
+        manualDraft && !headerCopy && (manualFallback ? 'basis-full' : 'min-w-0 flex-1 [overflow-wrap:anywhere]')
+      )}
     >
       {copyShown && (
         <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar && !manualOnly} manualOnly={manualOnly} />
@@ -228,7 +238,6 @@ export const CaptionCard: FC<{
   );
   // OURS (2026-12-15): offer the saved words before the graphic, but
   // always let the owner see any details to check before copying.
-  const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
   const manualCopy = manualDraft && mode === 'view' && (
     <>
       <button
@@ -236,7 +245,7 @@ export const CaptionCard: FC<{
         data-testid="caption-copy"
         onClick={copyText}
         disabled={!!busy}
-        className="min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-btnPrimary disabled:opacity-60"
+        className="row-start-1 row-span-2 col-start-2 min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-btnPrimary disabled:opacity-60"
       >
         Copy text
       </button>
@@ -316,7 +325,9 @@ export const CaptionCard: FC<{
     );
 
   const header = (
-    <div className="flex items-center justify-between gap-[12px] flex-wrap">
+    <div className={headerCopy
+      ? 'grid grid-cols-[minmax(min-content,1fr)_auto] items-center gap-x-[12px] [overflow-wrap:anywhere]'
+      : 'flex items-center justify-between gap-[12px] flex-wrap'}>
       <div className={clsx('flex flex-wrap items-center gap-x-[10px]', manualDraft ? 'flex-1 gap-y-[4px]' : 'gap-y-[10px]')}>
         <img
           src={`/icons/platforms/${caption.platform}.png`}
