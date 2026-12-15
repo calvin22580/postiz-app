@@ -540,6 +540,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
       })
     ).toEqual({
       kind: 'disabled',
+      status: 404,
       message: TRIAL_START_ERROR_MESSAGES.disabled,
     });
 
@@ -1327,6 +1328,9 @@ describe('manual early-access enquiries', () => {
     await refuseTrial(step, status);
     const alert = screen.getByRole('alert');
     expectEarlyAccess(alert);
+    if (step === 'start' && status === 404) {
+      expect(within(alert).queryByRole('button', { name: 'I already have a code' })).toBeNull();
+    }
     expect(alert.innerHTML).not.toMatch(/example.invalid|00123456|Fictional|secret|reserved|guarantee|raw/i);
     expect(mock.fetch).toHaveBeenCalledTimes(step === 'start' ? 1 : 2);
   });

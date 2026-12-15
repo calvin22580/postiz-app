@@ -35,6 +35,7 @@ type TrialStep = 'email' | 'complete' | 'created';
 type SubmitError = {
   kind: TrialCompleteErrorKind;
   message: string;
+  status?: 403 | 404;
 };
 
 // Bound both the request and reading its body. An interrupted response
@@ -276,7 +277,7 @@ export function TrialRegistration() {
         return;
       }
 
-      setSubmitError({ kind: outcome.kind, message: outcome.message });
+      setSubmitError(outcome);
     } catch {
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
         return;
@@ -846,8 +847,8 @@ export function TrialRegistration() {
           >
             <p>{submitError.message}</p>
             {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
-            {/* OURS (2026-12-15): the send allowance can run out before a code expires. */}
-            {((publicTrials && submitError.kind === 'disabled') ||
+            {/* OURS (2026-12-15): 403 can mean no more sends. On closure (404), completion is unavailable too. */}
+            {((publicTrials && submitError.kind === 'disabled' && submitError.status === 403) ||
               submitError.kind === 'network' ||
               submitError.kind === 'unexpected' ||
               submitError.kind === 'unavailable' ||
