@@ -3,7 +3,7 @@
 // approved, edited, rewritten, rejected or copied; a rejected post can be
 // brought back; an approved post is scheduled and no longer changes here, but
 // its card follows what happens to it in the calendar (moved, sent, deleted).
-import { FC, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FC, type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -170,6 +170,17 @@ export const CaptionCard: FC<{
   const keyboardAction = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const copyControl = useRef<HTMLButtonElement>(null);
+  // A late channel response can move Copy text between the header and
+  // the action row. Follow it only when the displaced button had focus.
+  const copyHadFocus = useRef(false);
+  const attachCopy = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) copyHadFocus.current = copyControl.current === document.activeElement;
+    copyControl.current = button;
+  }, []);
+  useLayoutEffect(() => {
+    if (copyHadFocus.current && document.activeElement === document.body) copyControl.current?.focus();
+    copyHadFocus.current = false;
+  });
   useLayoutEffect(() => {
     if (keyboardAction.current && document.activeElement === document.body) {
       const target = mode === 'view'
@@ -228,7 +239,7 @@ export const CaptionCard: FC<{
   const CopyButton = inCalendar ? PrimarySmallButton : SecondaryButton;
   const ApproveButton = inCalendar ? SecondaryButton : PrimarySmallButton;
   const copyButton = (
-    <CopyButton ref={copyControl} testId="caption-copy" disabled={!!busy} onClick={copyText}>
+    <CopyButton ref={attachCopy} testId="caption-copy" disabled={!!busy} onClick={copyText}>
       Copy text
     </CopyButton>
   );
@@ -262,7 +273,7 @@ export const CaptionCard: FC<{
     <>
       <button
         type="button"
-        ref={copyControl}
+        ref={attachCopy}
         data-testid="caption-copy"
         onClick={copyText}
         disabled={!!busy}

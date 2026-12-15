@@ -338,6 +338,33 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).not.toHaveBeenCalled();
   });
 
+  it('follows a focused Copy text across late channel reads without taking focus back from the owner', () => {
+    const { rerender } = renderWeek([makeCaption('c-1', 'facebook', '2026-12-14')], { isLoading: true });
+    const linked = { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } };
+    const copy = () => screen.getByTestId('caption-copy');
+    fireEvent.click(screen.getByTestId('caption-edit'), { detail: 0 });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    fireEvent.click(cancel, { detail: 0 });
+    expect(document.activeElement).toBe(copy());
+
+    mocks.channels.mockReturnValue(linked);
+    rerender(createElement(CaptionsPage));
+    expect(screen.getByTestId('caption-approve')).toBeTruthy();
+    expect(document.activeElement).toBe(copy());
+    mocks.channels.mockReturnValue({ ...linked, error: new Error('refresh failed') });
+    rerender(createElement(CaptionsPage));
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    expect(document.activeElement).toBe(copy());
+
+    const elsewhere = screen.getAllByRole('tab')[0];
+    elsewhere.focus();
+    mocks.channels.mockReturnValue(linked);
+    rerender(createElement(CaptionsPage));
+    expect(document.activeElement).toBe(elsewhere);
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
   it('copies the saved edit on a manual week without making an approval request', async () => {
     const writeText = vi.fn(async () => {});
     setClipboard({ writeText });
