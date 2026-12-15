@@ -52,9 +52,9 @@ export async function currentMember(repository: MembershipReader, grant: Grant, 
 }
 
 export async function bindConsent(
-  repository: MembershipReader, userId: string, organizationId: string, code: string
+  repository: MembershipReader, userId: string, organizationId: string, code: string, expectedId: string
 ) {
   const member = userId && organizationId && await repository.connectorMembership(userId, organizationId);
-  if (!member) throw new BadRequestException({ error: 'invalid_grant' });
+  if (!member || member.id !== expectedId) throw new BadRequestException({ error: 'invalid_grant' });
   return bindMembership(code, member.id);
 }

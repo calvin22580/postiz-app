@@ -31,8 +31,8 @@ import { extractBasicCredentials } from '@gitroom/nestjs-libraries/chat/oauth-ty
 import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 
-import { requireDisplayedLogin } from '@gitroom/backend/ours/connector.consent'; // OURS (2026-12-15): signed-in consent
-import { connectorApproval, connectorConsent } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-14): assistant consent
+import { reviewedApproval } from '@gitroom/backend/ours/connector.consent'; // OURS (2026-12-15): signed-in consent
+import { connectorConsent } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-14): assistant consent
 
 @ApiTags('OAuth')
 @Controller('/oauth')
@@ -253,14 +253,11 @@ export class OAuthAuthorizedController {
       );
     }
 
-    // OURS (2026-12-15): bind the displayed login and assistant tools.
-    if (connector !== undefined) requireDisplayedLogin(connector, req, user, org, this._oauthService.connectorCatalogue?.());
-
     const code = await this._oauthService.createAuthorizationCode(
       app.id,
       user.id,
       org.id,
-      connectorApproval(connector, body, app) ?? // OURS (2026-12-14): bind assistant consent
+      await reviewedApproval(connector, body, app, req, user, org, this._oauthService) ?? // OURS (2026-12-15): reject superseded assistant choices
       this._oauthService.pkceBinding(app, {
         codeChallenge: body.code_challenge,
         codeChallengeMethod: body.code_challenge_method,

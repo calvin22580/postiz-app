@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
+import { readRevision, replaceGrant, type ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision'; // OURS (2026-12-15): stale approval guard
 import { enabledMember, connectorConsentWhere, type ConnectorConsent } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): current assistant membership
 
 @Injectable()
@@ -159,6 +160,11 @@ export class OAuthRepository {
     });
   }
 
+  // OURS (2026-12-15): compare the displayed assistant grant before replacing it.
+  connectorRevision(clientId: string, userId: string, organizationId: string) {
+    return readRevision(this._oauthAuth.model, clientId, userId, organizationId);
+  }
+
   createAuthorization(data: {
     oauthAppId: string;
     userId: string;
@@ -168,7 +174,8 @@ export class OAuthRepository {
     codeChallenge?: string;
     codeChallengeMethod?: string;
     redirectUri?: string;
-  }) {
+  }, revision?: ConnectorRevision) {
+    if (revision) return replaceGrant(this._oauthAuth.model, data, revision); // OURS (2026-12-15): assistant consent only
     return this._oauthAuth.model.oAuthAuthorization.upsert({
       where: {
         oauthAppId_userId_organizationId: {

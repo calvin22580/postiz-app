@@ -63,7 +63,7 @@ describe('signed-out guide', () => {
     expect(text.headers.get('Content-Type')).toContain('text/plain');
     expect(await text.text()).toBe(starterPrompt('other', setup));
     expect(screen.getByTestId('connector-what-it-can-do').textContent).toMatch(
-      /Read-only access.*allow draft access.*publicly accessible media copies.*waiting drafts/
+      /Read-only access.*Draft access adds saves.*public media copies.*waiting drafts.*each need a separate tick/
     );
     expect(request).not.toHaveBeenCalled();
   });

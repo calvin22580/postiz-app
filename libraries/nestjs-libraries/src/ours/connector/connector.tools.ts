@@ -41,6 +41,8 @@ export interface ConnectorToolDeps {
   postsService: Pick<PostsService, 'validatePosts' | 'getPostsRecursively'>;
   profileOn: boolean;
   access: 'read' | 'draft';
+  allowDelete?: boolean;
+  allowImport?: boolean;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -145,6 +147,9 @@ const saveDraftTool = (deps: ConnectorToolDeps) => {
     postsAndComments: z
       .array(
         part.extend({
+          attachments: part.shape.attachments.describe(
+            'Use [] for text only. Otherwise supply media URLs or objects with path and optional alt, thumbnail (JPEG or PNG URL) and thumbnailTimestamp (milliseconds).'
+          ),
           content: part.shape.content.describe(
             'Plain text or HTML. For HTML use p for paragraphs, h1, h2, h3, li, ul, u or strong (do not combine u and strong). Use img only for channels that require inline pictures.'
           ),
@@ -446,6 +451,8 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
   // Only explicitly selected local reads are shared between the registries.
   if (deps.access !== 'draft') {
     descriptions.mediaListTool = 'Find existing media by original filename or browse newest first, 18 per page. Processing uploads are excluded.';
+  }
+  if (!deps.allowImport || !deps.upstream.uploadFromUrlTool || deps.access !== 'draft') {
     descriptions.mediaStatusTool = 'Check the status of an existing media item by its ID.';
   }
   const picked = Object.fromEntries(
@@ -463,13 +470,13 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
     integrationSchema: channelRules(deps.connectorService),
     ...(deps.profileOn ? { businessProfileTool: businessProfileTool(deps) } : {}),
   };
-  if (deps.access !== 'draft') return reads as Record<string, ToolReturn>;
+  if (deps.access !== 'draft' || !deps.upstream.integrationSchedulePostTool) return reads as Record<string, ToolReturn>;
   return {
     ...reads,
     ...destinationTools(deps.connectorService),
-    ...(deps.upstream.uploadFromUrlTool ? { uploadFromUrlTool: uploadFromUrlTool(deps) } : {}),
+    ...(deps.allowImport && deps.upstream.uploadFromUrlTool ? { uploadFromUrlTool: uploadFromUrlTool(deps) } : {}),
     integrationSchedulePostTool: saveDraftTool(deps),
-    deletePostTool: deleteWaitingTool(deps),
+    ...(deps.allowDelete ? { deletePostTool: deleteWaitingTool(deps) } : {}),
   } as Record<string, ToolReturn>;
 };
 
@@ -495,6 +502,6 @@ export const connectorInstructions = (tools: Record<string, ToolReturn>, env: No
     'Confirm the exact destination with the owner. Never guess IDs. Ask the owner to complete missing details in the editor.',
     tools.uploadFromUrlTool && 'Before importing media, confirm the owner wants a public copy. The source receives a request and adjustment can replace the imported file.',
     'Media checks can fetch URLs. Get explicit permission before sending links to a shortening service.',
-    'Confirm permanent deletion of the exact waiting draft and its replies with the owner. This includes drafts saved by other assistants.',
+    tools.deletePostTool && 'Confirm permanent deletion of the exact waiting draft and its replies with the owner. This includes drafts saved by other assistants.',
   ].filter(Boolean).join(' ');
 };

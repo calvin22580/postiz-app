@@ -40,7 +40,7 @@ export class ConnectorController {
   // OURS (2026-12-15): the menu needs no account label or consent check.
   @Get('/status')
   @Header('Cache-Control', 'private, no-store')
-  status(
+  async status(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
     @Req() req: Request,
@@ -49,11 +49,20 @@ export class ConnectorController {
     const status = this._connectorService.status();
     if (!status.on || !org?.id || !org.name?.trim()) return status;
     // OURS (2026-12-15): render and sign the same registered permissions.
-    const tools = consent === '1' ? this._connectorService.consentCatalogue() : undefined;
-    const login = tools && displayedLogin(req, user, org, tools);
+    const tools = consent === '2' ? this._connectorService.consentCatalogue() : undefined;
+    const client = req.query?.client_id;
+    const login = tools && typeof client === 'string' && displayedLogin(req, user, org, tools, req.query,
+      await this._connectorService.consentRevision(client, user.id, org.id));
     return {
       ...status, workspace: { id: org.id, name: org.name },
-      ...(login ? { consent: login, mediaImport: tools.draft.includes('uploadFromUrlTool') } : {}),
+      ...(login ? {
+        consent: login, draftSave: !!tools.draft, draftDelete: !!tools.remove, mediaImport: !!tools.import,
+        profileShared: tools.read.includes('businessProfileTool'),
+        lookups: {
+          discord: !!tools.draft?.includes('listDiscordChannels'),
+          pinterest: !!tools.draft?.includes('listPinterestBoards'),
+        },
+      } : {}),
     };
   }
 

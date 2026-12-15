@@ -156,7 +156,7 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
             <h3 className="font-[600]">First time with {client === 'other' ? 'this app' : clients[client]}?</h3>
             <p>
               Check existing connections first. Sign in to {name} yourself and check the app and business.
-              Keep read-only access or tick the extra permission for drafts if offered. Confirm the save separately.
+              Keep read-only access or tick “Allow draft saves” if offered. Leave the extras off for your first draft. Confirm the save separately.
               Never share passwords, codes, tokens or keys in chat.
             </p>
             <ClientHelp key={client} client={client} setup={setup} />
@@ -164,9 +164,10 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
               {setup.profileShared
                 ? <>Your assistant can read your <a className={link} href="/business-profile">business profile</a>, sources and writing preferences. </>
                 : 'Profile sharing is off. Supply only the facts you want to use. '}
-              Read-only access covers channels, calendar posts and media. If you also allow draft access, the assistant
-              can check destinations on supported accounts, import publicly accessible media copies, save drafts and
-              permanently delete any assistant’s waiting drafts and replies in this workspace. It can’t approve, schedule or publish.
+              Read-only access covers channels, calendar posts and media. Draft access adds saves and supported destination lookups.
+              Media checks can fetch links and shortening can send links to another service.
+              Importing public media copies and permanently deleting any assistant’s waiting drafts and replies each need a separate tick.
+              The assistant can’t approve, schedule or publish.
             </p>
           </div>
           <details className="border-t border-newSep pt-[12px]">
@@ -176,7 +177,7 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
               <li>Wrong business? Decline access. Switch workspace in {name}, then reconnect. Revoke old access under AI assistants → Connected apps.</li>
               <li>If sign-in fails or your app asks for credentials, stop setup. Never change callbacks or use a relay. Give your assistant the facts for a complete draft in chat.</li>
               {setup.profileShared && <li>Missing facts? Check your <a className={link} href="/business-profile">business profile</a> or give your assistant just the facts needed for this draft.</li>}
-              <li>Saving needs a connected channel, draft access and an active plan or trial. To add draft access later, reconnect and tick the extra permission if offered. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
+              <li>Saving needs a connected channel, draft access and an active plan or trial. To change your choices later, reconnect, review the permissions and start a fresh session. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
               <li>Confirm the wording, channel, media and time before one save. If the result is unclear, check your calendar before trying again. Choose “Open in calendar” to review the full draft in the editor.</li>
             </ul>
           </details>

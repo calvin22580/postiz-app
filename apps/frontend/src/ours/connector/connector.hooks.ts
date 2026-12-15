@@ -48,26 +48,28 @@ export type ConnectorOverview =
 export interface ConnectorStatus {
   on: boolean;
   profileShared: boolean;
+  draftSave?: boolean;
+  draftDelete?: boolean;
   mediaImport?: boolean;
   // Enabled destination reads are part of optional draft access only.
   lookups?: { discord: boolean; pinterest: boolean };
   // our OAuth issuer, added to every answer the consent screen sends back
   issuer?: string;
   workspace?: { id: string; name: string };
-  consent?: { account: string; check: string };
+  consent?: { account: string; check: string; revision: string };
 }
 
 // OURS (2026-12-15): never refresh the displayed login in place. A final
 // uncached read can confirm it without replacing what the owner reviewed.
-export const useConnectorStatus = (consent = false) => {
+export const useConnectorStatus = (consent?: string) => {
   const fetch = useFetch();
   const load = useCallback(async (): Promise<ConnectorStatus> => {
-    const res = await fetch('/ours/connector/status' + (consent ? '?consent=1' : ''), { cache: 'no-store' });
+    const res = await fetch('/ours/connector/status' + (consent ? '?' + consent : ''), { cache: 'no-store' });
     if (!res.ok) throw new Error('load failed');
     return res.json();
   }, [fetch, consent]);
   const { data, error } = useSWR(
-    consent ? 'ours-connector-consent-login' : 'ours-connector-status', load,
+    consent ? ['ours-connector-consent-login', consent] : 'ours-connector-status', load,
     { revalidateOnFocus: false, revalidateOnReconnect: false }
   );
   return { data, error, recheck: load };

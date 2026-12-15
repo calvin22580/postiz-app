@@ -110,3 +110,6 @@ Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up 
 | 15/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts`, `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | Keep signed-in reads team-scoped. Restrict preview comments to the same visible posts, including after validation. |
 | 15/12/2026 | `apps/frontend/src/components/launches/calendar.tsx` | Hide the public preview action on unpublished assistant cards and simulated assistant releases. |
 | 15/12/2026 | `libraries/nestjs-libraries/src/chat/tools/integration.schedule.post.ts` | Keep the existing result field and direct users to signed-in review instead of a closed public preview. |
+| 15/12/2026 | `apps/backend/src/api/routes/oauth.controller.ts` | Validate the revised assistant review and app-specific approval before issuing a code. Denials and ordinary OAuth keep their existing handling. |
+| 15/12/2026 | `libraries/nestjs-libraries/src/database/prisma/oauth/oauth.service.ts` | Pass the reviewed membership and exact assistant choice into code issuance, preserving the public scopes. |
+| 15/12/2026 | `libraries/nestjs-libraries/src/database/prisma/oauth/oauth.repository.ts` | Delegate assistant-only revision reads and conditional code replacement to our Prisma helper. |

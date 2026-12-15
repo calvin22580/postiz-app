@@ -12,7 +12,7 @@
 // The OAuth endpoints themselves are upstream's (/oauth/register, /oauth/token)
 // and our consent screen (frontend, CONSENT_PATH).
 import { randomUUID } from 'node:crypto';
-import { connectorAccess, connectorCatalogue, isConnectorToken } from './connector.grant';
+import { connectorAccess, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { MCPServer } from '@mastra/mcp';
@@ -103,26 +103,37 @@ export const startConnector = async (
   // clients with cached tool lists. Never switch tools on a shared server.
   const deps = { upstream, connectorService, postsService, profileOn };
   const reads = connectorTools({ ...deps, access: 'read' });
-  const drafts = connectorTools({ ...deps, access: 'draft' });
-  const catalogue = connectorCatalogue(reads, drafts);
+  // OURS (2026-12-15): one fixed server per supported choice, shared by all
+  // clients with that grant. No per-request mutation or client detection.
+  const catalogue: ConnectorCatalogue = { read: Object.keys(reads).sort() };
+  const servers = new Map<string, MCPServer>();
+  const mount = (access: ConnectorAccess, tools: typeof reads) => {
+    catalogue[access] = Object.keys(tools).sort();
+    servers.set(access, new MCPServer({
+      name: connectorName(), version: '1.0.0', protocolVersion: '2026-07-28',
+      instructions: connectorInstructions(tools), tools,
+    }));
+  };
+  mount('read', reads);
+  if (upstream.integrationSchedulePostTool) {
+    const draft = { ...deps, access: 'draft' as const };
+    mount('draft', connectorTools(draft));
+    mount('remove', connectorTools({ ...draft, allowDelete: true }));
+    if (upstream.uploadFromUrlTool) {
+      mount('import', connectorTools({ ...draft, allowImport: true }));
+      mount('both', connectorTools({ ...draft, allowDelete: true, allowImport: true }));
+    }
+  }
   // OURS (2026-12-15): reject stale registries if settings change in place.
   // A restart builds the new sets. An older approval cannot acquire them.
   const currentCatalogue = () =>
     connectorProfileOn() === profileOn &&
-    connectorService.supportsLookup('discord') === !!drafts.listDiscordChannels &&
-    connectorService.supportsLookup('pinterest') === !!drafts.listPinterestBoards
+    (!catalogue.draft || (
+      connectorService.supportsLookup('discord') === catalogue.draft.includes('listDiscordChannels') &&
+      connectorService.supportsLookup('pinterest') === catalogue.draft.includes('listPinterestBoards')
+    ))
       ? catalogue : undefined;
   oauthService.connectorCatalogue = currentCatalogue;
-
-  const createServer = (tools: typeof reads) => new MCPServer({
-    name: connectorName(),
-    version: '1.0.0',
-    protocolVersion: '2026-07-28',
-    instructions: connectorInstructions(tools),
-    tools,
-  });
-  const readServer = createServer(reads);
-  const draftServer = createServer(drafts);
 
   const resource = connectorUrl();
   const resourceUrl = new URL(resource);
@@ -189,7 +200,8 @@ export const startConnector = async (
     }
 
     const { subject, claims } = result.tokenValidation!;
-    const server = subject === 'draft' ? draftServer : readServer;
+    const server = servers.get(subject);
+    if (!server) return res.sendStatus(401);
     endListenStream(req, res);
     fixAcceptHeader(req);
     await runWithContext({ requestId: randomUUID(), auth: claims!.organization }, async () => {

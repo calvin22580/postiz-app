@@ -190,7 +190,7 @@ const toolDeps = (over: Record<string, any> = {}) => ({
     ]) as unknown as ConnectorToolDeps['postsService']['getPostsRecursively'],
   },
   profileOn: true,
-  access: 'draft' as const,
+  access: 'draft' as const, allowDelete: true, allowImport: true,
   env: LIVE_ENV,
   ...over,
 });

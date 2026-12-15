@@ -160,9 +160,9 @@ The connector lives in
   the assistant reading the business profile (read-only, on by default, as
   chosen on 09/12/2026). `OURS_UPSTREAM_MCP=true` keeps upstream's MCP
   routes (`/mcp`, `/mcp/:apiKey`, `/mcp-oauth*`) running beside ours; they are off
-  while ours is on, because both accept the same OAuth tokens and upstream's
-  offers tools we don't (AI images and video, connecting channels, changing
-  scheduled posts).
+  while ours is on. Upstream offers tools we don't (AI images and video,
+  connecting channels, changing scheduled posts). Assistant tokens are
+  confined to the connector.
 - **Address.** `NEXT_PUBLIC_BACKEND_URL` + `/connector`, so
   `https://app.kanosena.com/api/connector` on the live site.
 - **Public installation guide.** Link owners to [AI assistant setup](https://app.kanosena.com/ai-assistants.html)
@@ -192,14 +192,23 @@ The connector lives in
   callback needs that. Client ID metadata documents (CIMD) are not supported;
   every app above falls back to dynamic registration.
   Only dedicated assistant consent grants access. Ordinary OAuth tokens,
-  organisation API keys and older assistant tokens cannot access the connector.
-  Reconnect after this upgrade or a change to the tools in the approved scope.
-  The displayed check, one-use code and bearer bind the registered tool names.
+  organisation API keys and legacy grants without tool binding cannot access
+  the connector. Reconnect after upgrading from combined draft access.
+  Existing tool-bound read access stays valid for the same resource, membership
+  and read tools. The one-use code and bearer bind the exact approved tools.
+  A change to those tools requires reconnection while the set differs.
+  Reload any open consent page after the upgrade or a competing approval.
   The consent screen shows the checked return address of a self-registered
   app or the address saved on any other app.
 - **Tools.** The assistant can list channels, check their rules, read calendar
-  posts and media and check media status. Optional draft access adds enabled
-  destination lookups and media import from a public link where available.
+  posts and media and check media status. Read-only is the default. With
+  both OAuth scopes requested, one tick allows saves and enabled Discord
+  channel and Pinterest board lookups. Two further choices, initially off,
+  allow permanent draft deletion and public media import independently
+  where available. Neither is needed for saving. Import contacts the source
+  and creates a copy anyone with the link can see. Adjustment can replace it.
+  Even without import, saving can fetch media URLs during validation and
+  send links to a shortening service when shortening is enabled.
   “Read business profile” returns checked facts with sources and style notes
   when shared. It excludes demo facts.
 - **Save drafts for calendar review.** `integrationSchedulePostTool` accepts
@@ -215,13 +224,17 @@ The connector lives in
   gate in `PostsService.createPost` still applies. The old signed-in
   `POST /ours/connector/posts/:group/approve` always returns 410. Only the
   calendar editor handles scheduling and its normal checks.
-- **Delete an assistant draft.** The tool and screen can delete a draft saved
+- **Delete an assistant draft.** The separately authorised tool and the
+  signed-in screen can delete a draft saved
   by any connected assistant in this business, including its replies. The
   transaction checks that each row is still an unchanged draft at the write.
   It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
-- **Disconnecting.** "Connected apps" on the same page revokes the app's token
-  straight away (upstream's `revokeApp`). Settings > Apps lists it too.
+- **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
+  disconnect under **AI assistants → Connected apps** in the right business.
+  Reconnect and start a fresh session to choose different permissions.
+  Approval replaces the same app’s grant for this member and business.
+  A new client registration can leave a separate connection in place.
 - **Live site.** On since 10/12/2026: `"OURS_MCP_CONNECTOR": "true"` in the `vars` in
   `ours/deploy/cloudflare/wrangler.jsonc` (remove it and deploy to turn it off), and
   `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`

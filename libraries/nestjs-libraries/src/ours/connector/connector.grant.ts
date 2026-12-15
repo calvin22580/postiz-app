@@ -9,7 +9,7 @@ import { connectorOn, connectorUrl, issuerIfSet } from './connector.config';
 
 const READ = 'mcp:read';
 const DRAFT = 'mcp:read mcp:write';
-export type ConnectorScope = typeof READ | typeof DRAFT;
+type ConnectorScope = typeof READ | typeof DRAFT;
 type Request = { resource?: unknown; scope?: unknown };
 type Client = { dynamic: boolean; redirectUrl: string };
 type Binding = { code_challenge?: string; code_challenge_method?: string; redirect_uri?: string };
@@ -59,56 +59,65 @@ export function connectorApproval(
       !('allowWrite' in choice) || typeof choice.allowWrite !== 'boolean' || !body.organization_id) {
     throw new BadRequestException({ error: 'invalid_request' });
   }
+  if (!('allowDelete' in choice) || typeof choice.allowDelete !== 'boolean' ||
+      !('allowImport' in choice) || typeof choice.allowImport !== 'boolean') {
+    throw new BadRequestException({ error: 'invalid_request' });
+  }
   validateBinding(body, app);
   checkResource(choice.resource);
   const requested = requestedScope(choice.scope);
+  const draft = choice.allowWrite && requested === DRAFT;
+  if (!draft && (choice.allowDelete || choice.allowImport)) {
+    throw new BadRequestException({ error: 'invalid_scope' });
+  }
+  const connectorAccess: ConnectorAccess = !draft ? 'read'
+    : choice.allowDelete ? (choice.allowImport ? 'both' : 'remove')
+    : choice.allowImport ? 'import' : 'draft';
   return {
-    connectorScope: choice.allowWrite ? requested : READ,
+    connectorAccess,
     codeChallenge: body.code_challenge,
     codeChallengeMethod: body.code_challenge_method,
     redirectUri: body.redirect_uri,
   };
 }
 
-// OURS (2026-12-15): use the exact registries mounted by this server.
-// Sorting makes the binding stable across restarts and replicas. The
-// displayed check covers both choices. A bearer covers its own scope only.
-export type ConnectorCatalogue = { read: readonly string[]; draft: readonly string[] };
+// OURS (2026-12-15): these are internal catalogue keys, never OAuth scopes.
+// Only mounted combinations can be granted. A code can narrow to read.
+const accessLevels = ['read', 'draft', 'remove', 'import', 'both'] as const;
+export type ConnectorAccess = typeof accessLevels[number];
+export type ConnectorCatalogue = Partial<Record<ConnectorAccess, readonly string[]>> & {
+  read: readonly string[];
+};
 
-export function connectorCatalogue(read: object, draft: object): ConnectorCatalogue {
-  return { read: Object.keys(read).sort(), draft: Object.keys(draft).sort() };
-}
-
-// Like upstream's psc_/psh_ partition, these are opaque random codes and
-// tokens. The existing repository stores and matches the *whole* encrypted
-// value, including the namespace, scope and exact resource fingerprint.
-// No independently trusted claims, alternate lookup or in-memory grant map.
+// Reserve both namespaces even for obsolete grants. Keep exact read grants
+// compatible, but never map a former combined draft grant onto a new choice.
 const CODE = 'kcc1_';
 const TOKEN = 'kct1_';
-// Keep the namespaces reserved so older codes and bearers never fall
-// through to ordinary OAuth. Their URL-only fingerprints cannot match.
-function audience(scope: ConnectorScope, tools: ConnectorCatalogue) {
-  // A draft code may narrow to read, so bind both sets in that case.
-  const names = scope === DRAFT ? [tools.read, tools.draft] : [tools.read];
-  return createHash('sha256').update(JSON.stringify([connectorUrl(), scope, names])).digest('base64url');
+
+function binding(prefix: string, access: ConnectorAccess, tools: ConnectorCatalogue) {
+  const names = tools[access];
+  if (!names) return null;
+  const read = access === 'read';
+  const audience = read ? [connectorUrl(), READ, [tools.read]]
+    : [connectorUrl(), DRAFT, access, [tools.read, names]];
+  const hash = createHash('sha256').update(JSON.stringify(audience)).digest('base64url');
+  return prefix + (read ? 'r' : access) + '_' + hash + '_';
 }
 
-function issue(prefix: string, scope: ConnectorScope, tools: ConnectorCatalogue, size: number) {
-  return prefix + (scope === DRAFT ? 'rw_' : 'r_') + audience(scope, tools) + '_' + makeSecureId(size);
-}
-
-export function connectorCode(scope: ConnectorScope, tools: ConnectorCatalogue | undefined) {
-  if (!tools) throw new BadRequestException({ error: 'invalid_grant' });
-  return issue(CODE, scope, tools, 32);
+export function connectorCode(access: ConnectorAccess, tools: ConnectorCatalogue | undefined) {
+  const bound = tools && binding(CODE, access, tools);
+  if (!bound) throw new BadRequestException({ error: 'invalid_grant' });
+  return bound + makeSecureId(32);
 }
 
 export const isConnectorToken = (token: string) => token.startsWith(TOKEN);
 
-function boundScope(value: string, prefix: string, tools: ConnectorCatalogue | undefined) {
+function boundAccess(value: string, prefix: string, tools: ConnectorCatalogue | undefined) {
   if (!tools || !connectorOn() || !issuerIfSet()) return null;
-  if (value.startsWith(prefix + 'r_' + audience(READ, tools) + '_')) return READ;
-  if (value.startsWith(prefix + 'rw_' + audience(DRAFT, tools) + '_')) return DRAFT;
-  return null;
+  return accessLevels.find(access => {
+    const bound = binding(prefix, access, tools);
+    return bound && value.startsWith(bound);
+  }) ?? null;
 }
 
 // Called only after the full code has matched its client, PKCE and redirect.
@@ -118,11 +127,13 @@ export function connectorExchange(
   if (!code.startsWith(CODE)) return undefined;
   checkResource(request?.resource);
   const tools = current?.();
-  const granted = boundScope(code, CODE, tools);
+  const granted = boundAccess(code, CODE, tools);
   if (!granted || !tools) throw new BadRequestException({ error: 'invalid_grant' });
-  const scope = request?.scope === undefined ? granted : requestedScope(request.scope);
-  if (scope === DRAFT && granted !== DRAFT) throw new BadRequestException({ error: 'invalid_scope' });
-  return { token: issue(TOKEN, scope, tools, 40), scope };
+  const scope = request?.scope === undefined
+    ? (granted === 'read' ? READ : DRAFT) : requestedScope(request.scope);
+  if (scope === DRAFT && granted === 'read') throw new BadRequestException({ error: 'invalid_scope' });
+  const access = scope === READ ? 'read' : granted;
+  return { token: binding(TOKEN, access, tools) + makeSecureId(40), scope };
 }
 
 // A second consent can replace the code between the read and the update.
@@ -155,6 +166,5 @@ export async function consumeConnectorGrant(
 // The namespace and current tool set are necessary but never sufficient.
 // The complete bearer must also match an unrevoked row and its membership.
 export function connectorAccess(token: string, tools: ConnectorCatalogue | undefined) {
-  const scope = boundScope(token, TOKEN, tools);
-  return scope === DRAFT ? 'draft' : scope === READ ? 'read' : null;
+  return boundAccess(token, TOKEN, tools);
 }

@@ -41,7 +41,7 @@ const setup = () => {
       channelRules: vi.fn(), supportsLookup: () => false, discordChannels: vi.fn(), pinterestBoards: vi.fn(),
     },
     postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
-    profileOn: false, access: 'draft',
+    profileOn: false, access: 'draft', allowDelete: true,
   });
   const save = tools.integrationSchedulePostTool;
   const execute = (socialPost: unknown[]) =>

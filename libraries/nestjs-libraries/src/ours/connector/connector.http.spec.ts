@@ -22,7 +22,7 @@ import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.servic
 import { OAuthController, OAuthAuthorizedController } from '@gitroom/backend/api/routes/oauth.controller';
 import { PublicAuthMiddleware } from '@gitroom/backend/services/auth/public.auth.middleware';
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
-import { consentChoice, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
+import { consentChoice, reviewQuery, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { OAuthRepository } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.repository';
@@ -155,6 +155,9 @@ function localOAuth(model?: PrismaClient) {
   const identity = { userId: owner.id, organizationId: business.id, createdAt: new Date() };
   const repo = {
     connectorMembership: storage.connectorMembership.bind(storage),
+    connectorRevision: async (_client: string, user: string) => ({
+      membershipId: 'membership-' + user, previous: grant ?? null,
+    }),
     deleteStaleDynamicApps: async () => 0,
     createDynamicApp: async (data: App) => {
       app = data;
@@ -213,7 +216,8 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
   const workflow = { list: (): never[] => [], start: vi.fn() };
   const repository = new PostsRepository(db, null, null, null, db, null,
     { decryptFields: async (row: unknown) => row } as never);
-  const posts = new PostsService(repository, manager as never, integrations as never, null, null, null,
+  const convertTextToShortLinks = vi.fn(async (_org: string, texts: string[]) => texts);
+  const posts = new PostsService(repository, manager as never, integrations as never, null, { convertTextToShortLinks } as never, null,
     { client: { getRawClient: () => ({ workflow }) } } as never, null, null);
   const assertActive = vi.fn();
   const getProfile = vi.fn(async () => ({
@@ -241,12 +245,13 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     new UploadFromUrlTool(media as never),
   ];
   const loader = { loadTools: async () => Object.fromEntries(tools.map(t => [t.name, t.run()])) };
-  return { integrations, channels, boards, manager, media, workflow, post, rows, assertActive, getProfile, posts, connector, loader };
+  return { integrations, channels, boards, manager, media, workflow, convertTextToShortLinks, post, rows, assertActive, getProfile, posts, connector, loader };
 }
 
 afterEach(() => vi.unstubAllEnvs());
 
 type Mode = 'auto' | 'legacy';
+const noExtras = { allowImport: false, allowDelete: false };
 type SignedIn = { user: typeof owner; org: typeof business; auth: string };
 
 // Keep the same public URL and local encryption across a simulated restart.
@@ -323,7 +328,8 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   // Model the public /api prefix and the Worker's root discovery routes.
   host.mount(backend);
   const settings = { profileShared, mediaImport, lookups: { discord, pinterest: platform === 'pinterest' } };
-  return { ...tools, oauth, signedIn, unscoped: auth.unscoped, ...assistant(origin, mode, createAuthorization, settings, signedIn, model) };
+  const anotherClient = (version: Mode) => assistant(origin, version, createAuthorization, settings, signedIn, model);
+  return { ...tools, oauth, signedIn, unscoped: auth.unscoped, anotherClient, ...anotherClient(mode) };
 }
 
 function assistant(
@@ -380,9 +386,9 @@ function assistant(
 
   // OURS (2026-12-15): only the browser sends the simulated login. Use the
   // current session on each request, but approve exactly what was displayed.
-  async function reviewConsent(query: URLSearchParams, connector: Parameters<typeof consentChoice>[0], draft: boolean) {
+  async function reviewConsent(query: URLSearchParams, connector: Parameters<typeof consentChoice>[0], draft: boolean, extras = noExtras) {
     const status = async () => {
-      const response = await localFetch(origin + '/api/ours/connector/status?consent=1', {
+      const response = await localFetch(origin + '/api/ours/connector/status?' + reviewQuery(Object.fromEntries(query), connector.scope), {
         headers: { auth: signedIn.auth },
       });
       expect(response.status).toBe(200);
@@ -391,17 +397,16 @@ function assistant(
     };
     const displayed = await status();
     expect(displayed).toEqual({
-      workspace: business, issuer: origin, on: true, ...settings,
-      consent: { account: user.email[0] + '…@example.invalid', check: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      workspace: business, issuer: origin, on: true, draftSave: true, draftDelete: true, ...settings,
+      consent: { account: user.email[0] + '…@example.invalid', check: expect.stringMatching(/^[a-f0-9]{64}$/), revision: expect.stringMatching(/^[a-f0-9]{64}$/) },
     });
-    expect(createAuthorization).not.toHaveBeenCalled();
     return async (action: 'approve' | 'deny') => {
       const choice = await localFetch(origin + '/api/oauth/authorize', {
         method: 'POST', headers: { 'Content-Type': 'application/json', auth: signedIn.auth },
         body: JSON.stringify({
           client_id: query.get('client_id'), state: query.get('state'), redirect_uri: query.get('redirect_uri'),
           code_challenge: query.get('code_challenge'), code_challenge_method: query.get('code_challenge_method'),
-          kanosena_connector: consentChoice(connector, draft, action === 'approve' ? displayed.consent.check : undefined),
+          kanosena_connector: consentChoice(connector, draft, action === 'approve' ? displayed.consent : undefined, extras),
           action, ...(action === 'approve' ? { organization_id: displayed.workspace.id } : {}),
         }),
       });
@@ -409,7 +414,6 @@ function assistant(
         expect(choice.headers.has('location')).toBe(false);
         const problem = await choice.json();
         for (const key of ['redirect', 'code', 'access_token']) expect(key in problem).toBe(false);
-        expect(createAuthorization).not.toHaveBeenCalled();
         return null;
       }
       expect(choice.status).toBe(201);
@@ -422,8 +426,9 @@ function assistant(
   }
 
   async function authorise(
-    action: 'approve' | 'deny', access: 'read' | 'draft' | 'declineWrite', beforeDenial?: () => void
+    action: 'approve' | 'deny', access: 'read' | 'draft' | 'declineWrite', beforeDenial?: () => void, extras = noExtras
   ) {
+    const previous = createAuthorization.mock.calls.length;
     const { client, transport } = session();
     await expect(client.connect(transport)).rejects.toBeInstanceOf(UnauthorizedError);
     expect(metadataUrl?.href).toBe(origin + '/.well-known/oauth-protected-resource/api/connector');
@@ -454,7 +459,7 @@ function assistant(
       app: { name: 'Example assistant' },
       connector: { resource, scope: access === 'read' ? 'mcp:read' : 'mcp:read mcp:write' },
     });
-    const decide = await reviewConsent(query, request.connector, access === 'draft');
+    const decide = await reviewConsent(query, request.connector, access === 'draft', extras);
     if (beforeDenial) {
       beforeDenial();
       expect((await decide('approve')) === null).toBe(true);
@@ -477,9 +482,10 @@ function assistant(
       }
       return;
     }
-    expect(createAuthorization).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    expect(createAuthorization).toHaveBeenCalledTimes(previous + 1);
+    expect(createAuthorization.mock.calls[previous][0]).toMatchObject({
       userId: user.id, organizationId: business.id, codeChallengeMethod: 'S256',
-    }));
+    });
     const exchange = {
       grant_type: 'authorization_code', client_id: params.client_id, code: callback.searchParams.get('code')!,
       code_verifier: verifier, redirect_uri: redirectUrl, resource,
@@ -511,6 +517,17 @@ function assistant(
     expect(requests).toContain('200 /api/oauth/token');
     expect(tokens.scope).toBe(access === 'draft' ? 'mcp:read mcp:write' : 'mcp:read');
     expect(Boolean(tokens.refresh_token)).toBe(false);
+    return {
+      review: (save: boolean, options = noExtras) => reviewConsent(query, request.connector, save, options),
+      replay: () => decide('approve'),
+      redeem: async (answer: URL) => {
+        const response = await localFetch(origin + '/api/oauth/token', {
+          method: 'POST', body: new URLSearchParams({ ...exchange, code: answer.searchParams.get('code')! }),
+        });
+        expect(response.status).toBe(200);
+        return (await response.json()).access_token as string;
+      },
+    };
   }
 
   async function refusedExchange(body: Record<string, string>, error: string) {
@@ -619,7 +636,7 @@ it('connects after consent and reports no channels without writing a post', asyn
 // Assert the negotiated client's own catalogue every time, including after
 // reconnect. A cached draft catalogue must not confer any extra access.
 async function checkCatalogue(
-  client: Client, mode: Mode, access: 'read' | 'draft', { profile = true, pinterest = false } = {}
+  client: Client, mode: Mode, access: 'read' | 'draft', { profile = true, pinterest = false, allowDelete = false, allowImport = false } = {}
 ) {
   expect(client.getNegotiatedProtocolVersion()).toBe(mode === 'auto' ? '2026-07-28' : '2025-11-25');
   expect(client.getServerCapabilities()).toHaveProperty('tools');
@@ -640,8 +657,8 @@ async function checkCatalogue(
   if (profile) inputs.businessProfileTool = [];
   if (access === 'draft') {
     inputs.integrationSchedulePostTool = ['socialPost'];
-    inputs.deletePostTool = ['id'];
-    inputs.uploadFromUrlTool = ['url'];
+    if (allowDelete) inputs.deletePostTool = ['id'];
+    if (allowImport) inputs.uploadFromUrlTool = ['url'];
     inputs.listDiscordChannels = ['integrationId'];
     if (pinterest) inputs.listPinterestBoards = ['integrationId'];
   }
@@ -673,8 +690,10 @@ async function checkCatalogue(
   }
   expect(instructions).toContain('listDiscordChannels');
   expect(instructions.includes('listPinterestBoards')).toBe(pinterest);
-  expect(instructions).toContain('public copy');
-  expect(instructions).toContain('permanent deletion');
+  expect(instructions.includes('public copy')).toBe(allowImport);
+  expect(instructions.includes('permanent deletion')).toBe(allowDelete);
+  expect(instructions).toContain('Media checks can fetch URLs');
+  if (!allowImport) expect(JSON.stringify(tools)).not.toContain('uploadFromUrlTool');
   const draftSchema = tools.find(t => t.name === 'integrationSchedulePostTool')?.inputSchema;
   expect(draftSchema).toHaveProperty('properties.socialPost.items.required', expect.arrayContaining([
     'date', 'integrationId', 'isPremium', 'shortLink', 'settings', 'postsAndComments',
@@ -838,8 +857,8 @@ it.each([
   const upload = await reconnect.client.callTool({
     name: 'uploadFromUrlTool', arguments: { url: 'https://example.test/photo.jpg', adjust: true },
   });
-  expect(upload.structuredContent).toMatchObject({ id: 'photo', status: 'processing' });
-  expect(fixture.media.uploadFromUrl).toHaveBeenCalledExactlyOnceWith(business.id, 'https://example.test/photo.jpg', true);
+  expect(upload.isError).toBe(true);
+  expect(fixture.media.uploadFromUrl).not.toHaveBeenCalled();
   expect((await reconnect.client.callTool({ name: 'businessProfileTool', arguments: {} })).structuredContent)
     .toEqual(profile.structuredContent);
   expect(fixture.requests.filter(r => r === '401 /api/connector')).toHaveLength(1);
@@ -1034,9 +1053,28 @@ it('refuses generic calls, unexpected fields and unrelated connections before qu
   expect(fixture.post.upsert).not.toHaveBeenCalled();
 });
 
+it('draft-only saves still pass attachments to validation and links to a configured shortener', async () => {
+  const fixture = await launch();
+  const validate = vi.spyOn(fixture.posts, 'validatePosts');
+  await fixture.authorise('approve', 'draft');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  const path = 'https://media.example.test/roof.jpg';
+  const content = 'Example https://example.test/';
+  const result = await client.callTool({ name: 'integrationSchedulePostTool', arguments: { socialPost: [{
+    integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: true,
+    postsAndComments: [{ content, attachments: [path] }], settings: [],
+  }] } });
+  expect(result.structuredContent).toMatchObject({ output: [{ status: 'waiting_for_review' }] });
+  expect(validate).toHaveBeenCalledWith(business.id, [expect.objectContaining({ value: [{ content, image: [{ path }] }] })]);
+  expect(fixture.convertTextToShortLinks).toHaveBeenCalledExactlyOnceWith(business.id, [content]);
+  expect(fixture.media.uploadFromUrl).not.toHaveBeenCalled();
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
+});
+
 it('imports one public file through a fake service and checks the final path without another upload', async () => {
   const fixture = await launch();
-  await fixture.authorise('approve', 'draft');
+  await fixture.authorise('approve', 'draft', undefined, { ...noExtras, allowImport: true });
   const { client, transport } = fixture.session();
   await client.connect(transport);
   const url = 'https://example.test/photo.jpg';
@@ -1058,7 +1096,7 @@ it('reads calendar previews and routes a confirmed removal only through the wait
   const read = vi.spyOn(fixture.posts, 'getPosts').mockResolvedValue([draft] as never);
   vi.spyOn(fixture.posts, 'getPostsRecursively').mockResolvedValue([draft] as never);
   const remove = vi.spyOn(fixture.connector, 'deleteWaiting').mockResolvedValue({ postId: draft.id });
-  await fixture.authorise('approve', 'draft');
+  await fixture.authorise('approve', 'draft', undefined, { ...noExtras, allowDelete: true });
   const { client, transport } = fixture.session();
   await client.connect(transport);
   const range = { startDate: '2027-06-08T00:00:00', endDate: '2027-06-09T00:00:00' };
@@ -1144,9 +1182,22 @@ it.skipIf(!socket)('PostgreSQL allows ordinary static refresh but refuses it aft
   };
   expect(await apiAccess(ordinary.access_token)).toBe(org);
 
+  // The self-hosted service uses its existing table and token namespace.
+  // No connection is made to the synthetic instance.
+  vi.stubEnv('MCP_SELF_HOSTED_RELAY', 'true');
+  const relayCode = await oauth.createSelfHostedAuthorizationCode(app.id, {
+    mcpUrl: 'https://instance.invalid/mcp', apiKey: randomUUID(),
+  });
+  const relay = await oauth.exchangeCodeForToken(relayCode, app.clientId, secret);
+  expect(relay.access_token.startsWith('psh_')).toBe(true);
+  expect((await refresh(relay.access_token)).access_token === relay.access_token).toBe(true);
+  expect(await probe(relay.access_token)).toBe(401);
+  expect(await apiAccess(ordinary.access_token)).toBe(org);
+  vi.stubEnv('MCP_SELF_HOSTED_RELAY', 'false');
+
   const verifier = randomUUID().repeat(2);
-  const approve = () => oauth.createAuthorizationCode(app.id, user, org, {
-    connectorScope: 'mcp:read', redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
+  const approve = async () => oauth.createAuthorizationCode(app.id, user, org, {
+    connectorAccess: 'read', revision: await oauth.connectorRevision(app.clientId, user, org), redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
     codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
   });
   const invalid = { response: { error: 'invalid_grant' } };
@@ -1168,6 +1219,9 @@ it.skipIf(!socket)('PostgreSQL allows ordinary static refresh but refuses it aft
   await expect(refresh(scoped.access_token)).rejects.toMatchObject(invalid);
   expect((await oauth.getOrgByOAuthToken(scoped.access_token)) === null).toBe(true);
   expect((await oauth.getOrgByOAuthToken(scoped.access_token, true))?.organization.id).toBe(org);
+  vi.stubEnv('MCP_SELF_HOSTED_RELAY', 'true');
+  expect(await oauth.getSelfHostedByAccessToken(scoped.access_token)).toBeNull();
+  expect((await refresh(relay.access_token)).access_token === relay.access_token).toBe(true);
 
   // Previous dedicated grants had a URL and membership but no tool binding.
   const membership = await repo.connectorMembership(user, org);
@@ -1219,6 +1273,16 @@ it.skipIf(!socket).each([
   await launch({ ...options, ...disabled });
   expect(await before.probe()).toBe(200);
   const after = await launch(options);
+  if (name === 'uploadFromUrlTool') {
+    // An unselected extra becoming available must not change this grant.
+    expect(await before.probe()).toBe(200);
+    expect((await client.listTools()).tools.map(tool => tool.name)).not.toContain(name);
+    await after.authorise('approve', access, undefined, { ...noExtras, allowImport: true });
+    const fresh = after.originalSession();
+    await fresh.client.connect(fresh.transport);
+    expect((await fresh.client.listTools()).tools.map(tool => tool.name)).toContain(name);
+    return;
+  }
   expect(await before.probe()).toBe(401);
   const start = before.requests.length;
   await expect(client.callTool({ name, arguments: args })).rejects.toThrow();
@@ -1521,8 +1585,8 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining 
   expect(refreshed.access_token === ordinary.access_token).toBe(true);
 
   const verifier = randomUUID().repeat(2);
-  const approve = () => oauth.createAuthorizationCode(app.id, user.id, org.id, {
-    connectorScope: 'mcp:read', redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
+  const approve = async () => oauth.createAuthorizationCode(app.id, user.id, org.id, {
+    connectorAccess: 'read', revision: await oauth.connectorRevision(app.clientId, user.id, org.id), redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
     codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
   });
   const exchange = (code: string) => oauth.exchangeCodeForToken(code, app.clientId, secret, verifier,
@@ -1550,4 +1614,132 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining 
   })).rejects.toMatchObject({ code: 'P2025' });
   const fresh = await exchange(await approve());
   expect((await oauth.getOrgByOAuthToken(fresh.access_token, true))?.organization.id).toBe(org.id);
+});
+
+
+// OURS (2026-12-15): concurrent clients use the same URL and user. Their
+// OAuth write scopes are identical, even when their tool sets are different.
+async function permissionFixture() {
+  const model = storage();
+  const host = await loopback();
+  const org = await model.organization.create({ data: { name: 'Grant test' }, select: { id: true, name: true } });
+  const user = await model.user.create({
+    data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0,
+      organizations: { create: { organizationId: org.id, role: 'USER' } } },
+    select: { id: true, email: true },
+  });
+  return { host, model, user, org };
+}
+
+it.skipIf(!socket).each(['auto', 'legacy'] as const)(
+  'PostgreSQL %s isolates all five grants, including cached calls across restarts', async mode => {
+    const options = await permissionFixture();
+    const server = await launch(options);
+    const clients: {
+      app: ReturnType<typeof assistant>; client: Client; access: 'read' | 'draft'; extras: typeof noExtras;
+    }[] = [];
+    for (const [access, allowImport, allowDelete] of [
+      ['draft', true, true], ['draft', false, false], ['draft', false, true],
+      ['draft', true, false], ['declineWrite', false, false],
+    ] as const) {
+      const app = server.anotherClient(mode);
+      const extras = { allowImport, allowDelete };
+      await app.authorise('approve', access, undefined, extras);
+      const { client, transport } = app.originalSession();
+      await client.connect(transport);
+      clients.push({ app, client, access: access === 'draft' ? 'draft' : 'read', extras });
+    }
+    const inspect = async (target: typeof server) => {
+      const remove = vi.spyOn(target.posts, 'getPostsRecursively').mockResolvedValue([] as never);
+      await Promise.all(clients.map(async ({ client, access, extras }) => {
+        await checkCatalogue(client, mode, access, extras);
+        for (const [name, args, allowed] of [
+          ['uploadFromUrlTool', { url: 'https://example.test/photo.jpg' }, extras.allowImport],
+          ['deletePostTool', { id: 'unknown' }, extras.allowDelete],
+        ] as const) {
+          const result = await client.callTool({ name, arguments: args }).catch((err: Error) => err);
+          expect(result instanceof Error || result.isError === true, name).toBe(!allowed);
+        }
+      }));
+      expect(remove).toHaveBeenCalledTimes(2);
+      expect(target.media.uploadFromUrl).toHaveBeenCalledTimes(2);
+      expect(target.workflow.start).not.toHaveBeenCalled();
+    };
+    await inspect(server);
+    await inspect(await launch(options));
+    await launch({ ...options, mediaImport: false });
+    for (const { app, extras } of clients) {
+      expect(await app.probe()).toBe(extras.allowImport ? 401 : 200);
+    }
+  }
+);
+
+it.skipIf(!socket)('PostgreSQL blocks replays and older tabs after declining, narrowing or disconnecting', async () => {
+  const options = await permissionFixture();
+  const { model, org, user } = options;
+  const app = await launch(options);
+  const both = { allowImport: true, allowDelete: true };
+  const first = await app.authorise('approve', 'draft', undefined, both);
+  expect(await first.replay()).toBeNull();
+  const cancel = await first.review(false);
+  expect((await cancel('deny')).searchParams.get('error')).toBe('access_denied');
+  expect(await app.probe()).toBe(200);
+  const stale = await first.review(true, both);
+  const current = await first.review(true);
+  const narrowed = await current('approve');
+  expect(await app.probe()).toBe(401);
+  expect(await stale('approve')).toBeNull();
+  const limited = await first.redeem(narrowed);
+  expect(await stale('approve')).toBeNull();
+  const writer = app.session(limited);
+  await writer.client.connect(writer.transport);
+  await checkCatalogue(writer.client, 'auto', 'draft');
+  const cached = await first.review(true, both);
+  const decline = await first.review(false);
+  const reader = await first.redeem(await decline('approve'));
+  expect(await app.probe(limited)).toBe(401);
+  expect(await cached('approve')).toBeNull();
+  const readOnly = app.session(reader);
+  await readOnly.client.connect(readOnly.transport);
+  await checkCatalogue(readOnly.client, 'auto', 'read');
+  const waiting = await first.review(true, both);
+  const { id } = await model.oAuthAuthorization.findFirstOrThrow({
+    where: { userId: user.id, organizationId: org.id }, select: { id: true },
+  });
+  await app.connector.disconnect(org.id, user.id, id);
+  expect(await waiting('approve')).toBeNull();
+  expect(await app.probe(reader)).toBe(401);
+  const reconnect = await first.review(true, { ...noExtras, allowDelete: true });
+  const renewed = app.session(await first.redeem(await reconnect('approve')));
+  await renewed.client.connect(renewed.transport);
+  await checkCatalogue(renewed.client, 'auto', 'draft', { allowDelete: true });
+});
+
+it.skipIf(!socket)('PostgreSQL admits only one decision per displayed revision, even on simultaneous first use', async () => {
+  const options = await permissionFixture();
+  const { user, org, model } = options;
+  const { oauth, origin } = await launch(options);
+  const db = { model } as never;
+  const repo = new OAuthRepository(db, db, db);
+  const app = await repo.createApp(org.id, {
+    name: 'Concurrent review', clientId: randomUUID(), clientSecret: AuthService.fixedEncryption(randomUUID()),
+    redirectUrl: origin + '/callback',
+  });
+  for (const first of [true, false]) {
+    const revision = await oauth.connectorRevision(app.clientId, user.id, org.id);
+    expect(revision.previous === null).toBe(first);
+    const approve = (connectorAccess: 'both' | 'read') => oauth.createAuthorizationCode(app.id, user.id, org.id, {
+      connectorAccess, revision, redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
+      codeChallenge: createHash('sha256').update(randomUUID()).digest('base64url'),
+    });
+    const decisions = await Promise.allSettled([approve('read'), approve('both')]);
+    expect(decisions.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    for (const result of decisions) {
+      if (result.status === 'rejected') expect(result.reason).toMatchObject({ status: 409 });
+      else expect(await model.oAuthAuthorization.count({
+        where: { organizationId: org.id, userId: user.id, oauthAppId: app.id,
+          authorizationCode: AuthService.fixedEncryption(result.value), accessToken: null },
+      })).toBe(1);
+    }
+  }
 });

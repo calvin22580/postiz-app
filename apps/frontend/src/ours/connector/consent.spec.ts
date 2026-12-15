@@ -11,9 +11,9 @@ const request = vi.hoisted(() => vi.fn());
 const recheck = vi.hoisted(() => vi.fn());
 const status = vi.hoisted(() => ({
   on: true,
-  consent: { account: 'o…@example.invalid', check: 'a'.repeat(64) },
+  consent: { account: 'o…@example.invalid', check: 'a'.repeat(64), revision: 'c'.repeat(64) },
   profileShared: false,
-  mediaImport: true,
+  draftSave: true, draftDelete: true, mediaImport: true,
   lookups: { discord: true, pinterest: false },
   workspace: { id: 'org-q', name: 'Demo & Co' } as { id: string; name: string } | undefined,
 }));
@@ -53,7 +53,7 @@ describe('consent screen permissions', () => {
       const sent = JSON.parse(request.mock.calls[0][1].body);
       expect(sent.action).toBe(action);
       expect(sent.kanosena_connector).toEqual({
-        ...consent, allowWrite: false, ...(action === 'approve' ? { consentCheck: status.consent.check } : {}),
+        ...consent, allowWrite: false, allowDelete: false, allowImport: false, ...(action === 'approve' ? { consentCheck: status.consent.check, revision: status.consent.revision } : {}),
       });
       expect(sent.organization_id).toBe(action === 'approve' ? 'org-q' : undefined);
       expect(choose.hasAttribute('disabled')).toBe(false);
@@ -80,7 +80,7 @@ describe('consent screen permissions', () => {
       fireEvent.click(screen.getByRole('checkbox'));
       fireEvent.click(screen.getByRole('button', { name: 'Allow access' }));
       await screen.findByRole('alert');
-      expect(JSON.parse(request.mock.calls[0][1].body).kanosena_connector).toEqual({ ...consent, allowWrite: true, consentCheck: status.consent.check });
+      expect(JSON.parse(request.mock.calls[0][1].body).kanosena_connector).toEqual({ ...consent, allowWrite: true, allowDelete: false, allowImport: false, consentCheck: status.consent.check, revision: status.consent.revision });
     } finally {
       page.unmount();
     }
@@ -96,17 +96,56 @@ describe('consent screen permissions', () => {
     expect(html).not.toContain(status.consent.check);
     expect(html).toContain('connected Discord servers for channel names and IDs');
     expect(html).not.toMatch(/Pinterest|people to mention|refresh a connection/i);
-    expect(html).toContain('Anyone with the new link can view the copy');
-    expect(html).toContain('replace the imported file');
+    expect(html).not.toContain('Anyone with the new link can view the copy');
     expect(html).toContain('Checks may fetch media links');
     expect(html).toContain('Shortening links can send them to another service');
     expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
-    expect(html).toMatch(/pictures and videos from public links/i);
+    expect(html).not.toMatch(/pictures and videos from public links/i);
     expect(html).toContain('save individual posts as drafts, without replies');
-    expect(html).toMatch(/permanently delete waiting drafts saved by any connected assistant[^<]*replies/i);
+    expect(html).not.toMatch(/permanently delete waiting drafts saved by any connected assistant[^<]*replies/i);
     expect(html).toContain('publish or schedule');
     expect(html).toContain('change or delete scheduled or published posts');
     expect(html).toContain('schedule each draft in the calendar editor');
+  });
+
+  it.each([[true, false], [false, true], [true, true], [false, false]])(
+    'requires separate opt-ins (delete %s, import %s) and clears both on untick', async (remove, upload) => {
+      request.mockReset().mockRejectedValueOnce(new Error('offline'));
+      const page = render(createElement(ConsentPage, { logged: true }));
+      try {
+        const save = screen.getByRole('checkbox');
+        fireEvent.click(save);
+        const deletion = () => screen.getByRole('checkbox', { name: /Permanently delete waiting drafts.*any connected assistant.*replies.*undo/ });
+        const media = () => screen.getByRole('checkbox', { name: /Import pictures.*source receives a request.*Anyone with the new link can view the copy.*replace the imported file/ });
+        for (const extra of [deletion(), media()]) {
+          expect((extra as HTMLInputElement).checked).toBe(false);
+          fireEvent.click(extra);
+        }
+        fireEvent.click(save);
+        expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+        fireEvent.click(save);
+        if (remove) fireEvent.click(deletion());
+        if (upload) fireEvent.click(media());
+        fireEvent.click(screen.getByTestId('consent-allow'));
+        await screen.findByRole('alert');
+        expect(JSON.parse(request.mock.calls[0][1].body).kanosena_connector).toMatchObject({
+          allowWrite: true, allowDelete: remove, allowImport: upload,
+        });
+      } finally { page.unmount(); }
+    }
+  );
+
+  it('hides unavailable choices after ticking saves', () => {
+    status.mediaImport = status.draftDelete = false;
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      fireEvent.click(screen.getByRole('checkbox'));
+      expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+      expect(screen.queryByText(/Optional extras/)).toBeNull();
+    } finally {
+      status.mediaImport = status.draftDelete = true;
+      page.unmount();
+    }
   });
 
   it('omits media import when it is absent from the draft catalogue', () => {

@@ -118,12 +118,24 @@ const Problem: FC<{ message: string }> = ({ message }) => (
 );
 
 // OURS (2026-12-15): only the approval body carries the displayed session check.
-export const consentChoice = (consent: Consent, allowWrite: boolean, consentCheck?: string) => ({
-  ...(consentCheck ? { consentCheck } : {}),
-  resource: consent.resource,
-  scope: consent.scope,
-  allowWrite: allowWrite && consent.scope === 'mcp:read mcp:write',
-});
+export const consentChoice = (
+  consent: Consent, save: boolean, login?: { check: string; revision: string },
+  extras = { allowDelete: false, allowImport: false }
+) => {
+  const allowWrite = !!login && save && consent.scope === 'mcp:read mcp:write';
+  return {
+    ...(login ? { consentCheck: login.check, revision: login.revision } : {}),
+    resource: consent.resource, scope: consent.scope, allowWrite,
+    allowDelete: allowWrite && extras.allowDelete,
+    allowImport: allowWrite && extras.allowImport,
+  };
+};
+
+export const reviewQuery = (params: { client_id?: string; redirect_uri?: string; code_challenge?: string }, scope: string) =>
+  new URLSearchParams({
+    consent: '2', client_id: params.client_id || '', redirect_uri: params.redirect_uri || '',
+    code_challenge: params.code_challenge || '', scope,
+  }).toString();
 
 const SignedIn: FC<{
   consent: Consent;
@@ -132,8 +144,10 @@ const SignedIn: FC<{
   savedRedirect?: string | null;
 }> = ({ params, appName, savedRedirect, consent }) => {
   const [allowWrite, setAllowWrite] = useState(false);
+  const [allowDelete, setAllowDelete] = useState(false);
+  const [allowImport, setAllowImport] = useState(false);
   const fetch = useFetch();
-  const { data: connector, error: connectorError, recheck } = useConnectorStatus(true);
+  const { data: connector, error: connectorError, recheck } = useConnectorStatus(reviewQuery(params, consent.scope));
   const login = connector?.consent;
   const active = useRef(false);
   useLayoutEffect(() => {
@@ -154,7 +168,7 @@ const SignedIn: FC<{
   const [switched, setSwitched] = useState(false);
   const current = connector?.workspace;
   const workspace = current?.id && current.name?.trim() && login?.account?.trim() &&
-    /^[a-f0-9]{64}$/.test(login.check) ? current : null;
+    /^[a-f0-9]{64}$/.test(login.check) && /^[a-f0-9]{64}$/.test(login.revision) ? current : null;
   const [error, setError] = useState('');
   const back = returnPlace(returnAddress(params.client_id, params.redirect_uri, savedRedirect));
 
@@ -174,7 +188,10 @@ const SignedIn: FC<{
           client_id: params.client_id,
           state: params.state,
           action,
-          kanosena_connector: consentChoice(consent, allowWrite, action === 'approve' ? login?.check : undefined),
+          kanosena_connector: consentChoice(consent, allowWrite && !!connector.draftSave,
+            action === 'approve' ? login : undefined, {
+              allowDelete: allowDelete && !!connector.draftDelete, allowImport: allowImport && !!connector.mediaImport,
+            }),
           ...(action === 'approve' && workspace ? { organization_id: workspace.id } : {}),
           ...(params.redirect_uri ? { redirect_uri: params.redirect_uri } : {}),
           ...(params.code_challenge ? { code_challenge: params.code_challenge } : {}),
@@ -205,7 +222,7 @@ const SignedIn: FC<{
       setError(problem || 'We couldn’t confirm your choice. Please check Connected apps under AI assistants before trying again.');
       setSubmitting(false);
     },
-    [fetch, params, connector?.issuer, login, recheck, submitting, switched, workspace, consent, allowWrite]
+    [fetch, params, connector, login, recheck, submitting, switched, workspace, consent, allowWrite, allowDelete, allowImport]
   );
 
   if (connectorError) {
@@ -222,6 +239,8 @@ const SignedIn: FC<{
     return <Problem message={`Connecting AI assistants to ${brand.name} isn’t available yet.`} />;
   }
 
+  const locked = submitting || switched || !workspace;
+  const checkbox = 'mt-[3px] size-[18px] shrink-0 focus-visible:ring-2';
   return (
     <Frame>
       <h1 className="text-[22px] font-[600] leading-[1.3] [overflow-wrap:anywhere]" data-testid="consent-heading">
@@ -252,21 +271,44 @@ const SignedIn: FC<{
           {connector.profileShared && <li>read checked business facts, their sources and any writing preferences</li>}
         </ul>
       </div>
-      {consent.scope === 'mcp:read mcp:write' && (
-        <div className="flex flex-col gap-[8px]">
-          <label className="flex items-center gap-[8px] text-[15px] font-[600]">
-            <input type="checkbox" disabled={submitting || switched || !workspace} checked={allowWrite}
-              onChange={(event) => setAllowWrite(event.target.checked)} aria-describedby="extra-permissions" />
-            Also allow {connector.lookups?.discord || connector.lookups?.pinterest ? 'destination lookups and ' : ''}
-            changes to drafts{connector.mediaImport ? ' and media' : ''}
+      {consent.scope === 'mcp:read mcp:write' && connector.draftSave && (
+        <div className="flex flex-col gap-[8px] text-[15px] leading-[1.5]">
+          <label className="flex items-start gap-[8px] font-[600]">
+            <input type="checkbox" className={checkbox} disabled={locked} checked={allowWrite}
+              onChange={(event) => {
+                setAllowWrite(event.target.checked);
+                setAllowDelete(false);
+                setAllowImport(false);
+              }} aria-describedby="draft-permissions" />
+            Allow draft saves{(connector.lookups?.discord || connector.lookups?.pinterest) && ' and destination lookups'}
           </label>
-          <ul id="extra-permissions" className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]">
-            {connector.lookups?.discord && <li>ask connected Discord servers for channel names and IDs</li>}
-            {connector.lookups?.pinterest && <li>ask connected Pinterest accounts for board names and IDs</li>}
-            {connector.mediaImport && <li>import pictures and videos from public links. The source receives a request. <strong>Anyone with the new link can view the copy.</strong> Adjusting it can replace the imported file.</li>}
-            <li>save individual posts as drafts, without replies, during an active plan or trial. Checks may fetch media links. Shortening links can send them to another service.</li>
-            <li>permanently delete waiting drafts saved by any connected assistant, including any replies on those drafts</li>
-          </ul>
+          <div id="draft-permissions" className="ps-[26px]">
+            This app can save individual posts as drafts, without replies, during an active plan or trial.
+            {connector.lookups?.discord && ' It can ask connected Discord servers for channel names and IDs.'}
+            {connector.lookups?.pinterest && ' It can ask connected Pinterest accounts for board names and IDs.'}
+            {' '}Checks may fetch media links. Shortening links can send them to another service.
+          </div>
+          {allowWrite && (connector.draftDelete || connector.mediaImport) && (
+            <fieldset className="flex flex-col gap-[12px] ps-[26px]">
+              <legend className="pb-[8px] font-[600]">Optional extras · you can save drafts without these</legend>
+              {connector.mediaImport && (
+                <label className="flex items-start gap-[8px]">
+                  <input type="checkbox" className={checkbox} checked={allowImport} disabled={locked}
+                    onChange={event => setAllowImport(event.target.checked)} />
+                  <span><strong>Import pictures and videos from public links.</strong> The source receives a request.
+                    Anyone with the new link can view the copy. Adjusting it can replace the imported file.</span>
+                </label>
+              )}
+              {connector.draftDelete && (
+                <label className="flex items-start gap-[8px]">
+                  <input type="checkbox" className={checkbox} checked={allowDelete} disabled={locked}
+                    onChange={event => setAllowDelete(event.target.checked)} />
+                  <span><strong>Permanently delete waiting drafts</strong> saved by any connected assistant for this business,
+                    including any replies on those drafts. You can’t undo this.</span>
+                </label>
+              )}
+            </fieldset>
+          )}
         </div>
       )}
       {!allowWrite && <p className="text-[15px] font-[600]">Read-only access. This app can’t contact connected platforms, upload media, save drafts or delete them.</p>}
@@ -280,7 +322,7 @@ const SignedIn: FC<{
         </ul>
       </div>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        You can disconnect this app at any time under “AI assistants” in {brand.name}.
+        Cancel leaves existing connections unchanged. To change permissions, reconnect. To stop access, disconnect under “AI assistants” in {brand.name}.
       </p>
       {error && (
         <p className="text-[14px] text-red-500" role="alert">

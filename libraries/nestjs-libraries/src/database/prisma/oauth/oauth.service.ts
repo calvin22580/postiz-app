@@ -11,8 +11,9 @@ import { OAuthApp } from '@prisma/client';
 import type { SelfHostedInstance } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
+import type { ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision'; // OURS (2026-12-15): stale approval guard
 import { bindConsent, currentMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): assistant membership
-import { connectorAccess, type ConnectorCatalogue, connectorCode, connectorExchange, consumeConnectorGrant, isConnectorToken, type ConnectorScope } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-15): scoped assistant tools and grants
+import { connectorAccess, type ConnectorCatalogue, connectorCode, connectorExchange, consumeConnectorGrant, isConnectorToken, type ConnectorAccess } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-15): scoped assistant tools and grants
 
 const openAiOAuthClientId = () =>
   process.env.OPENAI_OAUTH_CLIENT_ID?.trim();
@@ -90,6 +91,11 @@ const browserSchemes = [
 export class OAuthService {
   // OURS (2026-12-15): actual assistant tools, only while the connector is running.
   connectorCatalogue?: () => ConnectorCatalogue | undefined;
+
+  // OURS (2026-12-15): assistant consent for this membership and app only.
+  connectorRevision(clientId: string, userId: string, organizationId: string) {
+    return this._oauthRepository.connectorRevision(clientId, userId, organizationId);
+  }
 
   constructor(
     private _oauthRepository: OAuthRepository,
@@ -473,12 +479,15 @@ export class OAuthService {
       codeChallenge?: string;
       codeChallengeMethod?: string;
       redirectUri?: string;
-      connectorScope?: ConnectorScope; // OURS (2026-12-14): assistant permissions
+      connectorAccess?: ConnectorAccess; // OURS (2026-12-15): exact assistant permissions
+      revision?: ConnectorRevision; // OURS (2026-12-15): stale approval guard
     }
   ) {
     // OURS (2026-12-15): bind scoped codes to the member giving consent.
-    const code = pkce?.connectorScope
-      ? await bindConsent(this._oauthRepository, userId, organizationId, connectorCode(pkce.connectorScope, this.connectorCatalogue?.()))
+    if (pkce?.connectorAccess && !pkce.revision) throw new HttpException({ error: 'invalid_grant' }, HttpStatus.BAD_REQUEST);
+    const code = pkce?.connectorAccess
+      ? await bindConsent(this._oauthRepository, userId, organizationId,
+          connectorCode(pkce.connectorAccess, this.connectorCatalogue?.()), pkce.revision.membershipId)
       : makeSecureId(32);
     const encryptedCode = AuthService.fixedEncryption(code);
     const codeExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
@@ -492,7 +501,7 @@ export class OAuthService {
       codeChallenge: pkce?.codeChallenge,
       codeChallengeMethod: pkce?.codeChallengeMethod,
       redirectUri: pkce?.redirectUri,
-    });
+    }, pkce?.revision); // OURS (2026-12-15): compare the reviewed grant atomically
 
     return code;
   }

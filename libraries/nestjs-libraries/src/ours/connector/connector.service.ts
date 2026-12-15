@@ -102,6 +102,10 @@ export class ConnectorService {
   }
 
   // OURS (2026-12-15): share the same registered tools with the signed-in page.
+  consentRevision(clientId: string, userId: string, orgId: string) {
+    return this._oauthService.connectorRevision(clientId, userId, orgId);
+  }
+
   consentCatalogue() {
     return this._oauthService.connectorCatalogue?.();
   }
