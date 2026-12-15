@@ -145,8 +145,11 @@ it('keeps the same promise on every page and in link previews', () => {
       /we handle the rest|approved posts go out|only the posts you approve are scheduled|we schedule them|goes out Mon|og-image\.png/i,
     );
     const page = html(source);
-    if (path === 'app/index.html' || path === 'about/index.html' || path.startsWith('social-media-for/') && page.querySelector('#how')) {
+    if (path === 'app/index.html') {
       expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it');
+    } else if (['index.html', 'about/index.html', 'connected-accounts/index.html'].includes(path) ||
+      (path.startsWith('social-media-for/') && page.querySelector('#how'))) {
+      expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it on a real account during the trial.');
     }
   }
   const trade = html(read('social-media-for/tradespeople/index.html'));

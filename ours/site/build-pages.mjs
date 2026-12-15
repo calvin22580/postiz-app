@@ -453,7 +453,7 @@ ${header}
         <li><b>Share your business details</b><span>Once you have access, verify your email and add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
         <li><b>We draft your posts</b><span>When AI writing is off, we use templates to turn your details into posts. A short profile can mean fewer drafts covering fewer days.</span></li>
         <li><b>You review and edit</b><span>Keep the words you like, edit any draft, reject it or ask for a new version where available.</span></li>
-        <li><b>You choose what to share</b><span>Approving a weekly draft doesn’t schedule it. Copy the text you want, or separately schedule posts in your calendar on supported connected channels where available. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
+        <li><b>You choose what to share</b><span>Approving a weekly draft doesn’t schedule it on a real account during the trial. Copy the text you want, or separately schedule posts in your calendar on supported connected channels where available. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
       </ul>
     </div>
   </section>
@@ -658,7 +658,7 @@ function aboutPage() {
   <section id="what">
     <div class="wrap narrow prose">
       <h2>What we do</h2>
-      <p>Kanosena turns your business details into weekly social posts. Graphics use templates in your brand colours. When AI writing is off, the words come from templates too. Approving a weekly draft doesn’t schedule it. You can copy the text or separately schedule posts in your calendar on supported connected channels where available.</p>
+      <p>Kanosena turns your business details into weekly social posts. Graphics use templates in your brand colours. When AI writing is off, the words come from templates too. Approving a weekly draft doesn’t schedule it on a real account during the trial. You can copy the text or separately schedule posts in your calendar on supported connected channels where available.</p>
       <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. You can connect Facebook Pages, linked Instagram professional accounts, Tumblr blogs and Discord servers, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
@@ -729,7 +729,7 @@ function accountsPage() {
     <div class="wrap">
       <div class="section-head">
         <h2>Available <span class="hl">now</span></h2>
-        <p>You sign in on the platform’s own page and choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them. Approving a weekly draft doesn’t schedule it. Use the calendar to choose what to share and when.</p>
+        <p>You sign in on the platform’s own page and choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them. Approving a weekly draft doesn’t schedule it on a real account during the trial. Use the calendar to choose what to share and when.</p>
       </div>
       <ul class="accts">
         ${available.map(platformCard).join('\n        ')}
