@@ -614,7 +614,8 @@ export const CaptionCard: FC<{
       {approved ? (
         <ApprovedLine state={standing.state} when={when} sandbox={sandbox} />
       ) : mode === 'edit' ? (
-        <div className="flex gap-[10px] flex-wrap">
+        // Keep a focused Cancel from becoming Approve when the panel closes.
+        <div key="edit-actions" className="flex gap-[10px] flex-wrap">
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}

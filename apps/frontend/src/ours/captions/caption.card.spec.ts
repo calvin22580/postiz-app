@@ -319,6 +319,7 @@ describe('Copy text', () => {
   it.each([
     { demo: true, options: manual },
     { demo: false, options: manual },
+    { demo: true, options: { destination: SANDBOX } },
     { demo: false, options: { destination: OWN } },
   ])('keeps keyboard focus through repeated panel changes with $options and templates $demo', ({ demo, options }) => {
     render(card(props({ ...options, week: { demo, demoRewrites: demo } })));
