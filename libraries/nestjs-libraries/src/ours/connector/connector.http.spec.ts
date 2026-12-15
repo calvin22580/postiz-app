@@ -626,8 +626,11 @@ async function checkCatalogue(
   expect(Boolean(client.getDiscoverResult())).toBe(mode === 'auto');
   expect(client.getServerVersion()?.name).toBe('Kanosena');
   const instructions = client.getInstructions();
-  expect(instructions).toContain('You cannot approve, schedule or publish');
-  expect(instructions).toContain('An authorised team member can schedule in the calendar editor');
+  // The local CLI diagnostic only displayed the first 247 characters.
+  const preview = instructions.slice(0, 247);
+  expect(preview).toContain('You cannot approve, schedule or publish');
+  expect(preview).toContain('An authorised team member can schedule in the calendar editor');
+  expect(preview).toMatch(/^(This connection is read-only|Ask before saving a draft)\./);
   expect(instructions.includes('businessProfileTool')).toBe(profile);
   const { tools } = await client.listTools();
   const inputs: Record<string, string[]> = {
