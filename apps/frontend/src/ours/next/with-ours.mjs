@@ -49,8 +49,6 @@ export const withOurs = (config) => {
 
   const turbopack = config.turbopack || {};
   const upstreamWebpack = config.webpack;
-  // OURS (2026-12-15): sign-in imports the wallet CSS even without a wallet button.
-  const walletStyles = require.resolve('../sign-in/wallet-styles.cjs');
 
   return {
     ...config,
@@ -62,9 +60,6 @@ export const withOurs = (config) => {
         '*.tsx': rebrandRule(),
         '*.ts': rebrandRule(),
         '*.json': rebrandRule(),
-        '**/node_modules/@solana/wallet-adapter-react-ui/styles.css': {
-          loaders: [walletStyles],
-        },
       },
     },
     // Same behaviour when the frontend is built with webpack (next build --webpack).
@@ -81,11 +76,6 @@ export const withOurs = (config) => {
         out.resolve.alias[request + '$'] = target;
         out.resolve.alias[expanded + '$'] = target;
       }
-      out.module.rules.push({
-        test: /[\\/]node_modules[\\/]@solana[\\/]wallet-adapter-react-ui[\\/]styles\.css$/,
-        enforce: 'pre',
-        use: [walletStyles],
-      });
       out.module.rules.push({
         test: /\.(tsx?|json)$/,
         include: [
