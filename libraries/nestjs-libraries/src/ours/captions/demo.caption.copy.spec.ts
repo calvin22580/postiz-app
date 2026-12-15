@@ -48,13 +48,14 @@ describe('demo copy for a first week', () => {
       expect(post.day).toBe(0);
       expect(post.theme).toBe('Spotlight: Clay tile replacement');
       expect(ids(post)).toEqual(['businessName.0', 'services.0']);
-      expect(post.text).toMatch(/^Clay tile replacement[\s\S]*what’s included\?/i);
+      expect(post.text).toMatch(/^Clay tile replacement[\s\S]*\?/);
       expect(post.text).toContain('Example Roofing');
       expect(post.text).not.toMatch(/christmas|quick hello|spotlight/i);
     }
     const [facebook, instagram, linkedin] = posts;
-    expect(facebook.text).toBe('Clay tile replacement – what’s included? Message Example Roofing for the details.');
-    expect(instagram.text).toMatch(/\n\n#ExampleRoofing$/);
+    expect(facebook.text).toBe('Clay tile replacement – what’s included? Tell Example Roofing what you need.');
+    expect(instagram.text).toBe('Clay tile replacement\n\nWhat would you like to ask Example Roofing?\n\n#ExampleRoofing');
+    expect(linkedin.text).toBe('Clay tile replacement\n\nWhat would you like to check with Example Roofing before you decide?');
     expect(linkedin.text.length).toBeGreaterThan(facebook.text.length);
     expect(new Set([facebook.text, instagram.text, linkedin.text]).size).toBe(3);
   });
@@ -91,11 +92,102 @@ describe('demo copy for a first week', () => {
     expect(posts).toHaveLength(3 * CAPTION_PLATFORMS.length);
     const older = 'A quick introduction to Example Roofing. Example Roofing replaces clay tiles. We are always happy to talk to new customers.';
     const saved = posts.find((p) => p.theme === 'Introducing the business' && p.platform === 'linkedin')!;
-    expect(saved.text).toBe('Example Roofing replaces clay tiles. Ask us what you’d need to arrange before getting started.');
+    expect(saved.text).toBe(intro.value);
     for (const post of [...posts, await rewrite(facts, { ...saved, text: older })]) {
       expect(post.text).not.toMatch(ungrounded);
       expect(post.text.match(/Example Roofing/g)).toHaveLength(1);
       if (post.day !== 2) expect(post.text).toContain(intro.value);
+    }
+  });
+
+  it('keeps phone-only instructions and never invents another way to get in touch', async () => {
+    const restriction = 'Phone only. We don’t read messages.';
+    for (const extra of [
+      [fact('services', `Zip repairs. ${restriction}`), fact('serviceArea', 'Norwich')],
+      [fact('services', 'Zip repairs'), fact('whatTheyDo', restriction), fact('location', 'Norwich')],
+    ]) {
+      const facts = [fact('businessName', 'Example Stitch'), ...extra,
+        fact('highlights', 'We match the original colour.'), ...dates('2026-12-21')];
+      const posts = await week(facts);
+      expect(posts).toHaveLength((extra.length + 2) * CAPTION_PLATFORMS.length);
+      for (const post of posts) {
+        const second = await rewrite(facts, post);
+        const versions = [post, second];
+        if (post.theme.startsWith('Spotlight:') || post.theme === 'Introducing the business') {
+          versions.push(await rewrite(facts, second, 1));
+          expect(new Set(versions.map((v) => v.text)).size).toBe(3);
+        }
+        for (const { text } of versions) {
+          if (post.facts.some((f) => f.value.includes(restriction))) expect(text).toContain(restriction);
+          expect(text.replace(restriction, '')).not.toMatch(/\b(messages?|dm|send|reply|comments?|call|phone|e-?mail|text|visit|link)\b|@|https?:/i);
+        }
+      }
+    }
+  });
+
+  it('keeps a supplied answer ahead of repeated service questions, including holiday weeks', async () => {
+    const answer = fact('highlights', 'Can I bring just the wheel? Yes, for a puncture we only need the wheel.');
+    const services = ['Puncture repairs', 'Brake adjustments', 'Wheel truing', 'Gear servicing']
+      .map((value, index) => fact('services', value, index));
+    for (const count of [3, 4]) {
+      for (const calendar of [[], dates('2026-12-21')]) {
+        const facts = [fact('businessName', 'Example Cycles'), ...services.slice(0, count),
+          answer, fact('location', 'Norwich'), ...calendar];
+        const posts = await week(facts);
+        const day = calendar.length ? 1 : 0;
+        if (calendar.length) expect(ids(posts[0])).toContain(calendar[0].id);
+        const detail = posts.filter((p) => p.day === day);
+        expect(detail).toHaveLength(CAPTION_PLATFORMS.length);
+        for (const post of detail) {
+          expect(ids(post)).toEqual(['businessName.0', 'highlights.0']);
+          expect(post.text).toContain(answer.value);
+          expect(post.text.match(/\?/g)).toHaveLength(1);
+          expect((await rewrite(facts, post)).text).toContain(answer.value);
+        }
+        expect(posts.find((p) => p.day === day + 1)?.facts[1]).toEqual(services[0]);
+        expect(posts.at(-1)?.theme).toBe('Where to find us');
+      }
+    }
+  });
+
+  it('respects preferences and the last contact slot even with a short highlight', async () => {
+    const facts = [
+      fact('businessName', 'ABC'), fact('highlights', 'By hand'),
+      ...['One', 'Two', 'Three', 'Four'].map((s, i) => fact('services', s, i)),
+      fact('openingHours', 'Tuesday to Saturday'),
+    ];
+    const posts = await week(facts);
+    expect(posts[0].text).toContain('By hand');
+    const { raw } = await writer.write({
+      facts, days: [...POSTING_DAYS], tone: 'warm',
+      preferences: {
+        favour: [{ key: 'service', label: 'Service', hint: 'Services' }],
+        avoid: [{ key: 'stand-out', label: 'Highlight', hint: 'Highlights' }],
+      },
+    });
+    const { captions, reasons } = groundCaptions(raw, facts, POSTING_DAYS.length);
+    expect(reasons).toEqual([]);
+    expect(captions.filter((p) => p.theme.startsWith('Spotlight:'))).toHaveLength(4 * CAPTION_PLATFORMS.length);
+    expect(captions.at(-1)?.theme).toBe('How to get in touch');
+  });
+
+  it('tidies a heading on screen only and labels hours without inviting contact', async () => {
+    const service = fact('services', 'Cut & finish:');
+    const facts = [fact('businessName', 'Example Hair'), service, fact('openingHours', 'Tuesday to Saturday'),
+      ...dates('2026-12-21')];
+    const posts = await week(facts);
+    expect(posts).toHaveLength(3 * CAPTION_PLATFORMS.length);
+    for (const post of posts) {
+      for (const { text, theme, facts: refs } of [post, await rewrite(facts, post)]) {
+        if (post.day === 2) {
+          expect(text).toContain('Opening hours: Tuesday to Saturday');
+          expect(text).not.toMatch(/touch|reach|contact|phone|email|message/i);
+        } else {
+          expect(refs[1].value).toBe('Cut & finish:');
+          if (post.day === 1) expect(theme).toBe('Spotlight: Cut & finish:');
+          expect(text).toMatch(/^Cut & finish( – |\n\n)/);
+        }
+      }
     }
   });
 
@@ -108,6 +200,18 @@ describe('demo copy for a first week', () => {
     for (const post of posts) {
       for (const { text } of [post, await rewrite(facts, post)]) {
         expect(text.startsWith(question + '\n\n')).toBe(true);
+      }
+    }
+  });
+
+  it.each(['location', 'serviceArea'] as const)('keeps an uncertain %s as a question on every platform', async (field) => {
+    const facts = [...roof, fact(field, 'Norwich?')];
+    const posts = (await week(facts)).filter((post) => post.day === 1);
+    expect(posts).toHaveLength(CAPTION_PLATFORMS.length);
+    for (const post of posts) {
+      for (const { text } of [post, await rewrite(facts, post)]) {
+        expect(text).toContain('Norwich?');
+        expect(text).not.toMatch(/based in|serves/i);
       }
     }
   });

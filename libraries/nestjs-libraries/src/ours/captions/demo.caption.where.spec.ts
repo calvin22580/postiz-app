@@ -63,7 +63,7 @@ describe('demo posts about the area served', () => {
       expect(c.text).not.toMatch(BASED_WORDING);
     }
     expect(area.find((c) => c.platform === 'facebook')!.text).toBe(
-      'Example Tile Repairs serves customers in Norwich. Send us a message to find out more.'
+      'Example Tile Repairs serves Norwich. Ask us whether we cover your postcode.'
     );
   });
 

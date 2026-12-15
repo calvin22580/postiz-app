@@ -48,19 +48,22 @@ interface Idea {
   versions: Captions[];
 }
 
-const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
-// OURS (2026-12-15): keep the original fact and theme, even when the
-// wording needs different end punctuation.
+// OURS (2026-12-15): tidy a short heading only for display. A question,
+// qualification or long service stays intact, including for saved rewrites.
+const endsWithPunctuation = /[.!?:;,…–—-]$/;
+const sentence = (s: string) => (endsWithPunctuation.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 const topic = (s: string) => s.trim().replace(/\s*[.!?]+$/, '');
-// Give a short label its own question. Keep longer descriptions, caveats
-// and complete sentences separate from the question.
-const serviceQuestion = (value: string, question: string) => {
-  const title = topic(value);
-  if (value.includes('?') || /[.!\n]|^we\b/i.test(title) || title.length > 70) {
-    return `${sentence(value)}\n\n${question}`;
+const serviceHeading = (value: string) => {
+  const title = value.trim();
+  if (title.includes('?') || /[.!\n]|^we\b/i.test(topic(title)) || title.length > 70) {
+    return sentence(title);
   }
-  return `${title} – ${question[0].toLowerCase()}${question.slice(1)}`;
+  return title.replace(/[\s.,:;!…–—]+$/, '') || title;
 };
+const serviceQuestion = (heading: string, question: string) =>
+  endsWithPunctuation.test(heading)
+    ? `${heading}\n\n${question}`
+    : `${heading} – ${question[0].toLowerCase()}${question.slice(1)}`;
 
 const AREA_THEME = 'The area we serve';
 const hashtag = (s: string) =>
@@ -87,6 +90,24 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
     if (mentionsName.test(value)) return sentence(value);
     return `${business}\n\n${sentence(value)}`;
   };
+  // A complete detail or answer can stand alone. Very short labels still
+  // need enough context to pass the minimum caption length.
+  const detail = (value: string): Captions => {
+    const lead = introduction(value);
+    const signed = mentionsName.test(value) ? lead : `${sentence(value)}\n\n${business}`;
+    if (lead.length < 20) {
+      return {
+        facebook: `${lead}\n\nWhat would you like to know?`,
+        instagram: `${lead}\n\nWhat would you ask us first?\n\n${tag}`,
+        linkedin: `${signed}\n\nWhat would you like to check with us?`,
+      };
+    }
+    return {
+      facebook: lead,
+      instagram: `${lead}\n\n${tag}`,
+      linkedin: signed,
+    };
+  };
 
   // The calendar supplies the occasion, never a reason to buy, a deadline
   // or opening hours. Even a substitute day keeps its full label in the copy.
@@ -94,10 +115,10 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
   const about = intro || one('services');
   if (date?.label && about) {
     const label = date.label.replace(/\s*\(.*?\)/g, '');
-    const lead = intro ? introduction(intro.value) : about.value.trim();
+    const lead = intro ? introduction(intro.value) : serviceHeading(about.value);
     const who = intro || mentionsName.test(lead) ? 'us' : business;
     const ask = (question: string) =>
-      intro ? `${lead}\n\n${question}` : serviceQuestion(about.value, question);
+      intro ? `${lead}\n\n${question}` : serviceQuestion(lead, question);
     const when = date.label;
     ideas.push({
       theme: `Coming up: ${label}`,
@@ -123,15 +144,11 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
       theme: 'Introducing the business',
       facts: [name, intro],
       versions: [
+        detail(intro.value),
         {
-          facebook: `${lead} Ask us how to get started.`,
-          instagram: `${lead}\n\nWhat’s the first step? Message us to ask.\n\n${tag}`,
-          linkedin: `${lead} Ask us what you’d need to arrange before getting started.`,
-        },
-        {
-          facebook: `${lead} Message us to ask what’s involved.`,
-          instagram: `${lead}\n\nAsk us what’s involved before you decide.\n\n${tag}`,
-          linkedin: `${lead} What would you like to know about the process? Send us your question.`,
+          facebook: `${lead}\n\nWhat would you ask us first?`,
+          instagram: `${lead}\n\nWhich detail caught your eye?\n\n${tag}`,
+          linkedin: `${lead}\n\nWhat would you like to know before you decide?`,
         },
         {
           facebook: `${lead} Ask us how much time to allow.`,
@@ -143,19 +160,19 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
   }
 
   for (const [index, service] of all('services').entries()) {
-    const title = service.value.trim();
+    const title = serviceHeading(service.value);
     const who = mentionsName.test(title) ? 'us' : business;
-    const ask = (question: string) => serviceQuestion(service.value, question);
+    const ask = (question: string) => serviceQuestion(title, question);
     const versions = [
       {
-        facebook: `${ask('What’s included?')} Message ${who} for the details.`,
-        instagram: `${title}\n\nWhat’s included? Message ${who} to check.\n\n${tag}`,
-        linkedin: `${ask('What’s included?')} Ask ${who} for a breakdown before you decide.`,
+        facebook: `${ask('What’s included?')} Tell ${who} what you need.`,
+        instagram: `${title}\n\nWhat would you like to ask ${who}?\n\n${tag}`,
+        linkedin: `${title}\n\nWhat would you like to check with ${who} before you decide?`,
       },
       {
-        facebook: `${ask('Where do you start?')} Message ${who} to check what you’ll need.`,
-        instagram: `${title}\n\nWhat do you need to do first? Message ${who} to check.\n\n${tag}`,
-        linkedin: `${ask('What’s the first step?')} Contact ${who} to check what you need to arrange in advance.`,
+        facebook: `${ask('Where do you start?')} Ask ${who} what you’ll need.`,
+        instagram: `${title}\n\nWhat should you have ready? Ask ${who} before you start.\n\n${tag}`,
+        linkedin: `${ask('What’s the first step?')} Ask ${who} what you need to arrange in advance.`,
       },
       {
         facebook: `${ask('How long should you allow?')} Check with ${who} before making plans.`,
@@ -178,15 +195,11 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
       theme: 'What sets us apart',
       facts: [name, highlight],
       versions: [
+        detail(highlight.value),
         {
-          facebook: `${lead} Ask us what this means in practice.`,
-          instagram: `${lead}\n\nWhat would you like to know?\n\n${tag}`,
-          linkedin: `${lead} Contact us to ask what this means in practice.`,
-        },
-        {
-          facebook: `${lead} What would you like to know?`,
-          instagram: `${lead}\n\nMessage us with your question.\n\n${tag}`,
-          linkedin: `${lead} What would you like to know about this?`,
+          facebook: `${lead}\n\nWhich part would you like us to explain?`,
+          instagram: `${lead}\n\nWhat would you ask us next?\n\n${tag}`,
+          linkedin: `${lead}\n\nWhat else would you like to know before you decide?`,
         },
       ],
     });
@@ -201,25 +214,29 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
   // A new week favours the base. A saved area post still needs its own
   // fact if the owner has since added a base in a different town.
   if (based && rewriteTheme !== AREA_THEME) {
-    const town = topic(based.value);
+    const base = based.value.includes('?')
+      ? introduction(based.value)
+      : `${business} is based in ${topic(based.value)}.`;
     ideas.push({
       theme: 'Where to find us',
       facts: [name, based],
       versions: [
         {
-          facebook: `${name.value} is based in ${town}. Ask us whether we can help where you are.`,
-          instagram: `${name.value} is based in ${town}.\n\nDoes your location matter? Message us to check.\n\n${tag}`,
-          linkedin: `${name.value} is based in ${town}. If you’re further afield, ask us whether we can help where you are.`,
+          facebook: `${base} Ask us whether we can help where you are.`,
+          instagram: `${base}\n\nFurther afield? Ask us if we can help where you are.\n\n${tag}`,
+          linkedin: `${base} If you’re further afield, ask us whether we can help where you are.`,
         },
         {
-          facebook: `${name.value} is based in ${town}. Message us to check whether distance matters.`,
-          instagram: `${name.value} is based in ${town}.\n\nAsk us whether we can help where you are.\n\n${tag}`,
-          linkedin: `${name.value} is based in ${town}. Does distance matter for what you need? Get in touch to check.`,
+          facebook: `${base} Tell us which town you’re in and ask if we can help.`,
+          instagram: `${base}\n\nAsk us whether we can help where you are.\n\n${tag}`,
+          linkedin: `${base} Does distance matter for what you need? Ask us to check.`,
         },
       ],
     });
   } else if (serves) {
-    const area = topic(serves.value);
+    const area = serves.value.includes('?')
+      ? introduction(serves.value)
+      : `${business} serves ${topic(serves.value)}.`;
     ideas.push({
       theme: AREA_THEME,
       // a week written before this idea had its own name
@@ -227,14 +244,14 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
       facts: [name, serves],
       versions: [
         {
-          facebook: `${name.value} serves customers in ${area}. Send us a message to find out more.`,
-          instagram: `${name.value} serves ${area}.\n\nAsk us if that includes your postcode.\n\n${tag}`,
-          linkedin: `${name.value} serves ${area}. Check with us whether that includes your postcode.`,
+          facebook: `${area} Ask us whether we cover your postcode.`,
+          instagram: `${area}\n\nAsk us if that includes your postcode.\n\n${tag}`,
+          linkedin: `${area} Check with us whether that includes your postcode.`,
         },
         {
-          facebook: `${name.value} serves ${area}. Does that include your postcode? Message us to check.`,
-          instagram: `${name.value} serves ${area}.\n\nMessage us to check whether we cover your town.\n\n${tag}`,
-          linkedin: `${name.value} serves customers in ${area}. Ask us whether we cover your town.`,
+          facebook: `${area} Not sure about your town? Ask us to check.`,
+          instagram: `${area}\n\nAsk us whether we cover your town.\n\n${tag}`,
+          linkedin: `${area} Ask us whether we cover your town.`,
         },
       ],
     });
@@ -244,13 +261,14 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
     (f): f is CaptionFact => !!f
   );
   if (contact.length) {
+    const hoursOnly = contact.every((f) => f.field === 'openingHours');
     const lines = contact
       .map((f) =>
         f.field === 'phone'
           ? `Call us on ${f.value}`
           : f.field === 'email'
           ? `Email ${f.value}`
-          : sentence(f.value)
+          : `Opening hours: ${f.value}`
       )
       .join('\n');
     ideas.push({
@@ -258,14 +276,14 @@ const ideasFrom = (facts: CaptionFact[], rewriteTheme?: string): Idea[] => {
       facts: [name, ...contact],
       versions: [
         {
-          facebook: `Want to get in touch with ${name.value}?\n${lines}`,
-          instagram: `Here is how to reach ${name.value}:\n${lines}\n\n${tag}`,
-          linkedin: `Planning ahead? Here is how to reach ${name.value}:\n${lines}`,
+          facebook: hoursOnly ? `${business}\n${lines}` : `Want to get in touch with ${business}?\n${lines}`,
+          instagram: hoursOnly ? `${business}\n\n${lines}\n\n${tag}` : `Here is how to reach ${business}:\n${lines}\n\n${tag}`,
+          linkedin: hoursOnly ? `When is ${business} open?\n${lines}` : `How can you reach ${business}?\n${lines}`,
         },
         {
-          facebook: `How can you contact ${name.value}?\n${lines}`,
-          instagram: `Save this for later.\n${lines}\n\n${tag}`,
-          linkedin: `How do you reach ${name.value}?\n${lines}`,
+          facebook: `Planning ahead? Keep these details for ${business}.\n${lines}`,
+          instagram: `${business}\n\nSave this for later.\n${lines}\n\n${tag}`,
+          linkedin: `${business}\n\n${lines}\n\nSave these details for later.`,
         },
       ],
     });
@@ -338,7 +356,15 @@ export class DemoCaptionWriter implements CaptionWriter {
   readonly name = 'demo' as const;
 
   async write(input: CaptionWriterInput): Promise<CaptionWriterOutput> {
-    const ideas = byPreference(ideasFrom(input.facts), input.preferences);
+    const options = ideasFrom(input.facts);
+    // Bring one highlight forward before ranking, unless it's already
+    // reserved for the last day. Keep the date and introduction in place.
+    const service = options.findIndex((idea) => postKind(idea.facts) === 'service');
+    const highlight = options.findIndex((idea) => postKind(idea.facts) === 'stand-out');
+    if (service >= 0 && highlight > service && highlight < options.length - 1) {
+      options.splice(service, 0, ...options.splice(highlight, 1));
+    }
+    const ideas = byPreference(options, input.preferences);
 
     // Contact details make a good end to the week; fill the days in order.
     // An idea of a kind to use less isn't kept for the end (Milestone 8).
@@ -377,7 +403,7 @@ export class DemoCaptionWriter implements CaptionWriter {
         // that introduced the business before the service.
         if (input.savedService && idea.theme === input.theme && input.current.includes(service)) return true;
         return input.current.startsWith(service + '\n\n') ||
-          input.current.startsWith(sentence(service) + '\n\n');
+          (!/[.!?]$/.test(service) && input.current.startsWith(service + '.\n\n'));
       }
       return matches.length === 1 || input.current.includes(topic(idea.facts[1].value));
     });
