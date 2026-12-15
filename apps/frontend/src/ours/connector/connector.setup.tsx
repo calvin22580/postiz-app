@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import {
   canOfferSetup, clients, codexDraftLogin, command, connectionGuidance, desktopBlocked, desktopNotice,
-  manualSteps, shortcut, starterPrompt, validEndpoint,
+  geminiNotice, manualSteps, shortcut, starterPrompt, validEndpoint,
   type Client, type Setup,
 } from './assistant.setup';
 
@@ -143,6 +143,7 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
       <div className="flex flex-col gap-[10px]" key={client}>
         <h2 className="text-[18px] font-[600]">{blocked ? 'Draft in chat only' : 'Start with one post'}</h2>
         {notice && (blocked || client === 'other') && <p>{notice}</p>}
+        {client === 'gemini' && <p>{geminiNotice}</p>}
         <p>
           Paste this into {client === 'other' ? 'your assistant' : clients[client]} for one post. Your assistant’s provider receives what you share in chat. Leave out private customer details.
           {blocked ? ' Skip setup. Never share credentials in chat or change callbacks.' : ` You can draft in chat without a ${name} account.`}

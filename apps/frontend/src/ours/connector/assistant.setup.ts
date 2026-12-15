@@ -91,6 +91,7 @@ export function canOfferSetup(client: Client, url: string) {
 }
 
 export const codexDraftLogin = 'codex mcp login kanosena --oauth-client-registration dcr --scopes mcp:read,mcp:write';
+export const geminiNotice = 'Gemini CLI is untested with Kanosena. If the connection fails, keep the draft in chat.';
 
 function setupSteps(client: Client, setup: Setup) {
   const { url } = setup;
@@ -116,9 +117,10 @@ export function starterPrompt(client: Client, setup: Setup) {
 
 ${notice} Use only facts I supply. Do not attempt setup, call tools or save anything. ${safety}`;
   }
-  const warning = client === 'other' && notice
-    ? `${notice} In either desktop editor, use only my facts in chat and skip all setup and tool calls below.\n\n`
-    : '';
+  const warning = client === 'gemini' ? `${geminiNotice}\n\n`
+    : client === 'other' && notice
+      ? `${notice} In either desktop editor, use only my facts in chat and skip all setup and tool calls below.\n\n`
+      : '';
   const profile = setup.profileShared
     ? 'If connected, use businessProfileTool when available for checked facts, sources and writing preferences.'
     : 'Profile sharing is off. Ask me for the facts and tone to use.';

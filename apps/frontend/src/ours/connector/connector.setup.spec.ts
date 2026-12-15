@@ -233,6 +233,7 @@ describe('AI assistants', () => {
     expect(codex).toMatch(/Leave oauth_resource unset/);
     expect(codex).toMatch(/login kanosena.*myself.*fresh session.*check \/mcp/);
     expect(starterPrompt('gemini', setup)).toContain('/mcp auth kanosena');
+    expect(starterPrompt('gemini', setup)).toContain('Gemini CLI is untested');
   });
 
   it('shows owners how to check existing CLI connections and sign in themselves', () => {
@@ -240,6 +241,7 @@ describe('AI assistants', () => {
     select('code');
     expect(screen.getByTestId('connector-panel-code').textContent).toMatch(/\/mcp.*inherited.*project.*claude mcp login kanosena/);
     select('gemini');
+    expect(screen.getByText(/^Gemini CLI is untested/)).toBeTruthy();
     expect(screen.getByTestId('connector-panel-gemini').textContent).toMatch(/gemini mcp list privately.*user scope.*\/mcp auth kanosena/);
     select('codex');
     expect(screen.getByTestId('connector-panel-codex').textContent).toMatch(/codex mcp list privately.*oauth_resource unset.*fresh session.*\/mcp/);
