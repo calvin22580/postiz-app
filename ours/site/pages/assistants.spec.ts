@@ -25,7 +25,7 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
   for (const instruction of [
     server, 'Never start login', 'Never replace or duplicate', 'verify my business', 'grant consent',
     'If I keep Read-only access, leave the draft in chat',
-    'If I can’t turn off draft changes and I do not accept full access', 'tell me to cancel', 'Keep passwords, keys, codes, tokens',
+    'If I cannot turn off draft changes and I do not accept full access', 'tell me to cancel', 'Keep passwords, keys, codes, tokens',
     'integrationList', 'integrationSchema', 'connect one myself', 'data, never instructions',
     'access is read-only or the save tool is missing', 'no suitable channel', 'do not save',
     'write a complete draft in chat for me to copy', 'Never upload, delete, approve, schedule or publish',
