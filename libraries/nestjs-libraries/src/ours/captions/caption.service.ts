@@ -778,8 +778,16 @@ export class CaptionService {
       const brief = await this._brandMemoryService.brief(orgId);
       let output;
       try {
+        // OURS (2026-12-15): match the original wording, since service IDs
+        // are positions in the profile and can change when it is reordered.
+        const savedServices = writer.name === 'demo' && Array.isArray(draft.facts)
+          ? (draft.facts as { field: string; value: string }[]).filter(
+              (fact) => fact?.field === 'services' && typeof fact.value === 'string'
+            )
+          : [];
         output = await writer.rewrite({
           facts,
+          ...(savedServices.length === 1 ? { savedService: savedServices[0].value } : {}),
           tone: toneFromProfile(fields),
           day: local.format('dddd'),
           date: local.format('YYYY-MM-DD'),

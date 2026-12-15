@@ -369,6 +369,9 @@ export class DemoCaptionWriter implements CaptionWriter {
     // service always has its own opening paragraph in these templates.
     const candidates = matches.filter((idea) => {
       if (input.theme.length === 120 && idea.theme.startsWith('Spotlight: ')) {
+        // The displayed sentence can look identical with or without a
+        // terminal full stop. Only use a saved fact still in the profile.
+        if (input.savedService !== undefined && idea.facts[1].value !== input.savedService) return false;
         const service = idea.facts[1].value.trim();
         return input.current.startsWith(service + '\n\n') ||
           input.current.startsWith(sentence(service) + '\n\n');

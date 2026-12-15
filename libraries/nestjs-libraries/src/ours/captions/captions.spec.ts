@@ -836,6 +836,7 @@ describe('CaptionService review', () => {
     await service.rewrite('org-1', 'd1', 'Shorter', writer);
 
     expect(repo.claimRewrite).toHaveBeenCalledWith('org-1', 'd1', MAX_REWRITES);
+    expect(writer.rewrite).not.toHaveBeenCalledWith(expect.objectContaining({ savedService: expect.anything() }));
     expect(writer.rewrite).toHaveBeenCalledWith(expect.objectContaining({
       platform: 'facebook',
       day: 'Tuesday',
@@ -944,6 +945,31 @@ describe('CaptionService review', () => {
     await expect(service.rewrite('org-1', 'd1', undefined, busy)).rejects.toThrow('has passed');
     await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('has passed');
     expect(busy.rewrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes truncated services after a reorder and refuses a removed one', async () => {
+    const { service, repo, profiles, usage } = makeService();
+    const fields = profileFields();
+    const serviceName = 'Handmade sourdough loaves for independent cafés and local restaurants with a choice of flour and a regular collection day';
+    const original = { field: 'services', id: 'services.0', value: serviceName };
+    const reordered = { ...original, id: 'services.1' };
+    const [first, second] = fields.services.claims;
+    fields.services.claims = [{ ...first, value: serviceName + '.' }, { ...second, value: serviceName }];
+    profiles.getProfile.mockResolvedValue({ profile: { status: 'READY', fields, updatedAt: new Date() } });
+    repo.getDraft.mockResolvedValue(draft({
+      theme: ('Spotlight: ' + serviceName).slice(0, 120),
+      text: serviceName + '.\n\nWhat’s included? Message Harbour Lane Bakery for the details.',
+      facts: [original],
+    }));
+    await service.rewrite('org-1', 'd1', undefined, new DemoCaptionWriter());
+    expect(repo.saveRewrite).toHaveBeenCalledWith('org-1', 'd1', expect.objectContaining({
+      facts: expect.arrayContaining([reordered]),
+    }));
+    fields.services.claims.pop();
+    await expect(service.rewrite('org-1', 'd1', undefined, new DemoCaptionWriter()))
+      .rejects.toThrow('Demo mode has no other version');
+    expect(repo.saveRewrite).toHaveBeenCalledTimes(1);
+    expect(usage.logCall).not.toHaveBeenCalled();
   });
 
   it('rewrites in demo mode without any AI cost', async () => {

@@ -55,6 +55,8 @@ export interface CaptionRewriteInput {
   theme: string;
   // the version the owner wants replaced
   current: string;
+  // Local templates only. A long theme may omit the end of the service.
+  savedService?: string;
   // what the owner would like changed, in their own words (optional)
   note?: string;
   // how many times this caption was rewritten before
