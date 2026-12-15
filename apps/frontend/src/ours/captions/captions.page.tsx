@@ -134,7 +134,7 @@ const PrimaryButton: FC<{
     onClick={onClick}
     disabled={disabled}
     className={clsx(
-      'h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] whitespace-nowrap',
+      'min-h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
       disabled && 'opacity-60'
     )}
   >
@@ -645,7 +645,7 @@ const ReviewBar: FC<{
             data-testid={`captions-filter-${f.key}`}
             onClick={() => setFilter(f.key)}
             className={clsx(
-              'h-[36px] px-[14px] mobile:px-[10px] rounded-full border text-[14px]',
+              'min-h-[36px] px-[14px] mobile:px-[10px] rounded-full border text-[14px]',
               filter === f.key
                 ? 'border-btnPrimary bg-btnPrimary text-white'
                 : 'border-newBorder hover:bg-newBgColorInner'
@@ -1037,17 +1037,21 @@ export const CaptionsPage: FC = () => {
     (canWrite && startError.unconfirmedFor === nextWeekStart &&
       (week?.status !== 'FAILED' || week.id === startError.previousId))
   );
-  const heading =
-    week?.status === 'READY'
-      ? `Your posts for the week of ${formatDay(week.weekStart)}`
-      : 'Your posts';
+  // OURS (2026-12-15): keep the date together unless it exceeds a whole
+  // line at larger text sizes. Allow a break before the year in that case.
+  const start = week?.status === 'READY' ? newDayjs(week.weekStart) : null;
 
   return (
     <Shell>
       <div className="flex items-start justify-between gap-[16px] mobile:flex-col">
         <div className="flex flex-col gap-[8px]">
           <h1 className="k-display text-[28px] mobile:text-[21px] leading-[1.15]" data-testid="captions-heading">
-            {heading}
+            Your posts{start && (
+              <>
+                {' for the week of '}{start.format('dddd')}{' '}
+                <span className="inline-block max-w-full">{start.format('DD/MM/')}<wbr />{start.format('YYYY')}</span>
+              </>
+            )}
           </h1>
           {!week && (
             <div className="flex flex-col gap-[8px]" data-testid="captions-first-week-note">
@@ -1086,7 +1090,7 @@ export const CaptionsPage: FC = () => {
           )}
         </div>
         {canWrite && (
-          <div className="flex flex-col items-start gap-[8px] shrink-0">
+          <div className="flex flex-col items-start gap-[8px] shrink-0 max-w-full">
             {data.nextWeekUsesTemplates === true && (
               <p className="max-w-[240px] text-[14px] font-[600]" data-testid="captions-template-hint">
                 We currently use templates for next week’s drafts.

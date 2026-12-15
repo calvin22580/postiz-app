@@ -2,6 +2,7 @@
 // OURS (2026-12-15): keep optional settings close to the drafts. Errors
 // stay visible even if the owner closes the panel while a save is pending.
 import type { FC, ReactNode } from 'react';
+import clsx from 'clsx';
 
 export const WeekOption: FC<{
   title: string;
@@ -14,7 +15,16 @@ export const WeekOption: FC<{
       <summary className="cursor-pointer rounded-[10px] px-[12px] py-[12px] text-[14px] font-[600]">
         {title}
       </summary>
-      <div className="flex flex-col gap-[16px] p-[16px] pt-[4px]">
+      {/* OURS (2026-12-15): the embedded settings use compact controls.
+          Allow room for the full colour value and the widest UK nation. */}
+      <div
+        className={clsx(
+          'flex flex-col gap-[16px] p-[16px] pt-[4px] [container-type:inline-size]',
+          '[&_button]:min-h-[1.5em] [&_input[type=text]]:min-h-[1.6em] [&_input[type=text]]:min-w-[6.5em]',
+          '[&_label:has(>select)]:flex-wrap [&_select]:min-h-[1.6em] [&_select]:max-w-full',
+          '[@container(max-width:10em)]:[&_select]:px-[2px]'
+        )}
+      >
         {children}
       </div>
     </details>

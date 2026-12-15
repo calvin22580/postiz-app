@@ -233,8 +233,9 @@ export const CaptionCard: FC<{
     </CopyButton>
   );
   // OURS (2026-12-15): keep one live region beside the action. In the
-  // header, one line below the platform fits beside the 44px button. Let
-  // longer instructions take the full width when the clipboard is denied.
+  // compact grid it sits below the platform. When the card has less room
+  // in text units, wrap the action below the labels and reserve space for
+  // “Copied.” even while empty. Refusal instructions get their own row.
   const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
   const headerCopy = manualDraft && mode === 'view' && caption.notInProfile.length === 0;
   const manualFallback = copyShown?.outcome === 'manual';
@@ -246,8 +247,8 @@ export const CaptionCard: FC<{
       className={clsx(
         'text-[13px] leading-[1.5]',
         !manualDraft && (copyShown ? 'basis-full' : 'sr-only'),
-        headerCopy && (manualFallback ? 'col-span-full row-start-3 mt-[12px]' : 'col-start-1 row-start-2 min-h-[1.5em]'),
-        manualDraft && !headerCopy && (manualFallback ? 'basis-full' : 'min-w-0 flex-1 [overflow-wrap:anywhere]')
+        manualDraft && (manualFallback ? 'basis-full' : 'min-h-[1.5em] flex-[1_1_4em]'),
+        headerCopy && (manualFallback ? 'col-span-full row-start-3 mt-[12px]' : 'col-start-1 row-start-2')
       )}
     >
       {copyShown && (
@@ -346,9 +347,9 @@ export const CaptionCard: FC<{
 
   const header = (
     <div className={headerCopy
-      ? 'grid grid-cols-[minmax(min-content,1fr)_auto] items-center gap-x-[12px] [overflow-wrap:anywhere]'
+      ? 'flex flex-wrap items-center gap-x-[12px] gap-y-[8px] [@container(min-width:14em)]:grid [@container(min-width:14em)]:gap-y-0 grid-cols-[minmax(min-content,1fr)_auto]'
       : 'flex items-center justify-between gap-[12px] flex-wrap'}>
-      <div className={clsx('flex flex-wrap items-center gap-x-[10px]', manualDraft ? 'flex-1 gap-y-[4px]' : 'gap-y-[10px]')}>
+      <div className={clsx('flex flex-wrap items-center gap-x-[10px]', manualDraft ? 'basis-full gap-y-[4px]' : 'gap-y-[10px]')}>
         <img
           src={`/icons/platforms/${caption.platform}.png`}
           alt=""
@@ -472,7 +473,10 @@ export const CaptionCard: FC<{
   return (
     <article
       onClickCapture={(event) => { keyboardAction.current = event.detail === 0; }}
-      className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
+      className={clsx(
+        'flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]',
+        manualDraft && '[container-type:inline-size] break-words [&_select]:min-h-[1.5em] [&_label:has(>select)]:min-w-min'
+      )}
       data-testid="caption-card"
       data-platform={caption.platform}
       data-status={caption.status}
@@ -579,7 +583,7 @@ export const CaptionCard: FC<{
               placeholder="For example: shorter, more relaxed, mention it’s family-run"
               data-testid="caption-rewrite-note"
               disabled={week.demoRewrites || !canRewrite}
-              className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px] outline-none focus:border-btnPrimary"
+              className="min-h-[38px] min-w-0 rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px] outline-none focus:border-btnPrimary"
             />
           </label>
           <p className="text-[13px] leading-[1.5] text-textItemBlur">
