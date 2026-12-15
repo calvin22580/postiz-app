@@ -70,6 +70,7 @@ test('weekly posts come with branded graphics, attached only when approved', asy
 
     // the brand kit starts neutral and asks for the owner's colour
     const kit = page.getByTestId('brand-kit');
+    await kit.locator('summary').press('Enter');
     await expect(kit).toContainText('Pick your brand colour');
     await expect(kit).toContainText('No logo');
 

@@ -91,7 +91,7 @@ const UnconfirmedStart: FC<{ org: string; checking: boolean }> = ({ org, checkin
 
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
-    <div className="max-w-[820px] mx-auto flex flex-col gap-[28px]">{children}</div>
+    <div className="max-w-[820px] mx-auto flex flex-col gap-[16px] mobile:gap-[12px]">{children}</div>
   </div>
 );
 
@@ -272,14 +272,14 @@ const ManualNote: FC<{ waiting: number; approvedCount: number; canConnect: boole
 }) => {
   const calendar = <Link href="/launches" prefetch={false} className="underline">your calendar</Link>;
   return (
-    <Notice testId="captions-channel-note">
+    <p className="text-[14px] leading-[1.5]" data-testid="captions-channel-note">
       {waiting > 0
-        ? <>Choose <strong>Copy text</strong>, then paste the draft into your social app. Copying doesn’t schedule or publish anything.</>
+        ? <>Choose <strong>Copy text</strong> and paste into your social app. Copying doesn’t schedule or publish anything.</>
         : approvedCount > 0
           ? <>Open {calendar} to view your approved {approvedCount === 1 ? 'post' : 'posts'}.</>
           : <>Choose <strong>Bring back</strong> on a rejected draft to edit or copy it.</>}
       {waiting > 0 && canConnect && <> To schedule posts here, connect a channel in {calendar}.</>}
-    </Notice>
+    </p>
   );
 };
 
@@ -545,6 +545,9 @@ const ReviewBar: FC<{
   manualOnly: boolean;
   batch: Batch;
 }> = ({ week, filter, setFilter, destinationFor, manualOnly, batch }) => {
+  if (!week.captions.length) {
+    return <ApproveAll batch={batch} waiting={[]} destinationFor={destinationFor} />;
+  }
   const count = (status: Filter) =>
     status === 'all' ? week.captions.length : week.captions.filter((c) => c.status === status).length;
   const filters = FILTERS.filter((f) => f.key !== 'APPROVED' || !manualOnly || count('APPROVED') > 0).map((f) =>
@@ -556,7 +559,10 @@ const ReviewBar: FC<{
   );
   return (
     <div
-      className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[16px]"
+      className={clsx(
+        'flex flex-col gap-[14px]',
+        !manualOnly && 'rounded-[18px] border border-newBorder bg-newBgColor p-[16px]'
+      )}
       data-testid="captions-review-bar"
     >
       <WeekProgress week={week} manualOnly={manualOnly} />
@@ -570,7 +576,7 @@ const ReviewBar: FC<{
             data-testid={`captions-filter-${f.key}`}
             onClick={() => setFilter(f.key)}
             className={clsx(
-              'h-[34px] px-[14px] rounded-full border text-[14px]',
+              'h-[36px] px-[14px] mobile:px-[10px] rounded-full border text-[14px] focus-visible:ring-2 focus-visible:ring-btnPrimary',
               filter === f.key
                 ? 'border-btnPrimary bg-btnPrimary text-white'
                 : 'border-newBorder hover:bg-newBgColorInner'
@@ -634,6 +640,8 @@ const WeekList: FC<{
     return all;
   }, {} as Record<string, Caption[]>);
   const waiting = week.captions.filter((c) => c.status === 'PENDING_APPROVAL').length;
+  const hasDrafts = week.captions.length > 0;
+  const daysCovered = Object.keys(days).length;
   const approvedCount = week.captions.filter((c) => c.status === 'APPROVED').length;
   const activeFilter: Filter = filter === 'APPROVED' && manualOnly && !approvedCount ? 'all' : filter;
   const shown = Object.entries(days)
@@ -657,15 +665,20 @@ const WeekList: FC<{
               : 'Nothing is posted until you approve it.'}
           </>
         )}
+        {!manualOnly && shown.length > 0 && (
+          <a href="#weekly-posts" className="ml-[6px] text-newTextColor underline focus-visible:ring-2 focus-visible:ring-btnPrimary">
+            Jump to posts
+          </a>
+        )}
       </p>
-      {week.demo && (
-        <Notice tone="demo" testId="captions-demo-notice">
-          Demo mode: no AI service is connected, so these posts were written
-          from simple templates instead of AI. They still use only details from
-          your business profile.
-        </Notice>
+      {hasDrafts && week.demo && (
+        <p className="text-[14px] font-[600]" data-testid="captions-demo-notice">
+          {week.captions.some((c) => c.facts.some((fact) => fact.field === 'seasonal'))
+            ? 'Drafted from templates with your profile and UK dates.'
+            : 'Drafted from templates with your business profile.'}
+        </p>
       )}
-      {week.preferences && (
+      {hasDrafts && week.preferences && (
         <Notice tone={week.preferences.simulated ? 'demo' : 'plain'} testId="captions-learning-notice">
           {week.preferences.favour.length > 0 &&
             `We aimed for more ${listOf(week.preferences.favour.map((k) => `“${k.label}”`))} posts this week, as they did better than your others. `}
@@ -674,7 +687,6 @@ const WeekList: FC<{
           {week.preferences.simulated
             ? 'These results are simulated Sandbox numbers, not real ones. '
             : ''}
-          Every post still uses only details from your business profile.{' '}
           <Link href="/results" className="underline">
             See what worked
           </Link>
@@ -688,28 +700,29 @@ const WeekList: FC<{
           platform’s own limits.
         </Notice>
       )}
-      {Object.keys(days).length < 5 && (
-        <Notice testId="captions-short-week-notice">
-          This week covers {Object.keys(days).length} of 5 weekdays. That can
-          happen when your profile has fewer facts to draw on or when our checks
-          remove posts. Adding more services or details to your{' '}
+      {hasDrafts && daysCovered < 5 && (
+        <p className="text-[14px] leading-[1.5] text-textItemBlur" data-testid="captions-short-week-notice">
+          This week covers {daysCovered} of 5 weekdays. Our checks can
+          reduce the total. For more ideas, add details to your{' '}
           <Link href="/business-profile" className="underline">
             business profile
-          </Link>{' '}
-          may give us more to write about next time.
-        </Notice>
+          </Link>.
+        </p>
       )}
-      <BrandKitPanel />
-      <UkDatesPanel />
+      <div className="flex flex-wrap gap-[8px]">
+        {hasDrafts && <BrandKitPanel />}
+        <UkDatesPanel />
+      </div>
       {availability.error && (
         <Notice>
-          We couldn’t check your channels. You can still edit and copy drafts.{' '}
+          We couldn’t check your channels.{' '}
+          {waiting > 0 && 'You can still edit and copy drafts. '}
           <button type="button" className="underline" onClick={() => void availability.mutate()}>
             Retry channels
           </button>
         </Notice>
       )}
-      {realMode && channels ? (
+      {!hasDrafts ? null : realMode && channels ? (
         <RealChannelBar
           platforms={platforms}
           channels={channels.channels}
@@ -720,9 +733,9 @@ const WeekList: FC<{
         />
       ) : channels && !manualOnly ? (
         <SandboxChannelBar channels={channels.channels} channelId={sandbox?.id ?? null} setChannelId={setSelectedSandbox} />
-      ) : week.captions.length > 0 ? (
+      ) : (
         <ManualNote waiting={waiting} approvedCount={approvedCount} canConnect={!!channels?.realEnabled} />
-      ) : null}
+      )}
       <ReviewBar
         batch={batch}
         week={week}
@@ -742,8 +755,14 @@ const WeekList: FC<{
             : 'Nothing is waiting for your approval.'}
         </p>
       )}
-      {shown.map(([day, captions]) => (
-        <section key={day} className="flex flex-col gap-[12px]" data-testid="caption-day">
+      {shown.map(([day, captions], index) => (
+        <section
+          key={day}
+          id={index === 0 ? 'weekly-posts' : undefined}
+          tabIndex={index === 0 ? -1 : undefined}
+          className="flex flex-col gap-[12px] scroll-mt-[12px]"
+          data-testid="caption-day"
+        >
           <div className="flex flex-col gap-[2px]">
             <h2 className="text-[18px] font-[600]">{formatDay(day)}</h2>
             {captions[0].theme && (
@@ -921,9 +940,8 @@ export const CaptionsPage: FC = () => {
         <div className="flex flex-col gap-[10px]">
           <h1 className="k-display text-[28px] leading-[1.15]">Your posts</h1>
           <p className="text-[16px] leading-[1.6] text-textItemBlur">
-            We write a week of posts for your social media channels from your
-            business profile, so they only say things that are true about your
-            business. Start by setting up your profile.
+            Set up your business profile to start drafting posts. You can
+            also use UK dates for ideas.
           </p>
         </div>
         <Link
@@ -954,7 +972,7 @@ export const CaptionsPage: FC = () => {
     <Shell>
       <div className="flex items-start justify-between gap-[16px] mobile:flex-col">
         <div className="flex flex-col gap-[8px]">
-          <h1 className="k-display text-[28px] leading-[1.15]" data-testid="captions-heading">
+          <h1 className="k-display text-[28px] mobile:text-[21px] leading-[1.15]" data-testid="captions-heading">
             {heading}
           </h1>
           {!week && (
@@ -962,13 +980,17 @@ export const CaptionsPage: FC = () => {
               <p className="text-[16px] leading-[1.6] text-textItemBlur">
                 We’ll write posts for up to five weekdays in the week starting{' '}
                 {formatDay(nextWeekStart)}, in a version for each channel your
-                plan includes, starting with the ones you’ve connected. You can
-                edit and copy drafts without connecting an account. Writing
-                drafts doesn’t schedule or publish them.
+                plan includes, starting with the ones you’ve connected.
+              </p>
+              <p className="text-[14px] leading-[1.5]">
+                You can edit and copy drafts without connecting an account.
+                Writing doesn’t schedule or publish anything. You choose
+                what to approve.
               </p>
               <p className="text-[14px] leading-[1.6] text-textItemBlur">
                 A name and one service may give you just one day of drafts.
-                Add another service or the area you cover for more ideas.
+                Add another service or the area you cover, or use UK dates
+                for ideas.
                 A shorter finished week still uses one week of your allowance.
               </p>
               <Link
@@ -990,7 +1012,12 @@ export const CaptionsPage: FC = () => {
           )}
         </div>
         {canWrite && (
-          <div className="shrink-0">
+          <div className="flex flex-col items-start gap-[8px] shrink-0">
+            {data.nextWeekUsesTemplates === true && (
+              <p className="max-w-[240px] text-[14px] font-[600]" data-testid="captions-template-hint">
+                We currently use templates for next week’s drafts.
+              </p>
+            )}
             <PrimaryButton onClick={write} disabled={starting !== null}>
               {starting !== null && starting === viewedOrg
                 ? 'Starting…'

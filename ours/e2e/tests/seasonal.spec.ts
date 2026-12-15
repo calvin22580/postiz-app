@@ -26,6 +26,7 @@ test('UK dates: pick a nation, skip a date, and see sourced dates on posts', asy
     await page.goto('/captions');
     const panel = page.getByTestId('uk-dates');
     await expect(panel).toBeVisible({ timeout: 30_000 });
+    await panel.locator('summary').press('Enter');
     await expect(page.getByTestId('uk-dates-default-note')).toBeVisible();
     await expect(page.getByTestId('uk-dates-nation')).toHaveValue('england');
 
@@ -82,6 +83,7 @@ test('UK dates: pick a nation, skip a date, and see sourced dates on posts', asy
     }
     await page.screenshot({ path: 'test-results/uk-dates-week.png', fullPage: true });
 
+    await panel.locator('summary').press('Space');
     // turning dates off says so
     // (the box follows the saved setting, so click and wait for it)
     await page.getByTestId('uk-dates-enabled').click();

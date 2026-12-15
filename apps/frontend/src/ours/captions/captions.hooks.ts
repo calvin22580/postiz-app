@@ -114,6 +114,8 @@ export const approvedState = (
 export interface CaptionWeekResponse {
   week: CaptionWeek | null;
   nextWeekStart: string;
+  // Older servers omit this. Never infer it from saved drafts or rewrites.
+  nextWeekUsesTemplates?: boolean;
   organizationId: string;
 }
 

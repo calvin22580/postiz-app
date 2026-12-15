@@ -175,7 +175,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
   const loadReadyWeek = (channels: () => Response) => {
     request.mockImplementation(async (url: string) => {
       if (url === '/ours/business-profile') return jsonResponse(profileResponse('org-a', 'ctx', makeProfile()));
-      if (url === '/ours/captions') return jsonResponse(weekResponse('org-a', makeWeek({ status: 'READY' })));
+      if (url === '/ours/captions') return jsonResponse(weekResponse('org-a', approvalWeek()));
       if (url === '/ours/captions/channels') return channels();
       throw new Error('Unexpected request');
     });

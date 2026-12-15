@@ -226,8 +226,14 @@ export class CaptionService {
   // The weekly screen: the week, and which business it belongs to, so the
   // screen can tell another business's week (after a switch in another tab
   // or window) from its own.
+  // OURS (2026-12-15): a snapshot for the next write, independent of the
+  // writer stored on any previous week. No writer is created for this read.
   async getWeekForScreen(orgId: string) {
-    return { ...(await this.getWeek(orgId)), organizationId: orgId };
+    return {
+      ...(await this.getWeek(orgId)),
+      organizationId: orgId,
+      nextWeekUsesTemplates: captionWriterName() === 'demo',
+    };
   }
 
   // The weekly screen's "Write next week's posts", with the business the
@@ -242,7 +248,11 @@ export class CaptionService {
         409
       );
     }
-    return { ...(await this.startWriting(orgId)), organizationId: orgId };
+    return {
+      ...(await this.startWriting(orgId)),
+      organizationId: orgId,
+      nextWeekUsesTemplates: captionWriterName() === 'demo',
+    };
   }
 
   async startWriting(orgId: string) {

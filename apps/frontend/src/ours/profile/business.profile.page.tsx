@@ -659,8 +659,8 @@ const ReadyView: FC<{
       >
         <h2 className="text-[18px] font-[600]">Next: your weekly posts</h2>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          We write your posts only from the details above, so check them
-          first. Nothing is posted until you approve it.
+          Check your business details before writing. You can also use UK
+          dates for ideas. Nothing is posted until you approve it.
         </p>
         <Link href="/captions" className="text-[15px] underline w-fit">
           Go to your weekly posts

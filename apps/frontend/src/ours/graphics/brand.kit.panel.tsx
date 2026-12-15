@@ -2,6 +2,7 @@
 // OURS: "Your graphics": the brand colour and logo every post graphic uses.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { WeekOption } from '@gitroom/frontend/ours/captions/week.option';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
@@ -84,7 +85,7 @@ export const BrandKitPanel: FC = () => {
     );
   }
   if (!kit) {
-    return <div className="h-[132px] rounded-[18px] bg-newBgLineColor animate-pulse" />;
+    return <div className="h-[46px] flex-auto rounded-[10px] bg-newBgLineColor animate-pulse" />;
   }
 
   const saved = async (res: Response, fallback: string) => {
@@ -138,22 +139,15 @@ export const BrandKitPanel: FC = () => {
   };
 
   return (
-    <section
-      className="flex flex-col gap-[16px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
-      data-testid="brand-kit"
-    >
-      <div className="flex flex-col gap-[4px]">
-        <h2 className="text-[17px] font-[600]">Your graphics</h2>
-        <p className="text-[14px] leading-[1.6] text-textItemBlur">
-          Each post comes with a graphic in your colour, with your logo and
-          words taken only from your business profile.
-          {!kit.chosen && ' Pick your brand colour so they look like yours. Until then they use a neutral grey.'}
-        </p>
-      </div>
+    <WeekOption testId="brand-kit" title="Your graphics" message={message}>
+      <p className="text-[14px] leading-[1.6] text-textItemBlur">
+        Use your colour and logo on post graphics.
+        {!kit.chosen && ' Pick your brand colour to replace the neutral grey.'}
+      </p>
       <div className="flex flex-wrap items-end gap-x-[32px] gap-y-[16px]">
         <div className="flex flex-col gap-[8px]">
           <span className="text-[13px] text-textItemBlur">Brand colour</span>
-          <div className="flex items-center gap-[8px]">
+          <div className="flex flex-wrap items-center gap-[8px]">
             <input
               type="color"
               aria-label="Brand colour picker"
@@ -178,7 +172,7 @@ export const BrandKitPanel: FC = () => {
         </div>
         <div className="flex flex-col gap-[8px]">
           <span className="text-[13px] text-textItemBlur">Logo</span>
-          <div className="flex items-center gap-[10px]">
+          <div className="flex flex-wrap items-center gap-[10px]">
             <LogoPreview kit={kit} />
             <input
               ref={fileInput}
@@ -200,11 +194,6 @@ export const BrandKitPanel: FC = () => {
           </div>
         </div>
       </div>
-      {message && (
-        <div role="alert" className="text-[14px]">
-          {message}
-        </div>
-      )}
-    </section>
+    </WeekOption>
   );
 };

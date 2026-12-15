@@ -1484,13 +1484,25 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
 // OURS (2026-12-12): the weekly screen says which business it was showing
 // when it starts a week; the session decides the business.
 describe('CaptionService on the weekly screen (business switches)', () => {
-  it('says which business the week belongs to', async () => {
-    const { service } = makeService();
-    expect(await service.getWeekForScreen('org-1')).toEqual({
-      week: null,
-      nextWeekStart: expect.any(String),
-      organizationId: 'org-1',
-    });
+  it.each([true, false])('reports the current template setting without starting a week (templates %s)', async (templates) => {
+    const { service, plans, repo } = makeService();
+    try {
+      vi.stubEnv('ANTHROPIC_API_KEY', templates ? undefined : 'offline-fixture');
+      expect(await service.getWeekForScreen('org-1')).toEqual({
+        week: null,
+        nextWeekStart: expect.any(String),
+        organizationId: 'org-1',
+        nextWeekUsesTemplates: templates,
+      });
+      repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY', writer: templates ? 'anthropic' : 'demo' } as never);
+      expect(await service.getWeekForScreen('org-1')).toMatchObject({
+        week: { demo: !templates },
+        nextWeekUsesTemplates: templates,
+      });
+      expect(plans.claim).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('starts nothing, and uses no allowance, for a business the screen was not showing', async () => {
@@ -1522,7 +1534,7 @@ describe('CaptionService on the weekly screen (business switches)', () => {
     expect(plans.claim).toHaveBeenCalledExactlyOnceWith('org-1', 'captionWeeks');
     expect(claimWeek).toHaveBeenCalledWith('org-1', expect.any(String), expect.any(String), '2026-11');
     expect(run.mock.calls[0][0]).toBe('org-1');
-    expect(answer).toMatchObject({ organizationId: 'org-1', nextWeekStart: expect.any(String) });
+    expect(answer).toMatchObject({ organizationId: 'org-1', nextWeekStart: expect.any(String), nextWeekUsesTemplates: expect.any(Boolean) });
   });
 
   it('keeps the usual refusals for the right business', async () => {

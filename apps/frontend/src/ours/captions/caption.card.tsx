@@ -409,8 +409,7 @@ export const CaptionCard: FC<{
       data-status={caption.status}
     >
       {header}
-      <div className="flex gap-[20px] mobile:flex-col">
-        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
+      <div className="flex flex-row-reverse gap-[20px] mobile:flex-col">
         <div className="flex flex-1 flex-col gap-[14px] min-w-0">
           {mode === 'edit' ? (
             <div className="flex flex-col gap-[8px]">
@@ -490,6 +489,7 @@ export const CaptionCard: FC<{
             </div>
           )}
         </div>
+        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
       </div>
 
       {mode === 'rewrite' && (
@@ -512,7 +512,7 @@ export const CaptionCard: FC<{
           <p className="text-[13px] leading-[1.5] text-textItemBlur">
             {week.demoRewrites
               ? 'Demo mode: no AI service is connected, so you’ll get another prepared version of this post, and notes can’t be used.'
-              : 'We only use details from your business profile. To mention something new, add it to your profile first.'}{' '}
+              : 'Add new business details to your profile before asking for a rewrite.'}{' '}
             {caption.rewritesLeft === 1
               ? '1 new version left for this post.'
               : `${caption.rewritesLeft} new versions left for this post.`}
