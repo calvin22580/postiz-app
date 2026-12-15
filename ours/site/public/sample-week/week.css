@@ -15,7 +15,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--k-violet-dee
 .workspace{margin-top:-28px;display:grid;grid-template-columns:1fr 2fr;gap:24px;align-items:start}
 aside,.review{border-radius:var(--k-radius-lg);box-shadow:var(--k-shadow-card);min-width:0}
 aside{background:#fff8d8;overflow:hidden}
-aside img{display:block;width:100%;height:auto}
+aside img{display:block;width:100%;height:auto;aspect-ratio:12/7;font-size:14px;line-height:1.25}
 .note{padding:20px 24px 0}
 .hand{font-size:28px;margin-bottom:6px}
 aside p{font-weight:550;line-height:1.45}
@@ -81,7 +81,7 @@ footer{padding:28px 0}
   .note{padding:0}
   .hand{font-size:23px;margin-bottom:2px}
   aside p{font-size:15px}
-  .facts{grid-column:1/-1;font-size:14px;padding:0}
+  .facts{grid-column:1/-1;font-size:14px;padding:0;letter-spacing:-.008em}
   aside img{grid-area:1/2;align-self:center;border-radius:12px}
   .review{padding:6px 16px 16px}
   .progress{font-size:14px}
