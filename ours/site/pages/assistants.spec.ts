@@ -24,17 +24,17 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
   expect(main.querySelector('form, iframe, [href*="ai-assistants.html"]')).toBeNull();
   for (const instruction of [
     server, 'Never start login', 'Never replace or duplicate', 'verify my business', 'grant consent',
-    'New drafts stay in chat with read-only access', 'Read-only access can appear without a tick',
+    'New drafts stay in chat with read-only access', 'For read-only access, leave all boxes unticked. Even if there are no boxes, check that the screen explicitly says Read-only access. Otherwise, choose Cancel.',
     'tick only Allow draft saves if offered', 'destination lookups on connected platforms',
-    'leave separate public import and deletion boxes unticked', 'Allow access bundles them with saving',
+    'leave separate public import and deletion boxes unticked', 'Never approve a bundle to check whether saving is available',
     'anyone with the new link can view the copy', 'Adjusting it can replace the file',
     'permanently removes waiting drafts saved by any assistant in this business, including replies',
-    'the bundle is too broad, permissions are unclear or I am unsure', 'choose Cancel and draft in plain chat',
+    'If permissions are unclear or I am unsure', 'choose Cancel and keep the draft in chat with tools off',
     'This prompt cannot limit permissions', 'Keep passwords, keys, codes, tokens', 'Use no tools for this fallback',
     'Permissions apply to this connection only', 'Cancel leaves old connections unchanged',
     'Reconnecting can add another', 'disconnect unwanted entries first under AI assistants > Connected apps',
     'all copies of this app I cannot tell apart', 'Each team member manages their own',
-    'reconnect and review permissions myself', 'sign in to my own account', 'return address',
+    'Never reuse a bundled connection', 'sign in to my own account', 'return address',
     'Only a verified match is highlighted', 'A day view alone cannot identify the draft',
     'An authorised team member can schedule in the Calendar editor', 'never retry automatically',
     'Never import media or shorten links', 'Use stored facts from businessProfileTool only if shared',
@@ -42,15 +42,17 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
     'access is read-only or the save tool is missing', 'no suitable channel', 'do not save',
     'write a complete draft in chat for me to copy', 'Never upload, delete, approve, schedule or publish',
     'listDiscordChannels or listPinterestBoards with my permission', 'Never guess',
-    'exact text, account, destination, media (or none), local date, time and time zone',
-    'Wait for my explicit confirmation of that exact draft and destination before saving',
+    'Setup and consent do not confirm a save', 'If anything changes or we start a new session, ask again',
     'one socialPost', 'no replies', 'shortLink: false', 'waiting_for_review', 'reviewAt link exactly',
     'including any fragment', 'Open in calendar', 'check the full draft', 'before any retry',
   ]) expect(prompt).toContain(instruction);
   expect(prompt.split('\n')[0]).toMatch(/^Write one useful social post in plain UK English.*one short message.*customers to do.*public facts.*keep it in chat or connect to Kanosena.*No checklist/);
   expect(prompt).toMatch(/Before setup or tools.*complete draft in chat for me to copy[\s\S]*Stop there unless I ask to connect or save[\s\S]*Before connecting/);
   expect(prompt).toContain('Never switch to an older connection');
-  expect(prompt).toContain('Earlier draft access needs fresh sign-in and explicit consent');
+  expect(prompt).toMatch(/Before connecting.*If Allow access bundles saving, import and deletion, tell me to choose Cancel and keep the draft in chat with tools off[\s\S]*Only if setup is needed/);
+  expect(prompt).toContain('When moving to connector 2.0.0, earlier draft access needs fresh sign-in and explicit consent');
+  expect(prompt).toContain('Existing connections can still work on older installations');
+  expect(prompt).toMatch(/Show the exact text, business, account, channel, destination, channel settings, links and media .*local date, time and time zone.*Wait for my explicit confirmation.*one draft[\s\S]*call saveDraftsForReview once/);
   expect(prompt).toContain('Leave unchanged read-only connections alone');
   expect(prompt).toContain('Only saveDraftsForReview can save this draft. If the server or client lacks it, stop and keep the post in chat. Never try an older tool or a scheduling tool instead.');
   expect(prompt).toMatch(/call saveDraftsForReview once with one socialPost item, one post in postsAndComments, no replies, shortLink: false and a UTC suggestion/);
@@ -69,7 +71,7 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
     'Cancel leaves old connections unchanged', 'Reconnecting can add another',
     'Each team member manages their own', 'AI assistants → Connected apps', 'for this business first',
     'Disconnect', 'including all copies you can’t tell apart', 'Remove the connection in your assistant too',
-    'Drafts and media stay in Kanosena', 'may keep information it received', 'reconnect and review permissions again',
+    'Drafts and media stay in Kanosena', 'may keep information it received', 'Existing connections can still work on older installations',
   ]) expect(main.querySelector('#connections')?.parentElement?.textContent).toContain(term);
   expect(main.querySelector('#chat-only p')?.textContent).toContain('assistant and its provider');
   expect(main.querySelector('#copy-chat')?.textContent).toBe('Copy chat prompt');
@@ -78,7 +80,8 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
   expect(main.querySelector('#chat-text')?.textContent).toMatch(/one short message.*customers to do.*public facts.*plain UK English.*ready to copy.*Don’t use tools/);
   expect(main.querySelector('#chat-text')?.textContent).not.toMatch(/https:|kanosena|mcp/i);
   expect(main.querySelector('#chat-only button[hidden]')?.id).toBe('copy-chat');
-  expect(main.querySelector('#review blockquote')).toBeTruthy();
+  expect(main.querySelector('#review blockquote')?.textContent).not.toMatch(/sav(?:e|ing)/i);
+  expect(main.querySelector('#review')?.textContent).toContain('exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone');
 });
 
 it.each(paths)('explains both consent screens before connection actions on %s', (slug) => {
@@ -100,16 +103,18 @@ it.each(paths)('explains both consent screens before connection actions on %s', 
     'Checks may fetch media links', 'Shortening can send links elsewhere', 'Leave these extras off if shown separately', 'Import pictures and videos from public links',
     'The source gets a request', 'Anyone with the new link can view the copy', 'Adjusting it can replace the file',
     'Permanently delete waiting drafts from any assistant in this business, including replies', 'You can’t undo this',
-    'Allow access bundles saving, import and deletion, you grant all three', 'Too broad or unsure?', 'Cancel',
+    'If Allow access bundles saving, import and deletion, you grant all three. Choose Cancel and draft in chat.',
+    'Never approve a bundle to check whether saving is available',
     'draft in chat', 'A prompt can’t limit access', 'Choices apply to this connection only',
     'Disconnect old entries first', 'Sign in yourself in a browser', 'remote MCP with OAuth, PKCE and automatic registration',
     'Use the connection prompt on its own', 'Sign-in may be unavailable',
-    'leave them all unticked for read-only access', 'along with your business ID',
-    'Earlier draft access needs fresh sign-in and explicit consent', 'Unchanged read-only connections can stay as they are',
+    'For read-only access, leave all boxes unticked. Even if there are no boxes, check that the screen explicitly says Read-only access. Otherwise, choose Cancel.', 'along with your business ID',
+    'When moving to connector 2.0.0, earlier draft access needs fresh sign-in and explicit consent', 'Unchanged read-only connections can stay as they are',
     'saveDraftsForReview', 'Never use a scheduling tool instead', 'Confirm the exact draft before saving',
     'The connection can’t schedule or publish',
   ]) expect(words).toContain(term);
-  expect(words).not.toMatch(/full access|only you can schedule/i);
+  expect(words).not.toMatch(/full access|only you can schedule|too broad or unsure/i);
+  expect(doc.querySelector('#setup')?.textContent).toContain('If saving includes uploads and deletion, choose Cancel and keep the draft in chat');
   for (const item of disclosure) expect(item.closest('details, [hidden], [aria-hidden=true]')).toBeNull();
   expect(card.querySelector('a[href="#connections"]')).toBeTruthy();
   expect(card.querySelector('a[href="#chat-only"]')).toBeTruthy();

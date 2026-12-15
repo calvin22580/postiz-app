@@ -94,9 +94,13 @@ Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if ne
       ['Another MCP app', 'Check it supports remote Streamable HTTP, OAuth with PKCE and automatic client registration (DCR). If so, add Kanosena in your personal settings only if missing. Use the address below. Stop if asked for a key or secret.'],
     ],
     trouble: 'If registration fails, stop. Never edit callbacks, use a relay or share secrets. Check with your administrator or draft in chat.',
-    example: 'We mend worn jacket cuffs. Ask me what to look for before they fray, then write a quick care tip for our page. Show me before saving.',
+    example: 'We mend worn jacket cuffs. Ask me what to look for before they fray, then write a quick care tip for our page. Show me the post in chat.',
   },
 ];
+
+const setupWarning = 'If saving includes uploads and deletion, choose <b>Cancel</b> and keep the draft in chat. Do the same if you’re unsure.';
+const draftConsent = 'When moving to connector 2.0.0, earlier draft access needs fresh sign-in and explicit consent.';
+const readOnly = 'For read-only access, leave all boxes unticked. Even if there are no boxes, check that the screen explicitly says Read-only access. Otherwise, choose Cancel.';
 
 export function connectionPrompt(guide) {
   const setup = guide?.setup ?? 'Ask which app I use. ' + blocked + ' Gemini CLI is untested. ' + manual + ' ' + remote;
@@ -106,21 +110,23 @@ Before setup or tools, use only my answers to write a complete draft in chat for
 
 Stop there unless I ask to connect or save. Walk me through one step at a time. If I have no invited account with AI assistants enabled, no active plan or trial, no suitable channel or no draft permission, do not save. If I decline or dismiss consent, or setup fails, stop. Never switch to an older connection. Keep the post in chat whenever saving is unavailable or unsafe. Use no tools for this fallback.
 
-Before connecting, explain what I would share. Even Read-only access can share unpublished posts, settings, channels, media links and shared profile details with the app and its provider. New drafts stay in chat with read-only access. The app may request read and write together. Read-only access can appear without a tick. On a screen with separate choices, leave all boxes unticked for read-only access.
+Before connecting, explain that saving requires Kanosena connector 2.0.0. If Allow access bundles saving, import and deletion, tell me to choose Cancel and keep the draft in chat with tools off. Never approve a bundle to check whether saving is available. Never reuse a bundled connection. If permissions are unclear or I am unsure, stop and have me cancel.
 
-For one post, tell me to tick only Allow draft saves if offered. This can include destination lookups on connected platforms. Tell me to leave separate public import and deletion boxes unticked. If Allow access bundles them with saving, accepting grants all three permissions. Import requests a public picture or video from its source and anyone with the new link can view the copy. Adjusting it can replace the file. Deletion permanently removes waiting drafts saved by any assistant in this business, including replies. Checks may fetch media links. Shortening can send links and my business ID to another service. This prompt cannot limit permissions. If the bundle is too broad, permissions are unclear or I am unsure, tell me to choose Cancel and draft in plain chat with tools off.
+Even Read-only access can share unpublished posts, settings, channels, media links and shared profile details with the app and its provider. New drafts stay in chat with read-only access. The app may request read and write together. ${readOnly}
 
-Permissions apply to this connection only. Cancel leaves old connections unchanged. Reconnecting can add another. To reduce access, tell me to disconnect unwanted entries first under AI assistants > Connected apps for this business, including all copies of this app I cannot tell apart. Each team member manages their own. Earlier draft access needs fresh sign-in and explicit consent. Have me reconnect and review permissions myself for that change. Leave unchanged read-only connections alone.
+For one post, tell me to tick only Allow draft saves if offered. This can include destination lookups on connected platforms. Tell me to leave separate public import and deletion boxes unticked. Import requests a public picture or video from its source and anyone with the new link can view the copy. Adjusting it can replace the file. Deletion permanently removes waiting drafts saved by any assistant in this business, including replies. Checks may fetch media links. Shortening can send links and my business ID to another service. This prompt cannot limit permissions.
 
-Use only the Kanosena MCP server at ${server}. Never start login, access my accounts for setup, grant consent, request or handle credentials, edit callbacks or use a relay. Keep passwords, keys, codes, tokens and settings output out of chat. Have me check existing or inherited servers privately by name and address. Reuse an exact match and skip installation. Never replace or duplicate a server. Stop on conflict or uncertainty.
+Permissions apply to this connection only. Cancel leaves old connections unchanged. Reconnecting can add another. To reduce access, tell me to disconnect unwanted entries first under AI assistants > Connected apps for this business, including all copies of this app I cannot tell apart. Each team member manages their own. Existing connections can still work on older installations. ${draftConsent} Leave unchanged read-only connections alone.
+
+Use only the Kanosena MCP server at ${server}. Never start login, access my accounts for setup, grant consent, request or handle credentials, edit callbacks or use a relay. Keep passwords, keys, codes, tokens and settings output out of chat. Have me check existing or inherited servers privately by name and address. Reuse an exact match only with the intended permissions and skip installation. Never replace or duplicate a server. Stop on conflict or uncertainty.
 
 Only if setup is needed and I ask for it, guide me one step at a time. ${setup}
 
-Wait for me to check the app, app.kanosena.com and return address, sign in to my own account in a browser, verify my business and explicitly accept the listed permissions myself. Check the current tool list. If access is read-only or the save tool is missing, stay in chat. Only saveDraftsForReview can save this draft. If the server or client lacks it, stop and keep the post in chat. Never try an older tool or a scheduling tool instead.
+Wait for me to check the app, app.kanosena.com and return address, sign in to my own account in a browser, verify my business and choose permissions myself. Check the current tool list against my choices. If they differ, stop and keep the draft in chat. If access is read-only or the save tool is missing, stay in chat. Only saveDraftsForReview can save this draft. If the server or client lacks it, stop and keep the post in chat. Never try an older tool or a scheduling tool instead.
 
 Use stored facts from businessProfileTool only if shared, available and authorised. Ask me to check them. Use integrationList and integrationSchema for my chosen account, limits, settings and required media. If no suitable channel, draft in chat and ask me to connect one myself in Kanosena. Wait for me before checking again. Label sandbox channels as test only. For destination IDs use only listDiscordChannels or listPinterestBoards with my permission if available. Never guess. If a required destination cannot be verified, stay in chat.
 
-Check missing details such as tone or time zone as needed. Show the exact text, account, destination, media (or none), local date, time and time zone for one channel. Wait for my explicit confirmation of that exact draft and destination before saving. If anything changes, ask again.
+Check missing details such as tone or time zone as needed. Show the exact text, business, account, channel, destination, channel settings, links and media (say if there are none), and suggested local date, time and time zone. Setup and consent do not confirm a save. Wait for my explicit confirmation of all these details to save this one draft for review. If anything changes or we start a new session, ask again.
 
 Only with draft permission and my confirmation, call saveDraftsForReview once with one socialPost item, one post in postsAndComments, no replies, shortLink: false and a UTC suggestion. Respect plan and channel limits. This adds a draft for review. The time does not schedule it.
 
@@ -153,9 +159,10 @@ function start(guide, path, esc) {
       <div class="prompt-card" id="connect">
         <h2 id="request">Save a draft for review</h2>
         <p>Use the connection prompt on its own. Start with a post in chat. Connecting is optional.</p>
-        <p>Early access is by invitation. Saving needs AI assistants enabled, an active plan or trial and a suitable <a href="/connected-accounts/#now">connected channel</a>.</p>
+        <p>Early access is by invitation. Saving needs Kanosena connector 2.0.0, AI assistants enabled, an active plan or trial and a suitable <a href="/connected-accounts/#now">connected channel</a>.</p>
+        <p>If <b>Allow access</b> bundles saving, import and deletion, you grant all three. <b>Choose Cancel</b> and <a href="#chat-only">draft in chat</a>. Never approve a bundle to check whether saving is available. A prompt can’t limit access. If you’re unsure, cancel.</p>
         <p>Sign in yourself in a browser. Check your app supports remote MCP with OAuth, PKCE and automatic registration. Sign-in may be unavailable.</p>
-        <p>Your app may request read and write access together. If there are separate boxes, leave them all unticked for read-only access.</p>
+        <p>Your app may request read and write access together. ${readOnly}</p>
         <p>With <b>Read-only access</b>, new drafts stay in chat. The app and its provider can still receive unpublished work.</p>
         <ul class="permissions">
           <li>Draft, scheduled, published and failed posts and their settings</li>
@@ -168,8 +175,7 @@ function start(guide, path, esc) {
           <li><b>Import pictures and videos from public links.</b> The source gets a request. Anyone with the new link can view the copy. Adjusting it can replace the file.</li>
           <li><b>Permanently delete waiting drafts</b> from any assistant in this business, including replies. You can’t undo this.</li>
         </ul>
-        <p>If <b>Allow access</b> bundles saving, import and deletion, you grant all three. Too broad or unsure? Choose <b>Cancel</b> and <a href="#chat-only">draft in chat</a>. A prompt can’t limit access.</p>
-        <p>Choices apply to this connection only. Earlier draft access needs fresh sign-in and explicit consent. Unchanged read-only connections can stay as they are. Reducing access? <a href="#connections">Disconnect old entries first</a>.</p>
+        <p>Choices apply to this connection only. Existing connections can still work on older installations. ${draftConsent} Unchanged read-only connections can stay as they are. Reducing access? <a href="#connections">Disconnect old entries first</a>.</p>
         <p>${instructions} If your app doesn’t list <b>saveDraftsForReview</b>, keep the post in chat. Never use a scheduling tool instead. Confirm the exact draft before saving. The connection can’t schedule or publish.</p>
         <div class="prompt-actions">
           <button class="btn btn-butter" id="copy-request" hidden>Copy connection prompt</button>
@@ -187,6 +193,7 @@ function start(guide, path, esc) {
 function overview() {
   return `<section class="wrap guide-block" id="setup">
       <h2>Choose your assistant</h2>
+      <p>${setupWarning}</p>
       <p>Choose a guide for one setup prompt. Support depends on your app and workspace. Claude Code and Codex CLI may offer one missing setting for you to approve. VS Code and Cursor desktop registration is blocked. Gemini CLI is untested.</p>
       ${guideLinks()}
       ${address()}
@@ -206,7 +213,8 @@ function clientPage(guide) {
   const list = guide.slug === 'mcp' ? 'ul' : 'ol';
   return `<section class="wrap guide-block" id="setup">
       <h2>${guide.slug === 'mcp' ? 'Choose your app' : 'Set up ' + guide.name}</h2>
-      <p>Check <a href="#connect">what you’ll share</a> first. Availability depends on your app and workspace. Reuse a matching setup. Stop if the name or address conflicts. Never replace your settings.</p>
+      <p>Check <a href="#connect">what you’ll share</a> first. ${setupWarning}</p>
+      <p>Availability depends on your app and workspace. Reuse a matching setup only if its permissions match too. Stop if the name or address conflicts. Never replace your settings.</p>
       <${list} class="setup-list">
         ${guide.steps.map(([title, text, extra = '']) => `<li><h3>${title}</h3><p>${text}</p>${extra}</li>`).join('\n        ')}
       </${list}>
@@ -216,7 +224,7 @@ function clientPage(guide) {
 }
 
 function review(guide) {
-  const example = guide?.example ?? 'We make our cinnamon buns with fresh orange zest. Write a short post about the flavour for our Facebook Page. Let me check it before you save.';
+  const example = guide?.example ?? 'We make our cinnamon buns with fresh orange zest. Write a short post about the flavour for our Facebook Page. Let me check it in chat.';
   return `<section class="owner-checks">
       <div class="wrap guide-block">
         <h2>You choose what to share</h2>
@@ -227,7 +235,7 @@ function review(guide) {
             <h3 id="connections">Changing access?</h3>
             <p>Cancel leaves old connections unchanged. Reconnecting can add another. Each team member manages their own.</p>
             <p>To reduce access, open <b>AI assistants → Connected apps</b> for this business first. Choose <b>Disconnect</b> on unwanted entries for this app, including all copies you can’t tell apart.</p>
-            <p>Remove the connection in your assistant too. Drafts and media stay in Kanosena. The app may keep information it received. For earlier draft access, reconnect and review permissions again when you sign in.</p>
+            <p>Remove the connection in your assistant too. Drafts and media stay in Kanosena. The app may keep information it received. Existing connections can still work on older installations.</p>
           </div>
           <div>
             <h3>Choose the destination</h3>
@@ -242,7 +250,7 @@ function review(guide) {
         <h2>Give it the facts</h2>
         <p>Share only public details about your business. Here’s a fictional example.</p>
         <blockquote>“${example}”</blockquote>
-        <p>Check the exact text, account, destination, media, local date, time and time zone. Confirm only that draft. Ask for another look after any change.</p>
+        <p>Before saving, check the exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone. Confirm only that draft. Check again after any change or in a new chat.</p>
       </div>
       <div>
         <h2>Find it in Calendar</h2>
