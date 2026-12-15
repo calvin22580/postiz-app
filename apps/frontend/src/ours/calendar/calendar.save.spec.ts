@@ -37,10 +37,11 @@ const input = () => ({
 const split = (id: string) => id === 'first' ? 'update' : 'schedule';
 const success = (...ids: string[]) => Response.json(ids.map(integration => ({ integration, postId: integration + '-root' })));
 const failure = (status: number) => Response.json({ message: 'Refused' }, { status });
-const earlier = () => Response.json({ calendarAlreadySaved: true, message: 'Earlier commit' }, { status: 409 });
+const earlier = (savedIntegrationIds?: unknown) =>
+  Response.json({ calendarAlreadySaved: true, savedIntegrationIds, message: 'Earlier commit' }, { status: 409 });
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const writes = () => request.mock.calls.filter(([url]) => url === '/posts').map(([, init]) => JSON.parse(init.body));
-const integrations = [{ id: 'first', name: 'Shop' }, { id: 'second', name: 'Cafe' }];
+const integrations = [{ id: 'first', name: 'Shop' }, { id: 'second', name: 'Cafe' }, { id: 'third', name: 'Market' }];
 
 function editor(opened: Loaded & { siblings?: Loaded[] } = { ...first, siblings: [second] }, prefilled = false) {
   const loading = vi.fn();
@@ -135,12 +136,38 @@ describe('Calendar retry', () => {
     ]);
   });
 
-  it('isolates a late channel on retry and asks before continuing with the other channel', async () => {
+  it.each(['schedule', 'now'] as const)('retries the full %s selection together after a refusal', async type => {
+    const ui = editor();
+    request.mockResolvedValueOnce(failure(403))
+      .mockResolvedValueOnce(Response.json(first)).mockResolvedValueOnce(Response.json(second))
+      .mockResolvedValueOnce(failure(403));
+    expect(await ui.save(input(), () => type)).toBe(false);
+    await ui.check();
+    expect(await ui.save(input(), () => type)).toBe(false);
+    const [initial, retry] = writes();
+    expect(writes()).toHaveLength(2);
+    expect(initial.posts).toHaveLength(2);
+    expect(retry).toEqual(initial);
+  });
+
+  it('keeps a new pair linked on retry and accepts complete receipts in either order', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    request.mockResolvedValueOnce(failure(503)).mockResolvedValueOnce(success('second', 'first'));
+    decide.mockResolvedValueOnce(true);
+    await ui.save(input(), () => 'schedule');
+    await ui.check();
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1].posts).toEqual(writes()[0].posts);
+  });
+
+  it('checks the unnamed channel after a grouped conflict and asks before saving it', async () => {
     const ui = editor();
     const schedule = () => 'schedule' as const;
     request.mockResolvedValueOnce(failure(504))
       .mockResolvedValueOnce(Response.json(first)).mockResolvedValueOnce(Response.json(second))
-      .mockResolvedValueOnce(earlier()).mockResolvedValueOnce(success('second'));
+      .mockResolvedValueOnce(earlier(['first']))
+      .mockResolvedValueOnce(Response.json(second)).mockResolvedValueOnce(success('second'));
     const data = input();
     await ui.save(data, schedule);
     const [a, b] = writes()[0].posts;
@@ -150,16 +177,20 @@ describe('Calendar retry', () => {
     await ui.check();
     data.posts[0].value[0].content = 'Keep this edit open';
     expect(await ui.save(data, schedule)).toBe(false);
-    expect(toast).toHaveBeenLastCalledWith(expect.stringMatching(/earlier save.*Shop.*Still to save — Cafe/), 'warning');
+    expect(toast).toHaveBeenLastCalledWith(expect.stringMatching(/earlier save.*Shop.*reopen/), 'warning');
     expect(ui.result.current.pending('first')).toBe(false);
     expect(ui.result.current.pending('second')).toBe(true);
+    expect(await ui.save(data, schedule)).toBe(false);
+    await ui.check();
+    expect(request.mock.calls.at(-1)?.[0]).toBe('/posts/group/second-group');
+    expect(writes()).toHaveLength(2);
     decide.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     expect(await ui.save(data, schedule)).toBe(false);
     expect(writes()).toHaveLength(2);
     data.posts[1].value[0].content = 'Corrected';
     expect(await ui.save(data, () => 'draft')).toBe(false);
     expect(writes().map(w => w.posts.map((p: any) => p.calendarSaveId))).toEqual([
-      [a.calendarSaveId, b.calendarSaveId], [a.calendarSaveId], [b.calendarSaveId],
+      [a.calendarSaveId, b.calendarSaveId], [a.calendarSaveId, b.calendarSaveId], [b.calendarSaveId],
     ]);
     expect(writes()[2].type).toBe('draft');
     expect(writes()[2].posts[0].value[0].content).toBe('Corrected');
@@ -167,14 +198,71 @@ describe('Calendar retry', () => {
     expect(writes()).toHaveLength(3);
   });
 
-  it('keeps a batch conflict with no channel attribution unconfirmed', async () => {
+  it('reconciles only unnamed new channels and keeps both together with explicit consent', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    const data = input();
+    data.posts.push(post('third'));
+    request.mockResolvedValueOnce(earlier(['second'])).mockResolvedValueOnce(success('third', 'first'));
+    decide.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await ui.save(data, () => 'now');
+    await ui.check();
+    expect(decide.mock.calls[0][0].description).toContain('Shop, Market');
+    expect(decide.mock.calls[0][0].description).not.toContain('Cafe');
+    expect(await ui.save(data, () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(1);
+    expect(decide.mock.calls[1][0].approveLabel).toBe('Save remaining only');
+    expect(await ui.save(data, () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(2);
+    const [a, , c] = writes()[0].posts;
+    expect(writes()[1].posts).toEqual([a, c]);
+    expect(writes()[1].type).toBe('schedule');
+    expect(await ui.save(data, () => 'now')).toBe(false);
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('never reuses a changed assistant version after another channel is confirmed', async () => {
     const ui = editor();
-    request.mockResolvedValueOnce(earlier());
+    request.mockResolvedValueOnce(earlier(['second']))
+      .mockResolvedValueOnce(Response.json({ ...first, calendarCheck: 'different' }));
+    await ui.save(input(), () => 'now');
+    await ui.check();
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(1);
+    expect(decide).not.toHaveBeenCalled();
+    render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Original version changed or unavailable — Shop');
+  });
+
+  it('holds all named saves without accepting the current wording or action', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(earlier(['second', 'first']));
+    expect(await ui.save(input(), () => 'now')).toBe(false);
+    expect(await ui.save(input(), () => 'draft')).toBe(false);
+    expect(writes()).toHaveLength(1);
+    render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Cafe (earlier save), Shop (earlier save)');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it.each([undefined, null, 'first', [], ['first', 'first'], ['first', 2], ['first', 'third']]
+    .map(ids => ({ ids })))('keeps ambiguous batch attribution unconfirmed ($ids)', async ({ ids }) => {
+    const ui = editor();
+    request.mockResolvedValueOnce(earlier(ids));
     await ui.save(input(), () => 'draft');
     await ui.save(input(), () => 'draft');
     expect(writes()).toHaveLength(1);
     render(ui.result.current.notice);
     expect(screen.getByRole('alert').textContent).toContain('Unconfirmed — Shop, Cafe');
+  });
+
+  it('does not attribute a named conflict to a different action in the same editor', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(earlier(['second']));
+    await ui.save();
+    expect(writes()).toHaveLength(1);
+    render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Unconfirmed — Shop');
+    expect(screen.getByRole('alert').textContent).toContain('Still to save — Cafe');
   });
 
   it('uses secure random bytes without randomUUID and retains the ID when randomness becomes unavailable', async () => {

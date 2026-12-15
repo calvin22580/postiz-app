@@ -56,15 +56,11 @@ export function channelSaves(data: Save, loaded: Loaded[], action: (id: string) 
 
 type Channel = ReturnType<typeof channelSaves>[number];
 
-export function saveBatches(channels: Channel[], saveIds: ReadonlyMap<string, string>) {
+export function saveBatches(channels: Channel[]) {
+  // Each request reserves its whole selection and links new siblings.
+  // Keep that boundary on retry, even when only some IDs have been used.
   const order: Action[] = ['update', 'schedule', 'now', 'draft'];
-  return order.flatMap(type => {
-    const batch = channels.filter(c => c.type === type);
-    if (!batch.length) return [];
-    // A duplicate response has no channel ID. Keep the initial batch, but
-    // isolate retries so a late commit can only refer to one integration.
-    return batch.some(c => saveIds.has(c.id)) ? batch.map(c => [c]) : [batch];
-  });
+  return order.map(type => channels.filter(c => c.type === type)).filter(batch => batch.length);
 }
 
 export async function sendChannels(
@@ -84,8 +80,17 @@ export async function sendChannels(
     const response = await fetch('/posts', { method: 'POST', body });
     const result = await response.json().catch(() => null);
     if (!response.ok) {
-      if (channels.length === 1 && response.status === 409 && result?.calendarAlreadySaved === true) {
-        return { status: 'earlier', id: channels[0].id } as const;
+      if (response.status === 409 && result?.calendarAlreadySaved === true) {
+        const ids: unknown = result.savedIntegrationIds;
+        // A legacy marker is unambiguous only for a single channel.
+        if (ids === undefined && channels.length === 1) {
+          return { status: 'earlier', ids: [channels[0].id] } as const;
+        }
+        const requested = new Set(channels.map(c => c.id));
+        if (Array.isArray(ids) && ids.length && new Set(ids).size === ids.length &&
+            ids.every((id): id is string => typeof id === 'string' && requested.has(id))) {
+          return { status: 'earlier', ids } as const;
+        }
       }
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.

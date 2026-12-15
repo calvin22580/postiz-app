@@ -141,11 +141,49 @@ describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
     expect(await usage()).toBe(1);
   });
 
-  it('does not confuse a different constraint failure with a committed save', async () => {
-    const { a, b, id, count, read, usage } = await fixture();
+  it('reports only the committed request keys when a later channel loses a race', async () => {
+    const { a, b, id, integration, read, usage, count } = await fixture();
     const first = channel(id);
+    const next = channel((await integration()).id);
+    const last = channel((await integration()).id);
+    const save = a.store.save.bind(a.store);
+    vi.spyOn(a.store, 'save').mockImplementationOnce(save).mockImplementationOnce(async (...args) => {
+      await b.save('now', channel(next.integration.id, next.calendarSaveId, 'New wording'));
+      return save(...args);
+    });
+    const conflict = await a.save('schedule', first, next, last).catch(error => error);
+    expect(conflict.status).toBe(409);
+    expect(conflict.getResponse()).toEqual({
+      ...duplicate.response, savedIntegrationIds: expect.arrayContaining([id, next.integration.id]),
+    });
+    expect(conflict.getResponse().savedIntegrationIds).toHaveLength(2);
+    expect(a.refund).toHaveBeenCalledTimes(2);
+    expect(a.workflow).toHaveBeenCalledOnce();
+    expect(b.workflow).toHaveBeenCalledOnce();
+    expect(await usage()).toBe(2);
+    expect(await count()).toBe(2);
+    expect((await read()).map(p => p.content).sort()).toEqual(['Initial', 'New wording']);
+
+    // The same channel under another save ID and a matching pair in a
+    // different business must not count towards the reordered retry.
+    const other = await fixture();
+    await other.model.oursCalendarSave.create({
+      data: { ...other.where, integrationId: last.integration.id, saveId: last.calendarSaveId },
+    });
+    await expect(b.save('draft', last, channel(id), next)).rejects.toMatchObject({
+      status: 409, response: { calendarAlreadySaved: true, savedIntegrationIds: [next.integration.id] },
+    });
+    expect(await count()).toBe(2);
+  });
+
+  it.each([false, true])('does not mistake a different constraint failure for a duplicate (prior channel %s)', async prior => {
+    const { a, b, id, integration, count, read, usage } = await fixture();
+    const first = channel(id);
+    const before = prior ? [channel((await integration()).id)] : [];
     const write = a.repo.createOrUpdatePost.bind(a.repo);
-    vi.spyOn(a.repo, 'createOrUpdatePost').mockImplementationOnce(async (...args) => {
+    const spy = vi.spyOn(a.repo, 'createOrUpdatePost');
+    if (prior) spy.mockImplementationOnce(write);
+    spy.mockImplementationOnce(async (...args) => {
       const result = await write(...args);
       const tx = args[9];
       const row = result.posts[0];
@@ -155,15 +193,15 @@ describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
       } });
       return result;
     });
-    const failed = a.save('schedule', first);
+    const failed = a.save('schedule', ...before, first);
     await expect(failed).rejects.toMatchObject({ status: 409 });
     await expect(failed).rejects.not.toMatchObject(duplicate);
-    expect(await count()).toBe(0);
-    expect(await read()).toEqual([]);
-    expect(await usage()).toBe(0);
+    expect(await count()).toBe(before.length);
+    expect(await read()).toHaveLength(before.length);
+    expect(await usage()).toBe(before.length);
     await b.save('schedule', first);
-    expect(await count()).toBe(1);
-    expect(await usage()).toBe(1);
+    expect(await count()).toBe(before.length + 1);
+    expect(await usage()).toBe(before.length + 1);
   });
 
   it('holds off a competing worker while the winning write is still uncommitted', async () => {
@@ -212,7 +250,9 @@ describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
     expect(await count()).toBe(1);
     expect(await usage()).toBe(1);
     expect(a.refund).toHaveBeenCalledOnce();
-    await expect(b.save('schedule', first)).rejects.toMatchObject(duplicate);
+    await expect(b.save('schedule', next, first)).rejects.toMatchObject({
+      status: 409, response: { calendarAlreadySaved: true, savedIntegrationIds: [id] },
+    });
     await b.save('schedule', channel(next.integration.id, next.calendarSaveId, 'Corrected'));
     expect((await read()).map(row => row.content).sort()).toEqual(['Corrected', 'Initial']);
     expect(await count()).toBe(2);

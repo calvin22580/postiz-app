@@ -28,10 +28,11 @@ export class CalendarService {
     // already queued on this channel is an edit of an existing schedule.
     const rootId = (post: Post) => post.value[0].id;
     const attempts = calendarAttempts(body.posts);
+    const requested = [...attempts.values()];
     const existing = await this._calendar.existing(orgId, body.posts);
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
-    if (attempts.size) await this._calendar.assertUnsaved(orgId, [...attempts.values()]);
+    if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
     const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
     const member = assistant ? await this._calendar.member(orgId, session) : undefined;
     checkCalendarEdits(body.posts, existing, session, member);
@@ -48,7 +49,7 @@ export class CalendarService {
           pending.set(post, await this._plans.claim(orgId, 'postsScheduled'));
         } catch (error) {
           const limited = error instanceof HttpException && error.getStatus() === PLAN_LIMIT_STATUS;
-          if (limited && attempts.size) await this._calendar.assertUnsaved(orgId, [...attempts.values()]);
+          if (limited && requested.length) await this._calendar.assertUnsaved(orgId, requested);
           if (limited && pending.size) {
             // The earlier reservations will go back, so "you've used all"
             // would be misleading once the owner sees the message.
@@ -65,7 +66,7 @@ export class CalendarService {
         const before = existing.get(rootId(post));
         const result = await this._calendar.save(
           orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined,
-          { post, existing, session, attempt: attempts.get(post) }
+          { post, existing, session, attempt: attempts.get(post), requested }
         );
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.

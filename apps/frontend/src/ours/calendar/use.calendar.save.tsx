@@ -63,9 +63,9 @@ export function useCalendarSave(
     integrations.find(item => item.id === id)?.name || 'Unknown channel'
   ).join(', ');
   const describe = (id: string, type: Action) => names([id]) + ' (' + actions[type] + ')';
-  const warn = (message: string, describedSave?: string) => {
+  const warn = (message: string, described: readonly string[] = []) => {
     if (!edit.active) return;
-    const saved = [...edit.saved].filter(([id]) => id !== describedSave)
+    const saved = [...edit.saved].filter(([id]) => !described.includes(id))
       .map(([id, item]) => item ? describe(id, item.type) : names([id]) + ' (earlier save)');
     setNotice([
       saved.length ? 'Confirmed saves — ' + saved.join(', ') + '.' : '',
@@ -95,7 +95,10 @@ export function useCalendarSave(
     }
   }
 
+  const pending = (id: string) => !edit.saved.has(id) && !edit.changed.has(id);
   async function check() {
+    const last = previous.current;
+    if (!last || !edit.uncertain.size) return;
     setLoading(true);
     if (!loaded.length) {
       // New posts have no server ID to read after a lost response.
@@ -118,12 +121,14 @@ export function useCalendarSave(
         edit.uncertain.delete(id);
       }
     }
-    warn(edit.uncertain.size ? 'Could not verify every channel. Check again before retrying.' :
-      edit.changed.size ? 'Only the remaining channels can be saved here.' :
-      'Review your edits, then choose how to save again.');
+    const remaining = [...last.choices.keys()].filter(pending);
+    if (edit.uncertain.size) warn('Could not verify every channel. Check again before retrying.');
+    else if (!remaining.length) warn('No channels left to save here.');
+    else if (edit.changed.size || [...edit.saved.values()].includes(null)) {
+      warn('Still to save — ' + names(remaining) + '. Choose an action again, then confirm “Save remaining only”.');
+    } else warn('Review your edits, then choose how to save again.');
   }
 
-  const pending = (id: string) => !edit.saved.has(id) && !edit.changed.has(id);
   async function save(data: Save, action: (id: string) => Action) {
     if (!edit.active || edit.uncertain.size) return false;
     const channels = channelSaves(data, loaded, action);
@@ -160,7 +165,7 @@ export function useCalendarSave(
     };
     previous.current = { type: data.type, choices: new Map(channels.map(c => [c.id, c.type])) };
     const interrupted = 'Your edits changed during the save. Review them before continuing.';
-    for (const batch of saveBatches(remaining, edit.saveIds)) {
+    for (const batch of saveBatches(remaining)) {
       if (!await unchanged()) {
         warn(interrupted);
         if (edit.saved.size) refresh();
@@ -169,12 +174,16 @@ export function useCalendarSave(
       const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
       if (!edit.active) return false;
       if (result.status !== 'saved') {
-        const earlier = result.status === 'earlier' ? result.id : undefined;
-        if (earlier !== undefined) edit.saved.set(earlier, null);
-        if (result.status === 'uncertain') batch.forEach(c => edit.uncertain.add(c.id));
+        const earlier = result.status === 'earlier' ? result.ids : [];
+        for (const id of earlier) edit.saved.set(id, null);
+        // The conflict may follow a partial write. Absence from its receipt
+        // is not a refusal, and a competing write could still be in flight.
+        if (result.status !== 'refused') {
+          for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
+        }
         const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
         const message = result.status === 'earlier'
-          ? 'An earlier save went through for ' + names([result.id]) + '. This attempt didn’t change that post. Copy any edits and reopen the saved post in Calendar.'
+          ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
           : result.message;
         warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
           .filter(Boolean).join(' '), earlier);

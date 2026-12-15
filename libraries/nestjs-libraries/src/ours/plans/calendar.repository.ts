@@ -18,7 +18,10 @@ const select = {
   group: true, creationMethod: true, content: true, publishDate: true,
 } as const;
 type SavedPost = Pick<Post, keyof typeof select>;
-type CalendarEdit = { post: Edit; existing: Map<string, SavedPost>; session: CalendarSession; attempt?: CalendarAttempt };
+type CalendarEdit = {
+  post: Edit; existing: Map<string, SavedPost>; session: CalendarSession;
+  attempt?: CalendarAttempt; requested?: CalendarAttempt[];
+};
 
 @Injectable()
 export class CalendarRepository {
@@ -27,11 +30,16 @@ export class CalendarRepository {
     private _transaction: PrismaTransaction
   ) {}
 
-  async assertUnsaved(organizationId: string, attempts: CalendarAttempt[]) {
-    const saved = await this._post.model.oursCalendarSave.findFirst({
-      where: { organizationId, OR: attempts }, select: { id: true },
+  async assertUnsaved(organizationId: string, attempts: CalendarAttempt[], conflictingId?: string) {
+    const saved = await this._post.model.oursCalendarSave.findMany({
+      where: { organizationId, OR: attempts }, select: { integrationId: true },
     });
-    if (saved) throw calendarAlreadySaved();
+    const ids = saved.map(row => row.integrationId);
+    // A previous channel can have committed in this request. Its key alone
+    // cannot explain a constraint failure or justify stopping a transaction retry.
+    if (ids.length && (conflictingId === undefined || ids.includes(conflictingId))) {
+      throw calendarAlreadySaved(ids);
+    }
   }
 
   // A new invitation creates a different membership, even for the same
@@ -143,7 +151,7 @@ export class CalendarRepository {
           // Check outside the aborted snapshot. Another unique constraint
           // or a timeout alone cannot establish that this channel saved.
           if (error.code === 'P2002' || error.code === 'P2034') {
-            await this.assertUnsaved(orgId, [edit.attempt]);
+            await this.assertUnsaved(orgId, edit.requested ?? [edit.attempt], edit.attempt.integrationId);
           }
           if (error.code === 'P2002' || error.code === 'P2028') throw conflict();
         }

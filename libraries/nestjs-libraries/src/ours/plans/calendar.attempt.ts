@@ -24,9 +24,10 @@ export function calendarAttempts(posts: Post[]) {
   return attempts;
 }
 
-export function calendarAlreadySaved() {
+export function calendarAlreadySaved(savedIntegrationIds: string[]) {
   return new ConflictException({
     calendarAlreadySaved: true,
+    savedIntegrationIds,
     message: 'An earlier save for a channel in this request completed. Check Calendar before making further changes.',
   });
 }
