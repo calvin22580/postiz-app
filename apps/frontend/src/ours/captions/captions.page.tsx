@@ -4,7 +4,7 @@
 // approve, edit, rewrite or reject it (Milestone 5). Nothing is scheduled
 // until they approve it: on a Sandbox channel, or with OURS_REAL_CHANNEL_POSTS
 // on, on the business's own channel for each platform.
-import { FC, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FC, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSWRConfig } from 'swr';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
@@ -150,22 +150,51 @@ const channelsFor = (channels: CaptionChannel[], platform: Caption['platform']) 
   ...channels.filter((c) => !c.platform),
 ];
 
+type ChannelPicks = Partial<Record<Caption['platform'], { id: string; choice?: string }>>;
+type ReportChoice = (platform: Caption['platform'], id: string, choice?: string) => void;
+
+const selectedChannel = (options: CaptionChannel[], picked?: { id: string }) =>
+  picked ? options.find((c) => c.id === picked.id) : options[0];
+
 // Picks from the channel's own list (its Discord channels, its Pinterest
 // boards) before its posts can be approved.
 const ChoiceSelect: FC<{
   channel: CaptionChannel;
   choose: { list: string; label: string };
-  value: string;
-  onChange: (value: string) => void;
-}> = ({ channel, choose, value, onChange }) => {
-  const { data, error, isLoading } = useChannelChoices(channel.id, choose.list);
-  if (isLoading) {
+  platform: Caption['platform'];
+  checkingChannels: boolean;
+  report: ReportChoice;
+}> = ({ channel, choose, platform, checkingChannels, report }) => {
+  const [value, setValue] = useState('');
+  const { data, error, isLoading, isValidating, mutate } = useChannelChoices(channel.id, choose.list);
+  const loading = checkingChannels || isLoading || isValidating;
+  const options = loading || error ? undefined : data;
+  const selected = options?.find((option) => option.id === value)?.id;
+  if (value && !selected) setValue('');
+
+  // Only report a member of this picker's current list. Revoke it before
+  // paint when either read starts, membership is lost or the picker closes.
+  useLayoutEffect(() => {
+    report(platform, channel.id, selected);
+    return () => report(platform, channel.id);
+  }, [platform, channel.id, selected, report]);
+
+  if (loading) {
     return <span className="text-textItemBlur">Loading…</span>;
   }
-  if (error || !data) {
+  if (!options?.length) {
     return (
       <span className="text-textItemBlur">
-        We couldn’t load the {choose.label} list. Try connecting {channel.name} again from{' '}
+        {!options ? `We couldn’t load the ${choose.label} list.` : `No ${choose.label} is available.`}{' '}
+        <button
+          type="button"
+          className="underline"
+          aria-label={`Try again to load the ${choose.label} list for ${channel.name}`}
+          onClick={() => void mutate()}
+        >
+          Try again
+        </button>{' '}
+        or reconnect {channel.name} from{' '}
         <Link href="/launches" className="underline">
           your calendar
         </Link>
@@ -176,12 +205,12 @@ const ChoiceSelect: FC<{
   return (
     <select
       aria-label={`${channel.name}: ${choose.label}`}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
+      value={selected || ''}
+      onChange={(e) => setValue(e.target.value)}
       className={SELECT_CLASS}
     >
       <option value="">Choose a {choose.label}</option>
-      {data.map((d) => (
+      {options.map((d) => (
         <option key={d.id} value={d.id}>
           {d.name}
         </option>
@@ -195,17 +224,17 @@ const ChoiceSelect: FC<{
 const RealChannelBar: FC<{
   platforms: Caption['platform'][];
   channels: CaptionChannel[];
-  picked: Record<string, string>;
+  picked: ChannelPicks;
   pick: (platform: Caption['platform'], channelId: string) => void;
-  choices: Record<string, string>;
-  choose: (channelId: string, value: string) => void;
-}> = ({ platforms, channels, picked, pick, choices, choose }) => (
+  checkingChannels: boolean;
+  report: ReportChoice;
+}> = ({ platforms, channels, picked, pick, checkingChannels, report }) => (
   <Notice testId="captions-channel-note">
     <div className="flex flex-col gap-[10px]">
       <span className="font-[600]">Where posts go</span>
       {platforms.map((platform) => {
         const options = channelsFor(channels, platform);
-        const channel = options.find((c) => c.id === picked[platform]);
+        const channel = selectedChannel(options, picked[platform]);
         return (
           <div
             key={platform}
@@ -216,10 +245,11 @@ const RealChannelBar: FC<{
             {options.length ? (
               <select
                 aria-label={`${PLATFORMS[platform].label} posts go to`}
-                value={picked[platform] || ''}
+                value={channel?.id || ''}
                 onChange={(e) => pick(platform, e.target.value)}
                 className={SELECT_CLASS}
               >
+                {!channel && <option value="">Choose a channel</option>}
                 {options.map((c) => (
                   <option key={c.id} value={c.id}>
                     {channelLabel(c)}
@@ -242,10 +272,12 @@ const RealChannelBar: FC<{
             )}
             {channel?.choose && (
               <ChoiceSelect
+                key={JSON.stringify([channel.id, channel.choose.list])}
                 channel={channel}
                 choose={channel.choose}
-                value={choices[channel.id] || ''}
-                onChange={(value) => choose(channel.id, value)}
+                platform={platform}
+                checkingChannels={checkingChannels}
+                report={report}
               />
             )}
           </div>
@@ -613,23 +645,28 @@ const WeekList: FC<{
   const manualOnly =
     !channels?.channels.length || (!channels.realEnabled && !channels.sandboxEnabled);
   const platforms = Array.from(new Set(week.captions.map((c) => c.platform)));
-  const [picked, setPicked] = useState<Record<string, string>>({});
-  const [choices, setChoices] = useState<Record<string, string>>({});
-  const channelFor = (platform: Caption['platform']) => {
-    const options = channelsFor(channels?.channels || [], platform);
-    return options.find((c) => c.id === picked[platform]) || options[0] || null;
-  };
+  const [picked, setPicked] = useState<ChannelPicks>({});
+  // Pin even the initially displayed picker, so a reordered list or removed
+  // account cannot move its posts elsewhere. Ignore a previous picker's cleanup.
+  const report = useCallback<ReportChoice>((platform, id, choice) => {
+    setPicked((all) => {
+      const current = all[platform];
+      if (current && (current.id !== id || current.choice === choice)) return all;
+      return { ...all, [platform]: { id, choice } };
+    });
+  }, []);
   const destinationFor = (caption: Caption): Destination | null => {
     if (!channels || manualOnly) return null;
     if (!realMode) return sandbox ? { channelId: sandbox.id, channelName: sandbox.name, real: false } : null;
-    const channel = channelFor(caption.platform);
+    const selection = picked[caption.platform];
+    const channel = selectedChannel(channelsFor(channels.channels, caption.platform), selection);
     if (!channel) return null;
     return {
       channelId: channel.id,
       channelName: channel.name,
       real: !!channel.platform,
       chooseLabel: channel.choose?.label,
-      choice: channel.choose ? choices[channel.id] : undefined,
+      choice: channel.choose && !availability.isValidating ? selection?.choice : undefined,
     };
   };
   const [filter, setFilter] = useState<Filter>('all');
@@ -726,10 +763,10 @@ const WeekList: FC<{
         <RealChannelBar
           platforms={platforms}
           channels={channels.channels}
-          picked={Object.fromEntries(platforms.map((p) => [p, channelFor(p)?.id || '']))}
-          pick={(platform, id) => setPicked((all) => ({ ...all, [platform]: id }))}
-          choices={choices}
-          choose={(id, value) => setChoices((all) => ({ ...all, [id]: value }))}
+          picked={picked}
+          pick={(platform, id) => setPicked((all) => ({ ...all, [platform]: { id } }))}
+          checkingChannels={availability.isValidating}
+          report={report}
         />
       ) : channels && !manualOnly ? (
         <SandboxChannelBar channels={channels.channels} channelId={sandbox?.id ?? null} setChannelId={setSelectedSandbox} />
@@ -775,7 +812,7 @@ const WeekList: FC<{
               caption={c}
               week={week}
               destination={destinationFor(c)}
-              canConnect={realMode}
+              canConnect={realMode && !channelsFor(channels?.channels || [], c.platform).length}
               manualOnly={manualOnly}
               approvingAll={batch.busy}
               brandVersion={brandVersion}

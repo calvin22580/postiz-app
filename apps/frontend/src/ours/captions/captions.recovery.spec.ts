@@ -4,7 +4,7 @@
 import { createElement, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SWRConfig, type Cache } from 'swr';
+import { SWRConfig, type Cache, useSWRConfig } from 'swr';
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { captionWeekKey, type CaptionChannel, type CaptionWeek, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -235,6 +235,199 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       maxLength: 2000, notInProfile: [],
       graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
     })),
+  });
+
+  describe.each([
+    { platform: 'pinterest', list: 'boards', label: 'board' },
+    { platform: 'discord', list: 'channels', label: 'Discord channel' },
+  ] as const)('$platform destinations', ({ platform, list, label }) => {
+    const options = [{ id: 'one', name: 'First' }, { id: 'two', name: 'Second' }];
+    const channel = { id: 'linked', identifier: platform, name: 'Shop', platform, choose: { list, label } };
+    const picker = () => screen.getByLabelText(`Shop: ${label}`) as HTMLSelectElement;
+    const approveAll = () => screen.getByTestId('captions-approve-all');
+    const confirm = () => screen.getByTestId('captions-approve-all-yes');
+    const choose = () => fireEvent.change(picker(), { target: { value: 'two' } });
+    const blocked = () => {
+      expect(screen.getAllByTestId('caption-copy')).toHaveLength(3);
+      expect(screen.getAllByTestId('caption-approve').every((b) => b.hasAttribute('disabled'))).toBe(true);
+      expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+    };
+
+    const open = async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+      const week = approvalWeek();
+      week.captions.forEach((post) => { post.platform = platform; });
+      const read = vi.fn(async () => jsonResponse(options));
+      const approve = vi.fn(async () => jsonResponse({}));
+      const channels = vi.fn(async () => [channel]);
+      request.mockImplementation(async (url: string) => {
+        const org = currentUser.value!.orgId!;
+        if (url === '/ours/business-profile') return jsonResponse(profileResponse(org, 'ctx', makeProfile()));
+        if (url === '/ours/captions') return jsonResponse(weekResponse(org, week));
+        if (url === '/ours/captions/channels') return jsonResponse({
+          organizationId: org, sandboxEnabled: false, realEnabled: true, channels: await channels(),
+        });
+        if (url === '/integrations/function') return read();
+        if (url.endsWith('/approve')) return approve();
+        throw new Error('Unexpected request');
+      });
+      const cache = new Map();
+      let mutate!: ReturnType<typeof useSWRConfig>['mutate'];
+      const Page = () => {
+        mutate = useSWRConfig().mutate;
+        return createElement(CaptionsPage);
+      };
+      const page = () => createElement(SWRConfig, { value: { provider: () => cache } }, createElement(Page));
+      const view = render(page());
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      blocked();
+      choose();
+      expect(approveAll().textContent).toContain('3 waiting');
+      return {
+        read, approve, channels,
+        refresh: () => mutate((key) => String(key).startsWith('ours-channel-choices')),
+        refreshChannels: () => mutate('ours-caption-channels:org-a'),
+        switchBusiness: () => {
+          currentUser.value = { orgId: 'org-b' };
+          view.rerender(page());
+        },
+      };
+    };
+
+    it('blocks both approvals after a failed options refresh despite cached choices', async () => {
+      const { read, refresh, approve } = await open();
+      fireEvent.click(approveAll());
+      read.mockResolvedValueOnce(jsonResponse(false));
+      await act(async () => { await refresh(); });
+      expect(screen.getByText(/We couldn’t load the/)).toBeTruthy();
+      blocked();
+      expect(approve).not.toHaveBeenCalled();
+    });
+
+    it('drops a missing choice without substituting the first option', async () => {
+      const { read, refresh } = await open();
+      fireEvent.click(approveAll());
+      read.mockResolvedValueOnce(jsonResponse([options[0]]));
+      await act(async () => { await refresh(); });
+      expect(picker().value).toBe('');
+      blocked();
+    });
+
+    it('discards a confirmation while a refresh is pending and requires a fresh choice on retry', async () => {
+      const { read, refresh, approve } = await open();
+      fireEvent.click(approveAll());
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refresh(); });
+      expect(screen.getByText('Loading…')).toBeTruthy();
+      blocked();
+      await act(async () => { settle(jsonResponse(null, 503)); await pending; });
+      blocked();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: `Try again to load the ${label} list for Shop` }));
+      });
+      expect(picker().value).toBe('');
+      blocked();
+      choose();
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      expect(approve).toHaveBeenCalledTimes(1);
+      const [, init] = request.mock.calls.find(([url]) => url.endsWith('/approve'))!;
+      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: 'two' });
+    });
+
+    it('rejects an empty or malformed list, including ambiguous IDs', async () => {
+      const { read, refresh } = await open();
+      for (const invalid of [
+        [], [null], [{ name: 'Missing ID' }], [{ id: 'two', name: ' ' }],
+        [{ id: 1, name: 'One' }, { id: '1', name: 'Two' }],
+      ]) {
+        read.mockResolvedValueOnce(jsonResponse(invalid));
+        await act(async () => { await refresh(); });
+        expect(screen.queryByLabelText(`Shop: ${label}`)).toBeNull();
+        blocked();
+      }
+    });
+
+    it('never replaces a lost account or carries a choice across linked accounts', async () => {
+      const { channels, refreshChannels } = await open();
+      const other = { ...channel, id: 'other', name: 'Other' };
+      const account = () => within(screen.getByTestId(`captions-destination-${platform}`))
+        .getAllByRole('combobox')[0] as HTMLSelectElement;
+      channels.mockResolvedValue([other, channel]);
+      await act(async () => { await refreshChannels(); });
+      expect(account().value).toBe('linked');
+      choose();
+      fireEvent.change(account(), { target: { value: 'other' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      blocked();
+      fireEvent.change(account(), { target: { value: 'linked' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(picker().value).toBe('');
+      blocked();
+      choose();
+      fireEvent.click(approveAll());
+      channels.mockResolvedValue([other]);
+      await act(async () => { await refreshChannels(); });
+      expect(account().value).toBe('');
+      expect(screen.queryByTestId('caption-approve')).toBeNull();
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+      expect(screen.getAllByTestId('caption-copy')).toHaveLength(3);
+    });
+
+    it('requires a new choice after channel lookup fails and recovers', async () => {
+      const { channels, refreshChannels, approve } = await open();
+      fireEvent.click(approveAll());
+      let fail!: () => void;
+      channels.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('offline')); }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refreshChannels(); });
+      blocked();
+      await act(async () => { fail(); await pending; });
+      expect(screen.queryByTestId('caption-approve')).toBeNull();
+      expect(screen.getAllByTestId('caption-copy')).toHaveLength(3);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry channels' })); });
+      expect(picker().value).toBe('');
+      blocked();
+      expect(approve).not.toHaveBeenCalled();
+    });
+
+    it('isolates late options from another business even for the same channel and list', async () => {
+      const { read, refresh, switchBusiness } = await open();
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refresh(); });
+      read.mockResolvedValueOnce(jsonResponse([{ id: 'two', name: 'New shop' }]));
+      switchBusiness();
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getByText('New shop')).toBeTruthy();
+      blocked();
+      await act(async () => { settle(jsonResponse(options)); await pending; });
+      expect(screen.queryByText('Second')).toBeNull();
+      expect(picker().value).toBe('');
+      blocked();
+    });
+
+    it('stops a batch even if the lost options return before the first approval settles', async () => {
+      const { read, refresh, approve } = await open();
+      let settle!: (response: Response) => void;
+      approve.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      fireEvent.click(approveAll());
+      fireEvent.click(confirm());
+      expect(approve).toHaveBeenCalledTimes(1);
+      read.mockRejectedValueOnce(new Error('offline'));
+      await act(async () => { await refresh(); });
+      await act(async () => { await refresh(); });
+      choose();
+      await act(async () => { settle(jsonResponse({})); });
+      expect(approve).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('we stopped');
+    });
   });
 
   const scheduled = (week: CaptionWeek, index: number) => {
