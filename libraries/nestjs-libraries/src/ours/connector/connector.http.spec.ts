@@ -576,7 +576,7 @@ async function checkCatalogue(
   expect(client.getServerVersion()?.name).toBe('Kanosena');
   const instructions = client.getInstructions();
   expect(instructions).toContain('You cannot approve, schedule or publish');
-  expect(instructions).toContain('Only the owner can schedule in the calendar editor');
+  expect(instructions).toContain('An authorised team member can schedule in the calendar editor');
   expect(instructions.includes('businessProfileTool')).toBe(profile);
   const { tools } = await client.listTools();
   const inputs: Record<string, string[]> = {
