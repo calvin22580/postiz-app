@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-15): keep the identity, disclosures and current choice together.
 // OURS (2026-12-14): show validated permissions and require a separate choice for writes.
 // OURS (2026-12-12): the consent screen of the assistant connector. Claude (or another MCP
 // app) sends the owner here to sign in and allow access. It says plainly what
@@ -93,7 +94,6 @@ const Frame: FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 const primary = 'flex-1 h-[42px] rounded-[8px] bg-btnPrimary text-white text-[15px] font-[600] disabled:opacity-50';
-const secondary = 'flex-1 h-[42px] rounded-[8px] border border-newBorder text-[15px] font-[500] hover:bg-newBgLineColor disabled:opacity-50';
 
 const Problem: FC<{ message: string }> = ({ message }) => (
   <Frame>
@@ -207,107 +207,144 @@ const SignedIn: FC<{
   }
 
   const locked = submitting || switched || !workspace;
-  const checkbox = 'mt-[3px] size-[18px] shrink-0 focus-visible:ring-2';
+  const offersDrafts = consent.scope === 'mcp:read mcp:write' && connector.draftSave;
+  const destinations = connector.lookups?.discord || connector.lookups?.pinterest;
+  // Global styles suppress outlines, and WebKit drops box shadows on native checkboxes.
+  const focus = 'focus-visible:!outline focus-visible:!outline-2 focus-visible:!outline-newTextColor focus-visible:!outline-offset-2';
+  const checkbox = 'size-5 shrink-0 accent-btnPrimary ' + focus;
+  const button = 'min-h-[44px] flex-[1_0_auto] rounded-lg px-3 py-2 font-semibold disabled:opacity-50 ' + focus;
   return (
-    <Frame>
-      <h1 className="text-[22px] font-[600] leading-[1.3] [overflow-wrap:anywhere]" data-testid="consent-heading">
-        Connect <bdi>{appName}</bdi> to {brand.name}?
-      </h1>
-      <p className="text-[15px] leading-[1.5] [overflow-wrap:anywhere]" data-testid="consent-workspace">
-        {workspace ? (
-          <>You’re signed in as <bdi>{login.account}</bdi>. This connection is for <strong><bdi>{workspace.name}</bdi></strong>. Check both before you continue.</>
-        ) : (
-          'We couldn’t confirm your account and business. Reload this page before allowing access.'
-        )}
-      </p>
-      {back.host && (
-        <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="consent-return">
-          After you choose, you’ll return to <bdi className="font-[600] text-newTextColor [overflow-wrap:anywhere]">{back.host}</bdi>.
-          {back.loopback && ' This address points to an app on this computer. Only allow access if you just started connecting from that app.'}
-        </p>
-      )}
-      <div className="flex flex-col gap-[8px]">
-        <p className="text-[15px] leading-[1.5]">
-          Even with read-only access, this app and its provider can receive your team’s unpublished posts and media links.
-          {connector.profileShared && ' Shared business facts can include contact details.'}
-        </p>
-        <p className="text-[15px] font-[600]">This connection can</p>
-        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
-          <li>view your connected channels, posting rules, media library and upload status</li>
-          <li>read draft, scheduled, published and failed posts in your calendar, including their settings</li>
-          {connector.profileShared && <li>read checked business facts, their sources and any writing preferences</li>}
-        </ul>
-      </div>
-      {consent.scope === 'mcp:read mcp:write' && connector.draftSave && (
-        <div className="flex flex-col gap-[8px] text-[15px] leading-[1.5]">
-          <label className="flex items-start gap-[8px] font-[600]">
-            <input type="checkbox" className={checkbox} disabled={locked} checked={allowWrite}
-              onChange={(event) => {
-                setAllowWrite(event.target.checked);
-                setAllowDelete(false);
-                setAllowImport(false);
-              }} aria-describedby="draft-permissions" />
-            Allow draft saves{(connector.lookups?.discord || connector.lookups?.pinterest) && ' and destination lookups'}
-          </label>
-          <div id="draft-permissions" className="ps-[26px]">
-            This connection can save individual posts as drafts, without replies, during an active plan or trial.
-            {connector.lookups?.discord && ' It can ask connected Discord servers for channel names and IDs.'}
-            {connector.lookups?.pinterest && ' It can ask connected Pinterest accounts for board names and IDs.'}
-            {' '}Checks may fetch media links. Shortening links can send the URLs and your business ID to the link service.
+    <main className="m-auto w-full min-w-0 max-w-[74rem] sm:p-3 text-newTextColor [overflow-wrap:anywhere]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-3 bg-newBgColorInner p-3 text-sm sm:text-[0.9375rem] sm:leading-[1.45] sm:rounded-2xl sm:border sm:border-newBorder sm:px-6 sm:pb-4">
+        <div aria-hidden="true" className="[&>*]:!mt-0 [&>*]:!size-[44px] [&>*]:!min-h-0 [&>*]:!min-w-0 [&_svg]:size-[44px]">
+          <Logo />
+        </div>
+        <h1 className="self-center text-xl font-bold sm:text-2xl" data-testid="consent-heading">
+          Connect <bdi>{appName}</bdi> to {brand.name}?
+        </h1>
+        <div className="col-span-full flex flex-wrap items-baseline gap-x-6 gap-y-1 rounded-xl bg-newBgColor px-3 py-2">
+          <div data-testid="consent-workspace"
+            className={workspace ? 'grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-1 md:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]' : ''}>
+            {workspace ? (
+              <>
+                <span className="text-textItemBlur">Account</span>
+                <bdi className="font-semibold">{login.account}</bdi>
+                <span className="text-textItemBlur md:ms-4">Business</span>
+                <strong><bdi>{workspace.name}</bdi></strong>
+              </>
+            ) : (
+              'We couldn’t confirm your account and business. Reload this page before allowing access.'
+            )}
           </div>
-          {allowWrite && (connector.draftDelete || connector.mediaImport) && (
-            <fieldset className="flex flex-col gap-[12px] ps-[26px]">
-              <legend className="pb-[8px] font-[600]">Optional extras · you can save drafts without these</legend>
-              {connector.mediaImport && (
-                <label className="flex items-start gap-[8px]">
-                  <input type="checkbox" className={checkbox} checked={allowImport} disabled={locked}
-                    onChange={event => setAllowImport(event.target.checked)} />
-                  <span><strong>Import pictures and videos from public links.</strong> The source receives a request.
-                    Anyone with the new link can view the copy. Adjusting it can replace the imported file.</span>
-                </label>
-              )}
-              {connector.draftDelete && (
-                <label className="flex items-start gap-[8px]">
-                  <input type="checkbox" className={checkbox} checked={allowDelete} disabled={locked}
-                    onChange={event => setAllowDelete(event.target.checked)} />
-                  <span><strong>Permanently delete waiting drafts</strong> saved for this business by any assistant, including past connections,
-                    along with any replies on those drafts. You can’t undo this.</span>
-                </label>
-              )}
-            </fieldset>
+          {back.host && (
+            <div className="flex flex-wrap items-baseline gap-1 md:contents" data-testid="consent-return">
+              <p><span className="text-textItemBlur">Return to</span> <bdi className="font-semibold">{back.host}</bdi></p>
+              {back.loopback && <p className="w-full text-sm">This address points to an app on this computer. Only allow access if you just started connecting from that app.</p>}
+            </div>
           )}
         </div>
-      )}
-      {!allowWrite && <p className="text-[15px] font-[600]">Read-only access. This connection can’t contact connected platforms, upload media, save drafts or delete them.</p>}
-      <div className="flex flex-col gap-[8px]">
-        <p className="text-[15px] font-[600]">This connection can’t</p>
-        <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">
-          <li>publish or schedule posts. An authorised team member can schedule drafts in Calendar.</li>
-          <li>change or delete scheduled or published posts</li>
-          {connector.profileShared && <li>change your business profile</li>}
-          <li>see your password or payment details</li>
-        </ul>
+        <div className="col-span-full grid gap-3 md:grid-cols-2 md:gap-x-6">
+          <section className="space-y-1.5">
+            <h2 className="text-lg font-semibold">What the app can read</h2>
+            <p>
+              Even with read-only access, this app and its provider can receive your team’s unpublished posts and media links.
+              {connector.profileShared && ' Shared business facts can include contact details.'}
+            </p>
+            <ul className="list-disc space-y-1 ps-5" data-testid="consent-can">
+              <li>It can view connected channels, posting rules, media library and upload status.</li>
+              <li>It can read draft, scheduled, published and failed posts in your calendar, including their settings.</li>
+              {connector.profileShared && <li>It can read checked business facts, their sources and any writing preferences.</li>}
+            </ul>
+          </section>
+          {offersDrafts && (
+            <section className="md:col-start-2 md:row-span-2 md:row-start-1 md:border-s md:border-newBorder md:ps-6">
+              <h2 className="text-lg font-semibold">Choose access</h2>
+              <p id="draft-choice">The app also asks to save drafts. Leave unticked for read-only access.</p>
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 py-1 font-semibold">
+                <input type="checkbox" className={checkbox} disabled={locked} checked={allowWrite}
+                  onChange={(event) => {
+                    setAllowWrite(event.target.checked);
+                    setAllowDelete(false);
+                    setAllowImport(false);
+                  }} aria-describedby="draft-choice draft-permissions" />
+                Allow draft saves{destinations && ' and destination lookups'}
+              </label>
+              <div id="draft-permissions" className="space-y-1 text-sm">
+                <p>
+                  If ticked, the app can save individual posts as drafts, without replies. Saves need a connected channel and an active plan or trial.
+                  {connector.lookups?.discord && ' It can ask connected Discord servers for channel names and IDs.'}
+                  {connector.lookups?.pinterest && ' It can ask connected Pinterest accounts for board names and IDs.'}
+                </p>
+                <p>Checks may fetch media links for attachments{connector.mediaImport && ' even without import'}. Shortening links can send the URLs and your business ID to the link service.</p>
+              </div>
+              {allowWrite && (connector.draftDelete || connector.mediaImport) && (
+                <fieldset className="mt-3 min-w-0 space-y-2 text-sm">
+                  <legend className="pb-1 font-semibold">Optional extras · you can save drafts without these</legend>
+                  {connector.mediaImport && (
+                    <label className="flex min-h-[44px] cursor-pointer items-start gap-2">
+                      <input type="checkbox" className={checkbox} checked={allowImport} disabled={locked}
+                        onChange={event => setAllowImport(event.target.checked)} />
+                      <span><strong>Import pictures and videos from public links.</strong> The source receives a request.
+                        Anyone with the new link can view the copy. Adjusting it can replace the imported file.</span>
+                    </label>
+                  )}
+                  {connector.draftDelete && (
+                    <label className="flex min-h-[44px] cursor-pointer items-start gap-2">
+                      <input type="checkbox" className={checkbox} checked={allowDelete} disabled={locked}
+                        onChange={event => setAllowDelete(event.target.checked)} />
+                      <span><strong>Permanently delete waiting drafts</strong> from any assistant in this business, including past connections,
+                        and all replies on those drafts. You can’t undo this.</span>
+                    </label>
+                  )}
+                </fieldset>
+              )}
+            </section>
+          )}
+          <section className={offersDrafts ? 'md:col-start-1 md:row-start-2' : ''} data-testid="consent-cannot">
+            <h2 className="text-lg font-semibold">Scheduling stays with your team</h2>
+            <p className="mt-1">
+              <strong>This connection can’t approve, publish or schedule posts.</strong> An authorised team member can schedule drafts in Calendar after review.
+            </p>
+            <p className="mt-1">
+              It can’t change or delete scheduled or published posts{connector.profileShared && ', change your business profile'} or see your password or payment details.
+            </p>
+          </section>
+        </div>
+        <div className="col-span-full space-y-2 border-t border-newBorder pt-2 text-sm text-textItemBlur">
+          <p><strong className="text-newTextColor">Your choice applies only to this connection.</strong> {connectionGuidance}</p>
+          <p id="consent-cancel">Cancel leaves existing connections unchanged. So does closing this page before choosing. Closing it after approval won’t undo it.</p>
+        </div>
+        {error && (
+          <p className="col-span-full text-sm text-red-800 dark:text-red-300" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="col-span-full flex flex-wrap items-center gap-3 rounded-xl bg-newBgColor p-3">
+          <div className="flex-[1_1_22rem]" role="status" aria-atomic="true" id="consent-choice">
+            <h2 className="font-semibold">Your choice</h2>
+            {allowWrite ? (
+              <p>
+                <strong>{destinations ? 'Read, save drafts and look up destinations.' : 'Read and save drafts.'}</strong>
+                {connector.mediaImport && (allowImport ? ' Import media from public links.' : ' No media import.')}
+                {connector.draftDelete && (allowDelete ? ' Permanently delete any assistant’s waiting drafts and their replies.' : ' No draft deletion.')}
+              </p>
+            ) : (
+              <p><strong>Read-only access.</strong> This connection can’t contact connected platforms, upload media, save drafts or delete them.</p>
+            )}
+          </div>
+          <div className="flex flex-[1_1_18rem] flex-wrap gap-3 md:max-w-[19rem]">
+            <button type="button" aria-describedby="consent-cancel" className={button + ' border border-newTextColor/50 hover:bg-newBgLineColor'}
+              disabled={submitting} onClick={() => choose('deny')} data-testid="consent-deny">
+              Cancel
+            </button>
+            <button type="button" className={button + ' bg-btnPrimary text-white'} aria-describedby="consent-choice"
+              disabled={locked} onClick={() => choose('approve')} data-testid="consent-allow">
+              Allow access
+            </button>
+          </div>
+        </div>
       </div>
-      <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        Your choice applies only to this connection. {connectionGuidance}
-      </p>
-      <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        Cancel leaves existing connections unchanged. So does closing this page before choosing. Closing it after approval won’t undo it.
-      </p>
-      {error && (
-        <p className="text-[14px] text-red-500" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-[12px]">
-        <button type="button" className={secondary} disabled={submitting} onClick={() => choose('deny')} data-testid="consent-deny">
-          Cancel
-        </button>
-        <button type="button" className={primary} disabled={submitting || !workspace || switched} onClick={() => choose('approve')} data-testid="consent-allow">
-          Allow access
-        </button>
-      </div>
-    </Frame>
+    </main>
   );
 };
 

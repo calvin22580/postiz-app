@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 const consent = vi.hoisted(() => ({ resource: 'https://app.invalid/api/connector', scope: 'mcp:read mcp:write' }));
 const request = vi.hoisted(() => vi.fn());
 const recheck = vi.hoisted(() => vi.fn());
+const app = vi.hoisted(() => ({ name: 'Sample & Co', redirectUrl: 'https://app.invalid/callback' }));
 const status = vi.hoisted(() => ({
   on: true,
   consent: { account: 'o…@example.invalid', check: 'a'.repeat(64), revision: 'c'.repeat(64) },
@@ -22,7 +23,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('swr', () => ({
   SWRConfig: ({ children }: { children: React.ReactNode }) => children,
-  default: () => ({ data: { connector: consent, app: { name: 'Sample & Co', redirectUrl: 'https://app.invalid/callback' } } }),
+  default: () => ({ data: { connector: consent, app } }),
 }));
 vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: status, recheck }),
@@ -67,10 +68,74 @@ describe('consent screen permissions', () => {
     try {
       const html = renderConsent(true);
       expect(html).toContain('Read-only access');
+      expect(html).not.toContain('Leave unticked');
       expect(html).not.toMatch(/checkbox|save individual posts|Discord|Pinterest|pictures and videos from public links/);
     } finally {
       consent.scope = 'mcp:read mcp:write';
     }
+  });
+
+  // OURS (2026-12-15): the current decision is also the description of Allow access.
+  it('describes the default, draft choice and risks before either decision', () => {
+    request.mockReset();
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      const save = screen.getByRole('checkbox', {
+        name: 'Allow draft saves and destination lookups',
+        description: /Leave unticked for read-only access.*connected channel.*active plan or trial.*Discord.*attachments even without import.*business ID/,
+      }) as HTMLInputElement;
+      const choice = screen.getByRole('status');
+      const allow = screen.getByRole('button', { name: 'Allow access', description: /Read-only access.*can’t contact/ });
+      expect(allow.getAttribute('aria-describedby')).toBe(choice.id);
+      expect(screen.getByRole('button', { name: 'Cancel', description: /existing connections unchanged/ })).toBeTruthy();
+      expect(save.checked).toBe(false);
+      expect(screen.getByTestId('consent-cannot').textContent).toMatch(/can’t approve, publish or schedule posts.*authorised team member.*Calendar/);
+      fireEvent.click(save);
+      expect(choice.textContent).toContain('Read, save drafts and look up destinations. No media import. No draft deletion.');
+      fireEvent.click(screen.getByRole('checkbox', { name: /Import pictures/ }));
+      expect(choice.textContent).toContain('Import media from public links. No draft deletion.');
+      fireEvent.click(screen.getByRole('checkbox', { name: /Permanently delete/ }));
+      expect(screen.getByRole('button', {
+        name: 'Allow access', description: /Import media.*Permanently delete any assistant’s waiting drafts and their replies/,
+      })).toBe(allow);
+      fireEvent.click(save);
+      expect(choice.textContent).toContain('Read-only access');
+      expect(choice.textContent).not.toMatch(/Import media|Permanently delete/);
+      expect(request.mock.calls.length).toBe(0);
+    } finally { page.unmount(); }
+  });
+
+  it('keeps the local host and warning together, without exposing the callback path or port', () => {
+    const previous = app.redirectUrl;
+    app.redirectUrl = 'http://127.0.0.1:33418/callback?client=sample';
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      const target = screen.getByTestId('consent-return').textContent;
+      expect(target).toMatch(/127\.0\.0\.1.*an app on this computer.*just started connecting from that app/);
+      expect(target).not.toMatch(/33418|callback|client=|wrong.invalid/);
+    } finally {
+      app.redirectUrl = previous;
+      page.unmount();
+    }
+  });
+
+  it.each(['Allow access', 'Cancel'])('locks all choices and both actions while %s is pending', async name => {
+    let finish!: (response: Response) => void;
+    request.mockReset().mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve; }));
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      fireEvent.click(screen.getByRole('checkbox'));
+      const decision = screen.getByRole('button', { name });
+      fireEvent.click(decision);
+      for (const control of [...screen.getAllByRole('checkbox'), ...screen.getAllByRole('button')]) {
+        expect(control.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(control);
+      }
+      expect(request).toHaveBeenCalledTimes(1);
+      await act(async () => { finish(new Response(null, { status: 409 })); });
+      expect(screen.getByTestId('consent-allow').hasAttribute('disabled')).toBe(true);
+      expect(screen.getByTestId('consent-deny').hasAttribute('disabled')).toBe(false);
+    } finally { page.unmount(); }
   });
 
   it('includes write access only after the owner opts in', async () => {
@@ -160,6 +225,7 @@ describe('consent screen permissions', () => {
       fireEvent.click(screen.getByRole('checkbox'));
       expect(screen.getAllByRole('checkbox')).toHaveLength(1);
       expect(screen.queryByText(/Optional extras/)).toBeNull();
+      expect(screen.getByRole('status').textContent).not.toMatch(/media import|draft deletion/);
     } finally {
       status.mediaImport = status.draftDelete = true;
       page.unmount();
