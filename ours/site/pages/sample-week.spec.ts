@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
 const sample = read('sample-week/index.html');
+const trialScheduling = 'Approving a weekly draft doesn’t schedule it on a real account during the trial.';
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const LOGIN_URL = 'https://app.kanosena.com/auth/login';
 const NON_MARKETING_PAGES = new Set([
@@ -45,7 +46,7 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(home.querySelector('header a.btn-butter .show-xs')?.textContent).toBe('Early access');
 
   const howText = home.querySelector('#how')!.textContent || '';
-  expect(howText).toContain('doesn’t schedule it or post it');
+  expect(howText).toContain(trialScheduling);
   expect(howText).toMatch(/verify your email/i);
   expect(howText).toMatch(/website is optional/i);
   expect(howText).toMatch(/supported connected channels/i);
@@ -149,7 +150,7 @@ it('keeps the same promise on every page and in link previews', () => {
       expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it');
     } else if (['index.html', 'about/index.html', 'connected-accounts/index.html'].includes(path) ||
       (path.startsWith('social-media-for/') && page.querySelector('#how'))) {
-      expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it on a real account during the trial.');
+      expect(page.body.textContent, path).toContain(trialScheduling);
     }
   }
   const trade = html(read('social-media-for/tradespeople/index.html'));
