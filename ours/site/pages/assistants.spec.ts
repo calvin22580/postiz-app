@@ -47,6 +47,14 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
     'one socialPost', 'no replies', 'shortLink: false', 'waiting_for_review', 'reviewAt link exactly',
     'including any fragment', 'Open in calendar', 'check the full draft', 'before any retry',
   ]) expect(prompt).toContain(instruction);
+  expect(prompt.split('\n')[0]).toMatch(/^Write one useful social post in plain UK English.*one short message.*customers to do.*public facts.*keep it in chat or connect to Kanosena.*No checklist/);
+  expect(prompt).toMatch(/Before setup or tools.*complete draft in chat for me to copy[\s\S]*Stop there unless I ask to connect or save[\s\S]*Before connecting/);
+  expect(prompt).toContain('Never switch to an older connection');
+  expect(prompt).toContain('Earlier draft access needs fresh sign-in and explicit consent');
+  expect(prompt).toContain('Leave unchanged read-only connections alone');
+  expect(prompt).toContain('Only saveDraftsForReview can save this draft. If the server or client lacks it, stop and keep the post in chat. Never try an older tool or a scheduling tool instead.');
+  expect(prompt).toMatch(/call saveDraftsForReview once with one socialPost item, one post in postsAndComments, no replies, shortLink: false and a UTC suggestion/);
+  expect(prompt).not.toMatch(/integrationSchedulePostTool|deletePostTool|deleteWaitingAssistantDraft/);
   expect(prompt).not.toMatch(/full access|only you can schedule|mcp install|marketplace|--plugin-dir|oauth_resource|\bBearer\b|client_secret/i);
   // Some clients assume a legacy encoding for a .txt response without a charset.
   expect(Buffer.byteLength(prompt, 'utf8')).toBe(prompt.length);
@@ -67,6 +75,7 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
   expect(main.querySelector('#copy-chat')?.textContent).toBe('Copy chat prompt');
   expect(main.querySelector('#copy-request')?.textContent).toBe('Copy connection prompt');
   expect(main.querySelector('#chat-only #chat-text')?.textContent).toContain('Don’t save, schedule or publish it.');
+  expect(main.querySelector('#chat-text')?.textContent).toMatch(/one short message.*customers to do.*public facts.*plain UK English.*ready to copy.*Don’t use tools/);
   expect(main.querySelector('#chat-text')?.textContent).not.toMatch(/https:|kanosena|mcp/i);
   expect(main.querySelector('#chat-only button[hidden]')?.id).toBe('copy-chat');
   expect(main.querySelector('#review blockquote')).toBeTruthy();
@@ -94,7 +103,10 @@ it.each(paths)('explains both consent screens before connection actions on %s', 
     'Allow access bundles saving, import and deletion, you grant all three', 'Too broad or unsure?', 'Cancel',
     'draft in chat', 'A prompt can’t limit access', 'Choices apply to this connection only',
     'Disconnect old entries first', 'Sign in yourself in a browser', 'remote MCP with OAuth, PKCE and automatic registration',
-    'Confirm the exact draft before saving',
+    'Use the connection prompt on its own', 'Sign-in may be unavailable',
+    'leave them all unticked for read-only access', 'along with your business ID',
+    'Earlier draft access needs fresh sign-in and explicit consent', 'Unchanged read-only connections can stay as they are',
+    'saveDraftsForReview', 'Never use a scheduling tool instead', 'Confirm the exact draft before saving',
     'The connection can’t schedule or publish',
   ]) expect(words).toContain(term);
   expect(words).not.toMatch(/full access|only you can schedule/i);
