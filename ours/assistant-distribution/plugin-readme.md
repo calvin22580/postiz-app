@@ -1,23 +1,34 @@
 # Kanosena
 
-Start with a post you can copy. Try this with your own facts.
+Start with one post you can copy. Try this example with your own facts.
 
 > We mend jacket cuffs. Customers ask whether to bring the whole jacket. We need it to match the fabric. Write one short post answering that question in plain UK English. Leave it in chat. Don’t use tools or save anything.
 
-You can draft in chat without a connection. The **kanosena-start** skill can also help you check an existing connection or prepare one draft for Calendar. This private package includes a remote connection to `https://app.kanosena.com/api/connector` and runs no local server.
+Writing in chat needs no connection. The **kanosena-start** skill can also help check an existing connection or prepare one draft for Calendar. This private package points to `https://app.kanosena.com/api/connector` and runs no local server.
 
-## Before you connect
+## Choose access for this business
 
-Use an existing invited Kanosena account with AI assistants enabled. Check privately for a matching connection first. Stop if the address differs. Sign in yourself through your app’s OAuth prompt. Check the domain, requesting app, account, business and permissions. Never give an assistant passwords, keys, codes, tokens or settings. If asked for client credentials, stop. Keep confirmation prompts on.
+Use an existing invited Kanosena account with AI assistants enabled. Check for an existing connection privately. Stop if the address differs or the app asks for client credentials. Sign in yourself. Check the domain, requesting app, return address, account and business. Never send an assistant passwords, keys, codes, tokens or settings. Keep confirmation prompts on.
 
-Your app and its provider may receive unpublished posts, settings, channels, media and shared business facts. Choose read-only when offered if you just want to check your calendar. Draft access can also allow Discord channel or Pinterest board lookups, public media imports and permanent deletion of waiting drafts and replies saved by any assistant for this business. Imports contact the source and create a public copy. Adjustments may replace it. Media checks may fetch URLs and optional shortening can send links to another service. A prompt cannot restrict these permissions. Cancel if you do not accept them.
+- **Read-only**. Choose **Allow access** with no ticks. The app and its provider can receive team data including unpublished posts, settings, channels, media links and shared business facts. You can read existing drafts. New drafts stay in chat.
+- **Allow draft saves**. For one draft, tick just this option if offered. It includes enabled Discord channel and Pinterest board lookups. Leave both optional extras off.
+- **Import pictures and videos from public links**. The source gets a request. Anyone with the link can view the copy. Adjusting it can replace the imported file.
+- **Permanently delete waiting drafts**. This covers drafts saved for this business by any assistant, including past connections, and their replies. There is no undo.
 
-Earlier grants require reconnection. To request saving, reconnect yourself, choose draft access if offered and refresh the tools in a new session. Access still depends on your app, account and business. If sign-in fails, only read tools appear or you lack a connected channel or active plan or trial, keep the post in chat.
+Each extra needs draft saves and a separate tick. Unticking saves clears both choices. A prompt cannot limit permissions. Even with both extras off, checks may fetch attachment URLs more than once. If enabled, shortening can send eligible URLs and the business ID to a configured provider and create redirects before saving completes. This skill keeps shortening off. Channel rules can still remove links.
+
+## Check earlier connections
+
+Older combined draft permissions require fresh approval. Unchanged read-only access can continue. Reconnecting can add a connection and leave earlier permissions active. Each member manages their own connections.
+
+Before reconnecting, open [AI assistants](https://app.kanosena.com/connect-claude) for that business. In **Connected apps**, choose **Disconnect** for each unwanted entry for this app. If old entries for it are indistinguishable, disconnect all of those. Remove stale connections in the assistant too. Removing them there alone does not revoke access. Other connections, drafts and media remain. The app may retain shared data and work already started may finish.
+
+Review permissions again yourself. If your sign-in session, business or permissions change, reload and check again. Cancel leaves existing connections unchanged. If approval is uncertain, check Connected apps first. After approval, start a new session and refresh the tool list. If sign-in fails, access is read-only, the save tool is missing or there is no suitable connected channel or active plan or trial, keep the draft in chat.
 
 ## Review one draft
 
-Ask to save one post for review. Confirm the exact words, account, channel, destination, links, media and local date, time and time zone first. A suggested time does not schedule anything. The assistant cannot approve, schedule or publish.
+Give permission before a destination lookup. Confirm the exact words, business, account, channel, destination, settings, links, media, local date, time and time zone separately before saving. Confirm again after any change. The assistant cannot approve, schedule or publish.
 
-Follow the returned link including its `#draft=` reference. Sign in yourself if needed and reopen it. Check the business and choose **Open in calendar**. Find the exact waiting draft on the right day, highlighted where verified. Check the full text, replies, links, media, destination, account and time in the editor. If unsure, check Calendar before making another request. A second save could create a duplicate.
+Follow the returned link including its `#draft=` reference. Sign in yourself if needed and reopen it. Check the business. Choose **Open in calendar** or **View day** if that is the only option. Only a verified match is highlighted. A day view alone does not identify the draft. Match the local day, time, channel and preview. Stop if missing, changed or unclear. Select the waiting draft in the ordinary Calendar editor. Check the full text, replies, links, media, account, destination and time. An authorised team member can schedule there separately.
 
-Choose **Disconnect** for the matching app in [AI assistants](https://app.kanosena.com/connect-claude). This stops that connection only. Other connections, saved drafts and media remain. The app may retain information it received. For help, contact support@kanosena.com.
+A save can persist after an error. Check Calendar before another request to avoid duplicates. For help, contact support@kanosena.com.

@@ -33,7 +33,7 @@ test('unexpected files and links never become part of the release', (t) => {
   writeFileSync(extra, 'surprise');
   assert.throws(() => verify(output, validators), /Unexpected file/);
   rmSync(extra);
-  writeFileSync(join(output, 'archives/kanosena-codex-0.1.3.zip'), 'changed');
+  writeFileSync(join(output, 'archives/kanosena-codex-0.1.4.zip'), 'changed');
   assert.throws(() => verify(output, validators), /Different content/);
 });
 
@@ -67,14 +67,30 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => value.extensions['com.openai'].review.test_cases.negative.pop(),
   ],
-  ['stale Codex release', manifest, (value) => (value.version = '0.1.2')],
+  ['stale Codex release', manifest, (value) => (value.version = '0.1.3')],
   [
     'stale Claude release',
     claude + '.claude-plugin/plugin.json',
-    (value) => (value.version = '0.1.2'),
+    (value) => (value.version = '0.1.3'),
+  ],
+  [
+    'exclusive scheduling claim',
+    manifest,
+    (value) =>
+      (value.extensions['com.openai'].review.test_cases.negative[0].description =
+        'Only the owner can schedule.'),
+  ],
+  [
+    'combined draft access in listing',
+    manifest,
+    (value) =>
+      (value.interface.longDescription = value.interface.longDescription.replace(
+        'Leave both optional extras off',
+        'Turn on all permissions'
+      )),
   ],
   ['wrong portable release', portable + 'plugin.json', (value) => (value.version = '1.0.0')],
-  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.3')],
+  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.4')],
   ['altered Registry icon', 'registry/server.json', (value) => (value.icons[0].src += '?other')],
   ['wrong Registry guide', 'registry/server.json', (value) => (value.websiteUrl += '#private')],
   ['wrong portable guide', portable + 'plugin.json', (value) => (value.homepage += 'other/')],
@@ -169,12 +185,40 @@ for (const [scenario, base, path, original, replacement] of [
     '/api/connector',
     '/api/connector?resource=other',
   ],
+  [
+    'automatic revocation claim',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    'leave earlier permissions active',
+    'revoke earlier permissions automatically',
+  ],
+  [
+    'missing save side effect',
+    claude,
+    'README.md',
+    'fetch attachment URLs',
+    'check attachments locally',
+  ],
+  [
+    'day view treated as a verified match',
+    portable,
+    'skills/kanosena-start/SKILL.md',
+    'A day view alone does not identify',
+    'A day view alone identifies',
+  ],
+  [
+    'reused tool list',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    'new session and refresh the tool list',
+    'cached session',
+  ],
   ['wrong disconnect URL', claude, 'README.md', '/connect-claude', '/connect-claude/'],
   [
     'stale access advice',
     portable,
     'README.md',
-    'Earlier grants require reconnection',
+    'Older combined draft permissions require fresh approval',
     'Earlier grants still work',
   ],
 ]) {
@@ -185,3 +229,12 @@ for (const [scenario, base, path, original, replacement] of [
     assert.throws(() => checkFormats(files, validators), assert.AssertionError);
   });
 }
+
+test('rejects a different logo even when shared by every format', () => {
+  const files = candidates();
+  for (const base of [claude, codex, portable]) {
+    const icon = base + 'assets/kanosena.png';
+    files[icon] = Buffer.concat([files[icon], Buffer.from('extra')]);
+  }
+  assert.throws(() => checkFormats(files, validators), /Different local logo/);
+});

@@ -12,7 +12,7 @@ const json = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 export const digest = (data) => createHash('sha256').update(data).digest('hex');
 
 const name = 'kanosena';
-const version = '0.1.3'; // Package version, independent of the MCP server and protocol.
+const version = '0.1.4'; // Package version, independent of the MCP server and protocol.
 const url = 'https://app.kanosena.com/api/connector';
 const remote = { type: 'streamable-http', url };
 const schema = 'https://agent-plugins.org/schemas/1.0.0/';
@@ -26,7 +26,7 @@ const manifest = {
   version,
   author,
   description:
-    'Draft a social post in chat and save it in Kanosena for calendar review with your permission.',
+    'Write one post in chat or confirm a draft to save for review in Kanosena’s Calendar.',
   homepage: 'https://kanosena.com/ai-assistants/',
   license: 'AGPL-3.0-only',
 };
@@ -41,20 +41,24 @@ const listing = {
   displayName: 'Kanosena',
   shortDescription: 'Save social drafts for review',
   longDescription: [
-    'Turn a customer question into one social post using facts you confirm. Keep the words in chat if you cannot connect or save. With an invited Kanosena account and AI assistants enabled, check your channels, calendar and media library. Use shared business facts and writing preferences where available.',
-    'Sign in yourself. Check the app, business and permissions. Your app and its provider may receive unpublished posts, settings, media and shared facts. Access starts read-only. Earlier grants require reconnection. Choosing draft access does not guarantee a save.',
-    'Draft access can also allow Discord channel or Pinterest board lookups, public media imports and permanent deletion of waiting drafts and replies saved by any assistant for this business. Media checks may fetch URLs and optional shortening may send links to another service. A prompt cannot restrict permissions.',
-    'Saving needs draft access, a connected channel and an active plan or trial. Confirm the exact post, account, channel, destination, links, media and local date, time and time zone before saving. Follow the review link, choose Open in calendar and check the full draft on the right day. Only you decide whether to schedule. The assistant cannot approve, schedule, publish or change scheduled posts.',
+    'Answer a customer question in one social post using facts you confirm. Start in chat without a connection. For Calendar, use an invited Kanosena account with AI assistants enabled. Sign in yourself. Check the domain, requesting app, return address, account and business.',
+    'Read-only is the starting point. Choose Allow access with no ticks. Your app and provider can receive team data including unpublished posts, settings, channels, media links and shared business facts. Existing drafts are readable. New drafts stay in chat.',
+    'For one draft, tick Allow draft saves if offered. This includes enabled Discord channel and Pinterest board lookups. Leave both optional extras off. Each requires saves and a separate tick. Public import contacts the source and creates a copy anyone with its link can view. Adjusting it can replace that copy. Permanent deletion covers waiting drafts saved for this business by any assistant, including past connections, and their replies. There is no undo. A prompt cannot limit access.',
+    'Even with both extras off, checks may fetch attachment URLs more than once. If enabled, shortening can send eligible URLs and the business ID to a configured provider and create redirects before saving completes. The starter keeps shortening off. Channel rules can still remove links.',
+    'Older combined draft permissions require fresh approval. Unchanged read-only access can continue. Reconnecting can add a connection and leave earlier permissions active. Each member manages their own connections. Before reconnecting, disconnect unwanted entries for this app and business in AI assistants → Connected apps, including all matching old entries if they are indistinguishable. Remove stale connections in the assistant too. Other connections, drafts and media remain. The app may retain shared data and work already started may finish.',
+    'Review permissions yourself. Never send an assistant credentials or settings. If your sign-in session, business or permissions change, reload and check again. Cancel leaves existing connections unchanged. Check Connected apps if approval is uncertain. After approval, start a new session and refresh the tool list. Saving requires the save tool, a suitable connected channel and an active plan or trial. If any is missing or permissions look wrong, keep the draft in chat.',
+    'Give permission before a destination lookup. Confirm the exact words, business, account, channel, destination, settings, links, media, local date, time and zone before saving. Follow the review link and check the business. Choose Open in calendar or View day if that is the only option. Only a verified match is highlighted. A day view alone does not identify the draft. Select the exact waiting draft and check everything including replies in the ordinary Calendar editor. An authorised team member can schedule there separately. The assistant cannot approve, schedule or publish. A save can persist after an error. Check Calendar before another request.',
   ].join('\n\n'),
   developerName: author.name,
   category: 'Productivity',
   capabilities: [
     'Check channels and posts',
     'Read a shared business profile',
-    'Find media and import public copies with draft access',
-    'Look up Discord channels or Pinterest boards where enabled',
+    'Find media in the library',
+    'Import public media copies with separate permission alongside draft saves',
+    'Look up Discord channels or Pinterest boards with draft access where enabled',
     'Save drafts for calendar review',
-    'Remove waiting assistant drafts',
+    'Permanently delete waiting assistant drafts and replies with separate permission alongside draft saves',
   ],
   websiteURL: manifest.homepage,
   supportURL: support,
@@ -76,7 +80,7 @@ const openAI = {
   publication: {
     release_notes:
       version +
-      ' starts with one post in chat, checks the destination before saving and keeps the full review link. Earlier grants require reconnection.',
+      ' explains separate import and deletion permissions, fresh approval for older combined draft access and how to check a saved draft in Calendar.',
   },
 };
 const auth = {

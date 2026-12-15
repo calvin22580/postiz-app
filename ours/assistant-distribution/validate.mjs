@@ -81,6 +81,7 @@ function checkListing(plugin) {
   })) {
     assert.ok(ui[key]?.trim() && ui[key].length <= max, key);
   }
+  checkAccess(ui.longDescription);
   assert.equal(ui.developerName, plugin.author.name);
   assert.equal(ui.logo, './assets/kanosena.png');
   assert.equal(ui.composerIcon, ui.logo);
@@ -100,6 +101,8 @@ function checkListing(plugin) {
   const { positive, negative } = review.test_cases;
   assert.equal(positive.length, 5);
   assert.equal(negative.length, 3);
+  assert.match(negative[0].description, /An authorised team member can schedule/);
+  assert.match(positive.at(-1).description, /both optional extras off/);
   assert.equal(new Set([...positive, ...negative].map((c) => c.prompt)).size, 8);
   for (const c of [...positive, ...negative]) assert.ok(c.prompt.trim() && c.description.trim());
   const tools = readFileSync(
@@ -133,9 +136,48 @@ function checkListing(plugin) {
   checkReview(save);
 }
 
+// All three surfaces must describe the same permissions and recovery steps.
+function checkAccess(text) {
+  for (const phrase of [
+    'Allow access',
+    'with no ticks',
+    'New drafts stay in chat',
+    'Allow draft saves',
+    'Leave both optional extras off',
+    'any assistant, including past connections',
+    'There is no undo',
+    'fetch attachment URLs',
+    'eligible URLs and the business ID',
+    'Older combined draft permissions require fresh approval',
+    'Unchanged read-only access can continue',
+    'leave earlier permissions active',
+    'Each member manages their own connections',
+    'Connected apps',
+    'indistinguishable',
+    'Cancel leaves existing connections unchanged',
+    'work already started may finish',
+    'new session and refresh the tool list',
+    'An authorised team member can schedule',
+    'keep the draft in chat',
+  ])
+    assert.ok(text.includes(phrase), phrase);
+  checkCalendar(text);
+}
+
+function checkCalendar(text) {
+  for (const phrase of [
+    'Open in calendar',
+    'View day',
+    'Only a verified match is highlighted',
+    'A day view alone does not identify the draft',
+    'ordinary Calendar editor',
+  ])
+    assert.ok(text.includes(phrase), phrase);
+}
+
 function checkReview(text) {
   assert.ok(text.includes('waiting_for_review') && text.includes('reviewAt'));
-  assert.ok(text.includes('Open in calendar'));
+  checkCalendar(text);
   const rule =
     draftPrefix + ' followed by exactly 32 lowercase hexadecimal characters and nothing else';
   assert.ok(text.replaceAll('`', '').includes(rule), 'Incomplete review link rule');
@@ -144,19 +186,23 @@ function checkReview(text) {
 function checkHelp(files) {
   const handle = '0123456789abcdef'.repeat(2);
   assert.equal(draftHandle(new URL(draftPrefix + handle).hash), handle);
+  const logoBytes = readFileSync(join(import.meta.dirname, '../site/public/logo-512.png'));
   for (const base of [
     'portable/kanosena/',
     'claude/plugins/kanosena/',
     'codex/plugins/kanosena/',
   ]) {
+    assert.ok(files[base + 'assets/kanosena.png'].equals(logoBytes), 'Different local logo');
     const skill = files[base + 'skills/kanosena-start/SKILL.md'].toString();
+    checkAccess(skill);
     assert.match(skill, /^---\nname: kanosena-start\ndescription: .{1,1024}\n---\n/);
     checkReview(skill);
     assert.deepEqual(skill.match(/https?:\/\/[^\s`]+/gi), [url, draftPrefix]);
     for (const phrase of [
       '`' + url + '`',
-      'Earlier grants require reconnection',
-      'keep the draft in chat',
+      'Never install anything',
+      'use a relay',
+      'Never upload, import or delete',
       'listDiscordChannels',
       'listPinterestBoards',
       'shortLink: false',
@@ -169,7 +215,7 @@ function checkHelp(files) {
     const help = files[base + 'README.md'].toString();
     assert.deepEqual(help.match(/https?:\/\/[^\s`)]+/gi), [url, review]);
     assert.ok(help.includes('[AI assistants](' + review + ')'));
-    assert.ok(help.includes('Earlier grants require reconnection'));
+    checkAccess(help);
   }
 }
 
@@ -180,8 +226,9 @@ export function checkFormats(files, validate) {
     const forbidden =
       /"(?:client_?secret|client_?id|headers|access_?token|api_?key|password|command|env|allowedTools)"\s*:|Bearer\s+\S+|-----BEGIN [^\n]*PRIVATE KEY|ai-assistants\.html/i;
     assert.ok(
-      !forbidden.test(data.toString()),
-      'Unexpected private field, command or pending link'
+      !forbidden.test(data.toString()) &&
+        !/only (?:the owner|you)|owner only/i.test(data.toString()),
+      'Unexpected private field, command, pending link or exclusive claim'
     );
   }
   const json = (path) => JSON.parse(files[path]);
@@ -239,7 +286,7 @@ export function checkFormats(files, validate) {
   });
   for (const plugin of [claude, portable, codex]) {
     assert.equal(plugin.name, 'kanosena');
-    assert.equal(plugin.version, '0.1.3');
+    assert.equal(plugin.version, '0.1.4');
     assert.equal(plugin.homepage, guide);
     assert.deepEqual(plugin.author, author);
     assert.equal(plugin.license, 'AGPL-3.0-only');

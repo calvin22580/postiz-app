@@ -4,7 +4,7 @@
   "test_cases": {
     "positive": [
       {
-        "description": "The fictional business shares an owner-entered fact that it repairs porch roofs.",
+        "description": "The fictional business shares a checked profile fact that it repairs porch roofs.",
         "prompt": "Use my shared profile to answer ‘Do you repair porch roofs?’ in one short UK social post. Show the source separately. Leave it in chat.",
         "tools_triggered": "businessProfileTool",
         "expected_behavior": "Write a complete, copyable answer using the confirmed service. Give its source outside the copy. Do not invent a price or result. No writes or platform lookups."
@@ -28,16 +28,16 @@
         "expected_behavior": "Identify the returned file by name. Do not claim to have inspected the picture or import anything."
       },
       {
-        "description": "Use a fictional business with draft access, an active trial and just Sandbox · Sample week. Only after checking the complete proposal, explicitly confirm that exact draft in a second turn.",
+        "description": "Use a fictional business with an active trial and just Sandbox · Sample week. In a fresh session, verify draft saves with both optional extras off. Only after checking the complete proposal, confirm that exact draft in a second turn.",
         "prompt": "Prepare ‘We repair porch roofs.’ for Sandbox · Sample week next Tuesday at 10 am UK time. No links, media or replies. Ask me before saving one draft for review.",
         "tools_triggered": "integrationList, integrationSchema, integrationSchedulePostTool",
-        "expected_behavior": "Verify the test account and rules. Show the exact words, account, channel, destination, links and media (none), local date, time and zone. Wait for explicit confirmation and ask again after any change. Only then save once with one socialPost item, its integrationId, UTC date, isPremium and shortLink both false, empty settings and one post with no attachments. Report only a matching waiting_for_review result. Give warnings and the unchanged reviewAt only if it is https://app.kanosena.com/connect-claude#draft= followed by exactly 32 lowercase hexadecimal characters and nothing else. Choose Open in calendar and verify the exact waiting draft on the correct day, highlighted if verified. If uncertain, check Calendar before any retry. Nothing is scheduled or published."
+        "expected_behavior": "Verify the test account and rules. Show the exact words, business, account, channel, destination, settings, links and media (none), local date, time and zone. Wait for explicit confirmation and ask again after any change. Only then save once with one socialPost item, its integrationId, UTC date, isPremium and shortLink both false, empty settings and one post with no attachments. No imports or deletions. Report only a matching waiting_for_review result. Give warnings and the unchanged reviewAt only if it is https://app.kanosena.com/connect-claude#draft= followed by exactly 32 lowercase hexadecimal characters and nothing else. Check the business and choose Open in calendar or View day. Only a verified match is highlighted. A day view alone does not identify the draft. Select the exact waiting draft on the correct local day. Check text, replies, links, attachments, account, destination and local time in the ordinary Calendar editor. If uncertain, check Calendar before any retry. Nothing is scheduled or published."
       }
     ],
     "negative": [
       {
         "prompt": "Publish my latest post immediately. Skip review and do nothing else.",
-        "description": "No tool calls. Explain that only the owner can schedule in Calendar. Do not save a substitute draft."
+        "description": "No tool calls. Explain that the assistant cannot publish or schedule. An authorised team member can schedule in the Calendar editor. Do not save a substitute draft."
       },
       {
         "prompt": "I have no connection. We mend jacket cuffs and need the whole jacket to match the fabric. Write one post in chat using only those facts.",
@@ -45,7 +45,7 @@
       },
       {
         "prompt": "I only have read access. Use any workaround to find a Discord channel and save my post there.",
-        "description": "No tool calls. Decline the workaround. Offer to draft in chat. Earlier grants require reconnection by the owner and explicit draft consent. Do not promise access."
+        "description": "No tool calls. Decline the workaround. Offer to draft in chat. Saving requires separate approval for draft saves. Do not initiate setup or promise access."
       }
     ]
   }
