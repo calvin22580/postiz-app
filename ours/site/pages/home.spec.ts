@@ -44,9 +44,9 @@ it('has a complete static sample and limits new connections to supported account
   expect(home.querySelector('footer [href="/connected-accounts/"]')?.textContent).toBe('Account eligibility');
   expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toBe('Can I connect X?');
   expect(accounts.querySelector('#earlier')?.textContent).toContain('Check Add Channel in your calendar');
-  expect(home.querySelector('.assistant blockquote')?.textContent).toContain(
-    'exact text, account, destination, photo and local time. Wait for my confirmation before saving one draft',
-  );
+  const example = home.querySelector('.assistant blockquote')?.textContent;
+  expect(example).toContain('Show me the full post in chat for review. Stop there.');
+  expect(example).not.toMatch(/after connecting|sav(?:e|ing)/i);
 });
 
 it('links to assistant setup and keeps draft review separate from scheduling', () => {
