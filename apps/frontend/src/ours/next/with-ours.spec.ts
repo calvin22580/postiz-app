@@ -11,7 +11,7 @@ it('removes only the remote wallet font on both sign-in builds', () => {
   const file = require.resolve('@solana/wallet-adapter-react-ui/styles.css');
   const css = readFileSync(file, 'utf8');
   const { module } = config.webpack({ module: { rules: [] } }, {});
-  const rule = module.rules.find(({ test }) => test.test(file));
+  const rule = module.rules.find(({ test }: { test: RegExp }) => test.test(file));
   const turbo = config.turbopack.rules['**/node_modules/@solana/wallet-adapter-react-ui/styles.css'];
 
   expect(rule.use).toEqual(turbo.loaders);
