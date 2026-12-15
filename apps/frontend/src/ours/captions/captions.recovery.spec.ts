@@ -298,7 +298,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     };
 
     it('keeps a verified pick across a clean refresh but discards confirmation', async () => {
-      const { read, refresh, refreshChannels, approve } = await open();
+      const { read, refresh, channels, refreshChannels, approve } = await open();
       fireEvent.click(approveAll());
       let settle!: (response: Response) => void;
       read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
@@ -308,8 +308,15 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       await act(async () => { settle(jsonResponse([...options].reverse())); await pending; });
       expect(picker().value).toBe(secondId);
       expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
-      await act(async () => { await refreshChannels(); });
+      fireEvent.click(approveAll());
+      expect(confirm()).toBeTruthy();
+      let finish!: () => void;
+      channels.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve([channel]); }));
+      await act(async () => { pending = refreshChannels(); });
+      blocked();
+      await act(async () => { finish(); await pending; });
       expect(picker().value).toBe(secondId);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
       expect(approveAll().textContent).toContain('3 waiting');
       expect(approve).not.toHaveBeenCalled();
     });

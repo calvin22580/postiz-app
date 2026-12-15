@@ -150,6 +150,23 @@ describe('demo copy for a first week', () => {
     }
   });
 
+  it('recognises the original service in an older caption with a complete 120-character theme', async () => {
+    const service = 'Repairing and repainting timber sash windows with matching timber and traditional hand glazing in older homes';
+    const theme = 'Spotlight: ' + service;
+    expect(theme).toHaveLength(120);
+    const facts = [roof[0], fact('services', service)];
+    const input = {
+      facts, theme, savedService: service, platform: 'facebook' as const,
+      tone: 'warm', day: 'Monday', attempt: 0,
+      current: `In the spotlight this week at Example Roofing: ${service}. Get in touch to find out more.`,
+    };
+    const { raw } = await writer.rewrite(input);
+    expect(groundCaptions(raw, facts, 1).captions[0].facts).toEqual(facts);
+    await expect(writer.rewrite({ ...input, current: 'An unrelated edit.' })).rejects.toThrow('no other version');
+    await expect(writer.rewrite({ ...input, facts: [roof[0], fact('services', service + '.')] }))
+      .rejects.toThrow('no other version');
+  });
+
   it('keeps long qualifications intact, respects shorter platforms and rewrites saved themes safely', async () => {
     const prefix = 'We replace clay tiles on pitched roofs. '.repeat(9);
     const facts = [

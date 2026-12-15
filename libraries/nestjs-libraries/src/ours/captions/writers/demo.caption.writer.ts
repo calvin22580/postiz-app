@@ -373,6 +373,9 @@ export class DemoCaptionWriter implements CaptionWriter {
         // terminal full stop. Only use a saved fact still in the profile.
         if (input.savedService !== undefined && idea.facts[1].value !== input.savedService) return false;
         const service = idea.facts[1].value.trim();
+        // A complete 120-character theme may belong to an older template
+        // that introduced the business before the service.
+        if (input.savedService && idea.theme === input.theme && input.current.includes(service)) return true;
         return input.current.startsWith(service + '\n\n') ||
           input.current.startsWith(sentence(service) + '\n\n');
       }
