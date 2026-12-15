@@ -35,18 +35,19 @@ details out of the evidence.
 
 ## Hosted portal acceptance
 
-- [ ] Inspect the actual `OURS_STRIPE_PORTAL_CONFIGURATION` or default.
+- [ ] Inspect the switch configuration in `OURS_STRIPE_PORTAL_CONFIGURATION`.
   [Stripe's portal](https://docs.stripe.com/customer-management) cannot offer
   two prices for the same product and interval together. Confirm it accepts
   the three distinct products and only their intended prices. Disable quantity
   changes, discounts and unsupported transitions. Verify the
   [switch confirmation](https://docs.stripe.com/customer-management/portal-deep-links)
   shows the expected immediate invoice and amount for each permitted switch.
-- [ ] Test the ordinary management link separately. Owners must still reach
-  invoices, card changes and cancellation with an invalid switch price or
-  with `OURS_TRIAL_ONLY=true`. Switches offered directly by Stripe bypass
-  app checks. Keep them disabled while purchases are closed. If hosted
-  settings cannot enforce the intended offer, hold the rollout.
+- [ ] Verify read access to portal configurations. Check that the active
+  default allows cancellation and disables subscription updates. Test
+  invoices, card changes and cancellation through the ordinary management
+  link with an invalid switch price, an unverified first payment and
+  `OURS_TRIAL_ONLY=true`. Check that the hosted page offers no switch.
+  If hosted settings cannot enforce this, hold the rollout.
 - [ ] Verify the first paid month, both full-period upgrades (£70 then £150
   at the GBP amounts above, before VAT) and a real mid-period proration.
   Inspect the latest invoice and each credit's exact prior paid debit.
@@ -59,7 +60,8 @@ details out of the evidence.
 ## Delayed payment and recovery
 
 - [ ] At Starter 25/25, deliver an active Growth update with £70 outstanding.
-  Schedule 26 must fail. After payment, deliver only signed
+  Schedule 26 must fail. Request Pro and check that only management opens.
+  Repeat with an unpaid earlier credit. After payment, deliver only signed
   [`invoice.paid`](https://docs.stripe.com/billing/subscriptions/webhooks).
   Expect Growth 25/50, then 26/50 after one schedule. Repeat the same event
   and confirm usage and billing date stay unchanged. Replay after cancellation

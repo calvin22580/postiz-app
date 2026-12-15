@@ -44,15 +44,23 @@ const fakeStripe = (
   } = {}
 ) => {
   const store = new Map((opts.customers ?? []).map((c) => [c.id, { ...c }]));
+  const config = {
+    id: 'bpc_manage', active: true, is_default: true, livemode: false,
+    features: { subscription_update: { enabled: false }, subscription_cancel: { enabled: true } },
+  };
   const calls = {
+    configurations: vi.fn(async () => ({ data: [config] })),
+    invoice: vi.fn(async (_id: string, _params: Stripe.InvoiceRetrieveParams): Promise<Stripe.Invoice> => {
+      throw new Error('No previous invoice');
+    }),
     checkout: vi.fn(async (_p: Stripe.Checkout.SessionCreateParams) => ({ url: 'https://checkout.stripe.test/c' })),
     portal: vi.fn(async (_p: Stripe.BillingPortal.SessionCreateParams) => ({ url: 'https://billing.stripe.test/p' })),
     prices: vi.fn(async (_p: Stripe.PriceListParams) => ({ data: opts.prices ?? [price()] })),
     retrieve: vi.fn(async (_id: string) => {
       if (opts.sub === 'missing') throw Object.assign(new Error('No such subscription'), { code: 'resource_missing' });
-      return opts.sub ?? subscription();
+      return opts.sub ?? opts.subs?.[0] ?? subscription();
     }),
-    list: vi.fn(async (_p: Stripe.SubscriptionListParams) => ({ data: opts.subs ?? [] })),
+    list: vi.fn(async (_p: Stripe.SubscriptionListParams) => ({ data: opts.subs ?? [], has_more: false })),
     search: vi.fn(async (_p: Stripe.CustomerSearchParams) => ({ data: opts.customers ?? [] })),
     createCustomer: vi.fn(async (p: Stripe.CustomerCreateParams, _o?: Stripe.RequestOptions) => {
       store.set('cus_new', { id: 'cus_new', email: p.email ?? null });
@@ -65,12 +73,13 @@ const fakeStripe = (
     retrieveCustomer: vi.fn(async (id: string) => {
       const customer = store.get(id);
       if (!customer) throw Object.assign(new Error('No such customer'), { code: 'resource_missing' });
-      return { email: null, ...customer };
+      return { email: null, livemode: false, metadata: { organizationId: 'org-1' }, ...customer };
     }),
   };
   const stripe = {
     checkout: { sessions: { create: calls.checkout } },
-    billingPortal: { sessions: { create: calls.portal } },
+    billingPortal: { sessions: { create: calls.portal }, configurations: { list: calls.configurations } },
+    invoices: { retrieve: calls.invoice },
     prices: { list: calls.prices },
     subscriptions: { retrieve: calls.retrieve, list: calls.list },
     customers: {
@@ -80,7 +89,7 @@ const fakeStripe = (
       ...(opts.noRetrieve ? {} : { retrieve: calls.retrieveCustomer }),
     },
   } as unknown as Stripe;
-  return { stripe, calls, store };
+  return { stripe, calls, store, config };
 };
 
 // a fresh idempotency key for each attempt to create the organisation's customer
@@ -247,19 +256,18 @@ describe('StripePaymentProvider', () => {
     expect(billingUpdateFor(sub)).toMatchObject({ state: 'live', planKey: 'starter' });
   });
 
-  it.each(['quantity', 'price', 'mode', 'multiple items', 'truncated', 'product'])(
+  it.each(['quantity', 'price', 'multiple items', 'truncated', 'product'])(
     'keeps management and cancellation available when the current %s prevents a switch', async (fault) => {
       const sub = paidSubscription();
       const item = sub.items.data[0];
       switch (fault) {
         case 'quantity': item.quantity = 2; break;
         case 'price': item.price.recurring!.interval_count = 2; break;
-        case 'mode': sub.livemode = item.price.livemode = true; break;
         case 'multiple items': sub.items.data.push(item); break;
         case 'truncated': sub.items.has_more = true; break;
         case 'product': item.price.product = monthlyPrice(growth).product; break;
       }
-      const { stripe, calls } = fakeStripe({ sub, subs: [sub] });
+      const { stripe, calls } = fakeStripe({ sub, subs: [sub], customers: [{ id: 'cus_1' }] });
       const provider = new StripePaymentProvider(stripe);
       const row = { paymentProvider: 'stripe', externalId: sub.id };
       await expect(provider.changePlan('org-1', growth, row)).rejects.toMatchObject({ status: 502 });
@@ -271,9 +279,96 @@ describe('StripePaymentProvider', () => {
     }
   );
 
+  it.each(['open', 'missing payments', 'prior unpaid', 'prior missing', 'prior line', 'paid'])(
+    'rechecks Growth and its credited Starter bill before Pro (%s)', async fault => {
+      const prior = paidSubscription().latest_invoice as Stripe.Invoice;
+      const source = paidSubscription({}, growth, 'gbp', prior);
+      const listed = structuredClone(source);
+      const bill = source.latest_invoice as Stripe.Invoice;
+      if (fault === 'open') Object.assign(bill, { status: 'open', amount_paid: 0, amount_remaining: 7000 });
+      if (fault === 'missing payments') bill.payments = undefined;
+      if (fault === 'prior unpaid') prior.amount_paid = 0;
+      if (fault === 'prior line') prior.lines.data[0].id = 'unrelated';
+      const pro = PAID_PLANS[2];
+      const { stripe, calls } = fakeStripe({
+        prices: [price(pro)], customers: [{ id: 'cus_1' }], subs: [listed], sub: source,
+      });
+      if (fault !== 'prior missing') calls.invoice.mockResolvedValue(prior);
+      const reserve = vi.fn();
+      const result = await new StripePaymentProvider(stripe).changePlan('org-1', pro, null, undefined, reserve);
+      expect(result).toEqual({ status: 'redirect', url: 'https://billing.stripe.test/p' });
+      expect(calls.retrieve).toHaveBeenCalledWith(source.id, { expand: ['latest_invoice.payments'] });
+      if (fault.startsWith('prior') || fault === 'paid') {
+        expect(calls.invoice).toHaveBeenCalledWith(prior.id, { expand: ['payments'] });
+      }
+      expect(reserve).not.toHaveBeenCalled();
+      expect(calls.checkout).not.toHaveBeenCalled();
+      const request = calls.portal.mock.calls[0][0];
+      if (fault === 'paid') {
+        expect(request.flow_data?.type).toBe('subscription_update_confirm');
+      } else {
+        expect(request.flow_data).toBeUndefined();
+        expect(request.configuration).toBe('bpc_manage');
+      }
+    }
+  );
+
+  it.each(['unpaid', 'incomplete', 'past_due', 'paused', 'trialing', 'missing from list', 'multiple'])(
+    'offers only management for an unresolved linked subscription (%s)', async fault => {
+      const sub = paidSubscription();
+      const subs = [sub];
+      if (fault === 'missing from list') subs.pop();
+      else if (fault === 'multiple') subs.push(paidSubscription({ id: 'sub_2' }));
+      else sub.status = fault as Stripe.Subscription.Status;
+      const { stripe, calls } = fakeStripe({ customers: [{ id: 'cus_1' }], sub, subs });
+      await new StripePaymentProvider(stripe).changePlan('org-1', growth, { paymentProvider: 'stripe', externalId: sub.id });
+      expect(calls.checkout).not.toHaveBeenCalled();
+      expect(calls.portal.mock.calls[0][0].flow_data).toBeUndefined();
+    }
+  );
+
+  it.each(['provider', 'subscription', 'owner', 'mode', 'customer', 'customer owner', 'customer mode', 'deleted'])(
+    'does not open billing for a mismatched %s, even with a searchable customer', async fault => {
+      const sub = paidSubscription();
+      const row = { paymentProvider: 'stripe', externalId: sub.id };
+      const { stripe, calls, store } = fakeStripe({ customers: [{ id: 'cus_1' }], sub, subs: [sub] });
+      const owner = store.get('cus_1')!;
+      switch (fault) {
+        case 'provider': row.paymentProvider = 'other'; break;
+        case 'subscription': sub.id = 'sub_other'; break;
+        case 'owner': sub.metadata.organizationId = 'other'; break;
+        case 'mode': sub.livemode = true; break;
+        case 'customer': owner.id = 'cus_other'; break;
+        case 'customer owner': Object.assign(owner, { metadata: { organizationId: 'other' } }); break;
+        case 'customer mode': Object.assign(owner, { livemode: true }); break;
+        case 'deleted': owner.deleted = true; break;
+      }
+      const provider = new StripePaymentProvider(stripe);
+      expect(await provider.manageUrl('org-1', row)).toBeNull();
+      await expect(provider.changePlan('org-1', growth, row)).rejects.toMatchObject({ status: 502 });
+      expect(calls.portal).not.toHaveBeenCalled();
+      expect(calls.checkout).not.toHaveBeenCalled();
+      expect(calls.search).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['switches enabled', 'no cancellation', 'wrong mode', 'inactive'])(
+    'rejects an unsafe management portal (%s)', async fault => {
+      const { stripe, calls, config } = fakeStripe({ customers: [{ id: 'cus_1' }] });
+      if (fault === 'switches enabled') config.features.subscription_update.enabled = true;
+      if (fault === 'no cancellation') config.features.subscription_cancel.enabled = false;
+      if (fault === 'wrong mode') config.livemode = true;
+      if (fault === 'inactive') config.active = false;
+      const provider = new StripePaymentProvider(stripe);
+      await expect(provider.manageUrl('org-1', { paymentProvider: 'stripe', externalId: 'sub_1' }))
+        .rejects.toMatchObject({ status: 502 });
+      expect(calls.portal).not.toHaveBeenCalled();
+    }
+  );
+
   it('confirms a switch on Stripe’s portal when already paying', async () => {
     const paying = subscription({}, starter);
-    const { stripe, calls } = fakeStripe({ prices: [price(growth)], sub: paying, subs: [paying] });
+    const { stripe, calls } = fakeStripe({ prices: [price(growth)], sub: paying, subs: [paying], customers: [{ id: 'cus_1' }] });
     const result = await new StripePaymentProvider(stripe).changePlan('org-1', growth, {
       paymentProvider: 'stripe',
       externalId: 'sub_1',
@@ -295,7 +390,7 @@ describe('StripePaymentProvider', () => {
     await new StripePaymentProvider(stripe).changePlan('org-1', growth, { paymentProvider: 'none', externalId: null });
     expect(calls.createCustomer).not.toHaveBeenCalled();
     expect(calls.checkout).not.toHaveBeenCalled();
-    expect(calls.portal).toHaveBeenCalled();
+    expect(calls.portal.mock.calls[0][0].flow_data?.type).toBe('subscription_update_confirm');
   });
 
   it('reuses the customer after a plan ended, so invoices stay together', async () => {
@@ -306,21 +401,21 @@ describe('StripePaymentProvider', () => {
     expect(calls.checkout.mock.calls[0][0].customer).toBe('cus_1');
   });
 
-  it('doesn’t lock the owner out when the subscription on record no longer exists', async () => {
+  it('cannot start a second purchase when the recorded subscription cannot be found', async () => {
     const { stripe, calls } = fakeStripe({ sub: 'missing' });
-    const result = await new StripePaymentProvider(stripe).changePlan('org-1', growth, {
+    await expect(new StripePaymentProvider(stripe).changePlan('org-1', growth, {
       paymentProvider: 'stripe',
       externalId: 'sub_gone',
-    });
-    expect(result.status).toBe('redirect');
-    expect(calls.checkout.mock.calls[0][0].customer).toBe('cus_new');
+    })).rejects.toMatchObject({ status: 502 });
+    expect(calls.checkout).not.toHaveBeenCalled();
+    expect(calls.search).not.toHaveBeenCalled();
   });
 
   it('only opens the billing page for an organisation with a Stripe customer', async () => {
     const none = fakeStripe();
     expect(await new StripePaymentProvider(none.stripe).manageUrl('org-1', null)).toBeNull();
     expect(none.calls.createCustomer).not.toHaveBeenCalled();
-    const { stripe, calls } = fakeStripe();
+    const { stripe, calls } = fakeStripe({ customers: [{ id: 'cus_1' }] });
     expect(
       await new StripePaymentProvider(stripe).manageUrl('org-1', { paymentProvider: 'stripe', externalId: 'sub_1' })
     ).toBe('https://billing.stripe.test/p');
@@ -502,10 +597,10 @@ describe('StripePaymentProvider customer and email safety', () => {
       expect(await provider.manageUrl('org-1', none)).toBeNull();
       expect(calls.createCustomer).not.toHaveBeenCalled();
       expect(calls.updateCustomer).not.toHaveBeenCalled();
-      // a customer made by checkout is then found by the billing page
+      // An abandoned Checkout and a remembered customer confer no billing rights.
       await provider.changePlan('org-1', growth, none);
-      expect(await provider.manageUrl('org-1', none)).toBe('https://billing.stripe.test/p');
-      expect(calls.portal.mock.calls[0][0]).toMatchObject({ customer: 'cus_new' });
+      expect(await provider.manageUrl('org-1', none)).toBeNull();
+      expect(calls.portal).not.toHaveBeenCalled();
     });
   });
 

@@ -47,6 +47,7 @@ const makeService = (opts: { plan?: PlanRow | null; spent?: number; channels?: {
   });
   const repo = {
     getPlan: vi.fn(async () => plan),
+    billingForManagement: vi.fn(async () => plan?.externalId ? plan : null),
     startTrial: vi.fn(async (_org: string, trialEndsAt: Date) => {
       plan = plan || { plan: 'trial', trialEndsAt, paymentProvider: 'none', externalId: null, startedAt: new Date() };
       return plan;

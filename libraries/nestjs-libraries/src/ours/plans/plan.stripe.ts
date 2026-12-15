@@ -34,9 +34,6 @@ import type {
 
 const CHECKOUT_FAILED = 'We couldn’t open the payment page. Please try again, or get in touch and we’ll sort it out.';
 
-// Existing subscriptions to manage in the portal, including during collection.
-// Granting a plan is stricter (billingUpdateFor).
-export const LIVE_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = ['active', 'trialing', 'past_due'];
 // subscriptions that are over (or paused): the plan ends. "incomplete" means
 // the first payment hasn't gone through yet, so we wait.
 export const ENDED_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = [
@@ -128,25 +125,55 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     email?: string,
     openCheckout?: () => Promise<(checkoutId: string) => Promise<void>>
   ): Promise<PlanChangeResult> {
+    if (current?.externalId && current.paymentProvider !== this.name) {
+      throw new HttpException(CHECKOUT_FAILED, 502);
+    }
     const price = await this.priceFor(plan);
     try {
-      const customer = await this.customerFor(orgId, current, true, normalizeEmail(email));
-      const subscription = await this.liveSubscription(customer!);
-      if (subscription) {
-        // OURS (2026-12-14): check the existing item as well as the
-        // destination. Never turn an unsupported switch into a new Checkout.
+      const { customer, linked } = await this.customerFor(orgId, current, normalizeEmail(email));
+      const { data, has_more } = await this._stripe.subscriptions.list({ customer, status: 'all', limit: 10 });
+      const existing = data.filter(sub => !TERMINAL_SUBSCRIPTION_STATUSES.includes(sub.status));
+      const source = linked && !TERMINAL_SUBSCRIPTION_STATUSES.includes(linked.status) ? linked : existing[0];
+      if (source) {
+        // OURS (2026-12-15): list results can lag. Verify the selected
+        // subscription and its customer before any portal session.
+        if (!source.id || existing.some(sub => !this.matchesOwner(sub, sub.id, orgId, customer)) ||
+            (linked && linked.id !== source.id)) throw new HttpException(CHECKOUT_FAILED, 502);
+        const subscription = await this.ownedSubscription(orgId, source.id, customer);
+        if (!subscription || subscription.livemode !== price.livemode) {
+          throw new HttpException(CHECKOUT_FAILED, 502);
+        }
+        const manage = async () => ({ status: 'redirect' as const, url: await this.managementPage(customer) });
+        if (has_more !== false || existing.length !== 1 || existing[0].id !== source.id ||
+            subscription.status !== 'active' || subscription.pending_update || subscription.pause_collection) {
+          return await manage();
+        }
         const currentPlan = planForItem(subscription);
         const currentProduct = referenceId(subscription.items?.data?.[0]?.price?.product);
         const nextProduct = referenceId(price.product);
-        if (!currentPlan || subscription.livemode !== price.livemode ||
-            subscription.metadata?.organizationId !== orgId || customerId(subscription) !== customer ||
-            !currentProduct || !nextProduct || (currentPlan.key !== plan.key && currentProduct === nextProduct)) {
+        if (!currentPlan || !currentProduct || !nextProduct ||
+            (currentPlan.key !== plan.key && currentProduct === nextProduct)) {
           throw new HttpException(CHECKOUT_FAILED, 502);
         }
+        const listed = existing[0];
+        if (planForItem(listed)?.key !== currentPlan.key ||
+            listed.items.data[0].id !== subscription.items.data[0].id ||
+            listed.items.data[0].price.id !== subscription.items.data[0].price.id ||
+            referenceId(listed.items.data[0].price.product) !== currentProduct) return await manage();
+        // An upgrade can credit an unpaid bill. Require the very same
+        // payment chain as a grant, including every previous credit.
+        let decision: BillingUpdate;
+        try {
+          decision = billingUpdateFor(subscription, new Date(), await this.creditedInvoices(subscription));
+        } catch {
+          this._logger.warn('Could not verify the previous bill before a plan change');
+          return await manage();
+        }
+        if (decision.state !== 'live') return await manage();
         // already paying: confirm the switch on Stripe's portal, which shows
         // the prorated amount before anything is charged
         const session = await this._stripe.billingPortal.sessions.create({
-          customer: customer!,
+          customer,
           return_url: appUrl('/plan?billing=updated'),
           ...portalConfiguration(),
           flow_data: {
@@ -160,6 +187,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         });
         return { status: 'redirect', url: session.url };
       }
+      if (has_more) throw new HttpException(CHECKOUT_FAILED, 502);
       const metadata = { organizationId: orgId, plan: plan.key };
       const vat = pricingDisplay().vatRegistered;
       // recorded before the page exists, so a closure never misses it
@@ -167,7 +195,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       const session = await this._stripe.checkout.sessions.create({
         mode: 'subscription',
         currency: price.currency,
-        customer: customer!,
+        customer,
         line_items: [{ price: price.id, quantity: 1 }],
         client_reference_id: orgId,
         metadata,
@@ -197,21 +225,47 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   }
 
   async manageUrl(orgId: string, current: CurrentBilling | null) {
+    if (current?.paymentProvider !== this.name || !current.externalId) return null;
     try {
-      const customer = await this.customerFor(orgId, current, false);
-      if (!customer) {
-        return null;
-      }
-      const session = await this._stripe.billingPortal.sessions.create({
-        customer,
-        return_url: appUrl('/plan?billing=updated'),
-        ...portalConfiguration(),
-      });
-      return session.url;
+      const subscription = await this.ownedSubscription(orgId, current.externalId);
+      return subscription ? await this.managementPage(customerId(subscription)) : null;
     } catch {
       this._logger.error('Stripe portal failed');
       throw new HttpException('We couldn’t open your billing page. Please try again.', 502);
     }
+  }
+
+  private matchesOwner(sub: Stripe.Subscription, id: string, orgId: string, customer: string) {
+    return !!orgId && !!id && sub.object === 'subscription' && sub.id === id && sub.livemode === !this.isTest() &&
+      sub.metadata?.organizationId === orgId && !!customer && referenceId(sub.customer) === customer;
+  }
+
+  private async ownedSubscription(orgId: string, id: string, expectedCustomer?: string) {
+    const sub = expectedCustomer
+      ? await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] })
+      : await this._stripe.subscriptions.retrieve(id);
+    const customer = expectedCustomer ?? referenceId(sub.customer);
+    if (!customer || !this.matchesOwner(sub, id, orgId, customer)) return null;
+    const owner = await this._stripe.customers.retrieve(customer);
+    if (owner.deleted || !('livemode' in owner) || owner.id !== customer || owner.livemode !== sub.livemode ||
+        owner.metadata?.organizationId !== orgId) return null;
+    return sub;
+  }
+
+  // Pin the checked default configuration. Never reuse a switch-enabled
+  // portal for management, including when purchases have been rolled back.
+  private async managementPage(customer: string) {
+    const { data } = await this._stripe.billingPortal.configurations.list({ active: true, is_default: true, limit: 1 });
+    const config = data[0];
+    if (!config?.id || config.active !== true || config.is_default !== true || config.livemode !== !this.isTest() ||
+        config.features?.subscription_update?.enabled !== false ||
+        config.features?.subscription_cancel?.enabled !== true) {
+      throw new Error('Billing management configuration unavailable');
+    }
+    const session = await this._stripe.billingPortal.sessions.create({
+      customer, configuration: config.id, return_url: appUrl('/plan?billing=updated'),
+    });
+    return session.url;
   }
 
   openWebhook(rawBody: Buffer | undefined, signature: string | undefined): BillingWebhook | null {
@@ -224,7 +278,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     const object = event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined;
     const orgId = event.type === 'invoice.paid' ? undefined : object?.metadata?.organizationId;
     // from the signed event itself, so every read settles the same page
-    const checkout = checkoutOutcomeFor(event);
+    const checkout = event.livemode === undefined || event.livemode === !this.isTest()
+      ? checkoutOutcomeFor(event) : null;
     return {
       ...(typeof orgId === 'string' && orgId ? { orgId } : {}),
       ...(checkout ? { checkout } : {}),
@@ -320,43 +375,39 @@ export class StripePaymentProvider implements PlanPaymentProvider {
 
   // The organisation's Stripe customer: from the subscription on record,
   // else the one we found or made a moment ago, else found by its
-  // organisation tag, else (create=true) a new one. A subscription id that no
-  // longer exists (test data reset, or test ids left after moving to live
-  // keys) is treated as none. A customer without an email is given the
-  // admin's, so Checkout doesn't ask for (and send receipts to) a typed-in
-  // address.
-  private customerFor(orgId: string, current: CurrentBilling | null, create: boolean, email?: string) {
+  // organisation tag, else a new one. A missing subscription on record
+  // needs checking before another purchase. Give a new Checkout the
+  // admin's email if the customer doesn't have one.
+  private customerFor(orgId: string, current: CurrentBilling | null, email?: string):
+    Promise<{ customer: string; linked?: Stripe.Subscription }> {
     return withOrgLock(orgId, async () => {
       if (current?.paymentProvider === this.name && current.externalId) {
-        try {
-          const subscription = await this._stripe.subscriptions.retrieve(current.externalId);
-          const id = customerId(subscription);
+        const subscription = await this._stripe.subscriptions.retrieve(current.externalId);
+        const id = customerId(subscription);
+        if (!this.matchesOwner(subscription, current.externalId, orgId, id)) {
+          throw new HttpException(CHECKOUT_FAILED, 502);
+        }
+        // An existing subscription goes to the portal. Only a returning
+        // customer starting a new Checkout needs the email filled in here.
+        if (TERMINAL_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
           const known = typeof subscription.customer === 'string' ? null : subscription.customer;
           if (known && !known.deleted) {
             this.remember(orgId, id, !!emailOf(known));
           }
           await this.giveEmail(orgId, id, email, known, !!known);
-          return id;
-        } catch (e) {
-          if (!isMissing(e)) {
-            throw e;
-          }
-          this._logger.warn('Stripe subscription on record no longer exists');
         }
+        return { customer: id, linked: subscription };
       }
       const recent = await this.recentCustomer(orgId);
       if (recent) {
         await this.giveEmail(orgId, recent.id, email, recent.fresh, !!recent.fresh);
-        return recent.id;
+        return { customer: recent.id };
       }
       const found = await this.searchCustomer(orgId);
       if (found) {
         this.remember(orgId, found.id, !!found.email);
         await this.giveEmail(orgId, found.id, email, found);
-        return found.id;
-      }
-      if (!create) {
-        return null;
+        return { customer: found.id };
       }
       // A new key for each attempt: the Stripe client's own network retries
       // of this request can't make a second customer, but a later attempt
@@ -368,7 +419,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         { idempotencyKey: `ours-customer-create-${orgId}-${randomUUID()}` }
       );
       this.remember(orgId, created.id, !!email);
-      return created.id;
+      return { customer: created.id };
     });
   }
 
@@ -455,11 +506,6 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     } catch {
       this._logger.warn('Stripe customer email update failed');
     }
-  }
-
-  private async liveSubscription(customer: string) {
-    const { data } = await this._stripe.subscriptions.list({ customer, status: 'all', limit: 10 });
-    return data.find((s) => LIVE_SUBSCRIPTION_STATUSES.includes(s.status)) || null;
   }
 }
 
@@ -641,7 +687,10 @@ export const checkoutOutcomeFor = (event: Stripe.Event): CheckoutOutcome | null 
   }
   const session = event.data.object as Stripe.Checkout.Session;
   const orgId = session.client_reference_id;
-  if (session.object !== 'checkout.session' || !session.id || !orgId) {
+  if (session.object !== 'checkout.session' || !session.id || !orgId ||
+      (session.mode !== undefined && session.mode !== 'subscription') ||
+      (session.metadata?.organizationId !== undefined && session.metadata.organizationId !== orgId) ||
+      (session.livemode !== undefined && session.livemode !== event.livemode)) {
     return null;
   }
   const subscription = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;

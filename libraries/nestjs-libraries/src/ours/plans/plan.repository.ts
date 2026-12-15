@@ -209,6 +209,54 @@ export class PlanRepository {
     });
   }
 
+  // OURS (2026-12-15): a signed completion can bind a subscription before
+  // its first bill is clear. This read never grants access or settles a page.
+  // A conflict must not be mistaken for permission to start another Checkout.
+  billingForManagement(orgId: string, paymentProvider: string) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const row = await tx.oursPlanSubscription.findUnique({
+        where: { organizationId: orgId },
+        select: { plan: true, paymentProvider: true, externalId: true, closedAt: true },
+      });
+      if (!row || row.closedAt) return null;
+      let externalId = row.externalId;
+      if (row.paymentProvider === 'none' && !externalId && row.plan === TRIAL_PLAN_KEY) {
+        const pages = await tx.oursCheckoutReservation.findMany({
+          where: {
+            organizationId: orgId, paymentProvider, sessionDigest: { not: null }, externalId: { not: null },
+            OR: [{ settledAt: null, outcome: null }, { settledAt: { not: null }, outcome: 'completed' }],
+          },
+          select: { externalId: true, settledAt: true },
+        });
+        if (!pages.length) return null;
+        // A first payment can also be paused or unpaid. Its page has
+        // settled, but the subscription can still renew until a permanent end.
+        const records = await tx.oursBillingSubscription.findMany({
+          where: { organizationId: orgId, paymentProvider },
+          select: { externalId: true, terminal: true, decided: true },
+        });
+        const history = new Map(records.map(record => [record.externalId, record]));
+        const ids = new Set<string>();
+        for (const page of pages) {
+          if (!page.externalId) continue;
+          const record = history.get(page.externalId);
+          if (!record?.terminal && (!page.settledAt || record?.decided)) ids.add(page.externalId);
+        }
+        if (!ids.size) return null;
+        if (ids.size !== 1) return 'conflict' as const;
+        [externalId] = ids;
+      } else if (row.paymentProvider !== paymentProvider) {
+        return null;
+      }
+      if (!externalId || !(await tx.organization.count({ where: { id: orgId, deletedAt: null } })) ||
+          await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId) ||
+          await tx.oursBillingSubscription.count({
+            where: { paymentProvider, externalId, NOT: { organizationId: orgId } }, take: 1,
+          })) return 'conflict' as const;
+      return { paymentProvider, externalId };
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
   // Read-only, including for an unopened workspace. A local trial is fine,
   // but a paid plan, closure or any payment history rules out a sandbox.
   canUseAutumnSandbox(orgId: string) {

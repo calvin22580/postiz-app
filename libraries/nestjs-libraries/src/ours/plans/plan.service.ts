@@ -502,6 +502,9 @@ export class PlanService {
     const mode = billingMode();
     const provider = autumn ? null : paymentProviderFor(mode);
     const trialOnly = !autumn && trialOnlyMode();
+    const pending = canManage && provider?.manageUrl && row.paymentProvider === 'none'
+      ? await this._planRepository.billingForManagement(orgId, provider.name)
+      : null;
     const metrics = shownMetrics();
     let summary = plan.summary;
     if (status === 'ended') {
@@ -556,10 +559,12 @@ export class PlanService {
         mode,
         trialOnly,
         // only admins change the plan, and only where the app can do it
-        canChange: !trialOnly && mode !== 'off' && canManage,
+        canChange: !trialOnly && mode !== 'off' && canManage && !pending,
         // card details, invoices and cancelling, on the provider's own page
         canManage:
-          canManage && !!provider?.manageUrl && row.paymentProvider === provider.name && !!row.externalId,
+          canManage && !!provider?.manageUrl && (
+            (row.paymentProvider === provider.name && !!row.externalId) || (!!pending && pending !== 'conflict')
+          ),
         // the provider's test mode: no real money moves, and the screen says so
         testPayments: !trialOnly && !!provider?.isTest?.(),
       },
@@ -624,6 +629,19 @@ export class PlanService {
       );
     }
     const { row } = await this.current(orgId);
+    // A completed first payment page can still be awaiting a decision.
+    // Never let a lagging customer search turn that into a second purchase.
+    if (provider.manageUrl && (row.paymentProvider === 'none' || row.externalId)) {
+      const link = await this._planRepository.billingForManagement(orgId, provider.name);
+      if (link === 'conflict' || (row.externalId && link?.externalId !== row.externalId)) {
+        throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
+      }
+      if (link && !row.externalId) {
+        const redirect = await provider.manageUrl(orgId, link);
+        if (!redirect) throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
+        return { ...(await this.overview(orgId, canManage)), redirect };
+      }
+    }
     // a payment page that can start a subscription is recorded before it
     // opens, so account closure waits for what comes of it; none opens once
     // closure has taken the organisation. The record is tied to the page's
@@ -665,8 +683,8 @@ export class PlanService {
     }
     if (autumnSandboxMode()) throw new HttpException('There’s no billing to manage in test mode.', 400);
     const provider = paymentProviderFor(billingMode());
-    const { row } = await this.current(orgId);
-    const url = provider?.manageUrl ? await provider.manageUrl(orgId, row) : null;
+    const link = provider?.manageUrl ? await this._planRepository.billingForManagement(orgId, provider.name) : null;
+    const url = link && link !== 'conflict' ? await provider?.manageUrl?.(orgId, link) : null;
     if (!url) {
       throw new HttpException('There’s no billing to manage yet.', 400);
     }

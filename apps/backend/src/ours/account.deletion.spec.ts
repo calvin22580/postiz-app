@@ -220,6 +220,7 @@ const memoryDb = () => {
       };
     };
     return {
+      organization: { count: async ({ where }: Row) => Number(where.id === 'sole') },
       oursPlanSubscription: model('oursPlanSubscription'),
       oursBillingSubscription: model('oursBillingSubscription'),
       oursCheckoutReservation: model('oursCheckoutReservation'),
@@ -311,9 +312,11 @@ const syntheticStripe = () => {
     customers: {
       search: async () => ({ data: [] as Row[] }),
       create: async () => ({ id: 'cus_1' }),
+      retrieve: async (id: string) => ({ id, livemode: false, metadata: { organizationId: 'sole' } }),
     },
     subscriptions: {
       list: async () => ({
+        has_more: false,
         data: [...subscriptions.values()].filter((s) => ['active', 'trialing', 'past_due'].includes(s.status)),
       }),
       retrieve: async (id: string) => {
@@ -709,7 +712,7 @@ describe('account closure billing check', () => {
     // nor left the business it shares
     expect(store.members('shared').map((m) => m.userId)).toEqual(['owner', 'other']);
     // Business a has no subscription. The single customer fixture would otherwise return b's.
-    vi.spyOn(stripe.client.subscriptions, 'list').mockResolvedValueOnce({ data: [] });
+    vi.spyOn(stripe.client.subscriptions, 'list').mockResolvedValueOnce({ data: [], has_more: false });
     await expect(app.choose('a')).resolves.toMatchObject({ redirect: expect.any(String) });
   });
 

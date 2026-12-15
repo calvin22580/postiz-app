@@ -607,7 +607,7 @@ Settings (all optional):
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
-| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Optional `bpc_…` id of a customer portal set up for our plans. Stripe's default portal settings are used otherwise. |
+| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Optional `bpc_…` ID for switch confirmations. Management always checks the default portal separately. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
 | `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |
 | `OURS_VAT_REGISTERED` | `false` | `true` shows prices as "+ VAT" with the VAT-inclusive figure. |
@@ -655,12 +655,17 @@ the [Stripe rollout checklist](docs/stripe-rollout.md) passes.
   needs an active price. Archiving alone leaves an existing paid subscription
   valid. Moving a lookup key can break recognition of the old price. Reconcile
   existing subscribers before replacing any price.
-- **Switches** check the existing subscription item and the destination price
-  before opening Stripe's confirmation page. Use a distinct product for each
-  plan. `GET /ours/plan/billing` remains available for cards, invoices and
-  cancellation. Stripe controls any additional switches offered inside that
-  portal. Verify the selected configuration separately, including the default
-  when no configuration ID is set.
+- **Switches** require a fresh subscription read and the same payment
+  evidence as a grant, including earlier credited invoices. An unresolved
+  payment leads to management only. Use a distinct product for each plan.
+- **Management** at `GET /ours/plan/billing` is available to admins with a
+  linked subscription or a first subscription bound by a signed Checkout
+  completion. The latter leaves the trial, usage and closure hold unchanged
+  while payment is unresolved. Opening the page checks the subscription
+  and customer against the business and billing mode. The default portal
+  must be readable, active, allow cancellation and disable subscription
+  updates. The app pins that configuration for management, including during
+  trial-only rollback. Verify a separate configuration for switches.
 - **Webhook** at `POST <backend>/ours/stripe/webhook` (public app path
   `https://app.kanosena.com/api/ours/stripe/webhook`) needs
   `checkout.session.completed`, `invoice.paid`, `customer.subscription.created`,
