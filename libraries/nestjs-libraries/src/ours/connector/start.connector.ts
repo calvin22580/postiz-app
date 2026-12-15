@@ -110,7 +110,7 @@ export const startConnector = async (
   const mount = (access: ConnectorAccess, tools: typeof reads) => {
     catalogue[access] = catalogueNames(tools);
     servers.set(access, new MCPServer({
-      name: connectorName(), version: '1.0.0', protocolVersion: '2026-07-28',
+      name: connectorName(), version: '2.0.0', protocolVersion: '2026-07-28',
       instructions: connectorInstructions(tools), tools,
     }));
   };
@@ -153,7 +153,7 @@ export const startConnector = async (
           : {
               valid: false,
               error: 'invalid_token',
-              errorDescription: 'Connect again to review and approve the current permissions.',
+              errorDescription: 'Sign in again to review and explicitly approve the current permissions.',
             };
       },
     },

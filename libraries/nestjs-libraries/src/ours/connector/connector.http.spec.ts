@@ -199,7 +199,9 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     isHiddenProvider: (id: string) => id === 'pinterest' && platform !== 'pinterest',
     getSocialIntegration: (id: string) => ({ ...socialIntegrationList.find(p => p.identifier === id), channels, boards }),
     getAllTools: vi.fn(() => ({ [platform]: [{ methodName: 'providerAction', description: 'Private', dataSchema: [] as never[] }] })),
-    getAllRulesDescription: () => ({ [platform]: 'Example rules' }),
+    getAllRulesDescription: () => ({
+      [platform]: 'Example rules', x: 'Use images from the media library (upload it with uploadFromUrlTool first).',
+    }),
   };
   const rows: Record<string, unknown>[] = [];
   const post = {
@@ -214,12 +216,20 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     count: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows.length : 0,
   };
   const db = { model: model ?? { post, tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
-  const workflow = { list: (): never[] => [], start: vi.fn() };
+  const workflow = {
+    list: vi.fn((): { workflowId: string }[] => []), start: vi.fn(), terminate: vi.fn(),
+  };
+  const temporal = {
+    getRawClient: () => ({ workflow }),
+    getWorkflowHandle: vi.fn(async () => ({
+      describe: async () => ({ status: { name: 'RUNNING' } }), terminate: workflow.terminate,
+    })),
+  };
   const repository = new PostsRepository(db, null, null, null, db, null,
     { decryptFields: async (row: unknown) => row } as never);
   const convertTextToShortLinks = vi.fn(async (_org: string, texts: string[]) => texts);
   const posts = new PostsService(repository, manager as never, integrations as never, null, { convertTextToShortLinks } as never, null,
-    { client: { getRawClient: () => ({ workflow }) } } as never, null, null);
+    { client: temporal } as never, null, null);
   const assertActive = vi.fn();
   const getProfile = vi.fn(async () => ({
     extractor: 'owner', fields: { businessName: { claims: [{ origin: 'owner', value: business.name }] } },
@@ -538,12 +548,17 @@ function assistant(
   }
 
   // Probe with the original grant without the SDK starting another sign-in.
-  async function probe(value = tokens.access_token) {
+  async function probe(value = tokens.access_token, checkReconnection = false) {
     const response = await localFetch(resource, {
       method: 'POST', headers: { Authorization: 'Bearer ' + value, 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
     });
-    await response.body?.cancel();
+    if (checkReconnection) {
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        error: 'invalid_token', error_description: 'Sign in again to review and explicitly approve the current permissions.',
+      });
+    } else await response.body?.cancel();
     return response.status;
   }
 
@@ -644,13 +659,15 @@ async function checkCatalogue(
   expect(client.getNegotiatedProtocolVersion()).toBe(mode === 'auto' ? '2026-07-28' : '2025-11-25');
   expect(client.getServerCapabilities()).toHaveProperty('tools');
   expect(Boolean(client.getDiscoverResult())).toBe(mode === 'auto');
-  expect(client.getServerVersion()?.name).toBe('Kanosena');
+  expect(client.getServerVersion()).toMatchObject({ name: 'Kanosena', version: '2.0.0' });
   const instructions = client.getInstructions();
   // The local CLI diagnostic only displayed the first 247 characters.
   const preview = instructions.slice(0, 247);
   expect(preview).toContain('You cannot approve, schedule or publish');
   expect(preview).toContain('An authorised team member can schedule in the calendar editor');
   expect(preview).toMatch(/^(This connection is read-only|Ask before saving a draft)\./);
+  expect(instructions).toContain('keep the draft in chat and say it was not saved');
+  expect(instructions).toContain('Never use a scheduling tool to save a draft');
   expect(instructions.includes('businessProfileTool')).toBe(profile);
   const { tools } = await client.listTools();
   const inputs: Record<string, string[]> = {
@@ -659,28 +676,55 @@ async function checkCatalogue(
   };
   if (profile) inputs.businessProfileTool = [];
   if (access === 'draft') {
-    inputs.integrationSchedulePostTool = ['socialPost'];
-    if (allowDelete) inputs.deletePostTool = ['id'];
+    inputs.saveDraftsForReview = ['socialPost'];
+    if (allowDelete) inputs.deleteWaitingAssistantDraft = ['id'];
     if (allowImport) inputs.uploadFromUrlTool = ['url'];
     inputs.listDiscordChannels = ['integrationId'];
     if (pinterest) inputs.listPinterestBoards = ['integrationId'];
   }
   expect(tools.map(t => t.name).sort()).toEqual(Object.keys(inputs).sort());
-  expect(JSON.stringify([client.getInstructions(), tools])).not.toMatch(/triggerTool|methodName|dataSchema|callable-tools|Postiz/i);
+  const visible = JSON.stringify([instructions, tools]);
+  expect(visible).not.toMatch(/triggerTool|methodName|dataSchema|callable-tools|Postiz|groupList|uploadWidget|schedulePostTool|deletePostTool/i);
+  // Check what the SDK actually receives, including the effect of each opt-in.
+  const guidance: Record<string, [string, ...string[]]> = {
+    integrationList: ['List Integrations', 'connected channels', 'group filter'],
+    integrationSchema: ['Read channel rules and settings', 'character limit', 'does not verify live account permissions'],
+    postsListTool: ['List Posts', 'UTC date range', 'drafts, scheduled, published and failed posts', 'omit replies and attachments'],
+    mediaListTool: ['List Media', 'original filename', 'Processing uploads are excluded'],
+    mediaStatusTool: ['Media Status', ...(allowImport ? ['uploadFromUrlTool', 'final ready path'] : ['existing media item by its ID'])],
+    businessProfileTool: ['Read business profile', 'shared facts', 'writing preferences', 'Demo facts are excluded'],
+    listDiscordChannels: ['List Discord channels', 'from the connected Discord server', 'does not verify permission to send'],
+    listPinterestBoards: ['List Pinterest boards', 'first 250 board IDs and names', 'connected Pinterest account'],
+    uploadFromUrlTool: ['Import public media from a URL', 'owner permission', 'public copy', 'source receives a request',
+      'retry may create another copy', 'replaces the imported original', 'mediaStatusTool'],
+    saveDraftsForReview: ['Save drafts for calendar review', 'owner asks to save independent drafts for review',
+      'cannot publish, schedule, update or delete posts', 'active plan or trial', 'exactly one post in postsAndComments',
+      'suggested UTC date and time', 'retry can duplicate drafts', 'Check the calendar before retrying',
+      'Media checks can fetch URLs', 'shortLink false unless the owner explicitly agrees', 'eligible URLs and the business ID',
+      'redirects that this connector cannot undo, even if saving fails', 'running workflows with the saved post ID',
+      'can stop a match', 'starts no publishing workflow', 'status waiting_for_review', 'output.errors',
+      'Share reviewAt exactly', 'schedule it only there'],
+    deleteWaitingAssistantDraft: ['Delete an assistant draft', 'owner confirms the exact draft, channel and permanent removal',
+      'any connected assistant in this workspace', 'main post with postsListTool', 'together with its replies',
+      'does not remove imported media or reverse link shortening', 'cannot delete scheduled or published posts', 'cannot be undone'],
+  };
   for (const t of tools) {
-    const save = t.name === 'integrationSchedulePostTool';
+    const save = t.name === 'saveDraftsForReview';
     const upload = t.name === 'uploadFromUrlTool';
-    const remove = t.name === 'deletePostTool';
+    const remove = t.name === 'deleteWaitingAssistantDraft';
     const lookup = t.name === 'listDiscordChannels' || t.name === 'listPinterestBoards';
     expect([...(t.inputSchema.required ?? [])].sort(), t.name).toEqual(inputs[t.name]);
     expect(t.outputSchema?.type, t.name).toBe('object');
     expect(t.name.length).toBeLessThanOrEqual(64);
-    expect(t.description?.trim()).toBeTruthy();
+    const [title, ...effects] = guidance[t.name];
+    for (const effect of effects) expect(t.description, t.name).toContain(effect);
     expect(t.annotations, t.name).toMatchObject({
-      title: expect.stringMatching(/\S/), readOnlyHint: !save && !upload && !remove,
-      destructiveHint: upload || remove, idempotentHint: !save && !upload, openWorldHint: save || upload || lookup,
+      title, readOnlyHint: !save && !upload && !remove,
+      destructiveHint: save || upload || remove, idempotentHint: !save && !upload, openWorldHint: save || upload || lookup,
     });
   }
+  const article = await client.callTool({ name: 'integrationSchema', arguments: { platform: 'x', isPremium: false } });
+  expect(article.structuredContent).toMatchObject({ output: { rules: 'Use images from the media library.' } });
   const rules = tools.find(t => t.name === 'integrationSchema');
   expect(rules?.outputSchema).toHaveProperty('properties.output.properties', {
     maxLength: expect.anything(), rules: expect.anything(), settings: expect.anything(),
@@ -688,17 +732,28 @@ async function checkCatalogue(
   if (access === 'read') {
     expect(instructions).toContain('read-only');
     expect(JSON.stringify([instructions, tools])).not.toMatch(
-      /listDiscordChannels|listPinterestBoards|uploadFromUrlTool|integrationSchedulePostTool|deletePostTool/
+      /listDiscordChannels|listPinterestBoards|uploadFromUrlTool|saveDraftsForReview|deleteWaitingAssistantDraft/
     );
     return tools;
   }
+  expect(instructions).toContain('Use saveDraftsForReview only when the owner asks');
+  expect(instructions).toContain('If saveDraftsForReview is unavailable, keep the draft in chat');
+  expect(instructions).toContain('redirects that this connector cannot undo');
   expect(instructions).toContain('listDiscordChannels');
   expect(instructions.includes('listPinterestBoards')).toBe(pinterest);
   expect(instructions.includes('public copy')).toBe(allowImport);
   expect(instructions.includes('permanent deletion')).toBe(allowDelete);
   expect(instructions).toContain('Media checks can fetch URLs');
-  if (!allowImport) expect(JSON.stringify(tools)).not.toContain('uploadFromUrlTool');
-  const draftSchema = tools.find(t => t.name === 'integrationSchedulePostTool')?.inputSchema;
+  expect(instructions.includes('deleteWaitingAssistantDraft')).toBe(allowDelete);
+  if (!allowDelete) expect(visible).not.toContain('deleteWaitingAssistantDraft');
+  if (!allowImport) expect(visible).not.toContain('uploadFromUrlTool');
+  const draftSchema = tools.find(t => t.name === 'saveDraftsForReview')?.inputSchema;
+  const fields = 'properties.socialPost.items.properties';
+  expect(draftSchema).not.toHaveProperty(fields + '.type');
+  expect(draftSchema).toHaveProperty(fields + '.postsAndComments.minItems', 1);
+  expect(draftSchema).toHaveProperty(fields + '.postsAndComments.maxItems', 1);
+  expect(draftSchema).toHaveProperty(fields + '.shortLink.description', expect.stringContaining('explicit owner consent'));
+  expect(draftSchema).toHaveProperty(fields + '.date.description', expect.stringContaining('does not schedule'));
   expect(draftSchema).toHaveProperty('properties.socialPost.items.required', expect.arrayContaining([
     'date', 'integrationId', 'isPremium', 'shortLink', 'settings', 'postsAndComments',
   ]));
@@ -715,8 +770,8 @@ async function rejectDraftCalls(client: Client, requests: string[]) {
     ['listDiscordChannels', { integrationId: channel.id }],
     ['listPinterestBoards', { integrationId: channel.id }],
     ['uploadFromUrlTool', { url: 'https://example.test/photo.jpg' }],
-    ['deletePostTool', { id: 'draft' }],
-    ['integrationSchedulePostTool', { socialPost: [{
+    ['deleteWaitingAssistantDraft', { id: 'draft' }],
+    ['saveDraftsForReview', { socialPost: [{
       integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
       postsAndComments: [{ content: 'Do not save', attachments: [] }], settings: [],
     }] }],
@@ -823,7 +878,7 @@ it.each([
     connections: [{ name: 'Example assistant', choice: 'draft' }], waiting: [], waitingTotal: 0,
   });
   const saved = await client.callTool({
-    name: 'integrationSchedulePostTool',
+    name: 'saveDraftsForReview',
     arguments: { socialPost: [{
       integrationId: channel.id, isPremium: false, date, shortLink: false,
       postsAndComments: [{ content: text, attachments: [] }], settings: [],
@@ -1018,7 +1073,7 @@ it.each([
   const [image] = (library.structuredContent as { output: { path: string }[] }).output;
   expect(fixture.media.getMedia).toHaveBeenCalledWith(business.id, 1, 'roof');
   const saved = await client.callTool({
-    name: 'integrationSchedulePostTool',
+    name: 'saveDraftsForReview',
     arguments: { socialPost: [{
       integrationId: account.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
       postsAndComments: [{ content: 'Example roof repair', attachments: [image.path] }],
@@ -1060,19 +1115,51 @@ it('refuses generic calls, unexpected fields and unrelated connections before qu
 it('draft-only saves still pass attachments to validation and links to a configured shortener', async () => {
   const fixture = await launch();
   const validate = vi.spyOn(fixture.posts, 'validatePosts');
+  fixture.convertTextToShortLinks.mockResolvedValueOnce(['Example https://redirect.example.test/a']);
   await fixture.authorise('approve', 'draft');
   const { client, transport } = fixture.session();
   await client.connect(transport);
   const path = 'https://media.example.test/roof.jpg';
   const content = 'Example https://example.test/';
-  const result = await client.callTool({ name: 'integrationSchedulePostTool', arguments: { socialPost: [{
+  const result = await client.callTool({ name: 'saveDraftsForReview', arguments: { socialPost: [{
     integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: true,
     postsAndComments: [{ content, attachments: [path] }], settings: [],
   }] } });
   expect(result.structuredContent).toMatchObject({ output: [{ status: 'waiting_for_review' }] });
   expect(validate).toHaveBeenCalledWith(business.id, [expect.objectContaining({ value: [{ content, image: [{ path }] }] })]);
   expect(fixture.convertTextToShortLinks).toHaveBeenCalledExactlyOnceWith(business.id, [content]);
+  expect(fixture.convertTextToShortLinks).toHaveBeenCalledBefore(fixture.post.upsert);
+  expect(fixture.rows).toMatchObject([{ state: 'DRAFT', content: 'Example https://redirect.example.test/a' }]);
+  expect(fixture.workflow.list).toHaveBeenCalledExactlyOnceWith({
+    query: 'postId="first-draft" AND ExecutionStatus="Running"',
+  });
+  expect(fixture.workflow.terminate).not.toHaveBeenCalled();
   expect(fixture.media.uploadFromUrl).not.toHaveBeenCalled();
+  expect(fixture.workflow.start).not.toHaveBeenCalled();
+});
+
+it('can shorten a link before a failed write and stops a matching workflow only after a successful save', async () => {
+  const fixture = await launch();
+  await fixture.authorise('approve', 'draft');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  const save = (shortLink: boolean) => client.callTool({ name: 'saveDraftsForReview', arguments: { socialPost: [{
+    integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink,
+    postsAndComments: [{ content: 'Example https://example.test/', attachments: [] }], settings: [],
+  }] } });
+  fixture.convertTextToShortLinks.mockResolvedValueOnce(['Example https://redirect.example.test/a']);
+  fixture.post.upsert.mockRejectedValueOnce(new Error('Simulated write failure'));
+  const failed = await save(true).catch((err: Error) => err);
+  expect(failed instanceof Error || failed.isError === true).toBe(true);
+  expect(fixture.convertTextToShortLinks).toHaveBeenCalledBefore(fixture.post.upsert);
+  expect(fixture.rows).toHaveLength(0);
+  expect(fixture.workflow.list).not.toHaveBeenCalled();
+
+  // A new ID normally has no match. Model an existing match without Temporal.
+  fixture.workflow.list.mockReturnValueOnce([{ workflowId: 'example-match' }]);
+  expect((await save(false)).structuredContent).toMatchObject({ output: [{ status: 'waiting_for_review' }] });
+  expect(fixture.convertTextToShortLinks).toHaveBeenCalledTimes(1);
+  expect(fixture.workflow.terminate).toHaveBeenCalledTimes(1);
   expect(fixture.workflow.start).not.toHaveBeenCalled();
 });
 
@@ -1108,7 +1195,7 @@ it('reads calendar previews and routes a confirmed removal only through the wait
   expect(calendar.structuredContent).toMatchObject({ output: { posts: [{ id: draft.id, state: 'DRAFT' }] } });
   expect(read).toHaveBeenCalledWith(business.id, range);
   expect(remove).not.toHaveBeenCalled();
-  const deleted = await client.callTool({ name: 'deletePostTool', arguments: { id: draft.id } });
+  const deleted = await client.callTool({ name: 'deleteWaitingAssistantDraft', arguments: { id: draft.id } });
   expect(deleted.structuredContent).toEqual({ output: { postId: draft.id } });
   expect(remove).toHaveBeenCalledExactlyOnceWith(business.id, draft.group);
   expect(fixture.workflow.start).not.toHaveBeenCalled();
@@ -1380,7 +1467,7 @@ it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped
 
   const content = 'A note for review.';
   const saved = await writer.client.callTool({
-    name: 'integrationSchedulePostTool',
+    name: 'saveDraftsForReview',
     arguments: { socialPost: [{
       integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
       postsAndComments: [{ content, attachments: [] }], settings: [],
@@ -1648,6 +1735,50 @@ async function permissionFixture() {
   return { host, model, user, org };
 }
 
+const choices = [
+  ['draft', true, true], ['draft', false, false], ['draft', false, true],
+  ['draft', true, false], ['declineWrite', false, false],
+] as const;
+
+it.skipIf(!socket).each(['auto', 'legacy'] as const)(
+  'PostgreSQL %s keeps v1 reads and requires a fresh decision for each v1 draft choice', async mode => {
+    const options = await permissionFixture();
+    const previous = await launch(options);
+    // Issue grants against the previous catalogue only, without mounting old tools.
+    const read = ['businessProfileTool', 'integrationList', 'integrationSchema', 'mediaListTool', 'mediaStatusTool', 'postsListTool'];
+    const draft = [...read, 'integrationSchedulePostTool', 'listDiscordChannels'].sort();
+    previous.oauth.connectorCatalogue = () => ({
+      read, draft, remove: [...draft, 'deletePostTool'].sort(), import: [...draft, 'uploadFromUrlTool'].sort(),
+      both: [...draft, 'deletePostTool', 'uploadFromUrlTool'].sort(),
+    });
+    const grants = [];
+    for (const [access, allowImport, allowDelete] of choices) {
+      const app = previous.anotherClient(mode);
+      const extras = { allowImport, allowDelete };
+      const grant = await app.authorise('approve', access, undefined, extras);
+      grants.push({ app, grant, extras, access, pending: await grant.review(true, extras) });
+    }
+    const current = await launch(options);
+    for (const { app, grant, extras, access, pending } of grants) {
+      if (access === 'declineWrite') {
+        const reader = app.originalSession();
+        await reader.client.connect(reader.transport);
+        await checkCatalogue(reader.client, mode, 'read');
+        continue;
+      }
+      await app.probe(undefined, true);
+      expect(await pending('approve')).toBeNull();
+      const confirm = await grant.review(true, extras);
+      const writer = app.session(await grant.redeem(await confirm('approve')));
+      await writer.client.connect(writer.transport);
+      await checkCatalogue(writer.client, mode, 'draft', extras);
+      expect(await app.probe()).toBe(401);
+    }
+    expect(current.assertActive).not.toHaveBeenCalled();
+    expect(current.media.uploadFromUrl).not.toHaveBeenCalled();
+  }
+);
+
 it.skipIf(!socket).each(['auto', 'legacy'] as const)(
   'PostgreSQL %s isolates all five grants, including cached calls across restarts', async mode => {
     const options = await permissionFixture();
@@ -1655,10 +1786,12 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
     const clients: {
       app: ReturnType<typeof assistant>; client: Client; access: 'read' | 'draft'; extras: typeof noExtras;
     }[] = [];
-    for (const [access, allowImport, allowDelete] of [
-      ['draft', true, true], ['draft', false, false], ['draft', false, true],
-      ['draft', true, false], ['declineWrite', false, false],
-    ] as const) {
+    const organizationId = options.org.id;
+    const { id: integrationId } = await options.model.integration.create({
+      data: { ...channel, id: randomUUID(), organizationId, type: 'social', internalId: 'local', token: '' },
+      select: { id: true },
+    });
+    for (const [access, allowImport, allowDelete] of choices) {
       const app = server.anotherClient(mode);
       const extras = { allowImport, allowDelete };
       await app.authorise('approve', access, undefined, extras);
@@ -1670,18 +1803,48 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
       // OURS (2026-12-15): all five choices survive a restart, even for the same name.
       const view = await target.connector.overview(options.org.id, options.user.id);
       expect(view.on && view.connections.map(c => c.choice).sort()).toEqual(['both', 'draft', 'import', 'read', 'remove']);
-      const remove = vi.spyOn(target.posts, 'getPostsRecursively').mockResolvedValue([] as never);
-      await Promise.all(clients.map(async ({ client, access, extras }) => {
+      const remove = vi.spyOn(target.posts, 'getPostsRecursively');
+      const before = await options.model.post.count({ where: { organizationId } });
+      await Promise.all(clients.map(async ({ client, access, extras }, index) => {
         await checkCatalogue(client, mode, access, extras);
-        for (const [name, args, allowed] of [
-          ['uploadFromUrlTool', { url: 'https://example.test/photo.jpg' }, extras.allowImport],
-          ['deletePostTool', { id: 'unknown' }, extras.allowDelete],
-        ] as const) {
-          const result = await client.callTool({ name, arguments: args }).catch((err: Error) => err);
+        const content = 'Draft for review ' + index;
+        const args = { socialPost: [{
+          integrationId, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
+          postsAndComments: [{ content, attachments: [] as string[] }], settings: [] as never[],
+        }] };
+        const call = async (name: string, input: Record<string, unknown>, allowed: boolean) => {
+          const result = await client.callTool({ name, arguments: input }).catch((err: Error) => err);
           expect(result instanceof Error || result.isError === true, name).toBe(!allowed);
+          if (!(result instanceof Error)) return result.structuredContent;
+        };
+        for (const name of ['integrationSchedulePostTool', 'schedulePostTool']) await call(name, args, false);
+        const saved = await call('saveDraftsForReview', args, access === 'draft');
+        let id = 'unknown';
+        if (access === 'draft') {
+          expect(saved).toEqual({
+            output: [{ postId: expect.any(String), integration: integrationId, status: 'waiting_for_review' }],
+            reviewAt: expect.stringMatching(/connect-claude#draft=[a-f0-9]{32}$/),
+          });
+          id = (saved as { output: { postId: string }[] }).output[0].postId;
         }
+        await call('deletePostTool', { id }, false);
+        const deleted = await call('deleteWaitingAssistantDraft', { id }, extras.allowDelete);
+        if (extras.allowDelete) expect(deleted).toEqual({ output: { postId: id } });
+        if (access === 'draft') {
+          expect(await options.model.post.count({ where: {
+            id, organizationId, integrationId, content, parentPostId: null, state: 'DRAFT', creationMethod: 'MCP',
+            publishedAt: null, deletedAt: extras.allowDelete ? { not: null } : null,
+          } })).toBe(1);
+        }
+        const imported = await call('uploadFromUrlTool', { url: 'https://example.test/photo.jpg' }, extras.allowImport);
+        if (extras.allowImport) expect(imported).toMatchObject({ id: 'photo', status: 'processing' });
       }));
       expect(remove).toHaveBeenCalledTimes(2);
+      expect(await options.model.post.count({ where: { organizationId } })).toBe(before + 4);
+      expect(target.assertActive).toHaveBeenCalledTimes(4);
+      expect(target.convertTextToShortLinks).not.toHaveBeenCalled();
+      expect(target.workflow.list).toHaveBeenCalledTimes(4);
+      expect(target.workflow.terminate).not.toHaveBeenCalled();
       expect(target.media.uploadFromUrl).toHaveBeenCalledTimes(2);
       expect(target.workflow.start).not.toHaveBeenCalled();
     };

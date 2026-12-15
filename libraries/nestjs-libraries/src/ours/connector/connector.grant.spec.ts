@@ -6,7 +6,7 @@ import {
   catalogueNames, connectorAccess, connectorApproval, connectorCode, connectorConsent, connectorExchange, consumeConnectorGrant,
 } from './connector.grant';
 
-const tools = { read: ['integrationList'], draft: ['integrationList', 'integrationSchedulePostTool'] };
+const tools = { read: ['integrationList'], draft: ['integrationList', 'saveDraftsForReview'] };
 const neither = { allowDelete: false, allowImport: false };
 const backend = 'https://example.invalid/api';
 const resource = backend + '/connector';
@@ -67,8 +67,8 @@ describe('assistant consent', () => {
   });
 
   it('binds actual tool names independently of their registration order', () => {
-    const first = { integrationList: {}, integrationSchedulePostTool: {} };
-    const second = { integrationSchedulePostTool: {}, integrationList: {} };
+    const first = { integrationList: {}, saveDraftsForReview: {} };
+    const second = { saveDraftsForReview: {}, integrationList: {} };
     expect(Object.keys(second)).not.toEqual(Object.keys(first));
     const reordered = { ...tools, draft: catalogueNames(second) };
     const code = connectorCode('draft', { ...tools, draft: catalogueNames(first) });
@@ -90,7 +90,7 @@ describe('assistant consent', () => {
   });
 
   it('retains exactly bound reads but refuses old combined write codes and bearers', () => {
-    const combined = { ...tools, both: [...tools.draft, 'deletePostTool', 'uploadFromUrlTool'].sort() };
+    const combined = { ...tools, both: [...tools.draft, 'deleteWaitingAssistantDraft', 'uploadFromUrlTool'].sort() };
     const old = (scope: string) => {
       const names = scope === read ? [tools.read] : [tools.read, combined.both];
       const hash = createHash('sha256').update(JSON.stringify([resource, scope, names])).digest('base64url');
@@ -101,10 +101,38 @@ describe('assistant consent', () => {
     expect(() => connectorExchange('kcc1_' + old(draft), { resource }, () => combined)).toThrow();
   });
 
+  it.each(['read', 'draft', 'remove', 'import', 'both'] as const)(
+    'accepts only unchanged read grants from the previous %s catalogue', access => {
+      const catalogue = (save: string, remove: string) => {
+        const draft = [...tools.read, 'listDiscordChannels', save].sort();
+        return {
+          read: tools.read, draft, remove: [...draft, remove].sort(), import: [...draft, 'uploadFromUrlTool'].sort(),
+          both: [...draft, remove, 'uploadFromUrlTool'].sort(),
+        };
+      };
+      const previous = catalogue('integrationSchedulePostTool', 'deletePostTool');
+      const current = catalogue('saveDraftsForReview', 'deleteWaitingAssistantDraft');
+      const code = connectorCode(access, previous);
+      const grant = connectorExchange(code, { resource }, () => previous);
+      expect(connectorAccess(grant.token, previous)).toBe(access);
+      if (access === 'read') {
+        expect(connectorAccess(grant.token, current)).toBe('read');
+        const exchanged = connectorExchange(code, { resource }, () => current);
+        expect(connectorAccess(exchanged.token, current)).toBe('read');
+        return;
+      }
+      expect(connectorAccess(grant.token, current)).toBeNull();
+      for (const scope of [undefined, read, draft]) {
+        expect(() => connectorExchange(code, { resource, scope }, () => current))
+          .toThrow(expect.objectContaining({ response: { error: 'invalid_grant' } }));
+      }
+    }
+  );
+
   it.each(['draft', 'remove', 'import', 'both'] as const)('never adds extras at %s exchange', access => {
     const sets = {
-      ...tools, remove: [...tools.draft, 'deletePostTool'], import: [...tools.draft, 'uploadFromUrlTool'],
-      both: [...tools.draft, 'deletePostTool', 'uploadFromUrlTool'],
+      ...tools, remove: [...tools.draft, 'deleteWaitingAssistantDraft'], import: [...tools.draft, 'uploadFromUrlTool'],
+      both: [...tools.draft, 'deleteWaitingAssistantDraft', 'uploadFromUrlTool'],
     };
     const code = connectorCode(access, sets);
     const current = () => sets;

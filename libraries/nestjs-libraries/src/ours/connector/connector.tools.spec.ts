@@ -43,7 +43,7 @@ const setup = () => {
     postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
     profileOn: false, access: 'draft', allowDelete: true,
   });
-  const save = tools.integrationSchedulePostTool;
+  const save = tools.saveDraftsForReview;
   const execute = (socialPost: unknown[]) =>
     runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
       save.execute!({ socialPost }, { requestContext: new Map() } as never)
@@ -64,7 +64,7 @@ describe('assistant connector tool guidance', () => {
 
   it('explains when to avoid saving, how to supply plain text and which drafts can be deleted', () => {
     const { tools, schema } = setup();
-    for (const text of [connectorInstructions(tools), tools.integrationSchedulePostTool.description]) {
+    for (const text of [connectorInstructions(tools), tools.saveDraftsForReview.description]) {
       expect(text).toMatch(/do not call .*only to publish, skip approval or change a scheduled post/i);
       expect(text).toContain('one post only');
       expect(text).toMatch(/owner asks to save/i);
@@ -75,7 +75,7 @@ describe('assistant connector tool guidance', () => {
     }
     const content = schema.shape.socialPost.element.shape.postsAndComments.element.shape.content;
     expect(content.description).toMatch(/plain text/i);
-    expect(tools.deletePostTool.description).toContain('any connected assistant');
+    expect(tools.deleteWaitingAssistantDraft.description).toContain('any connected assistant');
   });
 });
 
@@ -91,7 +91,7 @@ describe('assistant draft inputs', () => {
 
   it('rejects a thread anywhere in a batch before checking the plan or writing a post', async () => {
     const { tools, assertCanSave, posts, execute } = setup();
-    const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });
+    const schema = standardSchemaToJSONSchema(tools.saveDraftsForReview.inputSchema!, { io: 'input' });
     const parts = 'properties.socialPost.items.properties.postsAndComments';
     expect(schema).toHaveProperty(`${parts}.minItems`, 1);
     expect(schema).toHaveProperty(`${parts}.maxItems`, 1);
@@ -112,7 +112,7 @@ describe('assistant draft inputs', () => {
 
   it('keeps calendar timestamps without a suffix valid in the schema shown to clients', () => {
     const { tools } = setup();
-    const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });
+    const schema = standardSchemaToJSONSchema(tools.saveDraftsForReview.inputSchema!, { io: 'input' });
     const date = 'properties.socialPost.items.properties.date';
     expect(schema).toHaveProperty(`${date}.type`, 'string');
     expect(schema).not.toHaveProperty(`${date}.format`, 'date-time');

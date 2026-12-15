@@ -217,9 +217,9 @@ describe('connector tools', () => {
     expect(Object.keys(tools).sort()).toEqual(
       [
         'businessProfileTool',
-        'deletePostTool',
+        'deleteWaitingAssistantDraft',
         'integrationList',
-        'integrationSchedulePostTool',
+        'saveDraftsForReview',
         'integrationSchema',
         'mediaListTool',
         'mediaStatusTool',
@@ -231,10 +231,34 @@ describe('connector tools', () => {
     expect(Object.keys(connectorTools(toolDeps({ profileOn: false })))).not.toContain('businessProfileTool');
   });
 
+  it('keeps drafts in chat when the upstream writer is unavailable, even with both extras requested', () => {
+    const { integrationSchedulePostTool, ...upstream } = upstreamTools();
+    const tools = connectorTools(toolDeps({ upstream }));
+    expect(Object.keys(tools)).toEqual(Object.keys(connectorTools(toolDeps({ access: 'read' }))));
+    const instructions = connectorInstructions(tools);
+    expect(instructions).toContain('keep the draft in chat');
+    expect(instructions).toContain('Never use a scheduling tool');
+    expect(tools.mediaStatusTool.description).not.toContain('uploadFromUrlTool');
+    expect(tools.mediaListTool.description).not.toContain('draft attachment');
+  });
+
+  it('preserves the inline picture rules without requesting an unnecessary public import', async () => {
+    const deps = toolDeps();
+    deps.connectorService.channelRules.mockReturnValue({
+      rules: 'Use inline images (from the media library, upload it with uploadFromUrlTool first) for articles.',
+      maxLength: 280, settings: {},
+    });
+    const tool = connectorTools(deps).integrationSchema;
+    const response = await asOrg(() => tool.execute!({ platform: 'x', isPremium: false }, ctx() as never));
+    expect(response).toEqual({
+      output: { rules: 'Use inline images (from the media library) for articles.', maxLength: 280, settings: {} },
+    });
+  });
+
   it('gives every tool a title and the right hints', () => {
     const tools = connectorTools(toolDeps()) as Record<string, any>;
-    expect(tools.integrationSchedulePostTool.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false });
-    expect(tools.deletePostTool.mcp.annotations).toMatchObject({ destructiveHint: true });
+    expect(tools.saveDraftsForReview.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false, destructiveHint: true });
+    expect(tools.deleteWaitingAssistantDraft.mcp.annotations).toMatchObject({ destructiveHint: true });
     expect(tools.businessProfileTool.mcp.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.uploadFromUrlTool.description).not.toMatch(/postiz/i);
     expect(JSON.stringify(tools.uploadFromUrlTool.inputSchema.shape.url.description)).not.toMatch(/postiz/i);
@@ -260,13 +284,13 @@ describe('connector tools', () => {
   });
 
   it('does not offer a choice of post type', () => {
-    const tool = connectorTools(toolDeps()).integrationSchedulePostTool as any;
+    const tool = connectorTools(toolDeps()).saveDraftsForReview as any;
     expect(Object.keys(tool.inputSchema.shape.socialPost.element.shape)).not.toContain('type');
   });
 
   it('saves every post as a draft waiting for review, even when asked to post now', async () => {
     const deps = toolDeps();
-    const tool = connectorTools(deps).integrationSchedulePostTool as any;
+    const tool = connectorTools(deps).saveDraftsForReview as any;
     const { type: _t, ...now } = post('now');
     const result = await asOrg(() => tool.execute({ socialPost: [{ ...now, type: 'now' }, post('schedule')] }, ctx()));
     expect(upstreamSchedule).toHaveBeenCalledTimes(1);
@@ -287,7 +311,7 @@ describe('connector tools', () => {
     deps.postsService.validatePosts = vi.fn(async () => [
       { name: 'X', valid: true, errors: true, tooLong: true, maximumCharacters: 280, emptyContent: false },
     ]) as any;
-    const tool = connectorTools(deps).integrationSchedulePostTool as any;
+    const tool = connectorTools(deps).saveDraftsForReview as any;
     const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.warnings).toEqual(['X: The maximum characters is 280']);
   });
@@ -297,7 +321,7 @@ describe('connector tools', () => {
     deps.connectorService.assertCanSave = vi.fn(async () => {
       throw new HttpException('Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going.', 402);
     });
-    const tool = connectorTools(deps).integrationSchedulePostTool as any;
+    const tool = connectorTools(deps).saveDraftsForReview as any;
     const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.output.errors).toMatch(/free trial ended/);
     expect(upstreamSchedule).not.toHaveBeenCalled();
@@ -305,7 +329,7 @@ describe('connector tools', () => {
 
   it('deletes only through the waiting check, by group', async () => {
     const deps = toolDeps();
-    const tool = connectorTools(deps).deletePostTool as any;
+    const tool = connectorTools(deps).deleteWaitingAssistantDraft as any;
     const result = await asOrg(() => tool.execute({ id: 'p1' }, ctx()));
     expect(deps.connectorService.deleteWaiting).toHaveBeenCalledWith('org-1', 'g1');
     expect(result.output).toEqual({ postId: 'p1' });
@@ -313,14 +337,14 @@ describe('connector tools', () => {
     deps.connectorService.deleteWaiting = vi.fn(async () => {
       throw new HttpException(NOT_WAITING, 409);
     });
-    const refused = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'p1' }, ctx()));
+    const refused = await asOrg(() => (connectorTools(deps).deleteWaitingAssistantDraft as any).execute({ id: 'p1' }, ctx()));
     expect(refused.output.errors).toBe(NOT_WAITING);
   });
 
   it('refuses a comment id', async () => {
     const deps = toolDeps();
     deps.postsService.getPostsRecursively = vi.fn(async () => [{ id: 'c1', group: 'g1', parentPostId: 'p1' }]) as any;
-    const result = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'c1' }, ctx()));
+    const result = await asOrg(() => (connectorTools(deps).deleteWaitingAssistantDraft as any).execute({ id: 'c1' }, ctx()));
     expect(result.output.errors).toMatch(/comment/);
     expect(deps.connectorService.deleteWaiting).not.toHaveBeenCalled();
   });

@@ -56,7 +56,7 @@ describe('assistant approval belongs to the displayed login', () => {
     ({ cookies: { auth }, headers: { auth: header } } as unknown as Request);
   const first = session('first', 'ignored');
   const fresh = session('second');
-  const tools = { read: ['integrationList'], draft: ['integrationList', 'integrationSchedulePostTool'] };
+  const tools = { read: ['integrationList'], draft: ['integrationList', 'saveDraftsForReview'] };
   const connectorRevision = async () => ({ membershipId: 'member', previous: null as null });
   const display = async (req = first, who = member, business = org) => await new ConnectorController({
     status: () => ({ on: true }), consentCatalogue: () => tools, consentRevision: connectorRevision,
