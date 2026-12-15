@@ -123,7 +123,8 @@
 .result-card strong { display: block; margin-bottom: 8px }
 .planning { margin-top: clamp(48px, 7vw, 108px) }
 .calendar { background: white; border: var(--edge); border-radius: 26px; box-shadow: 6px 6px var(--k-ink); padding: clamp(18px, 2.6vw, 32px) }
-.calendar > p, .calendar > a { font-size: 15px; margin-top: 6px }
+.calendar-actions { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 14px; font-size: 16px }
+.calendar > p { font-size: 15px; margin-top: 6px }
 .calendar > p { color: var(--k-muted) }
 .calendar ol { padding: 0; margin: 18px 0; list-style: none }
 .calendar li { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; border-top: 1px solid var(--k-line); padding-block: 8px }

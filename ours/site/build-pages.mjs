@@ -37,14 +37,14 @@ const channelPaths = available.map(channelPath);
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-14',
+  '/': '2026-12-15',
   '/sample-week/': '2026-12-14',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-14'])),
   [ACCOUNTS_PATH]: '2026-12-14',
   [UPDATES_PATH]: '2026-12-14',
   [`${HUB_PATH}dental-practices/`]: '2026-12-14',
-  [AI_PATH]: '2026-12-14',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-14'])),
+  [AI_PATH]: '2026-12-15',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-15'])),
   [HUB_PATH]: '2026-12-14',
   [`${HUB_PATH}tradespeople/`]: '2026-12-14',
   [ROOFERS_PATH]: '2026-12-14',
@@ -149,7 +149,7 @@ const reviewFooter = `<footer>
 
 const destinations = [
   ['How it works', '/#how'], ['AI assistants', AI_PATH], ['Guides by trade', HUB_PATH],
-  ['Accounts', ACCOUNTS_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'],
+  ['Account eligibility', ACCOUNTS_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'],
 ];
 const links = (items) => items.map(([label, href]) => `<a href="${href}">${esc(label)}</a>`).join('\n        ');
 const channelLink = (p, compact = false) => {
@@ -207,7 +207,7 @@ const footer = `<footer>
         <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>
       </div>
       <nav aria-label="Product"><strong>Product</strong>
-        ${links([...destinations, ['About the app', APP_PATH]])}
+        ${links(destinations)}
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         ${links([['About us', ABOUT_PATH], ['Updates', UPDATES_PATH], ['LinkedIn', COMPANY.linkedin], ['Source code', 'https://github.com/calvin22580/postiz-app']])}
@@ -968,7 +968,7 @@ function roofersPage() {
 }
 
 const request = `<div class="first-request">
-          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t schedule or publish it.</p>
+          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t save, schedule or publish it.</p>
           <button class="btn btn-violet" id="copy-request" hidden>Copy first request</button>
           <p role="status" id="copy-status"></p>
         </div>`;

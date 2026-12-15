@@ -25,6 +25,7 @@
     };
     button.hidden = false;
   }
+  enableCopy('copy-chat', 'chat-text', 'chat-status', 'Copied. Paste it into your chat.');
   enableCopy('copy-request', 'first-request', 'copy-status', 'Copied. Paste it into your chat.');
   enableCopy('copy-address', 'server-address', 'address-status', 'Server address copied.');
 })();

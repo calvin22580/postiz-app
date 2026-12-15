@@ -196,7 +196,7 @@
         <p class="demo-note">Paste this into Claude or ChatGPT. No Kanosena login needed.</p>
         <div class="conversation">
           <div class="first-request">
-          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t schedule or publish it.</p>
+          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t save, schedule or publish it.</p>
           <button class="btn btn-violet" id="copy-request" hidden>Copy first request</button>
           <p role="status" id="copy-status"></p>
         </div>
@@ -257,7 +257,10 @@
             <li><b>Fri</b><div><strong>17:00 · Facebook</strong><p>Saturday pick-up</p></div></li>
           </ol>
           <p id="calendar-note">Example times only. Nothing scheduled.</p>
-          <a href="#week">Back to the drafts</a>
+          <div class="calendar-actions">
+            <a href="#week">Back to the drafts</a>
+            <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request an invitation</a>
+          </div>
         </div>
       </div>
     </div>
@@ -271,7 +274,7 @@
         <p>When AI assistants are enabled for your account, connect Claude or ChatGPT to save drafts in Kanosena. Check the details in your calendar before you schedule anything.</p>
         <a href="/ai-assistants/" class="btn btn-butter">See how to connect</a>
       </div>
-      <blockquote class="prompt"><span class="hand">After connecting</span>“Turn our Saturday collection reminder into a shorter Facebook post. Save it as a draft in Kanosena.”</blockquote>
+      <blockquote class="prompt"><span class="hand">After connecting</span>“Shorten our Saturday collection reminder for Facebook. Show me the exact text, account, destination, photo and local time. Wait for my confirmation before saving one draft.”</blockquote>
     </div>
   </section>
 
@@ -305,7 +308,7 @@
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</p></div></li>
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your data isn’t for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></div></li>
       </ul>
-      <p class="guide-link"><a href="/connected-accounts/">What we do with each account</a> · <a href="/connected-accounts/#next">Platforms on the way</a></p>
+      <p class="guide-link"><a href="/connected-accounts/">Which accounts can I connect?</a> · <a href="/connected-accounts/#earlier">X is limited to earlier accounts</a> · <a href="/connected-accounts/#next">Platforms on the way</a></p>
     </div>
   </section>
 
@@ -374,10 +377,9 @@
         <a href="/#how">How it works</a>
         <a href="/ai-assistants/">AI assistants</a>
         <a href="/social-media-for/">Guides by trade</a>
-        <a href="/connected-accounts/">Accounts</a>
+        <a href="/connected-accounts/">Account eligibility</a>
         <a href="/sample-week/">Sample week</a>
         <a href="/#pricing">Early access</a>
-        <a href="/app/">About the app</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>

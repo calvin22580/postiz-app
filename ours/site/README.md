@@ -51,8 +51,13 @@ request works in chat without connecting an account.
 Edit `pages/assistants.mjs` for the public connection prompt at
 `/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
 other MCP guides. Each page includes its full prompt plus a static
-`prompt.txt` alongside it. The guide prompts ask for manual setup, owner
-sign-in and separate confirmation before saving one draft. No live
+`prompt.txt` alongside it. Each page offers a chat-only prompt
+and explains the full grant before copying connection instructions.
+Keep the owner in charge of sign-in, consent and a separate confirmation
+for one exact draft. The CLI prompts can offer one missing scoped setting
+with permission. Codex add is manual only as it can start sign-in. Gemini
+CLI is untested. VS Code and Cursor desktop registration is blocked by
+the current callback rules. Keep their installation steps out. No live
 discovery, sign-in or configuration change happens on this site. Keep
 availability and client instructions under review before release.
 

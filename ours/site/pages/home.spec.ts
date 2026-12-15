@@ -17,7 +17,7 @@ it('has a complete static sample and limits new connections to supported account
   for (const id of ['tools', 'writer', 'planner', 'choices', 'workflows', 'copy-request']) {
     expect(home.getElementById(id)?.hidden).toBe(true);
   }
-  expect(home.querySelector('#chat:not([hidden]) #first-request')?.textContent).toContain('Don’t schedule or publish');
+  expect(home.querySelector('#chat:not([hidden]) #first-request')?.textContent).toContain('Don’t save, schedule or publish');
   expect(read('demo.js') + read('marketing.js')).not.toMatch(
     /\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|localStorage|sessionStorage|indexedDB|cookie|innerHTML)\b/,
   );
@@ -37,6 +37,12 @@ it('has a complete static sample and limits new connections to supported account
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual(['Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Tumblr']);
   expect(accounts.querySelector('#earlier h3')?.textContent).toBe('X');
+  expect(home.querySelector('footer [href="/app/"]')).toBeNull();
+  expect(home.querySelector('footer [href="/connected-accounts/"]')?.textContent).toBe('Account eligibility');
+  expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toContain('X is limited');
+  expect(home.querySelector('.assistant blockquote')?.textContent).toContain(
+    'exact text, account, destination, photo and local time. Wait for my confirmation before saving one draft',
+  );
 });
 
 it('links to assistant setup and keeps draft review separate from scheduling', () => {
@@ -69,6 +75,16 @@ describe('first request', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     writeText.mockReset();
+  });
+
+  it('offers a separate chat-only copy with no connection or saving', async () => {
+    click('copy-chat');
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(get('chat-text').textContent);
+    expect(get('chat-text').textContent).toContain('Don’t use tools or connect to anything');
+    expect(get('chat-status').textContent).toContain('Copied');
+    expect(get('copy-status').textContent).toBe('');
   });
 
   it('copies only the public prompt after an explicit click', async () => {
@@ -162,6 +178,9 @@ describe('bakery preview', () => {
     expect(get('calendar-note').textContent).toBe('Monday at 17:00 previewed. Nothing scheduled.');
     expect(document.querySelector('.previewed p')?.textContent).toBe('<b>Words</b>');
     expect(document.querySelector('.previewed p b')).toBeNull();
+    expect(get('calendar').querySelector('a[href="#week"]')).toBeTruthy();
+    expect(get('calendar').querySelector('a[href^="mailto:"]')?.getAttribute('href'))
+      .toBe('mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena');
     expect(links()).toEqual(before);
   });
 });

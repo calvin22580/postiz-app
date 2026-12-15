@@ -9,9 +9,9 @@ main .wrap { max-width: 1060px }
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(28px, 5vw, 72px); align-items: start;
 }
-.guide-start { margin-top: -64px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px }
+.guide-start { margin-top: -64px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr); gap: 24px }
 .guide-start > div { padding: clamp(20px, 2.4vw, 32px) }
-.prompt-card {
+.chat-card, .prompt-card {
   background: white; border: var(--edge); border-radius: 24px 24px 24px 5px;
   box-shadow: 4px 5px var(--k-ink); position: relative;
 }
@@ -24,12 +24,15 @@ main .wrap { max-width: 1060px }
 .prompt-card #copy-request { margin: 0 }
 .prompt-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 22px; margin-top: 18px }
 .guide-start a, .guide-block a { font-weight: 700 }
-.guide-start .entry-check { padding-top: 0; margin-top: 44px }
-.entry-check strong {
-  display: inline-block; font: 700 25px/1.15 var(--k-font-hand);
-  padding: 4px 12px; background: var(--k-pool); border: var(--edge); border-radius: 10px; transform: rotate(-3deg);
+.chat-card { background: var(--k-pool) }
+#chat-text {
+  padding: 16px; font-weight: 550; background: white; border-radius: 16px 16px 16px 4px;
+  user-select: all; -webkit-user-select: all;
 }
-.entry-check p { margin: 20px 0 10px }
+#copy-chat { margin-top: 16px }
+.chat-card > a { display: inline-block; margin-top: 12px; color: inherit }
+#chat-status { font-size: 15px }
+#chat-status:empty, #copy-status:empty { display: none }
 details.help, .prompt-card details { border-top: 1px solid var(--k-line); margin-top: 20px }
 .help summary, .prompt-card summary { padding-top: 12px; cursor: pointer; font-weight: 700 }
 #first-request, .guide-block code {
@@ -88,22 +91,21 @@ ul.setup-list li::before { content: "→"; background: var(--k-pool) }
   border: var(--edge); border-radius: 18px 18px 18px 4px; box-shadow: 3px 4px var(--k-ink);
 }
 @media (max-width: 840px) {
+  .guide-start { grid-template-columns: minmax(0, 1fr) }
   .client-list { grid-template-columns: 1fr 1fr }
   .client-list a:nth-child(n) { grid-column: auto }
   .client-list a:only-child, .client-list a:last-child:nth-child(odd) { grid-column: 1/-1 }
   .prompt-actions { gap: 14px; font-size: 16px }
 }
 @media (max-width: 700px) {
-  .guide-start, .guide-pair, .client-list { grid-template-columns: minmax(0, 1fr) }
+  .guide-pair, .client-list { grid-template-columns: minmax(0, 1fr) }
   .hero { padding: 14px 0 74px }
   .hero .crumbs ol { margin-bottom: 16px }
   .hero .eyebrow { font-size: 12px }
   .hero h1 { line-height: 1.42 }
   .hero .lede { margin-top: 12px; font-size: 17px }
   .guide-start { margin-top: -44px }
-  .guide-start .entry-check { margin-top: 22px; padding: 0 4px }
   .guide-start p { font-size: 16px }
-  .entry-check strong { font-size: 23px }
   .client-list a { padding: 14px }
   .server button { margin-left: 0 }
   .setup-list li { padding: 18px }
