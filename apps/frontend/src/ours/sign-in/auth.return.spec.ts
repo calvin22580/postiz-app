@@ -57,6 +57,51 @@ it('resolves the fixed assistants path on the browser origin', () => {
   expect(takeLoginReturn()).toBe(window.location.origin + '/connect-claude');
 });
 
+// OURS (2026-12-15): the browser inherits the fragment on the proxy's 307.
+const draft = '#draft=' + '0123456789abcdef'.repeat(2);
+
+it('keeps the draft in this tab across login, trial and reload, then consumes it once', () => {
+  const trial = visit(login('/connect-claude') + draft);
+  expect(trial).toMatch(/^\/auth\?resume=[a-f0-9-]{36}$/);
+  expect(window.location.hash).toBe('');
+  expect(window.location.search).toBe(trial.slice('/auth'.length));
+  expect(localStorage.getItem('returnUrl')).toBeNull();
+  const signIn = visit(trial);
+  expect(visit(signIn)).toBe(trial);
+  expect(takeLoginReturn()).toBe(window.location.origin + '/connect-claude' + draft);
+  expect(takeLoginReturn()).toBeNull();
+});
+
+it.each([
+  '#draft=', '#draft=private', draft.toUpperCase(), draft.slice(0, -1), draft + '0',
+  draft + '&open=true', draft + '#other', draft.replace('0', '%30'),
+])('returns to the missing draft notice without retaining malformed input (%#)', hash => {
+  visit(login('/connect-claude') + hash);
+  expect(window.location.hash).toBe('');
+  expect(takeLoginReturn()).toBe(window.location.origin + '/connect-claude#draft=');
+});
+
+it('does not attach an inherited fragment to consent or an unrelated login', () => {
+  visit(login(target) + draft);
+  expect(takeLoginReturn()).toBe(target);
+  visit('/auth/login' + draft);
+  expect(takeLoginReturn()).toBeNull();
+});
+
+it('keeps the assistants return fixed even for an absolute link with extra parameters', () => {
+  const assistants = window.location.origin + '/connect-claude';
+  visit(login(assistants + '?org=other&returnUrl=elsewhere' + draft + '&text=private'));
+  expect(sessionStorage.getItem('kanosena.authReturn')).not.toContain('private');
+  expect(takeLoginReturn()).toBe(assistants + '#draft=');
+});
+
+it('drops the fragment even when session storage is blocked', () => {
+  vi.stubGlobal('sessionStorage', undefined);
+  expect(visit(login('/connect-claude') + draft)).toBe('/auth');
+  expect(window.location.href).toBe(window.location.origin + '/auth/login');
+  expect(takeLoginReturn()).toBeNull();
+});
+
 it.each([
   '', 'not a URL', '//other.invalid', '/relative', 'javascript:alert(1)',
   'https://other.invalid', 'blob:' + target, window.location.origin + '//other.invalid',

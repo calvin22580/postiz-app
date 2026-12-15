@@ -2,17 +2,25 @@
 // trial and sign-in links carry an opaque reference, never a nested OAuth URL.
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { draftHandle } from '../connector/draft.link';
 
 const key = 'kanosena.authReturn';
 const lifetime = 30 * 60_000;
 
-function destination(value: string | null) {
+function destination(value: string | null, inheritedHash = '') {
   if (typeof value !== 'string' || !value) return null;
   try {
     // The proxy knows the route, but the browser knows the public origin.
     const url = value === '/connect-claude'
       ? new URL(value, window.location.origin)
       : new URL(value);
+    // OURS (2026-12-15): the browser inherits the fragment on the proxy's
+    // redirect. Apply the same validation when reading back the saved URL.
+    if (url.pathname === '/connect-claude') {
+      const handle = draftHandle(value === '/connect-claude' ? inheritedHash : url.hash);
+      url.search = '';
+      url.hash = handle === null ? '' : 'draft=' + handle;
+    }
     return url.origin === window.location.origin &&
       url.protocol === window.location.protocol &&
       !url.username && !url.password && !url.pathname.startsWith('//')
@@ -51,7 +59,9 @@ function prepareReturn() {
   const params = url.searchParams;
   const targets = params.getAll('returnUrl');
   const directTrial = url.pathname === '/auth/trial';
-  const target = !directTrial && targets.length === 1 && destination(targets[0]);
+  const assistantLogin = url.pathname === '/auth/login' && targets[0] === '/connect-claude';
+  const target = !directTrial && targets.length === 1 &&
+    destination(targets[0], assistantLogin ? url.hash : '');
   let id: string | null = null;
   try {
     if (target) {
@@ -71,6 +81,7 @@ function prepareReturn() {
 
   // Direct trials start clean. Both trial entry points discard ad parameters.
   const before = url.href;
+  if (assistantLogin || draftHandle(url.hash) !== null) url.hash = '';
   if (directTrial || url.pathname === '/auth') url.search = '';
   if (params.has('returnUrl')) params.delete('returnUrl');
   if (id) params.set('resume', id);

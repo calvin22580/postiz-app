@@ -3,6 +3,7 @@
 // opens the saved day and chooses the draft to review in the calendar editor.
 // OURS (2026-12-14): share the signed-out setup and prioritise drafts on return.
 import { ConnectorSetup } from './connector.setup';
+import { draftHandle } from './draft.link';
 import { FC, useId, useState, useSyncExternalStore } from 'react';
 import { SWRConfig } from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -242,9 +243,8 @@ const subscribe = (notify: () => void) => {
   return () => window.removeEventListener('hashchange', notify);
 };
 const readDraft = () => {
-  const hash = window.location.hash;
-  if (!hash.startsWith('#draft')) return '';
-  return /^#draft=([a-f0-9]{32})$/.exec(hash)?.[1] || 'invalid';
+  const handle = draftHandle(window.location.hash);
+  return handle === null ? '' : handle || 'invalid';
 };
 
 const Reload = () => (
