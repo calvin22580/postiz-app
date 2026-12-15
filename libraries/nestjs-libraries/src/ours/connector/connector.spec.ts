@@ -344,12 +344,15 @@ describe('ConnectorService', () => {
   const setup = () => {
     const repo = {
       deleteDraft: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'p1' })),
-      connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, oauthApp: { name: 'Claude' } }]),
+      connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, name: 'Claude', choice: null as 'draft' | null }]),
       connection: vi.fn(async (_org: string, _user: string, id: string) => (id === 'auth-1' ? { id } : null)),
       waitingPosts: vi.fn(async () => []),
       countWaiting: vi.fn(async () => 0),
     };
-    const oauth = { revokeApp: vi.fn(async () => ({ success: true })) };
+    const oauth = {
+      connectorCatalogue: vi.fn(() => ({ read: ['integrationList'], draft: ['listDiscordChannels'] })),
+      revokeApp: vi.fn(async () => ({ success: true })),
+    };
     const plans = { assertActive: vi.fn(async () => undefined) };
     const profiles = { getProfile: vi.fn(async () => null) };
     const memory = { brief: vi.fn(async () => '') };
@@ -414,7 +417,24 @@ describe('ConnectorService', () => {
     const { service } = setup();
     const overview: any = await service.overview('org-1', 'user-1');
     expect(overview.on).toBe(true);
-    expect(overview.connections).toEqual([{ id: 'auth-1', name: 'Claude', connectedAt: NOW.toISOString() }]);
+    expect(overview.connections).toEqual([{
+      id: 'auth-1', name: 'Claude', connectedAt: NOW.toISOString(), choice: null, destinationLookups: false,
+    }]);
+  });
+
+  // OURS (2026-12-15): no client name or generic write scope determines the receipt.
+  it('labels destination lookups only when included in the matched catalogue', async () => {
+    const { repo, service, oauth } = setup();
+    repo.connections.mockResolvedValue([{ id: 'one', name: 'App', createdAt: NOW, choice: 'draft' }]);
+    for (const enabled of [true, false]) {
+      const catalogue = { read: ['integrationList'], draft: enabled ? ['listDiscordChannels'] : [] };
+      oauth.connectorCatalogue.mockReturnValue(catalogue);
+      const result = await service.overview('org', 'owner');
+      expect(repo.connections).toHaveBeenCalledWith('org', 'owner', catalogue);
+      expect(result.on && result.connections[0]).toEqual({
+        id: 'one', name: 'App', connectedAt: NOW.toISOString(), choice: 'draft', destinationLookups: enabled,
+      });
+    }
   });
 
   it('avoids lookups on hidden, inactive and unrelated connections', async () => {

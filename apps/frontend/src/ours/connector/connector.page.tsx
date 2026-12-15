@@ -11,6 +11,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { areYouSure } from '@gitroom/frontend/components/layout/new-modal';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
@@ -71,9 +72,15 @@ const useConnectorDelete = ({ begin, refresh }: Review) => {
   const user = useUser()!;
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
-  const remove = async (path: string, question: string, action: string, success: string, post?: WaitingPost) => {
+  const remove = async (path: string, question: string | React.ReactElement, action: string, success: string, post?: WaitingPost) => {
     const current = begin();
-    if (!(await deleteDialog(question, action)) || !current()) return;
+    // The same confirmation as deleteDialog, with a focusable receipt for disconnect.
+    const confirmed = typeof question === 'string'
+      ? await deleteDialog(question, action)
+      : await areYouSure({
+          title: 'Disconnect this link?', description: question, approveLabel: action, cancelLabel: 'Cancel',
+        });
+    if (!confirmed || !current()) return;
     setBusy(true);
     try {
       const res = await fetch(`/ours/connector${path}`, {
@@ -221,21 +228,72 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number; review: Review; focused
   </Card>
 );
 
-const ConnectionRow: FC<{ connection: AssistantConnection; review: Review }> = ({ connection, review }) => {
+// OURS (2026-12-15): use the existing connection ID, never its place in
+// the list. Extend a short reference if two registrations share a prefix.
+function connectionReference(id: string, connections: AssistantConnection[]) {
+  let length = 8;
+  while (length < id.length && connections.some(other =>
+    other.id !== id && other.id.slice(0, length) === id.slice(0, length)
+  )) length += 4;
+  return id.slice(0, length);
+}
+
+function connectionChoices({ choice, destinationLookups }: AssistantConnection) {
+  if (choice === 'read') return ['Read-only'];
+  if (choice !== 'draft' && choice !== 'import' && choice !== 'remove' && choice !== 'both') {
+    return null;
+  }
+  return [
+    destinationLookups === true ? 'Read, save drafts and look up destinations' : 'Read and save drafts',
+    choice === 'import' || choice === 'both' ? 'Import media from public links' : 'No media import',
+    choice === 'remove' || choice === 'both'
+      ? 'Permanently delete any assistant’s waiting drafts and their replies'
+      : 'No draft deletion',
+  ];
+}
+
+const ConnectionRow: FC<{
+  connection: AssistantConnection; reference: string; review: Review;
+}> = ({ connection, reference, review }) => {
   const { busy, remove } = useConnectorDelete(review);
+  const detailsId = useId();
+  const { name, connectedAt } = connection;
+  const date = Number.isFinite(Date.parse(connectedAt))
+    ? `First connected ${newDayjs(connectedAt).format('DD/MM/YYYY [at] HH:mm')} (${getTimezone()})`
+    : 'First connection date unavailable';
+  const choices = connectionChoices(connection);
+  const receipt = (
+    <div className="min-w-0 max-w-full text-[14px] leading-[1.5] [overflow-wrap:anywhere]">
+      <h3 className="flex flex-wrap items-baseline gap-x-[10px]">
+        <bdi className="text-[16px] font-[600]">{name}</bdi>
+        <span className="tabular-nums">Ref {reference}</span>
+      </h3>
+      <p className="text-textItemBlur">{date}</p>
+      {choices ? (
+        <ul className="mt-[6px]" aria-label="Recorded permissions">
+          {choices.map(choice => <li key={choice} className="first:font-[600]">{choice}</li>)}
+        </ul>
+      ) : <p className="mt-[6px]">Permission details unavailable</p>}
+    </div>
+  );
+  const confirmation = (
+    <div tabIndex={-1} ref={node => node?.focus()} className="flex flex-col gap-[12px]">
+      {choices && <p className="text-[14px] text-textItemBlur">Permission choices recorded in {brand.name}</p>}
+      {receipt}
+      <p>
+        This stops access through this connection only. Work already started may finish.
+        Other connections, saved drafts and media stay in place. The app may keep information it already received.
+      </p>
+    </div>
+  );
   return (
-    <li className="flex flex-wrap items-center justify-between gap-[12px] py-[12px] first:pt-0 last:pb-0" data-testid="connector-connection">
-      <div className="flex flex-col min-w-0 [overflow-wrap:anywhere]">
-        <span className="text-[15px] font-[600]"><bdi>{connection.name}</bdi></span>
-        <span className="text-[14px] text-textItemBlur">
-          First connected {newDayjs(connection.connectedAt).format('DD/MM/YYYY')}
-        </span>
-      </div>
-      <button type="button" className={quiet} disabled={busy} onClick={() => remove(
-        `/connections/${encodeURIComponent(connection.id)}`,
-        `Disconnect this link to ${connection.name}? This stops access through this connection only. Work already started may finish. Other connections, saved drafts and media stay in place. The app may keep information it already received.`,
-        'Disconnect', 'This connection has been removed.'
-      )}>
+    <li className="flex items-start justify-between gap-[12px] mobile:flex-col py-[16px] first:pt-0 last:pb-0" data-testid="connector-connection">
+      <div id={detailsId} className="min-w-0 max-w-full">{receipt}</div>
+      <button type="button" className={clsx(secondary, 'shrink-0 min-h-[44px]')} disabled={busy}
+        aria-label={`Disconnect ${name}, ref ${reference}`} aria-describedby={detailsId} onClick={() => remove(
+          `/connections/${encodeURIComponent(connection.id)}`, confirmation,
+          'Disconnect', 'This connection has been removed.'
+        )}>
         Disconnect
       </button>
     </li>
@@ -246,15 +304,23 @@ const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = 
   <Card testId="connector-connections">
     <h2 id="connections" tabIndex={-1} className="text-[17px] font-[600]">Connected apps</h2>
     <p className="text-[14px] leading-[1.6] text-textItemBlur">
-      This list includes assistants and other apps you connected for this business.{' '}
+      These are your apps for this business. Permission choices in {brand.name} don’t confirm that an app is connected or working.{' '}
       {connectionGuidance} Work already started may finish after you disconnect.
     </p>
     {connections.length ? (
-      <ul className="flex flex-col divide-y divide-newBorder">
-        {connections.map((c) => (
-          <ConnectionRow key={c.id} connection={c} review={review} />
-        ))}
-      </ul>
+      <>
+        {connections.some(connectionChoices) && (
+          <p className="text-[14px] leading-[1.5]">
+            Assistant read access covers unpublished posts, media links, connected channels and any shared business profile.
+            No assistant permission here allows scheduling or publishing.
+          </p>
+        )}
+        <ul className="flex flex-col divide-y divide-newBorder">
+          {connections.map(c => (
+            <ConnectionRow key={c.id} connection={c} reference={connectionReference(c.id, connections)} review={review} />
+          ))}
+        </ul>
+      </>
     ) : (
       <p className="text-[15px] leading-[1.6]">You haven’t connected any apps here yet.</p>
     )}

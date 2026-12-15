@@ -1,5 +1,8 @@
 // OURS (2026-12-12): conditional draft deletion, using an in-memory Prisma stand-in.
-import { describe, expect, it, vi } from 'vitest';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import { connectorCode, connectorExchange } from './connector.grant';
+import { bindMembership } from './connector.membership';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorRepository } from './connector.repository';
 
 const root = { id: 'p1', state: 'DRAFT', creationMethod: 'MCP', parentPostId: null as string | null, updatedAt: new Date(0) };
@@ -75,6 +78,51 @@ describe('assistant drafts', () => {
       const { post, remove } = setup(rows);
       post.updateMany.mockResolvedValue({ count: rows.length - 1 });
       await expect(remove()).rejects.toMatchObject({ status: 409 });
+    }
+  });
+});
+
+// OURS (2026-12-15): construct only synthetic grants and assert the public projection.
+describe('connection receipts', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps unverified entries, scopes membership and returns only safe receipt fields', async () => {
+    const backend = 'https://example.invalid/api';
+    vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+    vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', backend);
+    const catalogue = { read: ['integrationList'] };
+    const grant = connectorExchange(connectorCode('read', catalogue), { resource: backend + '/connector' }, () => catalogue);
+    const value = bindMembership(grant.token, 'member');
+    const encrypted = AuthService.fixedEncryption(value);
+    const createdAt = new Date(0);
+    const row = (id: string, accessToken: string, member = 'member') => ({
+      id, createdAt, accessToken, oauthApp: { name: 'Same app' },
+      organization: { users: member ? [{ id: member }] : [] },
+    });
+    const findMany = vi.fn(async () => [
+      row('verified', encrypted), row('ordinary', AuthService.fixedEncryption('ordinary')),
+      row('unreadable', 'invalid'), row('missing', encrypted, ''), row('rejoined', encrypted, 'other'),
+      row('legacy', AuthService.fixedEncryption(grant.token)),
+    ]);
+    const repo = new ConnectorRepository(null as never, { model: { oAuthAuthorization: { findMany } } } as never, null as never);
+    const rows = await repo.connections('business', 'owner', catalogue);
+    expect(findMany).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      where: { organizationId: 'business', userId: 'owner', revokedAt: null, accessToken: { not: null } },
+      select: {
+        id: true, createdAt: true, accessToken: true, oauthApp: { select: { name: true } },
+        organization: { select: { users: {
+          where: { organizationId: 'business', userId: 'owner', disabled: false,
+            organization: { deletedAt: null }, user: { activated: true, deletedAt: null } },
+          select: { id: true },
+        } } },
+      },
+    }));
+    for (const result of rows) {
+      expect(Object.keys(result).sort()).toEqual(['choice', 'createdAt', 'id', 'name']);
+    }
+    expect(rows.map(r => r.choice)).toEqual(['read', null, null, null, null, null]);
+    for (const tools of [undefined, { read: ['integrationList', 'businessProfileTool'] }]) {
+      expect((await repo.connections('business', 'owner', tools)).every(r => r.choice === null)).toBe(true);
     }
   });
 });

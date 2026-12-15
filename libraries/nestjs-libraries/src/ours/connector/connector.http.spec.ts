@@ -174,7 +174,8 @@ function localOAuth(model?: PrismaClient) {
   const connections = {
     findMany: async ({ where }: { where: { organizationId: string; userId: string } }) =>
       token && where.organizationId === grant.organizationId && where.userId === grant.userId
-        ? [{ id: 'grant', createdAt: new Date(), oauthApp: { name: app.name } }]
+        ? [{ id: 'grant', createdAt: new Date(), oauthApp: { name: app.name }, accessToken: token,
+            organization: { users: [{ id: 'membership-' + where.userId }] } }]
         : [],
   };
   return { oauth: new OAuthService(repo as never, null), createAuthorization, connections, unscoped };
@@ -819,7 +820,7 @@ it.each([
   const date = '2027-06-08T10:00:00Z';
   const review = async () => (await fixture.localFetch(fixture.origin + '/api/ours/connector')).json();
   expect(await review()).toMatchObject({
-    connections: [{ name: 'Example assistant' }], waiting: [], waitingTotal: 0,
+    connections: [{ name: 'Example assistant', choice: 'draft' }], waiting: [], waitingTotal: 0,
   });
   const saved = await client.callTool({
     name: 'integrationSchedulePostTool',
@@ -1666,6 +1667,9 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
       clients.push({ app, client, access: access === 'draft' ? 'draft' : 'read', extras });
     }
     const inspect = async (target: typeof server) => {
+      // OURS (2026-12-15): all five choices survive a restart, even for the same name.
+      const view = await target.connector.overview(options.org.id, options.user.id);
+      expect(view.on && view.connections.map(c => c.choice).sort()).toEqual(['both', 'draft', 'import', 'read', 'remove']);
       const remove = vi.spyOn(target.posts, 'getPostsRecursively').mockResolvedValue([] as never);
       await Promise.all(clients.map(async ({ client, access, extras }) => {
         await checkCatalogue(client, mode, access, extras);
@@ -1780,6 +1784,8 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
     const entries = await list();
     expect(entries.map(entry => entry.name)).toEqual(['Example assistant', 'Example assistant']);
     expect(new Set(entries.map(entry => entry.id)).size).toBe(2);
+    expect(entries.find(c => c.id === first.id)?.choice).toBe('both');
+    expect(entries.find(c => c.id !== first.id)?.choice).toBe('read');
     for (const [app, access, extras] of [[older, 'draft', both], [newer, 'read', noExtras]] as const) {
       const { client, transport } = app.originalSession();
       await client.connect(transport);

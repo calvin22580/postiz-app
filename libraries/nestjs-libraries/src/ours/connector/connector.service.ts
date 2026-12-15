@@ -124,8 +124,10 @@ export class ConnectorService {
     if (!connectorOn()) {
       return { on: false as const };
     }
+    // OURS (2026-12-15): use the mounted catalogue for this read only.
+    const catalogue = this.consentCatalogue();
     const [connections, waiting, waitingTotal] = await Promise.all([
-      this._connectorRepository.connections(orgId, userId),
+      this._connectorRepository.connections(orgId, userId, catalogue),
       this._connectorRepository.waitingPosts(orgId),
       this._connectorRepository.countWaiting(orgId),
     ]);
@@ -136,8 +138,12 @@ export class ConnectorService {
       profileShared: connectorProfileOn(),
       connections: connections.map((c) => ({
         id: c.id,
-        name: c.oauthApp?.name || 'AI assistant',
+        name: c.name,
         connectedAt: c.createdAt.toISOString(),
+        choice: c.choice,
+        destinationLookups: !!c.choice && c.choice !== 'read' && !!catalogue?.[c.choice]?.some(
+          name => name === 'listDiscordChannels' || name === 'listPinterestBoards'
+        ),
       })),
       waiting: waiting.map(presentWaiting),
       waitingTotal,

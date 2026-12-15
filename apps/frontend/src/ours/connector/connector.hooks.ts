@@ -29,6 +29,9 @@ export interface AssistantConnection {
   id: string;
   name: string;
   connectedAt: string;
+  // OURS (2026-12-15): older responses and unverified apps have no receipt.
+  choice?: 'read' | 'draft' | 'import' | 'remove' | 'both' | null;
+  destinationLookups?: boolean;
 }
 
 export type ConnectorOverview =
@@ -97,7 +100,8 @@ export const useConnector = (userId: string, orgId: string) => {
           !Number.isSafeInteger(data.waitingTotal) || data.waitingTotal < data.waiting.length ||
           data.waiting.some((p: WaitingPost) => !p?.id || !p.group || !p.updatedAt || !p.channel?.id ||
             !Number.isFinite(Date.parse(p.publishDate))) ||
-          data.connections.some((app: AssistantConnection) => !app?.id || !app.name)) {
+          data.connections.some((app: AssistantConnection) =>
+            typeof app?.id !== 'string' || !app.id || typeof app.name !== 'string' || !app.name)) {
         return { error: 'load' };
       }
       return { data };

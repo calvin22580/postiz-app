@@ -14,7 +14,7 @@ import { ExistingDataContextProvider } from '@gitroom/frontend/components/launch
 import { RepeatComponent } from '@gitroom/frontend/components/launches/repeat.component';
 import { reviewListPath, visitCalendar } from './draft.link';
 import { CalendarReview, DraftMarker, useReviewedPost } from './calendar.review';
-import { ModalManager } from '@gitroom/frontend/components/layout/new-modal';
+import { areYouSure, ModalManager } from '@gitroom/frontend/components/layout/new-modal';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { UserContext } from '@gitroom/frontend/components/layout/user.context';
 import { reviewHandle } from '@gitroom/nestjs-libraries/ours/connector/connector.review';
@@ -52,6 +52,10 @@ const future = {
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
+vi.mock('@gitroom/frontend/components/layout/new-modal', async original => ({
+  ...await original<typeof import('@gitroom/frontend/components/layout/new-modal')>(),
+  areYouSure: vi.fn(),
+}));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: vi.fn() }));
 
 const user = { id: 'owner', orgId: 'bakery' };
@@ -73,6 +77,7 @@ const pending = <T>() => {
 beforeEach(() => {
   request.mockReset().mockImplementation(async () => reply());
   vi.mocked(deleteDialog).mockReset();
+  vi.mocked(areYouSure).mockReset();
   toast.mockReset();
   setUserTimezone('Europe/London');
 });
@@ -217,38 +222,95 @@ describe('assistant draft review', () => {
     expect(screen.getByText(draft.text)).toBeTruthy();
   });
 
-  it('warns about indistinguishable entries but disconnects only the selected ID', async () => {
+  // OURS (2026-12-15): the label survives sorting and a sibling disappearing.
+  it('distinguishes same-name entries at the same instant and disconnects only the selected ID', async () => {
     const first = overview.connections[0];
-    request.mockResolvedValueOnce(reply({ ...overview, connections: [first, { ...first, id: 'second' }] }));
-    vi.mocked(deleteDialog).mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(Response.json({ ...overview, connections: [
+      { ...first, choice: 'read' }, { ...first, id: 'second', choice: 'both', destinationLookups: true },
+    ] }));
+    vi.mocked(areYouSure).mockResolvedValueOnce(true);
     render(view());
     const links = await screen.findByTestId('connector-connections');
     expect(links.textContent).toMatch(/Reconnecting may add another connection.*first disconnect unwanted entries.*disconnect them all before reconnecting/);
     expect(links.textContent).toContain('Each team member manages their own connections for each business');
     expect(within(links).getAllByText('Helper')).toHaveLength(2);
-    fireEvent.click(within(links).getAllByRole('button', { name: 'Disconnect' })[1]);
+    expect(links.textContent).toContain('don’t confirm that an app is connected or working');
+    const [read, write] = within(links).getAllByTestId('connector-connection');
+    expect(read.textContent).toContain('Read-only');
+    expect(read.textContent).not.toContain('save drafts');
+    expect(write.textContent).toContain('Read, save drafts and look up destinations');
+    expect(write.textContent).toContain('Import media from public links');
+    expect(write.textContent).toContain('Permanently delete any assistant’s waiting drafts and their replies');
+    const button = within(write).getByRole('button', { name: 'Disconnect Helper, ref second' });
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toContain('save drafts');
+    fireEvent.click(button);
+    const dialog = vi.mocked(areYouSure).mock.calls[0][0];
+    expect(dialog).toMatchObject({ approveLabel: 'Disconnect', cancelLabel: 'Cancel' });
+    const confirmation = render(dialog.description);
+    expect(confirmation.container.textContent).toContain(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent);
+    expect(confirmation.container.textContent).toContain('Work already started may finish');
+    expect(confirmation.container.contains(document.activeElement)).toBe(true);
+    confirmation.unmount();
     await waitFor(() => expect(request.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toEqual([
       ['/ours/connector/connections/second', { method: 'DELETE', body: JSON.stringify({ userId: user.id, orgId: user.orgId }) }],
     ]));
     await waitFor(() => expect(within(screen.getByTestId('connector-connections')).getAllByText('Helper')).toHaveLength(1));
+    expect(screen.getByRole('button', { name: 'Disconnect Helper, ref app' })).toBeTruthy();
+  });
+
+  it('keeps import and deletion separate and expands a shared reference prefix', async () => {
+    const app = overview.connections[0];
+    const connections = ['draft', 'import', 'remove'].map((choice, i) => ({
+      ...app, id: 'abcd1234-00' + i + '-more', choice,
+    }));
+    request.mockResolvedValueOnce(Response.json({ ...overview, connections }));
+    render(view());
+    const rows = await screen.findAllByTestId('connector-connection');
+    rows.forEach((row, i) => {
+      expect(row.textContent).toContain('Ref abcd1234-00' + i);
+      expect(row.textContent).toContain('Read and save drafts');
+      expect(row.textContent).not.toContain('look up destinations');
+      expect(row.textContent).toContain(i === 1 ? 'Import media from public links' : 'No media import');
+      expect(row.textContent).toContain(i === 2 ? 'Permanently delete' : 'No draft deletion');
+    });
+  });
+
+  it('keeps the empty state free of app actions', async () => {
+    request.mockResolvedValueOnce(reply({ ...overview, connections: [] }));
+    render(view());
+    const links = await screen.findByTestId('connector-connections');
+    expect(links.textContent).toContain('You haven’t connected any apps here yet.');
+    expect(within(links).queryByRole('button')).toBeNull();
+  });
+
+  it('never guesses from the name or missing, old or unknown metadata', async () => {
+    const connections = [undefined, null, 'old'].map((choice, i) => ({
+      name: 'Example assistant', id: 'app-' + i, choice, connectedAt: i ? 'invalid' : undefined,
+    }));
+    request.mockResolvedValueOnce(Response.json({ ...overview, connections }));
+    render(view());
+    for (const row of await screen.findAllByTestId('connector-connection')) {
+      expect(row.textContent).toContain('Permission details unavailable');
+      expect(row.textContent).toContain('First connection date unavailable');
+      expect(row.textContent).not.toMatch(/read-only|save drafts|invalid date/i);
+    }
   });
 
   it('explains what remains when disconnecting a single app link', async () => {
-    vi.mocked(deleteDialog).mockResolvedValueOnce(false);
+    vi.mocked(areYouSure).mockResolvedValueOnce(false);
     render(view());
     const links = await screen.findByTestId('connector-connections');
     expect(links.textContent).toContain('Each team member manages their own connections');
     fireEvent.click(within(links).getByText('Disconnect'));
-    expect(deleteDialog).toHaveBeenCalledWith(
-      expect.stringMatching(/Helper.*this connection only.*saved drafts and media.*already received/),
-      'Disconnect'
-    );
+    const confirmation = render(vi.mocked(areYouSure).mock.calls[0][0].description);
+    expect(confirmation.container.textContent).toMatch(/Helper.*Permission details unavailable.*this connection only.*saved drafts and media.*already received/);
     expect(request.mock.calls).toEqual([['/ours/connector']]);
   });
 
   it.each(['Delete', 'Disconnect'])('drops a pending %s confirmation after a user change', async action => {
     const confirm = pending<boolean>();
     vi.mocked(deleteDialog).mockReturnValueOnce(confirm.promise);
+    vi.mocked(areYouSure).mockReturnValueOnce(confirm.promise);
     const page = render(view());
     fireEvent.click((await screen.findAllByText(action))[0]);
     request.mockResolvedValueOnce(reply({ ...overview, userId: 'second', waiting: [], waitingTotal: 0 }));
