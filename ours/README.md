@@ -140,7 +140,13 @@ below, switches upstream's MCP routes off while it is on).
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
-<!-- OURS (2026-12-14): installation, prompt and directory preparation. -->
+<!-- OURS (2026-12-15): private connector 2 and plugin migration. -->
+
+[Private packages 0.1.5](assistant-distribution/README.md) require connector 2.0.0
+for connected use. A package version or installed name does not establish access.
+Check the server, skill and fresh tool list together. If the save tool is missing,
+use supplied facts to leave a complete post in chat. Never try an older tool or
+a scheduling tool instead. No installation, listing or release is implied.
 
 Owners can ask Claude, ChatGPT or another connected assistant to save drafts.
 “AI assistants” (`/connect-claude`) shows partial previews. The words may be
@@ -149,7 +155,8 @@ Choose **Open in calendar** to see the saved day in your time zone. Select the
 draft at the suggested time on the right channel. If the time has passed,
 choose a future time in the editor. Check every word, all replies, links and
 media, the destination account and the time before choosing **Schedule** there.
-Opening the calendar sends only the day range and view. It never schedules a post.
+Only a verified match is highlighted. **View day** alone cannot identify the
+draft. Stop if the match is unclear. Opening Calendar never schedules a post.
 
 The connector lives in
 `libraries/nestjs-libraries/src/ours/connector`,
@@ -173,7 +180,7 @@ The connector lives in
   When disabled or missing a secure address, the guide withholds setup and
   the text request returns 404. The signed-in page uses the existing overview.
 - **Setup and review.** Choose a client and copy one prompt. The assistant
-  writes the posts using the checked profile where available. The prompt asks
+  shows one post in chat first using public facts the owner supplies. The prompt asks
   before saving and leaves sign-in, consent and scheduling to the owner.
   This is guidance to the client. The server still enforces the draft-only
   boundary. See [installation sources, directory copy and review cases](docs/assistant-directories.md)
@@ -193,7 +200,8 @@ The connector lives in
   every app above falls back to dynamic registration.
   Only dedicated assistant consent grants access. Ordinary OAuth tokens,
   organisation API keys and legacy grants without tool binding cannot access
-  the connector. Reconnect after upgrading from combined draft access.
+  the connector. Earlier draft access needs fresh sign-in and explicit consent.
+  Old permissions are never remapped. Sign-in precedes tool discovery.
   Existing tool-bound read access stays valid for the same resource, membership
   and read tools. The one-use code and bearer bind the exact approved tools.
   A change to those tools requires reconnection while the set differs.
@@ -201,48 +209,58 @@ The connector lives in
   The consent screen shows the checked return address of a self-registered
   app or the address saved on any other app.
 - **Tools.** The assistant can list channels, check their rules, read calendar
-  posts and media and check media status. Read-only is the default. With
-  both OAuth scopes requested, one tick allows saves and enabled Discord
+  posts and media and check media status. The assistant may request read
+  and write together. Choose **Allow access** with no ticks for read-only.
+  Even this can share unpublished team data with the app and its provider.
+  With both scopes requested, **Allow draft saves** adds saves and enabled Discord
   channel and Pinterest board lookups. Two further choices, initially off,
   allow permanent draft deletion and public media import independently
   where available. Neither is needed for saving. Import contacts the source
   and creates a copy anyone with the link can see. Adjustment can replace it.
   Even without import, saving can fetch media URLs during validation and
-  send links to a shortening service when shortening is enabled.
+  send eligible links and the business ID to a shortening service when enabled.
+  Redirects may persist even if a save fails. The starter uses `shortLink: false`.
+  The writer can stop a running workflow with the saved post ID. It starts
+  no publishing workflow.
   “Read business profile” returns checked facts with sources and style notes
   when shared. It excludes demo facts.
-- **Save drafts for calendar review.** `integrationSchedulePostTool` accepts
+- **Save drafts for calendar review.** `saveDraftsForReview` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before
   any draft is written. The underlying writer saves replies separately, so
   the owner could otherwise open an incomplete draft. Add replies in the editor.
-  The tool returns `waiting_for_review`, a signed-in `reviewAt` link to AI
-  assistants and any warnings. Clients should refresh their tool definitions
-  to replace `approveAt` and the public `previewUrl`.
+  The starter asks for separate confirmation, then saves one item. Report
+  only matching `waiting_for_review` results. Preserve the exact `reviewAt`
+  including its fragment (top level for one result, per item for several).
+  Explain errors and warnings. A save can persist after failure. Check Calendar
+  before any new request and never retry automatically.
 - **Scheduling.** Saving needs a running plan or trial and uses no scheduling
   allowance. The connector forces draft saves, and the existing direct posting
   gate in `PostsService.createPost` still applies. The old signed-in
   `POST /ours/connector/posts/:group/approve` always returns 410. Only the
   calendar editor handles scheduling and its normal checks.
-- **Delete an assistant draft.** The separately authorised tool and the
-  signed-in screen can delete a draft saved
-  by any connected assistant in this business, including its replies. The
+- **Delete an assistant draft.** The separately authorised
+  `deleteWaitingAssistantDraft` and the signed-in screen can permanently
+  remove a waiting draft saved by any assistant in this business, including
+  past connections and replies. Media and shortened links remain. The
   transaction checks that each row is still an unchanged draft at the write.
   It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
 - **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
   disconnect under **AI assistants → Connected apps** in the right business.
   Reconnect and start a fresh session to choose different permissions.
-  Approval replaces the same app’s grant for this member and business.
+  Approval replaces the grant for the same client registration, member and business.
   A new client registration can leave a separate connection in place.
-- **Live site.** On since 10/12/2026: `"OURS_MCP_CONNECTOR": "true"` in the `vars` in
-  `ours/deploy/cloudflare/wrangler.jsonc` (remove it and deploy to turn it off), and
-  `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`
-  so only those web apps can register a callback (apps on the owner's own
-  computer, like Claude Code, still can), then run "Deploy to Cloudflare (ours)".
+  Compare **Ref** and recorded permissions for entries with the same name.
+  These do not confirm a working connection. Disconnect unwanted entries
+  before reconnecting, including all indistinguishable ones for that app.
+- **Hosted configuration.** The existing connector flag predates v2.
+  `ours/deploy/cloudflare/wrangler.jsonc` sets `"OURS_MCP_CONNECTOR": "true"`
+  and `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`.
+  Desktop apps can also register local callbacks. This does not confirm live v2 support.
 - **Tests.** Run `pnpm exec vitest run --config ours/vitest.config.mts connector`
-  for the controller, tool, repository, calendar link and consent tests. The
-  whole sign-in was also run in a browser against a local stack behind a proxy
+  for the controller, tool, repository, calendar link and consent tests. An
+  earlier sign-in flow was also run in a browser against a local stack behind a proxy
   that copies the Worker's routing, once each the way Claude, ChatGPT (both
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
   and `state` on the way back, token, tools, cancel.

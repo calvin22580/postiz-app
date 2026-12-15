@@ -33,7 +33,7 @@ test('unexpected files and links never become part of the release', (t) => {
   writeFileSync(extra, 'surprise');
   assert.throws(() => verify(output, validators), /Unexpected file/);
   rmSync(extra);
-  writeFileSync(join(output, 'archives/kanosena-codex-0.1.4.zip'), 'changed');
+  writeFileSync(join(output, 'archives/kanosena-codex-0.1.5.zip'), 'changed');
   assert.throws(() => verify(output, validators), /Different content/);
 });
 
@@ -67,11 +67,11 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => value.extensions['com.openai'].review.test_cases.negative.pop(),
   ],
-  ['stale Codex release', manifest, (value) => (value.version = '0.1.3')],
+  ['stale Codex release', manifest, (value) => (value.version = '0.1.4')],
   [
     'stale Claude release',
     claude + '.claude-plugin/plugin.json',
-    (value) => (value.version = '0.1.3'),
+    (value) => (value.version = '0.1.4'),
   ],
   [
     'exclusive scheduling claim',
@@ -90,7 +90,7 @@ for (const [scenario, file, mutate] of [
       )),
   ],
   ['wrong portable release', portable + 'plugin.json', (value) => (value.version = '1.0.0')],
-  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.4')],
+  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.5')],
   ['altered Registry icon', 'registry/server.json', (value) => (value.icons[0].src += '?other')],
   ['wrong Registry guide', 'registry/server.json', (value) => (value.websiteUrl += '#private')],
   ['wrong portable guide', portable + 'plugin.json', (value) => (value.homepage += 'other/')],
@@ -150,6 +150,43 @@ for (const [scenario, file, mutate] of [
     (value) => (value.mcpServers.kanosena.type = 'sse'),
   ],
   ['wrong namespace', 'registry/server.json', (value) => (value.name = 'com.example/kanosena')],
+  ['previous server version', 'registry/server.json', (value) => (value.version = '1.0.0')],
+  ['old portable package', portable + 'plugin.json', (value) => (value.version = '0.1.4')],
+  [
+    'obsolete save alias',
+    manifest,
+    (value) => value.interface.capabilities.push('integrationSchedulePostTool'),
+  ],
+  [
+    'obsolete deletion alias',
+    manifest,
+    (value) => value.interface.capabilities.push('deletePostTool'),
+  ],
+  ['unexpected default scope', transport, (value) => auth(value).defaultScopes.push('extra')],
+  [
+    'unrelated setup prompt',
+    manifest,
+    (value) => (value.interface.defaultPrompt[0] = 'Connect first.'),
+  ],
+  [
+    'test that asks for writes',
+    manifest,
+    (value) => (value.interface.defaultPrompt[1] = 'Save a test post.'),
+  ],
+  ['missing chat shortcut', manifest, (value) => (value.interface.defaultPrompt[2] = 'Use tools.')],
+  [
+    'missing server requirement',
+    manifest,
+    (value) =>
+      (value.extensions['com.openai'].publication.release_notes = value.version + ' Update'),
+  ],
+  [
+    'unsafe older client case',
+    manifest,
+    (value) =>
+      (value.extensions['com.openai'].review.test_cases.negative[2].description =
+        'Try an old tool.'),
+  ],
   ['invalid registry release', 'registry/server.json', (value) => delete value.version],
 ]) {
   test('rejects ' + scenario, () => {
@@ -162,6 +199,50 @@ for (const [scenario, file, mutate] of [
 }
 
 for (const [scenario, base, path, original, replacement] of [
+  [
+    'wrong save instruction',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    'call `saveDraftsForReview` once',
+    'call another tool',
+  ],
+  ['unsafe fallback', portable, 'README.md', 'Never try an older tool', 'Try an older tool'],
+  [
+    'incorrect deletion permission',
+    claude,
+    'README.md',
+    'deleteWaitingAssistantDraft',
+    'deleteAnyDraft',
+  ],
+  [
+    'absent import permission',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    'uploadFromUrlTool',
+    'importEverything',
+  ],
+  [
+    'unchecked same-name connections',
+    portable,
+    'README.md',
+    'Ref** and recorded permissions',
+    'name only',
+  ],
+  [
+    'missing scope warning',
+    claude,
+    'README.md',
+    'read and write access together',
+    'read access only',
+  ],
+  [
+    'missing workflow effect',
+    codex,
+    'skills/kanosena-start/SKILL.md',
+    'stop a running workflow',
+    'start a workflow',
+  ],
+  ['old connector requirement', portable, 'README.md', 'connector 2.0.0', 'connector 1.0.0'],
   ['wrong reference', claude, 'skills/kanosena-start/SKILL.md', '#draft=', '#review='],
   ['missing reference', codex, 'skills/kanosena-start/SKILL.md', '#draft=', ''],
   [
@@ -218,7 +299,7 @@ for (const [scenario, base, path, original, replacement] of [
     'stale access advice',
     portable,
     'README.md',
-    'Older combined draft permissions require fresh approval',
+    'Earlier draft access needs fresh sign-in and explicit consent',
     'Earlier grants still work',
   ],
 ]) {

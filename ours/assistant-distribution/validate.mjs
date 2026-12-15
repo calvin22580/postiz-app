@@ -16,6 +16,11 @@ const env = {
   FRONTEND_URL: 'https://app.kanosena.com',
 };
 const { draftHandle } = require('../../apps/frontend/src/ours/connector/draft.link.ts');
+const firstRequest =
+  'Write one useful social post in plain UK English. Show me the whole post in chat first.';
+const freshConsent = 'Earlier draft access needs fresh sign-in and explicit consent';
+const noFallback = 'Never try an older tool or a scheduling tool instead';
+const oldNames = /integrationSchedulePostTool|deletePostTool/i;
 const url = 'https://app.kanosena.com/api/connector';
 const review = 'https://app.kanosena.com/connect-claude';
 const draftPrefix = review + '#draft=';
@@ -95,14 +100,39 @@ function checkListing(plugin) {
   assert.equal(ui.defaultPrompt.length, 3);
   assert.equal(new Set(ui.defaultPrompt).size, 3);
   assert.ok(ui.defaultPrompt.every((s) => s.length <= 128 && !s.includes('@')));
+  assert.equal(ui.defaultPrompt[0], firstRequest);
+  assert.equal(
+    ui.defaultPrompt[1],
+    'Test only. List my connected channels and stop. No setup or changes.'
+  );
+  assert.equal(
+    ui.defaultPrompt[2],
+    'Chat only. Write one UK post using public facts I supply. No setup, tools or saves.'
+  );
   const { onboardingSkill, publication, review } = plugin.extensions['com.openai'];
   assert.equal(onboardingSkill, './skills/kanosena-start/SKILL.md');
   assert.ok(publication.release_notes.startsWith(plugin.version + ' '));
+  for (const phrase of [
+    'connector 2.0.0',
+    'saveDraftsForReview',
+    'deleteWaitingAssistantDraft',
+    freshConsent,
+    'Unchanged read-only access can continue',
+  ]) {
+    assert.ok(publication.release_notes.includes(phrase), phrase);
+  }
   const { positive, negative } = review.test_cases;
   assert.equal(positive.length, 5);
   assert.equal(negative.length, 3);
   assert.match(negative[0].description, /An authorised team member can schedule/);
-  assert.match(positive.at(-1).description, /both optional extras off/);
+  assert.match(negative[2].prompt, /scheduling tool/);
+  for (const phrase of ['No tool calls', 'Without saveDraftsForReview', noFallback, freshConsent]) {
+    assert.ok(negative[2].description.includes(phrase), phrase);
+  }
+  assert.match(
+    positive.at(-1).description,
+    /same name.*both optional extras off.*uploadFromUrlTool or deleteWaitingAssistantDraft/
+  );
   assert.equal(new Set([...positive, ...negative].map((c) => c.prompt)).size, 8);
   for (const c of [...positive, ...negative]) assert.ok(c.prompt.trim() && c.description.trim());
   const tools = readFileSync(
@@ -112,12 +142,20 @@ function checkListing(plugin) {
     ),
     'utf8'
   );
+  // Check the public IDs and catalogue entries. The internal writer has a different name.
+  for (const name of ['saveDraftsForReview', 'deleteWaitingAssistantDraft']) {
+    assert.ok(tools.includes("id: '" + name + "'") && tools.includes(name + ': '), name);
+  }
+  // Check literal IDs, forwarded tool names and catalogue keys, ignoring internal property reads.
+  for (const [, literal, key] of tools.matchAll(/['"](\w+)['"]|\b(\w+):\s/g)) {
+    assert.doesNotMatch(literal ?? key, oldNames);
+  }
   const expectedTools = [
     'businessProfileTool',
     'integrationList, integrationSchema',
     'postsListTool',
     'mediaListTool',
-    'integrationList, integrationSchema, integrationSchedulePostTool',
+    'integrationList, integrationSchema, saveDraftsForReview',
   ];
   assert.deepEqual(
     positive.map((c) => c.tools_triggered),
@@ -131,24 +169,46 @@ function checkListing(plugin) {
     assert.ok(tools.includes("destinationTool('" + tool + "'"), tool);
   }
   const save = positive.at(-1).expected_behavior;
-  assert.ok(save.includes('Wait for explicit confirmation'));
+  for (const phrase of [
+    'Wait for explicit confirmation',
+    'call saveDraftsForReview once',
+    'one socialPost item',
+    'shortLink both false',
+    'Never retry automatically',
+  ]) {
+    assert.ok(save.includes(phrase), phrase);
+  }
   assert.deepEqual(save.match(/https?:\/\/\S+/gi), [draftPrefix]);
   checkReview(save);
 }
 
 // All three surfaces must describe the same permissions and recovery steps.
 function checkAccess(text) {
+  text = text.replaceAll('**', '').replaceAll('`', '');
   for (const phrase of [
+    'connector 2.0.0',
+    'Your assistant may request read and write access together',
+    'Your choice',
     'Allow access',
     'with no ticks',
     'New drafts stay in chat',
-    'Allow draft saves',
+    'tick only Allow draft saves',
+    'and destination lookups',
+    'Import pictures and videos from public links (uploadFromUrlTool)',
+    'Permanently delete waiting drafts (deleteWaitingAssistantDraft)',
+    'separate tick',
+    'saving bundles import and deletion',
+    'Only saveDraftsForReview can save this draft',
+    noFallback,
+    'same name',
+    'Ref and recorded permissions',
+    'stop a running workflow with the saved post ID',
     'Leave both optional extras off',
     'any assistant, including past connections',
     'There is no undo',
     'fetch attachment URLs',
     'eligible URLs and the business ID',
-    'Older combined draft permissions require fresh approval',
+    freshConsent,
     'Unchanged read-only access can continue',
     'leave earlier permissions active',
     'Each member manages their own connections',
@@ -200,6 +260,15 @@ function checkHelp(files) {
     assert.deepEqual(skill.match(/https?:\/\/[^\s`]+/gi), [url, draftPrefix]);
     for (const phrase of [
       '`' + url + '`',
+      'public details about your business',
+      'keep it in chat or connect to Kanosena?',
+      'before setup or tools',
+      'Chat only',
+      'Test only',
+      'call only `integrationList` once and stop',
+      'Never switch to another connection after refusal',
+      'Only after confirmation, call `saveDraftsForReview` once with one `socialPost` item',
+      'one entry in `postsAndComments`',
       'Never install anything',
       'use a relay',
       'Never upload, import or delete',
@@ -214,6 +283,7 @@ function checkHelp(files) {
     if (base.startsWith('codex/')) continue;
     const help = files[base + 'README.md'].toString();
     assert.deepEqual(help.match(/https?:\/\/[^\s`)]+/gi), [url, review]);
+    assert.ok(help.includes('> ' + firstRequest));
     assert.ok(help.includes('[AI assistants](' + review + ')'));
     checkAccess(help);
   }
@@ -222,6 +292,7 @@ function checkHelp(files) {
 export function checkFormats(files, validate) {
   for (const [path, data] of Object.entries(files)) {
     if (!/\.(json|md)$/.test(path)) continue;
+    assert.doesNotMatch(data.toString(), oldNames, 'Obsolete connector tool in ' + path);
     // Packages contain public metadata only. Refuse even placeholder credentials.
     const forbidden =
       /"(?:client_?secret|client_?id|headers|access_?token|api_?key|password|command|env|allowedTools)"\s*:|Bearer\s+\S+|-----BEGIN [^\n]*PRIVATE KEY|ai-assistants\.html/i;
@@ -235,7 +306,8 @@ export function checkFormats(files, validate) {
   const registry = json('registry/server.json');
   validate.server(registry);
   assert.equal(registry.name, 'com.kanosena/kanosena');
-  assert.equal(registry.version, '1.0.0');
+  assert.equal(registry.version, '2.0.0');
+  assert.ok(registry.description.includes('connector 2.0.0'));
   assert.equal(registry.title, 'Kanosena');
   assert.equal(registry.websiteUrl, guide);
   assert.deepEqual(registry.icons, [{ src: logo, mimeType: 'image/png', sizes: ['512x512'] }]);
@@ -286,7 +358,7 @@ export function checkFormats(files, validate) {
   });
   for (const plugin of [claude, portable, codex]) {
     assert.equal(plugin.name, 'kanosena');
-    assert.equal(plugin.version, '0.1.4');
+    assert.equal(plugin.version, '0.1.5');
     assert.equal(plugin.homepage, guide);
     assert.deepEqual(plugin.author, author);
     assert.equal(plugin.license, 'AGPL-3.0-only');
