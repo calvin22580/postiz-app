@@ -56,7 +56,7 @@ const topic = (s: string) => s.trim().replace(/\s*[.!?]+$/, '');
 // and complete sentences separate from the question.
 const serviceQuestion = (value: string, question: string) => {
   const title = topic(value);
-  if (/[.!?\n]|^we\b/i.test(title) || title.length > 70) {
+  if (value.includes('?') || /[.!\n]|^we\b/i.test(title) || title.length > 70) {
     return `${sentence(value)}\n\n${question}`;
   }
   return `${title} – ${question[0].toLowerCase()}${question.slice(1)}`;
@@ -365,9 +365,16 @@ export class DemoCaptionWriter implements CaptionWriter {
         i.formerThemes?.includes(input.theme) ||
         i.theme.slice(0, 120) === input.theme
     );
-    const candidates = matches.length > 1
-      ? matches.filter((i) => input.current.includes(topic(i.facts[1].value)))
-      : matches;
+    // Another service can be the only match after a profile edit. A long
+    // service always has its own opening paragraph in these templates.
+    const candidates = matches.filter((idea) => {
+      if (input.theme.length === 120 && idea.theme.startsWith('Spotlight: ')) {
+        const service = idea.facts[1].value.trim();
+        return input.current.startsWith(service + '\n\n') ||
+          input.current.startsWith(sentence(service) + '\n\n');
+      }
+      return matches.length === 1 || input.current.includes(topic(idea.facts[1].value));
+    });
     const idea = candidates.length === 1 ? candidates[0] : undefined;
     const others = (idea?.versions || [])
       .map((v) => captionFor(v, input.platform))

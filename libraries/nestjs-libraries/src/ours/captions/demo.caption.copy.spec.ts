@@ -99,6 +99,19 @@ describe('demo copy for a first week', () => {
     }
   });
 
+  it('keeps a question about a service conditional, even with a UK date or a rewrite', async () => {
+    const question = 'Free delivery to Norwich?';
+    const facts = [fact('businessName', 'Example Cycles'), fact('services', question), ...dates('2026-12-21')];
+    const posts = await week(facts);
+    expect(posts.some((post) => post.theme.startsWith('Coming up: '))).toBe(true);
+    expect(posts.some((post) => post.theme.startsWith('Spotlight: '))).toBe(true);
+    for (const post of posts) {
+      for (const { text } of [post, await rewrite(facts, post)]) {
+        expect(text.startsWith(question + '\n\n')).toBe(true);
+      }
+    }
+  });
+
   it('varies the question for each service and retains punctuation in the saved key', async () => {
     const facts = [
       fact('businessName', 'Example Cycles'),
@@ -156,6 +169,9 @@ describe('demo copy for a first week', () => {
       expect((await rewrite(facts, post)).text).toContain(facts[post.day + 1].value);
     }
     await expect(rewrite(facts, { ...posts[1], text: 'An edit without the original service.' }))
+      .rejects.toThrow('Demo mode has no other version');
+    // Removing the original leaves only a different service with the same prefix.
+    await expect(rewrite([roof[0], fact('services', facts[2].value)], posts[0]))
       .rejects.toThrow('Demo mode has no other version');
   });
 });
