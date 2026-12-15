@@ -257,12 +257,12 @@ export const useCaptionChannels = (enabled = true) => {
 
 // The channel's own list for a choice (its Discord channels, its Pinterest
 // boards), from the same provider function upstream's post settings use.
-export const useChannelChoices = (channelId: string | null, list: string | null) => {
+export const useChannelChoices = (channelId: string, list: string, platform: Caption['platform']) => {
   const fetch = useFetch();
   const orgId = useUser()?.orgId;
   return useSWR<{ id: string; name: string }[]>(
     typeof orgId === 'string' && orgId && channelId && list
-      ? ['ours-channel-choices', orgId, channelId, list]
+      ? ['ours-channel-choices', orgId, channelId, list, platform]
       : null,
     async () => {
       const res = await fetch('/integrations/function', {
@@ -276,7 +276,8 @@ export const useChannelChoices = (channelId: string | null, list: string | null)
       return data.map((item) => {
         const id = Number.isSafeInteger(item?.id) ? String(item.id) : item?.id;
         if (
-          typeof id !== 'string' || !id || id !== id.trim() || seen.has(id) ||
+          typeof id !== 'string' || !id || id.length > 100 || id !== id.trim() || seen.has(id) ||
+          (platform === 'pinterest' && !/^\d+$/.test(id)) ||
           typeof item.name !== 'string' || !item.name.trim()
         ) throw new Error('load failed');
         seen.add(id);

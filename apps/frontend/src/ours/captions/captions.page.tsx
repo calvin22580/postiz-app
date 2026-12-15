@@ -166,7 +166,10 @@ const ChoiceSelect: FC<{
   report: ReportChoice;
 }> = ({ channel, choose, platform, checkingChannels, report }) => {
   const [value, setValue] = useState('');
-  const { data, error, isLoading, isValidating, mutate } = useChannelChoices(channel.id, choose.list);
+  const { data, error, isLoading, isValidating, mutate } = useChannelChoices(channel.id, choose.list, platform);
+  const status = useRef<HTMLSpanElement>(null);
+  const picker = useRef<HTMLSelectElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
   const loading = checkingChannels || isLoading || isValidating;
   const options = loading || error ? undefined : data;
   const selected = options?.find((option) => option.id === value)?.id;
@@ -179,43 +182,60 @@ const ChoiceSelect: FC<{
     return () => report(platform, channel.id);
   }, [platform, channel.id, selected, report]);
 
-  if (loading) {
-    return <span className="text-textItemBlur">Loading…</span>;
-  }
-  if (!options?.length) {
-    return (
-      <span className="text-textItemBlur">
-        {!options ? `We couldn’t load the ${choose.label} list.` : `No ${choose.label} is available.`}{' '}
-        <button
-          type="button"
-          className="underline"
-          aria-label={`Try again to load the ${choose.label} list for ${channel.name}`}
-          onClick={() => void mutate()}
-        >
-          Try again
-        </button>{' '}
-        or reconnect {channel.name} from{' '}
-        <Link href="/launches" className="underline">
-          your calendar
-        </Link>
-        .
-      </span>
-    );
-  }
+  // Keep the keyboard at this choice across a retry. Leave it alone if
+  // the owner tabs elsewhere while the provider responds.
+  useLayoutEffect(() => {
+    if (!loading && document.activeElement === status.current) {
+      (picker.current ?? retry.current)?.focus();
+    }
+  });
+
+  const notice = loading ? 'Loading…'
+    : !options ? `We couldn’t load the ${choose.label} list.`
+    : !options.length ? `No ${choose.label} is available.`
+    : !selected ? `Choose a ${choose.label} for ${channel.name}.` : '';
   return (
-    <select
-      aria-label={`${channel.name}: ${choose.label}`}
-      value={selected || ''}
-      onChange={(e) => setValue(e.target.value)}
-      className={SELECT_CLASS}
-    >
-      <option value="">Choose a {choose.label}</option>
-      {options.map((d) => (
-        <option key={d.id} value={d.id}>
-          {d.name}
-        </option>
+    <>
+      <span ref={status} role="status" tabIndex={-1} className={options?.length ? 'sr-only' : 'text-textItemBlur'}>
+        {notice}
+      </span>
+      {!loading && (!options?.length ? (
+        <span className="text-textItemBlur">
+          <button
+            ref={retry}
+            type="button"
+            className="underline"
+            aria-label={`Try again to load the ${choose.label} list for ${channel.name}`}
+            onClick={() => {
+              status.current?.focus();
+              void mutate();
+            }}
+          >
+            Try again
+          </button>{' '}
+          or reconnect {channel.name} from{' '}
+          <Link href="/launches" className="underline">
+            your calendar
+          </Link>
+          .
+        </span>
+      ) : (
+        <select
+          ref={picker}
+          aria-label={`${channel.name}: ${choose.label}`}
+          value={selected || ''}
+          onChange={(e) => setValue(e.target.value)}
+          className={SELECT_CLASS}
+        >
+          <option value="">Choose a {choose.label}</option>
+          {options.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
       ))}
-    </select>
+    </>
   );
 };
 

@@ -241,12 +241,13 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
     { platform: 'pinterest', list: 'boards', label: 'board' },
     { platform: 'discord', list: 'channels', label: 'Discord channel' },
   ] as const)('$platform destinations', ({ platform, list, label }) => {
-    const options = [{ id: 'one', name: 'First' }, { id: 'two', name: 'Second' }];
+    const secondId = '12345678901234567890';
+    const options = [{ id: 1, name: 'First' }, { id: secondId, name: 'Second' }];
     const channel = { id: 'linked', identifier: platform, name: 'Shop', platform, choose: { list, label } };
     const picker = () => screen.getByLabelText(`Shop: ${label}`) as HTMLSelectElement;
     const approveAll = () => screen.getByTestId('captions-approve-all');
     const confirm = () => screen.getByTestId('captions-approve-all-yes');
-    const choose = () => fireEvent.change(picker(), { target: { value: 'two' } });
+    const choose = () => fireEvent.change(picker(), { target: { value: secondId } });
     const blocked = () => {
       expect(screen.getAllByTestId('caption-copy')).toHaveLength(3);
       expect(screen.getAllByTestId('caption-approve').every((b) => b.hasAttribute('disabled'))).toBe(true);
@@ -330,19 +331,41 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
         fireEvent.click(screen.getByRole('button', { name: `Try again to load the ${label} list for Shop` }));
       });
       expect(picker().value).toBe('');
+      expect(picker().options[1].value).toBe('1');
+      expect(document.activeElement).toBe(picker());
       blocked();
       choose();
       expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
       await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
       expect(approve).toHaveBeenCalledTimes(1);
       const [, init] = request.mock.calls.find(([url]) => url.endsWith('/approve'))!;
-      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: 'two' });
+      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: secondId });
+    });
+
+    it('restores keyboard focus after retry unless the owner has moved on', async () => {
+      const { read, refresh } = await open();
+      const again = () => screen.getByRole('button', { name: `Try again to load the ${label} list for Shop` });
+      read.mockResolvedValueOnce(jsonResponse(null, 503));
+      await act(async () => { await refresh(); });
+      read.mockResolvedValueOnce(jsonResponse(null, 503));
+      await act(async () => { fireEvent.click(again()); });
+      expect(document.activeElement).toBe(again());
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      await act(async () => { fireEvent.click(again()); });
+      const copy = screen.getAllByTestId('caption-copy')[0];
+      copy.focus();
+      await act(async () => { settle(jsonResponse(options)); });
+      expect(document.activeElement).toBe(copy);
+      blocked();
     });
 
     it('rejects an empty or malformed list, including ambiguous IDs', async () => {
       const { read, refresh } = await open();
       for (const invalid of [
-        [], [null], [{ name: 'Missing ID' }], [{ id: 'two', name: ' ' }],
+        [], [null], [{ name: 'Missing ID' }], [{ id: secondId, name: ' ' }],
+        [{ id: '1'.repeat(101), name: 'Too long' }],
+        ...(platform === 'pinterest' ? [[{ id: 'two', name: 'Board name instead of ID' }]] : []),
         [{ id: 1, name: 'One' }, { id: '1', name: 'Two' }],
       ]) {
         read.mockResolvedValueOnce(jsonResponse(invalid));
@@ -402,7 +425,7 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
       let pending!: Promise<unknown>;
       await act(async () => { pending = refresh(); });
-      read.mockResolvedValueOnce(jsonResponse([{ id: 'two', name: 'New shop' }]));
+      read.mockResolvedValueOnce(jsonResponse([{ id: secondId, name: 'New shop' }]));
       switchBusiness();
       await act(async () => { await vi.advanceTimersByTimeAsync(50); });
       expect(screen.getByText('New shop')).toBeTruthy();
