@@ -1,0 +1,241 @@
+// OURS (2026-12-15): two independent workers against a disposable PostgreSQL
+// socket. Exercise dashboard validation, channel transactions and allowances.
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
+import { PrismaClient, type Organization } from '@prisma/client';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
+import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
+import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
+
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/agent/agent.graph.service', () => ({ AgentGraphService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/short-linking/short.link.service', () => ({ ShortLinkService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({ UploadFactory: { createStorage: () => ({}) } }));
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
+vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({ EncryptionService: class {}, integrationEncryptedFields: [] }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/media/media.service', () => ({ MediaService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/openai/openai.service', () => ({ OpenaiService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/automations/automation.service', () => ({ AutomationService: class {} }));
+vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
+vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
+vi.mock('sharp', () => ({ default: vi.fn() }));
+
+const socket = process.env.OURS_CALENDAR_TEST_SOCKET;
+function storage() {
+  if (!socket || !/^\/(?:private\/)?tmp\/kn-db\.\w{8}$/.test(socket) || !statSync(socket + '/.s.PGSQL.55737').isSocket()) {
+    throw new Error('Expected the disposable PostgreSQL socket');
+  }
+  const model = new PrismaClient({
+    datasourceUrl: 'postgresql://localqa@localhost:55737/postgres?schema=calendar_test&host=' + socket,
+  });
+  onTestFinished(() => model.$disconnect());
+  return model;
+}
+
+function worker(model: PrismaClient, org: Organization) {
+  const db = { model } as never;
+  const repo = new PostsRepository(db, db, db, db, db, db, { decryptFields: (row: unknown) => row } as never);
+  const provider = { getSocialIntegration: () => ({ maxLength: () => 5000, checkValidity: () => true }) };
+  const integrations = {
+    getIntegrationById: (organizationId: string, id: string) => model.integration.findFirst({
+      where: { organizationId, id }, select: { id: true, providerIdentifier: true },
+    }),
+  };
+  const posts = new PostsService(repo, provider as never, integrations as never, null, null, null, null, null, null);
+  const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
+  const plans = new PlanService(new PlanRepository(db, db, db, db), null);
+  const claim = vi.spyOn(plans, 'claim');
+  const refund = vi.spyOn(plans, 'giveBack');
+  const store = new CalendarRepository(db, db);
+  const controller = new PostsController(posts, new CalendarService(posts, store, plans), null, null);
+  const save = (type: string, ...posts: ReturnType<typeof channel>[]) => controller.createPost(org, {
+    type, posts, tags: [], shortLink: false, date: '2099-08-01T10:30:00',
+  });
+  return { repo, store, workflow, plans, claim, refund, save };
+}
+
+const temporaryId = (): string => randomUUID();
+const channel = (id: string, calendarSaveId: string = randomUUID(), content = 'Initial') => ({
+  integration: { id }, calendarSaveId, group: temporaryId(), settings: {},
+  value: [{ id: temporaryId(), image: [] as never[], delay: 0, content }],
+});
+const duplicate = { status: 409, response: { calendarAlreadySaved: true, message: expect.any(String) } };
+
+async function fixture() {
+  const model = storage();
+  const other = storage();
+  const org = await model.organization.create({ data: { name: 'Fictional bakery' }, select: { id: true } }) as Organization;
+  const where = { organizationId: org.id };
+  await model.oursPlanSubscription.create({ data: { ...where, plan: 'trial', trialEndsAt: new Date('2099-01-01') } });
+  const integration = () => model.integration.create({
+    data: { ...where, name: 'Example', providerIdentifier: 'sandbox', type: 'social', internalId: randomUUID(), token: '' },
+    select: { id: true },
+  });
+  const { id } = await integration();
+  const usage = async () => (await other.oursUsageCounter.findFirst({
+    where: { ...where, metric: 'postsScheduled' }, select: { used: true },
+  }))?.used ?? 0;
+  const read = () => other.post.findMany({ where, select: {
+    id: true, content: true, group: true, settings: true, state: true, publishDate: true, updatedAt: true, deletedAt: true,
+  } });
+  const count = () => other.oursCalendarSave.count({ where });
+  return { model, other, where, id, integration, usage, read, count, a: worker(model, org), b: worker(other, org) };
+}
+
+describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
+  it('recognises a lost receipt at the last place before reserving again', async () => {
+    const { a, b, id, where, usage, read, count } = await fixture();
+    const limit = TRIAL_PLAN.limits.postsScheduled;
+    for (let i = 1; i < limit; i++) await a.plans.claim(where.organizationId, 'postsScheduled');
+    const first = channel(id);
+    const receipt = await a.save('schedule', first);
+    const [saved] = await read();
+    expect(receipt).toEqual([{ postId: saved.id, integration: id }]);
+    expect([first.value[0].id, first.calendarSaveId]).not.toContain(saved.id);
+    expect(saved.settings).not.toContain(first.calendarSaveId);
+    const retry = { ...channel(id, first.calendarSaveId, 'Changed'), settings: { different: true }, date: '2099-09-01T10:30:00' };
+    await expect(b.save('now', retry)).rejects.toMatchObject(duplicate);
+    await expect(b.save('draft', retry)).rejects.toMatchObject(duplicate);
+    await expect(b.save('update', retry)).rejects.toMatchObject(duplicate);
+    expect(b.claim).not.toHaveBeenCalled();
+    expect(b.workflow).not.toHaveBeenCalled();
+    expect(await usage()).toBe(limit);
+    expect(await read()).toEqual([saved]);
+    expect(await count()).toBe(1);
+  });
+
+  it.each(['new', 'stored'])('a late %s original loses to a changed retry after both reserved', async source => {
+    const { a, b, id, read, usage, count } = await fixture();
+    const first = channel(id);
+    const retry = channel(id, first.calendarSaveId, 'Corrected');
+    if (source === 'stored') {
+      await a.save('draft', channel(id));
+      a.workflow.mockClear();
+      const [draft] = await read();
+      for (const request of [first, retry]) {
+        request.group = draft.group;
+        request.value[0].id = draft.id;
+      }
+    }
+    const save = a.store.save.bind(a.store);
+    vi.spyOn(a.store, 'save').mockImplementationOnce(async (...args) => {
+      await b.save('now', retry);
+      return save(...args);
+    });
+    await expect(a.save('schedule', first)).rejects.toMatchObject(duplicate);
+    expect(await read()).toMatchObject([{ state: 'QUEUE', content: 'Corrected' }]);
+    expect(await count()).toBe(source === 'stored' ? 2 : 1);
+    expect(a.refund).toHaveBeenCalledOnce();
+    expect(a.workflow).not.toHaveBeenCalled();
+    expect(b.workflow).toHaveBeenCalledOnce();
+    expect(await usage()).toBe(1);
+  });
+
+  it('does not confuse a different constraint failure with a committed save', async () => {
+    const { a, b, id, count, read, usage } = await fixture();
+    const first = channel(id);
+    const write = a.repo.createOrUpdatePost.bind(a.repo);
+    vi.spyOn(a.repo, 'createOrUpdatePost').mockImplementationOnce(async (...args) => {
+      const result = await write(...args);
+      const tx = args[9];
+      const row = result.posts[0];
+      await tx.post.create({ data: {
+        id: row.id, organizationId: row.organizationId, integrationId: row.integrationId,
+        group: row.group, content: 'Collision', publishDate: row.publishDate,
+      } });
+      return result;
+    });
+    const failed = a.save('schedule', first);
+    await expect(failed).rejects.toMatchObject({ status: 409 });
+    await expect(failed).rejects.not.toMatchObject(duplicate);
+    expect(await count()).toBe(0);
+    expect(await read()).toEqual([]);
+    expect(await usage()).toBe(0);
+    await b.save('schedule', first);
+    expect(await count()).toBe(1);
+    expect(await usage()).toBe(1);
+  });
+
+  it('holds off a competing worker while the winning write is still uncommitted', async () => {
+    const { a, b, id, other, read, usage, count } = await fixture();
+    const first = channel(id);
+    let started: () => void;
+    const competing = new Promise<void>(resolve => { started = resolve; });
+    // Release the winner only once the second worker has entered its
+    // own transaction and attempted the same claim.
+    other.$use((params, next) => {
+      const result = next(params);
+      if (params.runInTransaction && params.model === 'OursCalendarSave' && params.action === 'create') started();
+      return result;
+    });
+    const write = a.repo.createOrUpdatePost.bind(a.repo);
+    let check: Promise<void>;
+    vi.spyOn(a.repo, 'createOrUpdatePost').mockImplementationOnce(async (...args) => {
+      const result = await write(...args);
+      expect(await read()).toEqual([]);
+      expect(await count()).toBe(0);
+      check = expect(b.save('schedule', channel(id, first.calendarSaveId, 'Changed'))).rejects.toMatchObject(duplicate);
+      await competing;
+      return result;
+    });
+    await a.save('schedule', first);
+    await check;
+    expect(await read()).toMatchObject([{ state: 'QUEUE', content: 'Initial' }]);
+    expect(await count()).toBe(1);
+    expect(a.workflow).toHaveBeenCalledOnce();
+    expect(b.workflow).not.toHaveBeenCalled();
+    expect(b.refund).toHaveBeenCalledOnce();
+    expect(await usage()).toBe(1);
+  });
+
+  it('rolls a second channel back with its key and lets only that channel retry', async () => {
+    const { a, b, id, integration, read, count, usage } = await fixture();
+    const first = channel(id);
+    const next = channel((await integration()).id);
+    const write = a.repo.createOrUpdatePost.bind(a.repo);
+    vi.spyOn(a.repo, 'createOrUpdatePost').mockImplementationOnce(write).mockImplementationOnce(async (...args) => {
+      await write(...args);
+      throw new Error('Rollback after writing');
+    });
+    await expect(a.save('schedule', first, next)).rejects.toThrow('Rollback after writing');
+    expect(await read()).toHaveLength(1);
+    expect(await count()).toBe(1);
+    expect(await usage()).toBe(1);
+    expect(a.refund).toHaveBeenCalledOnce();
+    await expect(b.save('schedule', first)).rejects.toMatchObject(duplicate);
+    await b.save('schedule', channel(next.integration.id, next.calendarSaveId, 'Corrected'));
+    expect((await read()).map(row => row.content).sort()).toEqual(['Corrected', 'Initial']);
+    expect(await count()).toBe(2);
+    expect(await usage()).toBe(2);
+    expect(a.workflow).toHaveBeenCalledOnce();
+    expect(b.workflow).toHaveBeenCalledOnce();
+  });
+
+  it('scopes a save to business and channel, permits reopening and erases only the deleted business', async () => {
+    const { a, b, id, where, integration, model, count } = await fixture();
+    const other = await fixture();
+    const first = channel(id);
+    await other.model.oursCalendarSave.create({
+      data: { ...other.where, integrationId: id, saveId: first.calendarSaveId },
+    });
+    await a.save('draft', first);
+    await b.save('draft', channel((await integration()).id, first.calendarSaveId));
+    await b.save('draft', channel(id));
+    expect(await count()).toBe(3);
+    const db = { model } as never;
+    await model.organization.update({ where: { id: where.organizationId }, data: { deletedAt: new Date() }, select: { id: true } });
+    await new ErasureRepository(db, db, db).eraseOrganisation(where.organizationId);
+    expect(await count()).toBe(0);
+    expect(await other.count()).toBe(1);
+  });
+});

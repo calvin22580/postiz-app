@@ -178,6 +178,20 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
 }
 
 describe('signed-in calendar scheduling', () => {
+  it('rejects malformed save IDs and incomplete keyed batches before any reservation', async () => {
+    const app = setup();
+    const valid = '63a54213-200d-4029-bf4f-c37e2349f1f0';
+    const keyed = (calendarSaveId: unknown) => ({ ...channel(), calendarSaveId });
+    for (const id of [null, '', 1, [valid], valid.toUpperCase(), valid + ' ', valid.replace('-4', '-3'), valid.replace('-b', '-f')]) {
+      await expect(app.save(body('schedule', keyed(id)))).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(app.save(body('schedule', keyed(valid), channel('other', 'b')))).rejects.toMatchObject({ status: 400 });
+    await expect(app.save(body('schedule', keyed(valid), keyed(valid)))).rejects.toMatchObject({ status: 400 });
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
   it('enforces the same trial allowance as weekly approvals on every new queue entry', async () => {
     const app = setup(0, stored('draft', 'DRAFT'), stored('failed', 'ERROR'), stored('live', 'PUBLISHED'));
     for (let i = 0; i < limit; i++) await app.plans.claim(org.id, 'postsScheduled');

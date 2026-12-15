@@ -2461,3 +2461,15 @@ model OursBillingSubscription {
   @@index([organizationId])
   @@map("ours_billing_subscription")
 }
+
+// OURS (2026-12-15): one committed Calendar editor save per channel.
+// No post content, session, result or reference to a mutable post/group.
+model OursCalendarSave {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String
+  integrationId  String
+  saveId         String @db.Uuid
+
+  @@unique([organizationId, integrationId, saveId])
+  @@map("ours_calendar_save")
+}

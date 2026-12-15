@@ -3,6 +3,7 @@
 import { ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { calendarAttempts } from './calendar.attempt';
 import { calendarGroup, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
@@ -26,7 +27,11 @@ export class CalendarService {
     // The editor also assigns IDs to unsaved posts. Only a stored root
     // already queued on this channel is an edit of an existing schedule.
     const rootId = (post: Post) => post.value[0].id;
+    const attempts = calendarAttempts(body.posts);
     const existing = await this._calendar.existing(orgId, body.posts);
+    // A committed retry may now have a stale assistant check or have used
+    // the last place. Recognise it before either can mask the prior save.
+    if (attempts.size) await this._calendar.assertUnsaved(orgId, [...attempts.values()]);
     const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
     const member = assistant ? await this._calendar.member(orgId, session) : undefined;
     checkCalendarEdits(body.posts, existing, session, member);
@@ -42,7 +47,9 @@ export class CalendarService {
         try {
           pending.set(post, await this._plans.claim(orgId, 'postsScheduled'));
         } catch (error) {
-          if (pending.size && error instanceof HttpException && error.getStatus() === PLAN_LIMIT_STATUS) {
+          const limited = error instanceof HttpException && error.getStatus() === PLAN_LIMIT_STATUS;
+          if (limited && attempts.size) await this._calendar.assertUnsaved(orgId, [...attempts.values()]);
+          if (limited && pending.size) {
             // The earlier reservations will go back, so "you've used all"
             // would be misleading once the owner sees the message.
             throw new HttpException(
@@ -58,7 +65,7 @@ export class CalendarService {
         const before = existing.get(rootId(post));
         const result = await this._calendar.save(
           orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined,
-          { post, existing, session }
+          { post, existing, session, attempt: attempts.get(post) }
         );
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.

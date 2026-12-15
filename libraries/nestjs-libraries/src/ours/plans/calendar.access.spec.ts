@@ -43,7 +43,7 @@ async function fixture() {
       group: randomUUID(), content: 'Original', publishDate: new Date('2031-01-01'),
     },
   });
-  const session = calendarSession(org.id, { user, cookies: { auth: randomUUID() } } as CalendarRequest);
+  const session = calendarSession(org.id, { user, cookies: { auth: randomUUID() } } as unknown as CalendarRequest);
   const member = await calendar.member(org.id, session);
   const where = { id: post.id, organizationId };
   return { calendar, model, other, org, post, session, member, where, data, user };
@@ -123,4 +123,28 @@ it.skipIf(!socket)('resolves a deep WEB reply even when only another checked gro
   expect(() => checkCalendarEdits(wrong, existing, session, member)).toThrow(/reopen/);
   const own = [edit(post)];
   checkCalendarEdits(own, await calendar.existing(org.id, own), session, member);
+});
+
+it.skipIf(!socket)('reclaims a rolled-back save ID only after rechecking unchanged assistant access', async () => {
+  const { calendar, other, org, post, member, session, where, data } = await fixture();
+  const request: Edit & { calendarCheck: string } = {
+    integration: { id: post.integrationId }, group: post.group, settings: {} as Edit['settings'],
+    value: [{ id: post.id, content: post.content, delay: 0, image: [] }], calendarCheck: session.check(post, member),
+  };
+  const existing = await calendar.existing(org.id, [request]);
+  const attempt = { integrationId: post.integrationId, saveId: randomUUID() };
+  let writes = 0;
+  const save = () => calendar.save(org.id, post, async tx => {
+    if (++writes === 1) {
+      // A different Calendar write takes the same membership lock, with
+      // no actual version change. The original snapshot must roll back.
+      await other.userOrganization.updateMany({ where: data, data: { updatedAt: member.updatedAt } });
+    }
+    return { posts: [await tx.post.update({ where, data: { state: 'QUEUE' } })] };
+  }, member, { post: request, existing, session, attempt });
+  await save();
+  await expect(save()).rejects.toMatchObject({ status: 409, response: { calendarAlreadySaved: true } });
+  expect(writes).toBe(2);
+  expect(await other.oursCalendarSave.count({ where: { organizationId: org.id, ...attempt } })).toBe(1);
+  expect(await other.post.findFirstOrThrow({ where })).toMatchObject({ state: 'QUEUE' });
 });

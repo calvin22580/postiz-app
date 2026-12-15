@@ -74,6 +74,7 @@ export class ErasureRepository {
     private _ours: PrismaRepository<
       | 'oursBusinessProfile'
       | 'oursBrandKit'
+      | 'oursCalendarSave'
       | 'oursCaptionDraft'
       | 'oursCaptionWeek'
       | 'oursSeasonalSettings'
@@ -268,6 +269,7 @@ export class ErasureRepository {
     const now = new Date();
 
     // our own rows
+    await this._ours.model.oursCalendarSave.deleteMany({ where: org });
     await this._ours.model.oursPostPerformance.deleteMany({ where: org });
     await this._ours.model.oursBrandSignal.deleteMany({ where: org });
     await this._ours.model.oursBrandMemory.deleteMany({ where: org });

@@ -1,4 +1,5 @@
 // OURS: the signed-in editor saves each channel before moving to the next.
+import { calendarAlreadySaved, type CalendarAttempt } from './calendar.attempt';
 import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { type Post, Prisma } from '@prisma/client';
@@ -17,14 +18,21 @@ const select = {
   group: true, creationMethod: true, content: true, publishDate: true,
 } as const;
 type SavedPost = Pick<Post, keyof typeof select>;
-type CalendarEdit = { post: Edit; existing: Map<string, SavedPost>; session: CalendarSession };
+type CalendarEdit = { post: Edit; existing: Map<string, SavedPost>; session: CalendarSession; attempt?: CalendarAttempt };
 
 @Injectable()
 export class CalendarRepository {
   constructor(
-    private _post: PrismaRepository<'post' | 'userOrganization'>,
+    private _post: PrismaRepository<'post' | 'userOrganization' | 'oursCalendarSave'>,
     private _transaction: PrismaTransaction
   ) {}
+
+  async assertUnsaved(organizationId: string, attempts: CalendarAttempt[]) {
+    const saved = await this._post.model.oursCalendarSave.findFirst({
+      where: { organizationId, OR: attempts }, select: { id: true },
+    });
+    if (saved) throw calendarAlreadySaved();
+  }
 
   // A new invitation creates a different membership, even for the same
   // account and business. Bind its identity and version to the opened post.
@@ -86,6 +94,14 @@ export class CalendarRepository {
     if (before?.creationMethod === 'MCP' && !member) throw calendarConflict();
     const conflict = member ? calendarConflict : () => new ConflictException('This post changed. Refresh your calendar and try again.');
     const attempt = (retry: boolean) => this._transaction.model.$transaction(async (tx) => {
+      // A preflight miss cannot authorise a write. Insert first, so even
+      // workers with different snapshots contend on the same unique key.
+      // Rollback (including P2034) frees it along with the post changes.
+      if (edit?.attempt) {
+        await tx.oursCalendarSave.create({
+          data: { organizationId: orgId, ...edit.attempt }, select: { id: true },
+        });
+      }
       if (edit) {
         const current = await this.existing(orgId, [edit.post], tx);
         checkCalendarEdits([edit.post], current, edit.session, member);
@@ -113,6 +129,7 @@ export class CalendarRepository {
             +active.organization.updatedAt !== +member.organization.updatedAt) throw calendarConflict();
       }
       const result = await write(tx);
+      if (edit?.attempt && !savedRootId(result)) throw conflict();
       if (member) await lockCalendarAccess(tx, orgId, member);
       return result;
     }, { isolationLevel: 'RepeatableRead' });
@@ -122,6 +139,14 @@ export class CalendarRepository {
       try {
         return await attempt(retry);
       } catch (error) {
+        if (edit?.attempt && error instanceof Prisma.PrismaClientKnownRequestError) {
+          // Check outside the aborted snapshot. Another unique constraint
+          // or a timeout alone cannot establish that this channel saved.
+          if (error.code === 'P2002' || error.code === 'P2034') {
+            await this.assertUnsaved(orgId, [edit.attempt]);
+          }
+          if (error.code === 'P2002' || error.code === 'P2028') throw conflict();
+        }
         if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2034') throw error;
         if (!member || !edit || !(error instanceof Prisma.PrismaClientKnownRequestError)) throw conflict();
       }
