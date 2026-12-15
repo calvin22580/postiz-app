@@ -13,6 +13,7 @@ const status = vi.hoisted(() => ({
   on: true,
   consent: { account: 'o…@example.invalid', check: 'a'.repeat(64) },
   profileShared: false,
+  mediaImport: true,
   lookups: { discord: true, pinterest: false },
   workspace: { id: 'org-q', name: 'Demo & Co' } as { id: string; name: string } | undefined,
 }));
@@ -106,6 +107,15 @@ describe('consent screen permissions', () => {
     expect(html).toContain('publish or schedule');
     expect(html).toContain('change or delete scheduled or published posts');
     expect(html).toContain('schedule each draft in the calendar editor');
+  });
+
+  it('omits media import when it is absent from the draft catalogue', () => {
+    status.mediaImport = false;
+    try {
+      expect(renderConsent(true)).not.toMatch(/pictures and videos from public links|changes to drafts and media/);
+    } finally {
+      status.mediaImport = true;
+    }
   });
 
   it.each([[false, false], [false, true], [true, true]])(

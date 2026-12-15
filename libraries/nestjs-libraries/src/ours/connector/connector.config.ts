@@ -22,19 +22,14 @@ export const connectorProfileOn = (env: NodeJS.ProcessEnv = process.env) =>
   connectorOn(env) && env.OURS_MCP_CONNECTOR_PROFILE !== 'false';
 
 // Upstream's own MCP routes (/mcp, /mcp/:apiKey, /mcp-oauth-*, /sse/:apiKey)
-// accept the same OAuth tokens with upstream's whole toolset (AI images,
+// accept ordinary OAuth tokens with upstream's whole toolset (AI images,
 // deleting any post), so they stay off while ours is on, unless
 // OURS_UPSTREAM_MCP=true. With the connector off, nothing changes.
 export const upstreamMcpOn = (env: NodeJS.ProcessEnv = process.env) =>
   !connectorOn(env) || env.OURS_UPSTREAM_MCP === 'true';
 
-// Path of the MCP endpoint on the backend (the public address adds the
-// backend's own path, /api on the live site).
-// While the connector is on, a legacy pos_ token given to an app that registered itself
-// (Claude, ChatGPT and the like, through /oauth/register) works only here and
-// is refused by upstream's public API (public.auth.middleware.ts), which would
-// let it delete or change scheduled posts: the consent screen promises it
-// can't.
+// OURS (2026-12-15): keep the public API restriction on self-registered
+// clients. Their ordinary tokens cannot be used on the connector either.
 export const connectorOnlyToken = (
   authorization: { oauthApp?: { dynamic?: boolean | null } | null },
   env = process.env

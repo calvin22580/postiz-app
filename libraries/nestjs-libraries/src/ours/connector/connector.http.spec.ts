@@ -20,6 +20,7 @@ import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { McpRelayService } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { OAuthController, OAuthAuthorizedController } from '@gitroom/backend/api/routes/oauth.controller';
+import { PublicAuthMiddleware } from '@gitroom/backend/services/auth/public.auth.middleware';
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { consentChoice, withIssuer } from '@gitroom/frontend/ours/connector/consent.page';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
@@ -39,6 +40,7 @@ import { UploadFromUrlTool } from '@gitroom/nestjs-libraries/chat/tools/upload.f
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { ConnectorService } from './connector.service';
 import { ConnectorRepository } from './connector.repository';
+import { bindMembership } from './connector.membership';
 import { startConnector } from './start.connector';
 
 // Keep the real tools, services and HTTP transports, but never initialise
@@ -94,6 +96,9 @@ vi.mock('@prisma/client', async importOriginal => {
     : { APPROVED_SUBMIT_FOR_ORDER: { NO: 'NO' }, CreationMethod: { MCP: 'MCP' }, State: { DRAFT: 'DRAFT' } };
   return { ...prisma, User: Object, Organization: Object };
 });
+vi.mock('@gitroom/nestjs-libraries/sentry/initialize.sentry', () => ({ setSentryUserContext: vi.fn() }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/organizations/organization.service', () => ({ OrganizationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/services/exception.filter', () => ({ HttpForbiddenException: class extends Error {} }));
 vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
 vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 vi.mock('sharp', () => ({ default: vi.fn() }));
@@ -244,10 +249,8 @@ afterEach(() => vi.unstubAllEnvs());
 type Mode = 'auto' | 'legacy';
 type SignedIn = { user: typeof owner; org: typeof business; auth: string };
 
-async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true, model, user = owner, org = business }: {
-  connected?: boolean; mode?: Mode; platform?: string; profileShared?: boolean; model?: PrismaClient;
-  user?: typeof owner; org?: typeof business;
-} = {}) {
+// Keep the same public URL and local encryption across a simulated restart.
+async function loopback() {
   const gateway = express();
   const server = gateway.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -258,17 +261,42 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No local address');
   const origin = 'http://127.0.0.1:' + address.port;
+  vi.stubEnv('JWT_SECRET', randomUUID());
+  let current: express.Express;
+  gateway.use('/api', (req, res, next) => current(req, res, next));
+  gateway.use((req, res, next) => req.path.startsWith('/.well-known/') ? current(req, res) : next());
+  return { origin, mount: (backend: express.Express) => { current = backend; } };
+}
+
+async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true, mediaImport = true, discord = true, host, model, user = owner, org = business }: {
+  connected?: boolean; mode?: Mode; platform?: string; profileShared?: boolean; model?: PrismaClient;
+  host?: Awaited<ReturnType<typeof loopback>>; mediaImport?: boolean; discord?: boolean;
+  user?: typeof owner; org?: typeof business;
+} = {}) {
+  host ??= await loopback();
+  const { origin } = host;
   vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
   vi.stubEnv('OURS_UPSTREAM_MCP', 'false');
   vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', String(profileShared));
   vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', 'Kanosena');
   vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', origin + '/api');
   vi.stubEnv('FRONTEND_URL', origin);
-  vi.stubEnv('JWT_SECRET', randomUUID());
 
   const auth = localOAuth(model);
   const { oauth, createAuthorization } = auth;
   const tools = localTools(auth, connected, platform, model);
+  if (!discord) {
+    const hidden = tools.manager.isHiddenProvider;
+    tools.manager.isHiddenProvider = id => id === 'discord' || hidden(id);
+  }
+  if (!mediaImport) {
+    const load = tools.loader.loadTools;
+    tools.loader.loadTools = async () => {
+      const registry = await load();
+      delete registry.uploadFromUrlTool;
+      return registry;
+    };
+  }
   @Module({
     controllers: [OAuthController, OAuthAuthorizedController, ConnectorController],
     providers: [
@@ -293,15 +321,14 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   });
   await app.init();
   // Model the public /api prefix and the Worker's root discovery routes.
-  gateway.use('/api', backend);
-  gateway.use((req, res, next) => req.path.startsWith('/.well-known/') ? backend(req, res) : next());
-  const settings = { profileShared, lookups: { discord: true, pinterest: platform === 'pinterest' } };
-  return { ...tools, signedIn, unscoped: auth.unscoped, ...assistant(origin, mode, createAuthorization, settings, signedIn, model) };
+  host.mount(backend);
+  const settings = { profileShared, mediaImport, lookups: { discord, pinterest: platform === 'pinterest' } };
+  return { ...tools, oauth, signedIn, unscoped: auth.unscoped, ...assistant(origin, mode, createAuthorization, settings, signedIn, model) };
 }
 
 function assistant(
   origin: string, mode: Mode, createAuthorization: ReturnType<typeof localOAuth>['createAuthorization'],
-  settings: { profileShared: boolean; lookups: { discord: boolean; pinterest: boolean } },
+  settings: { profileShared: boolean; mediaImport: boolean; lookups: { discord: boolean; pinterest: boolean } },
   signedIn: SignedIn, model?: PrismaClient
 ) {
   const { user, org: business } = signedIn;
@@ -554,6 +581,15 @@ it.each(['member', 'session'] as const)(
   }
 );
 
+it.each(['profile', 'lookup'] as const)('rejects a stale %s display before issuing a code', async feature => {
+  const fixture = await launch({ profileShared: false });
+  await fixture.authorise('deny', 'draft', () => {
+    if (feature === 'profile') vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', 'true');
+    else fixture.manager.isHiddenProvider = () => false;
+  });
+  expect(fixture.requests).toContain('409 /api/oauth/authorize');
+});
+
 it('connects after consent and reports no channels without writing a post', async () => {
   const fixture = await launch({ connected: false });
   await fixture.authorise('approve', 'read');
@@ -698,16 +734,13 @@ it.each([
   expect(fixture.workflow.start).not.toHaveBeenCalled();
 });
 
-it('keeps an unscoped token read-only alongside a draft client with profile sharing off', async () => {
+it('rejects an unscoped token alongside a draft client with profile sharing off', async () => {
   const fixture = await launch({ platform: 'discord', profileShared: false });
   await fixture.authorise('approve', 'draft');
   const draft = fixture.session();
   await draft.client.connect(draft.transport);
   await checkCatalogue(draft.client, 'auto', 'draft', { profile: false });
-  const existing = fixture.session(fixture.unscoped);
-  await existing.client.connect(existing.transport);
-  await checkCatalogue(existing.client, 'auto', 'read', { profile: false });
-  await rejectDraftCalls(existing.client, fixture.requests);
+  expect(await fixture.probe(fixture.unscoped)).toBe(401);
   expect(fixture.channels).not.toHaveBeenCalled();
   const result = await draft.client.callTool({ name: 'listDiscordChannels', arguments: { integrationId: channel.id } });
   expect(result.structuredContent).toEqual({ output: [{ id: '123456', name: 'Example destination' }] });
@@ -1059,13 +1092,10 @@ async function seed(model: PrismaClient) {
 }
 
 it.skipIf(!socket)('PostgreSQL allows ordinary static refresh but refuses it after assistant consent', async () => {
-  vi.stubEnv('JWT_SECRET', randomUUID());
-  vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
-  vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', 'http://127.0.0.1/api');
   const model = storage();
   const db = { model } as never;
   const repo = new OAuthRepository(db, db, db);
-  const oauth = new OAuthService(repo, null);
+  const { oauth, origin, probe, connector } = await launch({ model });
   const { id: org } = await model.organization.create({ data: { name: 'Static test' }, select: { id: true } });
   const { id: user } = await model.user.create({
     data: { email: 'static@example.invalid', providerName: 'LOCAL', timezone: 0,
@@ -1079,22 +1109,113 @@ it.skipIf(!socket)('PostgreSQL allows ordinary static refresh but refuses it aft
   });
   const code = await oauth.createAuthorizationCode(app.id, user, org);
   const ordinary = await oauth.exchangeCodeForToken(code, app.clientId, secret);
+  expect(await probe(ordinary.access_token)).toBe(401);
+  expect(await oauth.getOrgByOAuthToken(ordinary.access_token, true)).toBeNull();
+  expect((await oauth.getOrgByOAuthToken(ordinary.access_token))?.organization.id).toBe(org);
   const refresh = (value: string) => oauth.refreshAccessToken(app.clientId, secret, value);
   expect((await refresh(ordinary.access_token)).access_token === ordinary.access_token).toBe(true);
+  const middleware = new PublicAuthMiddleware({ getOrgByApiKey: async (): Promise<null> => null } as never, oauth);
+  const apiAccess = async (value: string) => {
+    const request = { headers: { authorization: 'Bearer ' + value } } as express.Request;
+    const next = vi.fn();
+    const response = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await middleware.use(request, response as never, next);
+    if (next.mock.calls.length) return (request as unknown as { authOrgId: string }).authOrgId;
+    expect(response.status).toHaveBeenCalledWith(401);
+    return null;
+  };
+  expect(await apiAccess(ordinary.access_token)).toBe(org);
 
   const verifier = randomUUID().repeat(2);
-  const next = await oauth.createAuthorizationCode(app.id, user, org, {
+  const approve = () => oauth.createAuthorizationCode(app.id, user, org, {
     connectorScope: 'mcp:read', redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
     codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
   });
   const invalid = { response: { error: 'invalid_grant' } };
+  const where = { userId: user, organizationId: org, oauthAppId: app.id };
+  const expired = await approve();
+  await model.oAuthAuthorization.updateMany({ where, data: { codeExpiresAt: new Date(0) } });
+  const exchange = (code: string) => oauth.exchangeCodeForToken(code, app.clientId, secret, verifier,
+    app.redirectUrl, { resource: origin + '/api/connector' });
+  await expect(exchange(expired)).rejects.toMatchObject(invalid);
+  const pending = await approve();
+  vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', 'false');
+  await expect(exchange(pending)).rejects.toMatchObject(invalid);
+  vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', 'true');
+  const next = await approve();
   await expect(refresh(ordinary.access_token)).rejects.toMatchObject(invalid);
-  const scoped = await oauth.exchangeCodeForToken(next, app.clientId, secret, verifier, app.redirectUrl,
-    { resource: 'http://127.0.0.1/api/connector' });
+  const scoped = await exchange(next);
   expect('refresh_token' in scoped).toBe(false);
+  expect(await apiAccess(scoped.access_token)).toBeNull();
   await expect(refresh(scoped.access_token)).rejects.toMatchObject(invalid);
   expect((await oauth.getOrgByOAuthToken(scoped.access_token)) === null).toBe(true);
   expect((await oauth.getOrgByOAuthToken(scoped.access_token, true))?.organization.id).toBe(org);
+
+  // Previous dedicated grants had a URL and membership but no tool binding.
+  const membership = await repo.connectorMembership(user, org);
+  const fingerprint = createHash('sha256').update(origin + '/api/connector').digest('base64url');
+  const old = (prefix: string) => bindMembership(prefix + 'rw_' + fingerprint + '_' + randomUUID(), membership.id);
+  const bearer = old('kct1_');
+  await model.oAuthAuthorization.updateMany({ where, data: { accessToken: AuthService.fixedEncryption(bearer) } });
+  expect(await probe(bearer)).toBe(401);
+  expect(await oauth.getOrgByOAuthToken(bearer)).toBeNull();
+  await expect(refresh(bearer)).rejects.toMatchObject(invalid);
+  await approve();
+  const legacy = old('kcc1_');
+  await model.oAuthAuthorization.updateMany({ where, data: { authorizationCode: AuthService.fixedEncryption(legacy) } });
+  await expect(exchange(legacy)).rejects.toMatchObject(invalid);
+
+  const renewed = await oauth.exchangeCodeForToken(await oauth.createAuthorizationCode(app.id, user, org),
+    app.clientId, secret);
+  expect(await apiAccess(renewed.access_token)).toBe(org);
+  const row = await model.oAuthAuthorization.findFirstOrThrow({ where, select: { id: true } });
+  await connector.disconnect(org, user, row.id);
+  expect(await apiAccess(renewed.access_token)).toBeNull();
+  await expect(refresh(renewed.access_token)).rejects.toMatchObject(invalid);
+});
+
+// The same public URL, database, membership and client survive the restart.
+// Exercise both protocols with an open client and fixed original credentials.
+it.skipIf(!socket).each([
+  ['auto', 'read', 'businessProfileTool', { profileShared: false }, {}],
+  ['legacy', 'draft', 'businessProfileTool', { profileShared: false }, {}],
+  ['auto', 'draft', 'listDiscordChannels', { discord: false }, { integrationId: channel.id }],
+  ['legacy', 'draft', 'listPinterestBoards', { platform: 'sandbox' }, { integrationId: channel.id }],
+  ['auto', 'draft', 'uploadFromUrlTool', { mediaImport: false }, { url: 'https://example.test/photo.jpg' }],
+] as const)('PostgreSQL %s %s requires new consent to add %s', async (mode, access, name, disabled, args) => {
+  const model = storage();
+  const host = await loopback();
+  const org = await model.organization.create({ data: { name: 'Restart test' }, select: { id: true, name: true } });
+  const user = await model.user.create({
+    data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0,
+      organizations: { create: { organizationId: org.id, role: 'SUPERADMIN' } } },
+    select: { id: true, email: true },
+  });
+  const options = { host, model, user, org, mode, platform: 'pinterest' };
+  const before = await launch({ ...options, ...disabled });
+  await before.authorise('approve', access);
+  const { client, transport } = before.originalSession();
+  await client.connect(transport);
+  expect(client.getNegotiatedProtocolVersion()).toBe(mode === 'auto' ? '2026-07-28' : '2025-11-25');
+  expect((await client.listTools()).tools.map(tool => tool.name)).not.toContain(name);
+  await launch({ ...options, ...disabled });
+  expect(await before.probe()).toBe(200);
+  const after = await launch(options);
+  expect(await before.probe()).toBe(401);
+  const start = before.requests.length;
+  await expect(client.callTool({ name, arguments: args })).rejects.toThrow();
+  expect(before.requests.slice(start)).toContain('401 /api/connector');
+  expect(after.getProfile).not.toHaveBeenCalled();
+  expect(after.channels).not.toHaveBeenCalled();
+  expect(after.boards).not.toHaveBeenCalled();
+  expect(after.media.uploadFromUrl).not.toHaveBeenCalled();
+
+  await after.authorise('approve', access);
+  const fresh = after.originalSession();
+  await fresh.client.connect(fresh.transport);
+  expect((await fresh.client.listTools()).tools.map(tool => tool.name)).toContain(name);
+  expect(await before.probe()).toBe(401);
+  expect(await after.probe()).toBe(200);
 });
 
 it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped to the selected business', async () => {
@@ -1349,11 +1470,10 @@ it.skipIf(!socket).each([
 );
 
 // OURS (2026-12-15): approval, exchange and use can straddle a team change.
-it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining, including for legacy reads', async () => {
+it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining and refuses ordinary reads', async () => {
   const model = storage();
   const db = { model } as never;
   const repo = new OAuthRepository(db, db, db);
-  const oauth = new OAuthService(repo, null);
   const teams = new OrganizationRepository(db, db, db);
   const org = await model.organization.create({ data: { name: 'Exchange test' }, select: { id: true, name: true } });
   const user = await model.user.create({
@@ -1362,6 +1482,7 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining,
     select: { id: true, email: true },
   });
   const fixture = await launch({ model, org, user });
+  const { oauth } = fixture;
   const secret = randomUUID();
   const app = await repo.createApp(org.id, {
     name: 'Test client', clientId: randomUUID(), clientSecret: AuthService.fixedEncryption(secret),
@@ -1371,7 +1492,7 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining,
     await oauth.createAuthorizationCode(app.id, user.id, org.id), app.clientId, secret
   );
   const read = () => fixture.probe(ordinary.access_token);
-  expect(await read()).toBe(200);
+  expect(await read()).toBe(401);
   await teams.disableOrEnableNonSuperAdminUsers(org.id, true);
   expect(await read()).toBe(401);
   await teams.deleteTeamMember(org.id, user.id);

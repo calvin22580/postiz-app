@@ -5,7 +5,7 @@ import type { OAuthAuthorization, Prisma } from '@prisma/client';
 import type { OAuthRepository } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.repository';
 
 type MembershipReader = Pick<OAuthRepository, 'connectorMembership'>;
-type Grant = Pick<OAuthAuthorization, 'userId' | 'organizationId' | 'createdAt'>;
+type Grant = Pick<OAuthAuthorization, 'userId' | 'organizationId'>;
 
 // No role filter. An enabled team member can still give the same consent.
 export function enabledMember(userId: string, organizationId: string): Prisma.UserOrganizationWhereInput {
@@ -30,7 +30,7 @@ export function connectorConsentWhere(
 ): Prisma.OAuthAuthorizationWhereUniqueInput {
   const member = enabledMember(consent.userId, consent.organizationId);
   return {
-    id, ...consent, revokedAt: null,
+    id, ...consent, revokedAt: null, codeExpiresAt: { gt: new Date() },
     organization: { users: { some: { ...member, id: membershipId } } },
   };
 }
@@ -47,13 +47,8 @@ export async function currentMember(repository: MembershipReader, grant: Grant, 
   const member = await repository.connectorMembership(grant.userId, grant.organizationId);
   if (!member) return null;
   const separator = value.indexOf('.');
-  if (separator !== -1) {
-    return bindMembership(value.slice(0, separator), member.id) === value ? member : null;
-  }
-  // Historical grants (including pos_) have no fingerprint. Only trust a
-  // membership older than the authorisation row. Exchange can advance
-  // updatedAt after a re-invitation. Ambiguous cases need fresh consent.
-  return member.createdAt < grant.createdAt ? member : null;
+  // OURS (2026-12-15): no inferred consent from the age of a membership.
+  return separator > 0 && bindMembership(value.slice(0, separator), member.id) === value ? member : null;
 }
 
 export async function bindConsent(

@@ -12,7 +12,7 @@
 // The OAuth endpoints themselves are upstream's (/oauth/register, /oauth/token)
 // and our consent screen (frontend, CONSENT_PATH).
 import { randomUUID } from 'node:crypto';
-import { connectorAccess, isConnectorToken } from './connector.grant';
+import { connectorAccess, connectorCatalogue, isConnectorToken } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { MCPServer } from '@mastra/mcp';
@@ -101,18 +101,28 @@ export const startConnector = async (
   const upstream = await loadToolsService.loadTools();
   // Separate registries enforce both discovery and execution, including
   // clients with cached tool lists. Never switch tools on a shared server.
-  const createServer = (access: 'read' | 'draft') => {
-    const tools = connectorTools({ upstream, connectorService, postsService, profileOn, access });
-    return new MCPServer({
-      name: connectorName(),
-      version: '1.0.0',
-      protocolVersion: '2026-07-28',
-      instructions: connectorInstructions(tools),
-      tools,
-    });
-  };
-  const readServer = createServer('read');
-  const draftServer = createServer('draft');
+  const deps = { upstream, connectorService, postsService, profileOn };
+  const reads = connectorTools({ ...deps, access: 'read' });
+  const drafts = connectorTools({ ...deps, access: 'draft' });
+  const catalogue = connectorCatalogue(reads, drafts);
+  // OURS (2026-12-15): reject stale registries if settings change in place.
+  // A restart builds the new sets. An older approval cannot acquire them.
+  const currentCatalogue = () =>
+    connectorProfileOn() === profileOn &&
+    connectorService.supportsLookup('discord') === !!drafts.listDiscordChannels &&
+    connectorService.supportsLookup('pinterest') === !!drafts.listPinterestBoards
+      ? catalogue : undefined;
+  oauthService.connectorCatalogue = currentCatalogue;
+
+  const createServer = (tools: typeof reads) => new MCPServer({
+    name: connectorName(),
+    version: '1.0.0',
+    protocolVersion: '2026-07-28',
+    instructions: connectorInstructions(tools),
+    tools,
+  });
+  const readServer = createServer(reads);
+  const draftServer = createServer(drafts);
 
   const resource = connectorUrl();
   const resourceUrl = new URL(resource);
@@ -123,16 +133,16 @@ export const startConnector = async (
       scopesSupported: CONNECTOR_SCOPES,
       resourceName: connectorName(),
       validateToken: async (token: string) => {
-        const grant = token.startsWith('pos_') || isConnectorToken(token)
+        const grant = isConnectorToken(token)
           ? await oauthService.getOrgByOAuthToken(token, true)
           : null;
-        const access = grant?.organization && connectorAccess(token);
+        const access = grant?.organization && connectorAccess(token, currentCatalogue());
         return access
           ? { valid: true, subject: access, claims: { organization: grant.organization } }
           : {
               valid: false,
               error: 'invalid_token',
-              errorDescription: 'This connection was removed. Connect again.',
+              errorDescription: 'Connect again to review and approve the current permissions.',
             };
       },
     },

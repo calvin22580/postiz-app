@@ -2,9 +2,10 @@
 import { bindConsent, currentMember } from './connector.membership';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  connectorAccess, connectorApproval, connectorCode, connectorConsent, connectorExchange, consumeConnectorGrant,
+  connectorAccess, connectorApproval, connectorCatalogue, connectorCode, connectorConsent, connectorExchange, consumeConnectorGrant,
 } from './connector.grant';
 
+const tools = connectorCatalogue({ integrationList: true }, { integrationList: true, deletePostTool: true });
 const backend = 'https://example.invalid/api';
 const resource = backend + '/connector';
 const read = 'mcp:read';
@@ -47,8 +48,30 @@ describe('assistant consent', () => {
   it('keeps upstream approval, code exchange and existing owner connections separate', () => {
     expect(connectorConsent(undefined, {}, app)).toEqual({});
     expect(connectorApproval(undefined, {}, app)).toBeUndefined();
-    expect(connectorExchange('ordinary', { resource: backend })).toBeUndefined();
-    expect(connectorAccess('pos_example')).toBe('read');
+    const current = vi.fn();
+    expect(connectorExchange('ordinary', { resource: backend }, current)).toBeUndefined();
+    expect(current).not.toHaveBeenCalled();
+    expect(connectorAccess('pos_example', tools)).toBeNull();
+  });
+
+  it('binds actual tool names independently of their registration order', () => {
+    const reordered = connectorCatalogue({ integrationList: true }, { deletePostTool: true, integrationList: true });
+    const code = connectorCode(draft, tools);
+    const full = connectorExchange(code, { resource }, () => reordered);
+    const narrowed = connectorExchange(code, { resource, scope: read }, () => reordered);
+    expect(connectorAccess(full.token, tools)).toBe('draft');
+    expect(connectorAccess(full.token, undefined)).toBeNull();
+    expect(() => connectorCode(read, undefined)).toThrow();
+    for (const name of ['listDiscordChannels', 'listPinterestBoards', 'uploadFromUrlTool']) {
+      const added = { ...tools, draft: [...tools.draft, name] };
+      expect(() => connectorExchange(code, { resource }, () => added)).toThrow();
+      expect(connectorAccess(full.token, added)).toBeNull();
+      expect(connectorAccess(narrowed.token, added)).toBe('read');
+    }
+    const profile = { read: [...tools.read, 'businessProfileTool'], draft: [...tools.draft, 'businessProfileTool'] };
+    expect(() => connectorExchange(code, { resource, scope: read }, () => profile)).toThrow();
+    expect(connectorAccess(narrowed.token, profile)).toBeNull();
+    expect(connectorAccess(full.token, profile)).toBeNull();
   });
 
   it('reports a replaced consent as an invalid grant', async () => {
@@ -57,24 +80,24 @@ describe('assistant consent', () => {
       exchangeCodeForToken: vi.fn().mockRejectedValue({ code: 'P2025' }),
     };
     const auth = { id: 'sample', organizationId: 'business', userId: 'user', createdAt: new Date() };
-    const code = await bindConsent(repository, auth.userId, auth.organizationId, connectorCode(read));
-    const grant = connectorExchange(code, { resource });
+    const code = await bindConsent(repository, auth.userId, auth.organizationId, connectorCode(read, tools));
+    const grant = connectorExchange(code, { resource }, () => tools);
     await expect(consumeConnectorGrant(repository, auth, code, grant))
       .rejects.toMatchObject({ response: { error: 'invalid_grant' } });
   });
 
   it('accepts only the original resource and allows exchange to narrow permissions', () => {
-    const code = connectorCode(draft);
-    const narrowed = connectorExchange(code, { resource, scope: read });
+    const code = connectorCode(draft, tools);
+    const narrowed = connectorExchange(code, { resource, scope: read }, () => tools);
     expect(narrowed.scope).toBe(read);
-    expect(connectorAccess(narrowed.token)).toBe('read');
-    const readCode = connectorCode(read);
-    expect(() => connectorExchange(readCode, { resource, scope: draft })).toThrow();
-    expect(() => connectorExchange(readCode, {})).toThrow();
-    expect(() => connectorExchange(readCode, { resource: backend })).toThrow();
+    expect(connectorAccess(narrowed.token, tools)).toBe('read');
+    const readCode = connectorCode(read, tools);
+    expect(() => connectorExchange(readCode, { resource, scope: draft }, () => tools)).toThrow();
+    expect(() => connectorExchange(readCode, {}, () => tools)).toThrow();
+    expect(() => connectorExchange(readCode, { resource: backend }, () => tools)).toThrow();
     vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', backend + '/v2');
-    expect(() => connectorExchange(readCode, { resource: backend + '/v2/connector' })).toThrow();
-    expect(connectorAccess(narrowed.token)).toBeNull();
+    expect(() => connectorExchange(readCode, { resource: backend + '/v2/connector' }, () => tools)).toThrow();
+    expect(connectorAccess(narrowed.token, tools)).toBeNull();
   });
 });
 
@@ -87,12 +110,12 @@ describe('assistant membership', () => {
 
   it.each([read, draft] as const)('requires the original membership for %s codes and tokens', async scope => {
     const repository = { connectorMembership: vi.fn(), exchangeCodeForToken: vi.fn() };
-    const issue = () => bindConsent(repository, auth.userId, auth.organizationId, connectorCode(scope));
+    const issue = () => bindConsent(repository, auth.userId, auth.organizationId, connectorCode(scope, tools));
     repository.connectorMembership.mockResolvedValue(null);
     await expect(issue()).rejects.toMatchObject(invalid);
     repository.connectorMembership.mockResolvedValue(member);
     const code = await issue();
-    const exchange = () => consumeConnectorGrant(repository, auth, code, connectorExchange(code, { resource }));
+    const exchange = () => consumeConnectorGrant(repository, auth, code, connectorExchange(code, { resource }, () => tools));
     const replacement = { ...member, id: 'replacement' };
     for (const membership of [null, replacement]) {
       repository.connectorMembership.mockResolvedValue(membership);
@@ -107,15 +130,11 @@ describe('assistant membership', () => {
     expect(await currentMember(repository, auth, result.access_token)).toBeNull();
   });
 
-  it('requires older uninterrupted membership for historical connector and ordinary grants', async () => {
-    const repository = { connectorMembership: vi.fn() };
-    for (const value of ['pos_example', connectorExchange(connectorCode(read), { resource }).token]) {
-      repository.connectorMembership.mockResolvedValue(member);
-      expect((await currentMember(repository, auth, value))?.id).toBe(member.id);
-      for (const createdAt of [auth.createdAt, new Date(11)]) {
-        repository.connectorMembership.mockResolvedValue({ ...member, createdAt });
-        expect(await currentMember(repository, auth, value)).toBeNull();
-      }
+  it('rejects missing membership fingerprints even on older uninterrupted memberships', async () => {
+    const repository = { connectorMembership: vi.fn().mockResolvedValue(member) };
+    const unbound = connectorExchange(connectorCode(read, tools), { resource }, () => tools);
+    for (const value of ['pos_example', unbound.token]) {
+      expect(await currentMember(repository, auth, value)).toBeNull();
     }
   });
 });

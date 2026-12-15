@@ -12,7 +12,7 @@ import type { SelfHostedInstance } from '@gitroom/nestjs-libraries/chat/mcp.rela
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
 import { bindConsent, currentMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): assistant membership
-import { connectorCode, connectorExchange, consumeConnectorGrant, isConnectorToken, type ConnectorScope } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-14): scoped assistant grants
+import { connectorAccess, type ConnectorCatalogue, connectorCode, connectorExchange, consumeConnectorGrant, isConnectorToken, type ConnectorScope } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-15): scoped assistant tools and grants
 
 const openAiOAuthClientId = () =>
   process.env.OPENAI_OAUTH_CLIENT_ID?.trim();
@@ -88,6 +88,9 @@ const browserSchemes = [
 
 @Injectable()
 export class OAuthService {
+  // OURS (2026-12-15): actual assistant tools, only while the connector is running.
+  connectorCatalogue?: () => ConnectorCatalogue | undefined;
+
   constructor(
     private _oauthRepository: OAuthRepository,
     private _mediaService: MediaService
@@ -475,7 +478,7 @@ export class OAuthService {
   ) {
     // OURS (2026-12-15): bind scoped codes to the member giving consent.
     const code = pkce?.connectorScope
-      ? await bindConsent(this._oauthRepository, userId, organizationId, connectorCode(pkce.connectorScope))
+      ? await bindConsent(this._oauthRepository, userId, organizationId, connectorCode(pkce.connectorScope, this.connectorCatalogue?.()))
       : makeSecureId(32);
     const encryptedCode = AuthService.fixedEncryption(code);
     const codeExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
@@ -567,7 +570,7 @@ export class OAuthService {
     this.verifyCodeGrant(auth, codeVerifier, redirectUri);
 
     // OURS (2026-12-14): only our connector codes carry an audience and scope.
-    const connector = connectorExchange(code, target);
+    const connector = connectorExchange(code, target, this.connectorCatalogue); // OURS (2026-12-15): check the approved tools
     if (connector) return consumeConnectorGrant(this._oauthRepository, auth, code, connector); // OURS (2026-12-15): check membership binding
 
     const token = 'pos_' + makeSecureId(40);
@@ -836,8 +839,11 @@ export class OAuthService {
     if (!connector && isConnectorToken(token)) return null; // OURS (2026-12-14): no userinfo or upstream access
     const encrypted = AuthService.fixedEncryption(token);
     const grant = await this._oauthRepository.findByAccessToken(encrypted);
-    // OURS (2026-12-15): every connector request, including legacy reads.
-    if (connector && grant && !(await currentMember(this._oauthRepository, grant, token))) return null;
+    // OURS (2026-12-15): require explicit consent and the original membership.
+    if (connector && grant) {
+      if (!connectorAccess(token, this.connectorCatalogue?.())) return null;
+      if (!(await currentMember(this._oauthRepository, grant, token))) return null;
+    }
     return grant;
   }
 

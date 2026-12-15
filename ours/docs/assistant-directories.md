@@ -61,7 +61,9 @@ Draft access also lets the assistant permanently delete waiting drafts saved by 
 
 ## Remote tools
 
-Refresh cached tools after upgrade. Both protocols use the same permissions. Read access covers local channel rules, connected channels, calendar posts, media and status, plus the profile when shared. Older connections without a recorded scope keep only these reads on the connector. Reconnect and explicitly allow draft access for destination lookups, media imports, saves or deletions. The client must request both scopes.
+Reconnect in the assistant after this upgrade and review the permissions before approving. Ordinary OAuth tokens and older assistant connections cannot read or change anything through the connector. Reconnect again if the tools available for your level of access change. Refreshing a cached tool list alone cannot grant access.
+
+Both protocols use the same permissions. Read access covers local channel rules, connected channels, calendar posts, media and status, plus the profile when shared. Destination lookups, media imports, saves and deletions require the client to request both scopes and the owner to tick draft access. Only the tools shown at approval are available.
 
 `integrationSchema` returns only rules, length and settings. The former `triggerTool` is gone. Lookups contact the chosen account, return only IDs and names, and cannot refresh credentials or disconnect it. Confirm the destination with the owner. Never guess an ID.
 

@@ -253,8 +253,8 @@ export class OAuthAuthorizedController {
       );
     }
 
-    // OURS (2026-12-15): only local assistant approvals need the displayed login.
-    if (connector !== undefined) requireDisplayedLogin(connector, req, user, org);
+    // OURS (2026-12-15): bind the displayed login and assistant tools.
+    if (connector !== undefined) requireDisplayedLogin(connector, req, user, org, this._oauthService.connectorCatalogue?.());
 
     const code = await this._oauthService.createAuthorizationCode(
       app.id,

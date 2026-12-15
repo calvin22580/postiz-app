@@ -48,10 +48,12 @@ export class ConnectorController {
   ) {
     const status = this._connectorService.status();
     if (!status.on || !org?.id || !org.name?.trim()) return status;
-    const login = consent === '1' && displayedLogin(req, user, org);
+    // OURS (2026-12-15): render and sign the same registered permissions.
+    const tools = consent === '1' ? this._connectorService.consentCatalogue() : undefined;
+    const login = tools && displayedLogin(req, user, org, tools);
     return {
       ...status, workspace: { id: org.id, name: org.name },
-      ...(login ? { consent: login } : {}),
+      ...(login ? { consent: login, mediaImport: tools.draft.includes('uploadFromUrlTool') } : {}),
     };
   }
 

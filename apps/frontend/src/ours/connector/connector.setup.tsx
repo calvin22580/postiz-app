@@ -172,6 +172,7 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
           <details className="border-t border-newSep pt-[12px]">
             <summary className={clsx(focus, 'cursor-pointer py-[6px] font-[600]')}>Missing tools or drafts?</summary>
             <ul className="mt-[8px] flex flex-col gap-[8px] list-disc ps-[20px]">
+              <li>Older connection or changed permissions? Reconnect in your assistant and review the current permissions before allowing access.</li>
               <li>Wrong business? Decline access. Switch workspace in {name}, then reconnect. Revoke old access under AI assistants → Connected apps.</li>
               <li>If sign-in fails or your app asks for credentials, stop setup. Never change callbacks or use a relay. Give your assistant the facts for a complete draft in chat.</li>
               {setup.profileShared && <li>Missing facts? Check your <a className={link} href="/business-profile">business profile</a> or give your assistant just the facts needed for this draft.</li>}

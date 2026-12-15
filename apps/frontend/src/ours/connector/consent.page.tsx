@@ -183,7 +183,7 @@ const SignedIn: FC<{
       }).catch((): null => null);
       if (!active.current) return;
       if (res?.status === 409) {
-        return stop('Your sign-in or organisation changed. Reload this page and check your account and business before allowing access.');
+        return stop('Your sign-in, permissions or organisation changed. Reload this page and review them before allowing access.');
       }
       const body = res?.ok ? await res.json().catch(() => null) : null;
       if (!active.current) return;
@@ -192,7 +192,7 @@ const SignedIn: FC<{
           const latest = await recheck().catch((): null => null);
           if (!active.current) return;
           if (!latest?.on || latest.consent?.check !== login?.check) {
-            return stop('We couldn’t confirm your sign-in after approval. Check Connected apps under AI assistants before trying again.');
+            return stop('We couldn’t confirm your sign-in and permissions after approval. Check Connected apps under AI assistants before trying again.');
           }
         }
         window.location.href = withIssuer(body.redirect, connector?.issuer);
@@ -253,14 +253,13 @@ const SignedIn: FC<{
           <label className="flex items-center gap-[8px] text-[15px] font-[600]">
             <input type="checkbox" disabled={submitting || switched || !workspace} checked={allowWrite}
               onChange={(event) => setAllowWrite(event.target.checked)} aria-describedby="extra-permissions" />
-            {connector.lookups?.discord || connector.lookups?.pinterest
-              ? 'Also allow destination lookups and changes to drafts and media'
-              : 'Also allow changes to drafts and media'}
+            Also allow {connector.lookups?.discord || connector.lookups?.pinterest ? 'destination lookups and ' : ''}
+            changes to drafts{connector.mediaImport ? ' and media' : ''}
           </label>
           <ul id="extra-permissions" className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]">
             {connector.lookups?.discord && <li>ask connected Discord servers for channel names and IDs</li>}
             {connector.lookups?.pinterest && <li>ask connected Pinterest accounts for board names and IDs</li>}
-            <li>import pictures and videos from public links. The source receives a request. <strong>Anyone with the new link can view the copy.</strong> Adjusting it can replace the imported file.</li>
+            {connector.mediaImport && <li>import pictures and videos from public links. The source receives a request. <strong>Anyone with the new link can view the copy.</strong> Adjusting it can replace the imported file.</li>}
             <li>save individual posts as drafts, without replies, during an active plan or trial. Checks may fetch media links. Shortening links can send them to another service.</li>
             <li>permanently delete waiting drafts saved by any connected assistant, including any replies on those drafts</li>
           </ul>

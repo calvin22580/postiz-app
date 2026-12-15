@@ -70,36 +70,59 @@ export function connectorApproval(
   };
 }
 
+// OURS (2026-12-15): use the exact registries mounted by this server.
+// Sorting makes the binding stable across restarts and replicas. The
+// displayed check covers both choices. A bearer covers its own scope only.
+export type ConnectorCatalogue = { read: readonly string[]; draft: readonly string[] };
+
+export function connectorCatalogue(read: object, draft: object): ConnectorCatalogue {
+  return { read: Object.keys(read).sort(), draft: Object.keys(draft).sort() };
+}
+
 // Like upstream's psc_/psh_ partition, these are opaque random codes and
 // tokens. The existing repository stores and matches the *whole* encrypted
 // value, including the namespace, scope and exact resource fingerprint.
 // No independently trusted claims, alternate lookup or in-memory grant map.
 const CODE = 'kcc1_';
 const TOKEN = 'kct1_';
-const audience = () => createHash('sha256').update(connectorUrl()).digest('base64url');
-const issue = (prefix: string, scope: ConnectorScope, size: number) =>
-  prefix + (scope === DRAFT ? 'rw_' : 'r_') + audience() + '_' + makeSecureId(size);
+// Keep the namespaces reserved so older codes and bearers never fall
+// through to ordinary OAuth. Their URL-only fingerprints cannot match.
+function audience(scope: ConnectorScope, tools: ConnectorCatalogue) {
+  // A draft code may narrow to read, so bind both sets in that case.
+  const names = scope === DRAFT ? [tools.read, tools.draft] : [tools.read];
+  return createHash('sha256').update(JSON.stringify([connectorUrl(), scope, names])).digest('base64url');
+}
 
-export const connectorCode = (scope: ConnectorScope) => issue(CODE, scope, 32);
+function issue(prefix: string, scope: ConnectorScope, tools: ConnectorCatalogue, size: number) {
+  return prefix + (scope === DRAFT ? 'rw_' : 'r_') + audience(scope, tools) + '_' + makeSecureId(size);
+}
+
+export function connectorCode(scope: ConnectorScope, tools: ConnectorCatalogue | undefined) {
+  if (!tools) throw new BadRequestException({ error: 'invalid_grant' });
+  return issue(CODE, scope, tools, 32);
+}
+
 export const isConnectorToken = (token: string) => token.startsWith(TOKEN);
 
-function boundScope(value: string, prefix: string) {
-  if (!connectorOn() || !issuerIfSet()) return null;
-  const suffix = audience() + '_';
-  if (value.startsWith(prefix + 'r_' + suffix)) return READ;
-  if (value.startsWith(prefix + 'rw_' + suffix)) return DRAFT;
+function boundScope(value: string, prefix: string, tools: ConnectorCatalogue | undefined) {
+  if (!tools || !connectorOn() || !issuerIfSet()) return null;
+  if (value.startsWith(prefix + 'r_' + audience(READ, tools) + '_')) return READ;
+  if (value.startsWith(prefix + 'rw_' + audience(DRAFT, tools) + '_')) return DRAFT;
   return null;
 }
 
 // Called only after the full code has matched its client, PKCE and redirect.
-export function connectorExchange(code: string, request?: Request) {
+export function connectorExchange(
+  code: string, request: Request | undefined, current?: () => ConnectorCatalogue | undefined
+) {
   if (!code.startsWith(CODE)) return undefined;
   checkResource(request?.resource);
-  const granted = boundScope(code, CODE);
-  if (!granted) throw new BadRequestException({ error: 'invalid_target' });
+  const tools = current?.();
+  const granted = boundScope(code, CODE, tools);
+  if (!granted || !tools) throw new BadRequestException({ error: 'invalid_grant' });
   const scope = request?.scope === undefined ? granted : requestedScope(request.scope);
   if (scope === DRAFT && granted !== DRAFT) throw new BadRequestException({ error: 'invalid_scope' });
-  return { token: issue(TOKEN, scope, 40), scope };
+  return { token: issue(TOKEN, scope, tools, 40), scope };
 }
 
 // A second consent can replace the code between the read and the update.
@@ -107,7 +130,7 @@ export function connectorExchange(code: string, request?: Request) {
 // upstream identity, billing or refresh fields for assistant consent.
 export async function consumeConnectorGrant(
   repository: Pick<OAuthRepository, 'exchangeCodeForToken' | 'connectorMembership'>,
-  auth: { id: string; organizationId: string; userId: string; createdAt: Date },
+  auth: { id: string; organizationId: string; userId: string },
   code: string,
   grant: { token: string; scope: ConnectorScope }
 ) {
@@ -129,11 +152,9 @@ export async function consumeConnectorGrant(
   return { access_token: token, token_type: 'bearer', scope: grant.scope };
 }
 
-// Only after the database has matched the complete, unrevoked bearer.
-// Ordinary and historical pos_ grants cannot prove draft consent. Keep
-// local reads available, but require fresh connector consent for more.
-export function connectorAccess(token: string) {
-  if (token.startsWith('pos_')) return 'read';
-  const scope = boundScope(token, TOKEN);
+// The namespace and current tool set are necessary but never sufficient.
+// The complete bearer must also match an unrevoked row and its membership.
+export function connectorAccess(token: string, tools: ConnectorCatalogue | undefined) {
+  const scope = boundScope(token, TOKEN, tools);
   return scope === DRAFT ? 'draft' : scope === READ ? 'read' : null;
 }

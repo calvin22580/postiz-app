@@ -56,19 +56,21 @@ describe('assistant approval belongs to the displayed login', () => {
     ({ cookies: { auth }, headers: { auth: header } } as unknown as Request);
   const first = session('first', 'ignored');
   const fresh = session('second');
+  const tools = { read: ['integrationList'], draft: ['integrationList', 'uploadFromUrlTool'] };
   const display = (req = first, who = member, business = org) => new ConnectorController({
-    status: () => ({ on: true }),
+    status: () => ({ on: true }), consentCatalogue: () => tools,
   } as never).status(business, who, req, '1') as { consent?: { account: string; check: string } };
   const body: ApproveOAuthDto = {
     client_id: 'app', action: 'approve', state: 'original', organization_id: org.id,
     redirect_uri: 'https://assistant.invalid/return', code_challenge: 'challenge', code_challenge_method: 'S256',
   };
   const choice = { resource: 'https://example.invalid/api/connector', scope: 'mcp:read mcp:write', allowWrite: false };
-  function setup() {
+  function setup(catalogue = tools) {
     vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
     vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', 'https://example.invalid/api');
     const createAuthorizationCode = vi.fn(async () => 'example');
     const controller = new OAuthAuthorizedController({
+      connectorCatalogue: () => catalogue,
       validateAuthorizationRequest: async () => ({ id: 'app', dynamic: true }),
       createAuthorizationCode,
     } as never);
@@ -78,7 +80,7 @@ describe('assistant approval belongs to the displayed login', () => {
 
   it('returns a masked account and opaque check only with a confirmed login', () => {
     expect(display()).toEqual({
-      on: true, workspace: { id: org.id, name: org.name },
+      on: true, mediaImport: true, workspace: { id: org.id, name: org.name },
       consent: { account: 'o…@example.invalid', check: expect.stringMatching(/^[a-f0-9]{64}$/) },
     });
     expect(display(session())).not.toHaveProperty('consent');
@@ -104,6 +106,14 @@ describe('assistant approval belongs to the displayed login', () => {
       await expect(controller.approveOrDeny({ ...body, organization_id: business.id }, who, business,
         { ...choice, allowWrite: true, consentCheck }, req)).rejects.toMatchObject({ status: 409 });
     }
+    expect(createAuthorizationCode).not.toHaveBeenCalled();
+  });
+
+  it.each(['read', 'draft'] as const)('refuses a changed %s catalogue before issuing a code', async scope => {
+    const { controller, createAuthorizationCode } = setup({ ...tools, [scope]: [...tools[scope], 'addedTool'] });
+    const consentCheck = display().consent?.check;
+    await expect(controller.approveOrDeny(body, member, org, { ...choice, allowWrite: true, consentCheck }, first))
+      .rejects.toMatchObject({ status: 409 });
     expect(createAuthorizationCode).not.toHaveBeenCalled();
   });
 

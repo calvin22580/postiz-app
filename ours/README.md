@@ -178,8 +178,8 @@ The connector lives in
   This is guidance to the client. The server still enforces the draft-only
   boundary. See [installation sources, directory copy and review cases](docs/assistant-directories.md)
   for client permissions, OAuth limitations and evidence still needed.
-- **Sign-in.** Upstream's OAuth server (dynamic client registration, PKCE,
-  `pos_` tokens), with our discovery documents and our consent screen at
+- **Sign-in.** Upstream's OAuth server (dynamic client registration and
+  PKCE), with our discovery documents and our consent screen at
   `/oauth/authorize-connector`. Upstream builds its discovery URLs with
   `new URL('/path', backend)`, which drops `/api`, so ours computes them
   itself. The documents live at the site root
@@ -191,17 +191,17 @@ The connector lives in
   (`authorization_response_iss_parameter_supported`); ChatGPT's newer fixed
   callback needs that. Client ID metadata documents (CIMD) are not supported;
   every app above falls back to dynamic registration.
-  Only `pos_` OAuth tokens work here, never an organisation API key.
-  While the connector is on, a token given to a self-registered app works only
-  here: the public API refuses it (`connectorOnlyToken()`, one logged line in
-  `public.auth.middleware.ts`), so the consent screen's "it can't change or
-  delete scheduled posts" holds. The consent screen names where upstream really
-  sends the owner back: the checked address of a self-registered app, or the
-  address saved on any other app.
-- **Tools.** The assistant can list channels, check their rules, look up
-  platform details, read calendar posts and media, check media status and
-  upload media from a public link. “Read business profile” returns checked
-  facts with sources and style notes when shared. It excludes demo facts.
+  Only dedicated assistant consent grants access. Ordinary OAuth tokens,
+  organisation API keys and older assistant tokens cannot access the connector.
+  Reconnect after this upgrade or a change to the tools in the approved scope.
+  The displayed check, one-use code and bearer bind the registered tool names.
+  The consent screen shows the checked return address of a self-registered
+  app or the address saved on any other app.
+- **Tools.** The assistant can list channels, check their rules, read calendar
+  posts and media and check media status. Optional draft access adds enabled
+  destination lookups and media import from a public link where available.
+  “Read business profile” returns checked facts with sources and style notes
+  when shared. It excludes demo facts.
 - **Save drafts for calendar review.** `integrationSchedulePostTool` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before

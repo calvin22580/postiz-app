@@ -48,6 +48,7 @@ export type ConnectorOverview =
 export interface ConnectorStatus {
   on: boolean;
   profileShared: boolean;
+  mediaImport?: boolean;
   // Enabled destination reads are part of optional draft access only.
   lookups?: { discord: boolean; pinterest: boolean };
   // our OAuth issuer, added to every answer the consent screen sends back

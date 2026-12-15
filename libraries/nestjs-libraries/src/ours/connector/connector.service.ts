@@ -101,6 +101,11 @@ export class ConnectorService {
     }
   }
 
+  // OURS (2026-12-15): share the same registered tools with the signed-in page.
+  consentCatalogue() {
+    return this._oauthService.connectorCatalogue?.();
+  }
+
   // Whether it is on, without reading anything (the menu and the consent screen).
   status() {
     return connectorOn()
