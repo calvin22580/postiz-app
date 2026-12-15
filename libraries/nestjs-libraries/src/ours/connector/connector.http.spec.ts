@@ -532,6 +532,21 @@ function assistant(
   return { origin, session, reviewConsent, authorise, requests, localFetch, probe, originalSession: () => session(tokens.access_token) };
 }
 
+it('asks a self-registered client to reconnect without suggesting it can reuse its ordinary token', async () => {
+  vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+  const middleware = new PublicAuthMiddleware({} as never, {
+    getOrgByOAuthToken: async () => ({ oauthApp: { dynamic: true } }),
+  } as never);
+  const next = vi.fn();
+  const response = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+  await middleware.use({ headers: { authorization: 'Bearer pos_fixture' } } as express.Request, response as never, next);
+  expect(next).not.toHaveBeenCalled();
+  expect(response.status).toHaveBeenCalledWith(401);
+  expect(response.json).toHaveBeenCalledWith({
+    msg: 'This token cannot access the public API. To approve assistant access, reconnect through your assistant.',
+  });
+});
+
 it('preserves an ordinary static OAuth app’s code, token lookup and refresh while the connector is on', async () => {
   vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
   vi.stubEnv('JWT_SECRET', randomUUID());

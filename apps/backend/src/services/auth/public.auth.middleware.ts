@@ -44,7 +44,13 @@ export class PublicAuthMiddleware implements NestMiddleware {
             .json({ msg: 'Invalid OAuth token' });
           return;
         }
-        if (connectorOnlyToken(authorization)) { res.status(HttpStatus.UNAUTHORIZED).json({ msg: 'This token only works with the assistant connector' }); return; } // OURS (2026-12-09): a self-registered app's token works only on our connector while it is on
+        // OURS (2026-12-15): a self-registered app still needs separate assistant consent.
+        if (connectorOnlyToken(authorization)) {
+          res.status(HttpStatus.UNAUTHORIZED).json({
+            msg: 'This token cannot access the public API. To approve assistant access, reconnect through your assistant.',
+          });
+          return;
+        }
 
         org = authorization.organization;
         // The user who approved the OAuth app, so /me can show who is connected
