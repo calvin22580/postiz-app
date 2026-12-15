@@ -1,7 +1,8 @@
 // OURS: the signed-in editor saves each channel before moving to the next.
-import { calendarConflict, type CalendarSession } from './calendar.editor';
+import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { ConflictException, Injectable } from '@nestjs/common';
-import type { Post, Prisma } from '@prisma/client';
+import { type Post, Prisma } from '@prisma/client';
+import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 export type CalendarWrite<P> = <T>(post: P, write: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
@@ -16,6 +17,7 @@ const select = {
   group: true, creationMethod: true, content: true, publishDate: true,
 } as const;
 type SavedPost = Pick<Post, keyof typeof select>;
+type CalendarEdit = { post: Edit; existing: Map<string, SavedPost>; session: CalendarSession };
 
 @Injectable()
 export class CalendarRepository {
@@ -26,9 +28,9 @@ export class CalendarRepository {
 
   // A new invitation creates a different membership, even for the same
   // account and business. Bind its identity and version to the opened post.
-  async member(organizationId: string, session: CalendarSession) {
+  async member(organizationId: string, session: CalendarSession, db = this._post.model) {
     if (!session) throw calendarConflict();
-    const member = await this._post.model.userOrganization.findFirst({
+    const member = await db.userOrganization.findFirst({
       where: {
         organizationId, userId: session.userId, disabled: false,
         organization: { deletedAt: null },
@@ -44,19 +46,34 @@ export class CalendarRepository {
     return { ...member, sessionsValidAfter: session.sessionsValidAfter };
   }
 
-  async existing(orgId: string, ids: string[], groups: string[]) {
-    const rows = ids.length || groups.length ? await this._post.model.post.findMany({
+  async existing(orgId: string, posts: Edit[], db = this._post.model) {
+    const ids = posts.flatMap(post => post.value.map(part => part.id)).filter(Boolean);
+    const groups = new Set(posts.map(post => post.group).filter(Boolean));
+    const read = (ids: string[], groups: string[]) => db.post.findMany({
       where: {
         organizationId: orgId,
-        OR: [
-          { id: { in: ids } },
-          // A new editor ID can still sweep a saved thread by group.
-          { group: { in: groups }, creationMethod: 'MCP', parentPostId: null, deletedAt: null },
-        ],
+        OR: [{ id: { in: ids } }, { group: { in: groups }, deletedAt: null }],
       },
       select,
-    }) : [];
-    return new Map(rows.map((row) => [row.id, row]));
+    });
+    // Read the potential sweeps as well as the submitted IDs. A reply may
+    // belong to a group the editor never mentioned. Load its entire stored
+    // chain in one more query, regardless of the depth of the reply.
+    const rows = ids.length || groups.size ? await read(ids, [...groups]) : [];
+    const existing = new Map(rows.map(row => [row.id, row]));
+    const sources = new Set(rows.map(row => row.group).filter(group => !groups.has(group)));
+    const parents = rows.map(row => row.parentPostId).filter(id => id && !existing.has(id));
+    if (sources.size || parents.length) {
+      const ancestors = await read(parents, [...sources]);
+      for (const row of ancestors) existing.set(row.id, row);
+      // A legacy WEB parent may itself be outside the child's group.
+      // Don't overlook a competing root there either.
+      const extra = ancestors.map(row => row.group).filter(group => !groups.has(group) && !sources.has(group));
+      if (extra.length) {
+        for (const row of await read([], extra)) existing.set(row.id, row);
+      }
+    }
+    return existing;
   }
 
   // A free queued edit must not turn into a retry or a draft approval while
@@ -64,32 +81,83 @@ export class CalendarRepository {
   // same snapshot as the upsert. A competing write then aborts this channel.
   async save<T>(
     orgId: string, before: SavedPost | undefined, write: (tx: Prisma.TransactionClient) => Promise<T>,
-    member?: CalendarMember
+    member?: CalendarMember, edit?: CalendarEdit
   ) {
     if (before?.creationMethod === 'MCP' && !member) throw calendarConflict();
     const conflict = member ? calendarConflict : () => new ConflictException('This post changed. Refresh your calendar and try again.');
-    try {
-      return await this._transaction.model.$transaction(async (tx) => {
-        if (before) {
-          const { id, state, integrationId, parentPostId, updatedAt } = before;
-          const unchanged = await tx.post.findUnique({
-            where: {
-              id, organizationId: orgId, state, integrationId, parentPostId, updatedAt, deletedAt: null,
-              ...(member && {
-                group: before.group, creationMethod: 'MCP', content: before.content, publishDate: before.publishDate,
-              }),
-            },
-            select: { id: true },
-          });
-          if (!unchanged) throw conflict();
-        }
-        const result = await write(tx);
-        if (member) await lockCalendarAccess(tx, orgId, member);
-        return result;
-      }, { isolationLevel: 'RepeatableRead' });
-    } catch (error) {
-      if ((error as Prisma.PrismaClientKnownRequestError)?.code === 'P2034') throw conflict();
-      throw error;
+    const attempt = (retry: boolean) => this._transaction.model.$transaction(async (tx) => {
+      if (edit) {
+        const current = await this.existing(orgId, [edit.post], tx);
+        checkCalendarEdits([edit.post], current, edit.session, member);
+        await checkOriginalThread(tx, orgId, edit, current);
+      }
+      if (before) {
+        const { id, state, integrationId, parentPostId, updatedAt } = before;
+        const unchanged = await tx.post.findUnique({
+          where: {
+            id, organizationId: orgId, state, integrationId, parentPostId, updatedAt, deletedAt: null,
+            ...(member && {
+              group: before.group, creationMethod: 'MCP', content: before.content, publishDate: before.publishDate,
+            }),
+          },
+          select: { id: true },
+        });
+        if (!unchanged) throw conflict();
+      }
+      // A revocation can also cause P2034. Refuse it before replaying the
+      // write, then take the original access locks in the same order as usual.
+      if (retry) {
+        const active = await this.member(orgId, edit.session, tx);
+        if (active.id !== member.id || +active.updatedAt !== +member.updatedAt ||
+            +active.user.updatedAt !== +member.user.updatedAt ||
+            +active.organization.updatedAt !== +member.organization.updatedAt) throw calendarConflict();
+      }
+      const result = await write(tx);
+      if (member) await lockCalendarAccess(tx, orgId, member);
+      return result;
+    }, { isolationLevel: 'RepeatableRead' });
+    // Only replay a rolled-back assistant channel transaction. Reservations,
+    // confirmations, provider work and workflow dispatch are outside it.
+    for (const retry of [false, true]) {
+      try {
+        return await attempt(retry);
+      } catch (error) {
+        if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2034') throw error;
+        if (!member || !edit || !(error instanceof Prisma.PrismaClientKnownRequestError)) throw conflict();
+      }
+    }
+    throw conflict();
+  }
+}
+
+// A fresh lookup alone could accept a reply moved or detached since preflight.
+// Check the original links even on a retry. Upserts conflict with concurrent
+// writes to submitted rows under Repeatable Read. Pin any other ancestors
+// too, without changing their version, e.g. when promoting a WEB reply.
+async function checkOriginalThread(
+  tx: Prisma.TransactionClient, organizationId: string, edit: CalendarEdit, current: Map<string, SavedPost>
+) {
+  const submitted = new Set(edit.post.value.map(part => part.id).filter(Boolean));
+  const checked = new Set<string>();
+  for (let id of submitted) {
+    while (id && !checked.has(id)) {
+      checked.add(id);
+      const before = edit.existing.get(id);
+      const row = current.get(id);
+      if (!before && !row) break;
+      if (!before || !row || row.deletedAt || row.group !== before.group ||
+          row.parentPostId !== before.parentPostId || row.integrationId !== before.integrationId ||
+          row.creationMethod !== before.creationMethod || +row.updatedAt !== +before.updatedAt ||
+          row.content !== before.content || row.state !== before.state ||
+          row.publishDate?.getTime() !== before.publishDate?.getTime()) throw calendarConflict();
+      if (!submitted.has(id)) {
+        const { count } = await tx.post.updateMany({
+          where: { organizationId, id, deletedAt: null, updatedAt: row.updatedAt },
+          data: { updatedAt: row.updatedAt },
+        });
+        if (count !== 1) throw calendarConflict();
+      }
+      id = row.parentPostId;
     }
   }
 }

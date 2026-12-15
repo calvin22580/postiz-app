@@ -26,10 +26,7 @@ export class CalendarService {
     // The editor also assigns IDs to unsaved posts. Only a stored root
     // already queued on this channel is an edit of an existing schedule.
     const rootId = (post: Post) => post.value[0].id;
-    const existing = await this._calendar.existing(
-      orgId, body.posts.flatMap(post => post.value.map(part => part.id)).filter(Boolean),
-      body.posts.map(post => post.group).filter(Boolean)
-    );
+    const existing = await this._calendar.existing(orgId, body.posts);
     const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
     const member = assistant ? await this._calendar.member(orgId, session) : undefined;
     checkCalendarEdits(body.posts, existing, session, member);
@@ -38,7 +35,6 @@ export class CalendarService {
       // Reserve the entire request before starting any channel's workflow.
       for (const post of body.posts) {
         const root = existing.get(rootId(post));
-        if (root?.deletedAt) throw new NotFoundException('Post not found');
         if (body.type === 'draft') continue;
         // An update preserves existing states, but inserts default to QUEUE.
         if (body.type === 'update' && root && root.state !== 'QUEUE') continue;
@@ -60,7 +56,10 @@ export class CalendarService {
 
       return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
         const before = existing.get(rootId(post));
-        const result = await this._calendar.save(orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined);
+        const result = await this._calendar.save(
+          orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined,
+          { post, existing, session }
+        );
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
         const ticket = pending.get(post);

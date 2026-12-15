@@ -3,9 +3,10 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { CalendarRepository } from './calendar.repository';
-import { calendarSession, type CalendarRequest } from './calendar.editor';
+import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { calendarSession, checkCalendarEdits, type CalendarRequest } from './calendar.editor';
 
 const socket = process.env.OURS_CALENDAR_TEST_SOCKET;
 function storage() {
@@ -19,7 +20,7 @@ function storage() {
   return model;
 }
 
-it.skipIf(!socket).each(['reinvite', 'reset'])('PostgreSQL rolls back an assistant save after a concurrent %s', async change => {
+async function fixture() {
   const model = storage();
   const other = storage();
   const db = { model } as never;
@@ -45,6 +46,11 @@ it.skipIf(!socket).each(['reinvite', 'reset'])('PostgreSQL rolls back an assista
   const session = calendarSession(org.id, { user, cookies: { auth: randomUUID() } } as CalendarRequest);
   const member = await calendar.member(org.id, session);
   const where = { id: post.id, organizationId };
+  return { calendar, model, other, org, post, session, member, where, data, user };
+}
+
+it.skipIf(!socket).each(['reinvite', 'reset'])('PostgreSQL rolls back an assistant save after a concurrent %s', async change => {
+  const { calendar, other, org, post, member, where, data, user } = await fixture();
   const save = calendar.save(org.id, post, async tx => {
     if (change === 'reinvite') {
       await other.userOrganization.delete({ where: { userId_organizationId: data } });
@@ -59,4 +65,62 @@ it.skipIf(!socket).each(['reinvite', 'reset'])('PostgreSQL rolls back an assista
   }, member);
   await expect(save).rejects.toMatchObject({ status: 409 });
   expect(await other.post.findFirstOrThrow({ where })).toEqual(post);
+});
+
+it.skipIf(!socket).each(['before', 'during'])('refuses a reply moved to an assistant %s a WEB transaction', async timing => {
+  const { calendar, model, other, org, post, session } = await fixture();
+  const organizationId = org.id;
+  const web = (group: string, parentPostId?: string) => model.post.create({
+    data: {
+      organizationId, integrationId: post.integrationId, state: 'DRAFT', creationMethod: 'WEB',
+      group, parentPostId, content: 'Ordinary', publishDate: post.publishDate,
+    },
+  });
+  const destination = await web(randomUUID());
+  const reply = await web(destination.group, destination.id);
+  const edit = {
+    group: destination.group, integration: { id: destination.integrationId }, settings: {} as Edit['settings'],
+    value: [destination, reply].map(({ id, content }) => ({ id, content, delay: 0, image: [] })),
+  } satisfies Edit;
+  const existing = await calendar.existing(org.id, [edit]);
+  checkCalendarEdits([edit], existing, session);
+  const where = { id: reply.id, organizationId };
+  const move = () => other.post.update({ where, data: { group: post.group, parentPostId: post.id } });
+  if (timing === 'before') await move();
+  const attempted = vi.fn();
+  const save = calendar.save(org.id, destination, async tx => {
+    attempted();
+    if (timing === 'during') await move();
+    return tx.post.update({ where, data: { content: 'Stale edit' } });
+  }, undefined, { post: edit, existing, session });
+  await expect(save).rejects.toMatchObject({ status: 409 });
+  expect(attempted).toHaveBeenCalledTimes(timing === 'before' ? 0 : 1);
+  expect(await other.post.findFirstOrThrow({ where })).toMatchObject({
+    content: reply.content, group: post.group, parentPostId: post.id,
+  });
+});
+
+it.skipIf(!socket)('resolves a deep WEB reply even when only another checked group is submitted', async () => {
+  const { calendar, model, org, post, session, member } = await fixture();
+  const create = (group: string, parentPostId?: string) => model.post.create({
+    data: {
+      organizationId: org.id, integrationId: post.integrationId, state: 'DRAFT',
+      creationMethod: parentPostId ? 'WEB' : 'MCP', parentPostId,
+      group, content: 'Draft', publishDate: post.publishDate,
+    },
+  });
+  const first = await create(post.group, post.id);
+  const second = await create(post.group, first.id);
+  const deep = await create(post.group, second.id);
+  const other = await create(randomUUID());
+  const edit = (root: typeof post) => ({
+    group: root.group, integration: { id: root.integrationId }, settings: {} as Edit['settings'],
+    calendarCheck: session.check(root, member),
+    value: [root, deep].map(({ id, content }) => ({ id, content, delay: 0, image: [] })),
+  });
+  const wrong = [edit(other)];
+  const existing = await calendar.existing(org.id, wrong);
+  expect(() => checkCalendarEdits(wrong, existing, session, member)).toThrow(/reopen/);
+  const own = [edit(post)];
+  checkCalendarEdits(own, await calendar.existing(org.id, own), session, member);
 });

@@ -1,6 +1,6 @@
 // OURS (2026-12-15): only the signed-in group read and editor save use this
 // check. Never put the session, or the check, in post settings or share links.
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Post, User, UserOrganization } from '@prisma/client';
 import type { Request } from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -44,24 +44,58 @@ export function calendarGroup<T extends Group & { siblings: Group[] }>(data: T, 
   return { ...mark(data), siblings: data.siblings.map(mark) };
 }
 
-// The editor supplies IDs even on new posts. Check stored assistant roots,
-// including ones a group sweep could replace, before reserving any places.
+// A Calendar reply can be WEB even when its original root is MCP. Resolve
+// every active chain once, including rows that the group sweep could remove.
+// Missing, deleted or cyclic ancestors and competing owners are unsafe.
+function threadOwners(existing: Map<string, Root>) {
+  const byId = new Map<string, Root>();
+  const byGroup = new Map<string, Root>();
+  for (const row of existing.values()) {
+    if (row.deletedAt || byId.has(row.id)) continue;
+    const path = new Set<Root>();
+    let owner = row;
+    while (owner.parentPostId && !byId.has(owner.id)) {
+      if (path.has(owner)) throw calendarConflict();
+      path.add(owner);
+      owner = existing.get(owner.parentPostId);
+      if (!owner || owner.deletedAt) throw calendarConflict();
+    }
+    owner = byId.get(owner.id) ?? owner;
+    path.add(owner);
+    for (const part of path) {
+      const other = byGroup.get(part.group);
+      if ((other && other.id !== owner.id) || part.integrationId !== owner.integrationId ||
+          (part.creationMethod === 'MCP' && owner.creationMethod !== 'MCP') ||
+          (owner.creationMethod === 'MCP' && part.group !== owner.group)) throw calendarConflict();
+      byId.set(part.id, owner);
+      byGroup.set(part.group, owner);
+    }
+  }
+  return { byId, byGroup };
+}
+
+// The editor supplies IDs even on new posts. Check the whole request before
+// reserving any places, then the current channel in its write transaction.
 export function checkCalendarEdits(posts: Edit[], existing: Map<string, Root>, session: CalendarSession, member?: Membership) {
-  const roots = [...existing.values()].filter(row => row.creationMethod === 'MCP' && !row.parentPostId);
+  const { byId, byGroup } = threadOwners(existing);
+  const used = new Set<string>();
   for (const post of posts) {
     const check = 'calendarCheck' in post ? post.calendarCheck : undefined;
     const root = existing.get(post.value[0].id);
-    if (roots.some(row => !row.deletedAt && row.group === post.group &&
-        row.integrationId === post.integration.id && row.id !== root?.id)) throw calendarConflict();
+    if (root?.deletedAt && root.creationMethod !== 'MCP' && check === undefined) {
+      throw new NotFoundException('Post not found');
+    }
+    const swept = byGroup.get(post.group);
+    if (swept?.creationMethod === 'MCP' && swept.integrationId === post.integration.id &&
+        swept.id !== root?.id) throw calendarConflict();
 
-    // Upsert also writes every reply by ID. Don't let a different channel
-    // move a protected thread, or turn its root into a reply.
-    for (const part of post.value.slice(1)) {
-      const saved = existing.get(part.id);
-      if (saved?.creationMethod === 'MCP' &&
-          (!saved.parentPostId || saved.group !== root?.group || root.creationMethod !== 'MCP')) {
+    for (const part of post.value) {
+      if (!existing.has(part.id)) continue;
+      const owner = byId.get(part.id);
+      if (!owner || used.has(part.id) || (owner.creationMethod === 'MCP' && owner.id !== root?.id)) {
         throw calendarConflict();
       }
+      used.add(part.id);
     }
     if (check === undefined && root?.creationMethod !== 'MCP') continue;
     if (!session || !member || !root || root.creationMethod !== 'MCP' || root.deletedAt || root.parentPostId ||
