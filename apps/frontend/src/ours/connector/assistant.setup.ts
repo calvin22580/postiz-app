@@ -21,10 +21,10 @@ const name = brand.name;
 // OURS (2026-12-15): an app can register again under the same name.
 export const connectionGuidance = 'Reconnecting may add another connection. Older entries with the same name can still have wider access. To reduce access, first disconnect unwanted entries for the app under AI assistants → Connected apps. If you can’t tell its entries apart, disconnect them all before reconnecting. Each team member manages their own connections for each business.';
 
-// Only offer a plain secure endpoint as a shell argument. Never copy a query,
-// fragment, user information or shell syntax, even on a misconfigured host.
+// Use the same canonical address in the prompt, desktop checks and discovery.
+// Omit the default HTTPS port. Never copy credentials, queries or shell syntax.
 export function validEndpoint(url: string) {
-  if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[a-z0-9._~-]+)*\/connector$/i.test(url)) return false;
+  if (!/^https:\/\/[a-z0-9.-]+(:(?!443\/)\d+)?(\/[a-z0-9._~-]+)*\/connector$/i.test(url)) return false;
   try {
     return new URL(url).href === url;
   } catch {
@@ -136,5 +136,5 @@ Before saving, require draft access and an active plan or trial. Use integration
 
 Show the exact wording, account, channel, destination, media and suggested local date and time with time zone. Ask for my explicit confirmation to save this one draft for review. Only then call integrationSchedulePostTool once with one socialPost item, one post in postsAndComments, no replies, UTC time and shortLink: false. Never upload, delete, approve, schedule or publish.
 
-Report a save only for waiting_for_review. Explain warnings and share the returned reviewAt exactly, including the #draft= fragment. Ask me to check the business, choose “Open in calendar” and review the full draft in the editor, including all words, replies, links, media, destination and local time. An authorised team member can schedule there. If uncertain, never retry automatically. Ask me to check the calendar before any new request.`;
+Report a save only for waiting_for_review. Explain warnings and share the returned reviewAt exactly, including the #draft= fragment. Ask me to check the business and choose “Open in calendar” if available. Otherwise choose “View day” and match the channel, time and preview. If unsure which post it is, stop. Ask me to check the full draft in the editor, including all words, replies, links, media, destination and local time. An authorised team member can schedule there. If uncertain, never retry automatically. Ask me to check the calendar before any new request.`;
 }

@@ -670,13 +670,14 @@ async function checkCatalogue(
     const save = t.name === 'integrationSchedulePostTool';
     const upload = t.name === 'uploadFromUrlTool';
     const remove = t.name === 'deletePostTool';
+    const lookup = t.name === 'listDiscordChannels' || t.name === 'listPinterestBoards';
     expect([...(t.inputSchema.required ?? [])].sort(), t.name).toEqual(inputs[t.name]);
     expect(t.outputSchema?.type, t.name).toBe('object');
     expect(t.name.length).toBeLessThanOrEqual(64);
     expect(t.description?.trim()).toBeTruthy();
     expect(t.annotations, t.name).toMatchObject({
       title: expect.stringMatching(/\S/), readOnlyHint: !save && !upload && !remove,
-      destructiveHint: upload || remove, idempotentHint: !save && !upload, openWorldHint: save || upload,
+      destructiveHint: upload || remove, idempotentHint: !save && !upload, openWorldHint: save || upload || lookup,
     });
   }
   const rules = tools.find(t => t.name === 'integrationSchema');
@@ -983,7 +984,7 @@ it.each([
     const tool = tools.find(t => t.name === lookup);
     expect(tool?.annotations).toMatchObject({
       title: expect.stringMatching(/\S/), readOnlyHint: true, destructiveHint: false,
-      openWorldHint: false, idempotentHint: true,
+      openWorldHint: true, idempotentHint: true,
     });
     expect(tool?.inputSchema.required).toEqual(['integrationId']);
     const result = await client.callTool({ name: lookup, arguments: { integrationId: account.id } });

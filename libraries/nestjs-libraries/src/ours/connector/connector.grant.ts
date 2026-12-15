@@ -89,6 +89,9 @@ export type ConnectorCatalogue = Partial<Record<ConnectorAccess, readonly string
   read: readonly string[];
 };
 
+// OURS (2026-12-15): canonicalise once when mounting each tool set.
+export const catalogueNames = (tools: object) => Object.keys(tools).sort();
+
 // Reserve both namespaces even for obsolete grants. Keep exact read grants
 // compatible, but never map a former combined draft grant onto a new choice.
 const CODE = 'kcc1_';

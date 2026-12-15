@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { bindConsent, currentMember } from './connector.membership';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  connectorAccess, connectorApproval, connectorCode, connectorConsent, connectorExchange, consumeConnectorGrant,
+  catalogueNames, connectorAccess, connectorApproval, connectorCode, connectorConsent, connectorExchange, consumeConnectorGrant,
 } from './connector.grant';
 
 const tools = { read: ['integrationList'], draft: ['integrationList', 'integrationSchedulePostTool'] };
@@ -52,7 +52,8 @@ describe('assistant consent', () => {
     }
     for (const other of [undefined, backend, resource + '/']) {
       expect(() => connectorConsent('1', { resource: other, ...binding }, app)).toThrow();
-      expect(() => connectorApproval({ resource: other, scope: read, allowWrite: false }, binding, app)).toThrow();
+      expect(() => connectorApproval({ resource: other, scope: read, allowWrite: false, ...neither }, binding, app))
+        .toThrow(expect.objectContaining({ response: { error: 'invalid_target' } }));
     }
   });
 
@@ -66,8 +67,11 @@ describe('assistant consent', () => {
   });
 
   it('binds actual tool names independently of their registration order', () => {
-    const reordered = { ...tools, draft: [...tools.draft].reverse().sort() };
-    const code = connectorCode('draft', tools);
+    const first = { integrationList: {}, integrationSchedulePostTool: {} };
+    const second = { integrationSchedulePostTool: {}, integrationList: {} };
+    expect(Object.keys(second)).not.toEqual(Object.keys(first));
+    const reordered = { ...tools, draft: catalogueNames(second) };
+    const code = connectorCode('draft', { ...tools, draft: catalogueNames(first) });
     const full = connectorExchange(code, { resource }, () => reordered);
     const narrowed = connectorExchange(code, { resource, scope: read }, () => reordered);
     expect(connectorAccess(full.token, tools)).toBe('draft');

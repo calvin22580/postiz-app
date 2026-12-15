@@ -12,7 +12,7 @@ import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { RepeatComponent } from '@gitroom/frontend/components/launches/repeat.component';
-import { reviewListPath } from './draft.link';
+import { reviewListPath, visitCalendar } from './draft.link';
 import { CalendarReview, DraftMarker, useReviewedPost } from './calendar.review';
 import { ModalManager } from '@gitroom/frontend/components/layout/new-modal';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
@@ -20,6 +20,11 @@ import { UserContext } from '@gitroom/frontend/components/layout/user.context';
 import { reviewHandle } from '@gitroom/nestjs-libraries/ours/connector/connector.review';
 import { calendarLink, ConnectorPage } from './connector.page';
 import type { WaitingPost } from './connector.hooks';
+
+vi.mock('./draft.link', async (original) => ({
+  ...await original<typeof import('./draft.link')>(),
+  visitCalendar: vi.fn(),
+}));
 
 const request = vi.fn();
 const toast = vi.fn();
@@ -353,7 +358,16 @@ describe('linked calendar review', () => {
   };
   beforeEach(() => {
     window.history.replaceState(null, '', '/connect-claude#draft=' + target.handle);
+    vi.mocked(visitCalendar).mockClear();
     request.mockImplementation(async () => reply(listed));
+  });
+  it('opens the matched day and exact review marker once after a fresh read', async () => {
+    await launch();
+    await waitFor(() => expect(visitCalendar).toHaveBeenCalledTimes(1));
+    expect(visitCalendar).toHaveBeenCalledWith(
+      '/launches?display=day&startDate=2021-07-01&endDate=2021-07-01#review=' + target.calendarMark
+    );
+    expect(request).toHaveBeenCalledTimes(2);
   });
   it.each([{ calendarMark: 'c'.repeat(64) }, { updatedAt: draft.createdAt }, { group: 'another' },
     { channel: { ...draft.channel, disabled: true } }, { handle: other.handle }])(
@@ -362,7 +376,7 @@ describe('linked calendar review', () => {
         .mockResolvedValueOnce(reply({ ...listed, waiting: [other, { ...target, ...change }] }));
       await launch();
       await waitFor(() => expect(toast).toHaveBeenCalled());
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(visitCalendar).not.toHaveBeenCalled();
     }
   );
   it.each(['account', 'business', 'focus', 'pagehide', 'fragment'])(
@@ -377,7 +391,7 @@ describe('linked calendar review', () => {
         fireEvent(window, new Event('hashchange'));
       } else fireEvent(window, new Event(reason));
       await act(async () => late.finish(reply(listed)));
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(visitCalendar).not.toHaveBeenCalled();
       expect(toast).not.toHaveBeenCalled();
     }
   );
@@ -390,7 +404,7 @@ describe('linked calendar review', () => {
     fireEvent(window, new Event('focus'));
     await screen.findByTestId('connector-missing');
     await act(async () => late.finish(reply(listed)));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(visitCalendar).not.toHaveBeenCalled();
     expect(screen.queryByTestId('connector-open-calendar')).toBeNull();
   });
 
@@ -402,7 +416,7 @@ describe('linked calendar review', () => {
     try {
       await act(async () => late.finish(reply(listed)));
       await waitFor(() => expect(toast).toHaveBeenCalled());
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(visitCalendar).not.toHaveBeenCalled();
     } finally {
       now.mockRestore();
     }
@@ -418,7 +432,7 @@ describe('linked calendar review', () => {
     fireEvent.click(await screen.findByText('Try again'));
     await screen.findByText('View day');
     expect(request.mock.calls).toEqual(Array(3).fill(['/ours/connector']));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(visitCalendar).not.toHaveBeenCalled();
   });
 
   it('offers only the day for an unverified link and no substitute for an ambiguous handle', async () => {

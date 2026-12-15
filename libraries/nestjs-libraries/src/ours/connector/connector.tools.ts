@@ -372,7 +372,8 @@ const destinationTool = (
   lookup: (org: string, integration: string) => Promise<unknown>
 ) => createTool({
   id, description,
-  mcp: { annotations: readHints(title) },
+  // OURS (2026-12-15): these reads contact the connected social network.
+  mcp: { annotations: { ...readHints(title), openWorldHint: true } },
   inputSchema: z.object({
     integrationId: z.string().trim().min(1).describe('Connected account ID from integrationList'),
   }).strict(),

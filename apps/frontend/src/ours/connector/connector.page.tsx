@@ -4,7 +4,7 @@
 // OURS (2026-12-14): share the signed-out setup and prioritise drafts on return.
 import { connectionGuidance } from './assistant.setup';
 import { ConnectorSetup } from './connector.setup';
-import { draftHandle } from './draft.link';
+import { draftHandle, visitCalendar } from './draft.link';
 import { FC, useId, useState, useSyncExternalStore } from 'react';
 import { SWRConfig } from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -111,7 +111,7 @@ const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = 
         match.publishDate === post.publishDate && match.text === post.text && match.image === post.image &&
         match.channel.id === post.channel.id && match.channel.name === post.channel.name &&
         match.channel.identifier === post.channel.identifier && match.channel.disabled === post.channel.disabled) {
-      window.location.assign(calendarLink(match.publishDate) + (highlight && mark ? '#review=' + mark : ''));
+      visitCalendar(calendarLink(match.publishDate) + (highlight && mark ? '#review=' + mark : ''));
     } else {
       toaster.show('This draft changed. Check the latest details before opening the calendar.', 'warning');
     }

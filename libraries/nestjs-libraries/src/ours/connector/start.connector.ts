@@ -12,7 +12,7 @@
 // The OAuth endpoints themselves are upstream's (/oauth/register, /oauth/token)
 // and our consent screen (frontend, CONSENT_PATH).
 import { randomUUID } from 'node:crypto';
-import { connectorAccess, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken } from './connector.grant';
+import { catalogueNames, connectorAccess, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { MCPServer } from '@mastra/mcp';
@@ -105,10 +105,10 @@ export const startConnector = async (
   const reads = connectorTools({ ...deps, access: 'read' });
   // OURS (2026-12-15): one fixed server per supported choice, shared by all
   // clients with that grant. No per-request mutation or client detection.
-  const catalogue: ConnectorCatalogue = { read: Object.keys(reads).sort() };
+  const catalogue: ConnectorCatalogue = { read: catalogueNames(reads) };
   const servers = new Map<string, MCPServer>();
   const mount = (access: ConnectorAccess, tools: typeof reads) => {
-    catalogue[access] = Object.keys(tools).sort();
+    catalogue[access] = catalogueNames(tools);
     servers.set(access, new MCPServer({
       name: connectorName(), version: '1.0.0', protocolVersion: '2026-07-28',
       instructions: connectorInstructions(tools), tools,

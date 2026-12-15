@@ -14,3 +14,8 @@ export function reviewListPath(path: string) {
     (/^\/launches\/?$/.test(pathname) && hash.startsWith('#review='));
   return review ? path + '?review=1' : path;
 }
+
+// Full navigation makes Calendar read the current business and day again.
+export function visitCalendar(href: string) {
+  window.location.assign(href);
+}

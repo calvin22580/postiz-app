@@ -14,7 +14,7 @@ After release, point signed-out owners to [the public setup guide](https://app.k
 
 Start with “Write one useful social post for my small business in plain UK English. Answer a question my customers often ask.” Show one complete draft, then offer the rest of the week. If setup is unsupported, consent fails, there’s no account or suitable channel, access is read-only or the save tool is missing, use facts the owner supplies and leave the draft in chat. Attempt no writes or destination lookups.
 
-Check the app and business at sign-in. The owner can cancel, stay read-only or tick **Allow draft saves** if offered. Leave public import and deletion off for the first save. Keep credentials out of chat. Check platform requirements and confirm the wording, account, destination, media and local time with the owner before one save with `shortLink: false`. Only report `waiting_for_review` on confirmation from the tool. Pass on warnings and the exact returned `reviewAt`, including its `#draft=` fragment. The owner chooses **Open in calendar**, reviews the full draft in the editor and decides whether to schedule there. Check the calendar before any retry.
+Check the app and business at sign-in. The owner can cancel, stay read-only or tick **Allow draft saves** if offered. Leave public import and deletion off for the first save. Keep credentials out of chat. Check platform requirements and confirm the wording, account, destination, media and local time with the owner before one save with `shortLink: false`. Only report `waiting_for_review` on confirmation from the tool. Pass on warnings and the exact returned `reviewAt`, including its `#draft=` fragment. The owner chooses **Open in calendar** when available. With **View day**, match the channel, time and preview first. Stop if the match is unclear. The owner reviews the full draft in the editor and decides whether to schedule there. Check the calendar before any retry.
 
 | Client and official source | What the shortcut does and what remains |
 | --- | --- |
@@ -31,14 +31,16 @@ The prompt only offers agent changes for Claude Code, Codex CLI and Gemini CLI o
 
 ## Listing fields
 
+These are the public links used in the release packages. Verify them on the published website before submission. The signed-out app guide is also available for direct setup. Configure a canonical HTTPS address for the server, omitting the default port 443.
+
 | Field | Proposed value |
 | --- | --- |
 | Name | Kanosena |
 | Publisher | Steady Lamp Ltd |
 | Website | https://kanosena.com |
-| Documentation after release | https://app.kanosena.com/ai-assistants.html |
+| Documentation after release | https://kanosena.com/ai-assistants/ |
 | Support | support@kanosena.com |
-| Privacy and terms | [Privacy](https://app.kanosena.com/privacy.html) · [Terms](https://app.kanosena.com/terms.html) |
+| Privacy and terms | [Privacy](https://kanosena.com/privacy/) · [Terms](https://kanosena.com/terms/) |
 | Category | Productivity, subject to portal choices |
 | Access | Read-only by default. Optional draft access. Requires a Kanosena account. Saving needs a connected channel and an active plan or trial. |
 | Short description | Draft social posts from your business profile and save them for review. |
@@ -65,7 +67,7 @@ Reconnect in the assistant after this upgrade and review the permissions before 
 
 Both protocols use the same permissions. Read access covers local channel rules, connected channels, calendar posts, media and status, plus the profile when shared. With both scopes requested, ticking draft access adds saves and enabled destination lookups. Deletion and public import each need their own further tick. All draft combinations use the same `mcp:read mcp:write` response. Check the tools returned for this connection. Cancelling leaves existing grants unchanged. Disconnect unwanted connections, then reconnect and refresh tools to change access.
 
-`integrationSchema` returns only rules, length and settings. The former `triggerTool` is gone. Lookups contact the chosen account, return only IDs and names, and cannot refresh credentials or disconnect it. Confirm the destination with the owner. Never guess an ID.
+`integrationSchema` returns only rules, length and settings. The former `triggerTool` is gone. Lookups contact the chosen account, return only IDs and names, and cannot refresh credentials or disconnect it. Both lookups are marked read-only and [open-world](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) because they contact the connected platform. Confirm the destination with the owner. Never guess an ID.
 
 - `listDiscordChannels` supplies the `channel` setting where Discord is enabled. Listing a channel does not guarantee permission to send.
 - `listPinterestBoards` supplies `board` only where Pinterest is enabled. The provider reads one page of up to 250. An empty list can also mean a failed request. Missing destinations, optional music and mention searches need owner input or the editor.

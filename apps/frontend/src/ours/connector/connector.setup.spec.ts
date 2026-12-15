@@ -101,8 +101,9 @@ describe('signed-out guide', () => {
   });
 
   it.each(['http://example.test/connector', 'https://user@example.test/connector',
+    'https://app.kanosena.com:443/api/connector', 'https://example.test:443/connector',
     url + '?key=bad', url + '#fragment', url + '\n', 'https://example.test/$(bad)/connector'])(
-    'rejects unsafe configuration %s', (unsafe) => {
+    'rejects unsafe or non-canonical configuration %s', (unsafe) => {
       const bad = { ...setup, url: unsafe };
       render(createElement(ConnectorSetup, { setup: bad }));
       expect(screen.getByRole('alert')).toBeTruthy();
@@ -133,7 +134,7 @@ describe('signed-out guide', () => {
   });
 
   it('keeps validated desktop shortcuts and manual setup for self-hosted servers', () => {
-    const url = 'https://self.example.test/custom/connector';
+    const url = 'https://self.example.test:8443/custom/connector';
     const selfHosted = { ...setup, url };
     render(createElement(ConnectorSetup, { setup: selfHosted }));
     for (const client of ['vscode', 'cursor'] as const) {
@@ -209,7 +210,7 @@ describe('AI assistants', () => {
       expect(prompt).toMatch(/Only then call integrationSchedulePostTool once.*one socialPost item.*one post in postsAndComments/);
       expect(prompt).toMatch(/no replies.*UTC.*shortLink: false/);
       expect(prompt).toContain('Never upload, delete, approve, schedule or publish');
-      expect(prompt).toMatch(/only for waiting_for_review.*reviewAt exactly.*#draft=.*Open in calendar.*full draft.*editor.*never retry automatically.*check the calendar/);
+      expect(prompt).toMatch(/only for waiting_for_review.*reviewAt exactly.*#draft=.*Open in calendar.*View day.*channel, time and preview.*full draft.*editor.*never retry automatically.*check the calendar/);
     }
     expect(request.mock.calls).toEqual([['/ours/connector']]);
   });
