@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import {
   canOfferSetup, clients, codexDraftLogin, command, connectionGuidance, desktopBlocked, desktopNotice, draftConsent,
-  geminiNotice, manualSteps, shortcut, starterPrompt, validEndpoint,
+  geminiNotice, manualSteps, readOnlyChoice, shortcut, starterPrompt, validEndpoint,
   type Client, type Setup,
 } from './assistant.setup';
 
@@ -148,6 +148,12 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
           Paste this once into {client === 'other' ? 'your assistant' : clients[client]}. Share your goal and a few public facts for a post you can copy. Your assistant’s provider receives what you share in chat. Leave out private customer details.
           {blocked ? ' Skip setup. Never share credentials in chat or change callbacks.' : ` You can draft in chat without a ${name} account. Connecting is optional.`}
         </p>
+        {!blocked && (
+          <p>
+            If “Allow access” bundles saving, import and deletion, choose <strong>Cancel</strong> and keep the draft in chat.
+            Never approve a bundle to check whether saving is available.
+          </p>
+        )}
         <noscript><a className={link} href="/ai-assistants.txt">Open the plain text prompt to copy it</a></noscript>
         <CopyText label="prompt" value={starterPrompt(client, setup)} prompt />
       </div>
@@ -156,14 +162,14 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
           <div className="flex flex-col gap-[12px] border-t border-newSep pt-[16px]">
             <h3 className="font-[600]">Want to save a draft for review?</h3>
             <p>
-              Check existing connections first. Sign in to {name} yourself. Check the app, return address, account and business.
+              Saving needs {name} connector 2.0.0. Check existing connections first. Sign in to {name} yourself. Check the app, return address, account and business.
               Never share passwords, codes, tokens or keys in chat. If sign-in fails or your app doesn’t list <strong>saveDraftsForReview</strong>, keep the post in chat.
               Never use a scheduling tool instead.
             </p>
             <h3 className="font-[600]">Choose what to share</h3>
             <p>
-              Your app may request read and write access together. With separate choices, leave all boxes unticked for read-only access
-              or tick only “Allow draft saves” if offered. Confirm the exact draft separately.
+              Your app may request read and write access together. {readOnlyChoice}
+              {' '}For one draft, tick only “Allow draft saves” if offered.
             </p>
             <ul className="flex flex-col gap-[8px] list-disc ps-[20px] text-[14px] leading-[1.6]" data-testid="connector-what-it-can-do">
               <li>
@@ -177,14 +183,17 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
                 Shortening can send links and your business ID to another service. This connection can’t approve, schedule or publish.
               </li>
               <li>
-                <strong>Leave extras off.</strong> On the current form, importing public media copies and permanently deleting any assistant’s waiting drafts
+                <strong>Leave extras off.</strong> On connector 2.0.0, importing public media copies and permanently deleting any assistant’s waiting drafts
                 and replies for this business each need a separate tick. Imports contact the source. Anyone with the new link can view the copy.
                 Adjusting it can replace the file.
               </li>
             </ul>
             <p>
-              If “Allow access” bundles saves, imports and deletion, it grants all three. A prompt can’t limit access.
-              If that’s too much or you’re unsure, choose Cancel and draft in chat with tools off.
+              A prompt can’t limit access. If saving includes uploads and deletion or you’re unsure, choose Cancel and draft in chat with tools off.
+            </p>
+            <p>
+              Before saving, confirm the exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone.
+              Check again after any change or in a new chat.
             </p>
             <h3 className="font-[600]">Already connected?</h3>
             <p className="text-[14px] leading-[1.6]">
@@ -195,12 +204,12 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
           <details className="border-t border-newSep pt-[12px]">
             <summary className={clsx(focus, 'cursor-pointer py-[6px] font-[600]')}>Missing tools or drafts?</summary>
             <ul className="mt-[8px] flex flex-col gap-[8px] list-disc ps-[20px]">
-              <li>For earlier draft access, reconnect from your assistant. Sign in to {name} again, review permissions and start a fresh session.</li>
+              <li>Moving to connector 2.0.0? For draft access, review the separate choices yourself. After approval, start a fresh session and check the tools match your choices.</li>
               <li>Wrong business? Cancel. Disconnect any unwanted entries in that business before switching workspace in {name}.</li>
               <li>If sign-in fails or your app asks for credentials, stop setup. Never change callbacks or use a relay. Give your assistant the facts for a complete draft in chat.</li>
               {setup.profileShared && <li>Missing facts? Check your <a className={link} href="/business-profile">business profile</a> or give your assistant just the facts needed for this draft.</li>}
               <li>Saving needs a connected channel, draft access and an active plan or trial. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
-              <li>Confirm the wording, channel, media and time before one save. If the result is unclear, check your calendar before trying again. Choose “Open in calendar” to review the full draft in the editor.</li>
+              <li>If the result of a save is unclear, check your calendar before trying again. Choose “Open in calendar” to review the full draft in the editor.</li>
             </ul>
           </details>
         </>

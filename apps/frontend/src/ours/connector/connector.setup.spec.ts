@@ -71,11 +71,17 @@ describe('signed-out guide', () => {
     const access = screen.getByTestId('connector-what-it-can-do');
     expect(access.textContent).toMatch(/unpublished posts.*app and its provider.*business ID.*Anyone with the new link/);
     expect(access.compareDocumentPosition(screen.getByTestId('connector-add-to-claude')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(guidance).toContain('Earlier draft access needs fresh sign-in and explicit consent');
+    expect(guidance).toContain('When moving to connector 2.0.0, earlier draft access needs fresh sign-in and explicit consent');
     expect(guidance).toContain('Unchanged read-only connections can stay as they are');
     expect(screen.getByText('saveDraftsForReview').parentElement?.textContent).toContain('Never use a scheduling tool instead');
-    expect(screen.getByText(/leave all boxes unticked/, { selector: 'p' }).textContent).toContain('tick only “Allow draft saves”');
-    expect(screen.getByText(/bundles saves, imports and deletion/).textContent).toContain('choose Cancel');
+    expect(guidance).toContain('Existing connections can still work on older installations');
+    const read = screen.getByText(/leave all boxes unticked/, { selector: 'p' }).textContent;
+    expect(read).toMatch(/Even if there are no boxes, check that the screen explicitly says Read-only access. Otherwise, choose Cancel.*tick only “Allow draft saves”/);
+    const warning = screen.getByText(/bundles saving, import and deletion/, { selector: 'p' });
+    expect(warning.textContent).toContain('choose Cancel and keep the draft in chat');
+    expect(warning.compareDocumentPosition(button('Copy prompt')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warning.compareDocumentPosition(screen.getByTestId('connector-add-to-claude')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('connector-connect').textContent).toContain('exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone');
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -215,7 +221,7 @@ describe('AI assistants', () => {
       expect(prompt).toMatch(/check the app and business.*choose permissions myself.*separate tick/);
       expect(prompt).toMatch(/integrationList.*integrationSchema.*length limits.*settings.*required media/);
       expect(prompt).toMatch(/permission.*listDiscordChannels.*listPinterestBoards.*Confirm the destination.*Never guess IDs/);
-      expect(prompt).toMatch(/exact wording.*channel.*media.*time zone.*explicit confirmation.*one draft/);
+      expect(prompt).toMatch(/exact text.*business.*channel settings.*links and media.*time zone.*explicit confirmation.*one draft/);
       expect(prompt).toMatch(/Only then call saveDraftsForReview once.*one socialPost item.*one post in postsAndComments/);
       expect(prompt).toMatch(/no replies.*UTC.*shortLink: false/);
       expect(prompt).toContain('Never upload, delete, approve, schedule or publish');
@@ -240,13 +246,16 @@ describe('AI assistants', () => {
         }
         expect(opening).toContain('Shall we keep it in chat or connect to Kanosena?');
         expect(prompt).toMatch(/ready to copy[\s\S]*Stop there unless I ask to connect or save[\s\S]*Only if I ask for setup/);
-        expect(prompt).toContain('Earlier draft access needs fresh sign-in and explicit consent');
+        expect(prompt).toContain('When moving to connector 2.0.0, earlier draft access needs fresh sign-in and explicit consent');
         expect(prompt).toContain('Unchanged read-only connections can stay as they are');
-        expect(prompt).toContain('ask me to sign in again and review permissions myself');
+        expect(prompt).toContain('Existing connections can still work on older installations');
         expect(prompt).toContain('tell me to sign in myself then reopen the link');
-        expect(prompt).toContain('leave all boxes unticked for read-only access');
-        expect(prompt).toContain('If Allow access bundles saving, import and deletion, accepting grants all three');
-        expect(prompt).toContain('choose Cancel and stay in chat with tools off');
+        expect(prompt).toContain('For read-only access, leave all boxes unticked. Even if there are no boxes, check that the screen explicitly says Read-only access. Otherwise, choose Cancel.');
+        expect(prompt).toMatch(/Before connecting.*If Allow access bundles saving, import and deletion, tell me to choose Cancel and keep the draft in chat with tools off[\s\S]*Only if I ask for setup/);
+        expect(prompt).toContain('Never approve a bundle to check whether saving is available. Never reuse a bundled connection.');
+        expect(prompt).toContain('Check the current tool list against my choices. If they differ, stop and keep the draft in chat.');
+        expect(prompt).toContain('Show the exact text, business, account, channel, destination, channel settings, links and media (say if there are none), and suggested local date, time and time zone.');
+        expect(prompt).toContain('Setup and consent do not confirm a save. Wait for my explicit confirmation of all these details to save this one draft for review. If anything changes or we start a new session, ask again.');
         expect(prompt).toContain('Do not use an older connection instead');
         expect(prompt).toContain('Only saveDraftsForReview can save this draft. If the server or client lacks it, stop and keep the post in chat.');
         expect(prompt).toContain('Never try an older tool or a scheduling tool instead');
