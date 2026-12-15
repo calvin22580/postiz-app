@@ -141,6 +141,10 @@ const memoryDb = () => {
       return { count };
     },
   });
+  type BillingTransaction = Record<
+    'oursPlanSubscription' | 'oursBillingSubscription' | 'oursCheckoutReservation',
+    ReturnType<typeof table>
+  >;
   const hooks = { beforeLock: [] as (() => Promise<void>)[], whileLocked: [] as (() => Promise<void>)[] };
   let held: Promise<void> = Promise.resolve();
   const db = {
@@ -149,8 +153,8 @@ const memoryDb = () => {
     oursCheckoutReservation: table('oursCheckoutReservation'),
     // the plan screen's usage and fair-use lookups
     oursUsageCounter: { findMany: async () => [] as Row[] },
-    oursAiUsage: { aggregate: async () => ({ _sum: { costUsd: null } }) },
-    $transaction: async <T>(run: (tx: typeof db) => Promise<T>): Promise<T> => {
+    oursAiUsage: { aggregate: async (): Promise<{ _sum: { costUsd: null } }> => ({ _sum: { costUsd: null } }) },
+    $transaction: async <T>(run: (tx: BillingTransaction) => Promise<T>): Promise<T> => {
       await hooks.beforeLock.shift()?.();
       const turn = held.then(async () => {
         const before = structuredClone(tables);

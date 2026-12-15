@@ -34,8 +34,8 @@ const fakeStripe = () => {
     prices: {
       list: async () => ({ data: [monthlyPrice(growth)] }),
     },
-    customers: { search: async () => ({ data: [] }), create: async () => ({ id: 'cus_new' }) },
-    subscriptions: { list: async () => ({ data: [] }) },
+    customers: { search: async (): Promise<{ data: Stripe.Customer[] }> => ({ data: [] }), create: async () => ({ id: 'cus_new' }) },
+    subscriptions: { list: async (): Promise<{ data: Stripe.Subscription[] }> => ({ data: [] }) },
     checkout: { sessions: { create: calls.checkout } },
   } as unknown as Stripe;
   return { stripe, calls };

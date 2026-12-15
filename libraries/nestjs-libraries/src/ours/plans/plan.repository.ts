@@ -35,7 +35,8 @@ const checkoutDigest = (checkoutId: string) => createHash('sha256').update(check
 // (closingBy empty), or its hold lapsed (closingUntil passed). A hold with no
 // closingUntil is one whose cancellation call may still be running, and
 // never lapses by itself (ours/erasure/account.deletion.ts).
-const notHeld = (now: Date) => ({ OR: [{ closingBy: null }, { closingUntil: { lte: now } }] });
+const notHeld = (now: Date): { OR: Prisma.OursPlanSubscriptionWhereInput[] } =>
+  ({ OR: [{ closingBy: null }, { closingUntil: { lte: now } }] });
 
 // a paid-up or ended decision from a payment provider
 export type BillingDecision = Exclude<BillingUpdate, { state: 'ignore' }>;

@@ -424,7 +424,7 @@ const pending = { response: { statusCode: 409, deletionBlocked: 'pending' } };
 const unavailable = { response: { statusCode: 503, deletionBlocked: 'unverified' } };
 const inactiveOwner = { response: { statusCode: 409, deletionBlocked: 'owner' } };
 const notCancelled = { status: 400, message: expect.stringContaining('Could not cancel your subscription') };
-const unheld = { closingBy: null, closingUntil: null };
+const unheld: { closingBy: null; closingUntil: null } = { closingBy: null, closingUntil: null };
 const closing = { status: 409, message: expect.stringContaining('This business is being closed') };
 
 const day = 86_400_000;

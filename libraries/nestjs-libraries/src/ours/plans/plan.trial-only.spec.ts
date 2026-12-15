@@ -194,7 +194,7 @@ describe('PlanService.changePlan under OURS_TRIAL_ONLY', () => {
 
       for (const existing of [
         null,
-        { plan: 'starter', trialEndsAt: null, paymentProvider: 'stripe', externalId: 'sub_1', startedAt: new Date('2026-11-01') },
+        { plan: 'starter', trialEndsAt: null as Date | null, paymentProvider: 'stripe', externalId: 'sub_1', startedAt: new Date('2026-11-01') },
       ]) {
         for (const canManage of [true, false]) {
           const { service, repo } = makeService({ plan: existing });
