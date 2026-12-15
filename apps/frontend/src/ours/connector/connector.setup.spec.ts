@@ -180,6 +180,7 @@ describe('AI assistants', () => {
     for (const key of Object.keys(clients) as Client[]) {
       select(key);
       expect((screen.getByTestId('connector-app-' + key) as HTMLInputElement).checked).toBe(true);
+      expect(screen.getByText(/provider receives what you share in chat/).compareDocumentPosition(button('Copy prompt')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       fireEvent.click(button('Copy prompt'));
       await screen.findByText('Copied');
       const prompt = clipboard.mock.calls.at(-1)![0];

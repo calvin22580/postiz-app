@@ -238,6 +238,15 @@ describe('consent screen permissions', () => {
     }
   });
 
+  it('explains who can receive unpublished work before approval, even with profile sharing off', () => {
+    const text = renderConsent(false);
+    const warning = 'Even with read-only access, this app and its provider can receive your team’s unpublished posts and media links.';
+    expect(text).toContain(warning);
+    expect(text.indexOf(warning)).toBeLessThan(text.indexOf('data-testid="consent-allow"'));
+    expect(text).not.toContain('contact details');
+    expect(renderConsent(true)).toContain('Shared business facts can include contact details.');
+  });
+
   it('mentions checked facts, sources and writing preferences only when shared', () => {
     const shared = renderConsent(true);
     expect(shared).toContain('checked business facts, their sources and any writing preferences');

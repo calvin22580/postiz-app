@@ -241,6 +241,10 @@ const SignedIn: FC<{
         </p>
       )}
       <div className="flex flex-col gap-[8px]">
+        <p className="text-[15px] leading-[1.5]">
+          Even with read-only access, this app and its provider can receive your team’s unpublished posts and media links.
+          {connector.profileShared && ' Shared business facts can include contact details.'}
+        </p>
         <p className="text-[15px] font-[600]">This app can</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
           <li>view your connected channels, posting rules, media library and upload status</li>

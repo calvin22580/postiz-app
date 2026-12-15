@@ -144,7 +144,7 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
         <h2 className="text-[18px] font-[600]">{blocked ? 'Draft in chat only' : 'Start with one post'}</h2>
         {notice && (blocked || client === 'other') && <p>{notice}</p>}
         <p>
-          Paste this into {client === 'other' ? 'your assistant' : clients[client]} for one post. Ask for more if you like it.
+          Paste this into {client === 'other' ? 'your assistant' : clients[client]} for one post. Your assistant’s provider receives what you share in chat. Leave out private customer details.
           {blocked ? ' Skip setup. Never share credentials in chat or change callbacks.' : ` You can draft in chat without a ${name} account.`}
         </p>
         <noscript><a className={link} href="/ai-assistants.txt">Open the plain text prompt to copy it</a></noscript>
