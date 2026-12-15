@@ -184,9 +184,9 @@ and footer as the guides.
 
 ## Trust and search files
 
-- The 512px K logo is the share image and the logo for search engines.
-  The Apple touch icon is for phone home screens. Keep the old 1200×630
-  image out of page metadata because it promises automatic posting.
+- Keep `logo-512.png` for search and as the default share image. The Apple
+  touch icon is for phone home screens. Leave the old `og-image.png`
+  unreferenced because it promises automatic posting.
 - `.well-known/security.txt` tells people how to report a security problem
   (RFC 9116). **Renew `Expires` before 09/12/2027.**
 - `a0940c10b256476da72cb234a1832db6.txt` is the IndexNow key (public by
@@ -195,6 +195,31 @@ and footer as the guides.
   Google doesn't use IndexNow; it reads the sitemap in Search Console.
 - `_headers` adds HSTS (one year, kanosena.com only, no subdomains) on top of
   Cloudflare's "Always Use HTTPS".
+
+## Link previews
+
+The homepage, AI assistant hub and setup guides, and the two roofing pages
+use three committed 1200 × 630 PNGs in `public/share-*.png`. Only Open Graph
+and X metadata refer to them. No browser or image build is needed to deploy.
+
+To change the artwork, edit the two headline lines and caption in
+`share-cards.mjs` and the layout in `render-share-cards.mjs`. The same words
+form the image descriptions in `build-pages.mjs`. From the repo root, with
+the existing `ours/e2e` Playwright tools and a local Chromium available, run
+
+```sh
+node ours/site/render-share-cards.mjs
+node ours/site/build-pages.mjs
+```
+
+The exporter embeds the site's fonts, favicon and illustrations as data URLs
+in an offline Chromium page. To select an existing headless shell, set
+`E2E_CHROMIUM_PATH` to its executable path. Use the same browser and OS for
+byte comparisons (original export on macOS with Chromium 159.0.8154.6).
+Check the full images and a 320 × 168 thumbnail. Keep the wordmark and all
+copy inside the central 630 × 600 area so square and 2:1 centre crops work.
+The side illustrations can fall outside a square. Commit the PNGs and the
+generated HTML together and update the expected descriptions in the site tests.
 
 ## Look at it locally
 

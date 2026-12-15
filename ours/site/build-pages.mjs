@@ -19,6 +19,7 @@ import { trades, hub, CHECKED } from './pages/trades.mjs';
 import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { CHANNELS_PATH, channelPage, channelPath } from './pages/channels.mjs';
+import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
 
@@ -73,6 +74,32 @@ const CHECK = (deg) =>
 
 const ORG_ID = `${ORIGIN}/#organization`;
 
+// OURS (2026-12-15): only the featured pages use wide artwork.
+function shareImage(path) {
+  const name = path === '/' ? 'home'
+    : path.startsWith(AI_PATH) ? 'assistants'
+    : path === ROOFERS_PATH || path === '/sample-week/' ? 'roofers'
+    : null;
+  if (!name) return `<meta property="og:image" content="${ORIGIN}/logo-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="Kanosena">
+<meta name="twitter:card" content="summary">`;
+
+  const image = `${ORIGIN}/share-${name}.png`;
+  const [first, second, caption] = cards[name];
+  const title = `${first} ${second}`.replace(/\.$/, '');
+  const alt = esc(`Kanosena. ${title}. ${caption}.`);
+  return `<meta property="og:image" content="${image}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${alt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${alt}">`;
+}
+
 function head({ title, description, path, type = 'article' }) {
   const url = ORIGIN + path;
   const styles = path === APP_PATH ? '' : '\n<link rel="stylesheet" href="/marketing.css">';
@@ -97,11 +124,7 @@ function head({ title, description, path, type = 'article' }) {
 <meta property="og:title" content="${esc(title.replace(/ \| Kanosena$/, ''))}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${ORIGIN}/logo-512.png">
-<meta property="og:image:width" content="512">
-<meta property="og:image:height" content="512">
-<meta property="og:image:alt" content="Kanosena">
-<meta name="twitter:card" content="summary">
+${shareImage(path)}
 <meta name="theme-color" content="#6B3BFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -989,8 +1012,9 @@ function write(rel, content) {
   console.log('wrote', rel);
 }
 
-function template(file) {
+function template(file, path) {
   return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
+    .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => file === 'sample-week.html' ? marketingHeader('review', 'Skip to drafts') : header)
     .replaceAll('<!-- access -->', ACCESS_URL)
     .replace('<!-- promises -->', promiseList)
@@ -1000,8 +1024,8 @@ function template(file) {
     .replace('<!-- footer -->', () => footer);
 }
 
-write('index.html', template('home.html'));
-write('sample-week/index.html', template('sample-week.html'));
+write('index.html', template('home.html', '/'));
+write('sample-week/index.html', template('sample-week.html', '/sample-week/'));
 for (const guide of [null, ...guides]) {
   const page = assistantPage(guide, esc);
   const dir = page.path.slice(1);
