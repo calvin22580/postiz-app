@@ -1,0 +1,268 @@
+// @vitest-environment jsdom
+// OURS (2026-12-15): run the editor save hook against fictional responses.
+import { flushSync } from 'react-dom';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCalendarSave } from './use.calendar.save';
+import { Action, Loaded, Save, channelSaves } from './calendar.save';
+
+const request = vi.fn();
+const toast = vi.fn();
+const decide = vi.fn();
+let account = { id: 'owner', orgId: 'shop' };
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
+vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
+vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useDecisionModal: () => ({ open: decide }) }));
+vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => account }));
+
+const channel = (id: string, assistant: boolean): Loaded => ({
+  integration: id, group: id + '-group',
+  posts: [{ id: id + '-root', updatedAt: '2026-12-15T12:00:00Z', creationMethod: assistant ? 'MCP' : 'WEB' }],
+  ...(assistant ? { calendarCheck: id + '-check' } : {}),
+});
+const first = channel('first', true);
+const second = channel('second', false);
+const post = (id: string) => ({
+  integration: { id }, group: id + '-group',
+  settings: { audience: 'friends' }, automationId: 'welcome',
+  value: [
+    { id: id + '-root', content: 'Opening hours', delay: 0, image: [{ path: '/image', alt: 'Sign' }] },
+    { id: id + '-reply', content: 'Find us here', delay: 20, image: [] },
+  ],
+});
+const input = () => ({
+  type: 'schedule' as const, date: '2099-01-01T10:00:00', shortLink: false, tags: [] as string[],
+  posts: [post('first'), post('second')],
+});
+const split = (id: string) => id === 'first' ? 'update' : 'schedule';
+const success = (...ids: string[]) => Response.json(ids.map(integration => ({ integration, postId: integration + '-root' })));
+const failure = (status: number) => Response.json({ message: 'Refused' }, { status });
+const writes = () => request.mock.calls.filter(([url]) => url === '/posts').map(([, init]) => JSON.parse(init.body));
+const integrations = [{ id: 'first', name: 'Shop' }, { id: 'second', name: 'Cafe' }];
+
+function editor(opened: Loaded & { siblings?: Loaded[] } = { ...first, siblings: [second] }, prefilled = false) {
+  const loading = vi.fn();
+  const refresh = vi.fn();
+  const read = vi.fn(async () => 'initial');
+  const hook = renderHook(({ load, options }) =>
+    useCalendarSave(load, integrations, loading, refresh, read, options, prefilled),
+    { initialProps: { load: opened, options: ['original'] } });
+  const save = async (data: Save = input(), action: (id: string) => Action = split) => {
+    let complete = false;
+    await act(async () => hook.result.current.run(async () => {
+      loading(true);
+      hook.result.current.capture('initial');
+      complete = await hook.result.current.save(data, action);
+    }));
+    return complete;
+  };
+  const check = async () => {
+    const view = render(hook.result.current.notice);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check before retrying' })); });
+    view.unmount();
+  };
+  return { ...hook, save, loading, refresh, read, check };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  account = { id: 'owner', orgId: 'shop' };
+});
+afterEach(cleanup);
+
+describe('Calendar retry', () => {
+  it.each([true, false])('skips only the confirmed update, assistant first = %s', async assistant => {
+    const ui = editor({ ...channel('first', assistant), siblings: [channel('second', !assistant)] });
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403))
+      .mockResolvedValueOnce(success('second'));
+    expect(await ui.save()).toBe(false);
+    expect(ui.refresh).toHaveBeenCalledOnce();
+    expect(ui.loading).toHaveBeenLastCalledWith(false);
+    const changed = input();
+    changed.posts[1].value[0].content = 'New text';
+    expect(await ui.save(changed)).toBe(true);
+    expect(writes().map(w => w.type)).toEqual(['update', 'schedule', 'schedule']);
+    expect(writes()[0].posts[0].calendarCheck).toBe(assistant ? 'first-check' : undefined);
+    expect(writes()[2].posts[0].calendarCheck).toBe(assistant ? undefined : 'second-check');
+    expect(writes()[2].posts[0].value[0].content).toBe('New text');
+  });
+
+  it('checks the original version after a pre-write 503, without replaying on check', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(503))
+      .mockResolvedValueOnce(Response.json(second)).mockResolvedValueOnce(success('second'));
+    await ui.save();
+    await ui.save();
+    expect(writes()).toHaveLength(2);
+    await ui.check();
+    expect(request.mock.calls[2][0]).toBe('/posts/group/second-group');
+    expect(writes()).toHaveLength(2);
+    expect(await ui.save()).toBe(true);
+    expect(writes().map(w => w.type)).toEqual(['update', 'schedule', 'schedule']);
+  });
+
+  it('requires a deliberate pending-only choice for changes to a saved reply', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403))
+      .mockResolvedValueOnce(success('second'));
+    await ui.save();
+    const changed = input();
+    changed.posts[0].value[1].content = 'New reply';
+    decide.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect(await ui.save(changed)).toBe(false);
+    expect(writes()).toHaveLength(2);
+    expect(await ui.save(changed)).toBe(false);
+    expect(writes().map(w => w.type)).toEqual(['update', 'schedule', 'schedule']);
+    expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('Unsaved changes remain for Shop'), 'warning');
+  });
+
+  it.each(['now', 'schedule', 'draft'] as const)('holds a mixed %s request even on a later 4xx', async type => {
+    const ui = editor();
+    request.mockResolvedValueOnce(failure(409)).mockResolvedValueOnce(failure(404))
+      .mockResolvedValueOnce(Response.json(second)).mockResolvedValueOnce(success('second'));
+    await ui.save(input(), () => type);
+    await ui.save(input(), () => type);
+    expect(writes()).toHaveLength(1);
+    await ui.check();
+    decide.mockResolvedValueOnce(true);
+    expect(await ui.save(input(), () => type)).toBe(false);
+    expect(writes()[1].posts.map((p: any) => p.integration.id)).toEqual(['second']);
+    expect(writes()[1].type).toBe(type);
+  });
+
+  it.each(['lost', 'gateway', 'empty', 'wrong root', 'wrong channel', 'non-JSON'])('does not accept %s as confirmation or adopt a new check', async mode => {
+    const ui = editor(first);
+    const single = { ...input(), posts: [post('first')] };
+    if (mode === 'lost') request.mockRejectedValueOnce(new Error('Disconnected'));
+    else request.mockResolvedValueOnce(mode === 'gateway' ? failure(504) : mode === 'empty' ? success() :
+      mode === 'wrong root' ? Response.json([{ integration: 'first', postId: 'other' }]) :
+      mode === 'wrong channel' ? success('second') : new Response('error'));
+    request.mockResolvedValueOnce(Response.json({ ...first, calendarCheck: 'different' }));
+    expect(await ui.save(single)).toBe(false);
+    expect(ui.refresh).toHaveBeenCalledOnce();
+    expect(ui.loading).toHaveBeenLastCalledWith(false);
+    await ui.check();
+    expect(await ui.save(single)).toBe(false);
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0].posts[0].calendarCheck).toBe('first-check');
+  });
+
+  it('keeps the block through a failed read and a changed ordinary version', async () => {
+    const ui = editor(second);
+    const single = { ...input(), posts: [post('second')] };
+    request.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error())
+      .mockResolvedValueOnce(Response.json({ ...second, posts: [{ ...second.posts[0], updatedAt: 'new' }] }));
+    await ui.save(single);
+    await ui.check();
+    await ui.save(single);
+    await ui.check();
+    expect(await ui.save(single)).toBe(false);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it.each(['new', 'duplicate', 'chat'])('requires manual reconciliation of a lost %s insert with no readable original', async source => {
+    const ui = editor(source === 'chat'
+      ? { integration: 'first', group: 'first-group', posts: [{ id: 'first-root' }] }
+      : { integration: '', posts: [] }, source !== 'new');
+    const single = { ...input(), posts: [post('first')] };
+    request.mockRejectedValueOnce(new Error()).mockResolvedValueOnce(Response.json([{ integration: 'first', postId: 'new' }]));
+    decide.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await ui.save(single);
+    await ui.check();
+    await ui.save(single);
+    await ui.check();
+    expect(writes()).toHaveLength(1);
+    expect(ui.refresh).toHaveBeenCalledTimes(source === 'chat' ? 0 : 1);
+    expect(await ui.save(single)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps strict receipt identity for a stored ordinary group even when prefilled', async () => {
+    const ui = editor(second, true);
+    request.mockResolvedValueOnce(Response.json([{ integration: 'second', postId: 'different' }]));
+    expect(await ui.save({ ...input(), posts: [post('second')] })).toBe(false);
+    expect(ui.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('keeps earlier opt-outs on retry without opting back into immediate publication', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403));
+    await ui.save(input(), id => id === 'first' ? 'schedule' : 'draft');
+    const rows = [
+      { id: 'first', checked: false, locked: false },
+      { id: 'second', checked: true, locked: false },
+    ];
+    ui.result.current.restoreChoices('schedule', rows);
+    expect(rows.map(row => row.checked)).toEqual([false, false]);
+    expect(await ui.save({ ...input(), posts: [post('first')] })).toBe(false);
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('locks rapid submissions before awaiting and releases after a validation throw', async () => {
+    const ui = editor();
+    const work = vi.fn(async () => { throw new Error(); });
+    await act(async () => {
+      const run = ui.result.current.run;
+      await Promise.all([run(work), run(work)]);
+    });
+    expect(work).toHaveBeenCalledOnce();
+    expect(ui.loading).toHaveBeenLastCalledWith(false);
+    await act(async () => ui.result.current.run(work));
+    expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['workspace', 'user', 'group', 'check', 'unmount', 'typing', 'date'])('stops before the next action after a change to %s', async change => {
+    const ui = editor();
+    request.mockImplementationOnce(async () => {
+      if (change === 'unmount') ui.unmount();
+      else if (change === 'typing') ui.read.mockResolvedValue('edited');
+      else {
+        if (change === 'workspace') account.orgId = 'other';
+        if (change === 'user') account.id = 'other';
+        const load = { ...first, siblings: [second] };
+        if (change === 'check') load.calendarCheck = 'next';
+        if (change === 'group') load.group = 'next';
+        flushSync(() => ui.rerender({ load, options: [change === 'date' ? 'changed' : 'original'] }));
+      }
+      return success('first');
+    });
+    expect(await ui.save()).toBe(false);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('does not transfer acknowledgements to a reopened editor', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403))
+      .mockResolvedValueOnce(success('first')).mockResolvedValueOnce(success('second'));
+    await ui.save();
+    ui.unmount();
+    expect(await editor().save()).toBe(true);
+    expect(writes().map(w => w.type)).toEqual(['update', 'schedule', 'update', 'schedule']);
+  });
+});
+
+describe('effective save comparison', () => {
+  const fingerprint = (data: Save, action: Action = 'schedule') =>
+    channelSaves(data, [first], () => action)[0].fingerprint;
+  it('includes each channel option, media, settings and reply in the comparison', () => {
+    const data = input(), original = fingerprint(data), item = data.posts[0];
+    expect(fingerprint(data, 'now')).not.toBe(original);
+    for (const changes of [{ shortLink: true }, { tags: ['tag'] }, { inter: 7 }, { republish: true }, { date: 'new' }]) {
+      expect(fingerprint({ ...data, ...changes })).not.toBe(original);
+    }
+    for (const changes of [
+      { settings: { audience: 'all' } }, { automationId: '' }, { value: item.value.slice(0, 1) },
+      { value: [item.value[0], { ...item.value[1], delay: 1 }] },
+      { value: [{ ...item.value[0], image: [{ path: '/image', alt: 'Changed' }] }, ...item.value.slice(1)] },
+    ]) expect(fingerprint({ ...data, posts: [{ ...item, ...changes }] })).not.toBe(original);
+  });
+
+  it('uses a sibling’s own date and the loaded assistant root', () => {
+    const data = { ...input(), posts: [{ ...post('first'), date: 'own' }] };
+    const before = fingerprint(data);
+    data.posts[0].value[0].id = 'regenerated';
+    expect(fingerprint({ ...data, date: 'main changed' })).toBe(before);
+    data.posts[0].date = 'changed';
+    expect(fingerprint(data)).not.toBe(before);
+  });
+});
