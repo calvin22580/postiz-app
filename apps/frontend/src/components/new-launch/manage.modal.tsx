@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { calendarEdit } from '@gitroom/frontend/ours/calendar/calendar.edit'; // OURS (2026-12-15): carry the opened assistant version
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -924,7 +925,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
             const response = await fetch('/posts', {
               method: 'POST',
-              body: JSON.stringify({ ...data, ...request }),
+              // OURS (2026-12-15): keep the original checks across split saves and retries.
+              body: JSON.stringify({ ...data, ...request, posts: calendarEdit(request.posts, existingPosts) }),
             });
 
             if (!response.ok) {
@@ -969,6 +971,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     },
     [
       ref,
+      existingData, // OURS (2026-12-15): bind the callback to this editor load
       repeater,
       tags,
       date,

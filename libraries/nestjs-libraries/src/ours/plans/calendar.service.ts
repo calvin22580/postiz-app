@@ -3,6 +3,7 @@
 import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
@@ -14,19 +15,22 @@ export class CalendarService {
     private _plans: PlanService
   ) {}
 
-  async createPost(orgId: string, body: CreatePostDto) {
-    if (body.type === 'draft') return this._posts.createPost(orgId, body, 'WEB');
-
+  async createPost(orgId: string, body: CreatePostDto, session?: CalendarSession) {
     // The editor also assigns IDs to unsaved posts. Only a stored root
     // already queued on this channel is an edit of an existing schedule.
     const rootId = (post: Post) => post.value[0].id;
-    const existing = await this._calendar.existing(orgId, body.posts.map(rootId).filter(Boolean));
+    const existing = await this._calendar.existing(
+      orgId, body.posts.flatMap(post => post.value.map(part => part.id)).filter(Boolean),
+      body.posts.map(post => post.group).filter(Boolean)
+    );
+    checkCalendarEdits(body.posts, existing, session);
     const pending = new Map<Post, UsageTicket>();
     try {
       // Reserve the entire request before starting any channel's workflow.
       for (const post of body.posts) {
         const root = existing.get(rootId(post));
         if (root?.deletedAt) throw new NotFoundException('Post not found');
+        if (body.type === 'draft') continue;
         // An update preserves existing states, but inserts default to QUEUE.
         if (body.type === 'update' && root && root.state !== 'QUEUE') continue;
         if (root?.state === 'QUEUE' && !root.parentPostId && root.integrationId === post.integration.id) continue;
@@ -46,7 +50,8 @@ export class CalendarService {
       }
 
       return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
-        const result = await this._calendar.save(orgId, existing.get(rootId(post)), write);
+        const before = existing.get(rootId(post));
+        const result = await this._calendar.save(orgId, before, write, before?.creationMethod === 'MCP' ? session : undefined);
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
         const ticket = pending.get(post);
