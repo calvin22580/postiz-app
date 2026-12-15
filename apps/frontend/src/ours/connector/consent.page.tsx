@@ -6,6 +6,7 @@
 // upstream's OAuth endpoints (GET /oauth/authorize to check the request,
 // POST /oauth/authorize to allow or deny); only the screen is ours, so
 // upstream's own screen at /oauth/authorize is left as it is.
+import { connectionGuidance } from './assistant.setup';
 import { FC, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import useSWR, { SWRConfig } from 'swr';
@@ -248,7 +249,7 @@ const SignedIn: FC<{
       </h1>
       <p className="text-[15px] leading-[1.5] [overflow-wrap:anywhere]" data-testid="consent-workspace">
         {workspace ? (
-          <>You’re signed in as <bdi>{login.account}</bdi>. This app will have access to <strong><bdi>{workspace.name}</bdi></strong>. Check both before you continue.</>
+          <>You’re signed in as <bdi>{login.account}</bdi>. This connection is for <strong><bdi>{workspace.name}</bdi></strong>. Check both before you continue.</>
         ) : (
           'We couldn’t confirm your account and business. Reload this page before allowing access.'
         )}
@@ -264,7 +265,7 @@ const SignedIn: FC<{
           Even with read-only access, this app and its provider can receive your team’s unpublished posts and media links.
           {connector.profileShared && ' Shared business facts can include contact details.'}
         </p>
-        <p className="text-[15px] font-[600]">This app can</p>
+        <p className="text-[15px] font-[600]">This connection can</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-can">
           <li>view your connected channels, posting rules, media library and upload status</li>
           <li>read draft, scheduled, published and failed posts in your calendar, including their settings</li>
@@ -283,7 +284,7 @@ const SignedIn: FC<{
             Allow draft saves{(connector.lookups?.discord || connector.lookups?.pinterest) && ' and destination lookups'}
           </label>
           <div id="draft-permissions" className="ps-[26px]">
-            This app can save individual posts as drafts, without replies, during an active plan or trial.
+            This connection can save individual posts as drafts, without replies, during an active plan or trial.
             {connector.lookups?.discord && ' It can ask connected Discord servers for channel names and IDs.'}
             {connector.lookups?.pinterest && ' It can ask connected Pinterest accounts for board names and IDs.'}
             {' '}Checks may fetch media links. Shortening links can send them to another service.
@@ -303,26 +304,29 @@ const SignedIn: FC<{
                 <label className="flex items-start gap-[8px]">
                   <input type="checkbox" className={checkbox} checked={allowDelete} disabled={locked}
                     onChange={event => setAllowDelete(event.target.checked)} />
-                  <span><strong>Permanently delete waiting drafts</strong> saved by any connected assistant for this business,
-                    including any replies on those drafts. You can’t undo this.</span>
+                  <span><strong>Permanently delete waiting drafts</strong> saved for this business by any assistant, including past connections,
+                    along with any replies on those drafts. You can’t undo this.</span>
                 </label>
               )}
             </fieldset>
           )}
         </div>
       )}
-      {!allowWrite && <p className="text-[15px] font-[600]">Read-only access. This app can’t contact connected platforms, upload media, save drafts or delete them.</p>}
+      {!allowWrite && <p className="text-[15px] font-[600]">Read-only access. This connection can’t contact connected platforms, upload media, save drafts or delete them.</p>}
       <div className="flex flex-col gap-[8px]">
-        <p className="text-[15px] font-[600]">This app can’t</p>
+        <p className="text-[15px] font-[600]">This connection can’t</p>
         <ul className="flex flex-col gap-[6px] text-[15px] leading-[1.5] list-disc ps-[20px]" data-testid="consent-cannot">
-          <li>publish or schedule posts. You decide whether to schedule each draft in the calendar editor.</li>
+          <li>publish or schedule posts. An authorised team member can schedule drafts in Calendar.</li>
           <li>change or delete scheduled or published posts</li>
           {connector.profileShared && <li>change your business profile</li>}
           <li>see your password or payment details</li>
         </ul>
       </div>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        Cancel leaves existing connections unchanged. To change permissions, reconnect. To stop access, disconnect under “AI assistants” in {brand.name}.
+        Your choice applies only to this connection. {connectionGuidance}
+      </p>
+      <p className="text-[14px] leading-[1.6] text-textItemBlur">
+        Cancel leaves existing connections unchanged. So does closing this page before choosing. Closing it after approval won’t undo it.
       </p>
       {error && (
         <p className="text-[14px] text-red-500" role="alert">

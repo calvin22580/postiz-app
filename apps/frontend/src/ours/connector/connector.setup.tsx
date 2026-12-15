@@ -5,7 +5,7 @@ import { useId, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import {
-  canOfferSetup, clients, codexDraftLogin, command, desktopBlocked, desktopNotice,
+  canOfferSetup, clients, codexDraftLogin, command, connectionGuidance, desktopBlocked, desktopNotice,
   manualSteps, shortcut, starterPrompt, validEndpoint,
   type Client, type Setup,
 } from './assistant.setup';
@@ -159,6 +159,9 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
               Keep read-only access or tick “Allow draft saves” if offered. Leave the extras off for your first draft. Confirm the save separately.
               Never share passwords, codes, tokens or keys in chat.
             </p>
+            <p className="text-[14px] leading-[1.6]">
+              Your choice applies only to this connection. Cancel leaves existing connections unchanged. {connectionGuidance}
+            </p>
             <ClientHelp key={client} client={client} setup={setup} />
             <p className="text-[14px] text-textItemBlur" data-testid="connector-what-it-can-do">
               {setup.profileShared
@@ -167,17 +170,17 @@ export function ConnectorSetup({ setup }: { setup: Setup }) {
               Read-only access covers channels, calendar posts and media. Draft access adds saves and supported destination lookups.
               Media checks can fetch links and shortening can send links to another service.
               Importing public media copies and permanently deleting any assistant’s waiting drafts and replies each need a separate tick.
-              The assistant can’t approve, schedule or publish.
+              This connection can’t approve, schedule or publish.
             </p>
           </div>
           <details className="border-t border-newSep pt-[12px]">
             <summary className={clsx(focus, 'cursor-pointer py-[6px] font-[600]')}>Missing tools or drafts?</summary>
             <ul className="mt-[8px] flex flex-col gap-[8px] list-disc ps-[20px]">
-              <li>Older connection or changed permissions? Reconnect in your assistant and review the current permissions before allowing access.</li>
-              <li>Wrong business? Decline access. Switch workspace in {name}, then reconnect. Revoke old access under AI assistants → Connected apps.</li>
+              <li>After disconnecting old entries, reconnect in your assistant, review the permissions and start a fresh session.</li>
+              <li>Wrong business? Cancel. Disconnect any unwanted entries in that business before switching workspace in {name}.</li>
               <li>If sign-in fails or your app asks for credentials, stop setup. Never change callbacks or use a relay. Give your assistant the facts for a complete draft in chat.</li>
               {setup.profileShared && <li>Missing facts? Check your <a className={link} href="/business-profile">business profile</a> or give your assistant just the facts needed for this draft.</li>}
-              <li>Saving needs a connected channel, draft access and an active plan or trial. To change your choices later, reconnect, review the permissions and start a fresh session. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
+              <li>Saving needs a connected channel, draft access and an active plan or trial. Check your <a className={link} href="/launches">calendar</a> and <a className={link} href="/plan">plan</a>.</li>
               <li>Confirm the wording, channel, media and time before one save. If the result is unclear, check your calendar before trying again. Choose “Open in calendar” to review the full draft in the editor.</li>
             </ul>
           </details>

@@ -86,6 +86,24 @@ describe('consent screen permissions', () => {
     }
   });
 
+  it('limits the choice to this connection and explains how to reduce prior access', () => {
+    const page = render(createElement(ConsentPage, { logged: true }));
+    try {
+      const text = page.container.textContent;
+      expect(text).toContain('Read-only access. This connection can’t');
+      expect(text).not.toMatch(/This app can’t|To change permissions, reconnect/);
+      expect(text).toContain('Cancel leaves existing connections unchanged');
+      expect(text).toContain('closing this page before choosing');
+      expect(text).toContain('Closing it after approval won’t undo it');
+      expect(text).toContain('Older entries with the same name can still have wider access');
+      expect(text).toMatch(/Reconnecting may add another connection.*first disconnect unwanted entries.*AI assistants → Connected apps/);
+      expect(text).toMatch(/can’t tell.*apart.*disconnect them all before reconnecting/);
+      expect(text).toContain('Each team member manages their own connections for each business');
+    } finally {
+      page.unmount();
+    }
+  });
+
   it('identifies the requesting app and explains access across the current workspace', () => {
     const html = renderConsent(false);
     expect(html).toContain('Sample &amp; Co');
@@ -102,10 +120,10 @@ describe('consent screen permissions', () => {
     expect(html).toMatch(/draft, scheduled, published and failed posts in your calendar/i);
     expect(html).not.toMatch(/pictures and videos from public links/i);
     expect(html).toContain('save individual posts as drafts, without replies');
-    expect(html).not.toMatch(/permanently delete waiting drafts saved by any connected assistant[^<]*replies/i);
+    expect(html).not.toMatch(/permanently delete waiting drafts/i);
     expect(html).toContain('publish or schedule');
     expect(html).toContain('change or delete scheduled or published posts');
-    expect(html).toContain('schedule each draft in the calendar editor');
+    expect(html).toContain('An authorised team member can schedule drafts in Calendar');
   });
 
   it.each([[true, false], [false, true], [true, true], [false, false]])(
@@ -115,7 +133,7 @@ describe('consent screen permissions', () => {
       try {
         const save = screen.getByRole('checkbox');
         fireEvent.click(save);
-        const deletion = () => screen.getByRole('checkbox', { name: /Permanently delete waiting drafts.*any connected assistant.*replies.*undo/ });
+        const deletion = () => screen.getByRole('checkbox', { name: /Permanently delete waiting drafts.*any assistant.*past connections.*replies.*undo/ });
         const media = () => screen.getByRole('checkbox', { name: /Import pictures.*source receives a request.*Anyone with the new link can view the copy.*replace the imported file/ });
         for (const extra of [deletion(), media()]) {
           expect((extra as HTMLInputElement).checked).toBe(false);

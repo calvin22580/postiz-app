@@ -13,7 +13,7 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 
 import type { ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision'; // OURS (2026-12-15): stale approval guard
 import { bindConsent, currentMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): assistant membership
-import { connectorAccess, type ConnectorCatalogue, connectorCode, connectorExchange, consumeConnectorGrant, isConnectorToken, type ConnectorAccess } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-15): scoped assistant tools and grants
+import { connectorAccess, type ConnectorCatalogue, connectorCode, connectorExchange, consumeCloudCode, consumeConnectorGrant, isConnectorToken, type ConnectorAccess } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-15): scoped assistant tools and grants
 
 const openAiOAuthClientId = () =>
   process.env.OPENAI_OAUTH_CLIENT_ID?.trim();
@@ -587,10 +587,9 @@ export class OAuthService {
     const {
       organizationId,
       organization: { paymentId },
-    } = await this._oauthRepository.exchangeCodeForToken(
-      auth.id,
-      encryptedToken
-    );
+    } = await consumeCloudCode(this._oauthRepository, auth, { // OURS (2026-12-15): consume only the validated ordinary code
+      encryptedCode, encryptedToken, membershipId: null,
+    });
 
     return {
       id: organizationId,

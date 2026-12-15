@@ -576,7 +576,9 @@ it('preserves an ordinary static OAuth app’s code, token lookup and refresh wh
     createAuthorization: async (data: typeof grant) => { grant = data; },
     findByCode: async (code: string) => code === grant.authorizationCode && { id: 'grant', ...grant },
     exchangeCodeForToken: async (_id: string, value: string, condition?: unknown) => {
-      expect(condition).toBeUndefined();
+      expect(condition).toEqual({
+        organizationId: business.id, userId: owner.id, authorizationCode: grant.authorizationCode, membershipId: null,
+      });
       stored = value;
       return { organizationId: business.id, organization: { paymentId: null as string | null } };
     },
@@ -1164,12 +1166,25 @@ it.skipIf(!socket)('PostgreSQL allows ordinary static refresh but refuses it aft
     redirectUrl: 'http://127.0.0.1/',
   });
   const code = await oauth.createAuthorizationCode(app.id, user, org);
+  const beforeExchange = await oauth.connectorRevision(app.clientId, user, org);
   const ordinary = await oauth.exchangeCodeForToken(code, app.clientId, secret);
+  // An assistant review opened before this exchange cannot replace the new token.
+  await expect(oauth.createAuthorizationCode(app.id, user, org, {
+    connectorAccess: 'read', revision: beforeExchange, redirectUri: app.redirectUrl,
+    codeChallengeMethod: 'S256', codeChallenge: createHash('sha256').update(randomUUID()).digest('base64url'),
+  })).rejects.toMatchObject({ status: 409 });
   expect(await probe(ordinary.access_token)).toBe(401);
   expect(await oauth.getOrgByOAuthToken(ordinary.access_token, true)).toBeNull();
   expect((await oauth.getOrgByOAuthToken(ordinary.access_token))?.organization.id).toBe(org);
   const refresh = (value: string) => oauth.refreshAccessToken(app.clientId, secret, value);
-  expect((await refresh(ordinary.access_token)).access_token === ordinary.access_token).toBe(true);
+  const refreshed = await refresh(ordinary.access_token);
+  expect(Object.keys(ordinary).sort()).toEqual(['access_token', 'cus', 'expires_in', 'id', 'refresh_token', 'scope', 'token_type']);
+  expect(Object.keys(refreshed).sort()).toEqual(['access_token', 'expires_in', 'refresh_token', 'scope', 'token_type']);
+  for (const result of [ordinary, refreshed]) {
+    expect('refresh_token' in result && result.refresh_token === ordinary.access_token &&
+      result.access_token === ordinary.access_token).toBe(true);
+    expect(result).toMatchObject({ token_type: 'bearer', scope: 'mcp:read mcp:write', expires_in: 315360000 });
+  }
   const middleware = new PublicAuthMiddleware({ getOrgByApiKey: async (): Promise<null> => null } as never, oauth);
   const apiAccess = async (value: string) => {
     const request = { headers: { authorization: 'Bearer ' + value } } as express.Request;
@@ -1741,5 +1756,113 @@ it.skipIf(!socket)('PostgreSQL admits only one decision per displayed revision, 
           authorizationCode: AuthService.fixedEncryption(result.value), accessToken: null },
       })).toBe(1);
     }
+  }
+});
+
+// OURS (2026-12-15): a second registration can look exactly like the first.
+it.skipIf(!socket).each(['auto', 'legacy'] as const)(
+  'PostgreSQL %s leaves the same-name draft connection live until its own disconnect', async mode => {
+    const options = await permissionFixture();
+    const { org, user } = options;
+    const server = await launch(options);
+    const older = server.anotherClient(mode);
+    const newer = server.anotherClient(mode);
+    const both = { allowImport: true, allowDelete: true };
+    const list = async () => {
+      const overview = await server.connector.overview(org.id, user.id);
+      if (!overview.on) throw new Error('Expected Connected apps');
+      return overview.connections;
+    };
+    await older.authorise('approve', 'draft', undefined, both);
+    const [first] = await list();
+    await newer.authorise('approve', 'declineWrite');
+    const entries = await list();
+    expect(entries.map(entry => entry.name)).toEqual(['Example assistant', 'Example assistant']);
+    expect(new Set(entries.map(entry => entry.id)).size).toBe(2);
+    for (const [app, access, extras] of [[older, 'draft', both], [newer, 'read', noExtras]] as const) {
+      const { client, transport } = app.originalSession();
+      await client.connect(transport);
+      await checkCatalogue(client, mode, access, extras);
+    }
+    await server.connector.disconnect(org.id, user.id, first.id);
+    expect(await older.probe()).toBe(401);
+    expect(await newer.probe()).toBe(200);
+    expect(await list()).toEqual(entries.filter(entry => entry.id !== first.id));
+  }
+);
+
+// Pause the actual Prisma update after code validation. A second request commits
+// on the same row before the first resumes, with no timers or ordering guesses.
+it.skipIf(!socket).each([
+  'assistant code', 'assistant bearer', 'ordinary code', 'ordinary bearer', 'revocation', 'expiry', 'replay',
+] as const)('PostgreSQL refuses a stale cloud exchange after %s', async change => {
+  const options = await permissionFixture();
+  const { org, user, model } = options;
+  const server = await launch(options);
+  const { oauth, origin, probe } = server;
+  const db = { model } as never;
+  const repo = new OAuthRepository(db, db, db);
+  const secret = randomUUID();
+  const app = await repo.createApp(org.id, {
+    name: 'Shared registration', clientId: randomUUID(), clientSecret: AuthService.fixedEncryption(secret),
+    redirectUrl: origin + '/callback',
+  });
+  const where = { userId: user.id, organizationId: org.id, oauthAppId: app.id };
+  const verifier = randomUUID().repeat(2);
+  const approve = async (assistant: boolean) => oauth.createAuthorizationCode(app.id, user.id, org.id,
+    assistant ? {
+      connectorAccess: 'read', revision: await oauth.connectorRevision(app.clientId, user.id, org.id),
+      redirectUri: app.redirectUrl, codeChallengeMethod: 'S256',
+      codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+    } : undefined);
+  const exchange = (service: OAuthService, code: string) => service.exchangeCodeForToken(
+    code, app.clientId, secret, verifier, app.redirectUrl, { resource: origin + '/api/connector' }
+  );
+  const assistantWins = change.startsWith('assistant');
+  const old = await approve(change.startsWith('ordinary'));
+  let current: string;
+  let bearer: string;
+  const intervene = vi.fn(async () => {
+    if (change === 'revocation' || change === 'expiry') {
+      const { id } = await model.oAuthAuthorization.findFirstOrThrow({ where, select: { id: true } });
+      if (change === 'revocation') await repo.revokeAuthorization(user.id, id);
+      else await model.oAuthAuthorization.updateMany({ where, data: { codeExpiresAt: new Date(0) } });
+      return;
+    }
+    current = change === 'replay' ? old : await approve(assistantWins);
+    if (!change.endsWith('code')) bearer = (await exchange(oauth, current)).access_token;
+  });
+  const paused = { model: model.$extends({ query: { oAuthAuthorization: {
+    async update({ args, query }) {
+      await intervene();
+      return query(args);
+    },
+  } } }) } as never;
+  const first = new OAuthService(new OAuthRepository(paused, paused, paused), null);
+  first.connectorCatalogue = oauth.connectorCatalogue;
+  const invalid = { status: 400, response: { error: 'invalid_grant' } };
+  await expect(exchange(first, old)).rejects.toMatchObject(invalid);
+  expect(intervene).toHaveBeenCalledTimes(1);
+  if (change === 'revocation' || change === 'expiry') {
+    expect(await model.oAuthAuthorization.count({ where: {
+      ...where, accessToken: null, authorizationCode: AuthService.fixedEncryption(old),
+    } })).toBe(1);
+    return;
+  }
+  if (change.endsWith('code')) bearer = (await exchange(oauth, current)).access_token;
+  await expect(exchange(oauth, current)).rejects.toMatchObject(invalid);
+  expect(await probe(bearer)).toBe(assistantWins ? 200 : 401);
+  const refresh = oauth.refreshAccessToken(app.clientId, secret, bearer);
+  if (assistantWins) {
+    await expect(refresh).rejects.toMatchObject(invalid);
+    expect(await oauth.getOrgByOAuthToken(bearer)).toBeNull();
+    const { client, transport } = server.session(bearer);
+    await client.connect(transport);
+    await checkCatalogue(client, 'auto', 'read');
+  } else {
+    const renewed = await refresh;
+    expect(renewed.access_token === bearer && renewed.refresh_token === bearer).toBe(true);
+    expect(renewed).toMatchObject({ scope: 'mcp:read mcp:write', token_type: 'bearer', expires_in: 315360000 });
+    expect((await oauth.getOrgByOAuthToken(bearer))?.organization.id).toBe(org.id);
   }
 });

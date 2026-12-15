@@ -212,6 +212,22 @@ describe('assistant draft review', () => {
     expect(screen.getByText(draft.text)).toBeTruthy();
   });
 
+  it('warns about indistinguishable entries but disconnects only the selected ID', async () => {
+    const first = overview.connections[0];
+    request.mockResolvedValueOnce(reply({ ...overview, connections: [first, { ...first, id: 'second' }] }));
+    vi.mocked(deleteDialog).mockResolvedValueOnce(true);
+    render(view());
+    const links = await screen.findByTestId('connector-connections');
+    expect(links.textContent).toMatch(/Reconnecting may add another connection.*first disconnect unwanted entries.*disconnect them all before reconnecting/);
+    expect(links.textContent).toContain('Each team member manages their own connections for each business');
+    expect(within(links).getAllByText('Helper')).toHaveLength(2);
+    fireEvent.click(within(links).getAllByRole('button', { name: 'Disconnect' })[1]);
+    await waitFor(() => expect(request.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toEqual([
+      ['/ours/connector/connections/second', { method: 'DELETE', body: JSON.stringify({ userId: user.id, orgId: user.orgId }) }],
+    ]));
+    await waitFor(() => expect(within(screen.getByTestId('connector-connections')).getAllByText('Helper')).toHaveLength(1));
+  });
+
   it('explains what remains when disconnecting a single app link', async () => {
     vi.mocked(deleteDialog).mockResolvedValueOnce(false);
     render(view());

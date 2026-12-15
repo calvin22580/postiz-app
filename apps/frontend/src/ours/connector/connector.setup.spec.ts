@@ -62,6 +62,9 @@ describe('signed-out guide', () => {
     const text = GET();
     expect(text.headers.get('Content-Type')).toContain('text/plain');
     expect(await text.text()).toBe(starterPrompt('other', setup));
+    const guidance = screen.getByText(/Reconnecting may add another connection/, { selector: 'p' }).textContent;
+    expect(guidance).toMatch(/first disconnect unwanted entries.*AI assistants → Connected apps.*disconnect them all before reconnecting/);
+    expect(guidance).toContain('Each team member manages their own connections for each business');
     expect(screen.getByTestId('connector-what-it-can-do').textContent).toMatch(
       /Read-only access.*Draft access adds saves.*public media copies.*waiting drafts.*each need a separate tick/
     );
@@ -195,6 +198,9 @@ describe('AI assistants', () => {
       expect(prompt).toMatch(/no account.*unsupported.*consent fails or is declined.*read-only/);
       expect(prompt).toMatch(/save tool is missing.*no suitable connected channel.*facts I supply.*complete draft in chat/);
       expect(prompt).toContain('Attempt no writes or destination lookups');
+      expect(prompt).toMatch(/cancel or dismiss consent, stop setup.*Do not use an older connection instead/);
+      expect(prompt).toMatch(/Reconnecting may add another connection.*first disconnect unwanted entries.*AI assistants → Connected apps.*disconnect them all before reconnecting/);
+      expect(prompt).toContain('Each team member manages their own connections for each business');
       expect(prompt).toMatch(/existing or inherited server.*Reuse an exact match.*Never replace or duplicate/);
       expect(prompt).toMatch(/check the app and business.*choose permissions myself.*separate tick/);
       expect(prompt).toMatch(/integrationList.*integrationSchema.*length limits.*settings.*required media/);

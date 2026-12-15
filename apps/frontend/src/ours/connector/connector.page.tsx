@@ -2,6 +2,7 @@
 // OURS (2026-12-12): the assistant screen shows partial previews. The owner
 // can still open the saved day to review drafts in the calendar.
 // OURS (2026-12-14): share the signed-out setup and prioritise drafts on return.
+import { connectionGuidance } from './assistant.setup';
 import { ConnectorSetup } from './connector.setup';
 import { draftHandle } from './draft.link';
 import { FC, useId, useState, useSyncExternalStore } from 'react';
@@ -227,12 +228,12 @@ const ConnectionRow: FC<{ connection: AssistantConnection; review: Review }> = (
       <div className="flex flex-col min-w-0 [overflow-wrap:anywhere]">
         <span className="text-[15px] font-[600]"><bdi>{connection.name}</bdi></span>
         <span className="text-[14px] text-textItemBlur">
-          Connected {newDayjs(connection.connectedAt).format('DD/MM/YYYY')}
+          First connected {newDayjs(connection.connectedAt).format('DD/MM/YYYY')}
         </span>
       </div>
       <button type="button" className={quiet} disabled={busy} onClick={() => remove(
         `/connections/${encodeURIComponent(connection.id)}`,
-        `Disconnect this link to ${connection.name}? This stops access through this connection only. Other connections, saved drafts and media stay in place. The app may keep information it already received.`,
+        `Disconnect this link to ${connection.name}? This stops access through this connection only. Work already started may finish. Other connections, saved drafts and media stay in place. The app may keep information it already received.`,
         'Disconnect', 'This connection has been removed.'
       )}>
         Disconnect
@@ -245,8 +246,8 @@ const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = 
   <Card testId="connector-connections">
     <h2 id="connections" tabIndex={-1} className="text-[17px] font-[600]">Connected apps</h2>
     <p className="text-[14px] leading-[1.6] text-textItemBlur">
-      This list includes assistants and other apps you connected for this business.
-      Each team member manages their own connections.
+      This list includes assistants and other apps you connected for this business.{' '}
+      {connectionGuidance} Work already started may finish after you disconnect.
     </p>
     {connections.length ? (
       <ul className="flex flex-col divide-y divide-newBorder">

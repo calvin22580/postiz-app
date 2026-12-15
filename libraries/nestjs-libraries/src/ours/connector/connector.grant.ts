@@ -136,6 +136,26 @@ export function connectorExchange(
   return { token: binding(TOKEN, access, tools) + makeSecureId(40), scope };
 }
 
+// OURS (2026-12-15): either flow can replace the other between the code
+// lookup and consumption. Only a lost conditional write is an invalid grant.
+export async function consumeCloudCode(
+  repository: Pick<OAuthRepository, 'exchangeCodeForToken'>,
+  auth: { id: string; organizationId: string; userId: string },
+  grant: { encryptedCode: string; encryptedToken: string; membershipId: string | null }
+) {
+  try {
+    return await repository.exchangeCodeForToken(auth.id, grant.encryptedToken, {
+      organizationId: auth.organizationId, userId: auth.userId, membershipId: grant.membershipId,
+      authorizationCode: grant.encryptedCode,
+    });
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') {
+      throw new BadRequestException({ error: 'invalid_grant' });
+    }
+    throw error;
+  }
+}
+
 // A second consent can replace the code between the read and the update.
 // Consume only this business's still-current grant and never return the
 // upstream identity, billing or refresh fields for assistant consent.
@@ -149,17 +169,10 @@ export async function consumeConnectorGrant(
   const member = await currentMember(repository, auth, code);
   if (!member) throw new BadRequestException({ error: 'invalid_grant' });
   const token = bindMembership(grant.token, member.id);
-  try {
-    await repository.exchangeCodeForToken(auth.id, AuthService.fixedEncryption(token), {
-      organizationId: auth.organizationId, userId: auth.userId, membershipId: member.id,
-      authorizationCode: AuthService.fixedEncryption(code),
-    });
-  } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'P2025') {
-      throw new BadRequestException({ error: 'invalid_grant' });
-    }
-    throw error;
-  }
+  await consumeCloudCode(repository, auth, {
+    encryptedToken: AuthService.fixedEncryption(token), encryptedCode: AuthService.fixedEncryption(code),
+    membershipId: member.id,
+  });
   return { access_token: token, token_type: 'bearer', scope: grant.scope };
 }
 

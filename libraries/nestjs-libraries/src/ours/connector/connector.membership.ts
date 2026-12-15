@@ -16,21 +16,21 @@ export function enabledMember(userId: string, organizationId: string): Prisma.Us
   };
 }
 
-export type ConnectorConsent = {
-  authorizationCode: string;
-  userId: string;
-  organizationId: string;
-  membershipId: string;
-};
+// OURS (2026-12-15): ordinary and assistant codes share the same cloud row.
+// Only ordinary grants use null. Assistant grants must still match the exact
+// enabled membership at consumption, even after the earlier verification.
+export type CloudCode = Grant & { authorizationCode: string; membershipId: string | null };
 
-// Check the very same membership again in the conditional write. A removal,
-// replacement or disable between verification and consumption must fail.
-export function connectorConsentWhere(
-  id: string, { membershipId, ...consent }: ConnectorConsent
+export function cloudCodeWhere(
+  id: string, { membershipId, ...code }: CloudCode
 ): Prisma.OAuthAuthorizationWhereUniqueInput {
-  const member = enabledMember(consent.userId, consent.organizationId);
+  const current: Prisma.OAuthAuthorizationWhereUniqueInput = {
+    id, ...code, revokedAt: null, codeExpiresAt: { gt: new Date() },
+  };
+  if (membershipId === null) return current;
+  const member = enabledMember(code.userId, code.organizationId);
   return {
-    id, ...consent, revokedAt: null, codeExpiresAt: { gt: new Date() },
+    ...current,
     organization: { users: { some: { ...member, id: membershipId } } },
   };
 }

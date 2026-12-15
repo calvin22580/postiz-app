@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 import { readRevision, replaceGrant, type ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision'; // OURS (2026-12-15): stale approval guard
-import { enabledMember, connectorConsentWhere, type ConnectorConsent } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): current assistant membership
+import { enabledMember, cloudCodeWhere, type CloudCode } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): conditional cloud exchange
 
 @Injectable()
 export class OAuthRepository {
@@ -223,10 +223,10 @@ export class OAuthRepository {
     });
   }
 
-  // OURS (2026-12-14): a superseded assistant code must not replace a newer grant.
-  exchangeCodeForToken(id: string, encryptedToken: string, consent?: ConnectorConsent) {
+  // OURS (2026-12-15): never consume a superseded, revoked or expired cloud code.
+  exchangeCodeForToken(id: string, encryptedToken: string, code: CloudCode) {
     return this._oauthAuth.model.oAuthAuthorization.update({
-      where: consent ? connectorConsentWhere(id, consent) : { id }, // OURS (2026-12-15): recheck membership
+      where: cloudCodeWhere(id, code),
       select: {
         organizationId: true,
         organization: {
