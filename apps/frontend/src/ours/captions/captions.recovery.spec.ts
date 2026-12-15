@@ -297,6 +297,33 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       };
     };
 
+    it('keeps a verified pick across a clean refresh but discards confirmation', async () => {
+      const { read, refresh, refreshChannels, approve } = await open();
+      fireEvent.click(approveAll());
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refresh(); });
+      blocked();
+      await act(async () => { settle(jsonResponse([...options].reverse())); await pending; });
+      expect(picker().value).toBe(secondId);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      await act(async () => { await refreshChannels(); });
+      expect(picker().value).toBe(secondId);
+      expect(approveAll().textContent).toContain('3 waiting');
+      expect(approve).not.toHaveBeenCalled();
+    });
+
+    it('requires a fresh choice when the destination name changes under the same ID', async () => {
+      const { read, refresh } = await open();
+      read.mockResolvedValueOnce(jsonResponse([{ id: secondId, name: 'Renamed' }]));
+      await act(async () => { await refresh(); });
+      expect(picker().value).toBe('');
+      blocked();
+      await act(async () => { await refresh(); });
+      blocked();
+    });
+
     it('blocks both approvals after a failed options refresh despite cached choices', async () => {
       const { read, refresh, approve } = await open();
       fireEvent.click(approveAll());

@@ -165,15 +165,19 @@ const ChoiceSelect: FC<{
   checkingChannels: boolean;
   report: ReportChoice;
 }> = ({ channel, choose, platform, checkingChannels, report }) => {
-  const [value, setValue] = useState('');
+  const [choice, setChoice] = useState<{ id: string; name: string }>();
   const { data, error, isLoading, isValidating, mutate } = useChannelChoices(channel.id, choose.list, platform);
   const status = useRef<HTMLSpanElement>(null);
   const picker = useRef<HTMLSelectElement>(null);
   const retry = useRef<HTMLButtonElement>(null);
   const loading = checkingChannels || isLoading || isValidating;
   const options = loading || error ? undefined : data;
-  const selected = options?.find((option) => option.id === value)?.id;
-  if (value && !selected) setValue('');
+  // OURS (2026-12-15): remember the owner's choice during a clean refresh,
+  // but never restore it after a failure, removal or rename.
+  const selected = choice && options?.find(
+    (option) => option.id === choice.id && option.name === choice.name
+  )?.id;
+  if (choice && (error || (!loading && !selected))) setChoice(undefined);
 
   // Only report a member of this picker's current list. Revoke it before
   // paint when either read starts, membership is lost or the picker closes.
@@ -224,7 +228,7 @@ const ChoiceSelect: FC<{
           ref={picker}
           aria-label={`${channel.name}: ${choose.label}`}
           value={selected || ''}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => setChoice(options.find((option) => option.id === e.target.value))}
           className={SELECT_CLASS}
         >
           <option value="">Choose a {choose.label}</option>
@@ -292,7 +296,7 @@ const RealChannelBar: FC<{
             )}
             {channel?.choose && (
               <ChoiceSelect
-                key={JSON.stringify([channel.id, channel.choose.list])}
+                key={JSON.stringify([channel.id, channel.name, channel.choose.list])}
                 channel={channel}
                 choose={channel.choose}
                 platform={platform}
