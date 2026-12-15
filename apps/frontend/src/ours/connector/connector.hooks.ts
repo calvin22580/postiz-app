@@ -117,12 +117,21 @@ export const useConnector = (userId: string, orgId: string) => {
   // Ignore pending confirmations and navigation after a new read or
   // unmount. A calendar click must finish its own fresh, successful read.
   const generation = useRef(0);
-  useLayoutEffect(() => () => { generation.current++; }, []);
+  // OURS (2026-12-15): a deletion can finish after its SWR provider is gone.
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      generation.current++;
+    };
+  }, []);
   const begin = () => {
     const version = generation.current;
     return () => version === generation.current;
   };
   const refresh = useCallback(async () => {
+    if (!mounted.current) return;
     const version = ++generation.current;
     const latest = await mutate();
     return version === generation.current ? latest?.data : undefined;

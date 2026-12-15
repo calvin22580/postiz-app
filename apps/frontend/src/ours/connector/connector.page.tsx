@@ -5,14 +5,13 @@
 import { connectionGuidance } from './assistant.setup';
 import { ConnectorSetup } from './connector.setup';
 import { draftHandle, visitCalendar } from './draft.link';
-import { FC, useId, useState, useSyncExternalStore } from 'react';
+import { FC, MutableRefObject, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SWRConfig } from 'swr';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
-import { areYouSure } from '@gitroom/frontend/components/layout/new-modal';
-import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import { ConnectorConfirmation } from './connector.confirmation';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -60,27 +59,39 @@ export const calendarLink = (date: string) => {
   return `/launches?display=day&startDate=${d}&endDate=${d}`;
 };
 
-type Review = Pick<ReturnType<typeof useConnector>, 'refresh' | 'begin'>;
+// OURS (2026-12-15): refresh temporarily unmounts both lists and their headings.
+type FocusTarget = 'connections' | 'review-drafts';
+type Review = Pick<ReturnType<typeof useConnector>, 'refresh' | 'begin'> & {
+  focusAfterRead: MutableRefObject<FocusTarget | null>;
+};
 
 function linkedDraft(posts: WaitingPost[], handle: string) {
   const matches = posts.filter(p => p.handle === handle);
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-const useConnectorDelete = ({ begin, refresh }: Review) => {
+const useConnectorDelete = ({ begin, refresh, focusAfterRead }: Review, target: FocusTarget) => {
   const fetch = useFetch();
   const user = useUser()!;
   const toaster = useToaster();
   const [busy, setBusy] = useState(false);
-  const remove = async (path: string, question: string | React.ReactElement, action: string, success: string, post?: WaitingPost) => {
-    const current = begin();
-    // The same confirmation as deleteDialog, with a focusable receipt for disconnect.
-    const confirmed = typeof question === 'string'
-      ? await deleteDialog(question, action)
-      : await areYouSure({
-          title: 'Disconnect this link?', description: question, approveLabel: action, cancelLabel: 'Cancel',
-        });
-    if (!confirmed || !current()) return;
+  const [attempt, setAttempt] = useState<{
+    trigger: HTMLButtonElement; current: () => boolean;
+  } | null>(null);
+  const ask = (trigger: HTMLButtonElement) => {
+    focusAfterRead.current = target;
+    setAttempt({ trigger, current: begin() });
+  };
+  const decide = async (confirmed: boolean, path: string, success: string, post?: WaitingPost) => {
+    if (!attempt) return;
+    const { current, trigger } = attempt;
+    setAttempt(null);
+    if (!confirmed || !current() || document.hidden || draftHandle(window.location.hash) !== null) {
+      focusAfterRead.current = null;
+      trigger.focus();
+      return;
+    }
+    document.getElementById(target)?.focus();
     setBusy(true);
     try {
       const res = await fetch(`/ours/connector${path}`, {
@@ -96,12 +107,12 @@ const useConnectorDelete = ({ begin, refresh }: Review) => {
       void refresh();
     }
   };
-  return { busy, remove };
+  return { busy, ask, confirming: attempt?.current(), decide };
 };
 
 const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = ({ post, review, focused }) => {
   const detailsId = useId();
-  const { busy, remove } = useConnectorDelete(review);
+  const { busy, ask, confirming, decide } = useConnectorDelete(review, 'review-drafts');
   const toaster = useToaster();
   // OURS (2026-12-15): leave editing to a separate, ordinary calendar action.
   const mark = focused && post.calendarMark && /^[a-f0-9]{64}$/.test(post.calendarMark)
@@ -178,13 +189,21 @@ const WaitingRow: FC<{ post: WaitingPost; review: Review; focused: boolean }> = 
                   View day
                 </button>
               )}
-              {!focused && <button type="button" className={quiet} onClick={() => remove(
-                `/posts/${encodeURIComponent(post.group)}`,
-                'Delete this draft and any replies? Close the draft in the calendar first. Deleting it can’t be undone.',
-                'Delete draft', 'Draft deleted', post
-              )} data-testid="connector-delete">
+              {!focused && <button type="button" className={quiet} onClick={event => ask(event.currentTarget)}
+                aria-describedby={detailsId} data-testid="connector-delete">
                 Delete
               </button>}
+              {confirming && (
+                <ConnectorConfirmation title="Delete this draft?" action="Delete draft"
+                  onDecision={yes => decide(yes, `/posts/${encodeURIComponent(post.group)}`, 'Draft deleted', post)}>
+                  <p>
+                    <bdi className="font-[600]">{post.channel.name}</bdi><br />
+                    {suggested.format('ddd DD/MM/YYYY [at] HH:mm')} ({getTimezone()})
+                  </p>
+                  <p>Close the draft in the calendar first. This deletes the draft and any replies.
+                    Other drafts and saved media stay in place. You can’t undo this.</p>
+                </ConnectorConfirmation>
+              )}
             </>
           )}
         </div>
@@ -198,7 +217,7 @@ const Waiting: FC<{ posts: WaitingPost[]; total: number; review: Review; focused
 }) => (
   <Card testId="connector-waiting">
     <div className="flex flex-col gap-[4px]">
-      <h2 className="text-[17px] font-[600]">
+      <h2 id="review-drafts" tabIndex={-1} className="text-[17px] font-[600] focus:ring-2 focus:ring-btnPrimary">
         {focused ? 'Draft from your link' : 'Drafts for review'}
         {!focused && total > 0 && ` (${total})`}
       </h2>
@@ -255,7 +274,7 @@ function connectionChoices({ choice, destinationLookups }: AssistantConnection) 
 const ConnectionRow: FC<{
   connection: AssistantConnection; reference: string; review: Review;
 }> = ({ connection, reference, review }) => {
-  const { busy, remove } = useConnectorDelete(review);
+  const { busy, ask, confirming, decide } = useConnectorDelete(review, 'connections');
   const detailsId = useId();
   const { name, connectedAt } = connection;
   const date = Number.isFinite(Date.parse(connectedAt))
@@ -276,33 +295,32 @@ const ConnectionRow: FC<{
       ) : <p className="mt-[6px]">Permission details unavailable</p>}
     </div>
   );
-  const confirmation = (
-    <div tabIndex={-1} ref={node => node?.focus()} className="flex flex-col gap-[12px]">
-      {choices && <p className="text-[14px] text-textItemBlur">Permission choices recorded in {brand.name}</p>}
-      {receipt}
-      <p>
-        This stops access through this connection only. Work already started may finish.
-        Other connections, saved drafts and media stay in place. The app may keep information it already received.
-      </p>
-    </div>
-  );
   return (
     <li className="flex items-start justify-between gap-[12px] mobile:flex-col py-[16px] first:pt-0 last:pb-0" data-testid="connector-connection">
       <div id={detailsId} className="min-w-0 max-w-full">{receipt}</div>
       <button type="button" className={clsx(secondary, 'shrink-0 min-h-[44px]')} disabled={busy}
-        aria-label={`Disconnect ${name}, ref ${reference}`} aria-describedby={detailsId} onClick={() => remove(
-          `/connections/${encodeURIComponent(connection.id)}`, confirmation,
-          'Disconnect', 'This connection has been removed.'
-        )}>
+        aria-label={`Disconnect ${name}, ref ${reference}`} aria-describedby={detailsId}
+        onClick={event => ask(event.currentTarget)}>
         Disconnect
       </button>
+      {confirming && (
+        <ConnectorConfirmation title="Disconnect this link?" action="Disconnect"
+          onDecision={yes => decide(yes, `/connections/${encodeURIComponent(connection.id)}`, 'This connection has been removed.')}>
+          {choices && <p className="text-[14px]">Permission choices recorded in {brand.name}</p>}
+          {receipt}
+          <p>
+            This stops access through this connection only. Work already started may finish.
+            Other connections, saved drafts and media stay in place. The app may keep information it already received.
+          </p>
+        </ConnectorConfirmation>
+      )}
     </li>
   );
 };
 
 const Connections: FC<{ connections: AssistantConnection[]; review: Review }> = ({ connections, review }) => (
   <Card testId="connector-connections">
-    <h2 id="connections" tabIndex={-1} className="text-[17px] font-[600]">Connected apps</h2>
+    <h2 id="connections" tabIndex={-1} className="text-[17px] font-[600] focus:ring-2 focus:ring-btnPrimary">Connected apps</h2>
     <p className="text-[14px] leading-[1.6] text-textItemBlur">
       These are your apps for this business. Permission choices in {brand.name} don’t confirm that an app is connected or working.{' '}
       {connectionGuidance} Work already started may finish after you disconnect.
@@ -341,32 +359,52 @@ const readDraft = () => {
 const Reload = () => (
   <Notice testId="connector-changed">
     We couldn’t confirm your account and business.{' '}
-    <button type="button" className="underline" onClick={() => window.location.reload()}>Reload the page</button>
+    <button type="button" id="assistant-reload" className="underline" onClick={() => window.location.reload()}>Reload the page</button>
   </Notice>
 );
 
 export const ConnectorPage: FC = () => {
   const user = useUser();
   const handle = useSyncExternalStore(subscribe, readDraft, () => '');
+  const key = JSON.stringify([user?.id, user?.orgId, handle]);
+  const previous = useRef(key);
+  const focusAfterRead = useRef<FocusTarget | null>(null);
+  useLayoutEffect(() => {
+    if (previous.current !== key && focusAfterRead.current) {
+      focusAfterRead.current = null;
+      (document.getElementById('assistant-heading') ?? document.getElementById('assistant-reload'))?.focus();
+    }
+    previous.current = key;
+  }, [key]);
   if (!user?.id?.trim() || !user.orgId?.trim()) return <Shell><Reload /></Shell>;
   // A new cache on re-entry also isolates A → B → A and pending reads.
   return (
-    <SWRConfig key={JSON.stringify([user.id, user.orgId, handle])} value={{ provider: () => new Map() }}>
-      <Overview userId={user.id} orgId={user.orgId} handle={handle} />
+    <SWRConfig key={key} value={{ provider: () => new Map() }}>
+      <Overview userId={user.id} orgId={user.orgId} handle={handle} focusAfterRead={focusAfterRead} />
     </SWRConfig>
   );
 };
 
-const Overview: FC<{ userId: string; orgId: string; handle: string }> = ({ userId, orgId, handle }) => {
-  const review = useConnector(userId, orgId);
+const Overview: FC<{
+  userId: string; orgId: string; handle: string; focusAfterRead: Review['focusAfterRead'];
+}> = ({ userId, orgId, handle, focusAfterRead }) => {
+  const review = { ...useConnector(userId, orgId), focusAfterRead };
   const { data, error, refresh, isValidating } = review;
+  useLayoutEffect(() => {
+    if (isValidating || !focusAfterRead.current || (!data && !error)) return;
+    const heading = document.getElementById(focusAfterRead.current);
+    focusAfterRead.current = null;
+    if (document.activeElement === document.body) {
+      (heading ?? document.getElementById('assistant-heading'))?.focus();
+    }
+  }, [isValidating, data, error, focusAfterRead]);
   const waiting = !isValidating && data?.on && <Waiting posts={data.waiting} total={data.waitingTotal} review={review} />;
   const selected = data?.on && handle && handle !== 'invalid' ? linkedDraft(data.waiting, handle) : undefined;
 
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="text-[26px] font-[600]" data-testid="connector-heading">
+        <h1 id="assistant-heading" tabIndex={-1} className="text-[26px] font-[600] focus:ring-2 focus:ring-btnPrimary" data-testid="connector-heading">
           AI assistants
         </h1>
         {!error && !isValidating && data?.on && (

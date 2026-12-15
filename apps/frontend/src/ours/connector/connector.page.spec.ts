@@ -3,18 +3,17 @@
 // date filters. No running app, calendar writes or external requests.
 import { createElement, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SWRConfig } from 'swr';
 import { CalendarWeekProvider, useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { newDayjs, setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { minifyPosts } from '@gitroom/helpers/utils/posts.list.minify';
-import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { RepeatComponent } from '@gitroom/frontend/components/launches/repeat.component';
 import { reviewListPath, visitCalendar } from './draft.link';
 import { CalendarReview, DraftMarker, useReviewedPost } from './calendar.review';
-import { areYouSure, ModalManager } from '@gitroom/frontend/components/layout/new-modal';
+import { ModalManager } from '@gitroom/frontend/components/layout/new-modal';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { UserContext } from '@gitroom/frontend/components/layout/user.context';
 import { reviewHandle } from '@gitroom/nestjs-libraries/ours/connector/connector.review';
@@ -52,12 +51,6 @@ const future = {
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
-vi.mock('@gitroom/frontend/components/layout/new-modal', async original => ({
-  ...await original<typeof import('@gitroom/frontend/components/layout/new-modal')>(),
-  areYouSure: vi.fn(),
-}));
-vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: vi.fn() }));
-
 const user = { id: 'owner', orgId: 'bakery' };
 const overview = {
   on: true, userId: user.id, workspace: { id: user.orgId, name: 'Sample Bakery Ltd' },
@@ -76,8 +69,6 @@ const pending = <T>() => {
 
 beforeEach(() => {
   request.mockReset().mockImplementation(async () => reply());
-  vi.mocked(deleteDialog).mockReset();
-  vi.mocked(areYouSure).mockReset();
   toast.mockReset();
   setUserTimezone('Europe/London');
 });
@@ -90,6 +81,18 @@ afterEach(() => {
 });
 
 describe('assistant draft review', () => {
+  // jsdom has no modal top layer. Browser QA covers focus containment and inertness.
+  beforeAll(() => {
+    const prototype = HTMLDialogElement.prototype;
+    if (typeof prototype.showModal === 'function') return;
+    prototype.showModal = function () { this.open = true; };
+    prototype.close = function () { this.open = false; };
+    return () => {
+      Reflect.deleteProperty(prototype, 'showModal');
+      Reflect.deleteProperty(prototype, 'close');
+    };
+  });
+
   it('labels every preview and offers only calendar navigation and deletion, including on disabled channels', async () => {
     render(view());
     const waiting = await screen.findByTestId('connector-waiting');
@@ -228,7 +231,6 @@ describe('assistant draft review', () => {
     request.mockResolvedValueOnce(Response.json({ ...overview, connections: [
       { ...first, choice: 'read' }, { ...first, id: 'second', choice: 'both', destinationLookups: true },
     ] }));
-    vi.mocked(areYouSure).mockResolvedValueOnce(true);
     render(view());
     const links = await screen.findByTestId('connector-connections');
     expect(links.textContent).toMatch(/Reconnecting may add another connection.*first disconnect unwanted entries.*disconnect them all before reconnecting/);
@@ -244,13 +246,11 @@ describe('assistant draft review', () => {
     const button = within(write).getByRole('button', { name: 'Disconnect Helper, ref second' });
     expect(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent).toContain('save drafts');
     fireEvent.click(button);
-    const dialog = vi.mocked(areYouSure).mock.calls[0][0];
-    expect(dialog).toMatchObject({ approveLabel: 'Disconnect', cancelLabel: 'Cancel' });
-    const confirmation = render(dialog.description);
-    expect(confirmation.container.textContent).toContain(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent);
-    expect(confirmation.container.textContent).toContain('Work already started may finish');
-    expect(confirmation.container.contains(document.activeElement)).toBe(true);
-    confirmation.unmount();
+    const dialog = screen.getByRole('dialog', { name: 'Disconnect this link?' });
+    expect(dialog.textContent).toContain(document.getElementById(button.getAttribute('aria-describedby')!)?.textContent);
+    expect(dialog.textContent).toContain('Work already started may finish');
+    expect(document.activeElement).toBe(within(dialog).getByText('Disconnect this link?'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(request.mock.calls.filter(([, opts]) => opts?.method === 'DELETE')).toEqual([
       ['/ours/connector/connections/second', { method: 'DELETE', body: JSON.stringify({ userId: user.id, orgId: user.orgId }) }],
     ]));
@@ -297,28 +297,106 @@ describe('assistant draft review', () => {
   });
 
   it('explains what remains when disconnecting a single app link', async () => {
-    vi.mocked(areYouSure).mockResolvedValueOnce(false);
     render(view());
     const links = await screen.findByTestId('connector-connections');
     expect(links.textContent).toContain('Each team member manages their own connections');
     fireEvent.click(within(links).getByText('Disconnect'));
-    const confirmation = render(vi.mocked(areYouSure).mock.calls[0][0].description);
-    expect(confirmation.container.textContent).toMatch(/Helper.*Permission details unavailable.*this connection only.*saved drafts and media.*already received/);
+    expect(screen.getByRole('dialog').textContent).toMatch(/Helper.*Permission details unavailable.*this connection only.*saved drafts and media.*already received/);
     expect(request.mock.calls).toEqual([['/ours/connector']]);
   });
 
+  it.each(['Delete', 'Disconnect'])('returns focus on repeated %s dismissals without a request', async action => {
+    render(view());
+    const trigger = (await screen.findAllByText(action))[0];
+    for (const method of ['escape', 'cancel', 'escape', 'cancel']) {
+      fireEvent.click(trigger);
+      const dialog = screen.getByRole('dialog');
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      if (method === 'escape') fireEvent(dialog, new Event('cancel', { cancelable: true }));
+      else fireEvent.click(within(dialog).getByText('Cancel'));
+      expect(document.activeElement).toBe(trigger);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it.each(['Delete', 'Disconnect'])('drops a pending %s confirmation after a user change', async action => {
-    const confirm = pending<boolean>();
-    vi.mocked(deleteDialog).mockReturnValueOnce(confirm.promise);
-    vi.mocked(areYouSure).mockReturnValueOnce(confirm.promise);
     const page = render(view());
     fireEvent.click((await screen.findAllByText(action))[0]);
+    const approve = within(screen.getByRole('dialog')).getByText(action === 'Delete' ? 'Delete draft' : action);
     request.mockResolvedValueOnce(reply({ ...overview, userId: 'second', waiting: [], waitingTotal: 0 }));
     page.rerender(view({ ...user, id: 'second' }));
     await screen.findByTestId('connector-waiting-empty');
-    await act(async () => confirm.finish(true));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('connector-heading'));
+    fireEvent.click(approve);
     expect(request.mock.calls).toEqual([['/ours/connector'], ['/ours/connector']]);
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  it.each(['Delete', 'Disconnect'])('rejects %s after pagehide, even before another read', async action => {
+    render(view());
+    fireEvent.click((await screen.findAllByText(action))[0]);
+    const approve = within(screen.getByRole('dialog')).getByText(action === 'Delete' ? 'Delete draft' : action);
+    fireEvent(window, new Event('pagehide'));
+    fireEvent.click(approve);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('abandons a confirmation on navigation to a linked draft', async () => {
+    render(view());
+    fireEvent.click(await screen.findByText('Disconnect'));
+    window.history.replaceState(null, '', '/connect-claude#draft=' + draft.handle);
+    fireEvent(window, new Event('hashchange'));
+    await screen.findByText('Draft from your link');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('connector-heading'));
+    expect(request.mock.calls).toEqual([['/ours/connector'], ['/ours/connector']]);
+  });
+
+  it('focuses the surviving reload button when the account disappears', async () => {
+    const page = render(view());
+    fireEvent.click((await screen.findAllByText('Delete'))[0]);
+    page.rerender(view({ ...user, orgId: '' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByText('Reload the page'));
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops an open confirmation on refresh and focuses the updated list', async () => {
+    render(view());
+    fireEvent.click(await screen.findByText('Disconnect'));
+    const latest = pending<Response>();
+    request.mockReturnValueOnce(latest.promise);
+    fireEvent(window, new Event('online'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    latest.finish(reply({ ...overview, connections: [] }));
+    const panel = await screen.findByTestId('connector-connections');
+    expect(document.activeElement).toBe(within(panel).getByText('Connected apps'));
+    expect(request.mock.calls).toEqual([['/ours/connector'], ['/ours/connector']]);
+  });
+
+  it('confirms once and suppresses a late deletion message after switching business', async () => {
+    const page = render(view());
+    fireEvent.click((await screen.findAllByText('Delete'))[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Delete this draft?' });
+    expect(dialog.textContent).toContain('Sample bakery');
+    expect(dialog.textContent).toContain('01/07/2021 at 00:30 (Europe/London)');
+    expect(dialog.textContent).toContain('draft and any replies');
+    expect(dialog.querySelector('img')).toBeNull();
+    const deletion = pending<Response>();
+    request.mockReturnValueOnce(deletion.promise);
+    const approve = within(dialog).getByText('Delete draft');
+    act(() => { approve.click(); approve.click(); });
+    request.mockResolvedValueOnce(reply({ ...overview, workspace: { id: 'new', name: 'New' } }));
+    page.rerender(view({ ...user, orgId: 'new' }));
+    await screen.findByText('New');
+    await act(async () => deletion.finish(Response.json({})));
+    expect(request.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(1);
+    expect(toast).not.toHaveBeenCalled();
+    expect(screen.getByText('New')).toBeTruthy();
   });
 
   it('rechecks the session before calendar navigation and refuses a changed workspace', async () => {
@@ -345,12 +423,12 @@ describe('assistant draft review', () => {
   });
 
   it('keeps a pending deletion separate from review and refreshes after a conflict', async () => {
-    vi.mocked(deleteDialog).mockResolvedValueOnce(true);
     const deletion = pending<Response>();
     render(view());
     const row = within((await screen.findAllByTestId('connector-waiting-post'))[0]);
     request.mockReturnValueOnce(deletion.promise);
     fireEvent.click(row.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Delete draft'));
     await row.findByRole('status');
     expect(row.queryByText('Open in calendar')).toBeNull();
     expect(request).toHaveBeenLastCalledWith('/ours/connector/posts/group-id', {
