@@ -7,7 +7,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
-import { Action, Loaded, Save, channelSaves, sameVersion, sendChannels, version } from './calendar.save';
+import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
@@ -34,7 +34,10 @@ export function useCalendarSave(
   const identity = JSON.stringify([user?.id, user?.orgId, temporary, version(opened), opened.siblings?.map(version)]);
   const edit = useRef({
     identity, active: false, busy: false, finished: false, invalid: false,
-    saved: new Map<string, { type: Action; fingerprint: string }>(),
+    saveIds: new Map<string, string>(),
+    // A duplicate confirms an earlier commit, but not its action or content.
+    // Keep it out of pending writes and never match it to the current edits.
+    saved: new Map<string, { type: Action; fingerprint: string } | null>(),
     uncertain: new Set<string>(), changed: new Set<string>(),
   }).current;
   const previous = useRef<{ type: Action; choices: Map<string, Action> } | null>(null);
@@ -60,9 +63,10 @@ export function useCalendarSave(
     integrations.find(item => item.id === id)?.name || 'Unknown channel'
   ).join(', ');
   const describe = (id: string, type: Action) => names([id]) + ' (' + actions[type] + ')';
-  const warn = (message: string) => {
+  const warn = (message: string, describedSave?: string) => {
     if (!edit.active) return;
-    const saved = Array.from(edit.saved, ([id, item]) => describe(id, item.type));
+    const saved = [...edit.saved].filter(([id]) => id !== describedSave)
+      .map(([id, item]) => item ? describe(id, item.type) : names([id]) + ' (earlier save)');
     setNotice([
       saved.length ? 'Confirmed saves — ' + saved.join(', ') + '.' : '',
       edit.uncertain.size ? 'Unconfirmed — ' + names(edit.uncertain) + '. ' + uncertain : '',
@@ -97,7 +101,7 @@ export function useCalendarSave(
       // New posts have no server ID to read after a lost response.
       if (!await decision.open({
         title: 'Have you checked Calendar?',
-        description: 'Check every channel in a separate tab. Only retry if none of these posts appeared. Otherwise copy your edits and reopen the saved posts.',
+        description: 'Check ' + names(edit.uncertain) + ' in a separate tab. Only retry if none of these posts appeared. Otherwise copy your edits and reopen the saved posts.',
         approveLabel: 'I checked and none were saved', cancelLabel: 'Keep editing',
       }) || !edit.active) return;
       edit.uncertain.clear();
@@ -156,25 +160,28 @@ export function useCalendarSave(
     };
     previous.current = { type: data.type, choices: new Map(channels.map(c => [c.id, c.type])) };
     const interrupted = 'Your edits changed during the save. Review them before continuing.';
-    for (const type of ['update', 'schedule', 'now', 'draft'] as const) {
-      const batch = remaining.filter(c => c.type === type);
-      if (!batch.length) continue;
+    for (const batch of saveBatches(remaining, edit.saveIds)) {
       if (!await unchanged()) {
         warn(interrupted);
         if (edit.saved.size) refresh();
         return false;
       }
-      const result = await sendChannels(fetch, data, batch, loaded);
+      const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
       if (!edit.active) return false;
       if (result.status !== 'saved') {
+        const earlier = result.status === 'earlier' ? result.id : undefined;
+        if (earlier !== undefined) edit.saved.set(earlier, null);
         if (result.status === 'uncertain') batch.forEach(c => edit.uncertain.add(c.id));
         const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
-        warn([result.message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
-          .filter(Boolean).join(' '));
+        const message = result.status === 'earlier'
+          ? 'An earlier save went through for ' + names([result.id]) + '. This attempt didn’t change that post. Copy any edits and reopen the saved post in Calendar.'
+          : result.message;
+        warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
+          .filter(Boolean).join(' '), earlier);
         if (edit.saved.size || edit.uncertain.size) refresh();
         return false;
       }
-      for (const { id, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
+      for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
     }
     if (held.length || !await unchanged()) {
       const changed = held.filter(id => edit.saved.has(id));

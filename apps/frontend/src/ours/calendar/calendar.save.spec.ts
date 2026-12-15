@@ -37,6 +37,8 @@ const input = () => ({
 const split = (id: string) => id === 'first' ? 'update' : 'schedule';
 const success = (...ids: string[]) => Response.json(ids.map(integration => ({ integration, postId: integration + '-root' })));
 const failure = (status: number) => Response.json({ message: 'Refused' }, { status });
+const earlier = () => Response.json({ calendarAlreadySaved: true, message: 'Earlier commit' }, { status: 409 });
+const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const writes = () => request.mock.calls.filter(([url]) => url === '/posts').map(([, init]) => JSON.parse(init.body));
 const integrations = [{ id: 'first', name: 'Shop' }, { id: 'second', name: 'Cafe' }];
 
@@ -68,9 +70,128 @@ beforeEach(() => {
   vi.resetAllMocks();
   account = { id: 'owner', orgId: 'shop' };
 });
-afterEach(cleanup);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  cleanup();
+});
 
 describe('Calendar retry', () => {
+  it.each(['new', 'duplicate', 'chat', 'stored'])('keeps one ID through lost and late %s saves, without accepting amended content', async source => {
+    const ui = editor(source === 'stored' ? first : source === 'chat'
+      ? { integration: 'first', group: 'local', posts: [{ id: 'local' }] }
+      : { integration: '', posts: [] }, source === 'duplicate' || source === 'chat');
+    const single = { ...input(), posts: [post('first')] };
+    const initial = JSON.stringify(single);
+    request.mockRejectedValueOnce(new Error('Connection lost'));
+    if (source === 'stored') request.mockResolvedValueOnce(Response.json(first));
+    request.mockResolvedValueOnce(failure(504));
+    if (source === 'stored') request.mockResolvedValueOnce(Response.json(first));
+    request.mockResolvedValueOnce(earlier());
+    decide.mockResolvedValue(true);
+    expect(await ui.save(single, () => 'now')).toBe(false);
+    expect(JSON.stringify(single)).toBe(initial);
+    const sent = writes()[0].posts[0];
+    expect(sent.calendarSaveId).toMatch(uuidV4);
+    expect(JSON.stringify(writes()[0]).match(/calendarSaveId/g)).toHaveLength(1);
+    await ui.check();
+    single.posts[0].value[0].content = 'Amended';
+    single.posts[0].value[0].id = 'regenerated';
+    single.posts[0].value[1].id = 'another-reply';
+    if (source !== 'stored') single.posts[0].group = 'another-local-group';
+    single.date = '2099-03-15T09:00:00';
+    expect(await ui.save(single, () => 'draft')).toBe(false);
+    await ui.check();
+    expect(await ui.save(single, () => 'schedule')).toBe(false);
+    expect(ui.result.current.pending('first')).toBe(false);
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toMatch(/^An earlier save went through for Shop.*reopen/);
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    expect(await ui.save(single, () => 'schedule')).toBe(false);
+    expect(writes().map(w => w.type)).toEqual(['now', 'draft', 'schedule']);
+    expect(writes().map(w => w.posts[0].calendarSaveId)).toEqual(Array(3).fill(sent.calendarSaveId));
+    expect(writes()[2].posts[0].value[0].content).toBe('Amended');
+    expect(writes()[2].posts[0].calendarCheck).toBe(source === 'stored' ? first.calendarCheck : undefined);
+    if (source === 'chat') expect(ui.refresh).not.toHaveBeenCalled();
+    render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Shop (earlier save)');
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    expect(ui.loading).toHaveBeenLastCalledWith(false);
+  });
+
+  it('follows the integration when channel order and checklist choices change on a retry', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(failure(504))
+      .mockResolvedValueOnce(Response.json(first)).mockResolvedValueOnce(Response.json(second))
+      .mockResolvedValueOnce(success('second')).mockResolvedValueOnce(success('first'));
+    const data = input();
+    await ui.save(data, () => 'schedule');
+    const [a, b] = writes()[0].posts;
+    await ui.check();
+    data.posts.reverse();
+    expect(await ui.save(data, id => id === 'first' ? 'draft' : 'schedule')).toBe(true);
+    expect(writes().slice(1).map(w => [w.type, w.posts[0].calendarSaveId])).toEqual([
+      ['schedule', b.calendarSaveId], ['draft', a.calendarSaveId],
+    ]);
+  });
+
+  it('isolates a late channel on retry and asks before continuing with the other channel', async () => {
+    const ui = editor();
+    const schedule = () => 'schedule' as const;
+    request.mockResolvedValueOnce(failure(504))
+      .mockResolvedValueOnce(Response.json(first)).mockResolvedValueOnce(Response.json(second))
+      .mockResolvedValueOnce(earlier()).mockResolvedValueOnce(success('second'));
+    const data = input();
+    await ui.save(data, schedule);
+    const [a, b] = writes()[0].posts;
+    expect(a.calendarSaveId).toMatch(uuidV4);
+    expect(b.calendarSaveId).toMatch(uuidV4);
+    expect(a.calendarSaveId).not.toBe(b.calendarSaveId);
+    await ui.check();
+    data.posts[0].value[0].content = 'Keep this edit open';
+    expect(await ui.save(data, schedule)).toBe(false);
+    expect(toast).toHaveBeenLastCalledWith(expect.stringMatching(/earlier save.*Shop.*Still to save — Cafe/), 'warning');
+    expect(ui.result.current.pending('first')).toBe(false);
+    expect(ui.result.current.pending('second')).toBe(true);
+    decide.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect(await ui.save(data, schedule)).toBe(false);
+    expect(writes()).toHaveLength(2);
+    data.posts[1].value[0].content = 'Corrected';
+    expect(await ui.save(data, () => 'draft')).toBe(false);
+    expect(writes().map(w => w.posts.map((p: any) => p.calendarSaveId))).toEqual([
+      [a.calendarSaveId, b.calendarSaveId], [a.calendarSaveId], [b.calendarSaveId],
+    ]);
+    expect(writes()[2].type).toBe('draft');
+    expect(writes()[2].posts[0].value[0].content).toBe('Corrected');
+    expect(await ui.save(data, schedule)).toBe(false);
+    expect(writes()).toHaveLength(3);
+  });
+
+  it('keeps a batch conflict with no channel attribution unconfirmed', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(earlier());
+    await ui.save(input(), () => 'draft');
+    await ui.save(input(), () => 'draft');
+    expect(writes()).toHaveLength(1);
+    render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Unconfirmed — Shop, Cafe');
+  });
+
+  it('uses secure random bytes without randomUUID and retains the ID when randomness becomes unavailable', async () => {
+    const ui = editor(first);
+    const single = { ...input(), posts: [post('first')] };
+    const bytes = vi.fn((array: Uint8Array) => array.fill(0xab));
+    vi.stubGlobal('crypto', { getRandomValues: bytes });
+    request.mockResolvedValueOnce(failure(403)).mockResolvedValueOnce(success('first'));
+    expect(await ui.save(single)).toBe(false);
+    expect(bytes).toHaveBeenCalledOnce();
+    vi.stubGlobal('crypto', {});
+    expect(await ui.save(single)).toBe(true);
+    expect(writes().map(w => w.posts[0].calendarSaveId)).toEqual(Array(2).fill('abababab-abab-4bab-abab-abababababab'));
+    expect(await editor(first).save(single)).toBe(false);
+    expect(writes()).toHaveLength(2);
+  });
+
   it.each([true, false])('skips only the confirmed update, assistant first = %s', async assistant => {
     const ui = editor({ ...channel('first', assistant), siblings: [channel('second', !assistant)] });
     request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403))
@@ -238,6 +359,7 @@ describe('Calendar retry', () => {
     ui.unmount();
     expect(await editor().save()).toBe(true);
     expect(writes().map(w => w.type)).toEqual(['update', 'schedule', 'update', 'schedule']);
+    expect(new Set(writes().map(w => w.posts[0].calendarSaveId)).size).toBe(4);
   });
 });
 

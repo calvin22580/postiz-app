@@ -1,5 +1,6 @@
 // OURS (2026-12-15): a Calendar write commits per channel, even when several
 // channels share one response. All progress belongs to one open editor.
+import { v4 as uuidv4 } from 'uuid';
 import { calendarEdit } from './calendar.edit';
 
 export type Loaded = {
@@ -55,14 +56,37 @@ export function channelSaves(data: Save, loaded: Loaded[], action: (id: string) 
 
 type Channel = ReturnType<typeof channelSaves>[number];
 
+export function saveBatches(channels: Channel[], saveIds: ReadonlyMap<string, string>) {
+  const order: Action[] = ['update', 'schedule', 'now', 'draft'];
+  return order.flatMap(type => {
+    const batch = channels.filter(c => c.type === type);
+    if (!batch.length) return [];
+    // A duplicate response has no channel ID. Keep the initial batch, but
+    // isolate retries so a late commit can only refer to one integration.
+    return batch.some(c => saveIds.has(c.id)) ? batch.map(c => [c]) : [batch];
+  });
+}
+
 export async function sendChannels(
-  fetch: (url: string, options: RequestInit) => Promise<Response>, data: Save, channels: Channel[], loaded: Loaded[]
+  fetch: (url: string, options: RequestInit) => Promise<Response>, data: Save, channels: Channel[],
+  loaded: Loaded[], saveIds: Map<string, string>
 ) {
-  const body = JSON.stringify({ ...data, type: channels[0].type, posts: channels.map(c => c.post) });
+  // Assign before dispatch, including when fetch throws. Never put these
+  // IDs into the editor values, validation, or the content comparison.
+  const posts = channels.map(({ id, post }) => {
+    const calendarSaveId = saveIds.get(id) ?? crypto.randomUUID?.() ??
+      uuidv4({ random: crypto.getRandomValues(new Uint8Array(16)) });
+    saveIds.set(id, calendarSaveId);
+    return { ...post, calendarSaveId };
+  });
+  const body = JSON.stringify({ ...data, type: channels[0].type, posts });
   try {
     const response = await fetch('/posts', { method: 'POST', body });
     const result = await response.json().catch(() => null);
     if (!response.ok) {
+      if (channels.length === 1 && response.status === 409 && result?.calendarAlreadySaved === true) {
+        return { status: 'earlier', id: channels[0].id } as const;
+      }
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.
       const refused = channels.length === 1 && [400, 401, 402, 403, 404, 422].includes(response.status);
