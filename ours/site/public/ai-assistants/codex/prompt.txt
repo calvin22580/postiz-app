@@ -8,7 +8,7 @@ If I decline or setup fails, stop setup and do not save. Do the same if I choose
 
 Use only the Kanosena MCP server at https://app.kanosena.com/api/connector. Never start login, access my accounts for setup, grant consent, request or handle credentials, edit callbacks or use a relay. Keep passwords, keys, codes, tokens and settings output out of chat. If tools are missing, have me check privately by name and address. Reuse an exact match and skip installation. Never replace or duplicate a server. Stop on conflict or uncertainty.
 
-If setup is needed, follow these steps. Ask me to check codex mcp list privately. Only inside Codex CLI, and only if I confirm the server is missing, show this one change and its scope. Ask my explicit permission first. Only after I agree, if your client permits it without starting login or exposing other settings, add only this table to my personal ~/.codex/config.toml file:
+If setup is needed, follow these steps. Ask me to check codex mcp list privately. Only inside Codex CLI, and only if I confirm the server is missing, show this one change and its scope. Ask my explicit permission first. Only after I agree, if your client permits it without starting login or exposing other settings, use my personal Codex settings. If CODEX_HOME is set, use $CODEX_HOME/config.toml. Otherwise use ~/.codex/config.toml. If the active file is unclear, stop setup and show the manual steps. Add only this table.
 [mcp_servers.kanosena]
 url = "https://app.kanosena.com/api/connector"
 Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if needed, restart Codex and check /mcp. Never change anything else. If you cannot do this safely, explain the manual steps instead.

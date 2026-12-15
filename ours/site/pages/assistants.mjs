@@ -56,7 +56,7 @@ export const guides = [
     slug: 'codex', name: 'Codex CLI', icon: 'shell', surface: 'Personal terminal setup',
     description: 'Check existing servers in Codex CLI, review a personal configuration change and sign in yourself to prepare one draft.',
     lede: 'Use your own terminal. You can review a single change to your personal settings or follow the manual steps.',
-    setup: 'Ask me to check codex mcp list privately. ' + assisted('Codex CLI', `add only this table to my personal ~/.codex/config.toml file:
+    setup: 'Ask me to check codex mcp list privately. ' + assisted('Codex CLI', `use my personal Codex settings. If CODEX_HOME is set, use $CODEX_HOME/config.toml. Otherwise use ~/.codex/config.toml. If the active file is unclear, stop setup and show the manual steps. Add only this table.
 [mcp_servers.kanosena]
 url = "${server}"
 Do not run codex mcp add. Tell me to run "codex mcp login kanosena" myself if needed, restart Codex and check /mcp.`),
