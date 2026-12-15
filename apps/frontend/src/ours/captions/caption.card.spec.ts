@@ -316,6 +316,40 @@ describe('Copy text', () => {
     expect(serverFetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { demo: true, options: manual },
+    { demo: false, options: manual },
+    { demo: false, options: { destination: OWN } },
+  ])('keeps keyboard focus through repeated panel changes with $options and templates $demo', ({ demo, options }) => {
+    render(card(props({ ...options, week: { demo, demoRewrites: demo } })));
+    for (const action of ['edit', 'rewrite', 'edit']) {
+      const trigger = screen.getByTestId('caption-' + action);
+      trigger.focus();
+      fireEvent.click(trigger, { detail: 0 });
+      const target = action === 'edit' ? 'edit-text' : demo ? 'rewrite-go' : 'rewrite-note';
+      expect(document.activeElement).toBe(screen.getByTestId('caption-' + target));
+      const cancel = screen.getByRole('button', { name: 'Cancel' });
+      cancel.focus();
+      fireEvent.click(cancel, { detail: 0 });
+      expect(document.activeElement).toBe(screen.getByTestId('caption-copy'));
+    }
+    expect(serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('leaves keyboard focus elsewhere when the owner moves on while saving', async () => {
+    let finish = () => {};
+    const onChanged = () => new Promise<void>((resolve) => (finish = resolve));
+    serverFetch.mockResolvedValueOnce({ ok: true });
+    render(createElement('div', null, card(props({ ...manual, onChanged })), createElement('button', null, 'Elsewhere')));
+    fireEvent.click(screen.getByTestId('caption-edit'));
+    await act(async () => fireEvent.click(screen.getByTestId('caption-edit-save')));
+    const elsewhere = screen.getByText('Elsewhere');
+    elsewhere.focus();
+    await act(async () => finish());
+    expect(screen.getByTestId('caption-copy')).toBeTruthy();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it.each([false, true])('waits for the saved edit before offering Copy text again (manual only %s)', async (manualOnly) => {
     let finish = () => {};
     const onChanged = () => new Promise<void>((resolve) => (finish = resolve));
@@ -330,6 +364,7 @@ describe('Copy text', () => {
     expect(screen.queryByTestId('caption-copy')).toBeNull();
     rerender(card({ ...p, caption: caption({ text: NEW_TEXT }) }));
     await act(async () => finish());
+    expect(document.activeElement).toBe(screen.getByTestId('caption-copy'));
     await act(async () => fireEvent.click(screen.getByTestId('caption-copy')));
     expect(writeText).toHaveBeenCalledWith(NEW_TEXT);
     expect(serverFetch).toHaveBeenCalledTimes(1);

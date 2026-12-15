@@ -3,7 +3,7 @@
 // approved, edited, rewritten, rejected or copied; a rejected post can be
 // brought back; an approved post is scheduled and no longer changes here, but
 // its card follows what happens to it in the calendar (moved, sent, deleted).
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -49,9 +49,11 @@ export const SecondaryButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  ref?: Ref<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children }) => (
+}> = ({ onClick, disabled, testId, children, ref }) => (
   <button
+    ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
@@ -69,9 +71,11 @@ export const PrimarySmallButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  ref?: Ref<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children }) => (
+}> = ({ onClick, disabled, testId, children, ref }) => (
   <button
+    ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
@@ -161,6 +165,21 @@ export const CaptionCard: FC<{
     if (caption.status !== 'PENDING_APPROVAL') setMode('view');
   }, [caption.status]);
 
+  // OURS (2026-12-15): Edit and Rewrite replace the activated button.
+  // Keep keyboard users on this draft, unless they moved on during a save.
+  const keyboardAction = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const copyControl = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (keyboardAction.current && document.activeElement === document.body) {
+      const target = mode === 'view'
+        ? copyControl.current
+        : panel.current?.querySelector<HTMLElement>('textarea, input:enabled, button:enabled');
+      target?.focus();
+    }
+    keyboardAction.current = false;
+  }, [mode]);
+
   // "Copy text" puts the saved words, exactly as shown, on the clipboard for
   // the owner to paste into a social app or the calendar. It only touches the
   // clipboard: nothing is sent, saved, approved or scheduled.
@@ -209,7 +228,7 @@ export const CaptionCard: FC<{
   const CopyButton = inCalendar ? PrimarySmallButton : SecondaryButton;
   const ApproveButton = inCalendar ? SecondaryButton : PrimarySmallButton;
   const copyButton = (
-    <CopyButton testId="caption-copy" disabled={!!busy} onClick={copyText}>
+    <CopyButton ref={copyControl} testId="caption-copy" disabled={!!busy} onClick={copyText}>
       Copy text
     </CopyButton>
   );
@@ -242,10 +261,11 @@ export const CaptionCard: FC<{
     <>
       <button
         type="button"
+        ref={copyControl}
         data-testid="caption-copy"
         onClick={copyText}
         disabled={!!busy}
-        className="row-start-1 row-span-2 col-start-2 min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-btnPrimary disabled:opacity-60"
+        className="row-start-1 row-span-2 col-start-2 min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white disabled:opacity-60"
       >
         Copy text
       </button>
@@ -451,6 +471,7 @@ export const CaptionCard: FC<{
 
   return (
     <article
+      onClickCapture={(event) => { keyboardAction.current = event.detail === 0; }}
       className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
       data-testid="caption-card"
       data-platform={caption.platform}
@@ -460,7 +481,7 @@ export const CaptionCard: FC<{
       <div className="flex flex-row-reverse gap-[20px] mobile:flex-col">
         <div className="flex flex-1 flex-col gap-[14px] min-w-0">
           {mode === 'edit' ? (
-            <div className="flex flex-col gap-[8px]">
+            <div ref={panel} className="flex flex-col gap-[8px]">
               <label className="sr-only" htmlFor={`caption-edit-${caption.id}`}>
                 Post text
               </label>
@@ -546,6 +567,7 @@ export const CaptionCard: FC<{
       {mode === 'rewrite' && (
         <div
           className="flex flex-col gap-[10px] rounded-[10px] border border-newBorder bg-newBgColorInner p-[14px]"
+          ref={panel}
           data-testid="caption-rewrite-panel"
         >
           <label className="flex flex-col gap-[6px]">

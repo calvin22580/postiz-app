@@ -11,10 +11,10 @@ export const WeekOption: FC<{
 }> = ({ title, testId, message, children }) => (
   <section className="flex-auto min-w-0 has-[details[open]]:basis-full" data-testid={testId}>
     <details className="rounded-[10px] border border-newBorder bg-newBgColor">
-      <summary className="cursor-pointer rounded-[10px] px-[12px] py-[12px] text-[14px] font-[600] focus-visible:ring-2 focus-visible:ring-btnPrimary">
+      <summary className="cursor-pointer rounded-[10px] px-[12px] py-[12px] text-[14px] font-[600]">
         {title}
       </summary>
-      <div className="flex flex-col gap-[16px] p-[16px] pt-[4px] [&_:focus-visible]:ring-2 [&_:focus-visible]:ring-btnPrimary">
+      <div className="flex flex-col gap-[16px] p-[16px] pt-[4px]">
         {children}
       </div>
     </details>

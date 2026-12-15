@@ -89,8 +89,21 @@ const UnconfirmedStart: FC<{ org: string; checking: boolean }> = ({ org, checkin
   );
 };
 
+// OURS (2026-12-15): override the global !important outline reset only
+// inside this scroller. Leave a gap around filled buttons in both themes.
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
+  <div
+    onFocus={({ target, currentTarget }) => {
+      // The browser can scroll just the control into view, clipping its outline.
+      if (target.tabIndex < 0 || !target.matches(':focus-visible')) return;
+      const control = target.getBoundingClientRect();
+      const page = currentTarget.getBoundingClientRect();
+      if (control.top < Math.max(page.top, 0) + 6 || control.bottom > Math.min(page.bottom, window.innerHeight) - 6) {
+        target.scrollIntoView?.({ block: 'center' });
+      }
+    }}
+    className="flex-1 bg-newBgColorInner overflow-auto scroll-p-[6px] p-[40px] mobile:p-[16px] [&_:focus-visible]:![outline:3px_solid_var(--new-btn-text)] [&_:focus-visible]:outline-offset-2"
+  >
     <div className="max-w-[820px] mx-auto flex flex-col gap-[16px] mobile:gap-[12px]">{children}</div>
   </div>
 );
@@ -632,7 +645,7 @@ const ReviewBar: FC<{
             data-testid={`captions-filter-${f.key}`}
             onClick={() => setFilter(f.key)}
             className={clsx(
-              'h-[36px] px-[14px] mobile:px-[10px] rounded-full border text-[14px] focus-visible:ring-2 focus-visible:ring-btnPrimary',
+              'h-[36px] px-[14px] mobile:px-[10px] rounded-full border text-[14px]',
               filter === f.key
                 ? 'border-btnPrimary bg-btnPrimary text-white'
                 : 'border-newBorder hover:bg-newBgColorInner'
@@ -727,7 +740,7 @@ const WeekList: FC<{
           </>
         )}
         {!manualOnly && shown.length > 0 && (
-          <a href="#weekly-posts" className="ml-[6px] text-newTextColor underline focus-visible:ring-2 focus-visible:ring-btnPrimary">
+          <a href="#weekly-posts" className="ml-[6px] text-newTextColor underline">
             Jump to posts
           </a>
         )}
