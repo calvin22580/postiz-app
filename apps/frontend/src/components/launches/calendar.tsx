@@ -1471,7 +1471,8 @@ export const CalendarItem: FC<{
             {/* OURS (2026-12-15): explain where to move assistant posts, including on touch screens */}
             {assistant && <span className="text-[12px]">Open editor to move</span>}
           </div>
-            <div className="w-full relative">
+            {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. */}
+            <div className={clsx('w-full relative', assistant && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
                 {stripHtmlValidation('none', post.content, false, true, false) ||
                   t('no_content', 'no content')}
