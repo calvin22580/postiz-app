@@ -97,7 +97,7 @@ function setupSteps(client: Client, setup: Setup) {
   if (canOfferSetup(client, url)) {
     // The Codex add command can launch OAuth. Only show it in the owner's UI.
     const change = client === 'codex'
-      ? `add just this URL table to my personal ~/.codex/config.toml file. Leave oauth_resource unset. Never run the add or login command.\n[mcp_servers.kanosena]\nurl = "${url}"\nAsk me to run “codex mcp login kanosena” myself, start a fresh session and check /mcp.`
+      ? `use my personal Codex settings. If CODEX_HOME is set, use $CODEX_HOME/config.toml. Otherwise use ~/.codex/config.toml. If the active file is unclear, stop setup and show the manual steps. Add just this URL table. Leave oauth_resource unset. Never run the add or login command.\n[mcp_servers.kanosena]\nurl = "${url}"\nAsk me to run “codex mcp login kanosena” myself, start a fresh session and check /mcp.`
       : `run only “${command(client, url)}” (${client === 'code' ? 'local to this project' : 'my user settings'}). Ask me to reopen ${clients[client]} and sign in myself via ${client === 'code' ? '/mcp' : '/mcp auth kanosena'}.`;
     return `Only if absent, show the exact change and ask my explicit permission. Only after I agree and if supported without starting login, ${change} Change nothing else. If automation is unavailable, explain any supported manual steps.`;
   }

@@ -228,6 +228,8 @@ describe('AI assistants', () => {
     const codex = starterPrompt('codex', setup);
     expect(codex).toContain('[mcp_servers.kanosena]\nurl = "' + url + '"');
     expect(codex).not.toContain('codex mcp add');
+    expect(codex).toContain('If CODEX_HOME is set, use $CODEX_HOME/config.toml. Otherwise use ~/.codex/config.toml.');
+    expect(codex).toContain('If the active file is unclear, stop setup');
     expect(codex).toMatch(/Leave oauth_resource unset/);
     expect(codex).toMatch(/login kanosena.*myself.*fresh session.*check \/mcp/);
     expect(starterPrompt('gemini', setup)).toContain('/mcp auth kanosena');
