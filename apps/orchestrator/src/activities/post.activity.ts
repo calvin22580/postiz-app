@@ -1,3 +1,4 @@
+import { skippedComment, skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
 import { Injectable } from '@nestjs/common';
 import {
   Activity,
@@ -156,6 +157,15 @@ export class PostActivity {
 
   @ActivityMethod()
   async updatePost(id: string, postId: string, releaseURL: string) {
+    // OURS (2026-12-16): only the unsent comment failed, never its live parent.
+    if (!releaseURL && postId === skippedCommentId(id)) {
+      await this._postService.changeState(
+        id,
+        'ERROR',
+        'The post was published without an ID, so the comment was not sent.'
+      );
+      return;
+    }
     await this._postService.updatePost(id, postId, releaseURL);
   }
 
@@ -219,6 +229,7 @@ export class PostActivity {
     integration: Integration,
     posts: Post[]
   ) {
+    if (!postId) return posts.map(skippedComment); // OURS (2026-12-16): one result per unsent comment
     integration = await this._integrationService.decryptTokens(integration);
 
     // kept only for in-flight postWorkflowV108 runs, which set a
@@ -587,6 +598,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async sendWebhooks(postId: string, orgId: string, integrationId: string) {
+    if (!postId) return; // OURS (2026-12-16): a blank release ID could match another post
     // Webhooks are best-effort and run after the post already published, so a
     // failure here must not fail the workflow.
     try {
