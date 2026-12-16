@@ -1,4 +1,4 @@
-import { publishedWithoutMediaId } from '@gitroom/nestjs-libraries/ours/instagram/instagram.recovery'; // OURS (2026-12-16): confirmed publication without an identifiable post
+import { checkInstagramPublishError, publishedWithoutMediaId, UnconfirmedPublish } from '@gitroom/nestjs-libraries/ours/instagram/instagram.recovery'; // OURS (2026-12-16): confirmed publication without an identifiable post
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -123,6 +123,8 @@ export class InstagramProvider
       username: '',
     };
   }
+
+  protected override checkResponseError = checkInstagramPublishError; // OURS (2026-12-16): probe before transport retries
 
   public override handleErrors(
     body: string,
@@ -1044,11 +1046,9 @@ export class InstagramProvider
             )
           ).json());
         } catch (err) {
-          // 2207032 on media_publish: ask Instagram whether the story went
-          // live anyway before failing it
+          // OURS (2026-12-16): either ambiguous error can affect any story.
           if (
-            !(err instanceof BadBody) ||
-            !err.message.includes('Failed to create media') ||
+            !(err instanceof UnconfirmedPublish) ||
             !(await this.igPublishedAfterError(
               mediaCreationId,
               checkToken,
@@ -1123,9 +1123,7 @@ export class InstagramProvider
       // OURS (2026-12-16): neither a failed publish nor its status probe
       // returns the published media ID, including for a single story.
       if (
-        err instanceof BadBody &&
-        (err.message.includes('Failed to create media') ||
-          err.message.includes('blocked')) &&
+        err instanceof UnconfirmedPublish &&
         (await this.igPublishedAfterError(
           creationId!,
           checkToken,

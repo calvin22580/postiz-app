@@ -11,7 +11,7 @@ synthetic comment IDs. Keep the consumer for histories that already contain one.
 
 1. Inventory all pollers, namespaces, autoscaling templates and rollback images.
    Use the commit **Preserve published parents when comment activities fail**
-   as the minimum compatible `main` build. Pin the image digest. Pause provider
+   as the minimum compatible `main` build (`ca59dae3`). Pin the image digest. Pause provider
    polling and drain started mutations before switching. Do not interrupt a
    publish, reset a workflow or resubmit an ambiguous result.
 2. Replace every `main` poller with the compatible build or its successor. Use

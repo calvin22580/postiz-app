@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Integration } from '@prisma/client';
 import { InstagramProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.provider';
 import { InstagramStandaloneProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.standalone.provider';
-import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { BadBody, SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+
+vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: vi.fn() }));
 
 const account = { internalId: 'account', profile: 'owner' } as Integration;
 const single = { type: 'graph.facebook.com', postType: 'single' as const, containers: ['container'] };
@@ -19,6 +21,7 @@ function graph(...responses: (object | number)[]) {
   const request = vi.fn(async (_url: string, _init?: RequestInit) => {
     const next = responses.shift();
     if (!next) throw new Error('Unexpected request');
+    if (next instanceof Response) return next;
     return typeof next === 'number'
       ? Response.json({ error: { error_subcode: next } }, { status: 400 })
       : Response.json(next);
@@ -110,5 +113,79 @@ describe('Instagram published without a media ID', () => {
     expect(await ig.comment('account', '', undefined, 'test', [], account)).toEqual([]);
     expect(await ig.postAnalytics('account', 'test', '', 7)).toEqual([]);
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+const rejected = (status: number, error_subcode: number, message: string) =>
+  Response.json({ error: { error_subcode, message } }, { status });
+
+describe('Instagram media_publish transport', () => {
+  it.each([
+    [429, 2207032, 'Rate limit'],
+    [429, 2207051, 'rate_limit_exceeded'],
+    [500, 2207051, 'An unknown error occurred'],
+    [400, 2207032, 'Rate limit'],
+  ] as const)('probes before retry for HTTP %i with %i', async (status, code, message) => {
+    const request = graph(rejected(status, code, message), published);
+    const result = await new InstagramProvider().finalizePost('test', single, account);
+    expect(result).toEqual(unknown);
+    expect(request.mock.calls.map(([url, init]) => [new URL(url).pathname.split('/').at(-1), init?.method]))
+      .toEqual([['media_publish', 'POST'], ['container', undefined]]);
+  });
+
+  it('probes when Graph includes the code only in its error message', async () => {
+    const request = graph(
+      Response.json({ error: { message: 'An unknown error occurred (2207051)' } }, { status: 500 }),
+      published
+    );
+    expect(await new InstagramProvider().finalizePost('test', single, account)).toEqual(unknown);
+    expect(request.mock.calls).toHaveLength(2);
+    expect(request.mock.calls[1][0]).toContain('/container?');
+  });
+
+  it('probes a blocked final story without adopting the first story ID', async () => {
+    const request = graph(ready, live, ready, 2207051, published);
+    expect(await new InstagramStandaloneProvider().finalizePost(
+      'test', { ...stories, type: 'graph.instagram.com' }, account
+    )).toEqual(unknown);
+    expect(request.mock.calls).toHaveLength(5);
+    expect(request.mock.calls[4][0]).toContain('/last?');
+    expect(request.mock.calls[4][1]?.method).toBeUndefined();
+  });
+
+  it('does not re-send an unconfirmed blocked story or continue to the next one', async () => {
+    const request = graph(ready, rejected(429, 2207051, 'An unknown error occurred'), ready);
+    await expect(new InstagramProvider().finalizePost('test', stories, account)).rejects.toBeInstanceOf(BadBody);
+    expect(request.mock.calls).toHaveLength(3);
+    expect(request.mock.calls[2][0]).toContain('/first?');
+    expect(request.mock.calls[2][1]?.method).toBeUndefined();
+  });
+
+  it('retains the default transport for a different provider', async () => {
+    class OtherProvider extends SocialAbstract {
+      identifier = 'other';
+    }
+    const request = graph(rejected(429, 2207032, 'Rate limit'), live);
+    const response = await new OtherProvider().fetch('https://example.invalid/media_publish');
+    expect(await response.json()).toEqual(live);
+    expect(request.mock.calls).toHaveLength(2);
+  });
+
+  it('leaves an inconclusive carousel probe failed without a second publish', async () => {
+    const request = graph(
+      Response.json({ error: { code: 2207032 } }, { status: 429 }),
+      { status_code: 'IN_PROGRESS' }
+    );
+    await expect(new InstagramProvider().finalizePost('test', carousel, account)).rejects.toBeInstanceOf(BadBody);
+    expect(request.mock.calls).toHaveLength(2);
+    expect(request.mock.calls[1][0]).toContain('/parent?');
+    expect(request.mock.calls[1][1]?.method).toBeUndefined();
+  });
+
+  it('retains normal retries on read-only status requests', async () => {
+    const request = graph(rejected(429, 2207032, 'Rate limit'), published);
+    expect(await new InstagramProvider().checkPostStatus('test', single, account)).toEqual(unknown);
+    expect(request.mock.calls).toHaveLength(2);
+    expect(request.mock.calls[1][0]).toBe(request.mock.calls[0][0]);
   });
 });
