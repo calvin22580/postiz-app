@@ -74,3 +74,56 @@ details out of the evidence.
   described in [Payments with Stripe](../README.md#payments-with-stripe-ours_billing_modestripe).
   Verify rollback can close checkout while leaving management, cancellation
   and signed payment updates available. Obtain release approval separately.
+
+## Isolated scheduler tests
+
+<!-- OURS (2026-12-16): test-only monthly catalogue, separate from legacy Pro. -->
+
+Use a disposable local database with fictional businesses, no production
+bindings and no AI, search or publishing credentials. The default catalogue
+is unchanged. Set `OURS_SCHEDULER_TEST_ONLY=true` only in this isolated
+environment. `OURS_BILLING_MODE=test` simulates changes immediately without
+a card. The existing `stripe` mode requires a test key and webhook secret.
+The automated tests stub Stripe and sign fictional events locally. Do not
+use a live account. A live key, even with live payments allowed, or missing
+configuration closes new checkout with this flag. Autumn retains its own
+catalogue. Registration, trial admission and deployment settings do not change.
+
+The same Plan and usage screen and `PUT /ours/plan` serve both catalogues.
+The API's existing `monthlyPence` field holds cents when currency is USD.
+Use one fixed, licensed monthly price per product, quantity one. Never
+reuse the legacy Pro price or switch portal.
+
+| Test plan | USD per month | Channels | Monthly lookup key |
+| --- | ---: | ---: | --- |
+| Standard | 29 | 5 | `ours_plan_scheduler_standard_monthly` |
+| Team | 39 | 10 | `ours_plan_scheduler_team_monthly` |
+| Pro | 49 | 30 | `ours_plan_scheduler_pro_monthly` |
+| Ultimate | 99 | 100 | `ours_plan_scheduler_ultimate_monthly` |
+
+Prices and channels match the [official catalogue](https://postiz.com/pricing)
+and [upstream configuration](../../libraries/nestjs-libraries/src/database/prisma/subscriptions/pricing.ts)
+checked 16/12/2026. The public annual equivalents are rounded. The code lists
+annual totals of $278, $374, $470 and $950. Annual checkout stays disabled
+pending verification of actual invoices and the full renewal lifecycle.
+
+The existing local trial defaults to 14 days, three channels and 15 new
+channel schedules total. Switching on tests reuses the trial clock and usage.
+The paid test ceiling of 1,000,000 new channel schedules per billing month
+matches the upstream counter and is provisional. Keep the Calendar checks
+and provider restrictions. The scheduler trial and plans grant no generation,
+AI spend or paid search allowance. No other upstream benefits are implied.
+
+For a separately authorised Stripe sandbox, require the signed events above
+plus `checkout.session.async_payment_succeeded` and
+`checkout.session.async_payment_failed`. An unpaid completion binds the
+reservation. Only a fresh matching subscription and verified paid invoice
+can activate a plan. Test first purchase, monthly renewal, management and
+cancellation. Stripe plan switching and proration are excluded from this test.
+
+Set `OURS_TRIAL_ONLY=true` first to stop new purchases while keeping the test
+catalogue, webhook processing and management available. Resolve open sessions
+and cancel sandbox subscriptions before removing the scheduler flag. Removing
+it stops new scheduler grants. Stored scheduler plans retain scheduling-only
+limits and their USD display, and terminal updates still apply. Do not mix
+legacy Stripe subscriptions into the disposable test database.

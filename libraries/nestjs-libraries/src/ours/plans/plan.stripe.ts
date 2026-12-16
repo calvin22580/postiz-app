@@ -1,3 +1,4 @@
+// OURS (2026-12-16): scheduler test checkout accepts monthly USD only.
 // OURS: paying for a plan with Stripe (payments milestone). Only used when
 // OURS_BILLING_MODE=stripe and a usable key is set (see billingMode in
 // plans.config.ts: a live key also needs OURS_STRIPE_ALLOW_LIVE=true).
@@ -12,11 +13,16 @@
 // - Prices are found by lookup key (stripeLookupKey) and must match the
 //   amount and currency on our plan cards, so the owner is never charged a
 //   different price from the one we show.
+import { schedulerPlan } from './scheduler.plans';
 import { HttpException, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import Stripe from 'stripe';
 import {
   PAID_PLANS,
+  billingMode,
+  checkoutPlans,
+  schedulerTestMode,
+  trialOnlyMode,
   PlanDefinition,
   planForStripeLookupKey,
   pricingDisplay,
@@ -49,11 +55,13 @@ export const TERMINAL_SUBSCRIPTION_STATUSES: Stripe.Subscription.Status[] = ['ca
 // Stripe events that can change a subscription. Each one is handled by
 // reading the subscription fresh, so the order they arrive in doesn't matter;
 // the plan repository makes sure the order they finish in doesn't either.
-// The two checkout.session ones also settle the record of their own payment
+// Checkout events also settle the record of their own payment
 // page (checkoutOutcomeFor); expired has to be switched on for the webhook
 // endpoint in Stripe (ours/README.md).
 export const STRIPE_PLAN_EVENTS = [
   'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
+  'checkout.session.async_payment_failed',
   'checkout.session.expired',
   'invoice.paid',
   'customer.subscription.created',
@@ -125,6 +133,10 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     email?: string,
     openCheckout?: () => Promise<(checkoutId: string) => Promise<void>>
   ): Promise<PlanChangeResult> {
+    if (trialOnlyMode() || !checkoutPlans().some((p) => p.key === plan.key) ||
+        (schedulerPlan(plan.key) && (billingMode() !== 'stripe' || !this.isTest()))) {
+      throw new HttpException(CHECKOUT_FAILED, 403);
+    }
     if (current?.externalId && current.paymentProvider !== this.name) {
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
@@ -144,6 +156,9 @@ export class StripePaymentProvider implements PlanPaymentProvider {
           throw new HttpException(CHECKOUT_FAILED, 502);
         }
         const manage = async () => ({ status: 'redirect' as const, url: await this.managementPage(customer) });
+        // Existing subscriptions use the checked cancellation-only portal.
+        // Never send these tests through the legacy upgrade configuration.
+        if (schedulerPlan(plan.key)) return await manage();
         if (has_more !== false || existing.length !== 1 || existing[0].id !== source.id ||
             subscription.status !== 'active' || subscription.pending_update || subscription.pause_collection) {
           return await manage();
@@ -328,12 +343,21 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       id = invoiceSubscriptionId(object, live);
     } else if (event.type.startsWith('customer.subscription.') && object?.object === 'subscription') {
       id = object.id;
-    } else if (event.type === 'checkout.session.completed' && object?.object === 'checkout.session') {
+    } else if ((event.type === 'checkout.session.completed' ||
+                event.type === 'checkout.session.async_payment_succeeded' ||
+                event.type === 'checkout.session.async_payment_failed') && object?.object === 'checkout.session') {
+      // A completed page can still be unpaid. Keep the reservation tied to
+      // its subscription and wait for confirmed payment or a terminal event.
+      if (event.type === 'checkout.session.async_payment_failed' || object.payment_status === 'unpaid') return null;
+      if (schedulerTestMode() && (object.payment_status !== 'paid' || !checkoutOutcomeFor(event))) return null;
       id = referenceId(object.subscription);
     }
     if (!id) return null;
     const subscription = await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] });
     if (subscription.id !== id || subscription.livemode !== live) return null;
+    if (schedulerTestMode() && object?.object === 'checkout.session' &&
+        (subscription.metadata?.organizationId !== object.client_reference_id ||
+         subscription.metadata?.plan !== object.metadata?.plan)) return null;
     return subscription;
   }
 
@@ -341,7 +365,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   // our monthly tiers. Never carry payment evidence between deliveries.
   private async creditedInvoices(sub: Stripe.Subscription): Promise<Stripe.Invoice[]> {
     const previous: Stripe.Invoice[] = [];
-    if (sub.status !== 'active' || sub.pending_update || sub.pause_collection || !planForItem(sub)) return previous;
+    if (sub.status !== 'active' || sub.pending_update || sub.pause_collection ||
+        schedulerTestMode() || !planForItem(sub)) return previous;
     let invoice = sub.latest_invoice;
     while (invoice && typeof invoice !== 'string' && previous.length < PAID_PLANS.length - 1) {
       if (invoice.billing_reason !== 'subscription_update' || !settled(sub, invoice)) break;
@@ -537,8 +562,10 @@ const invoiceSubscriptionId = (invoice: Stripe.Invoice & { subscription?: unknow
 // the paid subscription. Compare decimal strings without rounding fractions.
 const planForPrice = (price: Stripe.Price | undefined, live: boolean) => {
   const plan = planForStripeLookupKey(price?.lookup_key);
+  const scheduler = plan && schedulerPlan(plan.key);
   if (!plan || typeof price?.id !== 'string' || !price.id.trim() ||
-      price.livemode !== live || price.currency !== pricingDisplay().currency.toLowerCase() ||
+      (scheduler && live) || price.livemode !== live ||
+      price.currency !== (scheduler ? 'usd' : pricingDisplay().currency.toLowerCase()) ||
       price.unit_amount !== plan.monthlyPence || price.custom_unit_amount != null ||
       price.type !== 'recurring' || price.billing_scheme !== 'per_unit' || price.transform_quantity != null ||
       price.recurring?.interval !== 'month' || price.recurring.interval_count !== 1 ||
@@ -643,6 +670,8 @@ export const billingUpdateFor = (
     const plan = planForItem(subscription);
     const invoice = subscription.latest_invoice;
     if (!plan || !invoice || typeof invoice === 'string') return { state: 'ignore' };
+    if (schedulerPlan(plan.key) && (invoice.billing_reason === 'subscription_update' ||
+        subscription.metadata.plan !== plan.key)) return { state: 'ignore' };
     const priceId = subscription.items.data[0].price.id;
     if (!paidForItem(subscription, invoice, previous, priceId)) return { state: 'ignore' };
     return {
@@ -682,7 +711,8 @@ export const billingUpdateFor = (
 // An expired page can't have started one. Anything else gives null, so no
 // page record is settled by it.
 export const checkoutOutcomeFor = (event: Stripe.Event): CheckoutOutcome | null => {
-  if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.expired') {
+  if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.expired' &&
+      event.type !== 'checkout.session.async_payment_succeeded' && event.type !== 'checkout.session.async_payment_failed') {
     return null;
   }
   const session = event.data.object as Stripe.Checkout.Session;
@@ -694,7 +724,7 @@ export const checkoutOutcomeFor = (event: Stripe.Event): CheckoutOutcome | null 
     return null;
   }
   const subscription = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id;
-  if (event.type === 'checkout.session.completed') {
+  if (event.type !== 'checkout.session.expired') {
     return session.status === 'complete' && subscription ? { orgId, checkoutId: session.id, subscription } : null;
   }
   return session.status === 'expired' && !subscription ? { orgId, checkoutId: session.id } : null;

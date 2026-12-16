@@ -62,6 +62,19 @@ afterEach(() => {
 });
 
 describe('TrialOnlyCheckoutGuard', () => {
+  // OURS (2026-12-16): only PlanService can start scheduler checkout.
+  it('keeps upstream checkout closed during scheduler tests and respects trial-only', () => {
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+    vi.stubEnv('OURS_BILLING_MODE', 'test');
+    expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'POST'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.embedded, 'POST'));
+    expect(guard.canActivate(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'))).toBe(true);
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'));
+    expect(guard.canActivate(ctx(PlanController, PlanController.prototype.manageBilling, 'GET'))).toBe(true);
+    expect(guard.canActivate(ctx(StripeWebhookController, StripeWebhookController.prototype.webhook, 'POST'))).toBe(true);
+  });
+
   it('isolates Autumn from payment routes, provider webhooks and upstream grants', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'autumn-sandbox');
     const blocked: RouteSpec[] = [

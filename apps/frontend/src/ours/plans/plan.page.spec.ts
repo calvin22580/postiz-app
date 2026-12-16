@@ -299,3 +299,24 @@ describe('PlanPage default off (trialOnly=false)', () => {
     expect(screen.getByTestId('plan-contact').textContent).toContain('To change your plan, email');
   });
 });
+
+// OURS (2026-12-16): show the test price and limits without legacy benefits.
+it('labels monthly scheduler tests and shows only the supported allowances', () => {
+  state.overview = {
+    ...makeOverview({
+      billing: { mode: 'stripe', trialOnly: false, testPayments: true, canChange: true },
+      plan: { summary: 'Schedule your own posts.' },
+      plans: [{ key: 'scheduler_pro', name: 'Pro', monthlyPence: 4900, summary: 'Calendar',
+        limits: { postsScheduled: 1_000_000, channels: 30 } }],
+    }),
+    scheduler: true,
+    pricing: { currency: 'USD', locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
+    usage: [{ key: 'postsScheduled', title: 'Posts scheduled', used: 2, limit: 15 }],
+  };
+  const { container } = render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-test-payments').textContent).toContain('No real money');
+  expect(screen.getByTestId('plan-option').textContent).toContain('$49 a month');
+  expect(screen.getByTestId('plan-option').textContent).toContain('30 connected channels');
+  expect(screen.getByTestId('plan-options').textContent).toContain('provisional');
+  expect(container.textContent).not.toMatch(/unlimited|weekly drafts|branded graphics|website read|yearly/i);
+});

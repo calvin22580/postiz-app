@@ -12,13 +12,15 @@ export interface PlanCard {
   key: string;
   name: string;
   summary: string;
-  // per month in pence, before VAT; null for the free trial
+  // per month in minor currency units, before VAT; null for the free trial
   monthlyPence: number | null;
   limits: Partial<Record<MetricKey, number>> & Record<'channels', number>;
 }
 
 export interface PlanOverview {
   organizationId: string;
+  // OURS (2026-12-16): scheduling-only test offers use USD minor units.
+  scheduler?: boolean;
   autumn?: {
     unstarted: boolean;
     credits: { used: number; limit: number };

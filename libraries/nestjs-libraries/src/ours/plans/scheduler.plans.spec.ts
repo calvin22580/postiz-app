@@ -1,0 +1,147 @@
+// OURS (2026-12-16): no network, keys or production account required.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import type Stripe from 'stripe';
+import { pricing } from '../../database/prisma/subscriptions/pricing';
+import { ChangePlanDto } from './dtos/plan.dto';
+import { PlanService } from './plan.service';
+import { billingUpdateFor, StripePaymentProvider } from './plan.stripe';
+import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
+import { AI_METRICS, checkoutPlans, PAID_PLANS, TRIAL_PLAN } from './plans.config';
+import { SCHEDULER_PLANS } from './scheduler.plans';
+
+const standard = SCHEDULER_PLANS[0];
+const enable = () => vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+const stripe = () => {
+  enable();
+  vi.stubEnv('OURS_BILLING_MODE', 'stripe');
+  vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'rk_test_fixture');
+  vi.stubEnv('OURS_STRIPE_WEBHOOK_SECRET', 'whsec_fixture');
+};
+
+const service = (channels = 0) => {
+  let row = { plan: 'trial', startedAt: new Date(), trialEndsAt: new Date(Date.now() + 86400000), paymentProvider: 'none' };
+  const repo = {
+    getPlan: vi.fn(async () => row),
+    setPlan: vi.fn(async (_org: string, plan: string, paymentProvider: string) =>
+      row = { ...row, plan, paymentProvider, trialEndsAt: null }),
+    getUsage: async () => ({}),
+    aiSpendUsd: async () => 0,
+    billingForManagement: async () => null as null,
+  };
+  return { repo, plans: new PlanService(repo as never, { getIntegrationsList: async () => Array(channels) } as never) };
+};
+
+beforeEach(() => {
+  vi.stubEnv('OURS_BILLING_MODE', 'test');
+  vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
+  vi.stubEnv('OURS_TRIAL_ONLY', undefined);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+it('uses distinct monthly keys and checks the four amounts and finite caps against upstream', () => {
+  expect(SCHEDULER_PLANS.map(p => [p.name, p.monthlyPence, p.limits.channels])).toEqual([
+    ['Standard', 2900, 5], ['Team', 3900, 10], ['Pro', 4900, 30], ['Ultimate', 9900, 100],
+  ]);
+  for (const plan of SCHEDULER_PLANS) {
+    const reference = pricing[plan.name.toUpperCase()];
+    expect(plan.key).toBe('scheduler_' + plan.name.toLowerCase());
+    expect(validateSync(plainToInstance(ChangePlanDto, { plan: plan.key }))).toEqual([]);
+    expect(plan.monthlyPence).toBe(reference.month_price * 100);
+    expect(plan.limits.channels).toBe(reference.channel);
+    expect(plan.limits.postsScheduled).toBe(reference.posts_per_month);
+  }
+});
+
+it('keeps the old catalogue by default, closes on misconfiguration and rejects stale or unauthorised requests', async () => {
+  const { plans, repo } = service();
+  expect(checkoutPlans()).toBe(PAID_PLANS);
+  await expect(plans.changePlan('org', standard.key, true)).rejects.toMatchObject({ status: 400 });
+  enable();
+  await expect(plans.changePlan('org', 'pro', true)).rejects.toMatchObject({ status: 400 });
+  await expect(plans.changePlan('org', standard.key, false)).rejects.toMatchObject({ status: 403 });
+  vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+  await expect(plans.changePlan('org', standard.key, true)).rejects.toMatchObject({ status: 403 });
+  vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+  vi.stubEnv('OURS_BILLING_MODE', 'autumn-sandbox');
+  expect(checkoutPlans()).toBe(PAID_PLANS);
+  vi.stubEnv('OURS_BILLING_MODE', 'off');
+  expect(checkoutPlans()).toEqual([]);
+  stripe();
+  vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_live_fictional');
+  vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', 'true');
+  expect(checkoutPlans()).toEqual([]);
+  await expect(plans.changePlan('org', standard.key, true)).rejects.toMatchObject({ status: 400 });
+  expect(repo.getPlan).not.toHaveBeenCalled();
+  expect(billingUpdateFor(paidSubscription({}, standard, 'usd'))).toEqual({ state: 'ignore' });
+});
+
+it.each(SCHEDULER_PLANS)('applies $name only in the test catalogue and survives rollback without AI access', async plan => {
+  enable();
+  const { plans } = service(plan.limits.channels);
+  const trial = await plans.overview('org', true);
+  expect(trial).toMatchObject({ scheduler: true, pricing: { currency: 'USD' }, channels: { limit: 3 },
+    usage: [{ key: 'postsScheduled', limit: 15 }], fairUseReached: false });
+  expect(trial.plans.map(p => p.key)).toEqual(SCHEDULER_PLANS.map(p => p.key));
+  expect(TRIAL_PLAN.limits.captionWeeks).toBeGreaterThan(0);
+  await expect(plans.claim('org', 'captionWeeks')).rejects.toMatchObject({ status: 403 });
+  const active = await plans.changePlan('org', plan.key, true);
+  expect(active.plan).toMatchObject({ key: plan.key, monthlyPence: plan.monthlyPence, status: 'active' });
+  await expect(plans.assertCanAddChannel('org')).rejects.toMatchObject({ status: 403 });
+  vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'false');
+  expect(await plans.overview('org', true)).toMatchObject({
+    plan: { key: plan.key }, plans: [], pricing: { currency: 'USD' }, billing: { canChange: false },
+  });
+  await expect(plans.changePlan('org', 'starter', true)).rejects.toMatchObject({ status: 403 });
+  for (const metric of AI_METRICS) await expect(plans.claim('org', metric)).rejects.toMatchObject({ status: 403 });
+  await expect(plans.assertCanSpendOnSearchData('org')).rejects.toMatchObject({ status: 403 });
+});
+
+it.each(SCHEDULER_PLANS)('opens only the matching $name USD monthly price and verifies its invoice', async plan => {
+  stripe();
+  const price = monthlyPrice(plan, 'usd');
+  const list = vi.fn(async () => ({ data: [price] }));
+  const create = vi.fn(async () => ({ id: 'cs_fixture', url: 'https://fixture.invalid' }));
+  const provider = new StripePaymentProvider({
+    prices: { list }, customers: { search: async () => ({ data: [{ id: 'cus_1' }] }) },
+    subscriptions: { list: async () => ({ data: [] as Stripe.Subscription[], has_more: false }) }, checkout: { sessions: { create } },
+  } as unknown as Stripe);
+  const checkout = () => provider.changePlan('org-1', plan, null);
+  await checkout();
+  expect(list).toHaveBeenCalledWith({ lookup_keys: ['ours_plan_' + plan.key + '_monthly'], active: true, limit: 1 });
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({
+    mode: 'subscription', currency: 'usd', line_items: [{ price: price.id, quantity: 1 }],
+    subscription_data: { metadata: { organizationId: 'org-1', plan: plan.key } },
+  }));
+  expect(billingUpdateFor(paidSubscription({}, plan, 'usd'))).toMatchObject({ state: 'live', planKey: plan.key });
+  for (const change of [{ currency: 'gbp' }, { unit_amount: 1 }, { livemode: true },
+    { recurring: { ...price.recurring, interval: 'year' } }]) {
+    const sub = paidSubscription({}, plan, 'usd');
+    Object.assign(sub.items.data[0].price, change);
+    list.mockResolvedValueOnce({ data: [sub.items.data[0].price] });
+    await expect(checkout()).rejects.toMatchObject({ status: 502 });
+    expect(billingUpdateFor(sub)).toEqual({ state: 'ignore' });
+  }
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it('checks payment status and ownership before using a delayed payment notification', async () => {
+  stripe();
+  const sub = paidSubscription({}, standard, 'usd');
+  const retrieve = vi.fn(async () => sub);
+  const provider = new StripePaymentProvider({ subscriptions: { retrieve } } as unknown as Stripe);
+  const event = (type: string, payment_status: string, orgId = 'org-1') => ({
+    type, livemode: false, data: { object: {
+      object: 'checkout.session', mode: 'subscription', id: 'cs_1', status: 'complete', subscription: sub.id,
+      payment_status, client_reference_id: orgId, metadata: { organizationId: orgId, plan: standard.key },
+    } },
+  }) as unknown as Stripe.Event;
+  expect(await provider.subscriptionFor(event('checkout.session.completed', 'unpaid'))).toBeNull();
+  expect(await provider.subscriptionFor(event('checkout.session.async_payment_failed', 'unpaid'))).toBeNull();
+  expect(retrieve).not.toHaveBeenCalled();
+  expect(await provider.subscriptionFor(event('checkout.session.completed', 'paid', 'org-2'))).toBeNull();
+  expect(await provider.subscriptionFor(event('checkout.session.async_payment_succeeded', 'paid'))).toBe(sub);
+});

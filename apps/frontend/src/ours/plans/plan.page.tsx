@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-16): Show only Calendar allowances for scheduler tests.
 // OURS (2026-12-16): Distinguish new schedules from posts already in the queue.
 // OURS: "Plan and usage" (Milestone 7). What the owner's plan includes, how
 // much of it they've used this month, and the plans they can move to.
@@ -99,10 +100,11 @@ const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'attention'; test
   </div>
 );
 
-const Meter: FC<{ title: string; used: number; limit: number; note?: string; testId: string }> = ({
+const Meter: FC<{ title: string; used: number; limit: number; locale?: string; note?: string; testId: string }> = ({
   title,
   used,
   limit,
+  locale,
   note,
   testId,
 }) => {
@@ -113,7 +115,7 @@ const Meter: FC<{ title: string; used: number; limit: number; note?: string; tes
       <div className="flex flex-wrap items-baseline justify-between gap-x-[12px]">
         <span className="text-[15px]">{title}</span>
         <span className="text-[14px] tabular-nums text-textItemBlur">
-          {used} of {limit}
+          {used.toLocaleString(locale)} of {limit.toLocaleString(locale)}
           {full ? ', all used' : ''}
         </span>
       </div>
@@ -140,16 +142,16 @@ const daysLeft = (date: string) =>
 
 const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
   const { plan, period, pricing, billing } = data;
-  const trialOnly = billing.trialOnly;
+  const trialOnly = billing.trialOnly || !data.plans.length;
   const remaining = plan.status === 'trial' && plan.trialEndsAt ? daysLeft(plan.trialEndsAt) : 0;
-  const summary = trialOnly && plan.status === 'trial'
+  const summary = !data.scheduler && trialOnly && plan.status === 'trial'
     ? 'Write your own posts in Calendar or use your business profile for weekly drafts.'
     : trialOnly && plan.status === 'ended' ? 'Your plan has ended.' : plan.summary;
   return (
     <Card testId="plan-current">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
-          <span className="text-[13px] text-textItemBlur">Your plan</span>
+          <span className="text-[13px] text-textItemBlur">{data.scheduler ? 'Your test plan' : 'Your plan'}</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name">
             {plan.name}
           </h2>
@@ -182,13 +184,13 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
         <Notice tone="attention" testId="plan-ended">
           {trialOnly ? (
             <>
-              Your plan ended on {formatDate(plan.trialEndsAt)}. Posts you’ve already scheduled still go out. Writing
-              and scheduling new posts is paused, and starting a new paid plan isn’t available in the app right now.
+              Your plan ended on {formatDate(plan.trialEndsAt)}. We’ll still try to publish scheduled posts unless you
+              cancel them. New scheduling is paused and starting a new paid plan isn’t available in the app right now.
             </>
           ) : (
             <>
-              Your plan ended on {formatDate(plan.trialEndsAt)}. Your posts already scheduled still go out. Choose a
-              plan below to keep writing and scheduling new ones.
+              Your plan ended on {formatDate(plan.trialEndsAt)}. We’ll still try to publish scheduled posts unless you
+              cancel them. Choose a plan below to resume scheduling.
             </>
           )}
         </Notice>
@@ -301,13 +303,14 @@ const Usage: FC<{ data: PlanOverview }> = ({ data }) => (
           : data.plan.key === 'trial' ? 'Used in your free trial' : 'Used this month'}
       </h2>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        A week, website read or post that fails isn’t counted. A new version of a post counts once it’s
-        written, even if we decide not to keep it.
+        {data.scheduler
+          ? 'Scheduling a post on three channels uses three places. Cancelling a post doesn’t restore those places.'
+          : 'A week, website read or post that fails isn’t counted. A new version of a post counts once it’s written, even if we decide not to keep it.'}
       </p>
     </div>
     <ul className="flex flex-col gap-[18px]">
       {data.usage.map((u) => (
-        <Meter key={u.key} title={u.title} used={u.used} limit={u.limit} testId={`plan-meter-${u.key}`} />
+        <Meter key={u.key} title={u.title} used={u.used} limit={u.limit} locale={data.pricing.locale} testId={`plan-meter-${u.key}`} />
       ))}
       <Meter
         title="Connected channels"
@@ -365,7 +368,9 @@ const PlanOption: FC<{
             <span aria-hidden="true" className="text-textItemBlur">
               ·
             </span>
-            <span>{included[k](card.limits[k]!)}</span>
+            <span>{data.scheduler && k === 'postsScheduled'
+              ? `${card.limits[k]!.toLocaleString(data.pricing.locale)} new channel schedules a month in this test`
+              : included[k](card.limits[k]!)}</span>
           </li>
         ))}
       </ul>
@@ -438,10 +443,13 @@ const Plans: FC<{
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           {sandbox
             ? 'These monthly prices are for comparison only. Changing your test plan won’t cost you anything.'
-            : 'Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing is ever posted without your approval.'}
+            : data.scheduler
+              ? 'Monthly test prices in US dollars. Scheduling limits are provisional. These plans don’t include AI writing.'
+              : 'Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing is ever posted without your approval.'}
         </p>
       </div>
-      <ul className="grid grid-cols-3 gap-[16px] tablet:grid-cols-1 mobile:grid-cols-1">
+      <ul className={clsx('grid gap-[16px] tablet:grid-cols-1 mobile:grid-cols-1',
+        data.scheduler ? 'grid-cols-2' : 'grid-cols-3')}>
         {cards.map((card) => (
           <PlanOption key={card.key} card={card} data={data} busy={locked ? 'locked' : busy} onChoose={choose} />
         ))}
@@ -519,7 +527,7 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
   const trialOnly = Boolean(data?.billing.trialOnly);
   // no second checkout while the first one is still being confirmed
   const confirming = handleReturn && returned === 'success' && !waitedEnough && data.plan.status !== 'active';
-  const options = data && !trialOnly && (
+  const options = data && !trialOnly && (sandbox || data.plans.length > 0) && (
     <Plans
       key={data.billing.mode}
       data={data}
@@ -600,8 +608,7 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
               <Notice testId="plan-checkout-done">Thank you. Your payment went through and your plan is ready.</Notice>
             ) : waitedEnough ? (
               <Notice tone="attention" testId="plan-checkout-slow">
-                Your payment went through, but your plan hasn’t updated yet. Please refresh in a minute, or get in
-                touch if it still hasn’t changed.
+                We haven’t confirmed your payment yet. Please refresh in a minute or get in touch before trying again.
               </Notice>
             ) : (
               <Notice testId="plan-checkout-waiting">Thank you. We’re setting up your plan, which takes a moment.</Notice>

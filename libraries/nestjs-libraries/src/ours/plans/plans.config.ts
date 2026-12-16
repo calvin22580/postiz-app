@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Separate recognised plan keys from the isolated test catalogue.
 // OURS: our plans (Milestone 7). Prices and allowances live here, in code,
 // beside upstream's pricing.ts (USD, Stripe-only, left untouched).
 //
@@ -6,6 +7,8 @@
 //
 // Allowances reset each month on the customer's billing date: the day their
 // paid plan started (plan.service.ts usagePeriod).
+
+import { SCHEDULER_PLANS } from './scheduler.plans';
 
 // What we count each month. Labels are written to finish the sentence
 // "You've used all 5 …" and to sit under a meter on the plan screen.
@@ -67,7 +70,7 @@ export interface PlanDefinition {
   name: string;
   // one plain line for the plan card
   summary: string;
-  // price per month in pence, before VAT (null for the trial)
+  // price per month in minor currency units, before VAT (null for the trial)
   monthlyPence: number | null;
   limits: PlanLimits;
 }
@@ -134,6 +137,10 @@ export const PAID_PLANS: PlanDefinition[] = [
     },
   },
 ];
+
+// Recognition is independent of sale. A stored scheduler key must never
+// fall back to Starter (and unlock generation) when the test ends.
+export const KNOWN_PAID_PLANS = [...PAID_PLANS, ...SCHEDULER_PLANS];
 
 // New organisations start here. Enough to see one full week on every
 // platform.
@@ -238,9 +245,25 @@ export const billingMode = (env: NodeJS.ProcessEnv = process.env): BillingMode =
 export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
   env.OURS_TRIAL_ONLY === 'true';
 
+// A mistaken opt-in on a live or unconfigured server must close checkout,
+// never offer a different catalogue. Autumn has its own fixed sandbox.
+export const schedulerTestRequested = () => process.env.OURS_SCHEDULER_TEST_ONLY === 'true';
+
+export const schedulerTestMode = () => {
+  if (!schedulerTestRequested()) return false;
+  const mode = billingMode();
+  return mode === 'test' || (mode === 'stripe' && stripeTestKey());
+};
+
+export const checkoutPlans = () => {
+  if (autumnSandboxMode() || !schedulerTestRequested()) return PAID_PLANS;
+  return schedulerTestMode() ? SCHEDULER_PLANS : [];
+};
+
 // The Stripe price for a plan is found by this lookup key, so price ids never
 // need copying into settings. ours/README.md has the setup.
 export const stripeLookupKey = (planKey: string) => `ours_plan_${planKey}_monthly`;
 
 export const planForStripeLookupKey = (lookupKey: string | null | undefined) =>
-  PAID_PLANS.find((p) => stripeLookupKey(p.key) === lookupKey);
+  (schedulerTestMode() && billingMode() === 'stripe' ? SCHEDULER_PLANS : PAID_PLANS)
+    .find((p) => stripeLookupKey(p.key) === lookupKey);

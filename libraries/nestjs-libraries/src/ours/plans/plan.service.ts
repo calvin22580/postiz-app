@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Use one checkout, trial and allowance path for isolated monthly tests.
 // OURS: plans and monthly usage (Milestone 7). Our own features ask this
 // service for one unit of an allowance before doing the work, and give it
 // back when the work didn't happen. Upstream's billing (Stripe, pricing.ts,
@@ -14,6 +15,10 @@ import {
   AI_METRICS,
   autumnSandboxMode,
   billingMode,
+  checkoutPlans,
+  KNOWN_PAID_PLANS,
+  schedulerTestMode,
+  TRIAL_PLAN,
   trialOnlyMode,
   findPlan,
   keepsBillingDate,
@@ -26,6 +31,7 @@ import {
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { schedulerPlan, schedulerTrial } from './scheduler.plans';
 import { BillingUpdate, CheckoutOutcome, paymentProviderFor } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 
@@ -182,7 +188,15 @@ export const planStatus = (
 
 // The next plan up that allows more of something, for the "move to …" hint.
 export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels' | 'trackedSearches') =>
-  PAID_PLANS.find((p) => p.limits[key] > current.limits[key]);
+  offersFor(current).find((p) => p.limits[key] > current.limits[key]);
+
+// Do not convert an existing subscriber between the test and legacy families.
+// Scheduler Stripe tests cover first purchase and management only.
+const offersFor = (plan: PlanDefinition) => {
+  if (plan.key !== TRIAL_PLAN_KEY && !!schedulerPlan(plan.key) !== schedulerTestMode()) return [];
+  if (schedulerPlan(plan.key) && billingMode() === 'stripe') return [];
+  return checkoutPlans();
+};
 
 const metricLabel = (key: MeteredKey) => METRICS.find((m) => m.key === key)!.label;
 
@@ -304,7 +318,8 @@ export class PlanService {
         orgId,
         dayjs(now).add(trialDays(), 'day').toDate()
       ));
-    let plan = findPlan(row.plan);
+    let plan = schedulerPlan(row.plan) ?? findPlan(row.plan);
+    if (plan === TRIAL_PLAN && schedulerTestMode()) plan = schedulerTrial(TRIAL_PLAN);
     if (!plan) {
       // a plan key was renamed in plans.config.ts: never lock the owner out
       this._logger.warn(`Unknown plan "${row.plan}" for org=${orgId}, using ${PAID_PLANS[0].key}`);
@@ -337,6 +352,9 @@ export class PlanService {
     this.assertUsable(row, status);
     const period = allowancePeriod(row, now);
     if (AI_METRICS.includes(metric)) {
+      if (plan.limits[metric] === 0) {
+        throw new HttpException('This plan covers scheduling your own posts only.', PLAN_LIMIT_STATUS);
+      }
       const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
       if (spent >= plan.limits.aiSpendUsd) {
         this._logger.warn(`Fair-use AI limit reached for org=${orgId}: ${spent} USD`);
@@ -478,6 +496,9 @@ export class PlanService {
   async assertCanSpendOnSearchData(orgId: string, now: Date = new Date()) {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
+    if (plan.limits.aiSpendUsd === 0) {
+      throw new HttpException('Search data isn’t included in this plan.', PLAN_LIMIT_STATUS);
+    }
     const period = allowancePeriod(row, now);
     const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
     if (spent >= plan.limits.aiSpendUsd) {
@@ -501,17 +522,19 @@ export class PlanService {
     ]);
     const mode = billingMode();
     const provider = autumn ? null : paymentProviderFor(mode);
+    const offers = offersFor(plan);
     const trialOnly = !autumn && trialOnlyMode();
+    const scheduler = !autumn && (!!schedulerPlan(plan.key) || (plan.key === TRIAL_PLAN_KEY && schedulerTestMode()));
     const pending = canManage && provider?.manageUrl && row.paymentProvider === 'none'
       ? await this._planRepository.billingForManagement(orgId, provider.name)
       : null;
-    const metrics = shownMetrics();
+    const metrics = shownMetrics().filter((m) => !scheduler || m.key === 'postsScheduled');
     let summary = plan.summary;
     if (status === 'ended') {
       summary = trialOnly
         ? 'Your plan has ended.'
         : 'Your plan has ended. Choose one below to keep going.';
-    } else if (trialOnly && plan.key === TRIAL_PLAN_KEY) {
+    } else if (trialOnly && !scheduler && plan.key === TRIAL_PLAN_KEY) {
       summary = status === 'trial-ended'
         ? 'You can still review your saved posts.'
         : 'Your drafts use the details in your business profile. The number of drafts can vary.';
@@ -540,8 +563,8 @@ export class PlanService {
         limit: plan.limits[m.key],
       })),
       channels: { used: channels, limit: plan.limits.channels },
-      fairUseReached: spent >= plan.limits.aiSpendUsd,
-      plans: (trialOnly ? [] : PAID_PLANS).map((p) => ({
+      fairUseReached: !scheduler && spent >= plan.limits.aiSpendUsd,
+      plans: (trialOnly ? [] : offers).map((p) => ({
         key: p.key,
         name: p.name,
         summary: p.summary,
@@ -552,14 +575,15 @@ export class PlanService {
         },
       })),
       metrics: metrics.map((m) => ({ key: m.key, title: m.title })),
-      pricing: pricingDisplay(),
+      pricing: scheduler ? { ...pricingDisplay(), currency: 'USD' } : pricingDisplay(),
+      ...(scheduler && { scheduler: true }),
       billing: autumn ? {
         mode: 'autumn-sandbox' as const, canManage: false, canChange: canManage, testPayments: true, trialOnly: false,
       } : {
         mode,
         trialOnly,
         // only admins change the plan, and only where the app can do it
-        canChange: !trialOnly && mode !== 'off' && canManage && !pending,
+        canChange: !trialOnly && offers.length > 0 && mode !== 'off' && canManage && !pending,
         // card details, invoices and cancelling, on the provider's own page
         canManage:
           canManage && !!provider?.manageUrl && (
@@ -613,7 +637,7 @@ export class PlanService {
     if (trialOnlyMode()) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
-    const plan = PAID_PLANS.find((p) => p.key === key);
+    const plan = checkoutPlans().find((p) => p.key === key);
     if (!plan) {
       throw new HttpException('That plan doesn’t exist.', 400);
     }
@@ -628,7 +652,11 @@ export class PlanService {
         400
       );
     }
-    const { row } = await this.current(orgId);
+    const { row, plan: current } = await this.current(orgId);
+    if (!offersFor(current).includes(plan) ||
+        (schedulerTestMode() && row.paymentProvider !== 'none' && row.paymentProvider !== provider.name)) {
+      throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
+    }
     // A completed first payment page can still be awaiting a decision.
     // Never let a lagging customer search turn that into a second purchase.
     if (provider.manageUrl && (row.paymentProvider === 'none' || row.externalId)) {
@@ -744,7 +772,7 @@ export class PlanService {
         }
         if (readFrom === undefined || update.orgId !== orgId) {
           // read without knowing its organisation's billing: read again
-          if (update.state === 'live' && PAID_PLANS.some((p) => p.key === update.planKey)) {
+          if (update.state === 'live' && KNOWN_PAID_PLANS.some((p) => p.key === update.planKey)) {
             sighting = { paymentProvider: provider.name, update, observedAt };
           }
           orgId = update.orgId;
@@ -793,7 +821,9 @@ export class PlanService {
     }
     const { orgId, externalId } = update;
     const planKey = update.state === 'live' ? update.planKey : null;
-    if (planKey !== null && !PAID_PLANS.some((p) => p.key === planKey)) {
+    if (planKey !== null && schedulerPlan(planKey) && (!schedulerTestMode() ||
+        billingMode() !== 'stripe' || providerName !== 'stripe')) return null;
+    if (planKey !== null && !KNOWN_PAID_PLANS.some((p) => p.key === planKey)) {
       // paid for but not ours to map: needs a person, so it's an error
       this._logger.error(`org=${orgId}: ${providerName} ${externalId} has a plan we don't know (${planKey})`);
       return null;

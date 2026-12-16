@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
 import { Injectable } from '@nestjs/common';
@@ -8,7 +9,7 @@ import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/d
 import {
   keepsBillingDate,
   LOCAL_PAYMENT_PROVIDERS,
-  PAID_PLANS,
+  KNOWN_PAID_PLANS,
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -333,7 +334,7 @@ export class PlanRepository {
     orgId: string,
     sighting?: { paymentProvider: string; update: Extract<BillingDecision, { state: 'live' }>; observedAt: Date }
   ) {
-    if (!sighting || sighting.update.orgId !== orgId || !PAID_PLANS.some((p) => p.key === sighting.update.planKey)) {
+    if (!sighting || sighting.update.orgId !== orgId || !KNOWN_PAID_PLANS.some((p) => p.key === sighting.update.planKey)) {
       const row = await this._plan.model.oursPlanSubscription.findUnique({
         where: { organizationId: orgId },
         select: { billingRevision: true },
@@ -435,7 +436,7 @@ export class PlanRepository {
             before.plan === update.planKey
           ) {
             const planKey = update.planKey;
-            if (PAID_PLANS.some((p) => p.key === planKey)) {
+            if (KNOWN_PAID_PLANS.some((p) => p.key === planKey)) {
               const existing = await tx.oursBillingSubscription.findFirst({
                 where: { organizationId: orgId, paymentProvider, externalId },
                 select: recordSelect,
@@ -742,7 +743,7 @@ export class PlanRepository {
   ): Promise<number> {
     const { orgId, externalId } = update;
     if (update.state === 'live') {
-      if (!PAID_PLANS.some((p) => p.key === update.planKey)) {
+      if (!KNOWN_PAID_PLANS.some((p) => p.key === update.planKey)) {
         return billingRevision;
       }
       // a read started before this sighting is saved may have started before

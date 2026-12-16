@@ -10,7 +10,8 @@
 // generated from it. Never point it at a shared or production database. It
 // only writes plan, usage, checkout and billing records for
 // organisation ids it makes up, and removes them afterwards.
-import { paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
+import { SCHEDULER_PLANS } from './scheduler.plans';
+import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
@@ -222,6 +223,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     pauses.afterLock.length = 0;
     pauses.beforePlanWrite.length = 0;
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     delete process.env.OURS_BILLING_MODE;
     delete process.env.OURS_STRIPE_SECRET_KEY;
     delete process.env.OURS_STRIPE_WEBHOOK_SECRET;
@@ -255,6 +257,82 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     });
     return { reached: reached.opened, release: released.open };
   };
+
+  // OURS (2026-12-16): real reservations, billing decisions and usage,
+  // fictional SDK responses and locally signed deliveries throughout.
+  it('keeps the scheduler trial through decline, confirms once and blocks replay after cancellation', async ({ onTestFinished }) => {
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+    const org = newOrg();
+    const id = 'sub_' + randomUUID();
+    await main.db.organization.create({ data: { id: org, name: 'Scheduler fixture' }, select: { id: true } });
+    onTestFinished(async () => {
+      await main.db.organization.deleteMany({ where: { id: org } });
+    });
+    const page = 'cs_' + randomUUID();
+    const plan = SCHEDULER_PLANS[2];
+    const metadata = { organizationId: org, plan: plan.key };
+    const anchor = Math.floor(Date.now() / 1000) - 3600;
+    const paid = paidSubscription({ id, metadata, billing_cycle_anchor: anchor }, plan, 'usd');
+    const client = stripeClient();
+    vi.spyOn(client.prices, 'list').mockResolvedValue({ data: [monthlyPrice(plan, 'usd')] } as never);
+    vi.spyOn(client.customers, 'search').mockResolvedValue({ data: [{ id: paid.customer }] } as never);
+    vi.spyOn(client.subscriptions, 'list').mockResolvedValue({ data: [], has_more: false } as never);
+    const create = vi.spyOn(client.checkout.sessions, 'create')
+      .mockResolvedValue({ id: page, url: 'https://fixture.invalid/checkout' } as never);
+    const read = vi.spyOn(client.subscriptions, 'retrieve')
+      .mockResolvedValue({ ...paid, status: 'incomplete', latest_invoice: null } as never);
+    const signed = (type: string, object: object) => {
+      const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', livemode: false, type, data: { object } });
+      const header = client.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+      return (signature = header) => main.plans.paymentWebhook('stripe', Buffer.from(payload), signature);
+    };
+    const completed = signed('checkout.session.completed', {
+      object: 'checkout.session', id: page, subscription: id, metadata, status: 'complete',
+      client_reference_id: org, mode: 'subscription', payment_status: 'unpaid',
+    });
+    const invoice = signed('invoice.paid', { object: 'invoice', subscription: id });
+    const claim = () => main.plans.claim(org, 'postsScheduled');
+    const allowance = () => main.plans.allowance(org, 'postsScheduled');
+    const trial = await main.plans.current(org);
+    expect(dayjs(trial.row.trialEndsAt).diff(trial.row.startedAt, 'day', true)).toBeCloseTo(14, 2);
+    for (let n = 0; n < 15; n++) await claim();
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    const opened = await main.plans.changePlan(org, plan.key, true);
+    expect(opened).toMatchObject({ plan: { status: 'trial' }, redirect: 'https://fixture.invalid/checkout' });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(await completed()).toEqual(OK);
+    expect(await invoice('invalid')).toEqual({ ok: false, retry: false });
+    expect(read).not.toHaveBeenCalled();
+    expect(await deliver(main.plans, org, id)).toEqual(OK);
+    expect(await allowance()).toMatchObject({ used: 15, limit: 15 });
+    expect((await main.plans.overview(org, true)).billing).toMatchObject({ canChange: false, canManage: true });
+    read.mockResolvedValue(paid as Stripe.Response<Stripe.Subscription>);
+    expect(await invoice()).toEqual(OK);
+    expect(await status(org)).toBe('active');
+    const ticket = await claim();
+    expect(await invoice()).toEqual(OK);
+    expect(await allowance()).toMatchObject({ used: 1, limit: 1_000_000 });
+    expect((await main.plans.current(org)).row.startedAt.getTime()).toBe(anchor * 1000);
+    const metric = 'postsScheduled';
+    await main.db.oursUsageCounter.update({
+      where: { organizationId_period_metric: { organizationId: org, period: ticket.period!, metric } },
+      data: { used: plan.limits.postsScheduled - 1 },
+    });
+    await claim();
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    const next = dayjs.utc(anchor * 1000).add(1, 'month').toDate();
+    expect(await main.plans.allowance(org, metric, next)).toMatchObject({ used: 0 });
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'false');
+    read.mockResolvedValue({ ...paid, status: 'canceled', ended_at: Math.floor(Date.now() / 1000) } as never);
+    expect(await deliver(main.plans, org, id)).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+    read.mockResolvedValue(paid as Stripe.Response<Stripe.Subscription>);
+    expect(await invoice()).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+  });
 
   it('refuses schedule 26 after a £0 Growth upgrade until the £70 proration is paid', async () => {
     const org = newOrg();
