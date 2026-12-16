@@ -7,6 +7,8 @@ dayjs.extend(utc);
 
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '@gitroom/orchestrator/app.module';
+// OURS (2026-12-16): hosted poller lifecycle.
+import { manageHostedWorkers } from './ours/maintenance';
 import * as dns from 'node:dns';
 dns.setDefaultResultOrder('ipv4first');
 
@@ -15,6 +17,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
   const port = process.env.ORCHESTRATOR_PORT || 3002;
   await app.listen(port);
+  await manageHostedWorkers(app); // OURS (2026-12-16): start once and watch for a hold
   console.log(`Orchestrator health check listening on port ${port}`);
 }
 

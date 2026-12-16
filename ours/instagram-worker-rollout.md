@@ -1,5 +1,11 @@
 # Publishing worker upgrade · 16/12/2026
 
+<!-- OURS (2026-12-16): combined deployment takes precedence. -->
+**Hosted combined image blocked.** Follow the [maintenance prerequisites](deploy/cloudflare/maintenance.md)
+before any hosted change. There is no independent dispatch fence, settlement
+service or verified rollback pair here. The split-queue sequence below applies
+only to separately controlled fleets and cannot bootstrap the combined worker.
+
 The two queues can run different binaries. The provider queue runs `postComment`,
 while `main` runs `updatePost` and `changeState`. A missing parent ID now raises the
 existing terminal comment error. No new skipped result crosses queues. An old
@@ -7,7 +13,7 @@ existing terminal comment error. No new skipped result crosses queues. An old
 fail the live parent on a comment error. **Never deploy 211ef03d**. It emits
 synthetic comment IDs. Keep the consumer for histories that already contain one.
 
-## Order and checks
+## Split fleets and publication checks
 
 1. Inventory all pollers, namespaces, autoscaling templates and rollback images.
    Use the commit **Preserve published parents when comment activities fail**
@@ -28,7 +34,7 @@ synthetic comment IDs. Keep the consumer for histories that already contain one.
    later plugs and repeat scheduling. Reconcile outstanding comments and future
    repeats with the owner. Never automatically retry publication.
 
-## Rollback
+## Split fleet rollback
 
 Stop and drain provider pollers first. Keep the compatible `main` floor above
 even after queues appear empty. Timers, retries and replay can still deliver

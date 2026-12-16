@@ -51,6 +51,11 @@ jobs:
         with:
           node-version: '22.23.4'
 
+      # OURS (2026-12-16): fail before install, secret inventory and either deploy path.
+      - name: Check worker maintenance prerequisites
+        working-directory: ours/deploy/cloudflare
+        run: node check-maintenance.mjs
+
       - name: Install pnpm
         uses: pnpm/action-setup@v2
         with:

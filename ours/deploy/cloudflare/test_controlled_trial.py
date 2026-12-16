@@ -73,15 +73,37 @@ class ReleaseTest(unittest.TestCase):
             self.check(config("1", OURS_TRIAL_TEST_UNTIL=until), PRIVATE)
 
     def test_hosted_entrypoint_enforces_guard(self):
-        # Exercise only local stubs, including the final process replacement.
-        for name in ["redis-server", "nginx", "pnpm"]:
+        # OURS (2026-12-16): hosted startup remains guarded and single use.
+        for name in ["redis-server", "nginx", "pnpm", "pm2", "mkdir"]:
             stub = self.root / name
-            stub.write_text("#!/bin/bash\n" + (
-                '[[ "$*" = "run pm2" && "$OURS_HOSTED_TRIAL_GUARD" = true ]]\n'
-                if name == "pnpm" else "exit 0\n"))
+            stub.write_text("#!/bin/bash\n" + {
+                "mkdir": '[[ "$1" = /run/kanosena-boot ]] && /bin/mkdir boot\n',
+                "pnpm": '[[ "$*" = "run prisma-db-push" && "$OURS_HOSTED_TRIAL_GUARD" = true ]]\n',
+                "pm2": '[[ "$OURS_HOSTED_TRIAL_GUARD" = true ]] && echo "$*" >> calls\n',
+            }.get(name, "exit 0\n"))
             stub.chmod(0o700)
-        subprocess.run(["/bin/bash", str(HERE / "start.sh")], cwd=self.root,
-                       env={"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false"}, check=True)
+        cmd = ["/bin/bash", str(HERE / "start.sh")]
+        env = {"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false"}
+        self.assertNotEqual(subprocess.run(cmd, cwd=self.root, env=env, capture_output=True).returncode, 0)
+        self.assertFalse((self.root / "boot").exists())
+        env["OURS_MANAGED_BOOT"] = "fixture"
+        subprocess.run(cmd, cwd=self.root, env=env, check=True)
+        self.assertNotEqual(subprocess.run(cmd, cwd=self.root, env=env, capture_output=True).returncode, 0)
+        self.assertEqual((self.root / "calls").read_text().splitlines(), [
+            f"start pnpm --cwd /app/apps/{app} --name {app} --no-autorestart -- start"
+            for app in ["frontend", "backend", "orchestrator"]
+        ] + ["logs"])
+
+    def test_unprovisioned_controller_blocks_deployment(self):
+        guard = "node check-maintenance.mjs"
+        self.assertLess(WORKFLOW.index("run: " + guard), WORKFLOW.index("- name: Install pnpm"))
+        self.assertEqual(CONFIG["build"]["command"], guard)
+        deploy = json.loads((HERE / "package.json").read_text())["scripts"]["deploy"]
+        self.assertTrue(deploy.startswith(guard + " && "))
+        result = subprocess.run([shutil.which("node"), "check-maintenance.mjs"], cwd=HERE,
+                                env={"SETTLEMENT": "fixture"}, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Deployment blocked", result.stderr)
 
     def test_code_cap_is_required_only_for_the_wave(self):
         key = "OURS_TRIAL_CODE_CAP"

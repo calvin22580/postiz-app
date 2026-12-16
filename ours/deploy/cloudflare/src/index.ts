@@ -1,17 +1,7 @@
-// OURS: Cloudflare Worker that fronts the app container.
-//
-// - Every request goes to one container instance (named "app") through its
-//   Durable Object.
-// - Requests to any host other than FRONTEND_URL's are redirected to it.
-// - A cron trigger runs every minute and calls keepAlive(), so the container
-//   stays on 24/7 (the background worker and cron jobs live inside it), is
-//   restarted if it crashed, and is replaced when a new image is deployed or
-//   a var, secret or the instance size changes (for example after rotating a
-//   key).
-// - All string vars and secrets on this Worker are passed to the container as
-//   environment variables. Secrets are set with `wrangler secret put`, never in
-//   the repo. See README.md in this folder.
-
+// OURS (2026-12-16): maintenance is closed on first contact. Neither HTTP
+// nor the minute tick may launch or replace a combined publishing worker.
+// See maintenance.md before any deployment, including a rollback.
+import { Maintenance, type SettlementAuthority } from './maintenance';
 import { DurableObject } from 'cloudflare:workers';
 
 // Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
@@ -21,51 +11,52 @@ const INSTANCE_NAME = 'app-2';
 const PORT = 5000;
 // Longer than the 1-minute cron, so the container never idles out between ticks.
 const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
-// How long a visitor's request waits for a cold start before seeing the holding page.
-const REQUEST_WAIT_MS = 20 * 1000;
-// Install, schema push and three Node apps can take a few minutes on first boot.
-const READY_TIMEOUT_MS = 10 * 60 * 1000;
 // Memory is most of the bill. The app uses about 2 GiB (2.5 GiB at most, at
 // start-up), so 3 GiB leaves room (cut from 4 GiB on 11/12/2026). The disk
 // stays at 16 GB because Cloudflare needs it to be at least the image size
 // (about 8 GB). CPU is billed only when used, so fewer vCPUs would save nothing.
-// The size is part of the fingerprint, so changing it replaces the container.
+// Changing the size also requires a controlled transition.
 const INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 16000 };
 
 type Env = {
   APP: DurableObjectNamespace<AppContainer>;
+  SETTLEMENT?: SettlementAuthority;
 } & Record<string, unknown>;
 
 export class AppContainer extends DurableObject<Env> {
-  private starting?: Promise<void>;
-  private ready = false;
-  // Bumped when a container is replaced, so a start-up check for the old one stops.
-  private generation = 0;
+  private readonly gate: Maintenance;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const container = ctx.container;
+    const container = ctx.container!;
+    this.gate = new Maintenance(
+      ctx,
+      async () => {
+        const image = container.images.base;
+        return { image, fingerprint: await fingerprint(image, containerEnv(env)) };
+      },
+      boot => container.start({
+        image: boot.image,
+        labels: { boot: boot.id },
+        instance: INSTANCE,
+        enableInternet: true,
+        env: { ...containerEnv(env), OURS_MANAGED_BOOT: boot.id },
+      }),
+      env.SETTLEMENT,
+    );
     if (container?.running) {
-      // A restarted Durable Object loses the timeout and the exit watch; set them again.
       void ctx.blockConcurrencyWhile(() =>
         container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS)
       );
-      this.watch();
     }
   }
 
-  async fetch(request: Request): Promise<Response> {
-    const startup = this.ensureReady();
-    if (!this.ready) {
-      const outcome = await Promise.race([
-        startup.then(() => 'ready' as const),
-        scheduler.wait(REQUEST_WAIT_MS).then(() => 'waiting' as const),
-      ]).catch(() => 'failed' as const);
-      if (outcome !== 'ready') {
-        return holdingPage(outcome === 'failed');
-      }
-    }
+  // Private Durable Object RPC only. No HTTP control route.
+  hold() { return this.gate.hold(); }
+  maintenance() { return this.gate.status(); }
+  advance(challenge: string) { return this.gate.advance(challenge); }
 
+  async fetch(request: Request): Promise<Response> {
     const incoming = new URL(request.url);
     const headers = new Headers(request.headers);
     // Keep the public host so the app builds correct links and redirects.
@@ -73,121 +64,39 @@ export class AppContainer extends DurableObject<Env> {
     headers.set('X-Forwarded-Proto', 'https');
     headers.set('X-Forwarded-Host', incoming.host);
     const target = new URL(containerPath(incoming.pathname) + incoming.search, `http://${incoming.host}`);
+    let pending: Promise<Response> | undefined;
     try {
-      return await this.ctx.container!
-        .getTcpPort(PORT)
-        .fetch(new Request(target, { method: request.method, headers, body: request.body, redirect: 'manual' }));
-    } catch (err) {
-      console.error('Proxy to container failed', err);
-      this.ready = false;
-      return holdingPage(false);
+      await this.gate.admit(() => {
+        pending = this.ctx.container!.getTcpPort(PORT).fetch(new Request(target, {
+          method: request.method, headers, body: request.body, redirect: 'manual',
+        }));
+      });
+      if (!pending) {
+        return new Response('Maintenance in progress', {
+          status: 503, headers: { 'cache-control': 'no-store', 'retry-after': '60' },
+        });
+      }
+      const response = await pending;
+      if (request.method !== 'GET' || !request.headers.get('accept')?.includes('text/html') ||
+          response.status < 502 || response.status > 504) return response;
+      await response.body?.cancel();
+    } catch {
+      return holdingPage(true);
     }
+    return holdingPage(false);
   }
 
-  // Called every minute by the cron trigger.
   async keepAlive(): Promise<void> {
-    const container = this.ctx.container;
-    if (!container) {
-      throw new Error('No container is attached to this Durable Object instance');
-    }
-    const current = await fingerprint(container.images.base, containerEnv(this.env));
-    const startedWith = await this.ctx.storage.get<string>('fingerprint');
-    if (container.running && startedWith !== current) {
-      console.log('New image or settings deployed, replacing the running container');
-      this.ready = false;
-      this.generation++;
-      this.starting = undefined;
-      await container.destroy();
-    }
-    // Start (or confirm) in the background, so the cron call returns quickly.
-    this.ctx.waitUntil(
-      this.ensureReady().catch((err: unknown) => console.error('Keep-alive start failed', err))
-    );
-  }
-
-  private ensureReady(): Promise<void> {
     const container = this.ctx.container!;
-    if (this.ready && container.running) {
-      return Promise.resolve();
-    }
-    if (!this.starting) {
-      const generation = this.generation;
-      const starting: Promise<void> = this.startAndWait(generation).finally(() => {
-        if (this.starting === starting) {
-          this.starting = undefined;
-        }
-      });
-      this.starting = starting;
-    }
-    return this.starting;
-  }
-
-  private async startAndWait(generation: number): Promise<void> {
-    const container = this.ctx.container!;
-    this.ready = false;
-    if (!container.running) {
-      const image = container.images.base;
-      const env = containerEnv(this.env);
-      container.start({
-        image,
-        instance: INSTANCE,
-        enableInternet: true,
-        env,
-      });
-      await this.ctx.storage.put('fingerprint', await fingerprint(image, env));
-      this.watch();
-    }
-    await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
-
-    // Ready once nginx reaches both the frontend and the API (no 502/503/504).
-    const port = container.getTcpPort(PORT);
-    const deadline = Date.now() + READY_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-      if (generation !== this.generation) {
-        throw new Error('Container was replaced during start-up');
-      }
-      if ((await answers(port, '/')) && (await answers(port, '/api/'))) {
-        this.ready = true;
-        return;
-      }
-      await scheduler.wait(2000);
-    }
-    throw new Error(`App did not become ready on port ${PORT}`);
-  }
-
-  private watch(): void {
-    const generation = this.generation;
-    this.ctx.waitUntil(
-      this.ctx.container!
-        .monitor()
-        .then(() => console.log('Container exited'))
-        .catch((err: unknown) => console.error('Container stopped with an error', err))
-        .finally(() => {
-          if (generation === this.generation) {
-            this.ready = false;
-          }
-        })
-    );
-  }
-}
-
-async function answers(port: Fetcher, path: string): Promise<boolean> {
-  try {
-    const res = await port.fetch(`http://container${path}`, {
-      signal: AbortSignal.timeout(5000),
-      redirect: 'manual',
-    });
-    await res.body?.cancel();
-    return res.status < 502;
-  } catch {
-    return false;
+    if (container.running) await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
+    if (!await this.gate.admit()) await this.gate.drain();
   }
 }
 
 function containerEnv(env: Env): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
-    if (typeof value === 'string') {
+    if (key !== 'SETTLEMENT' && key !== 'OURS_MANAGED_BOOT' && typeof value === 'string') {
       out[key] = value;
     }
   }
@@ -195,7 +104,7 @@ function containerEnv(env: Env): Record<string, string> {
 }
 
 // A hash of the image, the instance size and every value passed to the
-// container, so a changed secret or size restarts the container without the
+// container, so a changed secret or size closes admission without the
 // secret itself being stored.
 async function fingerprint(image: string, env: Record<string, string>): Promise<string> {
   const sorted = Object.keys(env).sort().map((key) => [key, env[key]]);

@@ -5,7 +5,7 @@
   "scripts": {
     "types": "wrangler types",
     "check": "wrangler types && tsc --noEmit",
-    "deploy": "wrangler deploy",
+    "deploy": "node check-maintenance.mjs && wrangler deploy",
     "logs": "wrangler tail"
   },
   "devDependencies": {

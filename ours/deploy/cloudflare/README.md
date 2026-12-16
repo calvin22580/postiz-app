@@ -1,5 +1,11 @@
 # Cloudflare deployment (OURS)
 
+<!-- OURS (2026-12-16): pre-deployment safety interlock. -->
+**Deployment blocked.** This branch contains an offline maintenance prototype.
+The [maintenance runbook](maintenance.md) supersedes all deployment, cold-start,
+restart and rollback instructions below. No independent settlement authority
+is provisioned. The commands below describe the previous deployment only.
+
 Runs the app on Cloudflare Containers at `https://app.kanosena.com`. The plan and costs are in `deployment-plan.md` in the project files.
 
 ```
