@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getTemporalModule } from '@gitroom/nestjs-libraries/temporal/temporal.module';
 import type { WorkerDefinition } from 'nestjs-temporal-core';
 import { managedWorker } from '@gitroom/nestjs-libraries/ours/maintenance/workers';
-import { runOnce } from './maintenance';
+import { prepareHostedWorkers, runOnce } from './maintenance';
 
 vi.mock('nestjs-temporal-core', () => ({
   TemporalWorkerManagerService: class {},
@@ -30,7 +30,14 @@ function pollers() {
   const workers = new Map(['main', 'instagram', 'email'].map(queue => {
     let state = 'INITIALIZED';
     let pending = 0;
+    const status = {
+      activityPollerState: 'POLLING', hasOutstandingActivityPoll: true,
+      workflowPollerState: queue === 'main' ? 'POLLING' : 'SHUTDOWN',
+      hasOutstandingWorkflowPoll: queue === 'main',
+    };
     return [queue, {
+      status,
+      getStatus: () => ({ ...status, runState: state }),
       getState: () => state,
       start() { state = 'RUNNING'; },
       fail() { state = 'FAILED'; },
@@ -115,4 +122,68 @@ it('honours a hold delivered during startup without polling', async () => {
   await runOnce(manager, dir);
   expect(manager.startWorkerByTaskQueue).not.toHaveBeenCalled();
   expect(existsSync(dir + '/kanosena-stopped')).toBe(true);
+});
+
+it('keeps the internal probe off self-hosts and marks a hosted boot pending before startup', async () => {
+  const app = { use: vi.fn(), get: vi.fn() };
+  vi.stubEnv('OURS_MANAGED_BOOT', '');
+  await prepareHostedWorkers(app as never)();
+  expect(app.use).not.toHaveBeenCalled();
+  vi.stubEnv('OURS_MANAGED_BOOT', 'boot-id');
+  prepareHostedWorkers(app as never);
+  const [path, handle] = app.use.mock.calls[0];
+  expect(path).toBe('/kanosena-ready');
+  const res = { set: vi.fn().mockReturnThis(), status: vi.fn().mockReturnThis(), end: vi.fn() };
+  handle({}, res);
+  expect(res.set).toHaveBeenCalledWith('X-Managed-Boot', 'boot-id');
+  expect(res.status).toHaveBeenCalledWith(202);
+  expect(app.get).not.toHaveBeenCalled();
+});
+
+it('requires a real poll on each queue and the main workflow loop, then checks live state', async () => {
+  const { manager, workers } = pollers();
+  const activity = workers.get('email')!.status;
+  const main = workers.get('main')!.status;
+  activity.hasOutstandingActivityPoll = false;
+  main.hasOutstandingWorkflowPoll = false;
+  const check = await runOnce(manager, dir);
+  expect(check()).toBe(202);
+  activity.hasOutstandingActivityPoll = true;
+  expect(check()).toBe(202);
+  main.hasOutstandingWorkflowPoll = true;
+  expect(check()).toBe(204);
+  activity.hasOutstandingActivityPoll = false; // between polls
+  expect(check()).toBe(204);
+  main.workflowPollerState = 'FAILED';
+  expect(check()).toBe(503);
+  main.workflowPollerState = 'POLLING';
+  expect(check()).toBe(503);
+  vi.advanceTimersByTime(1000);
+  expect(workers.get('email')!.getState()).toBe('STOPPED');
+  expect(existsSync(dir + '/kanosena-stopped')).toBe(false);
+});
+
+it('drains the other queues on a background run failure without a false stop acknowledgement', async () => {
+  const { manager, workers } = pollers();
+  const check = await runOnce(manager, dir);
+  workers.get('instagram')!.fail();
+  vi.advanceTimersByTime(2000);
+  expect(check()).toBe(503);
+  expect(workers.get('main')!.getState()).toBe('STOPPED');
+  expect(existsSync(dir + '/kanosena-stopped')).toBe(false);
+});
+
+it('retains hold monitoring for a partially rejected startup', async () => {
+  const { manager, workers } = pollers();
+  vi.mocked(manager.startWorkerByTaskQueue).mockRejectedValueOnce(Error('startup'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const check = await runOnce(manager, dir);
+    expect(check()).toBe(503);
+    vi.advanceTimersByTime(1000);
+    expect(workers.get('email')!.getState()).toBe('STOPPED');
+    expect(existsSync(dir + '/kanosena-stopped')).toBe(false);
+  } finally {
+    log.mockRestore();
+  }
 });

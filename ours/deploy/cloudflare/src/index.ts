@@ -1,7 +1,7 @@
 // OURS (2026-12-16): maintenance is closed on first contact. Neither HTTP
 // nor the minute tick may launch or replace a combined publishing worker.
 // See maintenance.md before any deployment, including a rollback.
-import { Maintenance, type SettlementAuthority } from './maintenance';
+import { Maintenance, type Readiness, type SettlementAuthority } from './maintenance';
 import { DurableObject } from 'cloudflare:workers';
 
 // Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
@@ -35,14 +35,18 @@ export class AppContainer extends DurableObject<Env> {
         const image = container.images.base;
         return { image, fingerprint: await fingerprint(image, containerEnv(env)) };
       },
-      boot => container.start({
-        image: boot.image,
-        labels: { boot: boot.id },
-        instance: INSTANCE,
-        enableInternet: true,
-        env: { ...containerEnv(env), OURS_MANAGED_BOOT: boot.id },
-      }),
-      env.SETTLEMENT,
+      async boot => {
+        container.start({
+          image: boot.image,
+          labels: { boot: boot.id },
+          instance: INSTANCE,
+          enableInternet: true,
+          env: { ...containerEnv(env), OURS_MANAGED_BOOT: boot.id },
+        });
+        await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
+      },
+      boot => checkReadiness(container, boot.id),
+      () => env.SETTLEMENT,
     );
     if (container?.running) {
       void ctx.blockConcurrencyWhile(() =>
@@ -90,6 +94,33 @@ export class AppContainer extends DurableObject<Env> {
     const container = this.ctx.container!;
     if (container.running) await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
     if (!await this.gate.admit()) await this.gate.drain();
+  }
+}
+
+// Private, read-only probes. Check both nginx upstreams and the actual
+// orchestrator process. No incoming request data goes to the probe ports.
+async function checkReadiness(container: Container, id: string): Promise<Readiness> {
+  const signal = AbortSignal.timeout(5000);
+  const probe = (port: number, path: string) =>
+    container.getTcpPort(port).fetch('http://localhost' + path, {
+      signal, redirect: 'manual',
+    }).catch(() => null);
+  const [pollers, backend, frontend] = await Promise.all([
+    probe(3002, '/kanosena-ready'),
+    probe(PORT, '/api/'),
+    probe(PORT, '/favicon.ico'),
+  ]);
+  try {
+    if (pollers && (pollers.headers.get('x-managed-boot') !== id ||
+        pollers.status === 503)) return 'failed';
+    if (pollers?.status !== 204 || backend?.status !== 200 || frontend?.status !== 200) {
+      return 'waiting';
+    }
+    return await backend.text() === 'App is running!' ? 'ready' : 'failed';
+  } finally {
+    for (const response of [pollers, backend, frontend]) {
+      if (response && !response.bodyUsed) await response.body?.cancel();
+    }
   }
 }
 

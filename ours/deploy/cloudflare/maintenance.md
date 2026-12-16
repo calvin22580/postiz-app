@@ -1,6 +1,8 @@
 # Combined worker maintenance · 16/12/2026
 
-**Offline prototype. Do not deploy.** A normal rollout would close app traffic
+<!-- OURS (2026-12-16): startup admission and failed-poller recovery. -->
+**Offline prototype. Do not deploy.** No independent fence or settlement
+service has been provisioned. A normal rollout would close app traffic
 on first contact, leave the old pollers running and have no authorised route
 back to service. The local deploy script, Wrangler custom build and GitHub
 workflow deliberately fail before deployment. There is no override.
@@ -12,7 +14,7 @@ types. Its exit code is never release clearance.
 
 - The controller retains the existing `app-2` container on first use. The
   minute tick renews the inactivity timeout even while held. HTTP and cron
-  cannot start, replace or resume a container. A new or missing record, crash,
+  cannot launch, replace or reopen a held container. A new or missing record, crash,
   changed image, changed size, changed environment or mismatched boot identity
   closes admission. Reverting a change after the hold latches cannot reopen it.
   Admitted HTTP work may still finish. No public HTTP control path exists.
@@ -20,6 +22,23 @@ types. Its exit code is never release clearance.
   automatic process and Temporal worker restarts disabled. It requires a
   launcher-supplied boot ID. Exclusive directories prevent repeated starts on
   that disk. An unmanaged container has none of these controls.
+- Launch consumes its approval in the held state, starts the container and
+  immediately awaits the 30-minute inactivity timeout. Only then does it
+  persist `starting`. A controller restart restores the timeout on a running
+  instance. An interrupted start or timeout installation stays held.
+  During startup an empty inspect image or pending app returns 503 without
+  draining, forwarding or repeating launch. A confirmed mismatch, crash,
+  failed poller or lost authority latches a hold.
+- Each admission checks the boot label, image and settings, probes both
+  nginx upstreams on port 5000 (`/api/` and `/favicon.ico`) and requires a
+  matching boot ID from the orchestrator on internal port 3002. Keep this
+  port private. Its `/kanosena-ready` probe returns 202 during startup, 204
+  after observing an outstanding SDK activity poll on every registered queue
+  and a workflow poll on main, or 503 on hold or detected failure. Workers
+  must still be RUNNING with the required loops POLLING. These local checks
+  cannot establish server-side queue coverage, connectivity or settlement.
+  The controller rechecks identity and epoch before forwarding. A hold
+  supersedes outstanding probes. Loss of readiness after serving latches.
 - A hold persists before requesting a drain. The controller touches
   `/run/kanosena-hold` only on the matching managed boot and repeats on ticks.
   The orchestrator checks before polling and every second, requests SDK
@@ -92,8 +111,8 @@ secret changes, PM2 stop or cron removal to bootstrap the fence.
 
 1. With the external fence in force, call `hold()` and then `maintenance()`.
    Read the new epoch, prior boot or baseline fingerprint, observed image,
-   local status, target and action. The returned opaque challenge binds this
-   snapshot. Never log it publicly. Re-check status after any interruption.
+   local status, pinned digest pair, target and action. The returned opaque
+   challenge binds this snapshot. Never log it publicly. Re-check status after any interruption.
 2. For a running instance the only action is `retire`. Wait for local
    `sdk-stopped` on managed boots. For `unmanaged` the external fence and
    evidence are the only way to establish settlement. For `absent`, including
@@ -105,16 +124,45 @@ secret changes, PM2 stop or cron removal to bootstrap the fence.
    image SHA-256s, fenced dispatch, matching attempt and reconciliation counts
    and zero ambiguity. The service must deny unknowns. The controller checks
    the response shape and state again, records the claim reference and consumes
-   the epoch durably before the effect. **It cannot verify the underlying
-   evidence itself.** Only the offline tests supply a fake service.
+   the epoch durably before the effect. The first accepted claim pins both
+   digests in their original roles. Retirement, launch, crashes, subsequent
+   holds and controller restarts preserve that pair. A new pair needs a
+   separately reviewed rotation protocol. This prototype has none. **It cannot
+   verify the underlying evidence itself.** Only the offline tests supply a fake service.
 4. Retirement leaves the deployment held. Verify all old processes are gone
    and cannot return. Obtain a fresh snapshot and separate launch approval.
-   Launch starts the combined image once and enables proxying for that boot.
-   Keep the independent ingress and dispatch controls in force. Verify the
-   digest, schema, app readiness and every poller identity before releasing
-   dispatch once, then ingress. Follow the [publication checks](../../instagram-worker-rollout.md).
+   Launch starts the combined image once. While the independent ingress and
+   dispatch controls remain in force, check for promotion from `starting`
+   to `serving` on a tick. Each admission with known identity also requires
+   a fresh read-only `SETTLEMENT.confirm(challenge)` echo. The service must
+   match the scope, epoch, boot ID, launch claim epoch, image, settings and
+   pair against its journal, reject revocation or uncertainty and echo the
+   nonce. This grants no authority to release dispatch or external ingress.
+   Verify the digest, schema, app readiness and every poller identity before
+   releasing dispatch once, then ingress. Follow the [publication checks](../../instagram-worker-rollout.md).
 5. On a lost response inspect actual state and the authority's journal. An
    interrupted launch may already be running. Never retry blindly. Rollback
    uses the same fence, hold, reconciliation, retirement and launch procedure
    with the approved fallback digest and retained controller. If the managed
    stop marker never arrives or any evidence is missing, stay blocked.
+
+## Failed or missing poller
+
+Keep the external ingress, writer and dispatch controls closed if provisioned.
+Without those controls leave production unchanged. Treat a missing process,
+partial startup, failed SDK loop or missing stop marker as unresolved. Preserve
+the boot, journal, logs and histories. Request a hold through the private
+controller only after provisioning. Let remaining workers drain. Never create
+a stop marker, clear a latch, kill or relaunch PM2, destroy the container or
+substitute a fallback to get past this state. A running managed boot without
+the acknowledgement has no retirement path in this prototype.
+
+Account separately for backend writers. A poller stop leaves the backend,
+already admitted requests, connectors, webhooks, database mutations and
+startup workflow registration (including missing-post and automation cleanup
+jobs) able to act. Verify every writer is fenced, account for outstanding
+calls, retries and delayed work, and reconcile each effect with independent
+history and receipts. If the instance disappears independently, prove it and
+all old revisions cannot return. Require the full settlement review and a
+fresh launch approval even when status says `absent`. Escalate unresolved
+cases for a separately reviewed recovery procedure and stay closed.

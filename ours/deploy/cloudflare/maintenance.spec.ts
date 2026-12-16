@@ -37,6 +37,7 @@ function fleet() {
     }
   };
   const authority: SettlementAuthority = {
+    confirm: async challenge => challenge,
     async claim(challenge) {
       if (!fenced) return null;
       return {
@@ -47,6 +48,21 @@ function fleet() {
     },
   };
   const proxy = vi.fn(async () => new Response('proxied'));
+  const health = { pollers: 204, backend: 200, frontend: 200, boot: '' };
+  const probe = vi.fn(async (port: number, url: string) => {
+    if (port === 3002 && url === 'http://localhost/kanosena-ready') {
+      return new Response(null, {
+        status: health.pollers, headers: { 'x-managed-boot': health.boot || actual.labels.boot },
+      });
+    }
+    if (port === 5000 && url === 'http://localhost/api/') {
+      return new Response('App is running!', { status: health.backend });
+    }
+    if (port === 5000 && url === 'http://localhost/favicon.ico') {
+      return new Response('icon', { status: health.frontend });
+    }
+    throw new Error('Unexpected probe');
+  });
   const container = {
     images: { base: image(candidate) },
     get running() { return running; },
@@ -62,7 +78,9 @@ function fleet() {
       sdkStopped = false;
     }),
     destroy: vi.fn(async () => { running = false; }),
-    getTcpPort: () => ({ fetch: proxy }),
+    getTcpPort: (port: number) => ({
+      fetch: (input: string | Request) => typeof input === 'string' ? probe(port, input) : proxy(),
+    }),
   };
   const ctx = {
     container,
@@ -80,7 +98,8 @@ function fleet() {
   const env = { SETTLEMENT: undefined as SettlementAuthority | undefined };
   const restart = () => new AppContainer(ctx as never, env as never);
   return {
-    ctx, container, proxy, publish, provider, restart, env, authority,
+    ctx, container, proxy, publish, provider, restart, env, authority, probe, health,
+    get actual() { return actual; },
     fence() { fenced = true; env.SETTLEMENT = authority; },
     release() { fenced = false; },
     stopSDK() { sdkStopped = true; },
@@ -105,6 +124,8 @@ async function launch() {
   const app = f.restart();
   const retired = await advance(app, (await app.maintenance()).epoch);
   await advance(app, retired);
+  await app.keepAlive();
+  expect((await app.maintenance()).mode).toBe('serving');
   f.release();
   return { f, app };
 }
@@ -147,6 +168,192 @@ describe('combined container admission', () => {
     expect(f.container.destroy).toHaveBeenCalledOnce();
     expect((await f.restart().fetch(request())).status).toBe(200);
     expect(f.provider).toHaveBeenCalledOnce();
+  });
+
+  it('awaits timeout installation on a fresh controller after retirement', async () => {
+    const f = fleet();
+    f.fence();
+    const first = f.restart();
+    const epoch = await advance(first, await first.hold());
+    const app = f.restart();
+    f.container.setInactivityTimeout.mockClear();
+    let release!: () => void;
+    f.container.setInactivityTimeout.mockImplementationOnce(() =>
+      new Promise<void>(resolve => { release = resolve; }));
+    const pending = advance(app, epoch);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    expect(f.container.start).toHaveBeenCalledBefore(f.container.setInactivityTimeout);
+    expect(f.container.setInactivityTimeout).toHaveBeenCalledWith(1_800_000);
+    expect(await f.ctx.storage.get('maintenance-v1')).toMatchObject({ mode: 'held' });
+    const incoming = app.fetch(request());
+    expect(f.proxy).not.toHaveBeenCalled();
+    release();
+    await pending;
+    expect((await incoming).status).toBe(200);
+    expect((await app.maintenance()).mode).toBe('serving');
+  });
+
+  it('keeps a failed timeout installation held across restart', async () => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    const epoch = await advance(app, await app.hold());
+    f.container.setInactivityTimeout.mockRejectedValueOnce(new Error('timeout failed'));
+    await expect(advance(app, epoch)).rejects.toThrow('timeout failed');
+    await traffic(f.restart());
+    expect((await app.maintenance()).mode).toBe('held');
+    expect(f.container.start).toHaveBeenCalledOnce();
+  });
+
+  it('waits across empty startup images, app startup and late polling without draining', async () => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    const retired = await advance(app, await app.hold());
+    const epoch = await advance(app, retired);
+    f.actual.image = '';
+    await traffic(app);
+    await traffic(f.restart());
+    expect(await app.maintenance()).toMatchObject({ epoch, mode: 'starting', local: 'starting' });
+    await expect(advance(app, epoch)).rejects.toThrow();
+    expect(f.probe).not.toHaveBeenCalled();
+    expect(f.container.exec).not.toHaveBeenCalled();
+    f.actual.image = image(candidate);
+    f.health.frontend = 502;
+    await traffic(f.restart());
+    f.health.frontend = 200;
+    f.health.backend = 503;
+    await traffic(app);
+    f.health.backend = 200;
+    f.health.pollers = 202;
+    await traffic(app);
+    expect(f.proxy).not.toHaveBeenCalled();
+    expect(f.container.exec).not.toHaveBeenCalledWith(['touch', '/run/kanosena-hold']);
+    expect((await app.maintenance()).mode).toBe('starting');
+    f.health.pollers = 204;
+    expect((await f.restart().fetch(request())).status).toBe(200);
+    expect((await app.maintenance()).mode).toBe('serving');
+    expect(f.container.start).toHaveBeenCalledOnce();
+  });
+
+  it.each(['image', 'boot', 'orchestrator', 'crash', 'poller'])(
+    'latches a confirmed startup failure (%s)', async failure => {
+      const f = fleet();
+      f.fence();
+      const app = f.restart();
+      await advance(app, await advance(app, await app.hold()));
+      const original = structuredClone(f.actual);
+      if (failure === 'image') f.actual.image = image(fallback);
+      if (failure === 'boot') f.actual.labels.boot = 'different';
+      if (failure === 'orchestrator') f.health.boot = 'different';
+      if (failure === 'crash') f.crash();
+      if (failure === 'poller') f.health.pollers = 503;
+      await traffic(f.restart());
+      Object.assign(f.actual, original);
+      Object.assign(f.health, { boot: '', pollers: 204 });
+      await traffic(f.restart());
+      expect((await app.maintenance()).mode).toBe('held');
+      expect(f.proxy).not.toHaveBeenCalled();
+      expect(f.container.start).toHaveBeenCalledOnce();
+    },
+  );
+
+  it.each(['missing', 'unreachable', 'stale', 'poller lost'])(
+    'never reopens on restored authority or readiness (%s)', async failure => {
+      const { f, app } = await launch();
+      const confirm = f.authority.confirm;
+      if (failure === 'missing') f.env.SETTLEMENT = undefined;
+      if (failure === 'unreachable') f.authority.confirm = async () => { throw Error('offline'); };
+      if (failure === 'stale') f.authority.confirm = async () => 'old';
+      if (failure === 'poller lost') f.health.pollers = 503;
+      await traffic(app);
+      f.fence();
+      f.health.pollers = 204;
+      f.authority.confirm = confirm;
+      await traffic(f.restart());
+      expect((await f.restart().maintenance()).mode).toBe('held');
+      expect(f.proxy).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows a hold to supersede pending boot confirmation', async () => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    await advance(app, await advance(app, await app.hold()));
+    let release!: () => void;
+    f.authority.confirm = async challenge => {
+      await new Promise<void>(r => { release = r; });
+      return challenge;
+    };
+    const pending = app.fetch(request());
+    await vi.waitFor(() => expect(release).toBeDefined());
+    await app.hold();
+    release();
+    expect((await pending).status).toBe(503);
+    expect(f.proxy).not.toHaveBeenCalled();
+    expect((await app.maintenance()).mode).toBe('held');
+  });
+
+  it('discards a delayed approval when authority vanishes before launch', async () => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    const epoch = await advance(app, await app.hold());
+    const claim = f.authority.claim;
+    f.authority.claim = async challenge => {
+      const approved = await claim(challenge);
+      f.env.SETTLEMENT = undefined;
+      return approved;
+    };
+    await expect(advance(app, epoch)).rejects.toThrow();
+    expect(f.container.start).not.toHaveBeenCalled();
+    expect((await f.restart().maintenance()).mode).toBe('held');
+  });
+
+  it('ignores a late pending probe after a concurrent successful promotion', async () => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    await advance(app, await advance(app, await app.hold()));
+    let release!: () => void;
+    f.probe.mockImplementationOnce(async () => {
+      await new Promise<void>(r => { release = r; });
+      return new Response(null, { status: 202, headers: { 'x-managed-boot': f.actual.labels.boot } });
+    });
+    const pending = app.fetch(request());
+    await vi.waitFor(() => expect(release).toBeDefined());
+    await app.keepAlive();
+    release();
+    expect((await pending).status).toBe(503);
+    expect((await app.maintenance()).mode).toBe('serving');
+    expect(f.proxy).not.toHaveBeenCalled();
+  });
+
+  it('pins both ordered digests across retirement, repeated holds and restarts', async () => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    await advance(app, await app.hold());
+    const claim = f.authority.claim;
+    for (const change of [
+      { fallbackSha256: 'd'.repeat(64) },
+      { candidateSha256: fallback, fallbackSha256: candidate },
+      { candidateSha256: 'd'.repeat(64), fallbackSha256: candidate },
+    ]) {
+      f.authority.claim = async text => ({ ...(await claim(text))!, ...change });
+      const epoch = await f.restart().hold();
+      expect((await f.restart().maintenance()).pair).toEqual({
+        candidateSha256: candidate, fallbackSha256: fallback,
+      });
+      await expect(advance(f.restart(), epoch)).rejects.toThrow('release pair');
+    }
+    expect(f.container.start).not.toHaveBeenCalled();
+    f.authority.claim = claim;
+    f.container.images.base = image(fallback);
+    await advance(f.restart(), await app.hold());
+    expect(f.container.start).toHaveBeenCalledOnce();
+    expect(f.actual.image).toBe(image(fallback));
   });
 
   it('blocks an accepted post with lost completion before heartbeat, even after a crash', async () => {
