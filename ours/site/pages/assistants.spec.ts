@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// OURS (2026-12-15): check the static files visitors and assistants actually receive.
+// OURS (2026-12-16): check the static files visitors and assistants actually receive.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -73,6 +73,8 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
     'Disconnect', 'including all copies you can’t tell apart', 'Remove the connection in your assistant too',
     'Drafts and media stay in Kanosena', 'may keep information it received', 'Existing connections can still work on older installations',
   ]) expect(main.querySelector('#connections')?.parentElement?.textContent).toContain(term);
+  expect(main.querySelector('a[href="/#try"]')).toBeTruthy();
+  expect(main.querySelector('a[href="/#chat"]')).toBeNull();
   expect(main.querySelector('#chat-only p')?.textContent).toContain('assistant and its provider');
   expect(main.querySelector('#copy-chat')?.textContent).toBe('Copy chat prompt');
   expect(main.querySelector('#copy-request')?.textContent).toBe('Copy connection prompt');
@@ -127,7 +129,7 @@ it.each(paths)('explains both consent screens before connection actions on %s', 
   }
 });
 
-it('indexes distinct guides and links them from both menus and the overview', () => {
+it('indexes distinct guides and keeps them in the optional overview', () => {
   const hub = page('');
   const titles = new Set();
   const examples = new Set();
@@ -144,9 +146,8 @@ it('indexes distinct guides and links them from both menus and the overview', ()
     examples.add(doc.querySelector('#review blockquote')!.textContent);
     if (!slug) continue;
     expect(doc.querySelectorAll('.setup-list li').length).toBeGreaterThanOrEqual(3);
-    for (const selector of ['#assistants-menu', '#menu', '.client-list']) {
-      expect(hub.querySelector(selector + ' a[href="' + path + '"]')).toBeTruthy();
-    }
+    expect(hub.querySelector('.client-list a[href="' + path + '"]')).toBeTruthy();
+    expect(doc.querySelector('.hero .lede')?.textContent).toContain('Assistant access may be unavailable');
   }
   expect(titles.size).toBe(paths.length);
   expect(examples.size).toBe(paths.length);

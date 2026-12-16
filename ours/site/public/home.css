@@ -1,192 +1,117 @@
-/* OURS (2026-12-14): homepage and local workflow previews. */
-.home { padding: clamp(42px, 5vw, 76px) 0 42px }
-.intro { text-align: center; position: relative }
-.home h1 { max-width: none; font: 700 15px/1.4 var(--k-font-ui); letter-spacing: .055em }
+/* OURS (2026-12-16): the example week is the homepage illustration. */
+.home { padding: clamp(44px, 5vw, 74px) 0 }
+.glints { position: absolute; width: 7%; top: 1%; left: 38%; pointer-events: none }
+.showcase { position: relative; display: grid; grid-template-columns: .93fr 1.07fr; gap: 5%; align-items: center }
+.home h1 { max-width: none; font: 700 14px/1.4 var(--k-font-ui); letter-spacing: .055em }
 .name, .audience { text-transform: uppercase }
 .name { color: #ffed91 }
 .outcome {
-  display: block; margin-top: 21px; font: 400 clamp(34px, 5.55vw, 76px)/1.1 var(--k-font-display);
-  letter-spacing: -.01em; word-spacing: .045em;
+  display: block; margin-top: 20px; font: 400 clamp(38px, 4.6vw, 57px)/1.17 var(--k-font-display);
+  letter-spacing: -.025em;
 }
-.home h1 em { position: relative; color: var(--k-butter); font-style: normal }
+.home h1 em { position: relative; color: var(--k-butter); font-style: normal; white-space: nowrap }
 .home h1 em::after {
   content: ""; position: absolute; width: 102%; height: .17em; bottom: -.2em; left: -2%;
   border-top: .08em solid var(--k-butter); border-radius: 50%; transform: rotate(-3deg);
 }
-.flourish, .glints {
-  position: absolute; pointer-events: none; stroke: white; stroke-width: 4; fill: none;
-  stroke-linecap: round; stroke-linejoin: round; width: 15%; left: 0; top: 46%;
-}
-.glints { width: 10%; left: auto; right: 1%; top: 13% }
-.glints path:last-child { fill: var(--k-butter); stroke: var(--k-butter) }
-.home .lede {
-  margin: 42px auto 30px; max-width: 28em; font-size: clamp(18px, 1.7vw, 22px);
-  font-weight: 500; line-height: 1.36; text-wrap: balance;
-}
-.home .ctas { justify-content: center }
-.home .ctas .btn { font-size: 19px; padding: 16px 29px; gap: 16px }
-.home .small { font-size: 15px; margin-top: 12px }
-.networks { margin-top: 18px }
-.networks ul { display: flex; justify-content: center; list-style: none; padding: 0; margin: 0 0 6px; gap: 7px }
-.networks li a { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: white }
+.home .lede { margin: 30px 0; max-width: 22em; font-size: clamp(18px, 1.7vw, 22px); line-height: 1.42 }
+.home .ctas { gap: 24px }
+.home .ctas .btn { font-size: 18px; padding: 15px 24px; gap: 14px }
+.tour, .networks > a, .closing .small a { color: inherit; font-weight: 650 }
+.home .small { font-size: 15px }
+.networks, .networks ul { display: flex; align-items: center; gap: 14px; flex-wrap: wrap }
+.networks { margin-top: 30px; font-size: 15px }
+.networks ul { list-style: none; padding: 0; margin: 0; gap: 6px }
+.networks li a { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: white }
 .networks li a:hover { transform: translateY(-3px) }
-.networks img { border-radius: 9px }
-.networks > a, .another a, .playground noscript a, .closing .small a { color: inherit }
-.networks > a { font-size: 15px; font-weight: 600 }
-.playground { max-width: 1100px; margin-top: clamp(32px, 2.7vw, 44px) }
-#workflows {
-  margin: 0 auto 22px; width: fit-content; max-width: 100%; display: grid; grid-template-columns: repeat(2, 1fr);
-  padding: 5px; gap: 6px; border-radius: 99px; background: var(--k-violet-deep); border: 1px solid #ffffff88;
-}
-#workflows button {
-  padding: 10px 24px; min-height: 46px; font-size: 17px; line-height: 1.25; font-weight: 650;
-  border-radius: 99px; display: flex; align-items: center; justify-content: center; gap: 9px; background: none; border: none;
-}
-#workflows button:hover { background: #ffffff22 }
-#workflows [aria-pressed=true], #workflows [aria-pressed=true]:hover { background: white; color: var(--k-ink) }
-#workflows svg { flex: none; width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
-.studio {
-  border: 3px solid var(--k-ink); box-shadow: 8px 9px var(--k-ink);
+.networks img { width: 32px; height: 32px; border-radius: 9px }
+.planner, #writer {
+  border: 3px solid var(--k-ink); box-shadow: 7px 8px var(--k-ink);
   background: var(--k-cloud); color: var(--k-ink); border-radius: 26px;
-  padding: clamp(18px, 2.4vw, 32px); min-width: 0;
+  padding: clamp(16px, 2vw, 28px); min-width: 0; font-size: 16px; line-height: 1.4;
 }
-.studio + .studio { margin-top: 24px }
-.studio[hidden] + .studio { margin-top: 0 }
-.demo-top, #posts h3, .calendar h4 { display: flex; justify-content: space-between; align-items: center; gap: 8px }
-.demo-top h2, .calendar h4 { font: 400 clamp(20px, 2vw, 26px)/1.3 var(--k-font-display); letter-spacing: -.012em; margin: 0 }
-.demo-top .stk, .calendar .stk { background: var(--k-pool); transform: rotate(5deg) }
-.demo-note { font-size: 15px; color: var(--k-muted); margin-top: 4px }
-.studio > p:last-child { margin: 16px 0 -4px; text-align: center }
-#choices { display: flex; gap: 5px; margin-top: 14px }
-#choices button {
-  background: none; flex: 1; white-space: nowrap; font-weight: 650; font-size: 16px; padding: 8px; border-radius: 12px;
-  border: 2px solid transparent; min-height: 44px;
+.demo-top, .demo-actions, .timing { display: flex; justify-content: space-between; align-items: center; gap: 10px }
+.demo-top h2 { font: 400 clamp(19px, 2vw, 26px)/1.25 var(--k-font-display) }
+.demo-top .stk { background: var(--k-pool); transform: rotate(5deg) }
+.demo-note { font-size: 14px; color: var(--k-muted); margin-top: 8px }
+#instructions { margin-top: 3px }
+#week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin: 18px 0 14px }
+#week button {
+  background: white; border: 1px dashed #aba2cd; border-radius: 12px; padding: 7px 0;
+  display: grid; justify-items: center; font-size: 14px; font-weight: 650; gap: 4px;
 }
-#choices button:hover:enabled { border-color: var(--k-violet) }
-#choices [aria-pressed=true] { background: var(--k-butter); border: var(--edge) }
-#week button:disabled { cursor: default; color: var(--k-muted) }
-.paper { padding: 18px; margin-top: 16px; background: white; border: 1px solid var(--k-line); border-radius: 17px }
-#posts article:not([hidden]) + article:not([hidden]) { margin-top: 24px }
-#posts h3 { font: 550 15px/1.4 var(--k-font-ui); color: var(--k-muted) }
-#posts h3 span { color: var(--k-ink); font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px }
-#posts h3 img { border-radius: 6px }
-#posts p, .calendar li p { line-height: 1.45; margin: 12px 0 6px; white-space: pre-wrap }
-#posts article > small { font-size: 15px; color: var(--k-muted) }
-.poster {
-  display: flex; align-items: center; justify-content: space-between; padding: 0 4% 0 7%; margin: 14px 0;
-  background: #c6ead7; color: #173f35; border-radius: 12px; container-type: inline-size;
+#week b { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; color: var(--k-violet-deep); font-size: 18px }
+#week .occupied { background: var(--k-butter); border: 1px solid var(--k-ink) }
+#week .occupied b { background: var(--k-ink); color: white; font-size: 13px }
+#week button:hover { box-shadow: inset 0 0 0 2px var(--k-violet) }
+#calendar { display: grid; gap: 10px; margin-top: 14px }
+#calendar article {
+  background: white; border: 1px solid var(--k-line); box-shadow: var(--k-shadow-card); border-radius: 16px;
+  padding: 10px; display: flex; align-items: center; gap: 14px; position: relative;
 }
-.buns { background: #ffcfbf; color: #522512 }
-.weekend { background: #ffe8aa; color: #503016 }
-.poster > div { font: bold 9.9cqw/.93 Georgia, serif; letter-spacing: -.05em }
-.poster small { display: block; font: 700 2.9cqw/1.2 Arial, sans-serif; letter-spacing: .2em; margin-bottom: 2cqw }
-.poster img { width: 48%; height: auto; transform: rotate(-7deg) }
-#tools, .tools { display: flex; align-items: center; gap: 8px; margin-top: 20px; flex-wrap: wrap }
-.paper .btn { padding: 9px 16px; font-size: 15px; min-height: 44px }
-.paper .btn-line:hover { background: var(--k-cloud) }
-#plan { margin-left: auto }
-#week label { display: block; margin-top: 10px; font-size: 15px; font-weight: 650 }
-#week textarea, #week select { display: block; margin-top: 6px; border-radius: 8px; border: 1px solid var(--k-muted); padding: 8px; width: 100%; resize: vertical }
-#feedback:not(:empty) { color: var(--k-violet-deep); margin-top: 12px; font-size: 15px }
-.conversation { display: grid; grid-template-columns: 1fr 1.12fr; gap: clamp(20px, 3vw, 40px); align-items: center; margin: 22px 0 }
-.exchange { font-size: 16px; line-height: 1.45 }
-.exchange h3 { font: 400 20px/1.35 var(--k-font-display) }
-.exchange p, .exchange .route { margin-top: 14px }
-.exchange strong { display: block; color: var(--k-violet-deep) }
-.reply { background: white; border-radius: 14px; padding: 16px }
-.another, .playground noscript p { text-align: center; margin: 32px 0 16px; font-weight: 600 }
-@media (min-width: 801px) {
-  #week { display: grid; grid-template-columns: 1fr auto }
-  #week .demo-top { justify-content: start; gap: 18px }
-  #choices { margin: 0; grid-column: 2; grid-row: 1/3; align-self: center }
-  #choices button { padding-inline: clamp(10px, 1.5vw, 20px) }
-  .paper, #local { grid-column: 1/-1 }
-  .paper { margin-top: 24px; padding: 28px }
-  .paper article { position: relative; padding-left: 51%; min-height: 160px }
-  .poster { position: absolute; inset: 0 auto 0 0; width: 47%; margin: 0; padding: 0 2% 0 3% }
-  #week:has(#choices:not([hidden])) .paper { position: relative; padding: 36px 3.8% 36px 52%; min-height: 300px; align-content: center }
-  #week:has(#choices:not([hidden])) article { position: static; padding: 0; min-height: 0; margin: 0 }
-  #week:has(#choices:not([hidden])) .poster { inset: 18px auto 18px 18px; width: 46%; max-height: 380px }
-  #posts p { font-size: clamp(17px, 1.55vw, 20px); margin: 20px 0 14px }
-  #tools { margin-top: 26px }
+#calendar .changed { border-color: var(--k-violet); box-shadow: 0 2px var(--k-violet) }
+#calendar article > div { min-width: 0 }
+.thumbnail { object-fit: contain; border-radius: 10px; background: #c6ead7; flex: none }
+article:nth-child(3n+2) .thumbnail { background: #ffcfbf }
+article:nth-child(3n) .thumbnail { background: #ffe8aa }
+#calendar h3 { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 14px }
+#calendar h3 img { margin-left: 5px; border-radius: 5px }
+#calendar p { margin-top: 4px; font-size: 15px; white-space: pre-wrap }
+#calendar article:has(button:not([hidden])) p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+#calendar button, #cancel { margin-left: auto; background: var(--k-cloud); color: var(--k-violet-deep); border: 0; border-radius: 50%; display: grid; place-items: center; width: 40px; height: 40px; flex: none }
+#calendar button::after { content: ""; position: absolute; inset: 0; border-radius: 16px }
+#calendar button:hover::after { box-shadow: inset 0 0 0 2px var(--k-violet) }
+.demo-actions { margin-top: 16px; flex-wrap: wrap }
+.demo-actions button:not(.btn) { font-size: 15px; min-height: 44px; border: none; background: none; text-decoration: underline; text-underline-offset: 3px; font-weight: 650 }
+#feedback:not(:empty), #error:not(:empty) { color: var(--k-violet-deep); margin-top: 10px; font-size: 15px; font-weight: 650 }
+#writer { width: min(92vw, 520px); background: white; max-height: 90dvh; overscroll-behavior: contain }
+#writer::backdrop { background: #180e38aa }
+#cancel { font-size: 26px }
+#writer label { display: block; margin-top: 14px; font-weight: 650; flex: 1; min-width: 0 }
+#writer textarea, #writer select, #writer input {
+  display: block; margin-top: 6px; border-radius: 9px; border: 1px solid var(--k-muted); background: white;
+  padding: 9px; width: 100%; min-width: 0; min-height: 44px; resize: vertical; color: inherit; font: 400 16px/1.4 var(--k-font-ui);
 }
-#how { padding-block: clamp(56px, 7vw, 106px) }
-#how .section-head { margin-bottom: 52px }
-#how .eyebrow { color: var(--k-violet-deep) }
-#how h3 { font-size: clamp(25px, 2.5vw, 32px) }
-.workbench { background: var(--k-pool); padding: 26px; border-radius: 28px; display: grid; grid-template-columns: 1fr 1fr; align-items: center }
-.workbench img { width: 110%; height: auto; border-radius: 12px }
-.note-card, .result-card { background: var(--k-butter); padding: 18px; border: var(--edge); border-radius: 14px; font-size: 16px; line-height: 1.45 }
-.note-card { transform: rotate(3deg) }
-.hand { font-size: 26px; line-height: 1.1; display: block; margin-bottom: 6px }
-.result-card { background: white; margin-top: 22px; grid-column: 1/-1 }
-.result-card strong { display: block; margin-bottom: 8px }
-.planning { margin-top: clamp(48px, 7vw, 108px) }
-.calendar { background: white; border: var(--edge); border-radius: 26px; box-shadow: 6px 6px var(--k-ink); padding: clamp(18px, 2.6vw, 32px) }
-.calendar-actions { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 14px; font-size: 16px }
-.calendar > p { font-size: 15px; margin-top: 6px }
-.calendar > p { color: var(--k-muted) }
-.calendar ol { padding: 0; margin: 18px 0; list-style: none }
-.calendar li { display: grid; grid-template-columns: 54px minmax(0, 1fr); align-items: center; border-top: 1px solid var(--k-line); padding-block: 8px }
-.calendar li div { background: var(--k-cloud); border-left: 5px solid var(--k-violet); padding: 10px 14px; border-radius: 6px 14px 14px 6px }
-.calendar li:nth-child(2) div { border-color: var(--k-bubble) }
-.calendar li:nth-child(3) div { border-color: var(--k-pool) }
-.calendar li p { font-size: 16px; margin: 2px 0 0 }
-.calendar strong { font-size: 14px }
-.calendar .previewed div { background: #fff7cd }
-.assistant { background: var(--k-violet-deep); color: white; padding: clamp(48px, 6vw, 94px) 0 }
-.assistant .eyebrow { color: var(--k-butter); opacity: 1 }
-.prompt .hand { color: var(--k-violet-deep); font-size: 32px; margin-bottom: 14px }
+#how .ideas { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 #google { margin-top: 72px }
 .promises { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; padding: 0; list-style: none }
 .promises li { display: flex; gap: 14px; font-size: 16px; line-height: 1.55 }
 .promises svg { flex: none }
 .promises h3 { font-size: 19px; margin-bottom: 4px }
 #pricing { margin-top: 70px; background: white; padding: 60px 0 }
-@media (max-width: 1050px) {
-  .workbench { padding: 16px }
-  .note-card { padding: 12px; font-size: 15px }
+@media (max-width: 900px) {
+  .home { padding: 36px 0 46px }
+  .showcase { grid-template-columns: minmax(0, 1fr); max-width: 630px; gap: 28px }
+  .glints { display: none }
+  .intro { text-align: center }
+  .home .ctas, .networks { justify-content: center }
+  .home .lede { margin: 22px auto; max-width: 28em }
+  .outcome { font-size: clamp(28px, 9vw, 51px); margin-top: 12px }
+  .networks { margin-top: 14px }
+  #how .ideas, .promises { grid-template-columns: 1fr }
 }
-@media (max-width: 800px) {
-  .playground { max-width: 640px }
-  .flourish, .glints { display: none }
-  .conversation { grid-template-columns: 1fr; margin-top: 16px }
-  .exchange { margin-top: 8px }
-  .workbench { order: 2 }
-  .promises { grid-template-columns: 1fr }
-  #how .section-head { margin-bottom: 32px }
+@media (max-width: 540px) {
+  .showcase { padding-inline: 14px }
+  .planner { padding: 14px; border-width: 2px; box-shadow: 4px 5px var(--k-ink); border-radius: 20px }
+  .home h1 { font-size: 12px }
+  .home .lede { font-size: 17px }
+  .home .ctas { gap: 12px }
+  .home .ctas .btn { padding: 12px 16px; font-size: 16px; width: auto }
+  .tour { font-size: 15px }
+  .networks { gap: 8px; font-size: 14px }
+  .networks li a { width: 36px; height: 36px; border-radius: 10px }
+  .networks img { width: 28px; height: 28px }
+  #week { gap: 3px }
+  #week button { font-size: 12px; border-radius: 9px }
+  #calendar article { gap: 8px; padding: 8px }
+  .thumbnail { width: 52px; height: 58px }
+  #calendar h3 { font-size: 13px; gap: 3px }
+  #calendar h3 img { width: 15px; height: 15px; margin-left: 2px }
+  #calendar button { width: 25px; height: 32px; background: white }
+  .demo-actions .btn { padding-inline: 14px }
 }
-@media (max-width: 600px) {
-  .home h1 { font-size: clamp(11px, 3vw, 14px); letter-spacing: .035em }
-  .outcome { font-size: max(24px, 7.25vw); line-height: 1.2; margin-top: 16px }
-  #choices button span { display: none }
-  .intro, .playground { padding-inline: 14px }
-  .home .lede { margin: 25px auto; font-size: 17px; max-width: 22em }
-  .home .ctas .btn { width: auto; padding: 14px 24px; font-size: 17px }
-  .home .small { font-size: 14px; text-wrap: balance }
-  #workflows { margin-bottom: 16px; width: 100%; max-width: 390px; gap: 3px }
-  #workflows button { padding: 8px 3px; font-size: 15px; gap: 6px }
-  #workflows svg { width: 17px; height: 17px }
-  .studio { padding: 14px; border-radius: 20px; box-shadow: 4px 6px var(--k-ink) }
-  .paper { padding: 14px; margin-top: 10px }
-  .paper .btn, .demo-note, #posts article > small { font-size: 14px }
-  #posts p { font-size: 16px }
-  #tools { gap: 6px }
-  .paper .btn { padding-inline: 12px }
-  .workbench { grid-template-columns: 1fr }
-  .workbench img { width: 85%; justify-self: center }
-  .note-card { margin-top: -10px }
-  .another { font-size: 15px }
-}
-/* Keep the introduction on three lines across the mobile font swap. */
-@media (min-width: 370px) and (max-width: 600px) {
-  .home .lede { letter-spacing: -.01em }
-}
-@media (max-width: 379px) {
-  #workflows svg { display: none }
-  #workflows button { font-size: 14px }
-  .demo-top h2 { font-size: 18px }
-  .paper .btn { padding-inline: 10px }
-  #tools { display: grid; grid-template-columns: 1fr 1fr }
-  #plan { grid-column: 1/-1; margin: 0 }
+@media (max-width: 375px) {
+  .thumbnail { display: none }
+  .demo-top h2 { font-size: 16px }
+  .timing { display: block }
 }

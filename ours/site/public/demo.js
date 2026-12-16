@@ -1,113 +1,115 @@
-// OURS (2026-12-14): a local illustration, with no account or network access.
+// OURS (2026-12-16): only the in-memory copy of this fictional calendar changes.
 (() => {
-  const get = (id) => document.getElementById(id);
-  const choices = [...get('choices').children];
-  const drafts = [...get('posts').children].map((post, i) => {
-    const copy = post.querySelector('p');
-    const event = get('calendar').querySelectorAll('li')[i];
-    return {
-      post, copy, event,
-      channel: post.querySelector('h3 span').textContent,
-      day: choices[i].textContent,
-      time: event.querySelector('strong').textContent.slice(0, 5),
-      alternative: post.dataset.alt,
-      rewritten: false,
-    };
-  });
+  const get = id => document.getElementById(id);
+  const dialog = get('writer');
+  if (!dialog.showModal) return;
+
+  const weeks = JSON.parse(get('examples').content.textContent);
+  const key = new URLSearchParams(location.search).get('example');
+  const sample = Object.hasOwn(weeks, key) ? weeks[key] : weeks.bakery;
+  const calendar = get('calendar');
+  const row = calendar.querySelector('article');
+  const days = Array.from(get('day').options, option => option.text);
+  const channels = Object.fromEntries(Array.from(get('channel').options, option => [option.value, option.text]));
+  const buttons = Array.from(get('week').querySelectorAll('button'));
   const caption = get('caption');
-  const feedback = get('feedback');
-  let current;
+  let posts;
+  let editing;
 
-  function mode(panel, focus) {
-    for (const id of ['tools', 'writer', 'planner']) get(id).hidden = id !== panel;
-    for (const button of choices) button.disabled = panel !== 'tools';
-    current.copy.hidden = panel === 'writer';
-    caption.value = '';
-    caption.removeAttribute('aria-invalid');
-    feedback.textContent = '';
-    if (focus) get(focus).focus();
-  }
-
-  function choose(index) {
-    current = drafts[index];
-    drafts.forEach(({ post }, i) => {
-      post.hidden = i !== index;
-      choices[i].setAttribute('aria-pressed', String(i === index));
+  function render(message, selected) {
+    calendar.replaceChildren();
+    buttons.forEach((button, day) => {
+      const count = posts.filter(post => post.day === day).length;
+      button.querySelector('b').textContent = count || '+';
+      button.classList.toggle('occupied', count > 0);
+      button.setAttribute('aria-label', days[day] + ', ' + count + (count === 1 ? ' post' : ' posts') + '. Add a post');
     });
-    get('rewrite').textContent = current.rewritten ? 'Undo rewrite' : 'Rewrite';
-    mode('tools');
-  }
-
-  function updateCopy(text) {
-    current.copy.textContent = text;
-    if (current.event.classList.contains('previewed')) {
-      current.event.querySelector('p').textContent = text;
+    posts.sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
+    for (const post of posts) {
+      const card = row.cloneNode(true);
+      const [slot, network] = card.querySelectorAll('span');
+      const thumbnail = card.querySelector('.thumbnail');
+      const edit = card.querySelector('button');
+      if (post.art) thumbnail.src = post.art;
+      else thumbnail.remove();
+      slot.textContent = days[post.day].slice(0, 3) + ' · ' + post.time;
+      card.querySelector('h3 img').src = '/platforms/' + post.channel + '.png';
+      network.textContent = channels[post.channel];
+      card.querySelector('p').textContent = post.copy;
+      edit.hidden = false;
+      edit.setAttribute('aria-label', 'Edit ' + days[post.day] + ' ' + post.time + ' ' + network.textContent + ' post');
+      edit.onclick = () => openEditor(post, post.day);
+      calendar.append(card);
+      if (post === selected) {
+        card.classList.add('changed');
+        edit.focus();
+      }
     }
+    if (!posts.length) calendar.textContent = 'Your week is empty. Pick a day to add a post.';
+    get('feedback').textContent = message;
   }
 
-  get('rewrite').onclick = () => {
-    const before = current.copy.textContent;
-    updateCopy(current.alternative);
-    current.alternative = before;
-    current.rewritten = !current.rewritten;
-    get('rewrite').textContent = current.rewritten ? 'Undo rewrite' : 'Rewrite';
-    feedback.textContent = current.rewritten ? 'Showing the alternative wording.' : 'Previous wording restored.';
-  };
-  get('change').onclick = () => {
-    mode('writer');
-    caption.value = current.copy.textContent;
+  function openEditor(post, day) {
+    editing = post;
+    get('edit-title').textContent = post ? 'Edit post' : 'Add a post';
+    get('remove').hidden = !post;
+    caption.value = post?.copy ?? '';
+    caption.removeAttribute('aria-invalid');
+    get('error').textContent = '';
+    get('channel').value = post?.channel ?? sample.posts[0].channel;
+    get('channel').onchange();
+    get('day').value = day;
+    get('time').value = post?.time ?? '09:00';
+    dialog.showModal();
+    dialog.scrollTop = 0;
     caption.focus();
+  }
+
+  function reset(message) {
+    posts = sample.posts.slice();
+    render(message);
+  }
+
+  get('start').onclick = event => {
+    event.preventDefault();
+    openEditor(posts[0], posts[0]?.day ?? 0);
   };
-  get('cancel-copy').onclick = () => mode('tools', 'change');
-  get('save-copy').onclick = () => {
-    const text = caption.value.trim();
-    if (!text) {
-      feedback.textContent = 'Add some words or cancel to keep your previous draft.';
+  caption.oninput = () => {
+    caption.removeAttribute('aria-invalid');
+    get('error').textContent = '';
+  };
+  get('channel').onchange = () => {
+    get('media').hidden = get('channel').value !== 'instagram';
+  };
+  get('schedule').onclick = () => {
+    const copy = caption.value.trim();
+    if (!copy) {
       caption.setAttribute('aria-invalid', 'true');
+      get('error').textContent = 'Add some text for your post.';
       caption.focus();
       return;
     }
-    updateCopy(text);
-    mode('tools', 'change');
-    feedback.textContent = 'Edited on this page only.';
+    if (!get('time').reportValidity()) return;
+    const day = Number(get('day').value);
+    const time = get('time').value;
+    const channel = get('channel').value;
+    const post = { ...editing, day, time, channel, copy };
+    if (editing) posts.splice(posts.indexOf(editing), 1);
+    posts.push(post);
+    dialog.close();
+    render('Demo only · ' + channels[channel] + ' post scheduled for ' + days[day] + ' at ' + time + '.', post);
   };
-
-  get('plan').onclick = () => {
-    get('slot').value = current.time;
-    mode('planner', 'slot');
+  get('cancel').onclick = () => dialog.close();
+  get('remove').onclick = () => {
+    posts.splice(posts.indexOf(editing), 1);
+    dialog.close();
+    render('Post removed from the demo.');
+    get('add').focus();
   };
-  get('cancel-plan').onclick = () => mode('tools', 'plan');
-  get('preview').onclick = () => {
-    current.time = get('slot').value;
-    current.event.querySelector('strong').textContent = current.time + ' · ' + current.channel;
-    current.event.querySelector('p').textContent = current.copy.textContent;
-    current.event.classList.add('previewed');
-    get('calendar-note').textContent = current.day + ' at ' + current.time + ' previewed. Nothing scheduled.';
-    mode('tools', 'calendar');
-    get('calendar').scrollIntoView({ block: 'center' });
-  };
-
-  const workflows = [...get('workflows').children];
-  function showWorkflow(id) {
-    for (const button of workflows) {
-      const panel = button.getAttribute('aria-controls');
-      get(panel).hidden = panel !== id;
-      button.setAttribute('aria-pressed', String(panel === id));
-    }
-  }
-  for (const button of workflows) {
-    button.onclick = () => {
-      showWorkflow(button.getAttribute('aria-controls'));
-      get('try').scrollIntoView({ block: 'start' });
-    };
-  }
-  // The sample and calendar links must reopen the editor even after switching.
-  for (const link of document.querySelectorAll('a[href="#week"], a[href="#try"]')) {
-    link.addEventListener('click', () => showWorkflow('week'));
-  }
-  showWorkflow(location.hash === '#chat' ? 'chat' : 'week');
-  get('workflows').hidden = false;
-  choices.forEach((button, i) => { button.onclick = () => choose(i); });
-  choose(0);
-  get('choices').hidden = get('local').hidden = false;
+  buttons.forEach((button, day) => { button.onclick = () => openEditor(null, day); });
+  get('add').onclick = () => openEditor(null, 0);
+  get('reset').onclick = () => reset('Example week restored.');
+  get('business').textContent = sample.name;
+  for (const id of ['week', 'add', 'reset', 'instructions']) get(id).hidden = false;
+  reset('');
 })();

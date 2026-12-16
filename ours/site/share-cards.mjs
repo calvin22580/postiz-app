@@ -1,6 +1,6 @@
-// OURS (2026-12-15): copy shared by the static artwork and its image descriptions.
+// OURS (2026-12-16): copy shared by the static artwork and its image descriptions.
 export const cards = {
-  home: ['We draft.', 'You decide.', 'Weekly social posts for UK small businesses'],
-  assistants: ['From chat', 'to draft', 'Social posts with your AI assistant'],
+  home: ['Your posts.', 'Your week.', 'A social media scheduler for UK small businesses'],
+  assistants: ['Optional', 'AI guides', 'Check access and permissions before connecting'],
   roofers: ['Five posts', 'for roofers', 'Facebook examples you can adapt'],
 };

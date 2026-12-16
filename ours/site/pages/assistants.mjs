@@ -1,4 +1,4 @@
-// OURS (2026-12-14): public, account-independent instructions. No app build or live discovery.
+// OURS (2026-12-16): public, account-independent instructions. No app build or live discovery.
 export const AI_PATH = '/ai-assistants/';
 const server = 'https://app.kanosena.com/api/connector';
 const claude = 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kanosena&connectorUrl=' + encodeURIComponent(server);
@@ -154,7 +154,7 @@ function start(guide, path, esc) {
         <p id="chat-text" tabindex="0">Ask me in one short message what I want customers to do and which public facts you can use. Write one useful post in plain UK English using only my answers. Leave out personal details. Show the whole post in chat, ready to copy. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
         <button class="btn btn-violet" id="copy-chat" hidden>Copy chat prompt</button>
         <p role="status" id="chat-status"></p>
-        <a href="/#chat">See the bakery example</a>
+        <a href="/#try">Try the bakery calendar</a>
       </div>
       <div class="prompt-card" id="connect">
         <h2 id="request">Save a draft for review</h2>
@@ -270,10 +270,10 @@ export function assistantPage(guide, esc) {
     name: guide?.name ?? 'AI assistants',
     parents: guide ? [['AI assistants', AI_PATH]] : [],
     title: guide ? guide.name + ' setup for social drafts | Kanosena' : 'AI assistant setup and MCP prompt | Kanosena',
-    description: guide?.description ?? 'Copy a setup prompt for Claude, ChatGPT, Codex CLI or another MCP app. Connect to Kanosena and check your first social draft in Calendar.',
+    description: 'Optional guidance for enabled workspaces. ' + (guide?.description ?? 'Check permissions for Claude, ChatGPT, Codex CLI or another MCP app before considering a connection.'),
     eyebrow: guide?.surface ?? 'AI assistants',
     h1Html: guide?.slug === 'mcp' ? 'Connect via <span class="hl">MCP</span>' : guide ? 'Connect <span class="hl">' + guide.name + '</span>' : 'From chat to <span class="hl">Calendar</span>',
-    lede: guide?.lede ?? 'Draft in chat or, if your app allows, save a post for review.',
+    lede: 'Optional guide. Assistant access may be unavailable. You can schedule your own posts without it. ' + (guide?.lede ?? 'Check permissions before connecting.'),
     body: start(guide, path, esc) + '\n    ' + (guide ? clientPage(guide) : overview()) + '\n    ' + review(guide) +
       (guide ? `\n    <section class="wrap guide-block other-guides"><h2>Using another assistant?</h2>${guideLinks(guide)}</section>` : ''),
   };

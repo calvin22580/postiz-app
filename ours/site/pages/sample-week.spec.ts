@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
-// OURS (2026-12-15): run the same static markup and script the owner gets, with no app or network.
+// OURS (2026-12-16): run the same static markup and script the owner gets, with no app or network.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
 const sample = read('sample-week/index.html');
-const trialScheduling = 'Approving a weekly draft doesn’t schedule it on a real account during the trial.';
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const LOGIN_URL = 'https://app.kanosena.com/auth/login';
 const NON_MARKETING_PAGES = new Set([
@@ -35,10 +34,10 @@ it('offers an immediate sample and a way to request early access from the homepa
   const home = html(read('index.html'));
   const heroPrimary = home.querySelector('.hero .ctas a.btn-butter');
   expect(heroPrimary?.getAttribute('href')).toBe('#try');
-  expect(heroPrimary?.textContent?.trim()).toBe('Try a sample week');
-  expect(home.querySelectorAll('.hero .ctas a')).toHaveLength(1);
+  expect(heroPrimary?.textContent).toContain('Try the calendar');
+  expect(home.querySelector('.hero .ctas a[href="#how"]')).toBeTruthy();
   expect(home.querySelector('#try #week')).toBeTruthy();
-  expect(home.querySelector('#try a[href="/sample-week/"]')).toBeTruthy();
+  expect(home.querySelector('#how a[href="/sample-week/"]')).toBeTruthy();
   expect(home.querySelector('.hero .small')?.textContent).toContain('without an account');
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
   expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(ACCESS_URL);
@@ -46,10 +45,9 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(home.querySelector('header a.btn-butter .show-xs')?.textContent).toBe('Early access');
 
   const howText = home.querySelector('#how')!.textContent || '';
-  expect(howText).toContain(trialScheduling);
+  expect(howText).toContain('Edit or cancel');
   expect(howText).toMatch(/verify your email/i);
-  expect(howText).toMatch(/website is optional/i);
-  expect(howText).toMatch(/supported connected channels/i);
+  expect(howText).toMatch(/supported connected accounts/i);
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
   expect(pricingText).toContain('Access is by invitation');
@@ -58,10 +56,11 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(pricingText).toMatch(/no card needed/i);
   expect(pricingText).toMatch(/no automatic charge/i);
   expect(pricingText).toMatch(/paid checkout is not open yet/i);
-  expect(howText).toMatch(/a short profile can mean fewer drafts/i);
+  for (const limit of ['first checks your plan', '3 channel slots', 'Disabled channels', '15 new posts',
+    'counting each channel separately', 'Post now counts too']) expect(pricingText).toContain(limit);
   for (const notice of [pricingText, home.querySelector('.faq')!.textContent]) {
     expect(notice).toMatch(/writing and scheduling new posts pause/i);
-    expect(notice).toMatch(/posts already scheduled still go out/i);
+    expect(notice).toMatch(/queued posts can still go out unless you cancel them/i);
   }
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
@@ -71,21 +70,14 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(read('index.html')).not.toContain('· LinkedIn');
 });
 
-it('shows where templates are used and keeps the chat demo separate from setup', () => {
+it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
+  expect(home.title).toContain('Social media scheduler');
   expect(home.querySelector('h1')?.textContent).toContain('social posts');
-  const lede = home.querySelector('.intro .lede')!.textContent;
-  expect(lede).toContain('weekly drafts');
-  expect(lede).toContain('You decide what to schedule');
-  expect(lede).toContain('graphic template in your brand colours');
-  expect(home.querySelector('#how')?.textContent).toContain('When AI writing is off, templates');
-  expect(home.querySelector('#how')?.textContent).toContain('Graphics use templates');
-  expect(home.querySelector('#how')?.textContent).toContain('fewer days');
-  const chat = home.querySelector('#chat')!;
-  expect(chat.querySelector('.demo-note')?.textContent).toContain('assistant and its provider');
-  expect(chat.querySelector('#copy-request')?.textContent).toBe('Copy chat prompt');
-  expect(chat.querySelector('#first-request')?.textContent).toContain('Don’t use tools or connect to anything');
-  expect(home.querySelector('#pricing')?.textContent).toContain('If we offer you a 14-day free trial');
+  expect(home.querySelector('.intro .lede')?.textContent).toContain('Bring your own posts');
+  expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('weekly calendar');
+  expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
+  expect(home.querySelector('.faq')?.textContent).toContain('AI writing is planned for a later phase');
 });
 
 it('explains the invitation before asking visitors to verify their email', () => {
@@ -113,8 +105,8 @@ it('keeps every early access link independent of edits while self-service sign-u
       /our AI drafts|uses AI to write|AI (?:makes|creates) graphics|invited businesses get|every weekday|only you can schedule|full access/i,
     );
     if (page.querySelector('#example .week') && page.querySelector('#how')) {
-      expect(page.querySelector('#example')?.textContent, path).toContain('graphic templates');
-      expect(page.querySelector('#how')?.textContent, path).toContain('When AI writing is off');
+      expect(page.querySelector('#example')?.textContent, path).toContain('Simulation only');
+      expect(page.querySelector('#how')?.textContent, path).toContain('supported connected accounts');
     }
     const headerCta = page.querySelector('header a.btn-butter');
     expect(headerCta?.getAttribute('href'), path).toBe(ACCESS_URL);
@@ -148,13 +140,14 @@ it('keeps the same promise on every page and in link previews', () => {
     const page = html(source);
     if (path === 'app/index.html') {
       expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it');
-    } else if (['index.html', 'about/index.html', 'connected-accounts/index.html'].includes(path) ||
-      (path.startsWith('social-media-for/') && page.querySelector('#how'))) {
-      expect(page.body.textContent, path).toContain(trialScheduling);
+    } else if (!NON_MARKETING_PAGES.has(path)) {
+      expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe('/#try');
+      expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe('/#try');
+      expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();
+      expect(page.querySelector('footer a[href="/ai-assistants/"]'), path).toBeTruthy();
+      if (path !== 'updates/index.html') expect(source, path).not.toMatch(/we draft[.]|Kanosena writes|we draft your|already scheduled still go out unless|available now/i);
     }
   }
-  const trade = html(read('social-media-for/tradespeople/index.html'));
-  expect(trade.querySelector('.hero a[href="/sample-week/"]')).toBeTruthy();
 });
 
 it('shares the right artwork on each page and keeps the search logo', () => {
@@ -165,8 +158,8 @@ it('shares the right artwork on each page and keeps the search logo', () => {
       .map(slug => `ai-assistants/${slug}/index.html`),
   ]));
   const descriptions = {
-    home: 'Kanosena. We draft. You decide. Weekly social posts for UK small businesses.',
-    assistants: 'Kanosena. From chat to draft. Social posts with your AI assistant.',
+    home: 'Kanosena. Your posts. Your week. A social media scheduler for UK small businesses.',
+    assistants: 'Kanosena. Optional AI guides. Check access and permissions before connecting.',
     roofers: 'Kanosena. Five posts for roofers. Facebook examples you can adapt.',
   };
   for (const path of pages) {

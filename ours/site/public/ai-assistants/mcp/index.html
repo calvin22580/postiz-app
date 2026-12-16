@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
 <title>Other MCP apps setup for social drafts | Kanosena</title>
-<meta name="description" content="Check compatibility before setup. See why VS Code and Cursor desktop registration is blocked and how to draft in chat instead.">
+<meta name="description" content="Optional guidance for enabled workspaces. Check compatibility before setup. See why VS Code and Cursor desktop registration is blocked and how to draft in chat instead.">
 <link rel="canonical" href="https://kanosena.com/ai-assistants/mcp/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -14,16 +14,16 @@
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Other MCP apps setup for social drafts">
-<meta property="og:description" content="Check compatibility before setup. See why VS Code and Cursor desktop registration is blocked and how to draft in chat instead.">
+<meta property="og:description" content="Optional guidance for enabled workspaces. Check compatibility before setup. See why VS Code and Cursor desktop registration is blocked and how to draft in chat instead.">
 <meta property="og:url" content="https://kanosena.com/ai-assistants/mcp/">
 <meta property="og:image" content="https://kanosena.com/share-assistants.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Kanosena. From chat to draft. Social posts with your AI assistant.">
+<meta property="og:image:alt" content="Kanosena. Optional AI guides. Check access and permissions before connecting.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://kanosena.com/share-assistants.png">
-<meta name="twitter:image:alt" content="Kanosena. From chat to draft. Social posts with your AI assistant.">
+<meta name="twitter:image:alt" content="Kanosena. Optional AI guides. Check access and permissions before connecting.">
 <meta name="theme-color" content="#6B3BFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -41,7 +41,7 @@
    "@id": "https://kanosena.com/ai-assistants/mcp/#webpage",
    "url": "https://kanosena.com/ai-assistants/mcp/",
    "name": "Other MCP apps setup for social drafts",
-   "description": "Check compatibility before setup. See why VS Code and Cursor desktop registration is blocked and how to draft in chat instead.",
+   "description": "Optional guidance for enabled workspaces. Check compatibility before setup. See why VS Code and Cursor desktop registration is blocked and how to draft in chat instead.",
    "inLanguage": "en-GB",
    "isPartOf": {
     "@id": "https://kanosena.com/#website"
@@ -49,7 +49,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-15",
+   "dateModified": "2026-12-16",
    "breadcrumb": {
     "@id": "https://kanosena.com/ai-assistants/mcp/#breadcrumb"
    }
@@ -88,17 +88,7 @@
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
-      <button class="nav-trigger" popovertarget="assistants-menu">AI assistants</button>
-      <div popover class="nav-panel" id="assistants-menu">
-        <a href="/ai-assistants/">AI assistants overview</a>
-        <a href="/ai-assistants/#request">Connection prompt</a>
-        <a href="/ai-assistants/claude/">Claude</a>
-        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
-        <a href="/ai-assistants/codex/">Codex CLI</a>
-        <a href="/ai-assistants/claude-code/">Claude Code</a>
-        <a href="/ai-assistants/mcp/">Other MCP apps</a>
-        <a href="/ai-assistants/#review">Review a draft</a>
-      </div>
+      <a href="/#try">Try the calendar</a>
       <a href="/#how">How it works</a>
       <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
       <div popover class="nav-panel" id="channels-menu">
@@ -117,17 +107,8 @@
       <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
+        <a href="/#try">Try the calendar</a>
         <a href="/#how">How it works</a>
-        <details><summary>AI assistants</summary>
-          <a href="/ai-assistants/">AI assistants overview</a>
-          <a href="/ai-assistants/#request">Connection prompt</a>
-        <a href="/ai-assistants/claude/">Claude</a>
-        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
-        <a href="/ai-assistants/codex/">Codex CLI</a>
-        <a href="/ai-assistants/claude-code/">Claude Code</a>
-        <a href="/ai-assistants/mcp/">Other MCP apps</a>
-        <a href="/ai-assistants/#review">Review a draft</a>
-        </details>
         <details><summary>Channels</summary>
           <a href="/connected-accounts/">All accounts</a>
           <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
@@ -150,7 +131,7 @@
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/ai-assistants/">AI assistants</a></li><li><span aria-current="page">Other MCP apps</span></li></ol></nav>
       <span class="eyebrow">Gemini CLI and compatibility checks</span>
       <h1>Connect via <span class="hl">MCP</span></h1>
-      <p class="lede">VS Code and Cursor desktop can’t register with their current web callbacks. Skip installation and draft in chat. <a href="#connect">Setup and permissions</a></p>
+      <p class="lede">Optional guide. Assistant access may be unavailable. You can schedule your own posts without it. VS Code and Cursor desktop can’t register with their current web callbacks. Skip installation and draft in chat. <a href="#connect">Setup and permissions</a></p>
     </div>
   </div>
 
@@ -161,7 +142,7 @@
         <p id="chat-text" tabindex="0">Ask me in one short message what I want customers to do and which public facts you can use. Write one useful post in plain UK English using only my answers. Leave out personal details. Show the whole post in chat, ready to copy. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
         <button class="btn btn-violet" id="copy-chat" hidden>Copy chat prompt</button>
         <p role="status" id="chat-status"></p>
-        <a href="/#chat">See the bakery example</a>
+        <a href="/#try">Try the bakery calendar</a>
       </div>
       <div class="prompt-card" id="connect">
         <h2 id="request">Save a draft for review</h2>
@@ -295,11 +276,11 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
 
   <section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Your business.</span><br><span class="hl w">Your drafts.</span></h2>
+      <h2><span class="hl">Your business.</span><br><span class="hl w">Your calendar.</span></h2>
       <p>For early access, email support@kanosena.com. Tell us what you do and where you work. A website is optional.</p>
       <div class="ctas">
         <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
-        <a class="btn btn-ghost" href="/#how">See how it works</a>
+        <a class="btn btn-ghost" href="/#try">Try the calendar</a>
       </div>
     </div>
   </section>
@@ -313,11 +294,10 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
         <a href="mailto:support@kanosena.com">support@kanosena.com</a>
       </div>
       <nav aria-label="Product"><strong>Product</strong>
+        <a href="/#try">Try the calendar</a>
         <a href="/#how">How it works</a>
-        <a href="/ai-assistants/">AI assistants</a>
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/sample-week/">Sample week</a>
         <a href="/#pricing">Early access</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
@@ -328,6 +308,7 @@ Only report a save for waiting_for_review. Share warnings and the returned revie
       </nav>
       <nav aria-label="Help"><strong>Help</strong>
         <a href="/#questions">Questions</a>
+        <a href="/ai-assistants/">Optional AI guides</a>
         <a href="/privacy/">Privacy policy</a>
         <a href="/terms/">Terms of service</a>
         <a href="/data-deletion/">Data deletion</a>
