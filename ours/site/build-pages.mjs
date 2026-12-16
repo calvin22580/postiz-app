@@ -64,7 +64,7 @@ const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%
 const APP_REVIEW_PLATFORMS =
   'You can connect Facebook Pages, Instagram professional accounts, X, Discord servers and Tumblr today. LinkedIn Pages, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky, Telegram channels and groups, Mastodon, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress and Listmonk are on the way: we switch each one on once the platform has approved our app and we have tested it.';
 const TRIAL_EXPIRY =
-  'When the trial ends, you can’t schedule new posts. You can still write and save drafts yourself. Queued posts may still go out unless you cancel them.';
+  'When the trial ends, you can’t schedule new posts. You can still write and save drafts for channels you’ve already connected. Queued posts may still go out unless you cancel them.';
 const CLOSING_LINE =
   `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
