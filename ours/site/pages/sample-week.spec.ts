@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { trades } from './trades.mjs';
 
 const read = (file: string) => readFileSync(join(__dirname, '..', 'public', file), 'utf8');
 const sample = read('sample-week/index.html');
@@ -47,7 +48,7 @@ it('offers an immediate sample and a way to request early access from the homepa
   const howText = home.querySelector('#how')!.textContent || '';
   expect(howText).toContain('Edit or cancel');
   expect(howText).toMatch(/verify your email/i);
-  expect(howText).toMatch(/supported connected accounts/i);
+  expect(howText).toMatch(/connect a supported account/i);
 
   const pricingText = home.querySelector('#pricing')!.textContent || '';
   expect(pricingText).toContain('Access is by invitation');
@@ -58,10 +59,6 @@ it('offers an immediate sample and a way to request early access from the homepa
   expect(pricingText).toMatch(/paid checkout is not open yet/i);
   for (const limit of ['first checks your plan', '3 channel slots', 'Disabled channels', '15 new posts',
     'counting each channel separately', 'Post now counts too']) expect(pricingText).toContain(limit);
-  for (const notice of [pricingText, home.querySelector('.faq')!.textContent]) {
-    expect(notice).toMatch(/writing and scheduling new posts pause/i);
-    expect(notice).toMatch(/queued posts can still go out unless you cancel them/i);
-  }
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(
@@ -77,17 +74,35 @@ it('leads with the scheduler in visible copy and share metadata', () => {
   expect(home.querySelector('.intro .lede')?.textContent).toContain('Bring your own posts');
   expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('weekly calendar');
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
-  expect(home.querySelector('.faq')?.textContent).toContain('AI writing is planned for a later phase');
+  expect(home.querySelector('.hero .small')?.textContent).toContain('offline demo');
+  expect(home.querySelector('#try')?.textContent).toContain('Simulation only');
+  expect(home.querySelector('#schedule')?.textContent).toBe('Schedule in demo');
 });
 
-it('explains the invitation before asking visitors to verify their email', () => {
+it('distinguishes manual drafts, new schedules and queued posts in both trial notices', () => {
+  const home = html(read('index.html'));
+  const expiry = Array.from(home.querySelectorAll('.faq details')).find(
+    item => item.querySelector('summary')?.textContent?.includes('trial ends'),
+  );
+  for (const notice of [home.querySelector('#pricing'), expiry]) {
+    expect(notice?.textContent).toContain('When the trial ends, you can’t schedule new posts.');
+    expect(notice?.textContent).toContain('You can still write and save drafts yourself');
+    expect(notice?.textContent).toContain('Queued posts may still go out unless you cancel them');
+  }
+});
+
+it('connects a channel before composing the first post in the app', () => {
   const firstAnswer = html(read('index.html')).querySelector('.faq details p');
-  expect(firstAnswer?.textContent).toMatch(/(?:access|invit).*verify your email/i);
-  const guides = pagePaths().filter((path) => path.startsWith('social-media-for/'));
-  const steps = guides.map((path) => html(read(path)).querySelector('#how li:first-child'));
-  expect(steps.filter(Boolean).length).toBeGreaterThan(0);
-  for (const step of steps) {
-    if (step) expect(step.textContent).toMatch(/(?:access|invit).*verify your email/i);
+  expect(firstAnswer?.textContent).toMatch(/invit.*verify your email.*Add Channel.*Create Post.*Schedule/);
+  for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
+    expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Schedule/);
+  }
+  const guides = trades.map(({ slug }) => `social-media-for/${slug}/index.html`);
+  for (const path of ['index.html', ...guides]) {
+    const steps = html(read(path)).querySelectorAll('#how li');
+    expect(steps[0]?.textContent, path).toMatch(/invit.*verify your email.*Add Channel.*connect/);
+    expect(steps[1]?.textContent, path).toContain('Create Post');
+    expect(steps[steps.length - 1]?.textContent, path).toContain('Schedule');
   }
 });
 
@@ -106,7 +121,7 @@ it('keeps every early access link independent of edits while self-service sign-u
     );
     if (page.querySelector('#example .week') && page.querySelector('#how')) {
       expect(page.querySelector('#example')?.textContent, path).toContain('Simulation only');
-      expect(page.querySelector('#how')?.textContent, path).toContain('supported connected accounts');
+      expect(page.querySelector('#how')?.textContent, path).toContain('connect a supported account');
     }
     const headerCta = page.querySelector('header a.btn-butter');
     expect(headerCta?.getAttribute('href'), path).toBe(ACCESS_URL);
@@ -141,6 +156,7 @@ it('keeps the same promise on every page and in link previews', () => {
     if (path === 'app/index.html') {
       expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it');
     } else if (!NON_MARKETING_PAGES.has(path)) {
+      expect(source, path).not.toMatch(/writing and scheduling new posts pause|AI writing is (?:planned|unavailable)|weekly drafts (?:are|will be) (?:unavailable|coming)/i);
       expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe('/#try');
       expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe('/#try');
       expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();
