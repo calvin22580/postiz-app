@@ -79,14 +79,14 @@ it('leads with the scheduler in visible copy and share metadata', () => {
   expect(home.querySelector('#schedule')?.textContent).toBe('Schedule in demo');
 });
 
-it('distinguishes manual drafts, new schedules and queued posts in both trial notices', () => {
+it('limits manual drafts to already connected channels in both trial expiry notices', () => {
   const home = html(read('index.html'));
   const expiry = Array.from(home.querySelectorAll('.faq details')).find(
     item => item.querySelector('summary')?.textContent?.includes('trial ends'),
   );
   for (const notice of [home.querySelector('#pricing'), expiry]) {
     expect(notice?.textContent).toContain('When the trial ends, you can’t schedule new posts.');
-    expect(notice?.textContent).toContain('You can still write and save drafts yourself');
+    expect(notice?.textContent).toContain('You can still write and save drafts for channels you’ve already connected.');
     expect(notice?.textContent).toContain('Queued posts may still go out unless you cancel them');
   }
 });
@@ -156,6 +156,7 @@ it('keeps the same promise on every page and in link previews', () => {
     if (path === 'app/index.html') {
       expect(page.body.textContent, path).toContain('Approving a weekly draft doesn’t schedule it');
     } else if (!NON_MARKETING_PAGES.has(path)) {
+      expect(source, path).not.toContain('You can still write and save drafts yourself.');
       expect(source, path).not.toMatch(/writing and scheduling new posts pause|AI writing is (?:planned|unavailable)|weekly drafts (?:are|will be) (?:unavailable|coming)/i);
       expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe('/#try');
       expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe('/#try');

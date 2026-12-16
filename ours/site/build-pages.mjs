@@ -56,7 +56,7 @@ const lastModified = (path) => ({
 // identical while Google's OAuth branding human review (submitted 10/12/2026) is open.
 const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 const TRIAL_EXPIRY =
-  'When the trial ends, you can’t schedule new posts. You can still write and save drafts yourself. Queued posts may still go out unless you cancel them.';
+  'When the trial ends, you can’t schedule new posts. You can still write and save drafts for channels you’ve already connected. Queued posts may still go out unless you cancel them.';
 const CLOSING_LINE =
   `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');

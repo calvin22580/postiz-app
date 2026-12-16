@@ -25,8 +25,9 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   count towards the three channel slots. The trial allows 15 new schedules
   in total, counting each channel separately and including Post now.
   Once the trial ends, new scheduling pauses.
-  Owners can still write drafts manually. Queued posts may publish unless
-  cancelled. Keep both homepage notices in sync via `TRIAL_EXPIRY`.
+  Owners can still write and save drafts manually for channels they’ve
+  already connected. Queued posts may publish unless cancelled.
+  Keep both homepage notices in sync via `TRIAL_EXPIRY`.
   Check Add Channel for workspace eligibility. Keep public signup closed.
 - While public sign-up is closed, lead with the weekly calendar and offer
   **Request early access** by email. Keep the subject fixed, with no visitor
