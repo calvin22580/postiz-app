@@ -80,7 +80,7 @@ function setup() {
   });
   const count = vi.fn(async () => 1);
   const repository = new OrganizationRepository(
-    { model: { organization: { create, count } } } as any, null, null
+    { model: { organization: { create, count } } } as any, null, null, null
   );
   const organisations = new OrganizationService(repository, { hasEmailProvider: () => mail.hasProvider() } as any);
   const join = vi.spyOn(organisations, 'addUserToOrg');

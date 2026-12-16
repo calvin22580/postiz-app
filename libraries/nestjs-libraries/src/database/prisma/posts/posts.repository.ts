@@ -1292,8 +1292,8 @@ export class PostsRepository {
   }
 
   // OURS (2026-12-15): one preview policy for public links and comments.
-  getPublicPreview(id: string) {
-    return publicPreview(this._post.model, id);
+  getPublicPreview(id: string, orgId?: string) { // OURS (2026-12-16): scope member comments at lookup
+    return publicPreview(this._post.model, id, orgId);
   }
 
   // OURS (2026-12-15): read comments in the same snapshot as visibility.

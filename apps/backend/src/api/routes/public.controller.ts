@@ -275,6 +275,7 @@ export class PublicController {
       r = await fetch(currentUrl, {
         signal: ac.signal,
         redirect: 'manual',
+        headers: { 'accept-encoding': 'identity' },
         // @ts-ignore — undici option, not in lib.dom fetch types
         dispatcher: ssrfSafeDispatcher,
       });
@@ -318,8 +319,11 @@ export class PublicController {
     const contentRange = r.headers.get('content-range');
     if (contentRange) res.setHeader('Content-Range', contentRange);
 
+    const encoding = r.headers.get('content-encoding');
     const len = r.headers.get('content-length');
-    if (len) res.setHeader('Content-Length', len);
+    if (len && (!encoding || encoding.toLowerCase() === 'identity')) {
+      res.setHeader('Content-Length', len);
+    }
 
     const acceptRanges = r.headers.get('accept-ranges') ?? 'bytes';
     res.setHeader('Accept-Ranges', acceptRanges);

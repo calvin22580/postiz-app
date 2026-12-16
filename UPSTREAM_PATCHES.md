@@ -3,7 +3,9 @@
 Every change we make to a file that comes from upstream Postiz. Keep this list short.
 See FORK_RULES.md for the rules.
 
-Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstream `main` **820a02f0** (09/12/2026, after v2.26.2) for the 07-08/12/2026 security fixes, a one-off exception to tracking tags only (agreed by Calvin 09/12/2026).
+Based on upstream release: **v2.26.4** (commit 2174aebd, merged 16/12/2026).
+
+Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstream `main` **820a02f0** (09/12/2026, after v2.26.2) for the 07-08/12/2026 security fixes, a one-off exception to tracking tags only (agreed by Calvin 09/12/2026).
 
 | Date | File | Reason |
 |------|------|--------|
@@ -120,3 +122,6 @@ Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up 
 | 16/12/2026 | `apps/frontend/src/components/layout/layout.context.tsx` | Update our 14/12 trial branch only. The existing `business-profile` signal now opens Calendar channel setup at `/launches?onboarding=true` after saved destinations take priority. |
 | 16/12/2026 | `apps/frontend/src/components/onboarding/onboarding.modal.tsx` | At the existing `xs` breakpoint, reduce both horizontal paddings to 12px and leave room above the steps for the close button so onboarding fits at 320px. Scroll to the top when changing steps after a tall channel list. |
 | 16/12/2026 | `apps/frontend/src/components/new-launch/manage.modal.tsx` | Use the existing Schedule label for a new post on desktop and mobile. Keep the same save action. |
+| 16/12/2026 | `CLAUDE.md` | Merged v2.26.4. Kept upstream’s advisory guidance and retained the dated fork rules import at the end. |
+| 16/12/2026 | `libraries/nestjs-libraries/src/database/prisma/oauth/oauth.service.ts` | Combine v2.26.4 active membership and billing roles with conditional cloud code exchange, connector consent, approved tools and original membership checks. |
+| 16/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts`, `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | Scope signed-in preview comments to the active organisation at lookup. Keep guest previews, private assistant branches and the checks on parents and threads through commit. |

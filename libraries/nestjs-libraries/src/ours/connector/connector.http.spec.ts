@@ -152,7 +152,10 @@ function localOAuth(model?: PrismaClient) {
     },
   };
   const storage = new OAuthRepository(null, { model: { oAuthAuthorization: { update }, userOrganization } } as never, null);
-  const identity = { userId: owner.id, organizationId: business.id, createdAt: new Date() };
+  const identity = {
+    userId: owner.id, organizationId: business.id, createdAt: new Date(),
+    user: { organizations: [{ organizationId: business.id, role: 'SUPERADMIN' }] },
+  };
   const repo = {
     connectorMembership: storage.connectorMembership.bind(storage),
     connectorRevision: async (_client: string, user: string) => ({
@@ -587,6 +590,7 @@ it('preserves an ordinary static OAuth app’s code, token lookup and refresh wh
   const app = { id: 'app', clientId: 'ordinary', dynamic: false, clientSecret: AuthService.fixedEncryption(secret) };
   let grant: Parameters<OAuthRepository['createAuthorization']>[0];
   let stored: string;
+  const user = { isSuperAdmin: false, organizations: [{ organizationId: business.id, role: 'USER' }] };
   const oauth = new OAuthService({
     getAppByClientId: async () => app,
     createAuthorization: async (data: typeof grant) => { grant = data; },
@@ -596,13 +600,14 @@ it('preserves an ordinary static OAuth app’s code, token lookup and refresh wh
         organizationId: business.id, userId: owner.id, authorizationCode: grant.authorizationCode, membershipId: null,
       });
       stored = value;
-      return { organizationId: business.id, organization: { paymentId: null as string | null } };
+      return { organizationId: business.id, organization: { paymentId: 'fixture' }, user };
     },
-    findByAccessToken: async (value: string) => value === stored && { oauthAppId: app.id, organization: business },
+    findByAccessToken: async (value: string) => value === stored && { oauthAppId: app.id, organizationId: business.id, organization: business, user },
   } as never, null);
   const code = await oauth.createAuthorizationCode(app.id, owner.id, business.id);
   const result = await oauth.exchangeCodeForToken(code, app.clientId, secret);
   expect(result.access_token.startsWith('pos_')).toBe(true);
+  expect(result).not.toHaveProperty('cus');
   expect('refresh_token' in result && result.refresh_token === result.access_token).toBe(true);
   expect((await oauth.getOrgByOAuthToken(result.access_token))?.organization.id).toBe(business.id);
   const refresh = await oauth.refreshAccessToken(app.clientId, secret, result.access_token);
@@ -1594,7 +1599,7 @@ it.skipIf(!socket).each([
   async (change, access) => {
     const model = storage();
     const db = { model } as never;
-    const teams = new OrganizationRepository(db, db, db);
+    const teams = new OrganizationRepository(db, db, db, db);
     const org = await model.organization.create({
       data: { name: 'Membership test' }, select: { id: true, name: true },
     });
@@ -1664,7 +1669,7 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining 
   const model = storage();
   const db = { model } as never;
   const repo = new OAuthRepository(db, db, db);
-  const teams = new OrganizationRepository(db, db, db);
+  const teams = new OrganizationRepository(db, db, db, db);
   const org = await model.organization.create({ data: { name: 'Exchange test' }, select: { id: true, name: true } });
   const user = await model.user.create({
     data: { email: 'exchange@example.invalid', providerName: 'LOCAL', timezone: 0,
@@ -1682,15 +1687,30 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining 
     await oauth.createAuthorizationCode(app.id, user.id, org.id), app.clientId, secret
   );
   const read = () => fixture.probe(ordinary.access_token);
+  const lookup = () => oauth.getOrgByOAuthToken(ordinary.access_token);
+  const refresh = () => oauth.refreshAccessToken(app.clientId, secret, ordinary.access_token);
+  const invalid = { response: { error: 'invalid_grant' } };
+  expect(ordinary).toHaveProperty('cus');
+  expect((await lookup())?.role).toBe('ADMIN');
   expect(await read()).toBe(401);
+  await model.userOrganization.updateMany({
+    where: { organizationId: org.id, userId: user.id }, data: { role: 'USER' },
+  });
+  expect((await lookup())?.role).toBe('USER');
   await teams.disableOrEnableNonSuperAdminUsers(org.id, true);
+  expect(await lookup()).toBeNull();
+  await expect(refresh()).rejects.toMatchObject(invalid);
   expect(await read()).toBe(401);
   await teams.deleteTeamMember(org.id, user.id);
   expect(await read()).toBe(401);
   await teams.addUserToOrg(user.id, randomUUID(), org.id, 'ADMIN');
   expect(await read()).toBe(401);
-  const refreshed = await oauth.refreshAccessToken(app.clientId, secret, ordinary.access_token);
-  expect(refreshed.access_token === ordinary.access_token).toBe(true);
+  expect(await lookup()).toBeNull();
+  await expect(refresh()).rejects.toMatchObject(invalid);
+  const disabledCode = await oauth.createAuthorizationCode(app.id, user.id, org.id);
+  await teams.disableOrEnableNonSuperAdminUsers(org.id, true);
+  await expect(oauth.exchangeCodeForToken(disabledCode, app.clientId, secret)).rejects.toMatchObject(invalid);
+  await teams.disableOrEnableNonSuperAdminUsers(org.id, false);
 
   const verifier = randomUUID().repeat(2);
   const approve = async () => oauth.createAuthorizationCode(app.id, user.id, org.id, {
@@ -1701,7 +1721,6 @@ it.skipIf(!socket)('PostgreSQL requires fresh assistant consent after rejoining 
     app.redirectUrl, { resource: fixture.origin + '/api/connector' });
   const pending = await approve();
   const membership = await repo.connectorMembership(user.id, org.id);
-  const invalid = { response: { error: 'invalid_grant' } };
   await teams.disableOrEnableNonSuperAdminUsers(org.id, true);
   await expect(exchange(pending)).rejects.toMatchObject(invalid);
   await expect(approve()).rejects.toMatchObject(invalid);

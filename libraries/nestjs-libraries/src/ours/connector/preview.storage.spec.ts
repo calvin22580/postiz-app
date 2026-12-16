@@ -116,7 +116,7 @@ it.skipIf(!socket)('PostgreSQL keeps assistant threads private on all three rout
   expect(check).not.toHaveBeenCalled();
   expect((await call(sibling.id + '/comments', { ...note, postId: reply.id })).status).toBe(400);
   expect((await call(sibling.id + '/comments', { ...note, parentId: parent.id })).status).toBe(400);
-  await expect(service.createPublicComment(root.id, note, 'unrelated-user', '')).rejects.toMatchObject({ status: 404 });
+  await expect(service.createPublicComment(root.id, note, 'unrelated-user', '', scope.organizationId)).rejects.toMatchObject({ status: 404 });
   expect(await model.comments.count({ where: own })).toBe(1);
 
   await expect(service.resolveComment(other.organizationId, parent.id, true)).rejects.toMatchObject({ status: 404 });
@@ -159,7 +159,12 @@ it.skipIf(!socket)('PostgreSQL allows ordinary sharing and replies before and af
     data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0, name: 'Reviewer' },
     select: { id: true },
   });
-  expect(await service.createPublicComment(root.id, note, user.id, '')).toMatchObject({ userId: user.id, postId: root.id });
+  for (const orgId of [undefined, other.organizationId]) {
+    await expect(service.createPublicComment(root.id, note, user.id, '', orgId)).rejects.toMatchObject({ status: 404 });
+  }
+  await expect(service.createPublicComment(root.id, { ...note, postId: hidden.id }, user.id, '', scope.organizationId))
+    .rejects.toMatchObject({ status: 400 });
+  expect(await service.createPublicComment(root.id, note, user.id, '', scope.organizationId)).toMatchObject({ userId: user.id, postId: root.id });
 
   await model.post.updateMany({
     where: { id: { in: [root.id, reply.id] }, organizationId: scope.organizationId },

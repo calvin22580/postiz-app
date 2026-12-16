@@ -163,7 +163,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   });
   const count = vi.fn(async () => 1);
   const repository = new OrganizationRepository(
-    { model: { organization: { count } } } as any, null as any, null as any
+    { model: { organization: { count } } } as any, null as any, null as any, null
   );
   const usageModel = {
     findMany: vi.fn(async ({ where }: { where: { organizationId: string; period: string } }) =>

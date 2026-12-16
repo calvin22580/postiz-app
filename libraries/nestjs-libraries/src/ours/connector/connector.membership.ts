@@ -27,11 +27,13 @@ export function cloudCodeWhere(
   const current: Prisma.OAuthAuthorizationWhereUniqueInput = {
     id, ...code, revokedAt: null, codeExpiresAt: { gt: new Date() },
   };
-  if (membershipId === null) return current;
-  const member = enabledMember(code.userId, code.organizationId);
+  // OURS (2026-12-16): ordinary billing roles also require active membership at exchange.
+  const member = membershipId === null
+    ? { userId: code.userId, disabled: false }
+    : { ...enabledMember(code.userId, code.organizationId), id: membershipId };
   return {
     ...current,
-    organization: { users: { some: { ...member, id: membershipId } } },
+    organization: { users: { some: member } },
   };
 }
 

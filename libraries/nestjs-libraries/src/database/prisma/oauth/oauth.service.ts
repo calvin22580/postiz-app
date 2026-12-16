@@ -587,13 +587,20 @@ export class OAuthService {
     const {
       organizationId,
       organization: { paymentId },
-    } = await consumeCloudCode(this._oauthRepository, auth, { // OURS (2026-12-15): consume only the validated ordinary code
+      user,
+    } = await consumeCloudCode(this._oauthRepository, auth, { // OURS (2026-12-16): retain conditional exchange and current billing role
       encryptedCode, encryptedToken, membershipId: null,
     });
 
+    const role = user.organizations.find(
+      (p) => p.organizationId === organizationId
+    )?.role;
+    const canSeeBilling =
+      user.isSuperAdmin || role === 'ADMIN' || role === 'SUPERADMIN';
+
     return {
       id: organizationId,
-      cus: paymentId,
+      ...(canSeeBilling ? { cus: paymentId } : {}),
       access_token: token,
       token_type: 'bearer',
       scope: this.grantedScope(app),
@@ -757,7 +764,7 @@ export class OAuthService {
       ? selfHostedRelayEnabled()
         ? await this._oauthRepository.findSelfHostedByAccessToken(encryptedToken)
         : null
-      : await this._oauthRepository.findByAccessToken(encryptedToken);
+      : await this.findActiveAuthorization(encryptedToken);
     if (!authorization || authorization.oauthAppId !== app.id) {
       throw new HttpException(
         { error: 'invalid_grant' },
@@ -843,10 +850,28 @@ export class OAuthService {
     return this._oauthRepository.deleteSelfHostedAuthorization(id);
   }
 
+  private async findActiveAuthorization(encryptedToken: string) {
+    const authorization = await this._oauthRepository.findByAccessToken(
+      encryptedToken
+    );
+    if (!authorization) {
+      return null;
+    }
+
+    const membership = authorization.user.organizations.find(
+      (org) => org.organizationId === authorization.organizationId
+    );
+    if (!membership) {
+      return null;
+    }
+
+    return { ...authorization, role: membership.role };
+  }
+
   async getOrgByOAuthToken(token: string, connector = false) {
     if (!connector && isConnectorToken(token)) return null; // OURS (2026-12-14): no userinfo or upstream access
     const encrypted = AuthService.fixedEncryption(token);
-    const grant = await this._oauthRepository.findByAccessToken(encrypted);
+    const grant = await this.findActiveAuthorization(encrypted); // OURS (2026-12-16): active member for both grant types
     // OURS (2026-12-15): require explicit consent and the original membership.
     if (connector && grant) {
       if (!connectorAccess(token, this.connectorCatalogue?.())) return null;

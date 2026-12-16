@@ -1784,9 +1784,12 @@ export class PostsService {
     previewId: string,
     body: CreatePublicCommentDto,
     userId: string | null,
-    ip: string
+    ip: string,
+    orgId?: string
   ) {
-    const posts = await this.getPublicPreview(previewId); // OURS (2026-12-15): public scope even for signed-in commenters
+    // OURS (2026-12-16): signed-in comments need both team scope and public visibility.
+    if (userId && !orgId) throw new NotFoundException('Post not found');
+    const posts = await this._postRepository.getPublicPreview(previewId, orgId);
     if (!posts.length) {
       throw new NotFoundException('Post not found');
     }

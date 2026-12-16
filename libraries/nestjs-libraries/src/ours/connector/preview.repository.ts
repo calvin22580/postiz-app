@@ -18,8 +18,8 @@ async function previewScope(db: Reader, id: string, organizationId?: string) {
   return { scope, where };
 }
 
-export async function publicPreview(db: Reader, id: string) {
-  const match = await previewScope(db, id);
+export async function publicPreview(db: Reader, id: string, organizationId?: string) {
+  const match = await previewScope(db, id, organizationId);
   if (!match) return [];
   const { scope, where } = match;
   const rows = await db.post.findMany({
