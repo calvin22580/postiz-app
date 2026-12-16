@@ -63,6 +63,8 @@ const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%
 // submitted. The connected-accounts page carries the current list.
 const APP_REVIEW_PLATFORMS =
   'You can connect Facebook Pages, Instagram professional accounts, X, Discord servers and Tumblr today. LinkedIn Pages, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky, Telegram channels and groups, Mastodon, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress and Listmonk are on the way: we switch each one on once the platform has approved our app and we have tested it.';
+const TRIAL_EXPIRY =
+  'When the trial ends, you can’t schedule new posts. You can still write and save drafts yourself. Queued posts may still go out unless you cancel them.';
 const CLOSING_LINE =
   `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
@@ -383,7 +385,7 @@ ${header}
           <h1>${t.h1Html}</h1>
           <p class="lede">${esc(t.lede)}</p>
           <div class="ctas">
-            <a class="btn btn-butter" href="/?example=${t.slug}#try">Try this week in the calendar</a>
+            <a class="btn btn-butter" href="/?example=${t.slug}#try">Try this week in the demo</a>
             <a class="btn btn-ghost" href="#example">See example posts</a>
           </div>
           <p class="small">Access is by invitation. If offered, the 14-day free trial needs no card and has no automatic charge.</p>
@@ -461,14 +463,14 @@ ${header}
   <section id="how">
     <div class="wrap">
       <div class="section-head">
-        <h2>Plan <span class="hl">your own week</span></h2>
+        <h2>Schedule <span class="hl">in the app</span></h2>
         <p>Start with a date your customers care about and work backwards.</p>
       </div>
       <ul class="helps">
-        <li><b>Bring your own post</b><span>Once invited, verify your email. Open Calendar and write or paste your text. Check facts and dates before sharing.</span></li>
-        <li><b>Pick a channel</b><span>Access varies by workspace. Check <a href="${ACCOUNTS_PATH}">account requirements</a> and Add Channel in Calendar. Include a picture for an Instagram feed post.</span></li>
-        <li><b>Review the timing</b><span>Choose the account, date and local time. Leave enough time for customers to respond.</span></li>
-        <li><b>Schedule when ready</b><span>Schedule on supported connected accounts. Edit or cancel before the post goes out.</span></li>
+        <li><b>Connect an account</b><span>Once invited, verify your email. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> for your workspace.</span></li>
+        <li><b>Write your post</b><span>Choose Create Post, select your connected account and write or paste your text. Include a picture for an Instagram feed post.</span></li>
+        <li><b>Review the timing</b><span>Choose the date and local time. Leave enough time for customers to respond.</span></li>
+        <li><b>Check the details</b><span>Review the post, account and time, then choose Schedule. You can edit or cancel before the post goes out.</span></li>
       </ul>
     </div>
   </section>
@@ -549,7 +551,7 @@ ${header}
         <a class="btn btn-butter" href="#guides">Find your trade</a>
         <a class="btn btn-ghost" href="/#try">Try the calendar</a>
       </div>
-      <p class="small">Try the calendar with fictional posts and no account. Early access is by invitation.</p>
+      <p class="small">Try the offline demo with fictional posts and no account. Early access is by invitation.</p>
     </div>
   </div>
 
@@ -568,7 +570,7 @@ ${header}
   <section id="not-listed">
     <div class="wrap narrow prose">
       <h2>Don’t see your trade?</h2>
-      <p>Bring your own posts to the weekly calendar. Edit the copy, check the time and schedule on <a href="${ACCOUNTS_PATH}">supported connected accounts</a>.</p>
+      <p>In Calendar, choose Add Channel to connect a <a href="${ACCOUNTS_PATH}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
       <p>Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> with a short description of your business to request early access.</p>
     </div>
   </section>
@@ -673,8 +675,8 @@ function aboutPage() {
   <section id="what">
     <div class="wrap narrow prose">
       <h2>What we do</h2>
-      <p>Kanosena helps UK small businesses plan social posts in a weekly calendar. Bring your own copy, edit it, choose a time and schedule on supported connected accounts. You can change or cancel a scheduled post before it goes out.</p>
-      <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. Check <a href="${ACCOUNTS_PATH}">account requirements</a> and Add Channel in Calendar. Access varies by workspace. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>Kanosena helps UK small businesses plan social posts in a weekly calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+      <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> as access varies by workspace. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -871,7 +873,7 @@ function appPage() {
 function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap narrow">
-      <p class="history">These are historical announcements. Early access is by invitation. Channels vary by workspace and AI writing is planned for a later phase. <a href="/connected-accounts/#now">Check current availability</a>.</p>
+      <p class="history">These are historical announcements. Early access is by invitation. Channels vary by workspace. <a href="/connected-accounts/#now">Check current availability</a>.</p>
       <ol class="updates">
         ${updates
           .map(
@@ -1027,6 +1029,7 @@ function template(file, path) {
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => file === 'sample-week.html' ? marketingHeader('review', 'Skip to drafts') : header)
     .replaceAll('<!-- access -->', ACCESS_URL)
+    .replaceAll('<!-- trial expiry -->', TRIAL_EXPIRY)
     .replace('<!-- promises -->', promiseList)
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p, true)}</li>`).join(''))
     .replace('<!-- calendar -->', () => calendar(available, esc))

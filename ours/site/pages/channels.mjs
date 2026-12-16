@@ -15,8 +15,8 @@ export const examples = {
     guide: 'Help customers find the right door',
     steps: [
       ['Pick the shop’s Page', 'Connect Facebook in Kanosena and choose the Page for this branch. If it’s missing, check which account you used and whether you can create Page content.'],
-      ['Lead with the change', 'Say who’s affected and when. Give a landmark someone can spot from the street. A regular Page post can be text only.'],
-      ['Time the notice', 'Check the collection day and entrance with the shop. In Calendar, check the Page and schedule the post for a local time before customers set off.'],
+      ['Lead with the change', 'Choose Create Post and select your Page. Say who’s affected and when. Give a landmark someone can spot from the street. A regular Page post can be text only.'],
+      ['Time the notice', 'Check the collection day and entrance with the shop. Pick a local time before customers set off. Check the Page, then choose Schedule.'],
     ],
   },
   instagram: {
@@ -31,8 +31,8 @@ export const examples = {
     guide: 'Start with the picture',
     steps: [
       ['Check the link', 'Connect Instagram through Facebook in Kanosena. Choose the professional account. If it’s missing, check the Page link and your access to that Page.'],
-      ['Choose a feed post', 'In Calendar, select Instagram and attach your own picture. A caption alone won’t work. Here the knot gives people a reason to look closer.'],
-      ['Read the pair together', 'Does the ribbon in the picture match the words? Check the crop, caption, Instagram account and local time before you schedule.'],
+      ['Choose a feed post', 'Choose Create Post, select Instagram and attach your own picture. A caption alone won’t work. Here the knot gives people a reason to look closer.'],
+      ['Read the pair together', 'Does the ribbon in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Schedule.'],
     ],
   },
   discord: {
@@ -48,8 +48,8 @@ export const examples = {
     guide: 'Invite the right players',
     steps: [
       ['Add the bot', 'Connect Discord in Kanosena. Choose the café’s server on Discord and review the permissions before you authorise the bot.'],
-      ['Pick a text channel', 'In Calendar, choose the server, then the channel for this post. Seeing #games-night in a list doesn’t prove the bot can send there. Check its channel permissions.'],
-      ['Check who can reply', 'Make sure newcomers can read and reply there. Check any mentions and the local time. Schedule the invitation while someone is around to answer.'],
+      ['Pick a text channel', 'Choose Create Post, then select the server and text channel. Seeing #games-night in a list doesn’t prove the bot can send there. Check its channel permissions.'],
+      ['Check who can reply', 'Make sure newcomers can read and reply there. Check any mentions and pick a local time when someone can answer questions. Then choose Schedule.'],
     ],
   },
   tumblr: {
@@ -66,8 +66,8 @@ export const examples = {
     guide: 'Tell the story behind a print',
     steps: [
       ['Find the studio blog', 'Connect Tumblr in Kanosena and choose the blog you write for. If you also keep a personal blog, check the address as well as the title.'],
-      ['Give the post a shape', 'In Calendar, try a short Title like “A lighter wing”. Put the story in the body. Leave Title empty if your opening line already does the job.'],
-      ['Make it easy to find', 'In Tags, separate topics with commas, as in “linocut, printmaking”. Check the destination blog and local time before you schedule.'],
+      ['Give the post a shape', 'Choose Create Post and select your blog. Try a short Title like “A lighter wing”. Put the story in the body. Leave Title empty if your opening line already does the job.'],
+      ['Make it easy to find', 'In Tags, separate topics with commas, as in “linocut, printmaking”. Check the destination blog and local time before you choose Schedule.'],
     ],
   },
 };
@@ -114,7 +114,7 @@ export function channelPage(platform, esc, accountsPath, accessUrl) {
 
   <section id="draft" class="wrap narrow prose">
     <h2>Before you schedule</h2>
-    <p>Bring your own text to Calendar. Check the details, the account and the time zone. Schedule only when you’re ready. You can edit or cancel before the post goes out.</p>
+    <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
     <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>
   </section>`,
     pageClosing: `<section class="closing">
