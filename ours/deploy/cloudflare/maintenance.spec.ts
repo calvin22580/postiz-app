@@ -1,5 +1,5 @@
 // OURS (2026-12-16): offline rehearsal. No Temporal or Cloudflare connection.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppContainer } from './src/index';
 import type { SettlementAuthority } from './src/maintenance';
 
@@ -17,7 +17,7 @@ const request = () => new Request('https://app.invalid/api/posts', { method: 'PO
 // The legacy worker is deliberately outside DO control. An independent fake
 // dispatcher journals BEFORE each send and accounts for completion separately.
 function fleet() {
-  const storage = new Map<string, unknown>([['fingerprint', 'legacy']]);
+  let storage = new Map<string, unknown>([['fingerprint', 'legacy']]);
   let serial = Promise.resolve();
   let running = true;
   let actual = { image: 'legacy', labels: {} as Record<string, string> };
@@ -86,9 +86,25 @@ function fleet() {
     container,
     storage: {
       get: async (k: string) => structuredClone(storage.get(k)),
-      put: async (k: string, v: unknown) => { storage.set(k, structuredClone(v)); },
+      kv: {
+        get: (k: string) => structuredClone(storage.get(k)),
+        list: ({ prefix, limit }: { prefix: string; limit: number }) =>
+          [...storage].filter(([k]) => k.startsWith(prefix)).slice(0, limit),
+        put: vi.fn((k: string, v: unknown) => { storage.set(k, structuredClone(v)); }),
+      },
+      transactionSync<T>(fn: () => T) {
+        const original = storage;
+        storage = structuredClone(original);
+        try {
+          return fn();
+        } catch (error) {
+          storage = original;
+          throw error;
+        }
+      },
       sync: vi.fn(async () => {}),
     },
+    waitUntil: (task: Promise<void>) => { void task; },
     blockConcurrencyWhile<T>(fn: () => Promise<T>) {
       const next = serial.then(fn);
       serial = next.then(() => {}, () => {});
@@ -100,6 +116,7 @@ function fleet() {
   return {
     ctx, container, proxy, publish, provider, restart, env, authority, probe, health,
     get actual() { return actual; },
+    loseStorage() { storage.clear(); },
     fence() { fenced = true; env.SETTLEMENT = authority; },
     release() { fenced = false; },
     stopSDK() { sdkStopped = true; },
@@ -515,4 +532,253 @@ describe('combined container admission', () => {
     await expect(advance(app, epoch)).rejects.toThrow();
     expect(f.container.destroy).not.toHaveBeenCalled();
   });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+async function starting() {
+  const f = fleet();
+  f.fence();
+  const app = f.restart();
+  await advance(app, await advance(app, await app.hold()));
+  return { f, app };
+}
+
+describe('admission deadline', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('discards a 90s confirmation after readiness even when the timer has not fired', async () => {
+    const { f, app } = await launch();
+    const reply = deferred<void>();
+    const received = deferred<void>();
+    f.authority.confirm = async text => {
+      received.resolve();
+      await reply.promise;
+      return text;
+    };
+    const pending = app.fetch(request());
+    await received.promise;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    f.health.pollers = 503;
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 90_000);
+    reply.resolve();
+    expect((await pending).status).toBe(503);
+    expect(f.proxy).not.toHaveBeenCalled();
+    expect((await f.restart().maintenance()).mode).toBe('held');
+  });
+
+  it.each(['poller', 'authority', 'backend', 'upstream'])(
+    'holds immediately on %s failure even when a peer never settles', async failure => {
+      const { f, app } = failure === 'upstream' ? await launch() : await starting();
+      const probe = f.probe.getMockImplementation()!;
+      f.probe.mockImplementation(async (port, url) => {
+        if (url.endsWith('favicon.ico')) return new Promise<Response>(() => {});
+        if (failure === 'backend' && url.endsWith('/api/')) return new Response('wrong');
+        return probe(port, url);
+      });
+      if (failure === 'poller') f.health.pollers = 503;
+      if (failure === 'upstream') f.health.backend = 502;
+      f.authority.confirm = async () => failure === 'authority' ? null : new Promise(() => {});
+      expect((await app.fetch(request())).status).toBe(503);
+      expect((await f.restart().maintenance()).mode).toBe('held');
+      expect(f.proxy).not.toHaveBeenCalled();
+    }, 1000,
+  );
+
+  it.each(['confirmation', 'probe', 'first identity', 'last identity', 'first lock', 'last lock'])(
+    'bounds the whole request on stalled %s and ignores late completion', async stage => {
+      const { f, app } = await starting();
+      vi.useFakeTimers();
+      const blocked = deferred<void>();
+      const release = deferred<void>();
+      const stall = async () => {
+        blocked.resolve();
+        await release.promise;
+      };
+      if (stage === 'first lock') void f.ctx.blockConcurrencyWhile(stall);
+      if (stage === 'confirmation') f.authority.confirm = async text => { await stall(); return text; };
+      if (stage === 'probe') {
+        const probe = f.probe.getMockImplementation()!;
+        f.probe.mockImplementationOnce(async (...args) => { await stall(); return probe(...args); });
+      }
+      const inspect = f.container.inspect;
+      let calls = 0;
+      f.container.inspect = async () => {
+        calls++;
+        if (stage === 'last lock' && calls === 2) void f.ctx.blockConcurrencyWhile(stall);
+        if (stage === 'first identity' && calls === 1 || stage === 'last identity' && calls === 2) {
+          await stall();
+        }
+        return inspect();
+      };
+      const pending = app.fetch(request());
+      await blocked.promise;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect((await pending).status).toBe(503);
+      release.resolve();
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await f.restart().maintenance()).mode).toBe(stage === 'confirmation' ? 'held' : 'starting');
+      expect(f.proxy).not.toHaveBeenCalled();
+      if (stage === 'probe') expect((await app.fetch(request())).status).toBe(200);
+    },
+  );
+
+  it('holds on a never-settling serving probe', async () => {
+    const { f, app } = await launch();
+    vi.useFakeTimers();
+    const blocked = deferred<void>();
+    f.probe.mockImplementationOnce(() => {
+      blocked.resolve();
+      return new Promise<Response>(() => {});
+    });
+    const pending = app.fetch(request());
+    await blocked.promise;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await pending).status).toBe(503);
+    expect((await f.restart().maintenance()).mode).toBe('held');
+    expect(f.proxy).not.toHaveBeenCalled();
+  });
+
+  it('checks time at dispatch even when promotion consumes the remaining budget', async () => {
+    const { f, app } = await starting();
+    const put = f.ctx.storage.kv.put.getMockImplementation()!;
+    f.ctx.storage.kv.put.mockImplementationOnce((key, value) => {
+      put(key, value);
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5000);
+    });
+    expect((await app.fetch(request())).status).toBe(503);
+    expect(f.proxy).not.toHaveBeenCalled();
+    expect((await f.restart().maintenance()).mode).toBe('held');
+  });
+
+  it('does not queue an operator hold behind inspection or replace its epoch on timeout', async () => {
+    const { f, app } = await launch();
+    vi.useFakeTimers();
+    const blocked = deferred<void>();
+    const inspect = f.container.inspect;
+    vi.spyOn(f.container, 'inspect').mockImplementationOnce(() => {
+      blocked.resolve();
+      return new Promise<Awaited<ReturnType<typeof inspect>>>(() => {});
+    });
+    const pending = app.fetch(request());
+    await blocked.promise;
+    const epoch = await app.hold();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await pending).status).toBe(503);
+    expect(await app.maintenance()).toMatchObject({ mode: 'held', epoch });
+    expect(f.proxy).not.toHaveBeenCalled();
+  });
+});
+
+describe('atomic maintenance journal', () => {
+  it('never touches the container until both records are durable', async () => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    const epoch = await app.hold();
+    const syncing = deferred<void>();
+    const release = deferred<void>();
+    f.ctx.storage.sync.mockImplementationOnce(() => {
+      syncing.resolve();
+      return release.promise;
+    });
+    const action = advance(app, epoch);
+    await syncing.promise;
+    expect(f.ctx.storage.kv.get('claim/' + epoch)).toMatchObject({ action: 'retire' });
+    expect(f.ctx.storage.kv.get('maintenance-v1')).toMatchObject({ claimEpoch: epoch, mode: 'held' });
+    expect(f.container.destroy).not.toHaveBeenCalled();
+    release.resolve();
+    await action;
+    expect(f.container.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('cannot clear a legacy split claim by rotating the unpinned epoch', async () => {
+    const f = fleet();
+    f.fence();
+    const { epoch } = await f.restart().maintenance();
+    const kv = f.ctx.storage.kv;
+    kv.put('claim/' + epoch, {
+      action: 'retire', pair: { candidateSha256: candidate, fallbackSha256: fallback },
+      evidenceSha256: 'c'.repeat(64),
+    });
+    await expect(f.restart().hold()).rejects.toThrow('already spent');
+    kv.put('maintenance-v1', { mode: 'held', epoch: crypto.randomUUID() });
+    await expect(f.restart().hold()).rejects.toThrow('Orphan');
+    expect(f.container.destroy).not.toHaveBeenCalled();
+  });
+
+  it('never classifies a managed container with missing storage as a legacy instance', async () => {
+    const { f } = await starting();
+    f.loseStorage();
+    await expect(f.restart().maintenance()).rejects.toThrow('Missing managed boot');
+    expect(f.container.destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['retire', 'launch'])('rolls back both writes on an interrupted %s', async action => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    if (action === 'launch') await advance(app, await app.hold());
+    const before = await app.maintenance();
+    const kv = f.ctx.storage.kv;
+    const put = kv.put.getMockImplementation()!;
+    kv.put.mockImplementationOnce(put).mockImplementationOnce(() => { throw Error('interrupted'); });
+    await expect(app.advance(before.challenge)).rejects.toThrow('interrupted');
+    expect(kv.get('claim/' + before.epoch)).toBeUndefined();
+    expect(await f.restart().maintenance()).toEqual(before);
+    expect(f.container.destroy).toHaveBeenCalledTimes(action === 'launch' ? 1 : 0);
+    expect(f.container.start).not.toHaveBeenCalled();
+  });
+
+  it.each(['retire', 'launch'])('keeps both digests pinned on a lost %s commit reply', async action => {
+    const f = fleet();
+    f.fence();
+    const app = f.restart();
+    if (action === 'launch') f.crash();
+    const before = await app.maintenance();
+    f.ctx.storage.sync.mockRejectedValueOnce(Error('reply lost'));
+    await expect(app.advance(before.challenge)).rejects.toThrow('reply lost');
+    const next = f.restart();
+    const after = await next.maintenance();
+    expect(after.epoch).not.toBe(before.epoch);
+    expect(after.mode).toBe('held');
+    if (action === 'launch') expect(after.prior?.launchEpoch).toBe(before.epoch);
+    await expect(next.advance(before.challenge)).rejects.toThrow();
+    const claim = f.authority.claim;
+    f.authority.claim = async text => ({ ...(await claim(text))!, fallbackSha256: 'e'.repeat(64) });
+    await expect(advance(f.restart(), await next.hold())).rejects.toThrow('release pair');
+    expect(f.container.destroy).not.toHaveBeenCalled();
+    expect(f.container.start).not.toHaveBeenCalled();
+  });
+
+  it.each(['orphan', 'spent', 'missing pair', 'changed fallback', 'missing boot', 'lost claim'])(
+    'rejects partial state on restart and repeated hold (%s)', async fault => {
+      const { f, app } = await starting();
+      const kv = f.ctx.storage.kv;
+      const { epoch, prior, pair } = await app.maintenance();
+      const state = kv.get('maintenance-v1') as object;
+      if (fault === 'orphan') kv.put('maintenance-v1', undefined);
+      if (fault === 'spent') kv.put('claim/' + epoch, { pair });
+      if (fault === 'missing pair') kv.put('maintenance-v1', { ...state, pair: undefined });
+      if (fault === 'changed fallback') {
+        kv.put('maintenance-v1', { ...state, pair: { ...pair, fallbackSha256: 'e'.repeat(64) } });
+      }
+      if (fault === 'missing boot') kv.put('maintenance-v1', { ...state, boot: undefined });
+      if (fault === 'lost claim') kv.put('claim/' + prior!.launchEpoch, undefined);
+      const next = f.restart();
+      expect((await next.fetch(request())).status).toBe(503);
+      await expect(next.hold()).rejects.toThrow();
+      await expect(next.advance('stale')).rejects.toThrow();
+      expect(f.proxy).not.toHaveBeenCalled();
+      expect(f.container.destroy).toHaveBeenCalledTimes(1);
+      expect(f.container.start).toHaveBeenCalledOnce();
+    },
+  );
 });

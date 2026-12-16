@@ -37,8 +37,12 @@ types. Its exit code is never release clearance.
   and a workflow poll on main, or 503 on hold or detected failure. Workers
   must still be RUNNING with the required loops POLLING. These local checks
   cannot establish server-side queue coverage, connectivity or settlement.
-  The controller rechecks identity and epoch before forwarding. A hold
-  supersedes outstanding probes. Loss of readiness after serving latches.
+  Admission has one five-second budget for lock waits, both identity
+  checks, probes, authority confirmation and promotion. The controller
+  checks expiry again immediately before forwarding. A confirmed failure
+  latches without waiting for other checks. An unconfirmed authority or
+  a serving check that times out also latches. Pending startup alone
+  stays closed for a fresh attempt. A new hold supersedes all older checks.
 - A hold persists before requesting a drain. The controller touches
   `/run/kanosena-hold` only on the matching managed boot and repeats on ticks.
   The orchestrator checks before polling and every second, requests SDK
@@ -123,9 +127,14 @@ secret changes, PM2 stop or cron removal to bootstrap the fence.
    milliseconds within 60 seconds, a durable evidence SHA-256, both approved
    image SHA-256s, fenced dispatch, matching attempt and reconciliation counts
    and zero ambiguity. The service must deny unknowns. The controller checks
-   the response shape and state again, records the claim reference and consumes
-   the epoch durably before the effect. The first accepted claim pins both
-   digests in their original roles. Retirement, launch, crashes, subsequent
+   the response shape and state again. One SQLite Durable Object transaction
+   records the claim, held boot, pair and new epoch. The controller waits
+   for durable storage before retirement or launch. It rejects spent epochs,
+   orphan claims and records that cannot be matched to their claim, including
+   older prototype approvals without the journal link. Keep the fence in
+   force and preserve storage for independent reconciliation if this happens.
+   The first committed claim pins both digests in their original roles.
+   Retirement, launch, crashes, subsequent
    holds and controller restarts preserve that pair. A new pair needs a
    separately reviewed rotation protocol. This prototype has none. **It cannot
    verify the underlying evidence itself.** Only the offline tests supply a fake service.

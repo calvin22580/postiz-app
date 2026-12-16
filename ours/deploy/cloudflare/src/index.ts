@@ -45,7 +45,7 @@ export class AppContainer extends DurableObject<Env> {
         });
         await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
       },
-      boot => checkReadiness(container, boot.id),
+      (boot, signal, serving) => checkReadiness(container, boot.id, signal, serving),
       () => env.SETTLEMENT,
     );
     if (container?.running) {
@@ -99,29 +99,34 @@ export class AppContainer extends DurableObject<Env> {
 
 // Private, read-only probes. Check both nginx upstreams and the actual
 // orchestrator process. No incoming request data goes to the probe ports.
-async function checkReadiness(container: Container, id: string): Promise<Readiness> {
-  const signal = AbortSignal.timeout(5000);
-  const probe = (port: number, path: string) =>
-    container.getTcpPort(port).fetch('http://localhost' + path, {
+async function checkReadiness(
+  container: Container, id: string, signal: AbortSignal, serving: boolean,
+): Promise<Readiness> {
+  async function probe(port: number, path: string): Promise<boolean> {
+    const response = await container.getTcpPort(port).fetch('http://localhost' + path, {
       signal, redirect: 'manual',
     }).catch(() => null);
-  const [pollers, backend, frontend] = await Promise.all([
-    probe(3002, '/kanosena-ready'),
-    probe(PORT, '/api/'),
-    probe(PORT, '/favicon.ico'),
-  ]);
-  try {
-    if (pollers && (pollers.headers.get('x-managed-boot') !== id ||
-        pollers.status === 503)) return 'failed';
-    if (pollers?.status !== 204 || backend?.status !== 200 || frontend?.status !== 200) {
-      return 'waiting';
-    }
-    return await backend.text() === 'App is running!' ? 'ready' : 'failed';
-  } finally {
-    for (const response of [pollers, backend, frontend]) {
-      if (response && !response.bodyUsed) await response.body?.cancel();
+    try {
+      if (port === 3002 && response && (response.headers.get('x-managed-boot') !== id ||
+          response.status === 503)) throw Error('Orchestrator failed');
+      if (response?.status !== (port === 3002 ? 204 : 200)) {
+        if (serving) throw Error('Lost serving upstream');
+        return false;
+      }
+      if (path === '/api/' && await response.text() !== 'App is running!') {
+        throw Error('Unexpected backend');
+      }
+      return true;
+    } finally {
+      if (response && !response.bodyUsed) void response.body?.cancel().catch(() => {});
     }
   }
+
+  // A definitive failure must not wait on another port or response body.
+  const checks = await Promise.all([
+    probe(3002, '/kanosena-ready'), probe(PORT, '/api/'), probe(PORT, '/favicon.ico'),
+  ]);
+  return checks.every(Boolean) ? 'ready' : 'waiting';
 }
 
 function containerEnv(env: Env): Record<string, string> {
