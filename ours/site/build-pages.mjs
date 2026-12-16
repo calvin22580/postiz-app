@@ -64,7 +64,7 @@ const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%
 const APP_REVIEW_PLATFORMS =
   'You can connect Facebook Pages, Instagram professional accounts, X, Discord servers and Tumblr today. LinkedIn Pages, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky, Telegram channels and groups, Mastodon, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress and Listmonk are on the way: we switch each one on once the platform has approved our app and we have tested it.';
 const TRIAL_EXPIRY =
-  'When the trial ends, you can’t schedule new posts. You can still write and save drafts for channels you’ve already connected. Queued posts may still go out unless you cancel them.';
+  'When the trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them. There’s no automatic charge.';
 const CLOSING_LINE =
   `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
@@ -470,7 +470,7 @@ ${header}
         <li><b>Connect an account</b><span>Once invited, verify your email. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> for your workspace.</span></li>
         <li><b>Write your post</b><span>Choose Create Post, select your connected account and write or paste your text. Include a picture for an Instagram feed post.</span></li>
         <li><b>Review the timing</b><span>Choose the date and local time. Leave enough time for customers to respond.</span></li>
-        <li><b>Check the details</b><span>Review the post, account and time, then choose Schedule. You can edit or cancel before the post goes out.</span></li>
+        <li><b>Check the details</b><span>Review the post, account and time, then choose Add to Calendar. You can edit or cancel before the post goes out.</span></li>
       </ul>
     </div>
   </section>
@@ -570,7 +570,7 @@ ${header}
   <section id="not-listed">
     <div class="wrap narrow prose">
       <h2>Don’t see your trade?</h2>
-      <p>In Calendar, choose Add Channel to connect a <a href="${ACCOUNTS_PATH}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
+      <p>In Calendar, choose Add Channel to connect a <a href="${ACCOUNTS_PATH}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Add to Calendar.</p>
       <p>Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> with a short description of your business to request early access.</p>
     </div>
   </section>
@@ -675,7 +675,7 @@ function aboutPage() {
   <section id="what">
     <div class="wrap narrow prose">
       <h2>What we do</h2>
-      <p>Kanosena helps UK small businesses plan social posts in a weekly calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+      <p>Kanosena helps UK small businesses plan social posts in a weekly calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Add to Calendar. You can change or cancel a scheduled post before it goes out.</p>
       <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> as access varies by workspace. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>

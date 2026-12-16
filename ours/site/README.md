@@ -19,14 +19,13 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 - **Early access** is by invitation. Keep the existing `#pricing` link for
   visitors with bookmarks. It explains what happens during and after the
   invited trial. Leave paid prices and self-service trial links out. The
-  frozen terms in section 8 still say writing pauses. Keep manual drafts
-  distinct from scheduling in the marketing copy.
+  frozen terms in section 8 still say writing pauses. Avoid promising draft access
+  after the trial.
   The invited 14-day trial begins on first plan read. Disabled connections
   count towards the three channel slots. The trial allows 15 new schedules
   in total, counting each channel separately and including Post now.
-  Once the trial ends, new scheduling pauses.
-  Owners can still write and save drafts manually for channels they’ve
-  already connected. Queued posts may publish unless cancelled.
+  When the trial ends, new scheduling pauses. Queued posts may still
+  publish unless cancelled. There’s no automatic charge.
   Keep both homepage notices in sync via `TRIAL_EXPIRY`.
   Check Add Channel for workspace eligibility. Keep public signup closed.
 - While public sign-up is closed, lead with the weekly calendar and offer
@@ -55,7 +54,9 @@ The homepage's calendar is built by `pages/calendar.mjs`. Its default
 bakery week remains readable without scripts. `public/demo.js` adds a
 local editor with day, time and channel selection. The offline demo
 simulates scheduling without a connection. For a first post in the app,
-use Add Channel in Calendar, then Create Post, then Schedule. Each guide links to
+use Add Channel in Calendar, then Create Post, then Add to Calendar.
+On phones, open the Post menu to find that action. A reopened draft uses
+Schedule. Each guide links to
 `/?example=<key>#try` using its trade slug or channel icon. Only a known
 example key selects a different sample. Example text comes from the
 existing guides and visitor edits never enter a link or leave the page.
