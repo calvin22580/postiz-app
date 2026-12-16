@@ -1,3 +1,4 @@
+import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
@@ -776,6 +777,11 @@ export class PostsRepository {
   }
 
   async changeState(id: string, state: State, err?: any, body?: any) {
+    // OURS (2026-12-16): workflows target the root even for failed comment writes.
+    if (state === 'ERROR') {
+      const published = await recordSkippedComments(this._post.model, id, err, body);
+      if (published) return published;
+    }
     const update = await this._post.model.post.update({
       where: {
         id,

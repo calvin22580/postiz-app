@@ -1,4 +1,5 @@
-import { skippedComment, skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
+import { skippedCommentsMessage } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): terminal comment failure
+import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
 import { Injectable } from '@nestjs/common';
 import {
   Activity,
@@ -162,7 +163,7 @@ export class PostActivity {
       await this._postService.changeState(
         id,
         'ERROR',
-        'The post was published without an ID, so the comment was not sent.'
+        skippedCommentsMessage
       );
       return;
     }
@@ -229,7 +230,8 @@ export class PostActivity {
     integration: Integration,
     posts: Post[]
   ) {
-    if (!postId) return posts.map(skippedComment); // OURS (2026-12-16): one result per unsent comment
+    // OURS (2026-12-16): no successful result for updatePost on any queue version.
+    if (!postId) throw new BadBody(integration.providerIdentifier, '{}', '{}', skippedCommentsMessage);
     integration = await this._integrationService.decryptTokens(integration);
 
     // kept only for in-flight postWorkflowV108 runs, which set a
