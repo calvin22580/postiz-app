@@ -3,7 +3,9 @@
 Every change we make to a file that comes from upstream Postiz. Keep this list short.
 See FORK_RULES.md for the rules.
 
-Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstream `main` **820a02f0** (09/12/2026, after v2.26.2) for the 07-08/12/2026 security fixes, a one-off exception to tracking tags only (agreed by Calvin 09/12/2026).
+Based on upstream release: **v2.26.4** (commit 2174aebd, merged 16/12/2026).
+
+Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstream `main` **820a02f0** (09/12/2026, after v2.26.2) for the 07-08/12/2026 security fixes, a one-off exception to tracking tags only (agreed by Calvin 09/12/2026).
 
 | Date | File | Reason |
 |------|------|--------|
@@ -81,3 +83,4 @@ Based on upstream release: **v2.26.0** (commit 132859f3, 13/11/2026), merged up 
 | 14/12/2026 | `apps/backend/src/services/auth/auth.service.ts` | After issuing a password session, take the new trial owner's one-use Business profile reminder. Joining a team takes priority. A spent invitation leaves the profile step in place. |
 | 14/12/2026 | `apps/backend/src/api/routes/auth.controller.ts` | Forward that first-visit choice through the existing `onboarding` header on successful login. Keep the normal response body and reload header. |
 | 14/12/2026 | `apps/frontend/src/components/layout/layout.context.tsx` | After honouring any valid return address, route the `business-profile` onboarding value directly to the profile. Other onboarding values keep the usual channel setup. |
+| 16/12/2026 | `CLAUDE.md` | Merged v2.26.4. Kept upstream’s advisory guidance and retained the dated fork rules import at the end. |
