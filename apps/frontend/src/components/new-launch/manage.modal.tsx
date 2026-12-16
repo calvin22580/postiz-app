@@ -960,9 +960,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   const scheduleLabel = dummy
     ? t('create_output', 'Create output')
-    : !existingData?.integration
-    ? t('add_to_calendar', 'Add to calendar')
-    : existingData?.posts?.[0]?.state === 'DRAFT'
+    // OURS (2026-12-16): name the new post action consistently with draft scheduling.
+    : !existingData?.integration || existingData?.posts?.[0]?.state === 'DRAFT'
     ? t('schedule', 'Schedule')
     : t('update', 'Update');
 

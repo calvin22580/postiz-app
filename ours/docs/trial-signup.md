@@ -24,7 +24,7 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 
 ## Channel access for new workspaces
 
-The trial completion transaction records one signup in `OursUsageCounter` under the new organisation ID, period `lifetime`, metric `publicTrialSignups`, even when the service-wide cap is off. A failed write rolls back the account and workspace. Preserve this row when maintaining counters. Its presence identifies the workspace across sign-ins, team members, plan changes and pauses in registration. The single-use profile reminder has no role in authorisation.
+The trial completion transaction records one signup in `OursUsageCounter` under the new organisation ID, period `lifetime`, metric `publicTrialSignups`, even when the service-wide cap is off. A failed write rolls back the account and workspace. Preserve this row when maintaining counters. Its presence identifies the workspace across sign-ins, team members, plan changes and pauses in registration. The single-use onboarding reminder has no role in authorisation.
 
 Ship the backend and matching UI before admitting public owners. No schema migration or new setting is needed. Earlier workspaces, private owner invitations and ordinary registration have no marker and keep their existing access. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
 
@@ -34,7 +34,10 @@ This controls connections, reconnections and manual reactivation. A refused conn
 
 ## First sign-in
 
-The first successful password sign-in for a new trial opens **Business profile**. The owner can choose **Enter my details instead** and save without a website or connected channels. Joining a team or following a valid same-site return address takes priority. An invitation already used by someone else leaves the profile step in place. Later sign-ins use the usual destination even if the owner left the profile empty.
+<!-- OURS (2026-12-16): Calendar replaces the profile as the trial landing. -->
+The first successful password sign-in for a new trial opens **Calendar** with channel setup (`/launches?onboarding=true`). Owners can continue without channels and explore Calendar. Scheduling their own post requires a supported connected account. **Business profile** and **Weekly posts** remain optional. Joining a team or following a valid same-site return address takes priority. An invitation already used by someone else leaves the Calendar step in place. Later sign-ins use the usual destination.
+
+In Calendar, choose **Add Channel** if needed, then **Create Post**. Review the account, post, date and time before choosing **Schedule** (in the **Post** menu on phones). When the trial ends, new schedules and channel connections pause. Existing scheduled posts and repeats remain scheduled unless cancelled. No automatic charge applies.
 
 The server remembers this first visit for up to 14 days from account creation, across browsers and even if sign-up closes. A failed password check leaves the reminder alone. On success the server removes it in a single Redis command, so only one simultaneous sign-in can receive the `business-profile` value in the existing `onboarding` header. The app uses a fixed path for that value.
 

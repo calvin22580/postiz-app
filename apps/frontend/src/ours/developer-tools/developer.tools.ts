@@ -34,13 +34,20 @@ const hiddenScreens: { path: string; to: string }[] = [
 const matches = (pathname: string, path: string) =>
   pathname === path || pathname.startsWith(`${path}/`);
 
-// Menu entries without the hidden screens. Used once in top.menu.tsx.
+// OURS (2026-12-16): lead with the scheduler and its media library.
+// Preserve the original entries (including permission flags) and the
+// relative order of everything else, including the separate settings menu.
+const primaryPaths = ['/launches', '/media', '/plan'];
+const menuRank = (path: string) => {
+  const index = primaryPaths.indexOf(path);
+  return index < 0 ? primaryPaths.length : index;
+};
 export const customerMenu = <T extends { path: string }>(items: T[]) =>
   showDeveloperTools()
     ? items
-    : items.filter(
-        (item) => !hiddenScreens.some((screen) => matches(item.path, screen.path))
-      );
+    : items
+        .filter((item) => !hiddenScreens.some((screen) => matches(item.path, screen.path)))
+        .sort((a, b) => menuRank(a.path) - menuRank(b.path));
 
 // Where to send someone who types the address of a hidden screen, or null.
 // Used once in proxy.ts.

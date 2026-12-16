@@ -72,9 +72,9 @@ function LayoutContextInner(params: { children: ReactNode }) {
         }
       }
       if (response?.headers?.get('onboarding')) {
-        // OURS (2026-12-14): trial owners start with their profile unless they have a return URL.
+        // OURS (2026-12-16): the existing trial signal opens Calendar setup after any saved return.
         if (response.headers.get('onboarding') === 'business-profile') {
-          window.location.href = '/business-profile';
+          window.location.href = '/launches?onboarding=true';
           return true;
         }
         window.location.href = isGeneral

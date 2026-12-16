@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Introduce scheduling and keep invitation requests separate from setup.
 // OURS: right-hand panel of the sign-up and log-in pages. Replaces upstream's
 // marketing claims and third-party testimonials, which are not ours to make.
 // Story Mode (ours/design-language): violet panel, highlighted headline.
@@ -54,8 +55,8 @@ export const OursRegistrationClosed = () => {
         {brand.name} is in early access. We invite a few businesses at a time.
       </p>
       <p className="text-[15px] leading-[1.5]">
-        For a sample, email us your public website and a line about a recent
-        job. Leave out customer details and passwords.
+        Email us to request an invitation. Tell us which channels you’d
+        like to schedule posts for. Leave out customer details and passwords.
       </p>
       <a
         href={`mailto:${email}?subject=${encodeURIComponent(`Early access to ${brand.name}`)}`}
@@ -80,15 +81,16 @@ export const OursAuthPanel = () => (
       <StickerK size={72} />
       <h2 className="k-display flex flex-col items-center gap-[6px] text-[34px] leading-[1.15]">
         <span className="rounded-[6px] bg-[#FFE15A] px-[10px] py-[2px] text-[#121212]">
-          We draft.
+          Your posts.
         </span>
         <span className="rounded-[6px] bg-white px-[10px] py-[2px] text-[#121212]">
-          You decide.
+          Your schedule.
         </span>
       </h2>
       <p className="text-[18px] leading-[1.5]">
-        {brand.name} writes a week of social posts from your business profile.
-        You choose what to share and when in the calendar.
+        In {brand.name} Calendar, choose Add Channel to connect a supported
+        account you manage. Choose Create Post to write your post. Check the
+        account, date and time before you choose Schedule.
       </p>
       <span className="k-hand -rotate-2 text-[26px] leading-none text-[#FFE15A]" aria-hidden="true">
         you’re always in charge

@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-16): Introduce Calendar and explain what happens at expiry.
 // OURS: two-step self-service 14-day free trial sign-up screen (/auth/trial and
 // /auth when public trials are switched on).
 // Step 1 requests an 8-digit verification code via POST /auth/trial ({ email })
@@ -450,8 +451,9 @@ export function TrialRegistration() {
             <span className="font-medium text-white [overflow-wrap:anywhere]">
               {requestedEmail}
             </span>{' '}
-            and your new password. You can set up your business profile
-            without a website or social accounts.
+            and your new password. Start in Calendar. You can explore it
+            before connecting a channel. To schedule your own post, you’ll
+            need a supported account you can manage.
           </p>
         </div>
 
@@ -767,6 +769,11 @@ export function TrialRegistration() {
             className="flex flex-col gap-0.5 text-xs leading-[1.55] text-white/75"
             data-testid="trial-consent"
           >
+            <p>
+              When your trial ends, new scheduling and channel connections pause.
+              We’ll still try to publish scheduled posts, including repeats, unless
+              you cancel them. You won’t be charged automatically.
+            </p>
             <p>By starting your free trial, you agree to the terms and privacy policy below.</p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <a
@@ -821,8 +828,8 @@ export function TrialRegistration() {
           Start your free trial
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
-          {brand.name} writes social media drafts from your business details. You
-          decide what to share. Request an 8-digit code by email to get started.
+          Plan your own posts in {brand.name} Calendar and schedule them on
+          supported accounts you connect. Request an 8-digit code by email to get started.
         </p>
       </div>
 

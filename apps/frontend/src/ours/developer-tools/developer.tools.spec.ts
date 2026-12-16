@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Keep optional writing tools after Calendar, Media and Plan.
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   customerMenu,
@@ -77,11 +78,11 @@ describe('hidden upstream screens', () => {
   it('drops Agent, Analytics, Affiliate and Billing from the menu', () => {
     expect(customerMenu(upstreamMenu).map((m) => m.path)).toEqual([
       '/launches',
+      '/media',
+      '/plan',
       '/business-profile',
       '/captions',
       '/results',
-      '/plan',
-      '/media',
       '/settings',
     ]);
   });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// OURS (2026-12-16): Check the scheduling introduction and manual sign-in handoff.
 // OURS: offline regression tests for two-step self-service public trial sign-up
 // (/auth/trial and /auth), flag gating, exact request/response contracts,
 // backend-compatible emoji & bcrypt length validation, privacy scrubbing,
@@ -735,6 +736,9 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
 
     const text = section.textContent || '';
     expect(text).toContain('14 days free. No card needed.');
+    expect(text).toContain('Plan your own posts');
+    expect(text).toContain('supported accounts you connect');
+    expect(text).toContain('Request an 8-digit code by email to get started.');
     expect(text).not.toMatch(FORBIDDEN_COPY_RE);
     expect(section.innerHTML).not.toMatch(/mailto:|postiz\.com|\/auth\/activate/i);
     expect(screen.queryByRole('button', { name: /resend/i })).toBeNull();
@@ -853,6 +857,9 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     expect(step2Text).toContain('Owner@Example.Invalid');
     expect(step2Text).toContain('8-digit');
     expect(step2Text).toContain('10 minutes');
+    expect(step2Text).toContain('new scheduling and channel connections pause');
+    expect(step2Text).toContain('We’ll still try to publish scheduled posts, including repeats, unless you cancel them.');
+    expect(step2Text).toContain('You won’t be charged automatically.');
     expect(step2Text).not.toMatch(FORBIDDEN_COPY_RE);
     expect(completeSection.innerHTML).not.toMatch(
       /\/auth\/activate|mailto:|postiz\.com/i
@@ -962,7 +969,9 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     });
     expect(document.activeElement).toBe(createdHeading);
     expect(createdSection.querySelector('form')).toBeNull();
-    expect(createdSection.textContent).toContain('set up your business profile without a website or social accounts');
+    expect(createdSection.textContent).toContain('Start in Calendar');
+    expect(createdSection.textContent).toContain('a supported account you can manage');
+    expect(createdSection.textContent).not.toContain('business profile');
     expect(createdSection.textContent).not.toContain(secretCode);
     expect(createdSection.textContent).not.toContain(secretPassword);
     expect(createdSection.innerHTML).not.toMatch(/\/auth\/activate/i);

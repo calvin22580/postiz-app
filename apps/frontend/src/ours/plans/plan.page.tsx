@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-16): Distinguish new schedules from posts already in the queue.
 // OURS: "Plan and usage" (Milestone 7). What the owner's plan includes, how
 // much of it they've used this month, and the plans they can move to.
 // Prices come from the backend's plan config, in GBP by default.
@@ -140,7 +141,10 @@ const daysLeft = (date: string) =>
 const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
   const { plan, period, pricing, billing } = data;
   const trialOnly = billing.trialOnly;
-  const summary = trialOnly && plan.status === 'ended' ? 'Your plan has ended.' : plan.summary;
+  const remaining = plan.status === 'trial' && plan.trialEndsAt ? daysLeft(plan.trialEndsAt) : 0;
+  const summary = trialOnly && plan.status === 'trial'
+    ? 'Write your own posts in Calendar or use your business profile for weekly drafts.'
+    : trialOnly && plan.status === 'ended' ? 'Your plan has ended.' : plan.summary;
   return (
     <Card testId="plan-current">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
@@ -155,36 +159,23 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
       </div>
       {plan.status === 'trial' && plan.trialEndsAt && (
         <p className="text-[14px]" data-testid="plan-trial">
-          {trialOnly ? (
-            <>
-              Your free trial ends on {formatDate(plan.trialEndsAt)} (
-              {daysLeft(plan.trialEndsAt) === 1 ? '1 day' : `${daysLeft(plan.trialEndsAt)} days`} left). When it ends,
-              posts you’ve already scheduled still go out, and writing or scheduling new ones pauses. You won’t be
-              charged automatically.
-            </>
-          ) : (
-            <>
-              Your free trial ends on {formatDate(plan.trialEndsAt)} (
-              {daysLeft(plan.trialEndsAt) === 1 ? '1 day' : `${daysLeft(plan.trialEndsAt)} days`} left). When it ends,
-              posts you’ve already scheduled still go out. Choose a plan below whenever you’re ready, to keep writing
-              and scheduling new ones after that.
-            </>
-          )}
+          Your free trial ends on {formatDate(plan.trialEndsAt)}
+          {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.
+          When it ends, new scheduling and channel connections pause. We’ll still try to publish
+          scheduled posts, including repeats, unless you cancel them.{' '}
+          {trialOnly
+            ? 'You won’t be charged automatically.'
+            : 'Choose a plan below to keep scheduling.'}
         </p>
       )}
       {plan.status === 'trial-ended' && plan.trialEndsAt && (
         <Notice tone="attention" testId="plan-trial-ended">
-          {trialOnly ? (
-            <>
-              Your free trial ended on {formatDate(plan.trialEndsAt)}. Posts you’ve already scheduled still go out.
-              Writing and scheduling new posts is paused, and paid plans aren’t available in the app yet.
-            </>
-          ) : (
-            <>
-              Your free trial ended on {formatDate(plan.trialEndsAt)}. Your posts already scheduled still go out.
-              Choose a plan below to keep writing and scheduling new ones.
-            </>
-          )}
+          Your free trial ended on {formatDate(plan.trialEndsAt)}. New scheduling and channel
+          connections are paused. We’ll still try to publish scheduled posts, including repeats,
+          unless you cancel them.{' '}
+          {trialOnly
+            ? 'You can still review your posts, but paid plans aren’t available in the app yet.'
+            : 'Choose a plan below to resume scheduling.'}
         </Notice>
       )}
       {plan.status === 'ended' && plan.trialEndsAt && (

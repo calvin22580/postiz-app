@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// OURS (2026-12-16): Check Calendar access with and without a profile.
 // OURS: first-week promise, short-week notice and no-destination draft UI on the weekly posts screen.
 // Offline render checks only; no running app, AI calls or network requests.
 import { createElement, type ReactNode } from 'react';
@@ -149,6 +150,7 @@ describe('CaptionsPage copy', () => {
     expect(note.textContent).toContain('A shorter finished week still uses one week of your allowance.');
     expect(note.textContent).not.toContain('a post for each weekday');
 
+    expect(within(note).getByRole('link', { name: 'Write your own post in Calendar' }).getAttribute('href')).toBe('/launches');
     const profileLink = screen.getByTestId('captions-review-profile-link');
     const writeButton = screen.getByRole('button', { name: 'Write next week’s posts' });
     expect(profileLink.getAttribute('href')).toBe('/business-profile');
@@ -283,6 +285,7 @@ describe('CaptionsPage copy', () => {
 
     render(createElement(CaptionsPage));
 
+    expect(screen.getByRole('link', { name: 'Open Calendar' }).getAttribute('href')).toBe('/launches');
     expect(screen.getByTestId('captions-profile-link').getAttribute('href')).toBe('/business-profile');
     expect(screen.queryByTestId('captions-first-week-note')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();

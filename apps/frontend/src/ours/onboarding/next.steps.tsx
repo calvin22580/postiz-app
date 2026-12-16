@@ -1,50 +1,43 @@
 'use client';
+// OURS (2026-12-16): Guide owners to their own post, including after skipping channel setup.
 // OURS: the last onboarding step. Upstream's is a tutorial video from
 // Postiz's own YouTube channel, which shows customers another product's
 // name; this says what happens next in our service instead. Rendered by one
 // marked line in components/onboarding/onboarding.modal.tsx.
 import { FC } from 'react';
-import { useRouter } from 'next/navigation';
-import { brand } from '@gitroom/frontend/ours/brand/brand';
 
 // the step's name in the onboarding progress bar
 export const NEXT_STEPS_LABEL = 'What happens next';
 
 const STEPS = [
   {
-    title: 'Tell us about your business',
-    text: 'Add your website and we build your business profile from it, or type in your details if you don’t have one. You check it and fix anything that isn’t right.',
+    title: 'Connect a channel',
+    text: 'Use Add Channel for a supported account you manage. Review permissions first.',
   },
   {
-    title: 'We write your week',
-    // one detail gives one idea per platform, so never promise a full week
-    text: 'Posts for the week ahead, written only from what your profile says. The more it says, the more we can write.',
+    title: 'Write your own post',
+    text: 'Choose Create Post, pick a connected channel and write your post.',
   },
   {
-    title: 'You approve',
-    text: 'Nothing goes out until you say yes. Approve, change or reject each post.',
+    title: 'Review and schedule',
+    text: 'Check the post, account, date and time. Choose Schedule (in the Post menu on phones).',
   },
 ];
 
+// The parent closes the modal and navigates to /launches once.
 export const OursOnboardingNextSteps: FC<{ onBack: () => void; onFinish: () => void }> = ({
   onBack,
   onFinish,
 }) => {
-  const router = useRouter();
-  const start = () => {
-    onFinish();
-    router.push('/business-profile');
-  };
-
   return (
-    <div className="flex flex-col gap-[24px] flex-1" data-testid="onboarding-next-steps">
+    <div className="flex flex-col gap-[24px] mobile:gap-[16px] w-full max-w-[520px] mx-auto" data-testid="onboarding-next-steps">
       <div className="flex gap-[4px] flex-col text-center">
-        <h2 className="text-[24px] font-semibold">How {brand.name} works</h2>
-        <p className="text-[14px] text-textItemBlur">Three steps to your first week of posts.</p>
+        <h2 className="text-[24px] mobile:text-[20px] font-semibold">Plan your first post</h2>
+        <p className="text-[14px] text-textItemBlur">Explore Calendar now or connect a channel first.</p>
       </div>
-      <ol className="flex flex-col gap-[12px] max-w-[520px] w-full mx-auto">
+      <ol className="flex flex-col gap-[12px]">
         {STEPS.map((step, index) => (
-          <li key={step.title} className="flex gap-[14px] rounded-[16px] bg-newBgColor p-[16px]">
+          <li key={step.title} className="flex gap-[14px] rounded-[16px] bg-newBgColor p-[16px] mobile:p-[12px] mobile:gap-[10px]">
             <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-btnPrimary text-[14px] font-[600] text-white">
               {index + 1}
             </span>
@@ -55,20 +48,20 @@ export const OursOnboardingNextSteps: FC<{ onBack: () => void; onFinish: () => v
           </li>
         ))}
       </ol>
-      <div className="flex justify-between gap-[12px] pt-[24px] mt-auto flex-wrap">
+      <div className="flex justify-between gap-[12px] flex-wrap">
         <button
           type="button"
           onClick={onBack}
-          className="h-[44px] px-[20px] rounded-full border-[2px] border-newBorder text-[15px] font-[600] hover:bg-newBgColor"
+          className="h-[44px] px-[20px] xs:px-[12px] focus-visible:ring-2 focus-visible:ring-btnPrimary rounded-full border-[2px] border-newBorder text-[15px] font-[600] hover:bg-newBgColor"
         >
           Back
         </button>
         <button
           type="button"
-          onClick={start}
-          className="h-[44px] px-[24px] rounded-full bg-btnPrimary text-white text-[15px] font-[600]"
+          onClick={onFinish}
+          className="h-[44px] px-[24px] xs:px-[14px] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-btnPrimary rounded-full bg-btnPrimary text-white text-[15px] font-[600]"
         >
-          Set up your profile
+          Open Calendar
         </button>
       </div>
     </div>

@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-16): Offer Calendar before profile setup or a first week of drafts.
 // OURS: "Your posts for next week", the review screen. Captions written from
 // the business profile, grouped by day. Each one waits for the owner, who can
 // approve, edit, rewrite or reject it (Milestone 5). Nothing is scheduled
@@ -1012,15 +1013,22 @@ export const CaptionsPage: FC = () => {
     return (
       <Shell>
         <div className="flex flex-col gap-[10px]">
-          <h1 className="k-display text-[28px] leading-[1.15]">Your posts</h1>
+          <h1 className="k-display text-[28px] leading-[1.15]">Weekly posts</h1>
           <p className="text-[16px] leading-[1.6] text-textItemBlur">
-            Set up your business profile to start drafting posts. You can
+            You can write your own post in Calendar without a business profile.
+            Set one up only if you’d like help drafting weekly posts. You can
             also use UK dates for ideas.
           </p>
         </div>
         <Link
-          href="/business-profile"
+          href="/launches"
           className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
+        >
+          Open Calendar
+        </Link>
+        <Link
+          href="/business-profile"
+          className="self-start text-[15px] underline"
           data-testid="captions-profile-link"
         >
           Set up your business profile
@@ -1055,6 +1063,9 @@ export const CaptionsPage: FC = () => {
           </h1>
           {!week && (
             <div className="flex flex-col gap-[8px]" data-testid="captions-first-week-note">
+              <Link href="/launches" className="self-start text-[15px] underline">
+                Write your own post in Calendar
+              </Link>
               <p className="text-[16px] leading-[1.6] text-textItemBlur">
                 We’ll write posts for up to five weekdays in the week starting{' '}
                 {formatDay(nextWeekStart)}, in a version for each channel your

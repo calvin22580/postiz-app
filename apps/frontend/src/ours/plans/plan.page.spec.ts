@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// OURS (2026-12-16): Check trial schedules before and after expiry.
 // OURS: PlanPage UI under trial-only mode vs default off. Verifies paid plan
 // offers, test-mode/test-payment banners, checkout banners and email-to-change
 // prompts stay hidden while trialOnly is on, plain British English trial/expiry
@@ -134,7 +135,9 @@ describe('PlanPage under trialOnly=true', () => {
       const trial = screen.getByTestId('plan-trial').textContent || '';
       expect(trial).toContain('26/12/2026');
       expect(trial).toContain('14 days left');
-      expect(trial).toContain('posts you’ve already scheduled still go out');
+      expect(screen.getByTestId('plan-current').textContent).toContain('Write your own posts in Calendar');
+      expect(trial).toContain('new scheduling and channel connections pause');
+      expect(trial).toContain('We’ll still try to publish scheduled posts, including repeats, unless you cancel them.');
       expect(trial).toContain('won’t be charged automatically');
       expect(trial).not.toMatch(/Choose a plan|upgrade|email/i);
 
@@ -150,6 +153,16 @@ describe('PlanPage under trialOnly=true', () => {
       expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
       expect(container.textContent).not.toMatch(/£79|£149|£299|Use a test card|switching plan here is free|email us|get in touch/i);
     }
+  });
+
+  it('keeps an active trial on its end date distinct from an expired trial', () => {
+    state.overview = makeOverview({
+      plan: { status: 'trial', trialEndsAt: '2026-12-12' },
+      billing: { trialOnly: true },
+    });
+    render(createElement(PlanPage));
+    expect(screen.getByTestId('plan-trial').textContent).toContain('Your free trial ends on 12/12/2026.');
+    expect(screen.queryByTestId('plan-trial-ended')).toBeNull();
   });
 
   it('never confirms a billing update for a new trial from a return link alone', () => {
@@ -172,7 +185,8 @@ describe('PlanPage under trialOnly=true', () => {
 
     const ended = screen.getByTestId('plan-trial-ended').textContent || '';
     expect(ended).toContain('Your free trial ended on 01/12/2026.');
-    expect(ended).toContain('Posts you’ve already scheduled still go out.');
+    expect(ended).toContain('New scheduling and channel connections are paused.');
+    expect(ended).toContain('We’ll still try to publish scheduled posts, including repeats, unless you cancel them.');
     expect(ended).toContain('paid plans aren’t available in the app yet');
     expect(ended).not.toMatch(/Choose a plan|upgrade|email/i);
 
