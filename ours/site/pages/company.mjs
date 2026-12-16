@@ -1,4 +1,4 @@
-// OURS: content for the kanosena.com company pages: About us, Connected
+// OURS (2026-12-16): content for the kanosena.com company pages: About us, Connected
 // accounts and Updates. build-pages.mjs turns this into static HTML under
 // public/about/, public/connected-accounts/ and public/updates/. Edit the
 // words here, then run the build.
@@ -32,8 +32,8 @@ export const COMPANY = {
 
 // Our four promises appear on the homepage, About and Connected accounts.
 export const promises = [
-  ['Nothing goes out without your yes', 'Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.'],
-  ['No made-up facts', 'Posts are written from your business details and website if you share one. We don’t invent prices, offers, reviews or claims about your business.'],
+  ['Review before scheduling', 'Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.'],
+  ['Your words, your call', 'Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.'],
   ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
   ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
 ];
@@ -130,7 +130,6 @@ export const platforms = [
   {
     name: 'Discord servers',
     icon: 'discord',
-    note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.',
     does: 'Publish the posts you approve to the channel you choose. Our bot doesn’t read the messages in your server.',
@@ -144,8 +143,8 @@ export const platforms = [
   },
   {
     name: 'Tumblr',
+    note: 'Choose the blog you want to post to.',
     icon: 'tumblr',
-    note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Tumblr username, and the name, title, web address and picture of your blogs.',
     does: 'Publish the posts you approve to the blog you pick, and show you their likes, reblogs and notes.',
