@@ -25,6 +25,12 @@ export class TrialChannelRepository {
     return this.transaction.model.$transaction(async tx => {
       recheck?.();
       const workspace = await create(tx);
+      // OURS (2026-12-17): share the organisation lock with Calendar and
+      // supervised authority decisions, even before any signup row exists.
+      // Keep this write before both inserts for any future existing workspace.
+      await tx.organization.update({
+        where: { id: workspace.id, deletedAt: null }, data: { deletedAt: null }, select: { id: true },
+      });
       await tx.oursUsageCounter.create({
         data: { ...signup(workspace.id), used: 1 },
         select: { id: true },

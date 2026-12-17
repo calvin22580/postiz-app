@@ -1,3 +1,4 @@
+import { checkSubmissionExpiry } from '../publishing/calendar.intent';
 import { lockCalendarAccess, type CalendarMember } from './calendar.access';
 import { pageChecks, type PageStore } from '../publishing/facebook.authority'; // OURS (2026-12-17): scoped preflight and edit checks
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
@@ -159,6 +160,7 @@ export class CalendarRepository {
       if (member) await lockCalendarAccess(tx, orgId, member);
       if (proof && Date.now() >= proof.through) throw conflict();
       if (billing) requirePayment(billing, reserved);
+      if (edit) checkSubmissionExpiry(edit.post);
       return result;
     }, { isolationLevel: 'RepeatableRead' });
     // OURS (2026-12-17): Only replay a rolled-back membership-checked channel transaction. Reservations,

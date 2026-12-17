@@ -4,7 +4,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { occurrence } from './calendar.intent';
 import { pilotBoot } from './facebook.capability';
 import {
-  activePage, canPost, conflict, type Destination, markers, lockOwner, validScope,
+  conflict, type Destination, lockEligibility, lockPage, requireValidity,
 } from './facebook.authority';
 
 type Audit = { organizationId: string; actor: string; reason: string };
@@ -22,12 +22,6 @@ async function control(tx: Tx, audit: Audit) {
   });
 }
 
-async function verifyOwner(tx: Tx, organizationId: string, ownerId: string, customer: boolean) {
-  if (!ownerId || typeof customer !== 'boolean' ||
-      !validScope(customer, await markers(tx, organizationId))) conflict();
-  return lockOwner(tx, organizationId, ownerId);
-}
-
 // Register the owned workspace before connecting. Scheduler signups are
 // already fenced, even before the operator verifies their two markers.
 export function scopeWorkspace(db: PrismaClient, input: Scope) {
@@ -35,7 +29,7 @@ export function scopeWorkspace(db: PrismaClient, input: Scope) {
     const { organizationId, ownerId, customer, actor, reason } = input;
     await control(tx, input);
     if (!pilotBoot()) conflict();
-    await verifyOwner(tx, organizationId, ownerId, customer);
+    await lockEligibility(tx, organizationId, ownerId, customer);
     return tx.oursFacebookScope.create({
       data: { organizationId, ownerId, customer, actor, reason },
     });
@@ -82,16 +76,14 @@ export function approvePage(db: PrismaClient, input: Approval) {
         input.authorityVerified !== true || input.dispatchDrained !== true ||
         input.expectedPreviousId !== lastGrantId || await tx.oursFacebookGrant.count({ where: { active: 'PILOT' } })) conflict();
     const destination = { organizationId, integrationId, pageId, ownerId };
-    const channel = await tx.integration.update({
-      where: { ...activePage(destination), id: integrationId, updatedAt: connectedAt },
-      data: { updatedAt: connectedAt }, select: { rootInternalId: true, token: true, scopes: true },
-    });
-    if (!canPost(channel.scopes) || !channel.rootInternalId || channel.rootInternalId === pageId || channel.token.startsWith('enc:') ||
-        await tx.integration.count({ where: { providerIdentifier: 'facebook', internalId: pageId, deletedAt: null } }) !== 1) conflict();
+    const expiration = await lockPage(tx, destination, connectedAt);
+    if (await tx.integration.count({
+      where: { providerIdentifier: 'facebook', internalId: pageId, deletedAt: null },
+    }) !== 1) conflict();
     const scope = await tx.oursFacebookScope.update({
       where: { organizationId, generation, ownerId }, data: { generation },
     });
-    const membershipId = await verifyOwner(tx, organizationId, ownerId, scope.customer);
+    const membershipId = await lockEligibility(tx, organizationId, ownerId, scope.customer);
     if (!!lastGrantId !== !!lastOrganizationId || (!lastGrantId && await tx.oursFacebookGrant.count())) conflict();
     const prior = lastGrantId && await tx.oursFacebookGrant.findUnique({
       where: { id: lastGrantId, organizationId: lastOrganizationId },
@@ -112,6 +104,7 @@ export function approvePage(db: PrismaClient, input: Approval) {
       select: { id: true },
     });
     await tx.oursFacebookControl.update({ where: { slot: 'PILOT' }, data: { lastGrantId: id, lastOrganizationId: organizationId } });
+    requireValidity(expiration);
     return id;
   });
 }

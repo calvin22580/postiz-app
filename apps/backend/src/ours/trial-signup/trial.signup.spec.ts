@@ -152,7 +152,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
     getUserById: vi.fn(async (id: string) => { const a = accounts.find(u => u.id === id); return a && { ...a }; }),
     activateUser: vi.fn(async (id: string) => { accounts.find(u => u.id === id)!.activated = true; }),
   };
-  // Only organisation.create, organisation.count and oursUsageCounter exist:
+  // Only the organisation and usage counter models exist:
   // any other model, such as a plan subscription or AI usage row, would fail.
   const create = vi.fn(async ({ data }) => {
     const user = data.users.create.user.create;
@@ -207,7 +207,12 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   const recordSignup = vi.fn(async () => ({ id: 'signup' }));
   const channels = new TrialChannelRepository(null as never, { model: {
     $transaction: async (run: (tx: unknown) => ReturnType<typeof create>) => {
-      const workspace = await run({ organization: { create }, oursUsageCounter: { create: recordSignup } });
+      const workspace = await run({
+        organization: {
+          create, update: async ({ where }: { where: { id: string } }) => ({ id: where.id }),
+        },
+        oursUsageCounter: { create: recordSignup },
+      });
       // Only this transaction's owner becomes visible on commit. A competing
       // signup seeded by a test remains visible even when this one aborts.
       accounts.push(workspace.users[0].user);

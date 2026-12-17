@@ -5,7 +5,10 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete';
 import { channelSaves, sendChannels } from '@gitroom/frontend/ours/calendar/calendar.save';
 import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { EncryptionService, integrationEncryptedFields } from '@gitroom/nestjs-libraries/services/encryption.service';
+import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
+import { ordinaryDeliveryAllowed } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import { Context } from '@temporalio/activity';
 import type { Organization, PrismaClient } from '@prisma/client';
 import * as capability from '@gitroom/nestjs-libraries/ours/publishing/facebook.capability';
@@ -37,10 +40,6 @@ vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({
   UploadFactory: { createStorage: () => ({}) },
 }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
-vi.mock('@gitroom/nestjs-libraries/services/encryption.service', () => ({
-  EncryptionService: class {},
-  integrationEncryptedFields: [],
-}));
 vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({
   IntegrationManager: class {},
 }));
@@ -80,9 +79,9 @@ afterEach(() => {
 const request = { headers: { auth: 'fictional' }, user: { id: 'tester', sessionsValidAfter: null } } as unknown as CalendarRequest;
 const date = new Date('2098-07-12T14:05:00.000Z');
 
-function writer(model: PrismaClient, org: Organization, date: Date, ownerId: string) {
+function writer(model: PrismaClient, org: Organization, date: Date, ownerId: string, encryption?: EncryptionService) {
   const db = { model } as never;
-  const repo = new PostsRepository(db, db, db, db, db, db, {
+  const repo = new PostsRepository(db, db, db, db, db, db, encryption ?? {
     decryptFields: (row: unknown) => row,
   } as never);
   const fallback = vi.fn().mockResolvedValue([]);
@@ -101,7 +100,8 @@ function writer(model: PrismaClient, org: Organization, date: Date, ownerId: str
         where: { organizationId, id },
         select: { id: true, providerIdentifier: true },
       }),
-    decryptTokens: (data: unknown) => data,
+    decryptTokens: (data: { token: string; refreshToken: string }) =>
+      encryption ? encryption.decryptFields(data, integrationEncryptedFields) : data,
   };
   const posts = new PostsService(
     repo,
@@ -970,4 +970,433 @@ pg('only an exclusive final Page with posting scope can be approved, while a sep
   await other.create();
   expect(other.a.workflow).toHaveBeenCalledOnce();
   expect(await db.oursFacebookIntent.count({ where: other.where })).toBe(0);
+});
+
+// OURS (2026-12-17): permanent regressions for the independent review.
+pg('a public reviewer stays ordinary until even a malformed scheduler marker appears', async () => {
+  const f = await supervised('9101');
+  const marker = { ...f.where, period: 'lifetime', metric: 'publicTrialSignups', used: 1 };
+  await f.db.oursUsageCounter.create({ data: marker });
+  expect(await ordinaryDeliveryAllowed(f.db, await f.channel())).toBe(true);
+  const [{ postId }] = await f.create();
+  const [p] = await f.a.worker.getPostsList(f.org.id, postId);
+  await f.a.worker.postSocialPending(p.integration, [p]);
+  expect(f.a.fallback).toHaveBeenCalledOnce();
+  await f.db.oursUsageCounter.create({ data: { ...marker, metric: 'schedulerTrialSignups', used: 0 } });
+  expect(await ordinaryDeliveryAllowed(f.db, await f.channel())).toBe(false);
+  await expect(f.a.worker.postSocialPending(p.integration, [p])).rejects.toMatchObject(held);
+  expect(f.a.fallback).toHaveBeenCalledOnce();
+});
+
+pg('an encrypted login and Page pick allow one dispatch and replay only with the current key and token', async () => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
+  const key = randomBytes(32).toString('base64');
+  const wrong = randomBytes(32).toString('base64');
+  vi.stubEnv('ENCRYPTION_PROVIDER', 'local');
+  vi.stubEnv('ENCRYPTION_KEY', key);
+  const service = new EncryptionService();
+  await service.onModuleInit();
+  const f = await supervised('9102');
+  await f.scope();
+  const { db, where, org } = f;
+  const store = { model: db } as never;
+  const connections = new IntegrationRepository(store, store, null, null, null, null, service);
+  await db.integration.updateMany({ where, data: { deletedAt: new Date() } });
+  await connections.createOrUpdateIntegration(undefined, false, org.id, 'Login', undefined,
+    'social', 'login', 'facebook', randomUUID(), '', 0, undefined, true, undefined, undefined, undefined, 'login');
+  const login = await db.integration.findFirstOrThrow({ where: { ...where, internalId: 'login' } });
+  expect(service.isEncrypted(login.token)).toBe(true);
+  await connections.saveScopes(org.id, login.id, ['pages_manage_posts']);
+  const token = randomUUID();
+  await connections.updateIntegration(login.id, { ...where, internalId: '9102', token, inBetweenSteps: false }, login);
+  const row = await f.channel();
+  expect(service.isEncrypted(row.token)).toBe(true);
+  expect(await service.decrypt(row.token) === token).toBe(true);
+  const replace = (value: string) => db.integration.updateMany({
+    where: { ...where, id: row.id }, data: { token: value, updatedAt: row.updatedAt },
+  });
+  vi.stubEnv('ENCRYPTION_KEY', wrong);
+  await expect(f.approve()).rejects.toMatchObject(refused);
+  vi.stubEnv('ENCRYPTION_KEY', '');
+  await expect(f.approve()).rejects.toMatchObject(refused);
+  vi.stubEnv('ENCRYPTION_KEY', key);
+  for (const invalid of [row.token + '!', row.token + ':extra', await service.encrypt('  '), token]) {
+    await replace(invalid);
+    await expect(f.approve()).rejects.toMatchObject(refused);
+  }
+  await replace(row.token.slice(0, -8));
+  await expect(f.approve()).rejects.toMatchObject(refused);
+  expect(await db.oursFacebookGrant.count({ where })).toBe(0);
+  await replace(row.token);
+  await f.approve();
+  const w = writer(db, org, date, f.ownerId, service);
+  vi.stubEnv('ENCRYPTION_KEY', wrong);
+  await expect(f.create(w)).rejects.toMatchObject(refused);
+  expect(await db.oursCalendarSave.count({ where })).toBe(0);
+  vi.stubEnv('ENCRYPTION_KEY', key);
+  const [{ postId }] = await f.create(w);
+  const [post] = await w.worker.getPostsList(org.id, postId);
+  due(postId);
+  const run = () => w.worker.postSocialPending(post.integration, [post]);
+  await replace(await service.encrypt(randomUUID()));
+  await expect(run()).rejects.toMatchObject(held);
+  await replace(row.token);
+  vi.stubEnv('ENCRYPTION_KEY', wrong);
+  await expect(run()).rejects.toMatchObject(held);
+  expect(await db.oursFacebookPublish.count({ where })).toBe(0);
+  expect(send.mock.calls.length).toBe(0);
+  vi.stubEnv('ENCRYPTION_KEY', key);
+  send.mockResolvedValueOnce({ id: '9102_1', permalink_url: 'https://www.facebook.com/9102/posts/1' });
+  await expect(run()).resolves.toMatchObject([{ postId: '9102_1' }]);
+  await expect(run()).resolves.toMatchObject([{ postId: '9102_1' }]);
+  vi.stubEnv('ENCRYPTION_KEY', wrong);
+  await expect(run()).rejects.toMatchObject(held);
+  vi.stubEnv('ENCRYPTION_KEY', key);
+  await replace(await service.encrypt(randomUUID()));
+  await expect(run()).rejects.toMatchObject(held);
+  expect(send.mock.calls.length).toBe(1);
+  expect(send.mock.calls[0][1] === token).toBe(true);
+  expect(w.fallback.mock.calls.length).toBe(0);
+  const history = JSON.stringify([
+    await db.oursFacebookGrant.findMany({ where }), await db.oursFacebookIntent.findMany({ where }),
+    await db.oursFacebookPublish.findMany({ where }), send.mock.calls[0][2],
+  ]);
+  expect([token, row.token, key].some(secret => history.includes(secret))).toBe(false);
+});
+
+pg('only the same restored membership can resume queued work, never a replacement membership', async () => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
+  const f = await supervised('9103');
+  await f.scope();
+  await f.approve();
+  const [{ postId }] = await f.create();
+  const [p] = await f.a.worker.getPostsList(f.org.id, postId);
+  due(postId);
+  const run = () => f.a.worker.postSocialPending(p.integration, [p]);
+  const m = f.other.userOrganization, where = f.where;
+  await m.updateMany({ where, data: { role: 'USER' } });
+  await expect(run()).rejects.toMatchObject(held);
+  await m.updateMany({ where, data: { role: 'SUPERADMIN', disabled: true } });
+  await expect(run()).rejects.toMatchObject(held);
+  await m.updateMany({ where, data: { disabled: false } });
+  send.mockResolvedValueOnce({ id: '9103_1', permalink_url: 'https://www.facebook.com/9103/posts/1' });
+  await expect(run()).resolves.toMatchObject([{ postId: '9103_1' }]);
+  await m.deleteMany({ where });
+  await m.create({ data: { ...where, userId: f.ownerId, role: 'SUPERADMIN' } });
+  await expect(run()).rejects.toMatchObject(held);
+  expect(send).toHaveBeenCalledOnce();
+});
+
+async function handover(n: number) {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
+  const owner = await supervised(String(n));
+  await owner.scope();
+  const prior = await owner.approve();
+  const [{ postId }] = await owner.create();
+  const [p] = await owner.a.worker.getPostsList(owner.org.id, postId);
+  due(postId);
+  send.mockResolvedValueOnce({ id: n + '_9', permalink_url: 'https://www.facebook.com/' + n + '/posts/9' });
+  await owner.a.worker.postSocialPending(p.integration, [p]);
+  await owner.revoke(prior);
+  vi.mocked(Date.now).mockReturnValue(+date - 60000);
+  const f = await supervised(String(n + 1), true);
+  send.mockReset();
+  return { f, prior };
+}
+
+type Stage = 'scope' | 'approval' | 'save' | 'claim' | 'replay';
+async function decision(stage: Stage, n: number) {
+  const { f, prior } = await handover(n);
+  const { where, ownerId, org } = f;
+  if (stage === 'scope') return { f, run: (db: PrismaClient) =>
+    scopeWorkspace(db, { ...where, ownerId, customer: true, actor: 'review', reason: 'fixture' }) };
+  await f.scope();
+  const input = await f.input(prior);
+  if (stage === 'approval') return { f, run: (db: PrismaClient) => approvePage(db, input) };
+  await f.approve(prior);
+  if (stage === 'save') return { f, run: (db: PrismaClient) => f.create(writer(db, org, date, ownerId)) };
+  const [{ postId }] = await f.create();
+  const [p] = await f.a.worker.getPostsList(org.id, postId);
+  due(postId);
+  const run = (db: PrismaClient) => {
+    Object.assign(f.a.worker, { publishDb: db });
+    return f.a.worker.postSocialPending(p.integration, [p]);
+  };
+  send.mockResolvedValueOnce({ id: (n + 1) + '_1', permalink_url: 'https://www.facebook.com/' + (n + 1) + '/posts/1' });
+  if (stage === 'replay') await run(f.db);
+  return { f, run };
+}
+
+const stages: Stage[] = ['scope', 'approval', 'save', 'claim', 'replay'];
+async function unchanged(f: Awaited<ReturnType<typeof supervised>>, stage: Stage) {
+  const { other, where } = f;
+  const queued = stage === 'claim' || stage === 'replay';
+  expect(await other.oursFacebookScope.count({ where })).toBe(stage === 'scope' ? 0 : 1);
+  expect(await other.oursFacebookGrant.count({ where })).toBe(['scope', 'approval'].includes(stage) ? 0 : 1);
+  expect(await other.oursCalendarSave.count({ where })).toBe(queued ? 1 : 0);
+  expect(await other.oursFacebookIntent.count({ where })).toBe(queued ? 1 : 0);
+  expect(await other.oursFacebookPublish.count({ where })).toBe(stage === 'replay' ? 1 : 0);
+  expect(await other.oursFacebookPilot.count({ where: { ...where, heldPostId: { not: null } } })).toBe(0);
+  expect(send).toHaveBeenCalledTimes(stage === 'replay' ? 1 : 0);
+  expect(f.a.fallback).not.toHaveBeenCalled();
+}
+
+for (const disabled of [true, false]) {
+  pg.each(stages.filter(stage => stage !== 'save'))(
+    'refuses split eligibility at %s with initially disabled = ' + disabled, async stage => {
+      const { f, run } = await decision(stage, (disabled ? 9110 : 9210) + 2 * stages.indexOf(stage));
+      const { db, other, where } = f;
+      const marker = { ...where, period: 'lifetime', metric: 'schedulerTrialSignups' };
+      // Both committed states are disqualified. Swap after the actual owner
+      // read, before the first conditional lock, in each direction.
+      const swap = (off: boolean) => other.$transaction([
+        other.userOrganization.updateMany({ where, data: { disabled: off } }),
+        other.oursUsageCounter.updateMany({ where: marker, data: { used: off ? 1 : 2 } }),
+      ]);
+      await swap(disabled);
+      const failure = stage === 'claim' || stage === 'replay' ? held : refused;
+      await expect(run(db)).rejects.toMatchObject(failure);
+      let swaps = 0;
+      const barrier = db.$extends({ query: { userOrganization: { async findFirst({ args, query }) {
+        const member = await query(args);
+        if (args.where?.role === 'SUPERADMIN' && !swaps++) await swap(!disabled);
+        return member;
+      } } } });
+      await expect(run(barrier as unknown as PrismaClient)).rejects.toMatchObject(failure);
+      expect(swaps).toBe(1);
+      await expect(run(db)).rejects.toMatchObject(failure);
+      await unchanged(f, stage);
+    }
+  );
+}
+
+pg.each(stages)('refuses %s when a marker changes between read and lock', async stage => {
+  const { f, run } = await decision(stage, 9310 + 2 * stages.indexOf(stage));
+  const { db, other, where } = f;
+  let changed = false;
+  const barrier = db.$extends({ query: { oursUsageCounter: { async updateMany({ args, query }) {
+    if (!changed && args.where?.period === 'lifetime' && args.where.metric === 'schedulerTrialSignups') {
+      changed = true;
+      await other.oursUsageCounter.updateMany({ where: { ...where, period: 'lifetime', metric: 'schedulerTrialSignups' },
+        data: { used: 2, updatedAt: args.where.updatedAt as Date } });
+    }
+    return query(args);
+  } } } });
+  await expect(run(barrier as unknown as PrismaClient)).rejects.toMatchObject(
+    stage === 'claim' || stage === 'replay' ? held : refused);
+  expect(changed).toBe(true);
+  await unchanged(f, stage);
+});
+
+pg.each(stages)('same timestamp demotion before the membership lock refuses %s', async stage => {
+  const { f, run } = await decision(stage, 9410 + 2 * stages.indexOf(stage));
+  const { db, other, where } = f;
+  let changed = false;
+  const barrier = db.$extends({ query: { userOrganization: { async updateMany({ args, query }) {
+    if (!changed && args.where?.role === 'SUPERADMIN') {
+      changed = true;
+      await other.userOrganization.updateMany({ where, data: { role: 'USER', updatedAt: args.where.updatedAt as Date } });
+    }
+    return query(args);
+  } } } });
+  await expect(run(barrier as unknown as PrismaClient)).rejects.toMatchObject(
+    stage === 'claim' || stage === 'replay' ? held : refused);
+  expect(changed).toBe(true);
+  expect(await other.userOrganization.count({ where: { ...where, role: 'USER' } })).toBe(1);
+  await unchanged(f, stage);
+});
+
+pg('a separate duplicate is fenced while the approved original retains authority', async () => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
+  const f = await supervised('9170');
+  await f.scope();
+  await f.approve();
+  const dupe = await supervised('9170');
+  await expect(dupe.create()).rejects.toMatchObject(refused);
+  expect(await ordinaryDeliveryAllowed(dupe.db, await dupe.channel())).toBe(false);
+  const [{ postId }] = await f.create();
+  const [p] = await f.a.worker.getPostsList(f.org.id, postId);
+  due(postId);
+  send.mockResolvedValueOnce({ id: '9170_1', permalink_url: 'https://www.facebook.com/9170/posts/1' });
+  await expect(f.a.worker.postSocialPending(p.integration, [p])).resolves.toMatchObject([{ postId: '9170_1' }]);
+  expect(send).toHaveBeenCalledOnce();
+});
+
+// The second client starts a conflicting write while the decision still
+// owns its locks. It must stay pending until the decision can finish.
+async function stillPending(write: Promise<unknown>) {
+  expect(await Promise.race([
+    write.then(() => 'committed'),
+    new Promise(resolve => setTimeout(() => resolve('waiting'), 60)),
+  ])).toBe('waiting');
+}
+
+pg.each(stages)('holds membership and both signup markers through %s when the decision wins first', async stage => {
+  const { f, run } = await decision(stage, 9510 + 2 * stages.indexOf(stage));
+  const { db, other, where } = f;
+  const demotion = client();
+  const changes: Promise<unknown>[] = [];
+  const barrier = db.$extends({ query: { oursUsageCounter: { async updateMany({ args, query }) {
+    const locked = await query(args);
+    if (args.where?.period === 'lifetime' && args.where.metric === 'schedulerTrialSignups' && !changes.length) {
+      for (const metric of ['publicTrialSignups', 'schedulerTrialSignups']) {
+        changes.push(other.oursUsageCounter.updateMany({
+          where: { ...where, period: 'lifetime', metric }, data: { used: 2 },
+        }).then(result => result.count));
+      }
+      changes.push(demotion.userOrganization.updateMany({
+        where, data: { role: 'USER' },
+      }).then(result => result.count));
+      await stillPending(Promise.race(changes));
+    }
+    return locked;
+  } } } });
+  await run(barrier as unknown as PrismaClient);
+  expect(await Promise.all(changes)).toEqual([1, 1, 1]);
+  expect(send).toHaveBeenCalledTimes(stage === 'claim' || stage === 'replay' ? 1 : 0);
+  if (stage === 'claim' || stage === 'replay') await expect(run(db)).rejects.toMatchObject(held);
+});
+
+pg.each([true, false])('the organisation lock serialises an absent scheduler marker, writer first = %s', async first => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
+  const f = await supervised(first ? '9601' : '9602');
+  const { db, other, where, ownerId } = f;
+  // Exercise the actual signup writer against an existing fixture so the
+  // otherwise new workspace can already be visible to a competing reader.
+  const signup = new TrialChannelRepository(null!, { model: other } as never);
+  let change: Promise<unknown>;
+  const barrier = db.$extends({ query: { organization: { async updateMany({ args, query }) {
+    const locked = first ? undefined : await query(args);
+    change = signup.createWorkspace(async () => ({ id: where.organizationId }), true);
+    if (first) await change;
+    else await stillPending(change);
+    return locked ?? query(args);
+  } } } });
+  const scope = scopeWorkspace(barrier as unknown as PrismaClient, {
+    ...where, customer: false, ownerId, actor: 'review', reason: 'fixture',
+  });
+  if (first) await expect(scope).rejects.toMatchObject(refused);
+  else await scope;
+  await change;
+  expect(await db.oursUsageCounter.count({ where: { ...where, period: 'lifetime' } })).toBe(2);
+  expect(await db.oursFacebookScope.count({ where })).toBe(first ? 0 : 1);
+  if (!first) await expect(f.approve()).rejects.toMatchObject(refused);
+  expect(await db.oursFacebookGrant.count({ where })).toBe(0);
+});
+
+pg('a real wait past expiry at claim insertion rolls back without dispatch', async () => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
+  const f = await supervised('9150');
+  await f.scope();
+  const expiry = new Date(+new Date() + 1450);
+  await f.db.integration.updateMany({ where: f.where, data: { tokenExpiration: expiry } });
+  await f.approve();
+  const [{ postId }] = await f.create();
+  const [p] = await f.a.worker.getPostsList(f.org.id, postId);
+  due(postId);
+  let waited = false;
+  const barrier = f.db.$extends({ query: { oursFacebookPublish: { async create({ args, query }) {
+    const delay = +expiry - +new Date();
+    expect(delay).toBeGreaterThan(0);
+    await new Promise(resolve => setTimeout(resolve, delay + 45));
+    const result = await query(args);
+    waited = +new Date() > +expiry;
+    return result;
+  } } } });
+  Object.assign(f.a.worker, { publishDb: barrier });
+  const run = () => f.a.worker.postSocialPending(p.integration, [p]);
+  await expect(run()).rejects.toMatchObject(held);
+  expect(waited).toBe(true);
+  await expect(run()).rejects.toMatchObject(held);
+  await unchanged(f, 'claim');
+  expect(await f.db.oursFacebookIntent.findFirst({ where: f.where })).toMatchObject({ state: 'QUEUED' });
+});
+
+function advanceClock(time: number) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(time);
+  onTestFinished(() => { vi.useRealTimers(); });
+}
+
+pg.each(['approval', 'save', 'replay'] as const)('rechecks expiration after the last %s wait', async stage => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
+  const f = await supervised(String(9700 + stages.indexOf(stage)));
+  await f.scope();
+  const expiration = new Date(+date + 60_000);
+  await f.db.integration.updateMany({ where: f.where, data: { tokenExpiration: expiration } });
+  let expired = false;
+  function expire() {
+    expired = true;
+    advanceClock(+expiration);
+  }
+  const barrier = f.db.$extends({ query: {
+    oursFacebookControl: { async update({ args, query }) {
+      const result = await query(args);
+      if (stage === 'approval') expire();
+      return result;
+    } },
+    oursFacebookIntent: { async create({ args, query }) {
+      const result = await query(args);
+      if (stage === 'save') expire();
+      return result;
+    } },
+    post: { async findFirst({ args, query }) {
+      const result = await query(args);
+      if (stage === 'replay' && args.where?.state === 'PUBLISHED') expire();
+      return result;
+    } },
+  } }) as unknown as PrismaClient;
+  if (stage === 'approval') {
+    await expect(approvePage(barrier, await f.input())).rejects.toMatchObject(refused);
+  } else {
+    await f.approve();
+    if (stage === 'save') {
+      await expect(f.create(writer(barrier, f.org, date, f.ownerId))).rejects.toMatchObject(refused);
+    } else {
+      const [{ postId }] = await f.create();
+      const [post] = await f.a.worker.getPostsList(f.org.id, postId);
+      due(postId);
+      const run = () => f.a.worker.postSocialPending(post.integration, [post]);
+      send.mockResolvedValueOnce({ id: '9704_1', permalink_url: 'https://www.facebook.com/9704/posts/1' });
+      await run();
+      Object.assign(f.a.worker, { publishDb: barrier });
+      await expect(run()).rejects.toMatchObject(held);
+    }
+  }
+  expect(expired).toBe(true);
+  await unchanged(f, stage);
+});
+
+pg.each(['commit', 'upload'])('losing the validity margin after %s keeps the claim and prevents feed dispatch', async phase => {
+  const f = await withPhoto();
+  const { db, where, a, org, submit } = f;
+  const expiration = new Date(+date + 60_000);
+  const { updatedAt } = await db.integration.findFirstOrThrow({ where });
+  await db.integration.updateMany({ where, data: { tokenExpiration: expiration, updatedAt } });
+  const [{ postId }] = await submit();
+  const [post] = await a.worker.getPostsList(org.id, postId);
+  due(postId);
+  const loseMargin = () => advanceClock(+expiration - 30_000);
+  if (phase === 'commit') {
+    const transaction = db.$transaction.bind(db);
+    vi.spyOn(db, '$transaction').mockImplementationOnce(async callback => {
+      const result = await transaction(callback);
+      loseMargin();
+      return result;
+    });
+  } else {
+    send.mockImplementationOnce(async () => {
+      loseMargin();
+      return { id: '987' };
+    });
+  }
+  const run = () => a.worker.postSocialPending(post.integration, [post]);
+  await expect(run()).rejects.toMatchObject(held);
+  await expect(run()).rejects.toMatchObject(held);
+  expect(send).toHaveBeenCalledTimes(phase === 'commit' ? 0 : 1);
+  expect(await db.oursFacebookIntent.findFirst({ where })).toMatchObject({ state: 'HELD' });
+  expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: postId });
+  expect(await db.oursFacebookPublish.findFirst({ where })).toMatchObject({
+    confirmedAt: null, photoId: phase === 'commit' ? null : '987',
+  });
 });

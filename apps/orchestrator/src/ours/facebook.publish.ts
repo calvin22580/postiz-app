@@ -11,8 +11,11 @@ import {
   ordinaryDeliveryAllowed, pageHoldMessage,
   plainPageSettings,
 } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
-import { activePage, lockGrant } from '@gitroom/nestjs-libraries/ours/publishing/facebook.authority';
+import { activePage, lockGrant, ownerWhere, requireValidity } from '@gitroom/nestjs-libraries/ours/publishing/facebook.authority';
 import { sendPageRequest } from './facebook.feed';
+
+// Allow a full transport timeout for each request, including after upload.
+const dispatchMarginMs = 30_000;
 
 function hold(): never {
   throw new BadBody(
@@ -114,7 +117,7 @@ export async function publishPage(
       // A retry can carry the original snapshot or a freshly loaded publication.
       // Validate both against durable evidence without entering either HTTP path.
       return await db.$transaction(async tx => {
-        await lockGrant(tx, pilot, intent.grantId, integration);
+        const expiration = await lockGrant(tx, pilot, intent.grantId, integration);
         if (!await tx.oursFacebookIntent.findFirst({ where: { ...binding, state: 'CONFIRMED', publishDate: intent.publishDate } })) hold();
         const row = await tx.oursFacebookPublish.findFirst({ where: key });
         if (!row?.confirmedAt || !!row.photoId !== !!JSON.parse(post.image).length ||
@@ -127,6 +130,7 @@ export async function publishPage(
           where: { ...calendar, state: 'PUBLISHED', releaseId: row.releaseId, releaseURL: row.releaseURL,
             publishedAt: row.confirmedAt }, select: { id: true },
         })) hold();
+        requireValidity(expiration);
         return result;
       });
     }
@@ -135,8 +139,8 @@ export async function publishPage(
 
     // HELD is committed before the first HTTP byte. A worker exit, timeout,
     // malformed result or lost DB acknowledgement cannot reopen the claim.
-    const photo = await db.$transaction(async tx => {
-      await lockGrant(tx, pilot, intent.grantId, integration);
+    const { photo, expiration } = await db.$transaction(async tx => {
+      const expiration = await lockGrant(tx, pilot, intent.grantId, integration);
       const locked = await tx.oursFacebookIntent.updateMany({
         where: { ...binding, state: 'QUEUED', publishDate: intent.publishDate }, data: { state: 'HELD' },
       });
@@ -146,8 +150,7 @@ export async function publishPage(
       });
       if (locked.count !== 1 || destination.count !== 1 || !await tx.oursCalendarSave.findFirst({ where: { organizationId, integrationId, saveId } }) ||
           !await tx.userOrganization.findFirst({
-            where: { organizationId, userId: ownerId, disabled: false, user: { deletedAt: null, activated: true },
-              organization: { deletedAt: null } }, select: { id: true },
+            where: ownerWhere(organizationId, ownerId), select: { id: true },
           }) || !await tx.post.findFirst({
             where: {
               ...calendar, ...unpublished, state: 'QUEUE',
@@ -158,11 +161,13 @@ export async function publishPage(
       if (url ? item.media?.length !== 1 || item.media[0].path !== url || item.media[0].type !== 'image'
               : item.media?.length) hold();
       await tx.oursFacebookPublish.create({ data: { ...key, runId } });
-      return url;
+      requireValidity(expiration, dispatchMarginMs);
+      return { photo: url, expiration };
     });
 
     let photoId: string;
     if (photo) {
+      requireValidity(expiration, dispatchMarginMs);
       const upload = await sendPageRequest(pageId, token, JSON.stringify({ url: photo, published: false }), true);
       // Only the private upload ID is expected. A post ID, permalink, public
       // flag or unknown extra evidence must stop before the public request.
@@ -177,6 +182,7 @@ export async function publishPage(
     const body = JSON.stringify({
       ...(photo && { attached_media: [{ media_fbid: photoId }] }), message: item.message, published: true,
     });
+    requireValidity(expiration, dispatchMarginMs);
     const result = await sendPageRequest(pageId, token, body);
     const confirmed = receipt(pageId, graphId(result),
       result && typeof result === 'object' && 'permalink_url' in result && result.permalink_url);

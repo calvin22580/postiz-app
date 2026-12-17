@@ -37,7 +37,7 @@ export function activePage({ organizationId, integrationId, pageId }: Destinatio
   };
 }
 
-export function canPost(scopes: string | null) {
+function canPost(scopes: string | null) {
   try {
     const values = JSON.parse(scopes || 'null');
     return Array.isArray(values) && values.includes('pages_manage_posts');
@@ -46,14 +46,15 @@ export function canPost(scopes: string | null) {
   }
 }
 
-export function markers(db: PageStore, organizationId: string) {
+function markers(db: PageStore, organizationId: string) {
   return db.oursUsageCounter.findMany({
     where: { organizationId, period: 'lifetime', metric: { in: ['publicTrialSignups', 'schedulerTrialSignups'] } },
-    select: { metric: true, used: true },
+    orderBy: { metric: 'asc' },
+    select: { id: true, metric: true, used: true, updatedAt: true },
   });
 }
 
-export function validScope(customer: boolean, rows: Awaited<ReturnType<typeof markers>>) {
+function validScope(customer: boolean, rows: Awaited<ReturnType<typeof markers>>) {
   return customer ? rows.length === 2 && rows.every(row => row.used === 1)
     : !rows.some(row => row.metric === 'schedulerTrialSignups');
 }
@@ -65,7 +66,13 @@ export function ownerWhere(organizationId: string, ownerId: string): Prisma.User
   };
 }
 
-export async function lockOwner(tx: Prisma.TransactionClient, organizationId: string, ownerId: string) {
+// Membership -> account -> organisation -> lifetime rows in metric order.
+// The signup writer takes the organisation lock before inserting either
+// marker. This serialises absence too, including the non-customer case.
+export async function lockEligibility(
+  tx: Prisma.TransactionClient, organizationId: string, ownerId: string, customer: boolean
+) {
+  if (!ownerId || typeof customer !== 'boolean') conflict();
   const member = await tx.userOrganization.findFirst({
     where: ownerWhere(organizationId, ownerId),
     select: {
@@ -75,7 +82,18 @@ export async function lockOwner(tx: Prisma.TransactionClient, organizationId: st
     },
   });
   if (!member) conflict();
-  await lockCalendarAccess(tx, organizationId, { ...member, sessionsValidAfter: member.user.sessionsValidAfter });
+  await lockCalendarAccess(tx, organizationId, {
+    ...member, sessionsValidAfter: member.user.sessionsValidAfter,
+  }, 'SUPERADMIN');
+  const rows = await markers(tx, organizationId);
+  if (!validScope(customer, rows)) conflict();
+  for (const { id, metric, used, updatedAt } of rows) {
+    const locked = await tx.oursUsageCounter.updateMany({
+      where: { organizationId, period: 'lifetime', id, metric, used, updatedAt },
+      data: { updatedAt },
+    });
+    if (locked.count !== 1) conflict();
+  }
   return member.id;
 }
 
@@ -131,6 +149,48 @@ export async function pageChecks(
   return result;
 }
 
+// The pilot supports the managed local provider. Never fetch a key over
+// the network while holding authority locks, or expose a decoding error.
+async function verifyPageToken(stored: string, expected?: string) {
+  try {
+    let token = stored;
+    if (stored.startsWith('enc:') || process.env.ENCRYPTION_PROVIDER) {
+      if (process.env.ENCRYPTION_PROVIDER !== 'local') conflict();
+      const { EncryptionService } = await import('../../services/encryption.service');
+      const service = new EncryptionService();
+      const parts = stored.split(':');
+      if (!service.isEncrypted(stored) || parts.length !== 4 ||
+          Buffer.from(parts[3], 'base64').toString('base64') !== parts[3]) conflict();
+      token = await service.decrypt(stored);
+    }
+    if (!token || token.startsWith('enc:') || /[^!-~]/.test(token) ||
+        (expected !== undefined && token !== expected)) conflict();
+  } catch {
+    conflict();
+  }
+}
+
+export function requireValidity(expiration: Date | null, marginMs = 0) {
+  if (expiration !== null && !(+expiration > +new Date() + marginMs)) conflict();
+}
+
+// Only the expiry leaves this check. Never include either token in a
+// predicate, audit record, returned row or activity payload.
+export async function lockPage(
+  tx: Prisma.TransactionClient, destination: Destination, connectedAt: Date,
+  activity?: { token: string; updatedAt: Date }
+) {
+  const channel = await tx.integration.update({
+    where: { ...activePage(destination), id: destination.integrationId, updatedAt: connectedAt },
+    data: { updatedAt: connectedAt },
+    select: { token: true, scopes: true, tokenExpiration: true, rootInternalId: true },
+  });
+  if (!canPost(channel.scopes) || !channel.rootInternalId || channel.rootInternalId === destination.pageId ||
+      (activity && (!activity.token || +new Date(activity.updatedAt) !== +connectedAt))) conflict();
+  await verifyPageToken(channel.token, activity?.token);
+  return channel.tokenExpiration;
+}
+
 // A no-op UPDATE serialises with revoke under Read Committed and forces
 // snapshot conflict under Repeatable Read. Keep the locks through commit.
 // Lock grant -> integration -> scope before any intent or Page reservation.
@@ -145,19 +205,15 @@ export async function lockGrant(
     where: { id: grantId, organizationId, integrationId, pageId, ownerId, boot, active: 'PILOT', revokedAt: null },
     data: { active: 'PILOT' },
   });
-  const channel = await tx.integration.update({
-    where: { ...activePage(destination), id: integrationId, updatedAt: grant.connectedAt },
-    data: { updatedAt: grant.connectedAt }, select: { token: true, scopes: true },
-  });
-  // The isolated adapter accepts only synthetic, unencrypted credentials.
-  if (!canPost(channel.scopes) || channel.token.startsWith('enc:') || (activity &&
-      (channel.token !== activity.token || +new Date(activity.updatedAt) !== +grant.connectedAt))) conflict();
+  const expiration = await lockPage(tx, destination, grant.connectedAt, activity);
   const scope = await tx.oursFacebookScope.update({
     where: { organizationId, ownerId, generation: grant.generation }, data: { generation: grant.generation },
   });
-  if (!validScope(scope.customer, await markers(tx, organizationId)) ||
+  if (await lockEligibility(tx, organizationId, ownerId, scope.customer) !== grant.membershipId ||
       !await tx.oursFacebookPilot.findFirst({ where: { organizationId, ownerId, integrationId, pageId } }) ||
       !await tx.oursFacebookControl.findFirst({
         where: { slot: 'PILOT', lastOrganizationId: organizationId, lastGrantId: grantId },
-      }) || await lockOwner(tx, organizationId, ownerId) !== grant.membershipId) conflict();
+      })) conflict();
+  requireValidity(expiration);
+  return expiration;
 }

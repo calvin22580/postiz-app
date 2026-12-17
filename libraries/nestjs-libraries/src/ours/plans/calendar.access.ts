@@ -8,10 +8,10 @@ import { calendarConflict } from './calendar.editor';
 // PostgreSQL now serialises each row with removal/reset, without advancing
 // @updatedAt, changing roles or undoing another writer's changes.
 export type CalendarMember = Awaited<ReturnType<CalendarRepository['member']>>;
-export async function lockCalendarAccess(tx: Prisma.TransactionClient, organizationId: string, member: CalendarMember) {
+export async function lockCalendarAccess(tx: Prisma.TransactionClient, organizationId: string, member: CalendarMember, role?: 'SUPERADMIN') {
   const { id, userId, updatedAt, user, organization } = member;
   const membership = await tx.userOrganization.updateMany({
-    where: { organizationId, userId, id, updatedAt, disabled: false },
+    where: { organizationId, userId, id, updatedAt, disabled: false, ...(role && { role }) },
     data: { updatedAt },
   });
   if (membership.count !== 1) throw calendarConflict();

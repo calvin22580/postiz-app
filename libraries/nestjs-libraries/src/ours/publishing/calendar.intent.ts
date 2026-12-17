@@ -7,11 +7,17 @@ import type { CreatePostDto, Post as Edit } from '../../dtos/posts/create.post.d
 import type { CalendarSession } from '../plans/calendar.editor';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
-import { activePage, conflict, lockGrant, pageChecks, type PageChecks, type PageStore } from './facebook.authority';
+import { activePage, conflict, lockGrant, pageChecks, requireValidity, type PageChecks, type PageStore } from './facebook.authority';
 
 type Store = PageStore;
 export type IntentStore = Store & Pick<PrismaClient, '$transaction'>;
-const submitted = new WeakMap<Edit, { grantId: string; ownerId: string; date: Date; hash: string }>();
+const submitted = new WeakMap<Edit, { grantId: string; ownerId: string; date: Date; hash: string; expiration?: Date | null }>();
+
+// Read only the expiry pinned by this save, never a client-supplied value.
+export function checkSubmissionExpiry(post: Edit) {
+  const approval = submitted.get(post);
+  if (approval) requireValidity(approval.expiration);
+}
 
 export const pageHoldMessage =
   'Publishing is on hold. Check the Facebook Page and contact support before posting again.';
@@ -154,7 +160,7 @@ export async function prepareCalendarWrite(
   const { pageId, ownerId } = pilot;
   const destination = { organizationId, integrationId, pageId, ownerId };
   const grantId = approval.grantId;
-  await lockGrant(tx, destination, grantId);
+  approval.expiration = await lockGrant(tx, destination, grantId);
   const [id] = ids;
   const original = await tx.post.findFirst({
     where: { organizationId, OR: [{ id }, { group }] },
