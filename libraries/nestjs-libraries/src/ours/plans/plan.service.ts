@@ -18,7 +18,8 @@ import {
   billingMode,
   checkoutPlans,
   KNOWN_PAID_PLANS,
-  schedulerTestMode,
+  schedulerMode,
+  standardMode,
   TRIAL_PLAN,
   trialOnlyMode,
   findPlan,
@@ -203,7 +204,7 @@ export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels'
 // Do not convert an existing subscriber between the test and legacy families.
 // Scheduler Stripe tests allow a fresh purchase only after a permanent end.
 const offersFor = (plan: PlanDefinition) => {
-  if (plan.key !== TRIAL_PLAN_KEY && !!schedulerPlan(plan.key) !== schedulerTestMode()) return [];
+  if (plan.key !== TRIAL_PLAN_KEY && !!schedulerPlan(plan.key) !== schedulerMode()) return [];
   if (schedulerPlan(plan.key) && billingMode() === 'stripe') return [];
   return checkoutPlans();
 };
@@ -329,7 +330,7 @@ export class PlanService {
         dayjs(now).add(trialDays(), 'day').toDate()
       ));
     let plan = schedulerPlan(row.plan) ?? findPlan(row.plan);
-    if (plan === TRIAL_PLAN && schedulerTestMode()) plan = schedulerTrial(TRIAL_PLAN);
+    if (plan === TRIAL_PLAN && schedulerMode()) plan = schedulerTrial(TRIAL_PLAN);
     if (!plan) {
       // a plan key was renamed in plans.config.ts: never lock the owner out
       this._logger.warn(`Unknown plan "${row.plan}" for org=${orgId}, using ${PAID_PLANS[0].key}`);
@@ -534,7 +535,7 @@ export class PlanService {
     const provider = autumn ? null : paymentProviderFor(mode);
     const offers = offersFor(plan);
     const trialOnly = !autumn && trialOnlyMode();
-    const scheduler = !autumn && (!!schedulerPlan(plan.key) || (plan.key === TRIAL_PLAN_KEY && schedulerTestMode()));
+    const scheduler = !autumn && (!!schedulerPlan(plan.key) || (plan.key === TRIAL_PLAN_KEY && schedulerMode()));
     const pending = canManage && provider?.manageUrl && row.paymentProvider === 'none'
       ? await this._planRepository.billingForManagement(orgId, provider.name)
       : null;
@@ -604,7 +605,7 @@ export class PlanService {
             (row.paymentProvider === provider.name && !!row.externalId) || (!!pending && pending !== 'conflict')
           ),
         // the provider's test mode: no real money moves, and the screen says so
-        testPayments: !trialOnly && !!provider?.isTest?.(),
+        testPayments: (!trialOnly || scheduler) && !!provider?.isTest?.(),
       },
     };
   }
@@ -668,7 +669,7 @@ export class PlanService {
     }
     const { row, plan: current } = await this.current(orgId);
     if (!offersFor(current).includes(plan) ||
-        (schedulerTestMode() && row.paymentProvider !== 'none' && row.paymentProvider !== provider.name)) {
+        (schedulerMode() && row.paymentProvider !== 'none' && row.paymentProvider !== provider.name)) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
     // A completed first payment page can still be awaiting a decision.
@@ -792,6 +793,14 @@ export class PlanService {
           // whose first payment hasn't gone through yet)
           return { ok: true, retry: false };
         }
+        // OURS (2026-12-17): before even recording a live sighting, require
+        // the subscription linked by our own signed Checkout completion.
+        if (update.state === 'live' && standardMode()) {
+          const link = await this._planRepository.stripeCheckoutState(update.orgId, update.externalId);
+          // A delayed invoice can beat the original unpaid completion.
+          if (link === 'pending') return { ok: false, retry: true };
+          if (link !== 'linked') return { ok: true, retry: false };
+        }
         if (readFrom === undefined || update.orgId !== orgId) {
           // read without knowing its organisation's billing: read again
           if (update.state === 'live' && KNOWN_PAID_PLANS.some((p) => p.key === update.planKey)) {
@@ -843,7 +852,7 @@ export class PlanService {
     }
     const { orgId, externalId } = update;
     const planKey = update.state === 'live' ? update.planKey : null;
-    if (planKey !== null && schedulerPlan(planKey) && (!schedulerTestMode() ||
+    if (planKey !== null && schedulerPlan(planKey) && (!checkoutPlans().some(p => p.key === planKey) ||
         billingMode() !== 'stripe' || providerName !== 'stripe')) return null;
     if (planKey !== null && !KNOWN_PAID_PLANS.some((p) => p.key === planKey)) {
       // paid for but not ours to map: needs a person, so it's an error

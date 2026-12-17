@@ -340,3 +340,22 @@ it.each(['ended', 'trial-ended', 'trial'] as const)('keeps scheduler payment gui
   expect(screen.queryByTestId('plan-options')).toBeNull();
   expect(document.body.textContent).not.toMatch(/choose a plan below|aren’t available|isn’t available/i);
 });
+
+// OURS (2026-12-17): distinguish recurring Standard from simulated purchases.
+it('shows one recurring Standard offer without test or legacy benefits', () => {
+  state.overview = {
+    ...makeOverview({
+      billing: { mode: 'stripe', trialOnly: false, testPayments: false, canChange: true },
+      plan: { summary: 'Try scheduling your own posts in Calendar.' },
+      plans: [{ key: 'scheduler_standard', name: 'Standard', monthlyPence: 2900, summary: 'Calendar',
+        limits: { postsScheduled: 1_000_000, channels: 5 } }],
+    }),
+    scheduler: true,
+    pricing: { currency: 'USD', locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
+  };
+  const { container } = render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-option').textContent).toContain('$29 a month');
+  expect(screen.getByTestId('plan-option').textContent).toContain('5 connected channels');
+  expect(screen.getByTestId('plan-options').textContent).toContain('renews monthly in US dollars');
+  expect(container.textContent).not.toMatch(/test plan|in this test|test prices|branded graphics|unlimited/i);
+});

@@ -75,6 +75,32 @@ details out of the evidence.
   Verify rollback can close checkout while leaving management, cancellation
   and signed payment updates available. Obtain release approval separately.
 
+## Local Standard subscription rehearsal
+
+<!-- OURS (2026-12-17): local only. No hosted sales approval. -->
+
+Use an isolated database. Leave `OURS_SCHEDULER_STANDARD_MODE` unset for
+normal operation. The local offer requires development or test, a loopback
+`FRONTEND_URL`, no hosted guard, no four-plan test switch, configured Stripe
+billing and `OURS_STRIPE_STANDARD_PRICE_ID` matching the Standard lookup
+below. The explicit mode must match the key. Use `test` for sandbox rehearsal.
+The `live` branch also requires the existing live interlock. Exercise it only
+with fictional SDK responses in the offline tests. Never mix catalogues or
+modes in this database. No deployment settings change.
+
+Only Standard is offered at USD 29 monthly for five connections. The same
+scheduler limits and trial apply. Subscription grants require a signed
+Checkout completion linked to this workspace, a fresh matching customer,
+subscription, current period, pinned monthly price and paid invoice. Keep
+the configuration and set `OURS_TRIAL_ONLY=true` to close new sales while
+retaining management, cancellations and verified renewals. Removing the
+selection stops new Standard grants and restores the default catalogue.
+
+Hold sales pending review of the provisional scheduling limit, tax setup
+and invoice totals, failed renewals, paid-through expiry, queued posts,
+refunds and disputes. A current-period check on a webhook does not expire
+an existing grant when no further event arrives.
+
 ## Isolated scheduler tests
 
 <!-- OURS (2026-12-16): test-only monthly catalogue, separate from legacy Pro. -->

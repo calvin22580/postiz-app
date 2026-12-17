@@ -140,6 +140,10 @@ const Meter: FC<{ title: string; used: number; limit: number; locale?: string; n
 const daysLeft = (date: string) =>
   Math.max(0, newDayjs(date).startOf('day').diff(newDayjs().startOf('day'), 'day'));
 
+// OURS (2026-12-17): scheduler identifiers also serve recurring Standard.
+const schedulerTest = (data: PlanOverview) =>
+  data.scheduler && (data.billing.mode === 'test' || data.billing.testPayments);
+
 const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
   const { plan, period, pricing, billing } = data;
   // OURS (2026-12-17): Stripe can withhold offers until an earlier checkout is resolved.
@@ -156,7 +160,7 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
     <Card testId="plan-current">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
-          <span className="text-[13px] text-textItemBlur">{data.scheduler ? 'Your test plan' : 'Your plan'}</span>
+          <span className="text-[13px] text-textItemBlur">{schedulerTest(data) ? 'Your test plan' : 'Your plan'}</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name">
             {plan.name}
           </h2>
@@ -368,7 +372,7 @@ const PlanOption: FC<{
               ·
             </span>
             <span>{data.scheduler && k === 'postsScheduled'
-              ? `${card.limits[k]!.toLocaleString(data.pricing.locale)} new channel schedules a month in this test`
+              ? `${card.limits[k]!.toLocaleString(data.pricing.locale)} new channel schedules a month`
               : included[k](card.limits[k]!)}</span>
           </li>
         ))}
@@ -442,13 +446,15 @@ const Plans: FC<{
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           {sandbox
             ? 'These monthly prices are for comparison only. Changing your test plan won’t cost you anything.'
-            : data.scheduler
+            : schedulerTest(data)
               ? 'Monthly test prices in US dollars. Scheduling limits are provisional. These plans don’t include AI writing.'
-              : 'Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing is ever posted without your approval.'}
+              : data.scheduler
+                ? 'Standard renews monthly in US dollars. It covers scheduling your own posts without AI writing.'
+                : 'Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing is ever posted without your approval.'}
         </p>
       </div>
       <ul className={clsx('grid gap-[16px] tablet:grid-cols-1 mobile:grid-cols-1',
-        data.scheduler ? 'grid-cols-2' : 'grid-cols-3')}>
+        cards.length === 1 ? 'grid-cols-1' : data.scheduler ? 'grid-cols-2' : 'grid-cols-3')}>
         {cards.map((card) => (
           <PlanOption key={card.key} card={card} data={data} busy={locked ? 'locked' : busy} onChoose={choose} />
         ))}

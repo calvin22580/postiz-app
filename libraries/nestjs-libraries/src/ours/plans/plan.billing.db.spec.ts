@@ -12,7 +12,7 @@
 // organisation ids it makes up, and removes them afterwards.
 import { SCHEDULER_PLANS } from './scheduler.plans';
 import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
 import Stripe from 'stripe';
@@ -259,11 +259,111 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   };
 
   // OURS (2026-12-17): reuse the identical delivery on invoice retries.
-  const signed = (type: string, object: object) => {
-    const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', livemode: false, type, data: { object } });
+  const signed = (type: string, object: object, livemode = false) => {
+    const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', livemode, type, data: { object } });
     const header = stripeClient().webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
     return (signature = header) => main.plans.paymentWebhook('stripe', Buffer.from(payload), signature);
   };
+
+  // OURS (2026-12-17): use fictional SDK responses in both modes. The
+  // signed page link, decisions and replay protection use real local rows.
+  it.each([false, true])('verifies local Standard purchase, renewal and cancellation (livemode=%s)', async livemode => {
+    const plan = SCHEDULER_PLANS[0];
+    const price = { ...monthlyPrice(plan, 'usd'), livemode };
+    vi.stubEnv('FRONTEND_URL', 'http://127.0.0.1:4200');
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', livemode ? 'live' : 'test');
+    vi.stubEnv('OURS_STRIPE_STANDARD_PRICE_ID', price.id);
+    vi.stubEnv('OURS_STRIPE_SECRET_KEY', livemode ? 'rk_live_fictional' : 'rk_test_fictional');
+    vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', String(livemode));
+    const org = newOrg();
+    const id = 'sub_' + randomUUID();
+    const customer = 'cus_1';
+    const metadata = { organizationId: org, plan: plan.key, standardCustomer: customer };
+    const owner = { id: customer, metadata: { organizationId: org }, livemode };
+    const page = { id: 'cs_' + randomUUID(), object: 'checkout.session', mode: 'subscription', livemode,
+      customer, client_reference_id: org, metadata };
+    const paid = paidSubscription({ id, metadata, livemode }, plan, 'usd');
+    const invoice = paid.latest_invoice as Stripe.Invoice;
+    for (const obj of [paid.items.data[0].price, invoice, invoice.lines.data[0], invoice.payments!.data[0]]) {
+      obj.livemode = livemode;
+    }
+    await main.db.organization.create({ data: { id: org, name: 'Standard fixture' }, select: { id: true } });
+    onTestFinished(async () => { await main.db.organization.deleteMany({ where: { id: org } }); });
+    const client = stripeClient();
+    vi.spyOn(client.prices, 'list').mockResolvedValue({ data: [price] } as never);
+    vi.spyOn(client.customers, 'search').mockResolvedValue({ data: [owner], has_more: false } as never);
+    const getOwner = vi.spyOn(client.customers, 'retrieve').mockResolvedValue(owner as never);
+    vi.spyOn(client.subscriptions, 'list').mockResolvedValue({ data: [], has_more: false } as never);
+    const read = vi.spyOn(client.subscriptions, 'retrieve').mockResolvedValue(paid as never);
+    const create = vi.spyOn(client.checkout.sessions, 'create')
+      .mockResolvedValue({ ...page, url: 'https://fixture.invalid' } as never);
+    const overview = () => main.plans.overview(org, true);
+    expect(await overview()).toMatchObject({
+      plans: [{ key: plan.key, monthlyPence: 2900, limits: { channels: 5 } }],
+      pricing: { currency: 'USD' }, billing: { testPayments: !livemode },
+    });
+    await expect(main.plans.changePlan(org, 'starter', true)).rejects.toMatchObject({ status: 400 });
+    await expect(main.plans.changePlan(org, 'scheduler_team', true)).rejects.toMatchObject({ status: 400 });
+    await main.plans.changePlan(org, plan.key, true);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      mode: 'subscription', currency: 'usd', customer, line_items: [{ price: price.id, quantity: 1 }],
+      metadata, subscription_data: { metadata },
+    }));
+    const notice = { object: 'invoice', subscription: id, customer, livemode };
+    const payment = signed('invoice.paid', notice, livemode);
+    const complete = { ...page, status: 'complete', subscription: id, payment_status: 'unpaid' };
+    await signed('checkout.session.completed', complete, !livemode)();
+    await signed('invoice.paid', notice, !livemode)();
+    expect(read).not.toHaveBeenCalled();
+    expect(await payment()).toEqual({ ok: false, retry: true });
+    expect(await revision(org)).toBe(0);
+    await signed('checkout.session.completed', complete, livemode)();
+    expect(await status(org)).toBe('trial');
+    getOwner.mockResolvedValueOnce({ ...owner, livemode: !livemode } as never)
+      .mockResolvedValueOnce({ ...owner, metadata: { organizationId: 'other' } } as never);
+    await payment();
+    await payment();
+    read.mockResolvedValueOnce({ ...paid, id: 'sub_other' } as never)
+      .mockResolvedValueOnce({ ...paid, livemode: !livemode } as never);
+    await payment();
+    await payment();
+    await signed('invoice.paid', { ...notice, customer: 'cus_other' }, livemode)();
+    expect(await revision(org)).toBe(0);
+    expect(await payment()).toEqual(OK);
+    expect(await overview()).toMatchObject({ plan: { key: plan.key, status: 'active' }, channels: { limit: 5 }, plans: [] });
+    await main.plans.claim(org, 'postsScheduled');
+    const started = (await main.plans.current(org)).row.startedAt;
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    await expect(main.plans.changePlan(org, plan.key, true)).rejects.toMatchObject({ status: 403 });
+    expect(create).toHaveBeenCalledTimes(1);
+    invoice.billing_reason = 'subscription_cycle';
+    invoice.id = 'in_renewal';
+    invoice.lines.data[0].invoice = invoice.id;
+    invoice.payments!.data[0].invoice = invoice.id;
+    const before = await revision(org);
+    getOwner.mockResolvedValueOnce({ ...owner, id: 'cus_other' } as never);
+    await payment();
+    paid.items.data[0].price.id = 'price_substitute';
+    await payment();
+    expect(await revision(org)).toBe(before);
+    paid.items.data[0].price.id = price.id;
+    await payment();
+    expect(await revision(org)).toBeGreaterThan(before);
+    expect((await main.plans.current(org)).row.startedAt).toEqual(started);
+    expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+    vi.spyOn(client.billingPortal.configurations, 'list').mockResolvedValue({ data: [{
+      id: 'bpc_1', livemode, active: true, is_default: true,
+      features: { subscription_update: { enabled: false }, subscription_cancel: { enabled: true } },
+    }] } as never);
+    vi.spyOn(client.billingPortal.sessions, 'create').mockResolvedValue({ url: 'https://fixture.invalid/manage' } as never);
+    expect(await main.plans.manageBilling(org, true)).toEqual({ url: 'https://fixture.invalid/manage' });
+    read.mockResolvedValueOnce({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
+    await signed('customer.subscription.deleted', { object: 'subscription', id, customer, metadata, livemode }, livemode)();
+    expect(await status(org)).toBe('ended');
+    await payment(); // even a stale active provider read cannot revive a terminal subscription
+    expect(await status(org)).toBe('ended');
+    await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+  });
 
   // OURS (2026-12-16): real reservations, billing decisions and usage,
   // fictional SDK responses and locally signed deliveries throughout.

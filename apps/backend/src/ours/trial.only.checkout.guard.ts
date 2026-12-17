@@ -7,7 +7,7 @@ import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestj
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import { autumnSandboxMode, schedulerTestRequested, trialOnlyMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { autumnSandboxMode, schedulerRequested, trialOnlyMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { PLAN_LIMIT_STATUS, TRIAL_ONLY_CHECKOUT_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 const BLOCKED_UPSTREAM_BILLING_POST_PATHS = new Set([
@@ -26,8 +26,8 @@ export class TrialOnlyCheckoutGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const sandbox = autumnSandboxMode();
-    // OURS (2026-12-16): never route scheduler tests through upstream checkout.
-    if ((!sandbox && !trialOnlyMode() && !schedulerTestRequested()) || context.getType() !== 'http') {
+    // OURS (2026-12-17): never route scheduler purchases through upstream checkout.
+    if ((!sandbox && !trialOnlyMode() && !schedulerRequested()) || context.getType() !== 'http') {
       return true;
     }
     const controllerPath = normalizePath(this._reflector.get(PATH_METADATA, context.getClass()));

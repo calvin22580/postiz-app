@@ -63,8 +63,10 @@ afterEach(() => {
 
 describe('TrialOnlyCheckoutGuard', () => {
   // OURS (2026-12-16): only PlanService can start scheduler checkout.
-  it('keeps upstream checkout closed during scheduler tests and respects trial-only', () => {
-    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+  // OURS (2026-12-17): even an incomplete Standard opt-in closes upstream checkout.
+  it.each(['OURS_SCHEDULER_TEST_ONLY', 'OURS_SCHEDULER_STANDARD_MODE'])(
+    'keeps upstream checkout closed with %s and respects trial-only', flag => {
+    vi.stubEnv(flag, flag === 'OURS_SCHEDULER_TEST_ONLY' ? 'true' : 'test');
     vi.stubEnv('OURS_BILLING_MODE', 'test');
     expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'POST'));
     expectBlocked(ctx(BillingController, BillingController.prototype.embedded, 'POST'));

@@ -13,7 +13,7 @@
 // - Prices are found by lookup key (stripeLookupKey) and must match the
 //   amount and currency on our plan cards, so the owner is never charged a
 //   different price from the one we show.
-import { schedulerPlan } from './scheduler.plans';
+import { schedulerPlan, SCHEDULER_STANDARD } from './scheduler.plans';
 import { HttpException, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import Stripe from 'stripe';
@@ -21,7 +21,8 @@ import {
   PAID_PLANS,
   billingMode,
   checkoutPlans,
-  schedulerTestMode,
+  schedulerMode,
+  standardMode,
   trialOnlyMode,
   PlanDefinition,
   planForStripeLookupKey,
@@ -134,7 +135,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     openCheckout?: () => Promise<(checkoutId: string) => Promise<void>>
   ): Promise<PlanChangeResult> {
     if (trialOnlyMode() || !checkoutPlans().some((p) => p.key === plan.key) ||
-        (schedulerPlan(plan.key) && (billingMode() !== 'stripe' || !this.isTest()))) {
+        (schedulerPlan(plan.key) && billingMode() !== 'stripe')) {
       throw new HttpException(CHECKOUT_FAILED, 403);
     }
     if (current?.externalId && current.paymentProvider !== this.name) {
@@ -205,7 +206,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       if (has_more || (schedulerPlan(plan.key) && has_more !== false)) {
         throw new HttpException(CHECKOUT_FAILED, 502);
       }
-      const metadata = { organizationId: orgId, plan: plan.key };
+      // OURS (2026-12-17): carry the original customer through renewals.
+      const metadata = { organizationId: orgId, plan: plan.key, ...(standardMode() && { standardCustomer: customer }) };
       const vat = pricingDisplay().vatRegistered;
       // recorded before the page exists, so a closure never misses it
       const bind = await openCheckout?.();
@@ -227,6 +229,10 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       // tied to this page before its link is given out, so only this page's
       // own outcome settles the record
       await bind?.(session.id);
+      if (standardMode() && (session.livemode !== !this.isTest() || session.mode !== 'subscription' ||
+          session.client_reference_id !== orgId || referenceId(session.customer) !== customer)) {
+        throw new HttpException(CHECKOUT_FAILED, 502);
+      }
       if (!session.url) {
         throw new Error('Checkout session has no url');
       }
@@ -263,10 +269,13 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       : await this._stripe.subscriptions.retrieve(id);
     const customer = expectedCustomer ?? referenceId(sub.customer);
     if (!customer || !this.matchesOwner(sub, id, orgId, customer)) return null;
-    const owner = await this._stripe.customers.retrieve(customer);
-    if (owner.deleted || !('livemode' in owner) || owner.id !== customer || owner.livemode !== sub.livemode ||
-        owner.metadata?.organizationId !== orgId) return null;
-    return sub;
+    return await this.customerOwnedBy(orgId, customer) ? sub : null;
+  }
+
+  private async customerOwnedBy(orgId: string, id: string) {
+    const owner = await this._stripe.customers.retrieve(id);
+    return !owner.deleted && 'livemode' in owner && owner.id === id && owner.livemode === !this.isTest() &&
+      owner.metadata?.organizationId === orgId ? owner : null;
   }
 
   // Pin the checked default configuration. Never reuse a switch-enabled
@@ -295,7 +304,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     const object = event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined;
     const orgId = event.type === 'invoice.paid' ? undefined : object?.metadata?.organizationId;
     // from the signed event itself, so every read settles the same page
-    const checkout = event.livemode === undefined || event.livemode === !this.isTest()
+    const checkout = event.livemode === !this.isTest() || (!standardMode() && event.livemode === undefined)
       ? checkoutOutcomeFor(event) : null;
     return {
       ...(typeof orgId === 'string' && orgId ? { orgId } : {}),
@@ -337,7 +346,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   // arriving out of order still end in the right state.
   async subscriptionFor(event: Stripe.Event): Promise<Stripe.Subscription | null> {
     const live = !this.isTest();
-    if (event.livemode !== undefined && event.livemode !== live) return null;
+    if ((standardMode() || event.livemode !== undefined) && event.livemode !== live) return null;
     const object = event.data?.object;
     let id: string | undefined;
     if (event.type === 'invoice.paid') {
@@ -351,13 +360,24 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       // A completed page can still be unpaid. Keep the reservation tied to
       // its subscription and wait for confirmed payment or a terminal event.
       if (event.type === 'checkout.session.async_payment_failed' || object.payment_status === 'unpaid') return null;
-      if (schedulerTestMode() && (object.payment_status !== 'paid' || !checkoutOutcomeFor(event))) return null;
+      if (schedulerMode() && (object.payment_status !== 'paid' || !checkoutOutcomeFor(event))) return null;
       id = referenceId(object.subscription);
     }
     if (!id) return null;
     const subscription = await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] });
     if (subscription.id !== id || subscription.livemode !== live) return null;
-    if (schedulerTestMode() && object?.object === 'checkout.session' &&
+    // OURS (2026-12-17): a signed notification is only a trigger. Match
+    // the current customer, subscription and workspace again on every read.
+    if (standardMode()) {
+      const orgId = subscription.metadata?.organizationId;
+      const customer = referenceId(subscription.customer);
+      if (!orgId || !customer || !this.matchesOwner(subscription, id, orgId, customer) ||
+          (object?.object !== 'subscription' && object?.object !== 'invoice' && object?.object !== 'checkout.session') ||
+          object.livemode !== live || referenceId(object.customer) !== customer ||
+          (object.object === 'subscription' && object.metadata?.organizationId !== orgId) ||
+          !(await this.customerOwnedBy(orgId, customer))) return null;
+    }
+    if (schedulerMode() && object?.object === 'checkout.session' &&
         (subscription.metadata?.organizationId !== object.client_reference_id ||
          subscription.metadata?.plan !== object.metadata?.plan)) return null;
     return subscription;
@@ -368,7 +388,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   private async creditedInvoices(sub: Stripe.Subscription): Promise<Stripe.Invoice[]> {
     const previous: Stripe.Invoice[] = [];
     if (sub.status !== 'active' || sub.pending_update || sub.pause_collection ||
-        schedulerTestMode() || !planForItem(sub)) return previous;
+        schedulerMode() || !planForItem(sub)) return previous;
     let invoice = sub.latest_invoice;
     while (invoice && typeof invoice !== 'string' && previous.length < PAID_PLANS.length - 1) {
       if (invoice.billing_reason !== 'subscription_update' || !settled(sub, invoice)) break;
@@ -418,16 +438,15 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         // customer starting a new Checkout needs the email filled in here.
         if (TERMINAL_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
           // OURS (2026-12-17): the end leaves a trial row, so confirm
-          // the old test catalogue and customer before reusing either.
+          // the old scheduler catalogue and customer before reusing either.
           let known = typeof subscription.customer === 'string' ? null : subscription.customer;
-          if (schedulerTestMode()) {
+          if (schedulerMode()) {
             const prior = planForItem(subscription);
             if (!prior || !schedulerPlan(prior.key) || subscription.metadata.plan !== prior.key) {
               throw new HttpException(CHECKOUT_FAILED, 502);
             }
-            known = await this._stripe.customers.retrieve(id);
-            if (known.deleted || known.id !== id || !('livemode' in known) ||
-                known.livemode !== false || known.metadata?.organizationId !== orgId) {
+            known = await this.customerOwnedBy(orgId, id);
+            if (!known || (standardMode() && subscription.metadata.standardCustomer !== id)) {
               throw new HttpException(CHECKOUT_FAILED, 502);
             }
           }
@@ -439,15 +458,14 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         return { customer: id, linked: subscription };
       }
       const recent = await this.recentCustomer(orgId);
-      if (recent) {
-        await this.giveEmail(orgId, recent.id, email, recent.fresh, !!recent.fresh);
-        return { customer: recent.id };
-      }
-      const found = await this.searchCustomer(orgId);
-      if (found) {
-        this.remember(orgId, found.id, !!found.email);
-        await this.giveEmail(orgId, found.id, email, found);
-        return { customer: found.id };
+      const found = recent ? null : await this.searchCustomer(orgId);
+      const id = recent?.id ?? found?.id;
+      if (id) {
+        const seen = standardMode() ? await this.customerOwnedBy(orgId, id) : recent?.fresh ?? found;
+        if (standardMode() && !seen) throw new HttpException(CHECKOUT_FAILED, 502);
+        if (found) this.remember(orgId, id, !!emailOf(seen));
+        await this.giveEmail(orgId, id, email, seen, standardMode() || !!recent?.fresh);
+        return { customer: id };
       }
       // A new key for each attempt: the Stripe client's own network retries
       // of this request can't make a second customer, but a later attempt
@@ -458,6 +476,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         { metadata: { organizationId: orgId }, ...(email ? { email } : {}) },
         { idempotencyKey: `ours-customer-create-${orgId}-${randomUUID()}` }
       );
+      if (standardMode() && (!created.id || created.livemode !== !this.isTest() ||
+          created.metadata?.organizationId !== orgId)) throw new HttpException(CHECKOUT_FAILED, 502);
       this.remember(orgId, created.id, !!email);
       return { customer: created.id };
     });
@@ -468,6 +488,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       query: `metadata['organizationId']:'${orgId.replace(/'/g, '')}'`,
       limit: 1,
     });
+    if (standardMode() && (found.has_more !== false || found.data.length > 1 ||
+        (found.data.length && !found.data[0].id))) throw new HttpException(CHECKOUT_FAILED, 502);
     return found.data[0] || null;
   }
 
@@ -579,7 +601,9 @@ const planForPrice = (price: Stripe.Price | undefined, live: boolean) => {
   const plan = planForStripeLookupKey(price?.lookup_key);
   const scheduler = plan && schedulerPlan(plan.key);
   if (!plan || typeof price?.id !== 'string' || !price.id.trim() ||
-      (scheduler && live) || price.livemode !== live ||
+      (scheduler && (standardMode()
+        ? live === stripeTestKey() || price.id !== process.env.OURS_STRIPE_STANDARD_PRICE_ID
+        : live)) || price.livemode !== live ||
       price.currency !== (scheduler ? 'usd' : pricingDisplay().currency.toLowerCase()) ||
       price.unit_amount !== plan.monthlyPence || price.custom_unit_amount != null ||
       price.type !== 'recurring' || price.billing_scheme !== 'per_unit' || price.transform_quantity != null ||
@@ -685,9 +709,16 @@ export const billingUpdateFor = (
     const plan = planForItem(subscription);
     const invoice = subscription.latest_invoice;
     if (!plan || !invoice || typeof invoice === 'string') return { state: 'ignore' };
+    // A rolled-back Standard payment must not re-enter via the wider sandbox.
+    if (subscription.metadata.standardCustomer && !standardMode()) return { state: 'ignore' };
     if (schedulerPlan(plan.key) && (invoice.billing_reason === 'subscription_update' ||
         subscription.metadata.plan !== plan.key)) return { state: 'ignore' };
-    const priceId = subscription.items.data[0].price.id;
+    const item = subscription.items.data[0];
+    if (standardMode() && (subscription.metadata.standardCustomer !== referenceId(subscription.customer) ||
+        item.current_period_start * 1000 > now.getTime() || item.current_period_end * 1000 <= now.getTime())) {
+      return { state: 'ignore' };
+    }
+    const priceId = item.price.id;
     if (!paidForItem(subscription, invoice, previous, priceId)) return { state: 'ignore' };
     return {
       state: 'live',
@@ -732,6 +763,11 @@ export const checkoutOutcomeFor = (event: Stripe.Event): CheckoutOutcome | null 
   }
   const session = event.data.object as Stripe.Checkout.Session;
   const orgId = session.client_reference_id;
+  if (standardMode() && (session.livemode !== event.livemode || session.mode !== 'subscription' ||
+      session.metadata?.organizationId !== orgId || session.metadata?.plan !== SCHEDULER_STANDARD.key ||
+      !session.metadata.standardCustomer || session.metadata.standardCustomer !== referenceId(session.customer))) {
+    return null;
+  }
   if (session.object !== 'checkout.session' || !session.id || !orgId ||
       (session.mode !== undefined && session.mode !== 'subscription') ||
       (session.metadata?.organizationId !== undefined && session.metadata.organizationId !== orgId) ||

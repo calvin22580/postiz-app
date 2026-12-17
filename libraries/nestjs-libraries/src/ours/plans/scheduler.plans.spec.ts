@@ -172,3 +172,76 @@ it('refuses a legacy subscription, mismatched customer or incomplete Stripe list
   await expect(buy()).rejects.toMatchObject({ status: 502 });
   expect(create).not.toHaveBeenCalled();
 });
+
+// OURS (2026-12-17): explicit local mode and a pinned Standard price are
+// both required. All keys and SDK results here are fictional.
+const localStandard = () => {
+  stripe();
+  vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
+  vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'test');
+  vi.stubEnv('OURS_STRIPE_STANDARD_PRICE_ID', monthlyPrice(standard).id);
+  vi.stubEnv('FRONTEND_URL', 'http://localhost:4200');
+  vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', undefined);
+};
+
+it.each([
+  ['NODE_ENV', 'production'], ['NODE_ENV', undefined], ['FRONTEND_URL', 'https://localhost.invalid'],
+  ['OURS_HOSTED_TRIAL_GUARD', 'true'], ['OURS_SCHEDULER_TEST_ONLY', 'true'], ['OURS_BILLING_MODE', 'test'],
+  ['OURS_SCHEDULER_STANDARD_MODE', 'live'], ['OURS_SCHEDULER_STANDARD_MODE', ''],
+  ['OURS_STRIPE_STANDARD_PRICE_ID', undefined], ['OURS_STRIPE_WEBHOOK_SECRET', '  '],
+  ['OURS_STRIPE_SECRET_KEY', 'rk_live_fictional'],
+])('closes Standard checkout with %s=%s', (flag, value) => {
+  localStandard();
+  vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', 'true');
+  expect(checkoutPlans()).toEqual([standard]);
+  vi.stubEnv(flag!, value);
+  expect(checkoutPlans()).toEqual([]);
+});
+
+it('rejects a substituted price or customer before updating email or reserving checkout', async () => {
+  localStandard();
+  const price = monthlyPrice(standard, 'usd');
+  const list = vi.fn(async () => ({ data: [price] }));
+  const update = vi.fn();
+  const reserve = vi.fn();
+  const provider = new StripePaymentProvider({
+    prices: { list },
+    customers: {
+      search: async () => ({ has_more: false, data: [{ id: 'cus_1' }] }),
+      retrieve: async () => ({ id: 'cus_1', livemode: false, metadata: { organizationId: 'elsewhere' } }),
+      update,
+    },
+  } as unknown as Stripe);
+  const buy = () => provider.changePlan('org-1', standard, null, 'admin@example.invalid', reserve);
+  list.mockResolvedValueOnce({ data: [{ ...price, id: 'price_substitute' }] });
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  expect(update).not.toHaveBeenCalled();
+  expect(reserve).not.toHaveBeenCalled();
+});
+
+it('requires an exact current monthly item and paid line on initial payment and renewal', () => {
+  localStandard();
+  for (const reason of ['subscription_create', 'subscription_cycle'] as const) {
+    const paid = paidSubscription({}, standard, 'usd');
+    paid.metadata.standardCustomer = 'cus_1';
+    const invoice = paid.latest_invoice as Stripe.Invoice;
+    invoice.billing_reason = reason;
+    const item = paid.items.data[0];
+    const read = () => billingUpdateFor(paid);
+    expect(read()).toMatchObject({ state: 'live', planKey: standard.key });
+    expect(billingUpdateFor(paid, new Date(item.current_period_end * 1000))).toEqual({ state: 'ignore' });
+    for (const change of [{ id: 'price_other' }, { unit_amount: 2901 }, { unit_amount_decimal: '2900.1' },
+      { currency: 'gbp' }, { livemode: true }, { recurring: { ...item.price.recurring, interval_count: 2 } }]) {
+      const original = item.price;
+      item.price = { ...original, ...change } as Stripe.Price;
+      expect(read()).toEqual({ state: 'ignore' });
+      item.price = original;
+    }
+    invoice.lines.data[0].amount = 2899;
+    expect(read()).toEqual({ state: 'ignore' });
+    invoice.lines.data[0].amount = 2900;
+    paid.metadata.standardCustomer = 'cus_other';
+    expect(read()).toEqual({ state: 'ignore' });
+  }
+});

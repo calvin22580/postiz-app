@@ -889,6 +889,22 @@ export class PlanRepository {
     return billingRevision;
   }
 
+  // OURS (2026-12-17): only a completed signed session can bind this
+  // immutable link. Keep checking it on renewal after settlement.
+  stripeCheckoutState(orgId: string, externalId: string) {
+    return this._transaction.model.$transaction(async tx => {
+      const pages = await tx.oursCheckoutReservation.findMany({
+        where: {
+          organizationId: orgId, paymentProvider: 'stripe', sessionDigest: { not: null },
+          OR: [{ externalId, outcome: 'completed' }, { settledAt: null, outcome: null }],
+        },
+        select: { externalId: true },
+      });
+      if (pages.some(page => page.externalId === externalId)) return 'linked';
+      return pages.some(page => !page.externalId) ? 'pending' : 'unknown';
+    });
+  }
+
   // OURS (2026-12-17): a trial row can also mean unpaid or paused.
   // A returning scheduler customer needs a decided, permanent end, and
   // no other subscription or open page that could still take payment.

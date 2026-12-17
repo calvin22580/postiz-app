@@ -8,7 +8,7 @@
 // Allowances reset each month on the customer's billing date: the day their
 // paid plan started (plan.service.ts usagePeriod).
 
-import { SCHEDULER_PLANS } from './scheduler.plans';
+import { SCHEDULER_PLANS, SCHEDULER_STANDARD } from './scheduler.plans';
 
 // What we count each month. Labels are written to finish the sentence
 // "You've used all 5 …" and to sit under a meter on the plan screen.
@@ -247,23 +247,41 @@ export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
 
 // A mistaken opt-in on a live or unconfigured server must close checkout,
 // never offer a different catalogue. Autumn has its own fixed sandbox.
-export const schedulerTestRequested = () => process.env.OURS_SCHEDULER_TEST_ONLY === 'true';
+// OURS (2026-12-17): separate local Standard selection from the four-plan
+// sandbox. Refuse ambiguous settings, including a key in the wrong mode.
+// Trial-only stops sales independently so signed renewals still work.
+const standardRequested = () => process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined;
+const schedulerTestRequested = () => process.env.OURS_SCHEDULER_TEST_ONLY === 'true';
+export const schedulerRequested = () => schedulerTestRequested() || standardRequested();
 
-export const schedulerTestMode = () => {
-  if (!schedulerTestRequested()) return false;
+export const standardMode = () => {
+  const env = process.env;
+  return standardRequested() && !schedulerTestRequested() &&
+    (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
+    env.OURS_HOSTED_TRIAL_GUARD === undefined &&
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?\/?$/i.test(env.FRONTEND_URL ?? '') &&
+    billingMode() === 'stripe' && !!env.OURS_STRIPE_WEBHOOK_SECRET?.trim() &&
+    env.OURS_SCHEDULER_STANDARD_MODE === (stripeTestKey() ? 'test' : 'live') &&
+    /^price_[a-zA-Z0-9_]+$/.test(env.OURS_STRIPE_STANDARD_PRICE_ID ?? '');
+};
+
+const schedulerTestMode = () => {
+  if (!schedulerTestRequested() || standardRequested()) return false;
   const mode = billingMode();
   return mode === 'test' || (mode === 'stripe' && stripeTestKey());
 };
 
+export const schedulerMode = () => schedulerTestMode() || standardMode();
+
 export const checkoutPlans = () => {
-  if (autumnSandboxMode() || !schedulerTestRequested()) return PAID_PLANS;
+  if (autumnSandboxMode() || !schedulerRequested()) return PAID_PLANS;
+  if (standardMode()) return [SCHEDULER_STANDARD];
   return schedulerTestMode() ? SCHEDULER_PLANS : [];
 };
 
-// The Stripe price for a plan is found by this lookup key, so price ids never
-// need copying into settings. ours/README.md has the setup.
+// Standard additionally pins the exact price ID found by lookup key.
 export const stripeLookupKey = (planKey: string) => `ours_plan_${planKey}_monthly`;
 
 export const planForStripeLookupKey = (lookupKey: string | null | undefined) =>
-  (schedulerTestMode() && billingMode() === 'stripe' ? SCHEDULER_PLANS : PAID_PLANS)
+  (schedulerMode() && billingMode() === 'stripe' ? checkoutPlans() : PAID_PLANS)
     .find((p) => stripeLookupKey(p.key) === lookupKey);
