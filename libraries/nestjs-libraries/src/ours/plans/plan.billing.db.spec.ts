@@ -288,6 +288,10 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       obj.livemode = livemode;
     }
     await main.db.organization.create({ data: { id: org, name: 'Standard fixture' }, select: { id: true } });
+    await main.db.oursUsageCounter.createMany({
+      data: ['publicTrialSignups', 'schedulerTrialSignups'].map(metric =>
+        ({ organizationId: org, metric, period: 'lifetime', used: 1 })),
+    });
     onTestFinished(async () => { await main.db.organization.deleteMany({ where: { id: org } }); });
     const client = stripeClient();
     vi.spyOn(client.prices, 'list').mockResolvedValue({ data: [price] } as never);
@@ -307,6 +311,84 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     return { org, id, customer, metadata, owner, plan, price, page, paid, invoice, client, getOwner, read, create,
       overview, notice, payment, complete, bind, cancel, buy };
   };
+
+  // OURS (2026-12-17): the pair belongs to this business, for its lifetime.
+  it.each([
+    ['publicTrialSignups', 0], ['schedulerTrialSignups', 2],
+    ['publicTrialSignups', null], ['schedulerTrialSignups', null],
+  ] as const)('refuses new Standard checkout with %s=%s', async (metric, used) => {
+    const { org, overview, buy, client, create } = await standardFixture();
+    const where = { organizationId: org, period: 'lifetime', metric };
+    if (used === null) await main.db.oursUsageCounter.deleteMany({ where });
+    else await main.db.oursUsageCounter.updateMany({ where, data: { used } });
+    await main.db.oursUsageCounter.create({ data: { ...where, period: 'trial', used: 1 } });
+    expect(await overview()).toMatchObject({
+      plans: [], billing: { canChange: false, testPayments: false },
+    });
+    await expect(buy()).rejects.toMatchObject({ status: 403 });
+    expect(client.prices.list).not.toHaveBeenCalled();
+    const { row } = await main.plans.current(org);
+    expect(await main.repo.openCheckout(org, 'stripe', row)).toBeNull();
+    expect(await main.repo.openCheckout(org, 'stripe')).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('keeps a closed pilot restricted and allows Standard after trial expiry only when enabled', async () => {
+    const { org, overview, buy, plan } = await standardFixture();
+    const { row } = await main.plans.current(org);
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+    expect(await overview()).toMatchObject({
+      scheduler: true, plans: [], billing: { canChange: false, checkoutPending: false, testPayments: false },
+    });
+    await expect(main.plans.changePlan(org, 'starter', true)).rejects.toMatchObject({ status: 403 });
+    await main.db.oursPlanSubscription.update({
+      where: { organizationId: org }, data: { trialEndsAt: new Date(Date.now() - 1000) },
+    });
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'test');
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    await expect(buy()).rejects.toMatchObject({ status: 403 });
+    expect(await main.repo.openCheckout(org, 'stripe', row)).toBeNull();
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    expect(await overview()).toMatchObject({
+      plan: { status: 'trial-ended' }, plans: [{ key: plan.key }], billing: { canChange: true },
+    });
+    await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+    expect(await buy()).toMatchObject({ plan: { status: 'trial-ended' }, billing: { checkoutPending: true } });
+  });
+
+  it('rechecks the pilot under the reservation lock after a successful Standard preflight', async () => {
+    const { org, client, buy, create } = await standardFixture();
+    expect(await main.plans.overview(org, false)).toMatchObject({
+      plans: [], billing: { canChange: false, checkoutPending: false },
+    });
+    vi.mocked(client.subscriptions.list).mockImplementationOnce(() =>
+      main.db.oursUsageCounter.deleteMany({
+        where: { organizationId: org, period: 'lifetime', metric: 'publicTrialSignups' },
+      }).then(() => ({ data: [], has_more: false })) as never);
+    await expect(buy()).rejects.toMatchObject({ status: 409 });
+    expect(create).not.toHaveBeenCalled();
+    expect(await main.db.oursCheckoutReservation.count({ where: { organizationId: org } })).toBe(0);
+  });
+
+  it('keeps existing Standard management and renewal independent of pilot eligibility', async () => {
+    const { org, buy, bind, payment, overview, invoice } = await standardFixture();
+    await buy();
+    expect((await overview()).billing).toMatchObject({ checkoutPending: true });
+    await bind();
+    expect(await payment()).toEqual(OK);
+    await main.db.oursUsageCounter.deleteMany({ where: { organizationId: org, period: 'lifetime' } });
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    const before = await revision(org);
+    invoice.billing_reason = 'subscription_cycle';
+    invoice.id = 'in_existing';
+    invoice.lines.data[0].invoice = invoice.id;
+    invoice.payments!.data[0].invoice = invoice.id;
+    expect(await payment()).toEqual(OK);
+    expect(await revision(org)).toBeGreaterThan(before);
+    expect(await overview()).toMatchObject({
+      plan: { status: 'active' }, plans: [], billing: { canChange: false, canManage: true, checkoutPending: false },
+    });
+  });
 
   it.each([false, true])('verifies local Standard purchase, renewal and cancellation (livemode=%s)', async livemode => {
     const { org, customer, metadata, owner, plan, price, paid, invoice, client, getOwner, read, create,

@@ -10,6 +10,9 @@ import {
   keepsBillingDate,
   LOCAL_PAYMENT_PROVIDERS,
   KNOWN_PAID_PLANS,
+  standardMode,
+  standardRequested,
+  trialOnlyMode,
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -923,16 +926,30 @@ export class PlanRepository {
   // OURS (2026-12-17): a trial row can also mean unpaid or paused.
   // A returning scheduler customer needs a decided, permanent end, and
   // no other subscription or open page that could still take payment.
-  schedulerCheckoutReady(orgId: string, current: CurrentBilling) {
+  schedulerCheckoutState(orgId: string, current: CurrentBilling) {
     return this._transaction.model.$transaction(
       tx => this.checkSchedulerCheckout(tx, orgId, current),
       { isolationLevel: 'RepeatableRead' }
     );
   }
 
-  private async checkSchedulerCheckout(tx: Prisma.TransactionClient, orgId: string, current: CurrentBilling) {
+  private async checkSchedulerCheckout(
+    tx: Prisma.TransactionClient, orgId: string, current: CurrentBilling
+  ): Promise<'ready' | 'blocked' | 'pending'> {
+    // OURS (2026-12-17): a preflight can go stale before the provider
+    // calls openCheckout. Recheck both unique signup rows under the plan lock.
+    if (standardRequested()) {
+      if (!standardMode() || trialOnlyMode()) return 'blocked';
+      const markers = await tx.oursUsageCounter.count({
+        where: {
+          organizationId: orgId, period: 'lifetime', used: 1,
+          metric: { in: ['publicTrialSignups', 'schedulerTrialSignups'] },
+        },
+      });
+      if (markers !== 2) return 'blocked';
+    }
     const { paymentProvider, externalId } = current;
-    if (externalId ? paymentProvider !== 'stripe' : paymentProvider !== 'none') return false;
+    if (externalId ? paymentProvider !== 'stripe' : paymentProvider !== 'none') return 'blocked';
     const now = new Date();
     const row = await tx.oursPlanSubscription.findFirst({
       where: {
@@ -941,14 +958,15 @@ export class PlanRepository {
       },
       select: { id: true },
     });
-    if (!row) return false;
+    if (!row) return 'blocked';
     const where = { organizationId: orgId, paymentProvider: 'stripe' };
-    if (await tx.oursCheckoutReservation.count({ where: { ...where, settledAt: null } })) return false;
+    if (await tx.oursCheckoutReservation.count({ where: { ...where, settledAt: null } })) return 'pending';
     const records = await tx.oursBillingSubscription.findMany({
       where, select: { externalId: true, state: true, decided: true, terminal: true },
     });
-    return records.every(r => r.decided && r.terminal && r.state === 'ended') &&
+    const ended = records.every(r => r.decided && r.terminal && r.state === 'ended') &&
       (!externalId || records.some(r => r.externalId === externalId));
+    return ended ? 'ready' : 'blocked';
   }
 
   // Right before a payment page that can start a subscription opens: records
@@ -968,7 +986,8 @@ export class PlanRepository {
       }
       // Repeat the check under the same row lock as settlement and billing
       // decisions. Two tabs can both have seen an available offer.
-      if (scheduler && !(await this.checkSchedulerCheckout(tx, orgId, scheduler))) return null;
+      if (standardRequested() && (!scheduler || paymentProvider !== 'stripe')) return null;
+      if (scheduler && (await this.checkSchedulerCheckout(tx, orgId, scheduler)) !== 'ready') return null;
       const { id } = await tx.oursCheckoutReservation.create({
         data: { organizationId: orgId, paymentProvider },
         select: { id: true },
@@ -1274,7 +1293,7 @@ export class PlanRepository {
 
   // Takes one unit if any is left, in a single conditional update, so double
   // clicks and parallel requests can't go past the limit.
-  async claim(orgId: string, period: string, metric: string, limit: number) {
+  async claim(orgId: string, period: string, metric: string, limit: number, minimum = 0) {
     try {
       await this._usage.model.oursUsageCounter.upsert({
         where: {
@@ -1291,8 +1310,8 @@ export class PlanRepository {
       }
     }
     const { count } = await this._usage.model.oursUsageCounter.updateMany({
-      // OURS (2026-12-15): a corrupt negative count must never grant extra sends.
-      where: { organizationId: orgId, period, metric, used: { gte: 0, lt: limit } },
+      // OURS (2026-12-17): the pilot must claim exactly the reviewed next unit.
+      where: { organizationId: orgId, period, metric, used: { gte: Math.max(0, minimum), lt: limit } },
       data: { used: { increment: 1 } },
     });
     return count === 1;

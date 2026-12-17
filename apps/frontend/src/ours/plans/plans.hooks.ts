@@ -42,6 +42,8 @@ export interface PlanOverview {
     mode: 'test' | 'stripe' | 'off' | 'autumn-sandbox';
     // opt-in OURS_TRIAL_ONLY=true: no in-app upgrades or checkouts offered
     trialOnly: boolean;
+    // OURS (2026-12-17): an open scheduler reservation, independent of offers.
+    checkoutPending?: boolean;
     canChange: boolean;
     // card details, invoices and cancelling on Stripe's billing page
     canManage: boolean;

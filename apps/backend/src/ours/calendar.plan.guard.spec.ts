@@ -30,7 +30,7 @@ const move = (id: string, action?: string) =>
 const ended = { plan: 'trial', paymentProvider: 'none', trialEndsAt: new Date(0) };
 function setup(plan = ended) {
   const getPlan = vi.fn().mockResolvedValue(plan);
-  const plans = new PlanService({ getPlan } as never, null as never);
+  const plans = new PlanService({ getPlan, getUsage: async () => ({}) } as never, null as never);
   const getPostsRecursively = vi.fn(async (id: string, _include: boolean, orgId: string) => {
     if (orgId !== org.id || !['DRAFT', 'ERROR', 'PUBLISHED', 'QUEUE', 'reply'].includes(id)) {
       return [];

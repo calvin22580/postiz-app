@@ -49,6 +49,7 @@ const stored = (id: string, state: State, parentPostId: string | null = null) =>
 function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const plan = { plan: 'trial', startedAt: new Date(), trialEndsAt: new Date('2100-01-01'), paymentProvider: 'none' };
   const usage = {
+    findMany: async () => [] as never[],
     upsert: vi.fn(),
     updateMany: vi.fn(async ({ where, data }) => {
       expect(where).toMatchObject({ organizationId: org.id, metric: 'postsScheduled', period: allowancePeriod(plan).key });

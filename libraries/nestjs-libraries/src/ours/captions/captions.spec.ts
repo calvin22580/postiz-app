@@ -1316,6 +1316,7 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     const { service, repo, plans, week, create, updateManyAndReturn, updateMany, decrement, usage } = writing();
     let used = 1;
     const planService = new PlanService({
+      getUsage: async () => ({}),
       getPlan: async () => ({ plan: 'trial', startedAt: new Date(0), trialEndsAt: null }),
       aiSpendUsd: async () => 0,
       claim: async (_org: string, _period: string, _metric: string, limit: number) => {
@@ -2134,6 +2135,7 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
       const { service, posts, repo, plans } = setup();
       // the real plan rules over a stored plan row
       const planRepo = {
+        getUsage: async () => ({}),
         getPlan: vi.fn(async () => row),
         startTrial: vi.fn(),
         claim: vi.fn(async () => true),

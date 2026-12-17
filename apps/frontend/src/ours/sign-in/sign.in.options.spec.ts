@@ -154,7 +154,9 @@ describe('publicTrialsEnabled', () => {
     expect(read.sort()).toEqual([
       'DISABLE_REGISTRATION',
       'OURS_PUBLIC_TRIALS',
+      'OURS_PUBLIC_TRIAL_CAP',
       'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
       'OURS_TRIAL_TEST_UNTIL',
     ]);
 
@@ -185,6 +187,25 @@ describe('trialPageEnabled', () => {
     DISABLE_REGISTRATION: 'true',
   };
 
+  // OURS (2026-12-17): the secret address check stays on the API.
+  it('keeps cap 2 private and gates only its direct form until the deadline', () => {
+    const pilot = { ...allOn, OURS_PUBLIC_TRIAL_CAP: '2', OURS_TRIAL_TEST_UNTIL: until,
+      OURS_HOSTED_TRIAL_GUARD: 'true', OURS_TRIAL_PILOT_APPROVED: 'true', OURS_TRIAL_CODE_CAP: '8' };
+    expect(publicTrialsEnabled(pilot)).toBe(false);
+    expect(trialPageEnabled(pilot, untilMs - 1)).toBe(true);
+    expect(trialPageEnabled(pilot, untilMs)).toBe(false);
+    for (const key of Object.keys(pilot)) {
+      const missing: Env = { ...pilot, [key]: undefined };
+      expect(publicTrialsEnabled(missing)).toBe(false);
+      expect(trialPageEnabled(missing, untilMs - 1)).toBe(false);
+    }
+    for (const value of ['0', '01', '2147483648', '']) {
+      expect(trialPageEnabled({ ...pilot, OURS_TRIAL_CODE_CAP: value }, untilMs - 1)).toBe(false);
+    }
+    expect(publicTrialsEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '2' })).toBe(false);
+    expect(trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '2' })).toBe(false);
+  });
+
   it('keeps default behaviour when OURS_TRIAL_TEST_UNTIL is absent and never reads secrets', () => {
     const read: string[] = [];
     const env = new Proxy<Env>(
@@ -199,7 +220,9 @@ describe('trialPageEnabled', () => {
     expect(read.sort()).toEqual([
       'DISABLE_REGISTRATION',
       'OURS_PUBLIC_TRIALS',
+      'OURS_PUBLIC_TRIAL_CAP',
       'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
       'OURS_TRIAL_TEST_UNTIL',
     ]);
     for (const cap of [undefined, '0', '1', '5']) {
@@ -225,6 +248,7 @@ describe('trialPageEnabled', () => {
       'OURS_PUBLIC_TRIALS',
       'OURS_PUBLIC_TRIAL_CAP',
       'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
       'OURS_TRIAL_TEST_UNTIL',
     ]);
 

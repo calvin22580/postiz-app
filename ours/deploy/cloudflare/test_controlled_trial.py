@@ -36,6 +36,12 @@ def deadline(minutes):
     return end.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# OURS (2026-12-17): synthetic reviewed private second place.
+def pilot():
+    return config("2", OURS_TRIAL_TEST_UNTIL=deadline(50), OURS_TRIAL_CODE_CAP="8",
+                  OURS_TRIAL_PILOT_APPROVED="true")
+
+
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -71,6 +77,38 @@ class ReleaseTest(unittest.TestCase):
         self.check(config("1"), PRIVATE)
         for until in ["", "invalid", deadline(-1), deadline(44), deadline(61)]:
             self.check(config("1", OURS_TRIAL_TEST_UNTIL=until), PRIVATE)
+
+    def test_private_second_place(self):
+        self.check(pilot(), PRIVATE, INVENTORY, "pilot")
+        for env in [CLOSED, PUBLIC, {**PRIVATE, "PRIVATE_SETTINGS_PRESENT": "true"},
+                    {**PRIVATE, "FIRST_FIVE_CONFIRMED": "true"}, {**PRIVATE, DIGEST: ""},
+                    {**PRIVATE, "WORKER_OPENAI_API_KEY": "fixture"}]:
+            self.check(pilot(), env)
+        for name in ["OURS_TRIAL_CODE_CAP", "OURS_TRIAL_TEST_UNTIL", "OURS_TRIAL_PILOT_APPROVED"]:
+            cfg = pilot()
+            del cfg["vars"][name]
+            self.check(cfg, PRIVATE)
+        for name, value in [
+            ("OURS_TRIAL_TEST_UNTIL", deadline(42)), ("OURS_TRIAL_TEST_UNTIL", deadline(62)),
+            ("OURS_TRIAL_PILOT_APPROVED", "false"), ("OURS_TRIAL_CODE_CAP", "01"),
+            ("OURS_SCHEDULER_STANDARD_MODE", ""), ("OURS_SCHEDULER_STANDARD_MODE", "test"),
+            ("OURS_TRIAL_TEST_OTHER", ""), ("OURS_SCHEDULER_TEST_ONLY", "true"),
+            ("OURS_TRIAL_TEST_EMAIL_SHA256", "a" * 64), ("ANTHROPIC_API_KEY", ""),
+        ]:
+            cfg = pilot()
+            cfg["vars"][name] = value
+            self.check(cfg, PRIVATE)
+        standard = "OURS_SCHEDULER_STANDARD_MODE"
+        self.check(pilot(), {**PRIVATE, "WORKER_" + standard: "test"})
+        self.check(pilot(), {**PRIVATE, standard: ""})
+        cfg = pilot()
+        cfg["secrets"] = {"required": [*CONFIG["secrets"]["required"], standard]}
+        self.check(cfg, PRIVATE, INVENTORY + [{"name": standard}])
+        self.check(pilot(), PRIVATE, INVENTORY[:-1])
+        for name in ["OURS_SCHEDULER_STANDARD_MODE", "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_UNTIL", "ANTHROPIC_API_KEY",
+                     "OURS_DATAFORSEO_PASSWORD", "OURS_TRIAL_CODE_CAP", "OURS_TRIAL_PILOT_APPROVED"]:
+            self.check(pilot(), PRIVATE, INVENTORY + [{"name": name}])
+        self.check(config(OURS_TRIAL_PILOT_APPROVED="true"))
 
     def test_hosted_entrypoint_enforces_guard(self):
         # Exercise only local stubs, including the final process replacement.
@@ -221,6 +259,7 @@ esac
             (config(), {"WORKER_OURS_TRIAL_CODE_CAP": "2"}),
             (config(OURS_TRIAL_CODE_CAP="0"), {}),
             (config(), {"GITHUB_RUN_ATTEMPT": "2"}),
+            (pilot(), {**PRIVATE, "GITHUB_RUN_ATTEMPT": "2"}),
             (config(), {"PRIVATE_TEST_CONFIRMED": "true"}),
             (config(), {"PRIVATE_SETTINGS_PRESENT": "true"}),
             (CONFIG, {}),
@@ -249,6 +288,8 @@ esac
             ("closed", SOURCE, {**CLOSED, DIGEST: "obsolete"}, 0, 0),
             ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0),
             ("first-five", config(), PUBLIC, 0, 0),
+            ("pilot", pilot(), PRIVATE, 0, 0),
+            ("pilot", pilot(), PRIVATE, 7, 0),
             ("read failure with plausible output", config(), PUBLIC, 7, 0),
             ("deploy failure", config(), PUBLIC, 0, 8),
         ]:
@@ -264,11 +305,11 @@ esac
                 )
                 self.assertEqual(result.returncode, read or deploy, result.stderr)
                 self.assertEqual(list(temp.iterdir()), [])
-                expected = ["list"] if env == PUBLIC else []
+                expected = ["list"] if env == PUBLIC or stage == "pilot" else []
                 if not read:
                     expected.append("deploy")
                     sent = {"EXAMPLE": "fictional"}
-                    if stage == "controlled":
+                    if stage in ("controlled", "pilot"):
                         sent["OURS_TRIAL_TEST_EMAIL_SHA256"] = PRIVATE[DIGEST]
                     self.assertEqual(json.loads((self.root / "transmitted").read_text()), sent)
                 self.assertEqual(actions.read_text().splitlines(), expected)

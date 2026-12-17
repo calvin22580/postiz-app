@@ -144,11 +144,16 @@ const daysLeft = (date: string) =>
 const schedulerTest = (data: PlanOverview) =>
   data.scheduler && (data.billing.mode === 'test' || data.billing.testPayments);
 
+// The scheduler reports open reservations. Legacy checkout still uses
+// the return link while an offer is available.
+const awaitingPayment = (data: PlanOverview) =>
+  !data.billing.trialOnly && data.plan.status !== 'active' &&
+  (data.scheduler ? data.billing.checkoutPending === true : data.plans.length > 0);
+
 const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
   const { plan, period, pricing, billing } = data;
-  // OURS (2026-12-17): Stripe can withhold offers until an earlier checkout is resolved.
-  const pending = data.scheduler && billing.mode === 'stripe' && !billing.trialOnly &&
-    plan.status !== 'active' && !data.plans.length;
+  // OURS (2026-12-17): no offers can simply mean sales are closed.
+  const pending = billing.checkoutPending;
   const trialOnly = billing.trialOnly || (!pending && !data.plans.length);
   const guidance = 'If you left checkout without paying, refresh this page after the payment link expires. ' +
     'If you paid or still can’t choose a plan, contact support.';
@@ -160,7 +165,7 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
     <Card testId="plan-current">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
-          <span className="text-[13px] text-textItemBlur">{schedulerTest(data) ? 'Your test plan' : 'Your plan'}</span>
+          <span className="text-[13px] text-textItemBlur">{plan.status === 'active' && schedulerTest(data) ? 'Your test plan' : 'Your plan'}</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name">
             {plan.name}
           </h2>
@@ -511,8 +516,8 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
     waiting
       ? (latest?: PlanOverview) => {
           if (!latest || latest.billing.mode === 'autumn-sandbox') return 0;
-          if (latest.billing.trialOnly && (returned === 'success' || !latest.billing.canManage)) return 0;
-          return returned === 'success' && latest.plan.status === 'active' ? 0 : 3000;
+          if (returned === 'success') return awaitingPayment(latest) ? 3000 : 0;
+          return latest.billing.trialOnly && !latest.billing.canManage ? 0 : 3000;
         }
       : 0
   );
@@ -530,8 +535,10 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
     return () => clearTimeout(timer);
   }, [handleReturn, returned]);
   const trialOnly = Boolean(data?.billing.trialOnly);
+  const showCheckout = data && !trialOnly &&
+    (data.plans.length > 0 || data.billing.checkoutPending || data.plan.status === 'active');
   // no second checkout while the first one is still being confirmed
-  const confirming = handleReturn && returned === 'success' && !waitedEnough && data.plan.status !== 'active';
+  const confirming = handleReturn && returned === 'success' && !waitedEnough && awaitingPayment(data);
   const options = data && !trialOnly && (sandbox || data.plans.length > 0) && (
     <Plans
       key={data.billing.mode}
@@ -597,18 +604,17 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
         </>
       ) : (
         <>
-          {!trialOnly && data.billing.mode === 'test' && (
+          {showCheckout && data.billing.mode === 'test' && (
             <Notice tone="attention" testId="plan-test-mode">
               Test mode: switching plan here is free and no payment is taken.
             </Notice>
           )}
-          {!trialOnly && data.billing.testPayments && (
+          {showCheckout && data.billing.testPayments && (
             <Notice tone="attention" testId="plan-test-payments">
-              Test payments: this is Stripe’s test mode. Use a test card. No real money is taken.
+              Stripe is in test mode. {data.billing.canChange && 'Use a test card. '}No real money is taken.
             </Notice>
           )}
-          {!trialOnly &&
-            returned === 'success' &&
+          {!trialOnly && returned === 'success' && (data.plan.status === 'active' || awaitingPayment(data)) &&
             (data.plan.status === 'active' ? (
               <Notice testId="plan-checkout-done">Thank you. Your payment went through and your plan is ready.</Notice>
             ) : waitedEnough ? (
@@ -618,12 +624,12 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
             ) : (
               <Notice testId="plan-checkout-waiting">Thank you. We’re setting up your plan, which takes a moment.</Notice>
             ))}
-          {!trialOnly && returned === 'cancelled' && (
+          {showCheckout && returned === 'cancelled' && (
             <Notice testId="plan-checkout-cancelled">
               {data.scheduler ? 'You left checkout.' : 'Payment cancelled. Nothing was charged.'}
             </Notice>
           )}
-          {returned === 'updated' && (!trialOnly || data.billing.canManage) && (
+          {returned === 'updated' && (showCheckout || data.billing.canManage) && (
             <Notice testId="plan-billing-updated">
               {trialOnly
                 ? 'Your billing is up to date. Any change from your billing page shows here as soon as Stripe confirms it.'

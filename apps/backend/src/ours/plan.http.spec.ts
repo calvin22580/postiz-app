@@ -109,6 +109,25 @@ it.skipIf(!socket)('opens one checkout, expires it and confirms payment by signe
   expect((await buy()).status).toBe(403);
   expect(open).not.toHaveBeenCalled();
   vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+  // OURS (2026-12-17): an authenticated reviewer cannot bypass the
+  // missing Standard offer with a direct PUT. The four-plan test is separate.
+  vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
+  vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'test');
+  vi.stubEnv('OURS_STRIPE_STANDARD_PRICE_ID', monthlyPrice(plan, 'usd').id);
+  for (const marked of [false, true]) {
+    if (marked) await db.oursUsageCounter.create({
+      data: { organizationId: org.id, period: 'lifetime', metric: 'publicTrialSignups', used: 1 },
+    });
+    const reviewer = await overview();
+    expect(reviewer.scheduler).toBeUndefined();
+    expect(reviewer.usage).toContainEqual(expect.objectContaining({ key: 'captionWeeks', limit: 2 }));
+    expect(reviewer.plans).toEqual([]);
+    expect((await buy()).status).toBe(403);
+    expect(stripe.prices.list).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  }
+  vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+  vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
   expect((await overview()).plans).toHaveLength(4);
   expect(await (await buy()).json()).toMatchObject({ redirect, plan: { status: 'trial' } });
   expect(create).toHaveBeenCalledWith({ email: user.email, metadata: customer.metadata }, expect.anything());

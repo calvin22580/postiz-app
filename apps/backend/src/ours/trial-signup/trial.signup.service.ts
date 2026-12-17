@@ -113,11 +113,8 @@ export function trialWorkspaceCap(env: NodeJS.ProcessEnv = process.env): number 
   return limit;
 }
 
-// Optional fail-closed single-tester rehearsal restriction.
-// Both OURS_TRIAL_TEST_UNTIL and OURS_TRIAL_TEST_EMAIL_SHA256 absent: null
-// (existing public-trial behaviour unchanged).
-// Either present (including empty string): both must be strictly valid, and
-// OURS_PUBLIC_TRIAL_CAP must be '0' (paused) or '1' (one-place rehearsal).
+// OURS (2026-12-17): reserve cap 2 exclusively for a reviewed scheduler pilot.
+// It cannot fall back to public admission if both private settings disappear.
 // Anything missing, empty, malformed or out of range fails closed with 503.
 export function trialTestRestriction(
   cap: number | null,
@@ -125,14 +122,21 @@ export function trialTestRestriction(
 ): TrialTestRestriction | null {
   const untilRaw = env.OURS_TRIAL_TEST_UNTIL;
   const digestRaw = env.OURS_TRIAL_TEST_EMAIL_SHA256;
-  if (untilRaw === undefined && digestRaw === undefined) return null;
+  if (cap === 2) {
+    if (env.OURS_TRIAL_PILOT_APPROVED !== 'true' || env.OURS_HOSTED_TRIAL_GUARD !== 'true' ||
+        env.OURS_OWNER_INVITE === 'true' || env.OURS_STRIPE_ALLOW_LIVE === 'true' ||
+        env.OURS_SCHEDULER_TEST_ONLY === 'true') throw new ServiceUnavailableException();
+  } else {
+    if (env.OURS_TRIAL_PILOT_APPROVED !== undefined) throw new ServiceUnavailableException();
+    if (untilRaw === undefined && digestRaw === undefined) return null;
+  }
 
   const untilMs = parseStrictUtcIso(untilRaw);
   if (
     untilMs === null ||
     typeof digestRaw !== 'string' ||
     !LOWERCASE_SHA256_HEX.test(digestRaw) ||
-    (cap !== 0 && cap !== 1)
+    (cap !== 0 && cap !== 1 && cap !== 2)
   ) {
     throw new ServiceUnavailableException();
   }
@@ -141,7 +145,7 @@ export function trialTestRestriction(
 
 // OURS (2026-12-15): the hosted entrypoint always sets the guard. A missing
 // allowance must never turn a hosted opening into uncapped self-hosting.
-// Called only for code requests, after validating the private restriction.
+// Validate on both steps. Only issuance spends a unit.
 function trialCodeCap(cap: number | null): number | null {
   const { OURS_HOSTED_TRIAL_GUARD: hosted, OURS_TRIAL_CODE_CAP: raw } = process.env;
   if (hosted !== undefined && hosted !== 'true') throw new ServiceUnavailableException();
@@ -149,7 +153,7 @@ function trialCodeCap(cap: number | null): number | null {
     hosted === undefined || (cap === 1 && process.env.OURS_TRIAL_TEST_UNTIL !== undefined)
   )) return null;
   if (
-    cap !== 6 || typeof raw !== 'string' || !CANONICAL_CAP.test(raw) ||
+    (cap !== 6 && cap !== 2) || typeof raw !== 'string' || !CANONICAL_CAP.test(raw) ||
     Number(raw) < 1 || Number(raw) > TRIAL_CAP_MAX
   ) throw new ServiceUnavailableException();
   return Number(raw);
@@ -177,14 +181,14 @@ export class TrialSignupService {
     private channels: TrialChannelRepository
   ) {}
 
-  private check(email: string): number | null {
+  private check(email: string, completing: boolean) {
     if (!publicTrialsOn()) throw new NotFoundException();
     if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
     const cap = trialWorkspaceCap();
     const restriction = trialTestRestriction(cap);
     if (restriction) {
       if (
-        cap !== 1 ||
+        cap === 0 ||
         Date.now() >= restriction.untilMs ||
         !matchesTrialTestEmail(email, restriction.emailDigest)
       ) {
@@ -192,7 +196,21 @@ export class TrialSignupService {
       }
     }
     if (process.env.DISALLOW_PLUS && email.includes('+')) throw new BadRequestException();
-    return cap;
+    // Wave codes already sent remain valid if only the wave mail cap is removed.
+    const codeCap = completing && cap === 6 ? null : trialCodeCap(cap);
+    const scope = cap === 2 ? `pilot:${restriction!.untilMs}:${codeCap}` : undefined;
+    return { cap, codeCap, scope };
+  }
+
+  private admission(email: string, completing = false) {
+    const initial = this.check(email, completing);
+    const recheck = () => {
+      const next = this.check(email, completing);
+      if (initial.cap !== next.cap || initial.codeCap !== next.codeCap || initial.scope !== next.scope) {
+        throw new ServiceUnavailableException();
+      }
+    };
+    return { ...initial, recheck };
   }
 
   // Every request counts, whatever happens next.
@@ -205,7 +223,7 @@ export class TrialSignupService {
   // Read-only check so step one sends no extra verification email to any
   // address once the durable cap is reached. Identical 403 without personal
   // data for new and existing addresses alike.
-  private async assertCapRoom(cap: number, codeCap: number | null = null) {
+  private async assertCapRoom(cap: number, codeCap: number | null = null, reserved = false) {
     let usage: Record<string, number>;
     try {
       usage = await this.plans.getUsage(
@@ -224,12 +242,18 @@ export class TrialSignupService {
       if (used >= limit) throw new ForbiddenException();
     };
     check(TRIAL_CAP_COUNTER.metric, cap);
-    if (codeCap !== null) check(TRIAL_CODE_COUNTER.metric, codeCap);
+    if (cap === 2) {
+      // Exactly one previous owner and one reviewed send. After the claim
+      // require its durable receipt, including when completing at exhaustion.
+      const attempts = TRIAL_CODE_COUNTER.metric in usage ? usage[TRIAL_CODE_COUNTER.metric] : 0;
+      if (usage[TRIAL_CAP_COUNTER.metric] !== 1 || codeCap === null ||
+          attempts !== codeCap - (reserved ? 0 : 1)) throw new ForbiddenException();
+    } else if (!reserved && codeCap !== null) check(TRIAL_CODE_COUNTER.metric, codeCap);
   }
 
   // Never refund either reservation, even if a commit or dispatch is uncertain.
   private async reserveCapSlot(
-    cap: number, counter: typeof TRIAL_CAP_COUNTER | typeof TRIAL_CODE_COUNTER
+    cap: number, counter: typeof TRIAL_CAP_COUNTER | typeof TRIAL_CODE_COUNTER, pilot = false
   ) {
     if (cap === 0) {
       await this.assertCapRoom(0);
@@ -241,7 +265,8 @@ export class TrialSignupService {
         counter.organizationId,
         counter.period,
         counter.metric,
-        cap
+        cap,
+        pilot ? cap - 1 : 0
       );
     } catch {
       throw new ServiceUnavailableException();
@@ -257,13 +282,8 @@ export class TrialSignupService {
   // lookup or email.
   async request(email: string, source: string) {
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const cap = this.check(normalizedEmail);
-    const codeCap = trialCodeCap(cap);
-    const recheck = () => {
-      if (this.check(normalizedEmail) !== cap || trialCodeCap(cap) !== codeCap) {
-        throw new ServiceUnavailableException();
-      }
-    };
+    const admission = this.admission(normalizedEmail);
+    const { cap, codeCap, scope, recheck } = admission;
     await this.count('code', source, normalizedEmail);
     recheck();
     if (cap !== null) {
@@ -277,29 +297,35 @@ export class TrialSignupService {
       // A probe of the last place, a slow lookup or a failed send must not
       // identify an account. Acknowledge acceptance independently of all
       // address-specific work. A crash can lose this attempt. Never replay it.
-      await this.reserveCapSlot(codeCap, TRIAL_CODE_COUNTER);
+      await this.reserveCapSlot(codeCap, TRIAL_CODE_COUNTER, !!scope);
       recheck();
-      void this.issueIfNew(normalizedEmail, recheck, cap).catch(() => {});
+      void this.issueIfNew(normalizedEmail, admission).catch(() => {});
     } else {
-      await this.issueIfNew(normalizedEmail, recheck);
+      await this.issueIfNew(normalizedEmail, admission);
     }
     return { sent: true };
   }
 
-  private async issueIfNew(email: string, recheck: () => void, workspaceCap: number | null = null) {
+  private async issueIfNew(
+    email: string,
+    { cap, codeCap, scope, recheck }: ReturnType<TrialSignupService['admission']>
+  ) {
     const exists = await this.hasAccount(email);
     recheck();
     if (exists) return;
     // OURS (2026-12-15): a different owner may have finished while the
     // detached lookup or code write waited. This attempt is already counted,
-    // so check remaining workspaces only, never the mail counter.
-    if (workspaceCap !== null) {
-      await this.assertCapRoom(workspaceCap);
+    // so check workspace room. The pilot also needs its spent reservation.
+    if (codeCap !== null) {
+      await this.assertCapRoom(cap, codeCap, true);
       recheck();
     }
-    const code = await this.trials.issue(email);
-    if (workspaceCap !== null) await this.assertCapRoom(workspaceCap);
+    const code = await this.trials.issue(email, scope);
     recheck();
+    if (codeCap !== null) {
+      await this.assertCapRoom(cap, codeCap, true);
+      recheck();
+    }
     if (!(await this.deliver(email, code))) throw new ServiceUnavailableException();
   }
 
@@ -308,18 +334,24 @@ export class TrialSignupService {
   async complete(body: TrialCompleteDto, ip: string, userAgent: string) {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const { code, company, password } = body;
-    let cap = this.check(email);
-    if (!(await this.trials.consume(email, code))) throw new BadRequestException();
-    cap = this.check(email);
+    const { cap, codeCap, scope, recheck } = this.admission(email, true);
+    if (!(await this.trials.consume(email, code, scope))) throw new BadRequestException();
+    recheck();
 
     // Only someone holding a code sent to this address learns that it has
     // an account (one created since the code was sent).
-    const exists = await this.taken(email);
-    cap = this.check(email);
+    await this.assertRegistrationClosed();
+    recheck();
+    const exists = await this.hasAccount(email);
+    recheck();
     if (exists) throw new ConflictException();
     if (cap !== null) {
-      await this.reserveCapSlot(cap, TRIAL_CAP_COUNTER);
-      this.check(email);
+      if (scope) {
+        await this.assertCapRoom(cap, codeCap, true);
+        recheck();
+      }
+      await this.reserveCapSlot(cap, TRIAL_CAP_COUNTER, !!scope);
+      recheck();
     }
     let created: Awaited<ReturnType<OrganizationRepository['createOrgAndUser']>>;
     try {
@@ -333,7 +365,7 @@ export class TrialSignupService {
         ip,
         userAgent,
         tx
-      ));
+      ), !!scope, recheck);
     } catch {
       // Another sign-up for the address won the unique constraint. Database
       // errors can include the address: never pass them on. Any reserved

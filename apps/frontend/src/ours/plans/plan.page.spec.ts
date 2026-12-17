@@ -302,6 +302,7 @@ describe('PlanPage default off (trialOnly=false)', () => {
 
 // OURS (2026-12-16): show the test price and limits without legacy benefits.
 it('labels monthly scheduler tests and shows only the supported allowances', () => {
+  state.search = 'checkout=success';
   state.overview = {
     ...makeOverview({
       billing: { mode: 'stripe', trialOnly: false, testPayments: true, canChange: true },
@@ -315,6 +316,8 @@ it('labels monthly scheduler tests and shows only the supported allowances', () 
   };
   const { container } = render(createElement(PlanPage));
   expect(screen.getByTestId('plan-test-payments').textContent).toContain('No real money');
+  expect(screen.queryByTestId('plan-checkout-waiting')).toBeNull();
+  expect(screen.getByTestId('plan-current').textContent).not.toContain('Your test plan');
   expect(screen.getByTestId('plan-option').textContent).toContain('$49 a month');
   expect(screen.getByTestId('plan-option').textContent).toContain('30 connected channels');
   expect(screen.getByTestId('plan-options').textContent).toContain('provisional');
@@ -328,7 +331,7 @@ it.each(['ended', 'trial-ended', 'trial'] as const)('keeps scheduler payment gui
   state.overview = {
     ...makeOverview({
       plan: { name: status === 'ended' ? 'No plan' : 'Free trial', status, summary },
-      billing: { mode: 'stripe', trialOnly: false, testPayments: true, canManage: true },
+      billing: { mode: 'stripe', trialOnly: false, testPayments: true, canManage: true, checkoutPending: true },
     }),
     scheduler: true,
   };
@@ -336,6 +339,7 @@ it.each(['ended', 'trial-ended', 'trial'] as const)('keeps scheduler payment gui
   expect(screen.getByTestId('plan-current').textContent).toContain(summary);
   expect(screen.getByTestId('plan-current').textContent).toContain('expires');
   expect(screen.getByTestId('plan-checkout-cancelled').textContent).not.toMatch(/nothing was charged/i);
+  expect(screen.getByTestId('plan-test-payments').textContent).not.toContain('Use a test card');
   expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
   expect(screen.queryByTestId('plan-options')).toBeNull();
   expect(document.body.textContent).not.toMatch(/choose a plan below|aren’t available|isn’t available/i);
@@ -358,4 +362,22 @@ it('shows one recurring Standard offer without test or legacy benefits', () => {
   expect(screen.getByTestId('plan-option').textContent).toContain('5 connected channels');
   expect(screen.getByTestId('plan-options').textContent).toContain('renews monthly in US dollars');
   expect(container.textContent).not.toMatch(/test plan|in this test|test prices|branded graphics|unlimited/i);
+});
+
+// OURS (2026-12-17): a private trial is real even when the provider is in test mode.
+it.each([true, false])('does not infer checkout from a closed pilot (trialOnly=%s)', trialOnly => {
+  state.search = 'checkout=success';
+  state.overview = {
+    ...makeOverview({
+      plan: { summary: 'Try scheduling your own posts in Calendar.' },
+      billing: { mode: 'stripe', trialOnly, testPayments: true, checkoutPending: false },
+    }),
+    scheduler: true,
+  };
+  render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-current').textContent).toContain('Your free trial');
+  expect(screen.queryByTestId('plan-test-payments')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/test plan|test payments|payment link|if you paid|setting up|choose a plan/i);
+  expect((state.refreshInterval as (latest: PlanOverview) => number)(state.overview)).toBe(0);
+  expect(screen.queryByTestId('plan-options')).toBeNull();
 });

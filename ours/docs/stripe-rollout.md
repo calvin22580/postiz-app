@@ -88,8 +88,12 @@ The `live` branch also requires the existing live interlock. Exercise it only
 with fictional SDK responses in the offline tests. Never mix catalogues or
 modes in this database. No deployment settings change.
 
-Only Standard is offered at USD 29 monthly for five connections. The same
-scheduler limits and trial apply. Subscription grants require a signed
+Only admins of a [private pilot workspace](trial-signup.md) can start a
+new Standard purchase at USD 29 monthly for five connections. Both lifetime
+counters, `publicTrialSignups` and `schedulerTrialSignups`, must equal one.
+The scheduler marker alone selects the restricted trial. Reviewers retain
+their ordinary trial limits. The markers do not gate existing subscriptions
+or billing management. Subscription grants require a signed
 Checkout completion linked to this workspace, a fresh matching customer,
 subscription, current period, pinned monthly price and paid invoice. Keep
 the configuration and set `OURS_TRIAL_ONLY=true` to close new sales while
