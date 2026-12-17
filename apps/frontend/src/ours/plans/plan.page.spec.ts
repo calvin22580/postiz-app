@@ -320,3 +320,23 @@ it('labels monthly scheduler tests and shows only the supported allowances', () 
   expect(screen.getByTestId('plan-options').textContent).toContain('provisional');
   expect(container.textContent).not.toMatch(/unlimited|weekly drafts|branded graphics|website read|yearly/i);
 });
+
+// OURS (2026-12-17): returning from Checkout does not release a reservation.
+it.each(['ended', 'trial-ended', 'trial'] as const)('keeps scheduler payment guidance after a cancelled return (%s)', status => {
+  state.search = 'checkout=cancelled';
+  const summary = 'Check your existing payment or subscription before starting another plan.';
+  state.overview = {
+    ...makeOverview({
+      plan: { name: status === 'ended' ? 'No plan' : 'Free trial', status, summary },
+      billing: { mode: 'stripe', trialOnly: false, testPayments: true, canManage: true },
+    }),
+    scheduler: true,
+  };
+  render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-current').textContent).toContain(summary);
+  expect(screen.getByTestId('plan-current').textContent).toContain('expires');
+  expect(screen.getByTestId('plan-checkout-cancelled').textContent).not.toMatch(/nothing was charged/i);
+  expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
+  expect(screen.queryByTestId('plan-options')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/choose a plan below|aren’t available|isn’t available/i);
+});

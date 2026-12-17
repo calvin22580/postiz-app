@@ -258,6 +258,13 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     return { reached: reached.opened, release: released.open };
   };
 
+  // OURS (2026-12-17): reuse the identical delivery on invoice retries.
+  const signed = (type: string, object: object) => {
+    const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', livemode: false, type, data: { object } });
+    const header = stripeClient().webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+    return (signature = header) => main.plans.paymentWebhook('stripe', Buffer.from(payload), signature);
+  };
+
   // OURS (2026-12-16): real reservations, billing decisions and usage,
   // fictional SDK responses and locally signed deliveries throughout.
   it('keeps the scheduler trial through decline, confirms once and blocks replay after cancellation', async ({ onTestFinished }) => {
@@ -281,11 +288,6 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       .mockResolvedValue({ id: page, url: 'https://fixture.invalid/checkout' } as never);
     const read = vi.spyOn(client.subscriptions, 'retrieve')
       .mockResolvedValue({ ...paid, status: 'incomplete', latest_invoice: null } as never);
-    const signed = (type: string, object: object) => {
-      const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', livemode: false, type, data: { object } });
-      const header = client.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
-      return (signature = header) => main.plans.paymentWebhook('stripe', Buffer.from(payload), signature);
-    };
     const completed = signed('checkout.session.completed', {
       object: 'checkout.session', id: page, subscription: id, metadata, status: 'complete',
       client_reference_id: org, mode: 'subscription', payment_status: 'unpaid',
@@ -447,6 +449,20 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await main.plans.giveBack(org, oldTicket);
     await send(first, 'active');
     expect((await main.plans.current(org)).row.externalId).toBe(next.id);
+    // An old invoice can also see a stale paid read. Invoices carry no org hint.
+    const paid = (sub: Stripe.Subscription) => signed('invoice.paid', {
+      object: 'invoice', parent: { type: 'subscription_details', subscription_details: { subscription: sub.id } },
+    });
+    const oldInvoice = paid(first);
+    const newInvoice = paid(next);
+    const read = vi.mocked(stripeClient().subscriptions.retrieve);
+    for (const [invoice, id] of [[oldInvoice, first.id], [newInvoice, next.id], [newInvoice, next.id]] as const) {
+      read.mockClear();
+      expect(await invoice()).toEqual(OK);
+      expect(read).toHaveBeenCalledWith(id, { expand: ['latest_invoice.payments'] });
+      expect((await main.plans.current(org)).row.externalId).toBe(next.id);
+      expect(await allowance()).toMatchObject({ used: 1, limit: 1_000_000 });
+    }
     await send(first, 'canceled');
     expect((await overview()).plan.status).toBe('active');
     await send(next, 'active');

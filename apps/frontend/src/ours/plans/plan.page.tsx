@@ -142,7 +142,12 @@ const daysLeft = (date: string) =>
 
 const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
   const { plan, period, pricing, billing } = data;
-  const trialOnly = billing.trialOnly || !data.plans.length;
+  // OURS (2026-12-17): Stripe can withhold offers until an earlier checkout is resolved.
+  const pending = data.scheduler && billing.mode === 'stripe' && !billing.trialOnly &&
+    plan.status !== 'active' && !data.plans.length;
+  const trialOnly = billing.trialOnly || (!pending && !data.plans.length);
+  const guidance = 'If you left checkout without paying, refresh this page after the payment link expires. ' +
+    'If you paid or still can’t choose a plan, contact support.';
   const remaining = plan.status === 'trial' && plan.trialEndsAt ? daysLeft(plan.trialEndsAt) : 0;
   const summary = !data.scheduler && trialOnly && plan.status === 'trial'
     ? 'Write your own posts in Calendar or use your business profile for weekly drafts.'
@@ -165,7 +170,7 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.
           When it ends, new scheduling and channel connections pause. We’ll still try to publish
           scheduled posts, including repeats, unless you cancel them.{' '}
-          {trialOnly
+          {pending ? guidance : trialOnly
             ? 'You won’t be charged automatically.'
             : 'Choose a plan below to keep scheduling.'}
         </p>
@@ -175,24 +180,18 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
           Your free trial ended on {formatDate(plan.trialEndsAt)}. New scheduling and channel
           connections are paused. We’ll still try to publish scheduled posts, including repeats,
           unless you cancel them.{' '}
-          {trialOnly
+          {pending ? guidance : trialOnly
             ? 'You can still review your posts, but paid plans aren’t available in the app yet.'
             : 'Choose a plan below to resume scheduling.'}
         </Notice>
       )}
       {plan.status === 'ended' && plan.trialEndsAt && (
         <Notice tone="attention" testId="plan-ended">
-          {trialOnly ? (
-            <>
-              Your plan ended on {formatDate(plan.trialEndsAt)}. We’ll still try to publish scheduled posts unless you
-              cancel them. New scheduling is paused and starting a new paid plan isn’t available in the app right now.
-            </>
-          ) : (
-            <>
-              Your plan ended on {formatDate(plan.trialEndsAt)}. We’ll still try to publish scheduled posts unless you
-              cancel them. Choose a plan below to resume scheduling.
-            </>
-          )}
+          Your plan ended on {formatDate(plan.trialEndsAt)}. We’ll still try to publish scheduled posts unless you
+          cancel them.{' '}
+          {pending ? `New scheduling is paused. ${guidance}` : trialOnly
+            ? 'New scheduling is paused and starting a new paid plan isn’t available in the app right now.'
+            : 'Choose a plan below to resume scheduling.'}
         </Notice>
       )}
       {plan.status === 'active' && period.resetsOn && (
@@ -614,7 +613,9 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
               <Notice testId="plan-checkout-waiting">Thank you. We’re setting up your plan, which takes a moment.</Notice>
             ))}
           {!trialOnly && returned === 'cancelled' && (
-            <Notice testId="plan-checkout-cancelled">Payment cancelled. Nothing was charged.</Notice>
+            <Notice testId="plan-checkout-cancelled">
+              {data.scheduler ? 'You left checkout.' : 'Payment cancelled. Nothing was charged.'}
+            </Notice>
           )}
           {returned === 'updated' && (!trialOnly || data.billing.canManage) && (
             <Notice testId="plan-billing-updated">
