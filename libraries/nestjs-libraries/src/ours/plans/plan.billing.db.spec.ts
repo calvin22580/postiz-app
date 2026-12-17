@@ -259,15 +259,15 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   };
 
   // OURS (2026-12-17): reuse the identical delivery on invoice retries.
-  const signed = (type: string, object: object, livemode = false) => {
-    const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', livemode, type, data: { object } });
+  const signed = (type: string, object: object, livemode = false, created = inSeconds(new Date())) => {
+    const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', created, livemode, type, data: { object } });
     const header = stripeClient().webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
     return (signature = header) => main.plans.paymentWebhook('stripe', Buffer.from(payload), signature);
   };
 
   // OURS (2026-12-17): use fictional SDK responses in both modes. The
   // signed page link, decisions and replay protection use real local rows.
-  it.each([false, true])('verifies local Standard purchase, renewal and cancellation (livemode=%s)', async livemode => {
+  const standardFixture = async (livemode = false) => {
     const plan = SCHEDULER_PLANS[0];
     const price = { ...monthlyPrice(plan, 'usd'), livemode };
     vi.stubEnv('FRONTEND_URL', 'http://127.0.0.1:4200');
@@ -282,7 +282,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     const owner = { id: customer, metadata: { organizationId: org }, livemode };
     const page = { id: 'cs_' + randomUUID(), object: 'checkout.session', mode: 'subscription', livemode,
       customer, client_reference_id: org, metadata };
-    const paid = paidSubscription({ id, metadata, livemode }, plan, 'usd');
+    const paid = paidSubscription({ id, metadata, livemode, billing_cycle_anchor: base / 1000 }, plan, 'usd');
     const invoice = paid.latest_invoice as Stripe.Invoice;
     for (const obj of [paid.items.data[0].price, invoice, invoice.lines.data[0], invoice.payments!.data[0]]) {
       obj.livemode = livemode;
@@ -298,6 +298,19 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     const create = vi.spyOn(client.checkout.sessions, 'create')
       .mockResolvedValue({ ...page, url: 'https://fixture.invalid' } as never);
     const overview = () => main.plans.overview(org, true);
+    const notice = { object: 'invoice', subscription: id, customer, livemode };
+    const payment = signed('invoice.paid', notice, livemode);
+    const complete = { ...page, status: 'complete', subscription: id, payment_status: 'unpaid' };
+    const bind = signed('checkout.session.completed', complete, livemode);
+    const cancel = signed('customer.subscription.deleted', { object: 'subscription', id, customer, metadata, livemode }, livemode);
+    const buy = () => main.plans.changePlan(org, plan.key, true);
+    return { org, id, customer, metadata, owner, plan, price, page, paid, invoice, client, getOwner, read, create,
+      overview, notice, payment, complete, bind, cancel, buy };
+  };
+
+  it.each([false, true])('verifies local Standard purchase, renewal and cancellation (livemode=%s)', async livemode => {
+    const { org, customer, metadata, owner, plan, price, paid, invoice, client, getOwner, read, create,
+      overview, notice, payment, complete, cancel } = await standardFixture(livemode);
     expect(await overview()).toMatchObject({
       plans: [{ key: plan.key, monthlyPence: 2900, limits: { channels: 5 } }],
       pricing: { currency: 'USD' }, billing: { testPayments: !livemode },
@@ -309,9 +322,6 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       mode: 'subscription', currency: 'usd', customer, line_items: [{ price: price.id, quantity: 1 }],
       metadata, subscription_data: { metadata },
     }));
-    const notice = { object: 'invoice', subscription: id, customer, livemode };
-    const payment = signed('invoice.paid', notice, livemode);
-    const complete = { ...page, status: 'complete', subscription: id, payment_status: 'unpaid' };
     await signed('checkout.session.completed', complete, !livemode)();
     await signed('invoice.paid', notice, !livemode)();
     expect(read).not.toHaveBeenCalled();
@@ -358,11 +368,157 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     vi.spyOn(client.billingPortal.sessions, 'create').mockResolvedValue({ url: 'https://fixture.invalid/manage' } as never);
     expect(await main.plans.manageBilling(org, true)).toEqual({ url: 'https://fixture.invalid/manage' });
     read.mockResolvedValueOnce({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
-    await signed('customer.subscription.deleted', { object: 'subscription', id, customer, metadata, livemode }, livemode)();
+    expect(await cancel()).toEqual(OK);
     expect(await status(org)).toBe('ended');
     await payment(); // even a stale active provider read cannot revive a terminal subscription
     expect(await status(org)).toBe('ended');
     await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+  });
+
+  // OURS (2026-12-17): a signed trigger alone cannot change access.
+  it.each(['incomplete', 'allocation', 'expired'])('recovers an invoice-first Standard purchase after a stale %s read', async reason => {
+    const { org, paid, buy, bind, payment, read, overview } = await standardFixture();
+    await buy();
+    const stale = structuredClone(paid);
+    if (reason === 'incomplete') {
+      stale.status = 'incomplete';
+      stale.latest_invoice = null;
+    } else if (reason === 'allocation') {
+      (stale.latest_invoice as Stripe.Invoice).payments!.data = [];
+    } else {
+      const period = { start: base / 1000 - 30 * 86400, end: base / 1000 };
+      stale.items.data[0].current_period_start = period.start;
+      stale.items.data[0].current_period_end = period.end;
+      (stale.latest_invoice as Stripe.Invoice).lines.data[0].period = period;
+    }
+    read.mockResolvedValue(stale as never);
+    expect(await payment()).toEqual({ ok: false, retry: true });
+    expect(await bind()).toEqual(OK);
+    expect(await payment()).toEqual({ ok: false, retry: true });
+    expect(await revision(org)).toBe(0);
+    expect(await status(org)).toBe('trial');
+    expect((await overview()).billing).toMatchObject({ canChange: false, canManage: true });
+    read.mockResolvedValue(paid as never);
+    expect(await payment()).toEqual(OK);
+    expect(await status(org)).toBe('active');
+    read.mockResolvedValue(stale as never);
+    expect(await payment()).toEqual(OK); // settled page
+  });
+
+  it('bounds retries by the signed event and rejects unrelated or invalid Standard reads', async () => {
+    const { org, id, paid, buy, bind, notice, payment, read, complete } = await standardFixture();
+    const stale: Stripe.Subscription = { ...paid, status: 'incomplete', latest_invoice: null };
+    read.mockResolvedValue(stale as never);
+    expect(await payment()).toEqual(OK); // no page
+    await buy();
+    await bind();
+    const expired = signed('invoice.paid', notice, false, inSeconds(new Date()) - 86401);
+    expect(await expired()).toEqual(OK);
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('Reconcile pending'));
+    const paidPage = signed('checkout.session.completed', { ...complete, payment_status: 'paid' });
+    expect(await paidPage()).toEqual({ ok: false, retry: true });
+    const other = 'sub_' + randomUUID();
+    const unrelated = paidSubscription({ id: other, metadata: paid.metadata, status: 'incomplete' }, SCHEDULER_PLANS[0], 'usd');
+    read.mockResolvedValueOnce(unrelated as never);
+    expect(await signed('invoice.paid', { ...notice, subscription: other })()).toEqual(OK);
+    expect(await signed('invoice.paid', { ...notice, customer: 'cus_wrong' })()).toEqual(OK);
+    paid.items.data[0].price.id = 'price_other';
+    expect(await payment()).toEqual(OK);
+    expect(await revision(org)).toBe(0);
+    expect(await records(id)).toEqual([]);
+  });
+
+  it.each(['deleted', 'untagged'])('ends linked Standard only on fresh terminal evidence (%s customer)', async reason => {
+    const { org, id, customer, owner, paid, buy, bind, payment, cancel, getOwner, read } = await standardFixture();
+    await buy();
+    await bind();
+    await payment();
+    expect(await status(org)).toBe('active');
+    const before = await revision(org);
+    getOwner.mockResolvedValue((reason === 'deleted' ? { id: customer, deleted: true } : { ...owner, metadata: {} }) as never);
+    await payment(); // deleted or untagged owners never qualify for a grant
+    await cancel(); // fresh subscription still active
+    read.mockResolvedValueOnce({ ...paid, status: 'paused' } as never);
+    await cancel();
+    expect(await revision(org)).toBe(before);
+    read.mockResolvedValue({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
+    expect(await cancel()).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+    expect(await cancel()).toEqual(OK);
+    expect(await records(id)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+  });
+
+  it('requires reconciliation for a mismatched Standard owner even on a fresh cancellation', async () => {
+    const { org, id, owner, paid, buy, bind, payment, cancel, getOwner, read } = await standardFixture();
+    await buy();
+    await bind();
+    await payment();
+    const before = await revision(org);
+    getOwner.mockResolvedValueOnce({ id: 'cus_other', deleted: true } as never)
+      .mockResolvedValue({ ...owner, metadata: { organizationId: 'other' } } as never);
+    read.mockResolvedValue({ ...paid, status: 'canceled' } as never);
+    expect(await cancel()).toEqual(OK);
+    expect(await cancel()).toEqual(OK);
+    expect(await revision(org)).toBe(before);
+    expect(await status(org)).toBe('active');
+    expect(errorLog).toHaveBeenCalledTimes(2);
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('Reconcile'));
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining(id));
+  });
+
+  it.each(['missing page', 'other plan owner', 'undecided'])('rejects deleted Standard ownership with %s', async reason => {
+    const { org, id, customer, paid, buy, bind, payment, cancel, getOwner, read } = await standardFixture();
+    await buy();
+    await bind();
+    if (reason !== 'undecided') await payment();
+    if (reason === 'missing page') {
+      await main.db.oursCheckoutReservation.deleteMany({ where: { organizationId: org } });
+    } else if (reason === 'other plan owner') {
+      await main.db.oursPlanSubscription.create({ data: {
+        organizationId: newOrg(), externalId: id, paymentProvider: 'stripe', plan: paid.metadata.plan,
+      } });
+    }
+    const before = await revision(org);
+    getOwner.mockResolvedValue({ id: customer, deleted: true } as never);
+    read.mockResolvedValue({ ...paid, status: 'canceled' } as never);
+    expect(await cancel()).toEqual(OK);
+    expect(await revision(org)).toBe(before);
+    expect(await status(org)).toBe(reason === 'undecided' ? 'trial' : 'active');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('Reconcile Standard Stripe Checkout link'));
+  });
+
+  it('repurchases Standard from a spent trial on the same day and keeps B usage through stale A replay', async () => {
+    const { org, plan, paid, metadata, page, buy, bind, payment, cancel, read, create } = await standardFixture();
+    const claim = () => main.plans.claim(org, 'postsScheduled');
+    for (let n = 0; n < 15; n++) await claim();
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    await buy();
+    await bind();
+    await payment();
+    const first = await claim();
+    read.mockResolvedValue({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
+    expect(await cancel()).toEqual(OK);
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    const next = paidSubscription({ id: 'sub_' + randomUUID(), metadata, billing_cycle_anchor: paid.billing_cycle_anchor }, plan, 'usd');
+    const secondPage = { ...page, id: 'cs_' + randomUUID() };
+    create.mockResolvedValue({ ...secondPage, url: 'https://fixture.invalid/return' } as never);
+    await buy();
+    expect(create).toHaveBeenCalledTimes(2);
+    read.mockResolvedValue(next as never);
+    const second = signed('invoice.paid', { object: 'invoice', subscription: next.id, customer: next.customer, livemode: false });
+    expect(await second()).toEqual({ ok: false, retry: true });
+    expect(await signed('checkout.session.completed', {
+      ...secondPage, subscription: next.id, status: 'complete', payment_status: 'unpaid',
+    })()).toEqual(OK);
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    expect(await second()).toEqual(OK);
+    expect((await claim()).period).not.toEqual(first.period);
+    await main.plans.giveBack(org, first);
+    read.mockResolvedValue(paid as never);
+    expect(await payment()).toEqual(OK);
+    expect(await bind()).toEqual(OK);
+    expect((await main.plans.current(org)).row.externalId).toBe(next.id);
+    expect(await main.plans.allowance(org, 'postsScheduled')).toMatchObject({ used: 1 });
   });
 
   // OURS (2026-12-16): real reservations, billing decisions and usage,

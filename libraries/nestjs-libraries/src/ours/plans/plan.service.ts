@@ -793,13 +793,23 @@ export class PlanService {
           // whose first payment hasn't gone through yet)
           return { ok: true, retry: false };
         }
-        // OURS (2026-12-17): before even recording a live sighting, require
-        // the subscription linked by our own signed Checkout completion.
-        if (update.state === 'live' && standardMode()) {
-          const link = await this._planRepository.stripeCheckoutState(update.orgId, update.externalId);
-          // A delayed invoice can beat the original unpaid completion.
-          if (link === 'pending') return { ok: false, retry: true };
-          if (link !== 'linked') return { ok: true, retry: false };
+        // OURS (2026-12-17): a paid trigger can beat the signed page
+        // link or the first verified read. Neither race is a live sighting.
+        if (standardMode() || update.state === 'unverified') {
+          const { orgId, externalId } = update;
+          const link = await this._planRepository.stripeCheckoutState(
+            orgId, externalId, update.state === 'ended' && update.requireExisting
+          );
+          if (link === 'pending' || (link === 'bound' && update.state === 'unverified')) {
+            if (webhook.retryUntil && Date.now() < webhook.retryUntil) return { ok: false, retry: true };
+            this._logger.error(`Reconcile pending Standard Stripe payment for org=${orgId} subscription=${externalId}`);
+            return { ok: true, retry: false };
+          }
+          if (link === 'conflict' || link === 'unknown') {
+            this._logger.error(`Reconcile Standard Stripe Checkout link for org=${orgId} subscription=${externalId}`);
+            return { ok: true, retry: false };
+          }
+          if (update.state === 'unverified') return { ok: true, retry: false };
         }
         if (readFrom === undefined || update.orgId !== orgId) {
           // read without knowing its organisation's billing: read again

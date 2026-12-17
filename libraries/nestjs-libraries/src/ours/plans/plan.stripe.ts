@@ -39,6 +39,9 @@ import type {
   PlanPaymentProvider,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
+// OURS (2026-12-17): allow one day for a pending purchase to converge.
+const STANDARD_RETRY_SECONDS = 24 * 60 * 60;
+
 const CHECKOUT_FAILED = 'We couldn’t open the payment page. Please try again, or get in touch and we’ll sort it out.';
 
 // subscriptions that are over (or paused): the plan ends. "incomplete" means
@@ -309,14 +312,42 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     return {
       ...(typeof orgId === 'string' && orgId ? { orgId } : {}),
       ...(checkout ? { checkout } : {}),
+      // Bound retries to the original signed event, even across restarts.
+      ...(standardMode() && Number.isSafeInteger(event.created) && event.created * 1000 <= Date.now() &&
+        { retryUntil: (event.created + STANDARD_RETRY_SECONDS) * 1000 }),
       read: async () => {
         if (!STRIPE_PLAN_EVENTS.includes(event.type)) {
           return { state: 'ignore' };
         }
         const subscription = await this.subscriptionFor(event);
         if (!subscription) return { state: 'ignore' };
+        // OURS (2026-12-17): deletion can remove the customer tag. Only
+        // a signed deletion and fresh terminal read may use local ownership.
+        let requireExisting = false;
+        if (standardMode()) {
+          const workspace = subscription.metadata.organizationId;
+          const customer = customerId(subscription);
+          const deletion = event.type === 'customer.subscription.deleted';
+          if (deletion && !TERMINAL_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
+            this._logger.error(`Reconcile unconfirmed Standard Stripe deletion for org=${workspace} subscription=${subscription.id}`);
+            return { state: 'ignore' };
+          }
+          const owner = await this._stripe.customers.retrieve(customer);
+          const tag = 'metadata' in owner ? owner.metadata?.organizationId : undefined;
+          requireExisting = deletion && tag === undefined;
+          const validCustomer = owner.deleted === true ? requireExisting :
+            'livemode' in owner && owner.livemode === event.livemode && (requireExisting || tag === workspace);
+          if (owner.id !== customer || !validCustomer) {
+            this._logger.error(`Reconcile Standard Stripe customer ownership for org=${workspace} subscription=${subscription.id}`);
+            return { state: 'ignore' };
+          }
+        }
         const previous = await this.creditedInvoices(subscription);
         const decision = billingUpdateFor(subscription, new Date(), previous);
+        if (decision.state === 'ended' && requireExisting) return { ...decision, requireExisting };
+        if (decision.state === 'ignore' && standardMode() && pendingPaymentRead(event, subscription)) {
+          return { state: 'unverified', orgId: subscription.metadata.organizationId, externalId: subscription.id };
+        }
         if (subscription.status === 'active' && decision.state === 'ignore') {
           this._logger.warn('Stripe subscription active without a verified payment for the current plan. Check billing.');
         }
@@ -365,7 +396,10 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     }
     if (!id) return null;
     const subscription = await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] });
-    if (subscription.id !== id || subscription.livemode !== live) return null;
+    if (subscription.id !== id || subscription.livemode !== live) {
+      if (standardMode()) this._logger.error(`Reconcile Standard Stripe subscription identity for subscription=${id}`);
+      return null;
+    }
     // OURS (2026-12-17): a signed notification is only a trigger. Match
     // the current customer, subscription and workspace again on every read.
     if (standardMode()) {
@@ -374,8 +408,12 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       if (!orgId || !customer || !this.matchesOwner(subscription, id, orgId, customer) ||
           (object?.object !== 'subscription' && object?.object !== 'invoice' && object?.object !== 'checkout.session') ||
           object.livemode !== live || referenceId(object.customer) !== customer ||
-          (object.object === 'subscription' && object.metadata?.organizationId !== orgId) ||
-          !(await this.customerOwnedBy(orgId, customer))) return null;
+          subscription.metadata.plan !== SCHEDULER_STANDARD.key || subscription.metadata.standardCustomer !== customer ||
+          (object.object === 'subscription' && (object.metadata?.organizationId !== orgId ||
+            object.metadata.plan !== SCHEDULER_STANDARD.key || object.metadata.standardCustomer !== customer))) {
+        this._logger.error(`Reconcile Standard Stripe subscription ownership for org=${orgId} subscription=${id}`);
+        return null;
+      }
     }
     if (schedulerMode() && object?.object === 'checkout.session' &&
         (subscription.metadata?.organizationId !== object.client_reference_id ||
@@ -694,6 +732,27 @@ const paidForItem = (
   const oldPrice = linePrice(credit);
   return !!prior && source?.invoice === prior.id && source.invoice_line_items?.length === 1 &&
     !!oldPrice && oldPrice !== priceId && paidForItem(sub, prior, earlier, oldPrice, credit);
+};
+
+// OURS (2026-12-17): only paid triggers for the pinned purchase can
+// race the first current period or the expansion of its payment allocation.
+const pendingPaymentRead = (event: Stripe.Event, sub: Stripe.Subscription) => {
+  if (event.type !== 'invoice.paid' && event.type !== 'checkout.session.completed' &&
+      event.type !== 'checkout.session.async_payment_succeeded') return false;
+  if (sub.pause_collection || sub.pending_update || planForItem(sub)?.key !== SCHEDULER_STANDARD.key) return false;
+  if (sub.status === 'incomplete') return true;
+  if (sub.status !== 'active') return false;
+  const item = sub.items.data[0];
+  if (item.current_period_end <= item.current_period_start || item.current_period_start * 1000 > Date.now()) return false;
+  if (item.current_period_end * 1000 <= Date.now()) return true;
+  const invoice = sub.latest_invoice;
+  return !invoice || typeof invoice === 'string' ||
+    (invoice.livemode === sub.livemode && invoice.currency === sub.currency &&
+      referenceId(invoice.customer) === referenceId(sub.customer) &&
+      invoiceSubscriptionId(invoice, sub.livemode) === sub.id &&
+      (invoice.billing_reason === 'subscription_create' || invoice.billing_reason === 'subscription_cycle') &&
+      (invoice.status === 'open' || (invoice.status === 'paid' && invoice.amount_due > 0 &&
+        invoice.amount_paid === invoice.amount_due && !invoice.payments?.data?.length)));
 };
 
 // Unsettled changes (including past_due renewals) leave the last paid

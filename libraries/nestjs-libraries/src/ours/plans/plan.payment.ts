@@ -45,9 +45,14 @@ export interface BillingWebhook {
   // the payment page the signed event says completed or expired, if any; its
   // record is settled only once the decision it needs has been applied
   checkout?: CheckoutOutcome;
-  // what the event means for the plan, from the provider's current state,
-  // read fresh on every call
-  read(): Promise<BillingUpdate>;
+  // OURS (2026-12-17): a paid trigger with an inconclusive read can
+  // request redelivery for a pending purchase, never a live sighting.
+  retryUntil?: number;
+  // Read fresh on every call. A missing customer tag requires prior local ownership.
+  read(): Promise<
+    | (BillingUpdate & { requireExisting?: boolean })
+    | { state: 'unverified'; orgId: string; externalId: string }
+  >;
 }
 
 export interface PlanPaymentProvider {

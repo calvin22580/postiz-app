@@ -891,18 +891,33 @@ export class PlanRepository {
 
   // OURS (2026-12-17): only a completed signed session can bind this
   // immutable link. Keep checking it on renewal after settlement.
-  stripeCheckoutState(orgId: string, externalId: string) {
+  stripeCheckoutState(orgId: string, externalId: string, requireExisting = false) {
     return this._transaction.model.$transaction(async tx => {
+      const where = { organizationId: orgId, paymentProvider: 'stripe', externalId };
       const pages = await tx.oursCheckoutReservation.findMany({
         where: {
           organizationId: orgId, paymentProvider: 'stripe', sessionDigest: { not: null },
           OR: [{ externalId, outcome: 'completed' }, { settledAt: null, outcome: null }],
         },
-        select: { externalId: true },
+        select: { externalId: true, settledAt: true },
       });
-      if (pages.some(page => page.externalId === externalId)) return 'linked';
+      const matches = pages.filter(page => page.externalId === externalId);
+      if (matches.length > 1) return 'conflict';
+      const page = matches[0];
+      // OURS (2026-12-17): without a current customer tag, never create
+      // ownership. Require the original settled page and unique local owner.
+      if (requireExisting) {
+        const other = { paymentProvider: 'stripe', externalId, NOT: { organizationId: orgId } };
+        if (!page?.settledAt ||
+            !(await tx.organization.count({ where: { id: orgId, deletedAt: null } })) ||
+            !(await tx.oursPlanSubscription.count({ where })) ||
+            !(await tx.oursBillingSubscription.count({ where: { ...where, decided: true } })) ||
+            await this.hasOtherPlanOwner(tx, orgId, 'stripe', externalId) ||
+            await tx.oursCheckoutReservation.count({ where: other, take: 1 })) return 'conflict';
+      }
+      if (page) return page.settledAt ? 'linked' : 'bound';
       return pages.some(page => !page.externalId) ? 'pending' : 'unknown';
-    });
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   // OURS (2026-12-17): a trial row can also mean unpaid or paused.
