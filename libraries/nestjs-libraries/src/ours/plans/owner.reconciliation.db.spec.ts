@@ -84,6 +84,7 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    read.mockReset();
     for (const [name, value] of Object.entries({
       OURS_OWNER_STANDARD_FIXTURE: OWNER_SCOPE, OURS_ADMISSION_FIXTURE: 'private', OURS_MANAGED_BOOT: 'test',
       FRONTEND_URL: 'https://app.example.invalid', OURS_HOSTED_TRIAL_GUARD: 'true',
@@ -112,6 +113,7 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
     vi.unstubAllEnvs();
     try {
       await db.$transaction([
+        db.oursOwnerDispute.deleteMany({ where }),
         db.oursOwnerPayment.deleteMany({ where }), db.oursOwnerReceipt.deleteMany({ where }),
         db.oursBillingSubscription.deleteMany({ where }), db.oursCheckoutReservation.deleteMany({ where }),
         db.oursHostedChange.deleteMany({ where }), db.oursPlanSubscription.deleteMany({ where }),
@@ -120,6 +122,139 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
       ]);
     } finally { await db.$disconnect(); }
   });
+
+  it.each([false, true])('requires a complete read after the latest hold, prior hold = %s', prior => run(async () => {
+    const first = bill('one'), active = structuredClone(sub);
+    expect(await paid(first)).toBe(true);
+    if (prior) {
+      first.payments.has_more = true;
+      expect(await cancel()).toBe(true);
+      first.payments.has_more = false;
+    }
+    let release: () => void;
+    const waiting = new Promise<void>(resolve => subscription.mockImplementationOnce(async () => {
+      resolve();
+      await new Promise<void>(resume => { release = resume; });
+      return active;
+    }));
+    const replay = paid(first);
+    await waiting;
+    first.payments.has_more = true;
+    try {
+      expect(await cancel()).toBe(true);
+      await expect(close()).rejects.toMatchObject({ status: 409 });
+    } finally { release(); }
+    await replay;
+    expect(await state()).toMatchObject({ plan: 'trial' });
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    first.payments.has_more = false;
+    expect(await cancel()).toBe(true);
+    expect(await close()).toEqual(await owned());
+  }));
+
+  it('retains a pre-binding debit across a lost checkout reply and a later void bill', () => run(async () => {
+    await db.oursCheckoutReservation.update({ where: { id: reservationId }, data: { externalId: null, sessionDigest: null } });
+    const first = bill('one');
+    expect(await paid({ ...first, customer: 'cus_fixture_other' })).toBe(false);
+    expect(await db.oursOwnerPayment.count({ where })).toBe(0);
+    expect(await paid(first)).toBe(false);
+    expect(await db.oursCheckoutReservation.findUniqueOrThrow({ where: { id: reservationId } }))
+      .toMatchObject({ externalId: null, sessionDigest: null, settledAt: null });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime((start + month + 10) * 1000);
+    const last = bill('last', start + month, true);
+    Object.assign(last, { status: 'void', amount_paid: 0 });
+    last.payments.data = [];
+    expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await payment('one')).toMatchObject({ ...scope, ownerId, reservationId, externalId, customerId: customer,
+      invoiceId: first.id, review: 'unallocated', revision: null });
+    expect(await paid(first)).toBe(false);
+    expect(await db.oursOwnerPayment.count({ where })).toBe(1);
+    expect(await deliver('charge.refunded', charge('one', true))).toBe(true);
+    expect(await close()).toEqual(await owned());
+  }));
+
+  const disputeFor = (id: string) => ({
+    id: 'dp_fixture_' + id, object: 'dispute', charge: 'ch_fixture_' + id, payment_intent: 'pi_fixture_' + id,
+    livemode: false, amount: 2900, currency: 'usd', status: 'needs_response',
+  });
+
+  it('matches a signed dispute before first allocation when charge lookup failed', () => run(async () => {
+    const first = bill('one'), dispute = disputeFor('one');
+    read.mockRejectedValueOnce(Error('unavailable'));
+    expect(await deliver('charge.dispute.created', dispute)).toBe(false);
+    expect(await paid(first)).toBe(false);
+    expect(await state()).toMatchObject({ plan: 'trial', billingRevision: 0 });
+    expect(await payment('one')).toMatchObject({ disputeId: dispute.id, review: 'dispute-unverified' });
+    expect(await db.oursOwnerReceipt.count({ where })).toBe(0);
+    expect(await deliver('charge.dispute.created', dispute)).toBe(true);
+    expect(await paid(first)).toBe(false);
+    expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await deliver('charge.dispute.closed', { ...dispute, status: 'lost' })).toBe(true);
+    expect(await deliver('charge.dispute.created', dispute)).toBe(true);
+    expect(await close()).toEqual(await owned());
+  }));
+
+  it('scopes early notices to the signing account and payment even while the lookup waits', () => run(async () => {
+    const first = bill('one');
+    expect(await deliver('charge.dispute.created', disputeFor('one'), 'acct_fixture_other')).toBe(false);
+    let release: () => void;
+    const waiting = new Promise<void>(resolve => read.mockImplementationOnce(async () => {
+      resolve();
+      await new Promise<void>(resume => { release = resume; });
+      throw Error('unavailable');
+    }));
+    const early = deliver('charge.dispute.created', disputeFor('other'));
+    await waiting;
+    try {
+      expect(await paid(first)).toBe(true);
+      expect(await paid(bill('other'))).toBe(false);
+      expect(await payment('other')).toMatchObject({ review: 'dispute-unverified', disputeId: 'dp_fixture_other' });
+      expect(await cancel()).toBe(true);
+      await expect(close()).rejects.toMatchObject({ status: 409 });
+    } finally { release(); }
+    expect(await early).toBe(false);
+    expect(await deliver('charge.dispute.closed', { ...disputeFor('other'), status: 'lost' })).toBe(true);
+    expect(await close()).toEqual(await owned());
+  }));
+
+  it('allows one audited refund of a won duplicate only after a clean charge read', () => run(async () => {
+    expect(await paid(bill('one'))).toBe(true);
+    const extra = bill('extra'), dispute = disputeFor('extra');
+    expect(await paid(extra)).toBe(false);
+    expect(await deliver('charge.dispute.created', dispute)).toBe(true);
+    const request = () => refundOwnerPayment(organizationId, extra.id, dispute.payment_intent);
+    expect(await request()).toBe(false);
+    expect(await deliver('charge.dispute.closed', { ...dispute, status: 'won' })).toBe(true);
+    expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    for (const over of [{ disputed: true }, { amount_refunded: 1 }, { id: 'ch_fixture_wrong' }]) {
+      read.mockResolvedValueOnce({ ...charge('extra'), ...over });
+      expect(await request()).toBe(false);
+    }
+    const results = await Promise.allSettled([request(), request()]);
+    expect(results.filter(r => r.status === 'rejected')).toHaveLength(1);
+    expect(await request()).toBe(false);
+    expect(refund).toHaveBeenCalledExactlyOnceWith(dispute.payment_intent, OWNER_SCOPE + '/refund/' + dispute.payment_intent);
+    expect(await payment('extra')).toMatchObject({ disputeId: dispute.id, disputeOutcome: 'won',
+      review: 'refund-pending', refundRequestedAt: expect.any(Date) });
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    const audit = await db.oursOwnerDispute.findFirstOrThrow({ where: {
+      ...scope, reservationId, ownerId, paymentId: dispute.payment_intent, chargeId: dispute.charge, disputeId: dispute.id,
+    } });
+    expect(audit.closedEventId).toMatch(/^evt_fixture_/);
+    expect(audit.closedEventId).not.toBe(audit.eventId);
+    const wrong = charge('extra', true);
+    wrong.id = wrong.refunds.data[0].charge = 'ch_fixture_wrong';
+    expect(await deliver('charge.refunded', wrong)).toBe(false);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await deliver('charge.refunded', charge('extra', true))).toBe(true);
+    expect(await payment('extra')).toMatchObject({ disputeId: dispute.id, disputeOutcome: 'won',
+      refundId: 're_fixture_extra', review: null });
+    expect(await close()).toEqual(await owned());
+  }));
 
   it('extends only the next verified cycle once and never rewrites the first receipt', () => run(async () => {
     const first = bill('one');

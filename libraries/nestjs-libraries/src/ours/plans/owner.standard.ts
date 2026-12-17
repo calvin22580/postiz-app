@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 import { fixtureInvoice, invoiceSubscriptionId } from './plan.stripe';
 import { ownerFixture, OWNER_ACCOUNT, OWNER_PRICE, OWNER_SCOPE } from './owner.fixture';
 import { customerFor, digest, matchesPage } from './owner.checkout';
-import { holdDispute, recordReversal, type PaymentKey, type Reversal } from './owner.reconciliation';
+import { holdDispute, recordReversal, trackPayment, type PaymentKey, type Reversal } from './owner.reconciliation';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 export { ownerCheckout, recoverOwnerCheckout } from './owner.checkout';
 export { refundOwnerPayment } from './owner.reconciliation';
@@ -16,6 +16,7 @@ const invoiceId = /^in_fixture_[a-zA-Z0-9]+$/;
 const paymentId = /^pi_fixture_[a-zA-Z0-9]+$/;
 type Identity = Omit<PaymentKey, 'invoiceId' | 'paymentId'>;
 type Tx = Prisma.TransactionClient;
+type Holds = Map<string, number>;
 
 function allocations(invoice: Stripe.Invoice) {
   return (invoice.payments?.data ?? []).flatMap(p => {
@@ -27,27 +28,25 @@ function allocations(invoice: Stripe.Invoice) {
 
 // Preserve even a second allocation on the same invoice. A truncated list
 // also leaves an invoice-level hold until complete evidence arrives.
-async function observe(tx: Tx, identity: Identity, invoice: Stripe.Invoice, eventId: string, current = true) {
+async function observe(tx: Tx, identity: Identity, invoice: Stripe.Invoice, eventId: string, holds?: Holds) {
   const ids = allocations(invoice);
   let complete = ids.length > 0 && invoice.payments.has_more === false && ids.length === invoice.payments.data.length;
   const key = { ...identity, invoiceId: invoice.id };
   const unknown = 'invoice/' + invoice.id;
 
-  for (const id of ids) {
-    const prior = await tx.oursOwnerPayment.findUnique({ where: { paymentId: id } });
-    if (prior) {
-      if (prior.invoiceId !== invoice.id || prior.externalId !== identity.externalId) complete = false;
-      continue;
-    }
-    await tx.oursOwnerPayment.create({ data: { ...key, paymentId: id, eventId, review: 'unallocated' } });
+  for (const paymentId of ids) {
+    if (!await trackPayment(tx, { ...key, paymentId }, eventId)) complete = false;
   }
   if (!complete) await tx.oursOwnerPayment.upsert({
-    where: { paymentId: unknown },
-    create: { ...key, paymentId: unknown, eventId, review: 'unallocated' },
-    update: { review: 'unallocated' },
+    where: { ...key, paymentId: unknown },
+    create: { ...key, paymentId: unknown, eventId, review: 'unallocated', holdVersion: 1 },
+    update: { review: 'unallocated', holdVersion: { increment: 1 } },
   });
-  else if (current) await tx.oursOwnerPayment.updateMany({
-    where: { ...key, paymentId: unknown, review: 'unallocated' }, data: { review: null },
+  // A signed payload can add evidence but only a later provider read
+  // can clear a hold. Repeated truncation also invalidates in-flight reads.
+  const holdVersion = holds?.get(invoice.id);
+  if (complete && holdVersion !== undefined) await tx.oursOwnerPayment.updateMany({
+    where: { ...key, paymentId: unknown, review: 'unallocated', holdVersion }, data: { review: null },
   });
   return complete;
 }
@@ -69,11 +68,11 @@ function matchesInvoice(invoice: Stripe.Invoice, key: Identity) {
 // Any individual charge under review has its own independent closure hold.
 async function endSubscription(tx: Tx, identity: Identity, row: OursPlanSubscription,
   bound: OursCheckoutReservation, account: OursBillingSubscription | null, endedAt: Date,
-  latest: Stripe.Invoice | null, eventId: string) {
+  latest: Stripe.Invoice | null, eventId: string, holds: Holds) {
   const { organizationId, externalId, hostedScope } = identity;
   const where = { organizationId, hostedScope };
   const terminal = latest?.status === 'paid' || (latest?.status === 'void' && latest.amount_paid === 0);
-  if (latest?.status === 'paid') await observe(tx, identity, latest, eventId);
+  if (latest?.status === 'paid') await observe(tx, identity, latest, eventId, holds);
   if (account?.terminal) return true;
   const now = new Date();
   const end = { state: 'ended', decided: true, terminal, observedAt: now, endedAt,
@@ -106,8 +105,9 @@ export async function ownerPayment(raw: Buffer, signature: string) {
       const dispute = event.data.object;
       if (dispute.object !== 'dispute' || dispute.livemode !== false || typeof dispute.payment_intent !== 'string' ||
           !paymentId.test(dispute.payment_intent) || !/^dp_fixture_[a-zA-Z0-9]+$/.test(dispute.id)) return false;
+      if (!await holdDispute(dispute, event.id)) return false;
       const charge = await offline.charge?.(dispute.payment_intent).catch(() => null);
-      if (!charge) return await holdDispute(dispute);
+      if (!charge || charge.id !== dispute.charge || charge.payment_intent !== dispute.payment_intent) return false;
       reversal = { dispute, charge, closed: event.type === 'charge.dispute.closed' };
     }
     if (!invoice && !page && !cancelled && !reversal) return false;
@@ -128,6 +128,46 @@ export async function ownerPayment(raw: Buffer, signature: string) {
     if (invoice && (!matchesInvoice(invoice, identity) || invoice.status !== 'paid')) return false;
     if (cancelled && (!matchesSub(cancelled, identity) || cancelled.status !== 'canceled')) return false;
 
+    async function lockReservation(tx: Tx) {
+      const row = await tx.oursPlanSubscription.update({ where, data: { updatedAt: new Date() } });
+      const bound = await tx.oursCheckoutReservation.findUnique({
+        where: { ...link, organizationId, id: reservationId, hostedPilot: {
+          ownerId, reservationId, planId: row.id, revision: pilot.revision, approvedUntil: null,
+        } },
+      });
+      if (ownerFixture() !== offline || !bound || bound.outcome === 'expired' ||
+          (bound.externalId && bound.externalId !== externalId) ||
+          (page && bound.sessionDigest !== digest(page.id))) return null;
+      if (!await tx.oursHostedChange.count({ where: { ...where, action: 'reserve', actor: ownerId,
+            revision: pilot.revision, reservationId } })) return null;
+      const receiptKey = { ...identity, sessionDigest: bound.sessionDigest, priceId: OWNER_PRICE };
+      const receipt = bound.settledAt && await tx.oursOwnerReceipt.findUnique({ where: receiptKey });
+      if (receipt) {
+        // Include first purchases made before the ledger was introduced.
+        const { invoiceId, paymentId, eventId, paidFrom, paidThrough } = receipt;
+        await tx.oursOwnerPayment.createMany({ skipDuplicates: true, data: [{
+          ...identity, invoiceId, paymentId, eventId, paidFrom, paidThrough, revision: 1,
+        }] });
+      }
+      return { row, bound, receiptKey, receipt };
+    }
+
+    // Commit signed allocations before any provider I/O. The customer
+    // digest identifies this reservation even when Checkout lost its
+    // response. Observation alone never binds a subscription or grants use.
+    const allocation = invoice && await offline.db.$transaction(async tx => {
+      const locked = await lockReservation(tx);
+      if (!locked) return null;
+      const complete = await observe(tx, identity, invoice, event.id);
+      return { complete, bound: !!locked.bound.externalId };
+    });
+    if (invoice && !allocation?.bound) return false;
+
+    const outstanding = reversal ? [] : await offline.db.$transaction(tx => tx.oursOwnerPayment.findMany({
+      where: { ...identity, paymentId: { startsWith: 'invoice/' }, review: 'unallocated' },
+      select: { invoiceId: true, holdVersion: true },
+    }));
+    const holds: Holds = new Map(outstanding.map(h => [h.invoiceId, h.holdVersion]));
     // Read outside the plan lock. A stale read can never move a terminal
     // decision, a reversed payment, or a later interval back to live.
     const sub = reversal ? null : await offline.subscription(externalId).catch(() => null);
@@ -151,32 +191,15 @@ export async function ownerPayment(raw: Buffer, signature: string) {
     const proof = validLatest && fixtureInvoice(sub, OWNER_PRICE, reason);
 
     return await offline.db.$transaction(async tx => {
-      const row = await tx.oursPlanSubscription.update({ where, data: { updatedAt: new Date() } });
-      const bound = await tx.oursCheckoutReservation.findUnique({
-        where: { ...link, organizationId, id: reservationId, hostedPilot: {
-          ownerId, reservationId, planId: row.id, revision: pilot.revision, approvedUntil: null,
-        } },
-      });
-      if (ownerFixture() !== offline || !bound || bound.outcome === 'expired' ||
-          (bound.externalId && bound.externalId !== externalId) ||
-          (page && bound.sessionDigest !== digest(page.id))) return false;
+      const locked = await lockReservation(tx);
+      if (!locked) return false;
+      const { row, bound, receiptKey, receipt } = locked;
       if (cancelled && (!verified || sub.status !== 'canceled' || !Number.isSafeInteger(sub.ended_at) ||
           sub.ended_at !== cancelled.ended_at || sub.ended_at * 1000 > Date.now() ||
           sub.ended_at < Math.floor(+bound.createdAt / 1000))) return false;
       if (!bound.sessionDigest && !reversal && !cancelledPage) return false;
-      if (!await tx.oursHostedChange.count({ where: { ...where, action: 'reserve', actor: ownerId,
-            revision: pilot.revision, reservationId } })) return false;
       const billing = { ...link, organizationId, externalId };
       const key = { ...where, id: reservationId };
-      const receiptKey = { ...identity, sessionDigest: bound.sessionDigest, priceId: OWNER_PRICE };
-      const receipt = bound.settledAt && await tx.oursOwnerReceipt.findUnique({ where: receiptKey });
-      if (receipt) {
-        // Include first purchases made before the ledger was introduced.
-        const { invoiceId, paymentId, eventId, paidFrom, paidThrough } = receipt;
-        await tx.oursOwnerPayment.createMany({ skipDuplicates: true, data: [{
-          ...identity, invoiceId, paymentId, eventId, paidFrom, paidThrough, revision: 1,
-        }] });
-      }
       // A signed reversal can precede even the session lookup. Remember it
       // without introducing a subscription or settling the checkout.
       if (!bound.externalId && !reversal) {
@@ -198,25 +221,26 @@ export async function ownerPayment(raw: Buffer, signature: string) {
       const account = await tx.oursBillingSubscription.findFirst({ where: billing });
       const now = new Date();
       if (cancelled) {
-        return endSubscription(tx, identity, row, bound, account, new Date(sub.ended_at * 1000), validLatest, event.id);
+        return endSubscription(tx, identity, row, bound, account, new Date(sub.ended_at * 1000), validLatest, event.id, holds);
       }
       if (page?.payment_status === 'unpaid') return !!verified && !bound.settledAt;
       // A retried delivery may contain only the original allocation, while
       // the fresh expansion now shows an extra payment (or vice versa).
       const observed = invoice ?? validLatest;
       if (!observed || observed.status !== 'paid' || (page && page.invoice !== observed.id)) return false;
-      const complete = await observe(tx, identity, observed, event.id, !invoice);
-      if (invoice && validLatest?.status === 'paid' && validLatest.id === invoice.id) {
-        await observe(tx, identity, validLatest, event.id);
+      if (validLatest?.status === 'paid' && validLatest.id === observed.id) {
+        if (!await observe(tx, identity, validLatest, event.id, holds)) return false;
       }
-      if (!complete) return false;
-      if (!proof || observed.id !== proof.invoiceId) return false;
+      if ((invoice && !allocation.complete) || !proof || observed.id !== proof.invoiceId) return false;
       const signed = invoice ? fixtureInvoice({ ...sub, latest_invoice: invoice }, OWNER_PRICE, reason) : proof;
       if (!signed || signed.paymentId !== proof.paymentId || +signed.paidFrom !== +proof.paidFrom ||
           +signed.paidThrough !== +proof.paidThrough) return false;
       const payment = await tx.oursOwnerPayment.findUniqueOrThrow({
         where: { ...identity, invoiceId: proof.invoiceId, paymentId: proof.paymentId },
       });
+      if (await tx.oursOwnerPayment.count({ where: {
+        ...identity, paymentId: 'invoice/' + proof.invoiceId, review: 'unallocated',
+      } })) return false;
       if (payment.revision) return !payment.review && !payment.refundId && !payment.disputeId &&
         +payment.paidFrom === +proof.paidFrom && +payment.paidThrough === +proof.paidThrough;
       if (row.closedAt || row.closingBy || row.closingUntil || account?.terminal ||
@@ -249,7 +273,7 @@ export async function ownerPayment(raw: Buffer, signature: string) {
         } });
         await tx.oursCheckoutReservation.update({ where: key, data: { outcome: 'completed', settledAt: now } });
       }
-      await tx.oursOwnerPayment.update({ where: { paymentId: payment.paymentId }, data: {
+      await tx.oursOwnerPayment.update({ where: { ...identity, paymentId: payment.paymentId }, data: {
         revision, paidFrom: proof.paidFrom, paidThrough: proof.paidThrough, review: null,
       } });
       await tx.oursPlanSubscription.update({ where, data: {

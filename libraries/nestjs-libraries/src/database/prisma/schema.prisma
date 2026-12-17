@@ -2555,6 +2555,7 @@ enum OursHostedSlot {
 }
 
 model OursHostedPilot {
+  disputes          OursOwnerDispute[]
   payments          OursOwnerPayment[]
   receipt           OursOwnerReceipt? // OURS (2026-12-17): scoped offline receipt
   slot              OursHostedSlot @id @default(STANDARD)
@@ -2722,6 +2723,7 @@ model OursOwnerPayment {
   paidFrom       DateTime?
   paidThrough    DateTime?
   review         String?
+  holdVersion    Int @default(0)
   refundRequestedAt DateTime?
   refundUnconfirmed Boolean @default(false)
   refundId       String? @unique
@@ -2733,4 +2735,24 @@ model OursOwnerPayment {
   @@unique([organizationId, revision])
   @@index([organizationId, invoiceId])
   @@map("ours_owner_payment")
+}
+
+// OURS (2026-12-17): a signed dispute identifies the account and payment
+// before we can attribute it to an invoice or even a customer.
+model OursOwnerDispute {
+  organizationId String
+  ownerId        String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  reservationId  String
+  paymentId      String
+  disputeId      String
+  chargeId       String
+  eventId        String
+  closedEventId  String?
+  createdAt      DateTime @default(now())
+
+  @@id([hostedScope, paymentId])
+  @@unique([hostedScope, disputeId])
+  @@map("ours_owner_dispute")
 }

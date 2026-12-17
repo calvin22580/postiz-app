@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import type Stripe from 'stripe';
 import { HostedPilot } from './hosted.pilot';
-import { ownerFixture, ownerSession, OWNER_ACCOUNT, OWNER_PRICE, OWNER_SCOPE } from './owner.fixture';
+import { ownerFixture, ownerSession, readyForSale, OWNER_ACCOUNT, OWNER_PRICE, OWNER_SCOPE } from './owner.fixture';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
 export const digest = (id: string) => createHash('sha256').update(id).digest('hex');
@@ -42,7 +42,9 @@ async function bind(offline: Offline, target: Target, page: Stripe.Checkout.Sess
         hostedPilot: { ownerId, reservationId, planId: row.id, approvedUntil: null } },
       data: { sessionDigest, ...(expired && { outcome: 'expired', settledAt: new Date() }) },
     });
-    return bound.count === 1 && open ? page.url : null;
+    // Keep the digest for reconciliation even when the Page was revoked
+    // after reservation. Only release a payable URL under a current grant.
+    return bound.count === 1 && open && await readyForSale(tx, target) ? page.url : null;
   });
 }
 
