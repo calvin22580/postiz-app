@@ -551,6 +551,55 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
   });
 
+  // OURS (2026-12-17): invoice discovery overtakes both named reads.
+  it.each([false, true])('keeps simultaneous first payment reads valid (cancel first=%s)', async cancelFirst => {
+    const { org, id, paid, invoice, complete, buy, read, cancel } = await standardFixture();
+    await buy();
+    const first = gate(), second = gate(), discovered = gate(), rereading = gate(), release = gate();
+    let reads = 0;
+    read.mockImplementation(async () => {
+      const n = ++reads;
+      if (n === 1) first.open();
+      if (n === 2) second.open();
+      if (n <= 2) await discovered.opened;
+      // Read 3 discovers the organisation. Hold all three fresh answers
+      // until both stale snapshots have gone through the repository.
+      if (n === 4) discovered.open();
+      if (n === 6) rereading.open();
+      if (n >= 4 && n <= 6) await release.opened;
+      return paid as never;
+    });
+    const checkout = signed('checkout.session.completed', { ...complete, payment_status: 'paid' })();
+    await first.opened;
+    const created = signed('customer.subscription.created', paid)();
+    await second.opened;
+    const payment = signed('invoice.paid', { ...invoice, object: 'invoice' })();
+    await rereading.opened;
+    const where = { organizationId: org, externalId: id };
+    const pending = await main.db.oursCheckoutReservation.findFirstOrThrow({ where });
+    const before = await main.db.oursPlanSubscription.findUniqueOrThrow({ where: { organizationId: org } });
+    const sighting = await main.db.oursBillingSubscription.findFirstOrThrow({ where });
+    if (cancelFirst) {
+      read.mockResolvedValue({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
+      expect(await cancel()).toEqual(OK);
+    }
+    release.open();
+    const results = await Promise.all([checkout, created, payment]);
+    expect(pending.settledAt).toBeNull();
+    expect(before).toMatchObject({ plan: 'trial', billingRevision: 1 });
+    expect(sighting).toMatchObject({ decided: false, liveRevision: 1 });
+    expect(await records(id)).toEqual([{ organizationId: org, state: cancelFirst ? 'ended' : 'live', terminal: cancelFirst }]);
+    expect((await main.db.oursCheckoutReservation.findFirstOrThrow({ where })).settledAt).not.toBeNull();
+    if (cancelFirst) {
+      expect(await status(org)).toBe('ended');
+      return;
+    }
+    expect(results).toEqual([OK, OK, OK]);
+    expect(await status(org)).toBe('active');
+    // If a named delivery wins, the invoice needs one more fresh read.
+    expect(read.mock.calls.length).toBeLessThanOrEqual(7);
+  });
+
   // OURS (2026-12-17): a signed trigger alone cannot change access.
   it.each(['incomplete', 'allocation', 'expired'])('recovers an invoice-first Standard purchase after a stale %s read', async reason => {
     const { org, paid, buy, bind, payment, read, overview } = await standardFixture();

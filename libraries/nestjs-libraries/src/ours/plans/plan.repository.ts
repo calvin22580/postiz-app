@@ -733,9 +733,10 @@ export class PlanRepository {
   // saw is still true of the time it was read, so it is kept, and the outcome
   // doesn't depend on which delivery finished first:
   // - seen live: whenever new live evidence is recorded (a new record, a
-  //   known live record — including when liveRevision already matches
-  //   billingRevision after another renewal, so an earlier in-flight unpaid
-  //   read must retry even if the follow-up read is interrupted — a
+  //   known live record other than the first-payment duplicate below
+  //   — including when liveRevision already matches billingRevision after
+  //   another renewal, so an earlier in-flight unpaid read must retry even
+  //   if the follow-up read is interrupted — a
   //   non-terminal ended record not already sighted at this revision, a
   //   terminal ended record never seen live before, or a terminal ended
   //   record where from > endedRevision proves a recovery after the first end
@@ -811,6 +812,18 @@ export class PlanRepository {
         return seenLive;
       }
       if (known.state !== 'ended') {
+        // OURS (2026-12-17): a stale Standard read begun before this
+        // undecided sighting adds no evidence. Advancing again would
+        // invalidate the fresh reads needed to decide the first payment.
+        // The caller still returns stale. Discovery and renewals still
+        // advance the revision, as does any sighting over a tentative end.
+        if (
+          update.standardPeriod && from !== undefined && from < known.liveRevision &&
+          known.state === 'live' && !known.decided && !known.terminal &&
+          known.liveRevision === billingRevision && known.endedAt === null && known.endedRevision === null
+        ) {
+          return billingRevision;
+        }
         const liveRevision = Math.max(known.liveRevision, seenLive);
         // Only a live read started after tentative end evidence committed
         // proves recovery; an earlier or unplaced (discovery) snapshot keeps
