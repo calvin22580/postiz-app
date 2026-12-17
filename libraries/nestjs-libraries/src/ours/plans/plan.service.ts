@@ -46,6 +46,9 @@ dayjs.extend(timezone);
 // organisation keep being saved as it reads
 export const WEBHOOK_READS = 3;
 
+// OURS (2026-12-17): log identifiers only, never free-form provider metadata.
+const logId = (id?: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,255}$/.test(id) ? id : 'unknown';
+
 // HTTP status for "your plan doesn't allow this". Not 402: upstream's screens
 // answer 402 by sending the owner to upstream's own billing page.
 export const PLAN_LIMIT_STATUS = 403;
@@ -815,15 +818,19 @@ export class PlanService {
         if (standardMode() || update.state === 'unverified') {
           const { orgId, externalId } = update;
           const link = await this._planRepository.stripeCheckoutState(
-            orgId, externalId, update.state === 'ended' && update.requireExisting
+            orgId, externalId, update.state === 'ended' ? (update.requireExisting ? 'deletion' : undefined) : webhook.invoice
           );
-          if (link === 'pending' || (link === 'bound' && update.state === 'unverified')) {
+          const renewal = link === 'linked' && update.state === 'unverified' && !!webhook.invoice;
+          if (renewal || link === 'pending' || (link === 'bound' && update.state === 'unverified')) {
             if (webhook.retryUntil && Date.now() < webhook.retryUntil) return { ok: false, retry: true };
-            this._logger.error(`Reconcile pending Standard Stripe payment for org=${orgId} subscription=${externalId}`);
+            this._logger.error(
+              `Reconcile ${renewal ? 'renewal' : 'pending'} Standard Stripe payment for org=${logId(orgId)} ` +
+              `subscription=${logId(externalId)} event=${logId(webhook.eventId)}. Check Checkout, invoice allocation and period before redelivery.`
+            );
             return { ok: true, retry: false };
           }
           if (link === 'conflict' || link === 'unknown') {
-            this._logger.error(`Reconcile Standard Stripe Checkout link for org=${orgId} subscription=${externalId}`);
+            this._logger.error(`Reconcile Standard Stripe Checkout link for org=${logId(orgId)} subscription=${logId(externalId)}`);
             return { ok: true, retry: false };
           }
           if (update.state === 'unverified') return { ok: true, retry: false };
