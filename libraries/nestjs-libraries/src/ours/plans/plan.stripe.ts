@@ -307,6 +307,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     const object = event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined;
     const orgId = event.type === 'invoice.paid' ? undefined : object?.metadata?.organizationId;
     const trigger = standardMode() && event.type === 'invoice.paid' ? event.data?.object : null;
+    const renewal = trigger && (!trigger.billing_reason || trigger.billing_reason === 'subscription_cycle');
     // from the signed event itself, so every read settles the same page
     const checkout = event.livemode === !this.isTest() || (!standardMode() && event.livemode === undefined)
       ? checkoutOutcomeFor(event) : null;
@@ -314,7 +315,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       ...(typeof orgId === 'string' && orgId ? { orgId } : {}),
       ...(checkout ? { checkout } : {}),
       ...(standardMode() && { eventId: event.id }),
-      ...(trigger && (!trigger.billing_reason || trigger.billing_reason === 'subscription_cycle') &&
+      ...(renewal &&
         { invoice: trigger.billing_reason ? 'cycle' : 'unspecified' }),
       // Bound retries to the original signed event, even across restarts.
       ...(standardMode() && Number.isSafeInteger(event.created) && event.created * 1000 <= Date.now() &&
@@ -352,7 +353,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         // OURS (2026-12-17): the prior invoice can still be valid when a
         // cycle notification arrives. Its ID can veto a stale read, never
         // prove payment. Ignore an older replay behind a verified period.
-        if (standardMode() && decision.state !== 'ended') {
+        if (standardMode()) {
           const latest = subscription.latest_invoice;
           const mismatch = decision.state === 'live' && trigger && (
             (trigger.id && trigger.id !== referenceId(latest)) ||
@@ -362,7 +363,10 @@ export class StripePaymentProvider implements PlanPaymentProvider {
               trigger.lines.data[0].period?.end <= subscription.items.data[0].current_period_start) {
             return { state: 'ignore' };
           }
-          if (mismatch || (decision.state === 'ignore' && pendingPaymentRead(event, subscription))) {
+          // A paid renewal can beat the transition out of unpaid.
+          // Subscription updates and terminal ends still stand.
+          const inconclusive = decision.state === 'ignore' || (renewal && subscription.status === 'unpaid');
+          if (mismatch || (inconclusive && pendingPaymentRead(event, subscription))) {
             return { state: 'unverified', orgId: subscription.metadata.organizationId, externalId: subscription.id };
           }
         }
@@ -758,7 +762,7 @@ const pendingPaymentRead = (event: Stripe.Event, sub: Stripe.Subscription) => {
   if (event.type !== 'invoice.paid' && event.type !== 'checkout.session.completed' &&
       event.type !== 'checkout.session.async_payment_succeeded') return false;
   if (sub.pause_collection || sub.pending_update || planForItem(sub)?.key !== SCHEDULER_STANDARD.key) return false;
-  if (sub.status === 'incomplete' || sub.status === 'past_due') return true;
+  if (sub.status === 'incomplete' || sub.status === 'past_due' || sub.status === 'unpaid') return true;
   if (sub.status !== 'active') return false;
   const item = sub.items.data[0];
   if (item.current_period_end <= item.current_period_start) return false;
@@ -769,7 +773,7 @@ const pendingPaymentRead = (event: Stripe.Event, sub: Stripe.Subscription) => {
       referenceId(invoice.customer) === referenceId(sub.customer) &&
       invoiceSubscriptionId(invoice, sub.livemode) === sub.id &&
       (invoice.billing_reason === 'subscription_create' || invoice.billing_reason === 'subscription_cycle') &&
-      (invoice.status === 'open' || (invoice.status === 'paid' && invoice.amount_due > 0 &&
+      (invoice.status === 'draft' || invoice.status === 'open' || (invoice.status === 'paid' && invoice.amount_due > 0 &&
         invoice.amount_paid === invoice.amount_due)));
 };
 

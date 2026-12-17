@@ -685,6 +685,161 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     expect(await status(org)).toBe('ended');
   });
 
+  // OURS (2026-12-17): a paid cycle can arrive ahead of the
+  // subscription status or invoice finalisation, even after settlement.
+  it.each(['unpaid', 'draft'])('bounds a paid Standard cycle with a stale %s read', async kind => {
+    vi.useFakeTimers({ toFake: ['Date'], now: base + 3600_000 });
+    const { org, id, buy, bind, payment, paid, read, invoice, notice, overview } = await standardFixture();
+    await buy();
+    await bind();
+    await payment();
+    const before = await revision(org);
+    const start = invoice.lines.data[0].period.end;
+    const next = structuredClone(paid);
+    const bill = next.latest_invoice as Stripe.Invoice;
+    bill.billing_reason = 'subscription_cycle';
+    bill.id = bill.lines.data[0].invoice = bill.payments!.data[0].invoice = 'in_next';
+    next.items.data[0].current_period_start = bill.lines.data[0].period.start = start;
+    next.items.data[0].current_period_end = bill.lines.data[0].period.end = start + 30 * 86400;
+    const send = signed('invoice.paid', { ...bill, ...notice, metadata: { note: 'PRIVATE' } }, false, start);
+    const stale = structuredClone(next);
+    if (kind === 'unpaid') stale.status = 'unpaid';
+    Object.assign(stale.latest_invoice!, { status: kind === 'draft' ? 'draft' : 'open',
+      payments: { data: [] }, amount_paid: 0, amount_remaining: bill.amount_due });
+    read.mockResolvedValue(stale as never);
+    for (const ms of [0, 86399999, 86400000, 86400001]) {
+      vi.setSystemTime(start * 1000 + ms);
+      errorLog.mockClear();
+      expect(await send()).toEqual(ms < 86400000 ? { ok: false, retry: true } : OK);
+      expect(errorLog).toHaveBeenCalledTimes(ms < 86400000 ? 0 : 1);
+      if (ms >= 86400000) {
+        expect(errorLog).toHaveBeenCalledWith(expect.stringContaining(
+          `Reconcile renewal Standard Stripe payment for org=${org} subscription=${id} event=evt_`));
+        expect(JSON.stringify(errorLog.mock.calls)).not.toContain('PRIVATE');
+      }
+      expect(await revision(org)).toBe(before);
+      expect(await main.plans.current(org)).toMatchObject({ status: 'ended', row: {
+        plan: paid.metadata.plan, externalId: id, standardPaidThrough: new Date(start * 1000),
+      } });
+      expect((await overview()).billing).toMatchObject({ canManage: true, canChange: false });
+      await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+      await expect(main.plans.assertCanAddChannel(org)).rejects.toMatchObject({ status: 403 });
+    }
+    read.mockResolvedValue(next as never);
+    expect(await send()).toEqual(OK);
+    await main.plans.claim(org, 'postsScheduled');
+    expect(await send()).toEqual(OK);
+    expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+  });
+
+  it.each(['canceled', 'incomplete_expired'])('honours a terminal %s read on a paid Standard cycle', async end => {
+    const { org, id, buy, bind, payment, paid, invoice, notice, read } = await standardFixture();
+    await buy();
+    await bind();
+    await payment();
+    invoice.billing_reason = 'subscription_cycle';
+    const send = signed('invoice.paid', { ...invoice, ...notice });
+    read.mockResolvedValue({ ...paid, status: end, ended_at: inSeconds(new Date()) } as never);
+    expect(await send()).toEqual(OK);
+    expect(await records(id)).toEqual([{ organizationId: org, state: 'ended', terminal: true }]);
+    read.mockResolvedValue(paid as never);
+    expect(await send()).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+  });
+
+  // An end before any paid sighting settles the page without making
+  // this subscription current. Recovery still needs fresh payment proof.
+  const endedBeforePayment = async (replacement: boolean, end: 'unpaid' | 'paused') => {
+    const f = await standardFixture();
+    const { org, paid, plan, metadata, buy, bind, payment, read, create, complete, cancel } = f;
+    await buy();
+    await bind();
+    let target = paid;
+    if (replacement) {
+      await payment();
+      read.mockResolvedValue({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
+      expect(await cancel()).toEqual(OK);
+      target = paidSubscription({ id: 'sub_' + randomUUID(), metadata }, plan, 'usd');
+      const page = { ...complete, id: 'cs_' + randomUUID(), subscription: target.id };
+      create.mockResolvedValue({ ...page, url: 'https://fixture.invalid/return' } as never);
+      await buy();
+      expect(await signed('checkout.session.completed', page)()).toEqual(OK);
+    }
+    const ended: Stripe.Subscription = { ...target, status: end, latest_invoice: null };
+    read.mockResolvedValueOnce(ended as never);
+    expect(await signed('customer.subscription.updated', ended)()).toEqual(OK);
+    const where = { organizationId: org, externalId: target.id };
+    expect(await main.db.oursBillingSubscription.findFirstOrThrow({ where })).toMatchObject({
+      state: 'ended', decided: true, terminal: false, liveRevision: 0,
+    });
+    expect((await main.plans.current(org)).row.externalId).toBe(replacement ? paid.id : null);
+    read.mockResolvedValue(target as never);
+    return { ...f, target, where };
+  };
+
+  it.each([false, true].flatMap(replacement => (['unpaid', 'paused'] as const).flatMap(end =>
+    ['cycle', 'omitted', 'early'].map(reason => ({ replacement, end, reason })))))
+  ('activates Standard after $end before payment ($reason, replacement=$replacement)', async c => {
+    vi.useFakeTimers({ toFake: ['Date'], now: base + 3600_000 });
+    const { org, target, notice, read, paid, payment } = await endedBeforePayment(c.replacement, c.end);
+    const bill = target.latest_invoice as Stripe.Invoice;
+    const period = bill.lines.data[0].period;
+    if (c.reason !== 'early') {
+      bill.billing_reason = 'subscription_cycle';
+      bill.id = bill.lines.data[0].invoice = bill.payments!.data[0].invoice = 'in_cycle';
+      target.items.data[0].current_period_start = period.start = period.end;
+      target.items.data[0].current_period_end = period.end = period.start + 30 * 86400;
+      vi.setSystemTime(period.start * 1000);
+    }
+    const send = signed('invoice.paid', { ...bill, ...notice, subscription: target.id,
+      billing_reason: c.reason === 'cycle' ? 'subscription_cycle' : undefined });
+    const before = await revision(org);
+    read.mockResolvedValueOnce({ ...target, latest_invoice: null } as never);
+    expect(await send()).toEqual({ ok: false, retry: true });
+    expect(await revision(org)).toBe(before);
+    errorLog.mockClear();
+    expect(await send()).toEqual(OK);
+    expect(await main.plans.current(org)).toMatchObject({ status: 'active', row: {
+      externalId: target.id, standardPaidFrom: new Date(period.start * 1000), standardPaidThrough: new Date(period.end * 1000),
+    } });
+    await main.plans.claim(org, 'postsScheduled');
+    expect(await send()).toEqual(OK);
+    expect(errorLog).not.toHaveBeenCalled();
+    if (c.replacement) {
+      read.mockResolvedValue(paid as never);
+      await payment();
+      expect((await main.plans.current(org)).row.externalId).toBe(target.id);
+    }
+    expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+  });
+
+  it.each(['open page', 'second owner', 'terminal', 'duplicate page', 'other workspace', 'newer purchase'])
+  ('rejects Standard recovery before first payment with %s', async conflict => {
+    const { org, target, where, notice, id } = await endedBeforePayment(true, 'unpaid');
+    const data = { organizationId: org, paymentProvider: 'stripe' };
+    if (conflict === 'open page') await main.db.oursCheckoutReservation.create({ data });
+    if (conflict === 'second owner') await main.db.oursBillingSubscription.updateMany({
+      where: { ...data, externalId: id }, data: { terminal: false },
+    });
+    if (conflict === 'terminal') await main.db.oursBillingSubscription.updateMany({ where, data: { terminal: true } });
+    if (conflict === 'duplicate page' || conflict === 'other workspace') {
+      await main.db.oursCheckoutReservation.create({ data: {
+        ...data, organizationId: conflict === 'duplicate page' ? org : newOrg(), sessionDigest: randomUUID(),
+        outcome: 'completed', externalId: target.id, settledAt: new Date(),
+      } });
+    }
+    if (conflict === 'newer purchase') await main.db.oursCheckoutReservation.updateMany({
+      where: { ...data, externalId: id }, data: { createdAt: new Date(Date.now() + 60000) },
+    });
+    const before = await revision(org);
+    errorLog.mockClear();
+    expect(await signed('invoice.paid', { ...notice, subscription: target.id })()).toEqual(OK);
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('Reconcile Standard Stripe Checkout link'));
+    expect(await revision(org)).toBe(before);
+    expect((await main.plans.current(org)).row.externalId).toBe(id);
+    expect(await status(org)).toBe('ended');
+  });
+
   it('rejects Standard renewals for an unrelated open page or a superseded nonterminal link', async () => {
     const { org, buy, bind, payment, paid, read, notice, invoice } = await standardFixture();
     await buy();

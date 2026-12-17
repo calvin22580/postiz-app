@@ -935,7 +935,7 @@ export class PlanRepository {
           organizationId: orgId, paymentProvider: 'stripe', sessionDigest: { not: null },
           OR: [{ externalId, outcome: 'completed' }, { settledAt: null, outcome: null }],
         },
-        select: { externalId: true, settledAt: true },
+        select: { id: true, externalId: true, settledAt: true, createdAt: true },
       });
       const matches = pages.filter(page => page.externalId === externalId);
       if (matches.length > 1) return 'conflict';
@@ -950,18 +950,64 @@ export class PlanRepository {
         const other = { paymentProvider: 'stripe', externalId, NOT: { organizationId: orgId } };
         if (!page?.settledAt ||
             !(await tx.organization.count({ where: { id: orgId, deletedAt: null } })) ||
-            !(await tx.oursPlanSubscription.count({ where: {
-              ...where, ...(renewal && { plan: { in: [SCHEDULER_STANDARD.key, TRIAL_PLAN_KEY] }, closedAt: null }),
-            } })) ||
             !(await tx.oursBillingSubscription.count({ where: {
               ...where, decided: true, ...(renewal && { terminal: false }),
             } })) ||
             await this.hasOtherPlanOwner(tx, orgId, 'stripe', externalId) ||
             await tx.oursCheckoutReservation.count({ where: other, take: 1 })) return 'conflict';
+        const owner = renewal
+          ? await this.standardRenewalOwner(tx, orgId, externalId, page)
+          : await tx.oursPlanSubscription.count({ where });
+        if (!owner) return 'conflict';
       }
       if (page) return page.settledAt ? 'linked' : 'bound';
       return pages.some(page => !page.externalId) ? 'pending' : 'unknown';
     }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  // OURS (2026-12-17): before the first paid decision, an unpaid or
+  // paused end settles Checkout but leaves the trial on none or on the
+  // cancelled predecessor. Only the sole remaining subscription can recover.
+  private async standardRenewalOwner(
+    tx: Prisma.TransactionClient, orgId: string, externalId: string, page: { id: string; createdAt: Date }
+  ) {
+    const row = await tx.oursPlanSubscription.findFirst({
+      where: { organizationId: orgId, closedAt: null },
+      select: { plan: true, paymentProvider: true, externalId: true },
+    });
+    if (!row) return false;
+    if (row.paymentProvider === 'stripe' && row.externalId === externalId) {
+      return row.plan === SCHEDULER_STANDARD.key || row.plan === TRIAL_PLAN_KEY;
+    }
+    const first = row.paymentProvider === 'none' && row.externalId === null;
+    const replacement = row.paymentProvider === 'stripe' && !!row.externalId;
+    if (row.plan !== TRIAL_PLAN_KEY || !(first || replacement)) return false;
+
+    const where = { organizationId: orgId, paymentProvider: 'stripe' };
+    const records = await tx.oursBillingSubscription.findMany({
+      where, select: { externalId: true, state: true, decided: true, terminal: true },
+    });
+    // The discovery read itself can advance liveRevision before the
+    // second read. It does not turn an ended decision into a live one.
+    const prior = new Set<string>();
+    for (const record of records) {
+      if (!record.decided || record.state !== 'ended') return false;
+      if (record.externalId === externalId) continue; // checked nonterminal by the caller
+      if (!record.terminal) return false;
+      prior.add(record.externalId);
+    }
+    if (row.externalId && !prior.has(row.externalId)) return false;
+
+    const pages = await tx.oursCheckoutReservation.findMany({
+      where: {
+        ...where, id: { not: page.id },
+        OR: [{ settledAt: null }, { externalId: { not: null } }, { outcome: 'completed' }],
+      },
+      select: { externalId: true, settledAt: true, createdAt: true, outcome: true },
+    });
+    // An open, unaccounted-for or newer purchase makes this ambiguous.
+    return pages.every(p => p.settledAt && p.outcome === 'completed' && p.externalId &&
+      prior.has(p.externalId) && p.createdAt < page.createdAt);
   }
 
   // OURS (2026-12-17): a trial row can also mean unpaid or paused.
