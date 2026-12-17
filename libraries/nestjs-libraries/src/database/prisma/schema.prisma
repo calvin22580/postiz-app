@@ -2485,7 +2485,7 @@ model OursCalendarSave {
 model OursFacebookPilot {
   organizationId String   @id
   integrationId  String
-  pageId         String
+  pageId         String   @unique // OURS (2026-12-17): one pilot per numeric Page
   ownerId        String
   heldPostId     String?
   createdAt      DateTime @default(now())

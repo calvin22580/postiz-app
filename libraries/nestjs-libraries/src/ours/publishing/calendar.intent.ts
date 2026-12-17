@@ -12,14 +12,20 @@ export type IntentStore = Store & Pick<PrismaClient, '$transaction'>;
 type Destination = Pick<OursFacebookPilot, 'organizationId' | 'integrationId' | 'pageId' | 'ownerId'>;
 const submitted = new WeakMap<Edit, { ownerId: string; date: Date; hash: string }>();
 
+export const pageHoldMessage =
+  'Publishing is on hold. Check the Facebook Page and contact support before posting again.';
+
 export function conflict(): never {
   throw new ConflictException('This post is on hold. Check Calendar and the Page before making any changes.');
 }
 
-export function configuredDestination(organizationId: string, integrationId: string) {
+export function configuredDestination(organizationId: string, integrationId: string, pageId?: string) {
   try {
     const selected = JSON.parse(process.env.OURS_FACEBOOK_PILOT || 'null');
-    return Array.isArray(selected) && selected[0] === organizationId && selected[1] === integrationId;
+    return Array.isArray(selected) && (
+      (selected[0] === organizationId && selected[1] === integrationId) ||
+      (!!pageId && selected[2] === pageId)
+    );
   } catch {
     return false;
   }

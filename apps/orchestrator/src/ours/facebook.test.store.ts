@@ -21,3 +21,13 @@ export function client() {
   onTestFinished(() => db.$disconnect());
   return db;
 }
+
+// Tests reuse one fictional numeric Page on the disposable socket.
+export async function enrol(db: PrismaClient, data: {
+  organizationId: string; integrationId: string; pageId: string; ownerId: string;
+}) {
+  await db.oursFacebookPilot.create({ data });
+  onTestFinished(async () => {
+    await db.oursFacebookPilot.deleteMany({ where: data });
+  });
+}

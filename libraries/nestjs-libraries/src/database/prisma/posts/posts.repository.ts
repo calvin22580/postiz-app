@@ -1,4 +1,4 @@
-import { assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
+import { pageHoldMessage, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
@@ -101,6 +101,9 @@ export class PostsRepository {
         deletedAt: null,
       },
       select: {
+        // OURS (2026-12-17): scope frozen ID-only activity callbacks internally.
+        organizationId: true,
+        integration: { select: { providerIdentifier: true } },
         state: true,
       },
     });
@@ -185,6 +188,8 @@ export class PostsRepository {
     if (!error) {
       return null;
     }
+    // OURS (2026-12-17): allow only our fixed hold guidance through this filter.
+    if (error === pageHoldMessage) return pageHoldMessage;
     // the post may be live, but the platform never gave a final status
     if (
       error === 'Could not confirm the post status' ||

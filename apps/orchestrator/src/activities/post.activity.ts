@@ -1,7 +1,7 @@
 import { skippedCommentsMessage } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): terminal comment failure
 import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
 // OURS (2026-12-17): opt-in durable publishing guard.
-import { guardedPublish, recordHeldOutcome } from '../ours/guarded.publish';
+import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
 import {
@@ -163,6 +163,8 @@ export class PostActivity {
 
   @ActivityMethod()
   async updatePost(id: string, postId: string, releaseURL: string) {
+    // OURS (2026-12-17): a confirmed Calendar receipt already committed this update.
+    if (await guardedStatus(this.publishDb, this._postService, id, { releaseId: postId, releaseURL })) return;
     // OURS (2026-12-16): only the unsent comment failed, never its live parent.
     if (!releaseURL && postId === skippedCommentId(id)) {
       await this._postService.changeState(
@@ -593,7 +595,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async changeState(id: string, state: State, err?: any, body?: any) {
-    if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, id, body)) return; // OURS (2026-12-17): protect newer revisions and receipts
+    if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body)) return; // OURS (2026-12-17): protect newer revisions and receipts
     await this._postService.changeState(id, state, err, body);
   }
 

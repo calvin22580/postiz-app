@@ -2,7 +2,7 @@
 // Simulate Graph and Temporal. Never use a provider or an application DB URL.
 import { randomUUID } from 'node:crypto';
 import { occurrence } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
-import { client, pg } from './facebook.test.store';
+import { client, enrol, pg } from './facebook.test.store';
 import { type Integration, type Post } from '@prisma/client';
 import { Context } from '@temporalio/activity';
 import { ActivityFailure, RetryState, TimeoutFailure, TimeoutType } from '@temporalio/common';
@@ -72,7 +72,7 @@ it('leaves other providers alone', async () => {
   ).resolves.toBeUndefined();
 });
 
-async function fixture(enrolled = true) {
+async function fixture(enrolled = true, internalId = '123') {
   const db = client();
   const { id: organizationId } = await db.organization.create({
     data: { name: 'Example' },
@@ -83,7 +83,7 @@ async function fixture(enrolled = true) {
     name: 'Page',
     providerIdentifier: 'facebook',
     type: 'social',
-    internalId: '123',
+    internalId,
     token: 'fictional',
   };
   const integration = await db.integration
@@ -124,7 +124,7 @@ async function fixture(enrolled = true) {
         ownerId, publishDate: post.publishDate, approvedHash: occurrence(post.content, post.publishDate, post.image),
       },
     });
-    await db.oursFacebookPilot.create({ data: { organizationId, integrationId: integration.id, pageId: '123', ownerId } });
+    await enrol(db, { organizationId, integrationId: integration.id, pageId: '123', ownerId });
     vi.stubEnv('OURS_FACEBOOK_PILOT', activation);
   }
   const execution = { runId: 'run', workflowId: 'post_' + post.id };
@@ -201,11 +201,20 @@ pg('never retries or surfaces a transport failure', async () => {
   expect(JSON.parse(send.mock.calls[0][2])).toEqual({ message: 'Sample', published: true });
 });
 
-pg('leaves another tenant on the normal path with the same Page and text', async () => {
+pg('blocks ordinary fallback on the configured Page across businesses without exposing identities', async () => {
   const first = await fixture();
-  await first.run();
+  send.mockRejectedValueOnce(new Error('lost feed response'));
+  await expect(first.run()).rejects.toMatchObject(held);
   const second = await fixture(false);
-  await expect(second.run()).resolves.toBeUndefined();
+  const [organizationId, integrationId, pageId, ownerId] = JSON.parse(second.activation);
+  await expect(second.db.oursFacebookPilot.create({
+    data: { organizationId, integrationId, pageId, ownerId },
+  })).rejects.toMatchObject({ code: 'P2002' });
+  const failure = await second.run().catch(e => e);
+  expect(failure).toMatchObject(held);
+  for (const field of JSON.parse(first.activation)) expect(JSON.stringify(failure)).not.toContain(field);
+  const other = await fixture(false, '555');
+  await expect(other.run()).resolves.toBeUndefined();
   expect(send).toHaveBeenCalledTimes(1);
   expect(await second.db.oursFacebookPublish.count({ where: second.where })).toBe(0);
 });
@@ -387,7 +396,7 @@ pg('an ordinary root on the held destination never selects the provider, even wi
 });
 
 pg('a legacy workflow can use an unrelated channel but cannot acquire a pilot claim', async () => {
-  const unrelated = await fixture(false);
+  const unrelated = await fixture(false, '555');
   const bound = await fixture();
   vi.spyOn(Context, 'current').mockReturnValue({
     info: { workflowType: 'postWorkflowV105', workflowExecution: bound.execution },

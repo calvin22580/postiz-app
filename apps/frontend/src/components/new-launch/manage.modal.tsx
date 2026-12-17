@@ -1,5 +1,6 @@
 'use client';
 
+import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
 import React, {
   FC,
   ReactNode,
@@ -288,6 +289,14 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   const deletePost = useCallback(async () => {
     setLoading(true);
+    // OURS (2026-12-17): only close after every selected root confirms.
+    const remove = async (targets: typeof existingPosts) => {
+      const confirmed = await deleteCalendarPosts(fetch,
+        targets.map(p => ({ group: p.group, id: p.posts?.[0]?.id })),
+        message => toaster.show(message, 'warning'), mutate);
+      if (confirmed) (onClose || modal.closeAll)();
+      else setLoading(false);
+    };
     if (existingData.siblings?.length) {
       const hasPublished = existingPosts.some(
         (p) => p.posts?.[0]?.state === 'PUBLISHED'
@@ -349,16 +358,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         return;
       }
 
-      await Promise.all(
-        groups.map((group) =>
-          fetch(`/posts/${group}`, {
-            method: 'DELETE',
-          })
-        )
-      );
-      mutate();
-      (onClose || modal.closeAll)();
-      return;
+      return remove(existingPosts.filter(p => groups.includes(p.group!)));
     }
 
     if (
@@ -379,13 +379,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       setLoading(false);
       return;
     }
-    await fetch(`/posts/${existingData.group}`, {
-      method: 'DELETE',
-    });
-    mutate();
-    (onClose || modal.closeAll)();
-    return;
-  }, [existingData, mutate, modal, integrations, date, channelDates]);
+    return remove([existingData]);
+  }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t]);
 
   // OURS (2026-12-15): one retry history and submit lock per open editor.
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,

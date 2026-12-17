@@ -2,6 +2,7 @@
 // simulated Temporal dispatch and provider acceptance only.
 import 'reflect-metadata';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete';
 import { channelSaves, sendChannels } from '@gitroom/frontend/ours/calendar/calendar.save';
 import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +17,7 @@ import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.s
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { PostActivity } from '../activities/post.activity';
-import { client, pg } from './facebook.test.store';
+import { client, enrol, pg } from './facebook.test.store';
 import { sendPageRequest } from './facebook.feed';
 
 vi.mock('./facebook.feed', () => ({ sendPageRequest: vi.fn() }));
@@ -188,7 +189,7 @@ async function setup(message = 'Sample') {
   const editorGroup = makeId(10);
   const editorId = makeId(10);
   const activation = JSON.stringify([organizationId, id, '123', ownerId]);
-  await db.oursFacebookPilot.create({ data: { organizationId, integrationId: id, pageId: '123', ownerId } });
+  await enrol(db, { organizationId, integrationId: id, pageId: '123', ownerId });
   vi.stubEnv('OURS_FACEBOOK_PILOT', activation);
   const create = (w = a, content = message) =>
     w.save(id, editorGroup, editorId, saveId, '<p dir="auto">' + content + '</p>');
@@ -247,6 +248,10 @@ pg(
     await a.worker.postSocialPending(root.integration, [root]);
     expect(a.fallback).toHaveBeenCalledTimes(1);
     expect(send).not.toHaveBeenCalled();
+    await a.worker.updatePost(root.id, 'other', 'https://example.invalid/other');
+    expect(await db.post.findFirst({ where: { ...where, id: root.id } })).toMatchObject({
+      state: 'PUBLISHED', releaseId: 'other',
+    });
     await b.controller.deletePost(org, root.group);
     expect(await db.post.count({ where: { ...where, deletedAt: null } })).toBe(1);
   }
@@ -325,7 +330,7 @@ pg.each([true, false])(
     await expect(b.worker.postSocialPending(root.integration, [root])).rejects.toMatchObject(held);
     vi.stubEnv('OURS_FACEBOOK_PILOT', activation);
     if (confirmed) await a.worker.updatePost(post.id, ok.id, ok.permalink_url);
-    else await a.worker.changeState(post.id, 'ERROR', 'Simulated lost response');
+    else await a.worker.changeState(post.id, 'ERROR', 'Simulated lost response', [root]);
     await expect(replace()).rejects.toMatchObject(refused);
     await expect(b.controller.deletePost(org, post.group)).rejects.toMatchObject(refused);
     expect(await other.post.findFirst({ where: { ...where, id: post.id } })).toMatchObject({
@@ -580,4 +585,173 @@ pg('refuses missing or different owners and unsupported actions before any durab
   expect(await db.oursCalendarSave.count({ where })).toBe(0);
   expect(await db.oursFacebookIntent.count({ where })).toBe(0);
   expect(a.workflow).not.toHaveBeenCalled();
+});
+
+pg.each(['before', 'after'])('V112 failure %s receipt commit cannot hide publication', async order => {
+  const { db, other, org, a, b, where, create } = await setup();
+  const [{ postId }] = await create();
+  const [root] = await a.worker.getPostsList(org.id, postId);
+  due(postId);
+  const fail = () => b.worker.changeState(postId, 'ERROR', 'lost ACK', [root]);
+  const read = () => other.post.findFirstOrThrow({ where: { ...where, id: postId } });
+  let snapshot = root;
+  send.mockImplementationOnce(async () => {
+    if (order === 'before') {
+      await fail();
+      expect(await read()).toMatchObject({ state: 'ERROR', error: expect.stringContaining('on hold') });
+      [snapshot] = await b.worker.getPostsList(org.id, postId);
+    }
+    return ok;
+  });
+  await a.worker.postSocialPending(root.integration, [root]);
+  const published = await read();
+  const row = await db.oursFacebookPublish.findFirstOrThrow({ where });
+  expect(row.confirmedAt).toBeInstanceOf(Date);
+  expect(published).toMatchObject({ state: 'PUBLISHED', error: null, publishedAt: row.confirmedAt,
+    releaseId: ok.id, releaseURL: ok.permalink_url });
+  expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: null });
+  await fail();
+  await b.worker.changeState(postId, 'ERROR', 'No Post');
+  const [current] = await b.worker.getPostsList(org.id, postId);
+  await b.worker.changeState(postId, 'ERROR', 'Already posted', [current]);
+  for (const post of [root, snapshot, current]) {
+    await expect(b.worker.postSocialPending(post.integration, [post])).resolves.toMatchObject([{ postId: ok.id }]);
+    await b.worker.updatePost(postId, ok.id, ok.permalink_url);
+  }
+  await expect(b.worker.updatePost(postId, '123_999', ok.permalink_url)).rejects.toThrow('receipt');
+  await expect(b.worker.updatePost(postId, ok.id, ok.permalink_url + '1')).rejects.toThrow('receipt');
+  expect(await read()).toEqual(published);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(b.fallback).not.toHaveBeenCalled();
+});
+
+pg.each(['content', 'marker'])('Calendar %s mismatch after acceptance rolls back the receipt and keeps the Page reserved', async drift => {
+  const { db, other, org, a, b, where, create } = await setup();
+  const [{ postId }] = await create();
+  const [root] = await a.worker.getPostsList(org.id, postId);
+  due(postId);
+  send.mockImplementationOnce(async () => {
+    if (drift === 'marker') await other.oursCalendarSave.deleteMany({ where });
+    else await other.post.updateMany({ where: { ...where, id: postId }, data: { content: 'Drift' } });
+    return ok;
+  });
+  for (const { worker } of [a, b]) {
+    await expect(worker.postSocialPending(root.integration, [root])).rejects.toMatchObject(held);
+  }
+  await expect(b.worker.updatePost(postId, ok.id, ok.permalink_url)).rejects.toThrow('receipt');
+  expect(await db.oursFacebookPublish.findFirst({ where })).toMatchObject({ confirmedAt: null, releaseId: null });
+  expect(await db.oursFacebookIntent.findFirst({ where })).toMatchObject({ state: 'HELD' });
+  expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: postId });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+pg.each([
+  { post_id: ok.id, published: true }, { post_id: ok.id }, { published: true },
+  { published: 'false' }, { permalink_url: ok.permalink_url }, { is_published: true },
+])('contradictory private upload %j holds without a feed request', async evidence => {
+  const { db, org, where, a, b, submit } = await withPhoto();
+  const [{ postId }] = await submit();
+  const [root] = await a.worker.getPostsList(org.id, postId);
+  due(postId);
+  send.mockResolvedValueOnce({ id: '987', ...evidence }).mockResolvedValue(ok);
+  for (const { worker } of [a, b]) {
+    await expect(worker.postSocialPending(root.integration, [root])).rejects.toMatchObject(held);
+  }
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][3]).toBe(true);
+  expect(await db.oursFacebookPublish.findFirst({ where })).toMatchObject({ confirmedAt: null, photoId: null });
+  expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: postId });
+});
+
+pg('Calendar returns the fixed hold warning and filters unrecognised raw error text', async () => {
+  const { db, org, where, a, b, create } = await setup();
+  const [{ postId }] = await create();
+  const [root] = await a.worker.getPostsList(org.id, postId);
+  due(postId);
+  const range = () => b.repo.getPosts(org.id, {
+    startDate: '2098-07-12', endDate: '2098-07-13', customer: undefined,
+  });
+  send.mockRejectedValueOnce(new Error('private detail'));
+  await expect(a.worker.postSocialPending(root.integration, [root])).rejects.toMatchObject(held);
+  await a.worker.changeState(postId, 'ERROR', 'private detail', [root]);
+  const [card] = await range();
+  expect(card.error).toBe('Publishing is on hold. Check the Facebook Page and contact support before posting again.');
+  await db.post.updateMany({ where: { ...where, id: postId }, data: { error: card.error + ' private detail' } });
+  expect((await range())[0].error).toBeNull();
+});
+
+pg.each(['cancel first', 'claim first', 'lost reply', 'stale group'])(
+  'Calendar deletion confirms only the matching committed root, %s', async order => {
+    const { a, b, create, org, db, where } = await setup();
+    const [{ postId }] = await create();
+    const [root] = await a.worker.getPostsList(org.id, postId);
+    due(postId);
+    const warn = vi.fn();
+    const refresh = vi.fn();
+    const group = order === 'stale group' ? 'obsolete' : root.group;
+    const request = vi.fn(async () => {
+      try {
+        const reply = await b.controller.deletePost(org, group);
+        if (order === 'lost reply') throw new Error('lost');
+        return Response.json(reply);
+      } catch (error) {
+        if (error instanceof Error && 'status' in error && error.status === 409) return Response.json({}, { status: 409 });
+        throw error;
+      }
+    });
+    const remove = () => deleteCalendarPosts(request, [{ group, id: postId }], warn, refresh);
+    const run = () => a.worker.postSocialPending(root.integration, [root]);
+    if (order === 'claim first') {
+      send.mockImplementationOnce(async () => {
+        expect(await remove()).toBe(false);
+        return ok;
+      });
+      await expect(run()).resolves.toMatchObject([{ postId: ok.id }]);
+    } else {
+      expect(await remove()).toBe(order === 'cancel first');
+      if (order !== 'stale group') await expect(run()).rejects.toMatchObject(held);
+    }
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    if (order === 'cancel first') expect(warn).not.toHaveBeenCalled();
+    else expect(warn).toHaveBeenCalledWith('Cancellation was not confirmed. Check the Page before posting again.');
+    const cancelled = order === 'cancel first' || order === 'lost reply';
+    expect(!!(await db.post.findFirstOrThrow({ where })).deletedAt).toBe(cancelled);
+    expect(send).toHaveBeenCalledTimes(order === 'claim first' ? 1 : 0);
+  }
+);
+
+pg('a timeout during private upload cannot turn a subsequent confirmed feed into a Calendar failure', async () => {
+  const { db, org, where, a, b, submit } = await withPhoto();
+  const [{ postId }] = await submit();
+  const [root] = await a.worker.getPostsList(org.id, postId);
+  due(postId);
+  send.mockImplementationOnce(async () => {
+    await expect(b.controller.deletePost(org, root.group)).rejects.toMatchObject(refused);
+    await b.worker.changeState(postId, 'ERROR', 'timeout', [root]);
+    return { id: '987', published: false };
+  }).mockResolvedValueOnce(ok);
+  await expect(a.worker.postSocialPending(root.integration, [root])).resolves.toMatchObject([{ postId: ok.id }]);
+  expect(await db.post.findFirst({ where })).toMatchObject({
+    state: 'PUBLISHED', deletedAt: null, releaseId: ok.id, error: null,
+  });
+  expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: null });
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+pg('a disabled worker failure holds the due revision without a claim or provider call', async () => {
+  const { db, org, where, a, b, activation, create } = await setup();
+  const [{ postId }] = await create();
+  const [root] = await a.worker.getPostsList(org.id, postId);
+  due(postId);
+  vi.stubEnv('OURS_FACEBOOK_PILOT', undefined);
+  await expect(a.worker.postSocialPending(root.integration, [root])).rejects.toMatchObject(held);
+  await b.worker.changeState(postId, 'ERROR', 'disabled', [root]);
+  vi.stubEnv('OURS_FACEBOOK_PILOT', activation);
+  await expect(a.worker.postSocialPending(root.integration, [root])).rejects.toMatchObject(held);
+  expect(await db.post.findFirst({ where })).toMatchObject({ state: 'ERROR' });
+  expect(await db.oursFacebookIntent.findFirst({ where })).toMatchObject({ state: 'HELD' });
+  expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: null });
+  expect(await db.oursFacebookPublish.count({ where })).toBe(0);
+  expect(send).not.toHaveBeenCalled();
 });

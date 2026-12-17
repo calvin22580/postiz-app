@@ -44,6 +44,7 @@ const wire = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.spyOn(repository, 'getPostState').mockResolvedValue(published as any); // OURS (2026-12-17): unrelated status lookup
   db.findUnique.mockResolvedValue(published);
   db.update.mockResolvedValue(published);
   db.updateMany.mockResolvedValue({ count: 2 });

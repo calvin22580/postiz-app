@@ -1,6 +1,6 @@
 // OURS (2026-12-17): existing V112 input and result, one claim per Calendar root.
 import { Context } from '@temporalio/activity';
-import type { Integration, Post, PrismaClient } from '@prisma/client';
+import type { Integration, Post, Prisma, PrismaClient } from '@prisma/client';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import type {
   PostDetails,
@@ -8,7 +8,7 @@ import type {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import {
   activePage, approvedPhoto, enabled, occurrence,
-  configuredDestination,
+  configuredDestination, pageHoldMessage,
   plainPageSettings,
 } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import { sendPageRequest } from './facebook.feed';
@@ -70,7 +70,7 @@ export async function publishPage(
     if (!pilot && !intent) {
       // Only a completed negative lookup permits legacy dispatch. Even an
       // old group or a removed pilot row cannot release a previous claim.
-      if (configuredDestination(organizationId, integrationId) ||
+      if (configuredDestination(organizationId, integrationId, pageId) ||
           await db.oursFacebookIntent.findFirst({
             where: { organizationId, OR: [{ postId }, { integrationId }, { pageId }] },
           }) ||
@@ -84,8 +84,8 @@ export async function publishPage(
         intent.ownerId !== pilot.ownerId || intent.integrationId !== integrationId || intent.pageId !== pageId ||
         workflowType !== 'postWorkflowV112' || workflowId !== 'post_' + postId || !runId ||
         posts.length !== 1 || mapped.length !== 1 || item.id !== postId ||
-        post.creationMethod !== 'WEB' || post.state !== 'QUEUE' || post.intervalInDays !== null ||
-        post.releaseId !== null || !post.group || post.group !== intent.postGroup ||
+        post.creationMethod !== 'WEB' || post.intervalInDays !== null ||
+        !post.group || post.group !== intent.postGroup ||
         +intent.publishDate !== +new Date(post.publishDate) || +intent.publishDate > Date.now() ||
         item.message !== post.content || !plainPageSettings(item.settings) ||
         JSON.stringify(item.settings) !== post.settings ||
@@ -98,13 +98,33 @@ export async function publishPage(
       const { releaseId, releaseURL } = receipt(pageId, id, url);
       return [{ id: postId, postId: releaseId, releaseURL, status: 'success' as const }];
     };
+    const calendar: Prisma.PostWhereInput = {
+      organizationId, id: postId, integrationId, group: postGroup, creationMethod: 'WEB',
+      content: item.message, publishDate: intent.publishDate, image: post.image, settings: post.settings,
+      deletedAt: null, intervalInDays: null,
+      parentPostId: null, automationId: null,
+    };
+    const unpublished: Prisma.PostWhereInput = {
+      publishedAt: null, releaseId: null, releaseURL: null,
+    };
     if (intent.state === 'CONFIRMED') {
+      // A retry can carry the original snapshot or a freshly loaded publication.
+      // Validate both against durable evidence without entering either HTTP path.
       const row = await db.oursFacebookPublish.findFirst({ where: key });
       if (!row?.confirmedAt || !!row.photoId !== !!JSON.parse(post.image).length ||
           !await db.oursCalendarSave.findFirst({ where: { organizationId, integrationId, saveId } })) hold();
-      return success(row.releaseId, row.releaseURL);
+      const result = success(row.releaseId, row.releaseURL);
+      if (post.state === 'PUBLISHED'
+        ? post.releaseId !== row.releaseId || post.releaseURL !== row.releaseURL
+        : !['QUEUE', 'ERROR'].includes(post.state) || post.releaseId !== null || post.releaseURL !== null) hold();
+      if (!await db.post.findFirst({
+        where: { ...calendar, state: 'PUBLISHED', releaseId: row.releaseId, releaseURL: row.releaseURL,
+          publishedAt: row.confirmedAt }, select: { id: true },
+      })) hold();
+      return result;
     }
-    if (intent.state !== 'QUEUED') hold();
+    if (intent.state !== 'QUEUED' || post.state !== 'QUEUE' ||
+        post.releaseId !== null || post.releaseURL !== null || post.publishedAt !== null) hold();
 
     // HELD is committed before the first HTTP byte. A worker exit, timeout,
     // malformed result or lost DB acknowledgement cannot reopen the claim.
@@ -122,10 +142,7 @@ export async function publishPage(
               organization: { deletedAt: null } }, select: { id: true },
           }) || !await tx.post.findFirst({
             where: {
-              organizationId, id: postId, integrationId, group: postGroup, state: 'QUEUE', creationMethod: 'WEB',
-              content: item.message, publishDate: intent.publishDate, image: post.image, settings: post.settings,
-              deletedAt: null, intervalInDays: null, parentPostId: null, automationId: null,
-              publishedAt: null, releaseId: null, releaseURL: null,
+              ...calendar, ...unpublished, state: 'QUEUE',
               childrenPost: { none: { organizationId, deletedAt: null } }, integration: activePage(intent),
             }, select: { id: true },
           })) hold();
@@ -139,6 +156,11 @@ export async function publishPage(
     let photoId: string;
     if (photo) {
       const upload = await sendPageRequest(pageId, token, JSON.stringify({ url: photo, published: false }), true);
+      // Only the private upload ID is expected. A post ID, permalink, public
+      // flag or unknown extra evidence must stop before the public request.
+      if (!upload || typeof upload !== 'object' || Array.isArray(upload) ||
+          Object.keys(upload).some(key => key !== 'id' && key !== 'published') ||
+          ('published' in upload && upload.published !== false)) hold();
       photoId = graphId(upload);
       if (!/^\d+$/.test(photoId) || (await db.oursFacebookPublish.updateMany({
         where: { ...key, runId, photoId: null, confirmedAt: null }, data: { photoId },
@@ -151,17 +173,27 @@ export async function publishPage(
     const confirmed = receipt(pageId, graphId(result),
       result && typeof result === 'object' && 'permalink_url' in result && result.permalink_url);
     await db.$transaction(async tx => {
+      if (!await tx.oursCalendarSave.findFirst({ where: { organizationId, integrationId, saveId } })) hold();
+      const confirmedAt = new Date();
       const saved = await tx.oursFacebookPublish.updateMany({
         where: { ...key, runId, confirmedAt: null, releaseId: null, releaseURL: null, photoId: photoId ?? null },
-        data: { ...confirmed, confirmedAt: new Date() },
+        data: { ...confirmed, confirmedAt },
       });
       const settled = await tx.oursFacebookIntent.updateMany({
-        where: { ...binding, state: 'HELD' }, data: { state: 'CONFIRMED' },
+        where: { ...binding, state: 'HELD', publishDate: intent.publishDate }, data: { state: 'CONFIRMED' },
+      });
+      // A matching workflow timeout may have recorded a hold while Graph
+      // was in flight. Both writers lock the intent before the Calendar row.
+      const published = await tx.post.updateMany({
+        where: { ...calendar, ...unpublished, OR: [
+          { state: 'QUEUE' }, { state: 'ERROR', error: pageHoldMessage },
+        ] },
+        data: { ...confirmed, state: 'PUBLISHED', publishedAt: confirmedAt, error: null },
       });
       const cleared = await tx.oursFacebookPilot.updateMany({
         where: { organizationId, integrationId, pageId, ownerId, heldPostId: postId }, data: { heldPostId: null },
       });
-      if (saved.count !== 1 || settled.count !== 1 || cleared.count !== 1) hold();
+      if (saved.count !== 1 || settled.count !== 1 || published.count !== 1 || cleared.count !== 1) hold();
     });
     return success(confirmed.releaseId, confirmed.releaseURL);
   } catch {
