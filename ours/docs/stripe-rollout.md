@@ -77,6 +77,10 @@ details out of the evidence.
 
 ## Local Standard subscription rehearsal
 
+<!-- OURS (2026-12-17): optional isolated entitlement checks. -->
+For a named test pilot, see the [Autumn scheduler rehearsal](autumn-scheduler.md).
+Stripe still owns the only checkout and receipt.
+
 <!-- OURS (2026-12-17): local only. No hosted sales approval. -->
 
 Use an isolated database. Leave `OURS_SCHEDULER_STANDARD_MODE` unset for

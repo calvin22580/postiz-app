@@ -1,3 +1,5 @@
+// OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
+import { afterCommit, reconcile, save, type SchedulerHold } from './autumn/scheduler';
 // OURS: the signed-in editor saves each channel before moving to the next.
 import { calendarAlreadySaved, type CalendarAttempt } from './calendar.attempt';
 import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
@@ -99,9 +101,10 @@ export class CalendarRepository {
   // same snapshot as the upsert. A competing write then aborts this channel.
   async save<T>(
     orgId: string, before: SavedPost | undefined, write: (tx: Prisma.TransactionClient) => Promise<T>,
-    member?: CalendarMember, edit?: CalendarEdit, reserved?: StandardReservation
+    member?: CalendarMember, edit?: CalendarEdit, reserved?: StandardReservation, hold?: SchedulerHold
   ) {
     if (before?.creationMethod === 'MCP' && !member) throw calendarConflict();
+    const proof = hold && await reconcile(this._transaction.model, orgId);
     const conflict = member ? calendarConflict : () => new ConflictException('This post changed. Refresh your calendar and try again.');
     const attempt = (retry: boolean) => this._transaction.model.$transaction(async (tx) => {
       // A preflight miss cannot authorise a write. Insert first, so even
@@ -142,9 +145,10 @@ export class CalendarRepository {
       // Check time again after any post and access locks.
       const billing = reserved && await lockStandard(tx, orgId);
       if (billing) requirePayment(billing, reserved);
-      const result = await write(tx);
-      if (edit?.attempt && !savedRootId(result)) throw conflict();
+      const result = proof ? await save(tx, orgId, proof, hold, write) : await write(tx);
+      if ((edit?.attempt || (hold && (edit || !before))) && !savedRootId(result)) throw conflict();
       if (member) await lockCalendarAccess(tx, orgId, member);
+      if (proof && Date.now() >= proof.through) throw conflict();
       if (billing) requirePayment(billing, reserved);
       return result;
     }, { isolationLevel: 'RepeatableRead' });
@@ -152,7 +156,9 @@ export class CalendarRepository {
     // confirmations, provider work and workflow dispatch are outside it.
     for (const retry of [false, true]) {
       try {
-        return await attempt(retry);
+        const result = await attempt(retry);
+        if (proof) await afterCommit(this._transaction.model, orgId);
+        return result;
       } catch (error) {
         if (edit?.attempt && error instanceof Prisma.PrismaClientKnownRequestError) {
           // Check outside the aborted snapshot. Another unique constraint

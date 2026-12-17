@@ -1,3 +1,6 @@
+// OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
+import { guardedWrite } from './autumn/scheduler';
+import { selected } from './autumn/scheduler.api';
 // OURS (2026-12-17): a request can spend time in OAuth, validation or
 // another transaction after preflight. Recheck before committing the write.
 import { HttpException } from '@nestjs/common';
@@ -37,6 +40,7 @@ async function guarded<T>(
   db: Store, tx: Tx | undefined, organizationId: string, write: (client?: Tx) => Promise<T>,
   exempt: (client: Tx) => Promise<boolean>, channels = false
 ) {
+  if (selected(organizationId)) return guardedWrite(db, tx, organizationId, write, exempt, channels);
   const plan = await (tx ?? db).oursPlanSubscription.findUnique({ where: { organizationId }, select });
   if (!plan || !needsStandardPeriod(plan)) return write(tx);
   const run = async (client: Tx) => {

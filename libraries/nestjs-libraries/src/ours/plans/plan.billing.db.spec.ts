@@ -1,3 +1,7 @@
+// OURS (2026-12-17): exercise sandbox entitlements alongside signed receipts.
+import { enableScheduler } from './autumn/scheduler.fixture';
+import { CalendarRepository } from './calendar.repository';
+import { standardConnection, standardSchedule } from './standard.write';
 // OURS: the billing order rules on a real PostgreSQL (pre-launch,
 // 12/12/2026). The plan row each decision locks first, and the billing
 // revision on it, are what keep webhooks for one organisation in the order
@@ -313,6 +317,216 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     return { org, id, customer, metadata, owner, plan, price, page, paid, invoice, client, getOwner, read, create,
       overview, notice, payment, complete, bind, cancel, buy };
   };
+
+  it('keeps Autumn out of Stripe activation and denies missing proof, mismatches and cancellation', async () => {
+    const { org, buy, bind, payment, create, overview, read, paid, cancel } = await standardFixture();
+    const { calls, customers, control, plans } = enableScheduler(org);
+    const access = () => main.plans.assertActive(org);
+    await overview();
+    await access();
+    expect([...customers.values()][0].grants.map(b => b.included_grant)).toEqual([3, 15]);
+    const before = calls.length;
+    control.offline = true;
+    await buy();
+    await bind();
+    expect(await payment()).toEqual(OK);
+    expect(await payment()).toEqual(OK);
+    expect(await overview()).toMatchObject({ plan: { status: 'active' }, plans: [], billing: { canManage: true } });
+    expect(calls).toHaveLength(before);
+    expect(create).toHaveBeenCalledTimes(1);
+    await expect(access()).rejects.toMatchObject({ status: 503 });
+    control.offline = false;
+    control.slug = 'wrong-project';
+    await expect(access()).rejects.toMatchObject({ status: 503 });
+    expect(calls.at(-1)).toBe('organization.get');
+    control.slug = 'kanosena';
+    const where = { organizationId: org };
+    const row = await main.db.oursPlanSubscription.findUniqueOrThrow({ where });
+    await main.db.oursPlanSubscription.update({ where, data: { standardPaidThrough: null } });
+    await expect(access()).rejects.toMatchObject({ status: 403 });
+    await main.db.oursPlanSubscription.update({ where, data: { standardPaidThrough: row.standardPaidThrough } });
+    const checkout = await main.db.oursCheckoutReservation.findFirstOrThrow({ where });
+    await main.db.oursCheckoutReservation.updateMany({ where, data: { settledAt: null } });
+    await expect(access()).rejects.toMatchObject({ status: 403 });
+    await main.db.oursCheckoutReservation.updateMany({ where, data: { settledAt: checkout.settledAt } });
+    plans[1].price = 29;
+    await expect(access()).rejects.toMatchObject({ status: 503 });
+    expect(customers.size).toBe(1);
+    plans[1].price = null;
+    await access();
+    const grants = [...customers.values()][1].grants;
+    expect(grants.map(b => [b.included_grant, b.expires_at])).toEqual([
+      [5, +row.standardPaidThrough], [1_000_000, +row.standardPaidThrough],
+    ]);
+    grants[1].expires_at++;
+    await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 503 });
+    grants[1].expires_at--;
+    grants[1].usage++;
+    grants[1].remaining--;
+    await expect(main.plans.assertCanAddChannel(org)).rejects.toMatchObject({ status: 503 });
+    expect(calls).not.toContain('balances.update');
+    read.mockResolvedValue({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
+    expect(await cancel()).toEqual(OK);
+    const after = calls.length;
+    await expect(access()).rejects.toMatchObject({ status: 403 });
+    expect(calls).toHaveLength(after);
+    expect(calls.some(m => m.startsWith('billing.'))).toBe(false);
+  });
+
+  it('consumes each Autumn hold only with the saved channel, including lost replies and exhaustion', async () => {
+    const { org, overview } = await standardFixture();
+    const { calls, customers, control } = enableScheduler(org);
+    const claim = () => main.plans.claim(org, 'postsScheduled');
+    const store = { model: main.db } as never;
+    const calendar = new CalendarRepository(store, store);
+    await overview();
+    await expect(main.plans.claim(org, 'rewrites')).rejects.toMatchObject({ status: 403 });
+    control.lose = 'balances.create';
+    await expect(claim()).rejects.toMatchObject({ status: 503 });
+    const ticket = await claim();
+    expect(calls.filter(m => m === 'balances.create')).toHaveLength(2);
+    const save = (hold = ticket.schedulerHold, abort = false) => calendar.save(org, undefined, async tx =>
+      standardSchedule(main.db, tx, org, { id: 'new' }, async () => {
+        if (abort) throw Error('rollback');
+        return { posts: [{ id: 'fictional' }] };
+      }), undefined, undefined, undefined, hold);
+    await expect(save(ticket.schedulerHold, true)).rejects.toThrow('rollback');
+    expect((await main.repo.getUsage(org, 'trial')).postsScheduled).toBeUndefined();
+    control.lose = 'balances.update';
+    await save();
+    await expect(save()).rejects.toMatchObject({ status: 403 });
+    await main.plans.giveBack(org, ticket);
+    await main.plans.giveBack(org, ticket);
+    expect((await main.repo.getUsage(org, 'trial')).postsScheduled).toBe(1);
+    expect(calls.filter(m => m === 'balances.update')).toHaveLength(1);
+    const where = { organizationId: org, period: 'trial', metric: 'postsScheduled' };
+    await main.db.oursUsageCounter.updateMany({ where, data: { used: 14 } });
+    const last = await Promise.allSettled([claim(), claim()]);
+    expect(last.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    const won = last.find(r => r.status === 'fulfilled');
+    if (won?.status !== 'fulfilled') throw Error('No reservation');
+    control.stale = true;
+    await save(won.value.schedulerHold);
+    expect([...customers.values()][0].grants[1]).toMatchObject({ usage: 15, remaining: 0, status: 'expired' });
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    expect(calls.filter(m => m === 'balances.create')).toHaveLength(2);
+    expect((await main.repo.getUsage(org, 'trial')).postsScheduled).toBe(15);
+  });
+
+  it('serialises Autumn channel additions, frees removed seats and recovers abandoned holds', async () => {
+    const { org, overview } = await standardFixture();
+    const { customers, calls } = enableScheduler(org);
+    await overview();
+    const where = { organizationId: org };
+    const connect = () => standardConnection(main.db, org, null, tx => tx.integration.create({
+      data: { ...where, name: 'Local', type: 'social', providerIdentifier: 'sandbox', internalId: randomUUID(), token: '' },
+      select: { id: true },
+    }));
+    try {
+      const first = await connect();
+      await connect();
+      await connect();
+      await expect(connect()).rejects.toMatchObject({ status: 403 });
+      const channels = [...customers.values()][0].grants[0];
+      expect(channels).toMatchObject({ remaining: 0, usage: 3 });
+      await main.db.integration.delete({ where: { ...where, id: first.id } });
+      await main.plans.assertCanAddChannel(org);
+      expect(channels).toMatchObject({ remaining: 1, usage: 2 });
+      expect(calls.filter(m => m === 'balances.create')).toHaveLength(2);
+      const ticket = await main.plans.claim(org, 'postsScheduled');
+      const old = { ...where, metric: ticket.schedulerHold.metric };
+      await main.db.oursUsageCounter.updateMany({ where: old, data: { createdAt: new Date(0) } });
+      const second = await main.plans.claim(org, 'postsScheduled');
+      expect(await main.db.oursUsageCounter.count({ where: old })).toBe(0);
+      await main.plans.giveBack(org, second);
+      expect((await main.repo.getUsage(org, 'trial')).postsScheduled).toBeUndefined();
+    } finally {
+      await main.db.integration.deleteMany({ where });
+    }
+  });
+
+  it('requires a verified renewal for a new Autumn allowance and rejects an old reservation', async () => {
+    const { org, buy, bind, payment, paid, invoice, notice } = await standardFixture();
+    const { customers, calls } = enableScheduler(org);
+    await buy();
+    await bind();
+    expect(await payment()).toEqual(OK);
+    const ticket = await main.plans.claim(org, 'postsScheduled');
+    expect(customers.size).toBe(1);
+    const through = invoice.lines.data[0].period.end;
+    const before = calls.length;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(through * 1000);
+    await expect(main.plans.assertActive(org)).rejects.toMatchObject({ status: 403 });
+    expect(calls).toHaveLength(before);
+    const item = paid.items.data[0];
+    item.current_period_start = invoice.lines.data[0].period.start = through;
+    item.current_period_end = invoice.lines.data[0].period.end = through + 30 * 86400;
+    invoice.id = invoice.lines.data[0].invoice = invoice.payments!.data[0].invoice = 'in_autumn_cycle';
+    invoice.billing_reason = 'subscription_cycle';
+    const renewal = signed('invoice.paid', { ...invoice, ...notice });
+    expect(await renewal()).toEqual(OK);
+    expect(await renewal()).toEqual(OK);
+    expect(calls).toHaveLength(before);
+    const store = { model: main.db } as never;
+    const write = vi.fn(async () => ({ posts: [{ id: 'new' }] }));
+    await expect(new CalendarRepository(store, store).save(
+      org, undefined, write, undefined, undefined, undefined, ticket.schedulerHold,
+    )).rejects.toMatchObject({ status: 403 });
+    expect(write).not.toHaveBeenCalled();
+    await main.plans.assertActive(org);
+    expect(customers.size).toBe(2);
+    expect([...customers.values()][1].grants[1]).toMatchObject({
+      usage: 0, remaining: 1_000_000, expires_at: item.current_period_end * 1000,
+    });
+    expect(calls.filter(m => m === 'balances.create')).toHaveLength(4);
+  });
+
+  it('protects direct schedules and never replaces a missing Autumn grant', async () => {
+    const { org, overview } = await standardFixture();
+    const { customers, calls, control } = enableScheduler(org);
+    await overview();
+    const write = vi.fn(async () => true);
+    const schedule = () => standardSchedule(main.db, undefined, org, { id: 'new' }, write);
+    control.offline = true;
+    await expect(schedule()).rejects.toMatchObject({ status: 503 });
+    expect(write).not.toHaveBeenCalled();
+    control.offline = false;
+    await schedule();
+    expect((await main.repo.getUsage(org, 'trial')).postsScheduled).toBe(1);
+    const grants = [...customers.values()][0].grants;
+    expect(grants[1]).toMatchObject({ usage: 1, remaining: 14 });
+    grants.pop();
+    await expect(schedule()).rejects.toMatchObject({ status: 503 });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(calls.filter(m => m === 'balances.create')).toHaveLength(2);
+    expect((await main.repo.getUsage(org, 'trial')).postsScheduled).toBe(1);
+  });
+
+  it('never calls Autumn for a reviewer, bad settings or live keys', async () => {
+    const { org, overview, buy, create } = await standardFixture();
+    const { calls } = enableScheduler(org);
+    await overview();
+    const claim = () => main.plans.claim(org, 'postsScheduled');
+    for (const [name, value] of [
+      ['OURS_HOSTED_TRIAL_GUARD', 'true'], ['OURS_STRIPE_SECRET_KEY', 'sk_live_fake'],
+      ['OURS_SCHEDULER_AUTUMN_SECRET_KEY', 'am_sk_live_fake'], ['AUTUMN_SECRET_KEY', 'am_sk_test_legacy'],
+      ['FRONTEND_URL', 'https://example.invalid'], ['OURS_SCHEDULER_AUTUMN_SECRET_KEY', undefined],
+      ['OURS_ALLOW_DIRECT_POSTING', 'true'], ['NODE_ENV', 'production'],
+    ]) {
+      const previous = process.env[name];
+      vi.stubEnv(name, value);
+      await expect(claim()).rejects.toMatchObject({ status: 503 });
+      await expect(buy()).rejects.toMatchObject({ status: 403 });
+      expect(create).not.toHaveBeenCalled();
+      vi.stubEnv(name, previous);
+    }
+    await main.db.oursUsageCounter.deleteMany({ where: { organizationId: org, metric: 'schedulerTrialSignups' } });
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', 'different');
+    await expect(main.plans.claim(org, 'rewrites')).resolves.toMatchObject({ period: 'trial' });
+    expect(calls).toHaveLength(0);
+  });
 
   // OURS (2026-12-17): the pair belongs to this business, for its lifetime.
   it.each([

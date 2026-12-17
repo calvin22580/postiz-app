@@ -1,6 +1,8 @@
 // OURS (2026-12-15): two independent workers against a disposable PostgreSQL
 // socket. Exercise dashboard validation, channel transactions and allowances.
 import 'reflect-metadata';
+// OURS (2026-12-17): use the same provider fake for both database clients.
+import { enableScheduler } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.fixture';
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { PrismaClient, type Organization } from '@prisma/client';
@@ -96,6 +98,38 @@ async function fixture() {
 }
 
 describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
+  it('counts one saved root when two Autumn workers reserve and the usage reply is lost', async () => {
+    const { model, a, b, id, where, read, usage, count } = await fixture();
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    for (const [key, value] of Object.entries({
+      OURS_BILLING_MODE: 'stripe', OURS_SCHEDULER_STANDARD_MODE: 'test', FRONTEND_URL: 'http://localhost:4200',
+      OURS_STRIPE_STANDARD_PRICE_ID: 'price_example', OURS_STRIPE_SECRET_KEY: 'sk_test_fixture',
+      OURS_STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+    })) vi.stubEnv(key, value);
+    const { customers, control } = enableScheduler(where.organizationId);
+    await model.oursPlanSubscription.update({ where, data: { trialEndsAt: new Date(Date.now() + 86400_000) } });
+    await model.oursUsageCounter.createMany({ data: ['publicTrialSignups', 'schedulerTrialSignups'].map(
+      metric => ({ ...where, period: 'lifetime', metric, used: 1 }),
+    ) });
+    await a.plans.assertActive(where.organizationId);
+    const first = channel(id);
+    const save = a.store.save.bind(a.store);
+    vi.spyOn(a.store, 'save').mockImplementationOnce(async (...args) => {
+      control.lose = 'balances.update';
+      await b.save('schedule', channel(id, first.calendarSaveId, 'Corrected'));
+      return save(...args);
+    });
+    await expect(a.save('schedule', first)).rejects.toMatchObject(duplicate);
+    await expect(a.save('schedule', first)).rejects.toMatchObject(duplicate);
+    expect(await read()).toMatchObject([{ content: 'Corrected', state: 'QUEUE' }]);
+    expect(await count()).toBe(1);
+    expect(await usage()).toBe(1);
+    expect(await model.oursUsageCounter.count({ where: { ...where, metric: { startsWith: 'pending:' } } })).toBe(0);
+    expect([...customers.values()][0].grants[1]).toMatchObject({ usage: 1, remaining: 14 });
+    expect(a.workflow).not.toHaveBeenCalled();
+    expect(b.workflow).toHaveBeenCalledOnce();
+  });
+
   it('recognises a lost receipt at the last place before reserving again', async () => {
     const { a, b, id, where, usage, read, count } = await fixture();
     const limit = TRIAL_PLAN.limits.postsScheduled;

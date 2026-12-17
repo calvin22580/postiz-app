@@ -1,3 +1,5 @@
+// OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
+import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
@@ -216,6 +218,18 @@ export class PlanRepository {
     private _aiUsage: PrismaRepository<'oursAiUsage'>,
     private _transaction: PrismaTransaction
   ) {}
+
+  schedulerAccess(orgId: string) {
+    return reconcile(this._transaction.model, orgId);
+  }
+
+  reserveScheduler(orgId: string, period: string) {
+    return reserve(this._transaction.model, orgId, period);
+  }
+
+  releaseScheduler(orgId: string, hold: SchedulerHold) {
+    return release(this._transaction.model, orgId, hold);
+  }
 
   getPlan(orgId: string) {
     return this._plan.model.oursPlanSubscription.findUnique({

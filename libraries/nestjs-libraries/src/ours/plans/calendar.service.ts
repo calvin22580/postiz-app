@@ -1,3 +1,4 @@
+// OURS (2026-12-17): consume the scheduler hold in the same transaction as the post.
 // OURS (2026-12-17): bind the reservation to its paid period through commit.
 // OURS: only the signed-in calendar calls this service. Weekly approvals
 // already claim their own place before calling PostsService directly.
@@ -68,7 +69,7 @@ export class CalendarService {
         const ticket = pending.get(post);
         const result = await this._calendar.save(
           orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined,
-          { post, existing, session, attempt: attempts.get(post), requested }, ticket?.standardReservation
+          { post, existing, session, attempt: attempts.get(post), requested }, ticket?.standardReservation, ticket?.schedulerHold
         );
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
@@ -98,7 +99,7 @@ export class CalendarService {
       let ticket: UsageTicket;
       try {
         ticket = await this._plans.claim(orgId, 'postsScheduled');
-        const result = await this._calendar.save(orgId, post, write, undefined, undefined, ticket.standardReservation);
+        const result = await this._calendar.save(orgId, post, write, undefined, undefined, ticket.standardReservation, ticket.schedulerHold);
         if (ticket.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       } catch (error) {
