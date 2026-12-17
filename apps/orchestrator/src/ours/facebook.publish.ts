@@ -7,10 +7,11 @@ import type {
   PostResponse,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import {
-  activePage, approvedPhoto, enabled, occurrence,
+  approvedPhoto, occurrence,
   ordinaryDeliveryAllowed, pageHoldMessage,
   plainPageSettings,
 } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
+import { activePage, lockGrant } from '@gitroom/nestjs-libraries/ours/publishing/facebook.authority';
 import { sendPageRequest } from './facebook.feed';
 
 function hold(): never {
@@ -81,7 +82,7 @@ export async function publishPage(
       return;
     }
     const { workflowType, workflowExecution: { workflowId, runId } } = Context.current().info;
-    if (!pilot || !intent || !enabled(pilot) || !token ||
+    if (!pilot || !intent || !intent.grantId || !token ||
         pilot.integrationId !== integrationId || pilot.pageId !== pageId ||
         intent.ownerId !== pilot.ownerId || intent.integrationId !== integrationId || intent.pageId !== pageId ||
         workflowType !== 'postWorkflowV112' || workflowId !== 'post_' + postId || !runId ||
@@ -95,7 +96,7 @@ export async function publishPage(
 
     const { saveId, postGroup, ownerId } = intent;
     const key = { ...scope, saveId, workflowId };
-    const binding = { ...scope, integrationId, pageId, ownerId, saveId, postGroup, approvedHash: intent.approvedHash };
+    const binding = { ...scope, grantId: intent.grantId, integrationId, pageId, ownerId, saveId, postGroup, approvedHash: intent.approvedHash };
     const success = (id: unknown, url: unknown) => {
       const { releaseId, releaseURL } = receipt(pageId, id, url);
       return [{ id: postId, postId: releaseId, releaseURL, status: 'success' as const }];
@@ -112,18 +113,22 @@ export async function publishPage(
     if (intent.state === 'CONFIRMED') {
       // A retry can carry the original snapshot or a freshly loaded publication.
       // Validate both against durable evidence without entering either HTTP path.
-      const row = await db.oursFacebookPublish.findFirst({ where: key });
-      if (!row?.confirmedAt || !!row.photoId !== !!JSON.parse(post.image).length ||
-          !await db.oursCalendarSave.findFirst({ where: { organizationId, integrationId, saveId } })) hold();
-      const result = success(row.releaseId, row.releaseURL);
-      if (post.state === 'PUBLISHED'
-        ? post.releaseId !== row.releaseId || post.releaseURL !== row.releaseURL
-        : !['QUEUE', 'ERROR'].includes(post.state) || post.releaseId !== null || post.releaseURL !== null) hold();
-      if (!await db.post.findFirst({
-        where: { ...calendar, state: 'PUBLISHED', releaseId: row.releaseId, releaseURL: row.releaseURL,
-          publishedAt: row.confirmedAt }, select: { id: true },
-      })) hold();
-      return result;
+      return await db.$transaction(async tx => {
+        await lockGrant(tx, pilot, intent.grantId, integration);
+        if (!await tx.oursFacebookIntent.findFirst({ where: { ...binding, state: 'CONFIRMED', publishDate: intent.publishDate } })) hold();
+        const row = await tx.oursFacebookPublish.findFirst({ where: key });
+        if (!row?.confirmedAt || !!row.photoId !== !!JSON.parse(post.image).length ||
+            !await tx.oursCalendarSave.findFirst({ where: { organizationId, integrationId, saveId } })) hold();
+        const result = success(row.releaseId, row.releaseURL);
+        if (post.state === 'PUBLISHED'
+          ? post.releaseId !== row.releaseId || post.releaseURL !== row.releaseURL
+          : !['QUEUE', 'ERROR'].includes(post.state) || post.releaseId !== null || post.releaseURL !== null) hold();
+        if (!await tx.post.findFirst({
+          where: { ...calendar, state: 'PUBLISHED', releaseId: row.releaseId, releaseURL: row.releaseURL,
+            publishedAt: row.confirmedAt }, select: { id: true },
+        })) hold();
+        return result;
+      });
     }
     if (intent.state !== 'QUEUED' || post.state !== 'QUEUE' ||
         post.releaseId !== null || post.releaseURL !== null || post.publishedAt !== null) hold();
@@ -131,6 +136,7 @@ export async function publishPage(
     // HELD is committed before the first HTTP byte. A worker exit, timeout,
     // malformed result or lost DB acknowledgement cannot reopen the claim.
     const photo = await db.$transaction(async tx => {
+      await lockGrant(tx, pilot, intent.grantId, integration);
       const locked = await tx.oursFacebookIntent.updateMany({
         where: { ...binding, state: 'QUEUED', publishDate: intent.publishDate }, data: { state: 'HELD' },
       });

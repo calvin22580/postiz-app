@@ -185,7 +185,7 @@ function localOAuth(model?: PrismaClient) {
 }
 
 function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, connected: boolean, platform: string, model?: PrismaClient) {
-  const account = { ...channel, postingTimes: '[]', providerIdentifier: platform, internalId: 'example-server', token: 'fixture-only' };
+  const account = { ...channel, postingTimes: '[]', providerIdentifier: platform, internalId: platform === 'facebook' ? '1234567' : 'example-server', token: 'fixture-only' };
   const items = [{ id: '123456', name: 'Example destination', privateField: 'omit' }];
   const channels = vi.fn(async () => items);
   const boards = vi.fn(async () => items);
@@ -219,8 +219,13 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     count: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows.length : 0,
   };
   const db = { model: model ?? { post,
-    oursFacebookPilot: { findFirst: async (): Promise<null> => null },
-    oursFacebookIntent: { findFirst: async (): Promise<null> => null }, // OURS (2026-12-17): unenrolled fixture
+    integration: { findMany: async () => [account] },
+    oursFacebookScope: { findUnique: async (): Promise<null> => null },
+    oursFacebookGrant: { count: async () => 0 },
+    oursFacebookPublish: { count: async () => 0 },
+    oursUsageCounter: { findMany: async (): Promise<never[]> => [] },
+    oursFacebookPilot: { findFirst: async (): Promise<null> => null, count: async () => 0 },
+    oursFacebookIntent: { findFirst: async (): Promise<null> => null, count: async () => 0 }, // OURS (2026-12-17): unenrolled fixture
     tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
   const workflow = {
     list: vi.fn((): { workflowId: string }[] => []), start: vi.fn(), terminate: vi.fn(),

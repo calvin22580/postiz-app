@@ -2496,6 +2496,7 @@ model OursFacebookPilot {
 // Keep superseded approvals. A reopened editor cannot recreate a previous
 // occurrence under a new save ID, group and root.
 model OursFacebookIntent {
+  grantId        String?  @db.Uuid // OURS (2026-12-17): legacy approvals carry no grant
   organizationId String
   integrationId  String
   pageId         String
@@ -2516,6 +2517,7 @@ model OursFacebookIntent {
   @@unique([organizationId, editorGroup])
   @@unique([organizationId, pageId, approvedHash])
   @@index([organizationId, postId])
+  @@index([pageId]) // OURS (2026-12-17): historical Page occupancy
   @@map("ours_facebook_intent")
 }
 
@@ -2535,4 +2537,55 @@ model OursFacebookPublish {
   @@id([organizationId, postId])
   @@unique([organizationId, releaseId])
   @@map("ours_facebook_publish")
+}
+
+// OURS (2026-12-17): permanent workspace fence, independent of Page choice.
+// Rotate generation even when a login restores the same channel and token.
+model OursFacebookScope {
+  organizationId String   @id
+  ownerId        String
+  customer       Boolean
+  generation     String   @default(uuid()) @db.Uuid
+  actor          String
+  reason         String
+  createdAt      DateTime @default(now())
+
+  @@map("ours_facebook_scope")
+}
+
+// A single possible non-null value, enforced by PostgreSQL.
+enum OursFacebookSlot {
+  PILOT
+}
+
+model OursFacebookControl {
+  slot        OursFacebookSlot @id
+  revision    Int              @default(0)
+  lastGrantId String?          @db.Uuid
+  lastOrganizationId String?
+
+  @@map("ours_facebook_control")
+}
+
+model OursFacebookGrant {
+  id             String            @id @default(uuid()) @db.Uuid
+  active         OursFacebookSlot? @unique
+  boot           String
+  organizationId String
+  ownerId        String
+  membershipId   String
+  integrationId  String
+  pageId         String
+  generation     String            @db.Uuid
+  connectedAt    DateTime
+  actor          String
+  reason         String
+  approvedAt     DateTime          @default(now())
+  revokedAt      DateTime?
+  revokedBy      String?
+  revokedReason  String?
+
+  @@index([organizationId])
+  @@index([pageId])
+  @@map("ours_facebook_grant")
 }

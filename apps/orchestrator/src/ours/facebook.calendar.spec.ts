@@ -8,7 +8,10 @@ import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calen
 import { randomUUID } from 'node:crypto';
 import { Context } from '@temporalio/activity';
 import type { Organization, PrismaClient } from '@prisma/client';
-import { afterEach, expect, vi } from 'vitest';
+import * as capability from '@gitroom/nestjs-libraries/ours/publishing/facebook.capability';
+import { approvePage, revokePage, scopeWorkspace } from '@gitroom/nestjs-libraries/ours/publishing/facebook.operator';
+import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
+import { afterEach, expect, onTestFinished, vi } from 'vitest';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
@@ -156,7 +159,7 @@ function writer(model: PrismaClient, org: Organization, date: Date, ownerId: str
   return { repo, posts, worker, fallback, workflow, save, controller, session };
 }
 
-async function setup(message = 'Sample') {
+async function setup(message = 'Sample', pageId = '123') {
   const db = client();
   const other = client();
   const org = (await db.organization.create({
@@ -174,7 +177,7 @@ async function setup(message = 'Sample') {
       name: 'Page',
       providerIdentifier: 'facebook',
       type: 'social',
-      internalId: '123',
+      internalId: pageId, rootInternalId: 'login', scopes: '["pages_manage_posts"]',
       token: 'fictional',
     },
     select: { id: true },
@@ -182,18 +185,20 @@ async function setup(message = 'Sample') {
   const { id: ownerId } = await db.user.create({
     data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0 }, select: { id: true },
   });
-  await db.userOrganization.create({ data: { organizationId, userId: ownerId } });
+  await db.userOrganization.create({ data: { organizationId, userId: ownerId, role: 'SUPERADMIN' } });
   const a = writer(db, org, date, ownerId);
   const b = writer(other, org, date, ownerId);
   const saveId = randomUUID();
   const editorGroup = makeId(10);
   const editorId = makeId(10);
   const activation = JSON.stringify([organizationId, id, '123', ownerId]);
-  await enrol(db, { organizationId, integrationId: id, pageId: '123', ownerId });
-  vi.stubEnv('OURS_FACEBOOK_PILOT', activation);
+  if (pageId === '123') {
+    await enrol(db, { organizationId, integrationId: id, pageId, ownerId });
+    vi.stubEnv('OURS_FACEBOOK_PILOT', activation);
+  }
   const create = (w = a, content = message) =>
     w.save(id, editorGroup, editorId, saveId, '<p dir="auto">' + content + '</p>');
-  return { db, other, org, where, id, a, b, saveId, editorGroup, editorId, activation, create };
+  return { db, other, org, where, id, ownerId, a, b, saveId, editorGroup, editorId, activation, create };
 }
 
 function due(id: string) {
@@ -225,11 +230,11 @@ pg('rejects rich text and binds exactly one new WEB root before dispatch', async
 });
 
 pg(
-  'an unrelated Page can be replaced, dispatched normally and deleted',
+  'an unrelated provider in the pilot workspace can be replaced, dispatched normally and deleted',
   async () => {
     const { a, b, org, activation, create, where, db } = await setup();
     const { id } = await db.integration.create({
-      data: { ...where, name: 'Other', providerIdentifier: 'facebook', type: 'social', internalId: '789', token: 'fictional' },
+      data: { ...where, name: 'Other', providerIdentifier: 'sandbox', type: 'social', internalId: '789', token: 'fictional' },
       select: { id: true },
     });
     await create();
@@ -754,4 +759,215 @@ pg('a disabled worker failure holds the due revision without a claim or provider
   expect(await db.oursFacebookPilot.findFirst({ where })).toMatchObject({ heldPostId: null });
   expect(await db.oursFacebookPublish.count({ where })).toBe(0);
   expect(send).not.toHaveBeenCalled();
+});
+
+// OURS (2026-12-17): exercise the actual operator protocol against two
+// independent clients. No workflow, provider or production boot is used.
+async function supervised(pageId: string, customer = false) {
+  const f = await setup('Sample', pageId);
+  const { db, where, ownerId, id: integrationId, other } = f;
+  const audit = { ...where, actor: 'operator', reason: 'offline verification' };
+  if (customer) await db.oursUsageCounter.createMany({
+    data: ['schedulerTrialSignups', 'publicTrialSignups'].map(metric => ({ ...where, period: 'lifetime', metric, used: 1 })),
+  });
+  onTestFinished(async () => {
+    await db.oursFacebookGrant.deleteMany({ where });
+    await db.oursFacebookControl.deleteMany();
+    await db.integration.updateMany({ where, data: { deletedAt: new Date() } });
+    await db.oursFacebookPilot.deleteMany({ where });
+    await db.oursFacebookIntent.deleteMany({ where });
+  });
+  const scope = () => scopeWorkspace(db, { ...audit, customer, ownerId });
+  const channel = () => db.integration.findFirstOrThrow({ where: { ...where, id: integrationId } });
+  const input = async (expectedPreviousId: string | null = null) => ({
+    ...audit, pageId, integrationId, ownerId, expectedPreviousId,
+    generation: (await db.oursFacebookScope.findUniqueOrThrow({ where })).generation,
+    connectedAt: (await channel()).updatedAt, authorityVerified: true as const, dispatchDrained: true as const,
+  });
+  const revoke = (grantId: string) => revokePage(other, { ...audit, grantId });
+  const approve = async (previous?: string) => approvePage(db, await input(previous));
+  return { ...f, scope, input, approve, revoke, channel };
+}
+
+pg('one boot, one concurrent approval winner, claim before revoke, then a fresh customer approval and edit', async () => {
+  const owner = await supervised('701');
+  await expect(owner.scope()).rejects.toMatchObject(refused);
+  const boot = vi.spyOn(capability, 'pilotBoot').mockReturnValue('one-boot');
+  await owner.scope();
+  await expect(owner.create()).rejects.toMatchObject(refused);
+  const approval = await owner.input();
+  const races = await Promise.allSettled([owner.db, owner.other].map(db => approvePage(db, approval)));
+  const winners = races.filter(r => r.status === 'fulfilled');
+  expect(winners).toHaveLength(1);
+  const grant = (winners[0] as PromiseFulfilledResult<string>).value;
+  const [{ postId }] = await owner.create();
+  const [post] = await owner.a.worker.getPostsList(owner.org.id, postId);
+  due(postId);
+  const publish = () => owner.a.worker.postSocialPending(post.integration, [post]);
+  const customer = await supervised('702', true);
+  await expect(customer.create()).rejects.toMatchObject(refused);
+  expect(await customer.db.oursUsageCounter.count({ where: { ...customer.where, metric: 'postsScheduled' } })).toBe(0);
+  await customer.scope();
+  await expect(customer.approve(grant)).rejects.toMatchObject(refused);
+  send.mockImplementationOnce(async () => {
+    await owner.revoke(grant);
+    await expect(customer.approve(grant)).rejects.toMatchObject(refused);
+    return { id: '701_11', permalink_url: 'https://www.facebook.com/701/posts/11' };
+  });
+  await expect(publish()).resolves.toMatchObject([{ postId: '701_11' }]);
+  await expect(publish()).rejects.toMatchObject(held);
+  await expect(owner.revoke(grant)).rejects.toMatchObject(refused);
+  vi.mocked(Date.now).mockReturnValue(+date - 5000);
+  await expect(customer.create()).rejects.toMatchObject(refused);
+  await expect(customer.approve()).rejects.toMatchObject(refused);
+  const next = await customer.approve(grant);
+  const { create, a, b, org, id, db, where } = customer;
+  const [{ postId: second }] = await create();
+  const [old] = await a.worker.getPostsList(org.id, second);
+  const edit = await b.controller.getPostsByGroup(org, old.group, b.session);
+  await b.save(id, old.group, second, randomUUID(), 'Edited', [], 'schedule', date,
+    'calendarCheck' in edit ? String(edit.calendarCheck) : undefined);
+  const [root] = await a.worker.getPostsList(org.id, second);
+  due(second);
+  const run = () => b.worker.postSocialPending(root.integration, [root]);
+  send.mockResolvedValueOnce({ id: '702_22', permalink_url: 'https://www.facebook.com/702/posts/22' });
+  await expect(run()).resolves.toMatchObject([{ postId: '702_22' }]);
+  await expect(run()).resolves.toMatchObject([{ postId: '702_22' }]);
+  boot.mockRestore();
+  vi.stubEnv('OURS_FACEBOOK_PILOT', JSON.stringify([org.id, id, '702', customer.ownerId]));
+  await expect(run()).rejects.toMatchObject(held);
+  await expect(a.save(id, makeId(10), makeId(10), randomUUID(), 'New', [], 'schedule',
+    new Date(+date + 60000))).rejects.toMatchObject(refused);
+  await customer.revoke(next);
+  expect(await db.oursFacebookIntent.count({ where: { ...where, grantId: next, state: 'CONFIRMED' } })).toBe(1);
+  expect(await db.oursUsageCounter.findFirst({ where: { ...where, metric: 'postsScheduled' } })).toMatchObject({ used: 1 });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(b.fallback).not.toHaveBeenCalled();
+});
+
+pg.each(['login', 'pick'])('same ID and token after %s never restore permission', async mode => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('boot');
+  const f = await supervised('703');
+  const { db, org, where, a, id, other } = f;
+  await f.scope();
+  const approval = await f.input();
+  const grant = await f.approve();
+  const [{ postId }] = await f.create();
+  const [post] = await a.worker.getPostsList(org.id, postId);
+  const store = { model: other } as never;
+  const connections = new IntegrationRepository(store, store, null, null, null, null, {
+    encrypt: (x: string) => x, encryptFields: (x: unknown) => x, decryptFields: (x: unknown) => x,
+  } as never);
+  if (mode === 'login') {
+    await connections.createOrUpdateIntegration(undefined, false, org.id, 'Page', undefined,
+      'social', '703', 'facebook', 'fictional', '', 0, undefined, false, undefined, undefined, undefined, 'login');
+  } else {
+    await other.integration.updateMany({ where, data: { deletedAt: new Date() } });
+    const login = await other.integration.create({ data: {
+      ...where, internalId: 'login', rootInternalId: 'login', token: 'fictional', name: 'Login',
+      type: 'social', providerIdentifier: 'facebook', inBetweenSteps: true,
+    } });
+    await connections.updateIntegration(login.id, { ...where, internalId: '703', token: 'fictional', inBetweenSteps: false }, login);
+  }
+  await db.integration.updateMany({ where: { ...where, id }, data: { updatedAt: approval.connectedAt } });
+  expect((await f.input()).generation).not.toBe(approval.generation);
+  await expect(a.save(id, makeId(10), makeId(10), randomUUID(), 'More')).rejects.toMatchObject(refused);
+  due(postId);
+  await expect(a.worker.postSocialPending(post.integration, [post])).rejects.toMatchObject(held);
+  await f.revoke(grant);
+  await expect(f.approve(grant)).rejects.toMatchObject(refused);
+  await a.controller.deletePost(org, post.group);
+  await expect(f.approve(grant)).resolves.toBeTruthy();
+  await expect(a.worker.postSocialPending(post.integration, [post])).rejects.toMatchObject(held);
+  expect(send).not.toHaveBeenCalled();
+});
+
+pg('revoke between preflight and save rolls back Calendar, usage and intent even after replacement', async () => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('boot');
+  const f = await supervised('704');
+  await f.scope();
+  const first = await f.approve();
+  const write = f.a.repo.createOrUpdatePost.bind(f.a.repo);
+  vi.spyOn(f.a.repo, 'createOrUpdatePost').mockImplementationOnce(async (...args) => {
+    await f.revoke(first);
+    await approvePage(f.other, await f.input(first));
+    return write(...args);
+  });
+  await expect(f.create()).rejects.toMatchObject(refused);
+  const { db, where } = f;
+  expect(await db.oursCalendarSave.count({ where })).toBe(0);
+  expect(await db.oursFacebookIntent.count({ where })).toBe(0);
+  expect(await db.post.count({ where })).toBe(0);
+  expect(await db.oursUsageCounter.findFirst({ where: { ...where, metric: 'postsScheduled' } })).toMatchObject({ used: 0 });
+  expect(f.a.workflow).not.toHaveBeenCalled();
+});
+
+pg('refuses stale credentials, hard-off claim and revoke-first delivery, preserving HELD without a claim', async () => {
+  const boot = vi.spyOn(capability, 'pilotBoot').mockReturnValue('boot');
+  const f = await supervised('705');
+  await f.scope();
+  const grant = await f.approve();
+  const [{ postId }] = await f.create();
+  const [post] = await f.a.worker.getPostsList(f.org.id, postId);
+  due(postId);
+  const worker = f.a.worker;
+  await expect(worker.postSocialPending({ ...post.integration, token: 'stale' }, [post])).rejects.toMatchObject(held);
+  boot.mockReturnValue('another-boot');
+  await expect(worker.postSocialPending(post.integration, [post])).rejects.toMatchObject(held);
+  boot.mockRestore();
+  await expect(worker.postSocialPending(post.integration, [post])).rejects.toMatchObject(held);
+  await f.revoke(grant);
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('boot');
+  await expect(worker.postSocialPending(post.integration, [post])).rejects.toMatchObject(held);
+  await worker.changeState(postId, 'ERROR', 'held', [post]);
+  await expect(f.approve(grant)).rejects.toMatchObject(refused);
+  expect(await f.db.oursFacebookPublish.count({ where: f.where })).toBe(0);
+  expect(await f.db.oursFacebookIntent.findFirst({ where: f.where })).toMatchObject({ state: 'HELD' });
+  expect(send).not.toHaveBeenCalled();
+});
+
+pg('an authorised Page does not authorise another Page, a mixed request, direct write or date move', async () => {
+  const { a, db, org, where, id } = await setup();
+  const { id: second } = await db.integration.create({
+    data: { ...where, name: 'Second', providerIdentifier: 'facebook', type: 'social', internalId: '789', token: 'fictional' },
+    select: { id: true },
+  });
+  const channel = (id: string) => ({
+    integration: { id }, group: makeId(10), calendarSaveId: randomUUID(), settings: { post_type: 'post' },
+    value: [{ id: makeId(10), content: '<p>Sample</p>', image: [] as string[], delay: 0 }],
+  });
+  const when = date.toISOString().slice(0, 19);
+  const body = { type: 'schedule', date: when, tags: [] as string[], shortLink: false, posts: [channel(id), channel(second)] };
+  await expect(a.controller.createPost(org, body, a.session)).rejects.toMatchObject(refused);
+  await expect(a.save(second, makeId(10), makeId(10))).rejects.toMatchObject(refused);
+  await expect(a.repo.createOrUpdatePost('schedule', org.id, when, channel(second) as never, [], 'API')).rejects.toMatchObject(refused);
+  const post = await db.post.create({ data: {
+    ...where, integrationId: second, group: makeId(10), content: 'Legacy', publishDate: date, state: 'ERROR',
+  } });
+  await expect(a.controller.changeDate(org, post.id, when, 'schedule')).rejects.toMatchObject(refused);
+  await expect(a.repo.changeDate(org.id, post.id, when, false)).rejects.toMatchObject(refused);
+  expect(await db.oursUsageCounter.count({ where: { ...where, metric: 'postsScheduled' } })).toBe(0);
+  expect(a.workflow).not.toHaveBeenCalled();
+});
+
+pg('only an exclusive final Page with posting scope can be approved, while a separate ordinary workspace still schedules', async () => {
+  vi.spyOn(capability, 'pilotBoot').mockReturnValue('boot');
+  const f = await supervised('706');
+  const other = await supervised('707');
+  await f.scope();
+  const { db, where } = f;
+  await db.integration.updateMany({ where, data: { scopes: '[]' } });
+  await expect(f.approve()).rejects.toMatchObject(refused);
+  await db.integration.updateMany({ where, data: { scopes: '["pages_manage_posts"]' } });
+  const duplicate = await db.integration.create({ data: {
+    ...other.where, internalId: '706', providerIdentifier: 'facebook', token: 'fictional', type: 'social', name: 'Duplicate',
+  } });
+  await expect(f.approve()).rejects.toMatchObject(refused);
+  await db.integration.updateMany({ where: { ...other.where, id: duplicate.id }, data: { deletedAt: new Date() } });
+  await f.approve();
+  await db.integration.updateMany({ where: { ...other.where, id: duplicate.id }, data: { deletedAt: null } });
+  await expect(other.a.save(duplicate.id, makeId(10), makeId(10))).rejects.toMatchObject(refused);
+  await other.create();
+  expect(other.a.workflow).toHaveBeenCalledOnce();
+  expect(await db.oursFacebookIntent.count({ where: other.where })).toBe(0);
 });

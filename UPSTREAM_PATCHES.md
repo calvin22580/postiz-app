@@ -149,3 +149,6 @@ Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstr
 | 17/12/2026 | `apps/orchestrator/src/activities/post.activity.ts` | Guard queued comments and pending finalisation against enrolled Pages. Pass neutral Facebook failure wording to the notification service without changing activity signatures or workflows. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/automations/automation.service.ts` | Check the same destination before automated replies or messages. Skip delivery on a hold. |
 | 17/12/2026 | `apps/orchestrator/tsconfig.build.json` | Exclude the Facebook test store from the production Nest build to avoid TS4023 while retaining declaration emit and Vitest discovery. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Add independent supervised workspace scope, grant history, control slot and nullable intent grant. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/integrations/integration.repository.ts` | Rotate the supervised workspace generation atomically on login or Page selection. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | Supply scoped channel and grant delegates to the Calendar guard. |
