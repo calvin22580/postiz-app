@@ -1,0 +1,135 @@
+// OURS (2026-12-17): an explicitly selected offline installation. There is
+// no HTTP route, environment key, or fallback transport for either provider.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import type Stripe from 'stripe';
+import { pilotBoot } from '../publishing/facebook.capability';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import type { Prisma, PrismaClient } from '@prisma/client';
+
+export const OWNER_ACCOUNT = 'acct_fixture_invited';
+export const OWNER_SCOPE = 'owner:fixture:' + OWNER_ACCOUNT;
+export const OWNER_PRICE = 'price_fixture_standard';
+type Tx = Prisma.TransactionClient;
+
+type Offline = {
+  signingSecret: string;
+  checkout: (params: Stripe.Checkout.SessionCreateParams, key: string) => Promise<Stripe.Checkout.Session>;
+  subscription: (id: string) => Promise<Stripe.Subscription>;
+  customer: (id: string) => Promise<Stripe.Customer>;
+  db: Pick<PrismaClient, '$transaction'>;
+  autumn: (method: string, body: object) => Promise<Response>;
+};
+const installation = new AsyncLocalStorage<Offline>();
+
+export function ownerFixture() {
+  const e = process.env;
+  if (e.NODE_ENV !== 'test' || e.OURS_OWNER_STANDARD_FIXTURE !== OWNER_SCOPE ||
+      e.OURS_ADMISSION_FIXTURE !== 'private' || e.FRONTEND_URL !== 'https://app.example.invalid' ||
+      e.OURS_HOSTED_TRIAL_GUARD !== 'true' || e.OURS_TRIAL_ONLY !== 'true' ||
+      e.DISABLE_REGISTRATION !== 'true' || !e.OURS_MANAGED_BOOT ||
+      e.OURS_REAL_CHANNEL_POSTS === 'true' || e.OURS_ALLOW_DIRECT_POSTING === 'true' ||
+      e.OURS_SCHEDULER_TEST_ONLY === 'true' || e.OURS_OWNER_INVITE === 'true' ||
+      [e.OURS_SCHEDULER_STANDARD_MODE, e.OURS_SCHEDULER_AUTUMN, e.OURS_SCHEDULER_AUTUMN_SECRET_KEY,
+        e.OURS_SCHEDULER_AUTUMN_ORG_ID, e.OURS_AUTUMN_ORG_ID, e.AUTUMN_SECRET_KEY, e.OURS_BILLING_MODE,
+        e.STRIPE_SECRET_KEY, e.STRIPE_PUBLISHABLE_KEY, e.OURS_STRIPE_SECRET_KEY, e.OURS_STRIPE_ALLOW_LIVE,
+        e.OURS_STRIPE_WEBHOOK_SECRET, e.OURS_STRIPE_STANDARD_PRICE_ID].some(value => value !== undefined)) return;
+  const offline = installation.getStore();
+  return offline && /^whsec_fixture_[a-f0-9]{64}$/.test(offline.signingSecret) ? offline : undefined;
+}
+
+export function withOwnerFixture<T>(offline: Offline, run: () => Promise<T>) {
+  return installation.run(offline, run);
+}
+
+export function openingScope() {
+  if (process.env.OURS_OWNER_STANDARD_FIXTURE === undefined) return null;
+  if (!ownerFixture()) throw new Error('Invalid offline Standard installation');
+  return OWNER_SCOPE;
+}
+
+type Owner = { organizationId: string; ownerId: string };
+export async function consumed(tx: Tx, owner: Owner) {
+  const row = await tx.oursHostedAdmission.findUnique({
+    where: { slot: 'STANDARD', ...owner, hostedScope: OWNER_SCOPE, outcome: 'consumed',
+      mailState: 'sent', workspaceReservedAt: { not: null }, closedAt: { not: null } },
+    include: { events: true },
+  });
+  if (!row || row.closedAt >= row.deadline) return null;
+  const account = await tx.user.findFirst({
+    where: { id: owner.ownerId, providerName: 'LOCAL', activated: true, deletedAt: null,
+      organizations: { some: { organizationId: owner.organizationId, role: 'SUPERADMIN', disabled: false } } },
+    select: { email: true },
+  });
+  if (!account || createHash('sha256').update(account.email).digest('hex') !== row.emailDigest) return null;
+  return row;
+}
+
+// Only called after successful local password verification and JWT creation.
+// Redis onboarding hints neither prove nor invalidate a login.
+export async function recordOwnerLogin(ownerId: string) {
+  const offline = ownerFixture();
+  if (!offline) return;
+  await offline.db.$transaction(async tx => {
+    const slot = await tx.oursHostedAdmission.findUnique({
+      where: { slot: 'STANDARD', ownerId, hostedScope: OWNER_SCOPE }, select: { organizationId: true },
+    });
+    if (!slot?.organizationId) return;
+    const row = await consumed(tx, { ownerId, organizationId: slot.organizationId });
+    if (!row) return;
+    const action = row.events.some(e => e.action === 'firstLogin') ? 'returnLogin' : 'firstLogin';
+    await tx.oursAdmissionEvent.createMany({
+      data: [{ openingId: row.openingId, action, actor: ownerId, reason: 'Authenticated owner', changedAt: new Date() }],
+      skipDuplicates: true,
+    });
+  });
+}
+
+export async function ownerSession(tx: Tx, owner: Owner, token: string | undefined) {
+  if (!token || !ownerFixture()) return false;
+  const user = await tx.user.findFirst({
+    where: { id: owner.ownerId, activated: true, deletedAt: null,
+      organizations: { some: { organizationId: owner.organizationId, role: 'SUPERADMIN', disabled: false } } },
+    select: { sessionsValidAfter: true },
+  });
+  try {
+    const payload = AuthService.verifyJWT(token);
+    return !!user && typeof payload === 'object' && payload.id === owner.ownerId && payload.activated === true &&
+      payload.providerName === 'LOCAL' && Number.isInteger(payload.iat) && Number.isInteger(payload.exp) &&
+      !AuthService.issuedBefore(payload, user.sessionsValidAfter);
+  } catch {
+    return false;
+  }
+}
+
+export async function readyForSale(tx: Tx, owner: Owner) {
+  const { organizationId, ownerId } = owner;
+  const row = await consumed(tx, { organizationId, ownerId });
+  if (!row || !ownerFixture() || pilotBoot() !== process.env.OURS_MANAGED_BOOT) return false;
+  const event = (action: string) => row.events.find(e => e.action === action);
+  const first = event('firstLogin'), back = event('returnLogin');
+  if (!event('closureReviewed') || !first || !back || first.actor !== ownerId || back.actor !== ownerId ||
+      first.changedAt < row.closedAt || back.changedAt < first.changedAt) return false;
+
+  const grant = await tx.oursFacebookGrant.findFirst({
+    where: { organizationId, ownerId, boot: process.env.OURS_MANAGED_BOOT, revokedAt: null, active: 'PILOT' },
+  });
+  if (!grant) return false;
+  const { integrationId, pageId, generation } = grant;
+  const where = { organizationId, ownerId, integrationId, pageId };
+  const intent = await tx.oursFacebookIntent.findFirst({
+    where: { ...where, grantId: grant.id, state: 'CONFIRMED', createdAt: { gte: row.closedAt } },
+    orderBy: { createdAt: 'asc' },
+  });
+  if (!intent || !await tx.oursFacebookScope.count({ where: { organizationId, ownerId, generation, customer: true } }) ||
+      !await tx.oursFacebookPilot.count({ where: { ...where, heldPostId: null } })) return false;
+  const { postId, saveId } = intent;
+  const claim = await tx.oursFacebookPublish.findFirst({
+    where: { organizationId, postId, saveId, workflowId: 'post_' + postId, confirmedAt: { not: null } },
+  });
+  return !!claim?.releaseId && !!claim.releaseURL &&
+    !!await tx.oursCalendarSave.count({ where: { organizationId, integrationId, saveId } }) &&
+    !!await tx.post.count({ where: { organizationId, integrationId, id: postId, group: intent.postGroup,
+      state: 'PUBLISHED', deletedAt: null, releaseId: claim.releaseId, releaseURL: claim.releaseURL,
+      publishedAt: claim.confirmedAt } });
+}

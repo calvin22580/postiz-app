@@ -241,7 +241,7 @@ export class PlanRepository {
   getPlan(orgId: string) {
     return this._plan.model.oursPlanSubscription.findUnique({
       where: { organizationId: orgId },
-      select: planSelect,
+      select: { ...planSelect, hostedScope: true },
     });
   }
 
@@ -323,7 +323,7 @@ export class PlanRepository {
         where: { organizationId: orgId },
         create: { organizationId: orgId, plan: 'trial', trialEndsAt },
         update: {},
-        select: planSelect,
+        select: { ...planSelect, hostedScope: true },
       });
     } catch (e) {
       // two first requests at once: the other one created the row

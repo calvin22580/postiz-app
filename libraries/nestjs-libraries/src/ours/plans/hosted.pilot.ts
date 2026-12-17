@@ -1,16 +1,17 @@
 // OURS (2026-12-17): local-only Standard rehearsal. No provider or HTTP entry point.
 import type { OursHostedPilot, OursPlanSubscription, Prisma, PrismaClient } from '@prisma/client';
+import { openingScope, ownerFixture, OWNER_SCOPE, OWNER_ACCOUNT, ownerSession, readyForSale } from './owner.fixture';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
 type Tx = Prisma.TransactionClient;
 type Target = {
   organizationId: string;
   ownerId: string;
-  environment: 'fixture';
+  environment: 'fixture' | 'owner-fixture';
   account: string;
 };
 type Audit = { actor: string; reason: string };
-type Purchase = Target & { revision: number; planKey: string };
+type Purchase = Target & { revision: number; planKey: string; auth?: string };
 type Page = Target & { reservationId: string; checkoutId: string };
 
 const valid = (value: string) => typeof value === 'string' && !!value.trim() && value === value.trim();
@@ -28,6 +29,10 @@ function contention(error: { code?: string; meta?: { code?: string } }) {
 
 // Only fictional accounts can be represented here. No flag selects a live mode.
 function scope(target: Target) {
+  if (target.environment === 'owner-fixture') {
+    return ownerFixture() && valid(target.organizationId) && valid(target.ownerId) &&
+      target.account === OWNER_ACCOUNT ? OWNER_SCOPE : null;
+  }
   if (process.env.NODE_ENV !== 'test' || process.env.OURS_HOSTED_TRIAL_GUARD !== undefined ||
       !valid(target.organizationId) || !valid(target.ownerId) || target.environment !== 'fixture' ||
       !valid(target.account) || !/^acct_fixture_[a-zA-Z0-9]+$/.test(target.account)) return null;
@@ -95,7 +100,8 @@ async function lockEvidence(tx: Tx, organizationId: string, ownerId: string, mem
 async function eligible(tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot, write: boolean) {
   return pilot.reservationId === null &&
     +pilot.trialStartedAt === +plan.startedAt && +pilot.trialEndsAt === +plan.trialEndsAt &&
-    await originalTrial(tx, plan, pilot.ownerId, write) && pilot.trialEndsAt > new Date();
+    await originalTrial(tx, plan, pilot.ownerId, write) &&
+    (pilot.hostedScope !== OWNER_SCOPE || await readyForSale(tx, pilot)) && pilot.trialEndsAt > new Date();
 }
 
 type Change = { action: 'approve' | 'revoke' | 'reserve'; afterUntil: Date | null; reservationId?: string };
@@ -124,8 +130,10 @@ export const ADMISSION_SCOPE = 'signup:fixture:standard';
 export async function enrolAdmission(tx: Tx, organizationId: string, ownerId: string) {
   if (process.env.NODE_ENV !== 'test' || process.env.OURS_HOSTED_TRIAL_GUARD !== 'true' ||
       process.env.OURS_ADMISSION_FIXTURE !== 'private') throw new RefuseEnrolment();
-  await enrolTrial(tx, organizationId, ownerId, ADMISSION_SCOPE,
+  const hostedScope = openingScope() ?? ADMISSION_SCOPE;
+  await enrolTrial(tx, organizationId, ownerId, hostedScope,
     { actor: ownerId, reason: 'Verified private signup' });
+  return hostedScope;
 }
 
 async function enrolTrial(tx: Tx, organizationId: string, ownerId: string, hostedScope: string, note: Audit) {
@@ -155,7 +163,7 @@ export class HostedPilot {
 
   async enrol(target: Target, note: Audit) {
     const hostedScope = scope(target);
-    if (!hostedScope || !audited(note)) return false;
+    if (!hostedScope || hostedScope === OWNER_SCOPE || !audited(note)) return false;
     const { organizationId, ownerId } = target;
     return this.db.$transaction(async tx => {
       await enrolTrial(tx, organizationId, ownerId, hostedScope, note);
@@ -197,7 +205,8 @@ export class HostedPilot {
       if (!audited(note) || pilot.revision !== revision || pilot.reservationId) return false;
       if (until === null) {
         if (!pilot.approvedUntil) return false;
-      } else if (!(until instanceof Date) || !await eligible(tx, plan, pilot, true)) return false;
+      } else if ((pilot.hostedScope === OWNER_SCOPE && note.actor === pilot.ownerId) ||
+          !(until instanceof Date) || !await eligible(tx, plan, pilot, true)) return false;
       const now = new Date();
       if (until !== null && (!(until > now) || +until - +now > maxApproval || until > pilot.trialEndsAt ||
           (pilot.approvedUntil && pilot.approvedUntil > now))) return false;
@@ -209,7 +218,8 @@ export class HostedPilot {
   private purchase(request: Purchase, reserve: boolean) {
     return this.withPilot(request, reserve ? 'grant' : 'read', async (tx, plan, pilot) => {
       if (request.planKey !== SCHEDULER_STANDARD.key || pilot.revision !== request.revision ||
-          !pilot.approvedUntil || !await eligible(tx, plan, pilot, reserve)) return false;
+          !pilot.approvedUntil || !await eligible(tx, plan, pilot, reserve) ||
+          (pilot.hostedScope === OWNER_SCOPE && !await ownerSession(tx, pilot, request.auth))) return false;
       const now = new Date();
       if (pilot.approvedUntil <= now) return false;
       if (!reserve) return true;
@@ -235,7 +245,7 @@ export class HostedPilot {
   // A consumed approval cannot be reopened, even if creating the page was ambiguous.
   bindCheckout(page: Page) {
     return this.withPilot(page, 'update', async (tx, plan, pilot) => {
-      if (!valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
+      if (pilot.hostedScope === OWNER_SCOPE || !valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
           !valid(page.checkoutId) || !/^cs_fixture_[a-zA-Z0-9]+$/.test(page.checkoutId)) return false;
       const { organizationId, hostedScope } = plan;
       return (await tx.oursCheckoutReservation.updateMany({
@@ -250,7 +260,7 @@ export class HostedPilot {
   // undecided sighting semantics. Only a later verified decision may settle or grant.
   recordLiveSighting(page: Page, externalId: string) {
     return this.withPilot(page, 'update', async (tx, plan, pilot) => {
-      if (!valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
+      if (pilot.hostedScope === OWNER_SCOPE || !valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
           !valid(page.checkoutId) || !valid(externalId) || !/^sub_fixture_[a-zA-Z0-9]+$/.test(externalId)) return false;
       const { organizationId, hostedScope } = plan;
       const link = { organizationId, hostedScope, paymentProvider: 'stripe' };

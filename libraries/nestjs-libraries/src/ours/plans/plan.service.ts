@@ -1,4 +1,5 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
+import { OWNER_SCOPE } from './owner.fixture';
 import { sandboxKey, selected } from './autumn/scheduler.api';
 import { standardCounter, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Use one checkout, trial and allowance path for isolated monthly tests.
@@ -124,7 +125,7 @@ function sandboxPlan(snapshot: AutumnSnapshot, now: Date): CurrentPlan {
   ) throw sandboxUnavailable();
   return {
     row: {
-      plan: planKey, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, autumn: snapshot,
+      plan: planKey, hostedScope: null, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, autumn: snapshot,
       standardPeriodRequired: null, standardPaidFrom: null, standardPaidThrough: null,
     },
     plan: { ...plan, limits },
@@ -189,7 +190,7 @@ export const allowancePeriod = (
     const end = row.standardPaidThrough ?? start;
     const day = (at: Date) => dayjs(at).tz(captionTimezone()).format('YYYY-MM-DD');
     return {
-      key: standardCounter(start, row.externalId ?? ''),
+      key: standardCounter(start, row.externalId ?? '', row.hostedScope),
       start, end, startDate: day(start), resetsOn: paidNow(row, now) ? day(end) : null, spendFrom: start,
     };
   }
@@ -410,7 +411,7 @@ export class PlanService {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
     const period = allowancePeriod(row, now);
-    if (selected(orgId)) {
+    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) {
       if (metric !== 'postsScheduled' || row.autumn) throw new HttpException('Scheduling only.', PLAN_LIMIT_STATUS);
       const schedulerHold = await this._planRepository.reserveScheduler(orgId, period.key);
       return { metric, period: null, schedulerHold };
@@ -531,7 +532,7 @@ export class PlanService {
       new HttpException({ statusCode, message, planLimit: 'channels' }, statusCode);
     try {
       this.assertUsable(row, status);
-      if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
+      if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
     } catch (e) {
       if (!(e instanceof HttpException) || ![PLAN_LIMIT_STATUS, 503].includes(e.getStatus())) throw e;
       throw stop(e.message, e.getStatus());
@@ -551,7 +552,7 @@ export class PlanService {
   async assertActive(orgId: string, now: Date = new Date()) {
     const { row, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
-    if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
+    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
   }
 
   // How many searches the plan watches ("How people find you", D1). Only

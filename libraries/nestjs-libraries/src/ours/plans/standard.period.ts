@@ -4,6 +4,7 @@ import { SCHEDULER_STANDARD } from './scheduler.plans';
 import { schedulerTestMode } from './plans.config';
 
 export type StandardRow = {
+  hostedScope?: string | null;
   plan: string;
   paymentProvider?: string;
   externalId?: string | null;

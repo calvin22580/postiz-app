@@ -2555,6 +2555,7 @@ enum OursHostedSlot {
 }
 
 model OursHostedPilot {
+  receipt           OursOwnerReceipt? // OURS (2026-12-17): scoped offline receipt
   slot              OursHostedSlot @id @default(STANDARD)
   organizationId    String @unique
   ownerId           String
@@ -2679,4 +2680,26 @@ model OursFacebookGrant {
   @@index([organizationId])
   @@index([pageId])
   @@map("ours_facebook_grant")
+}
+
+// OURS (2026-12-17): one immutable first-payment receipt per offline admission.
+model OursOwnerReceipt {
+  organizationId String @id
+  ownerId        String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  reservationId  String @unique
+  sessionDigest  String @unique
+  externalId     String @unique
+  customerId     String @unique
+  invoiceId      String @unique
+  paymentId      String @unique
+  eventId        String @unique
+  priceId        String
+  paidFrom       DateTime
+  paidThrough    DateTime
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, ownerId, hostedScope])
+  @@map("ours_owner_receipt")
 }

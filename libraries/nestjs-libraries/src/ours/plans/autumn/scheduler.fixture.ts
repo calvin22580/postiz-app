@@ -16,10 +16,12 @@ export function schedulerPlans() {
   }));
 }
 
-export function enableScheduler(orgId: string) {
-  vi.stubEnv('OURS_SCHEDULER_AUTUMN', 'sandbox');
-  vi.stubEnv('OURS_SCHEDULER_AUTUMN_SECRET_KEY', 'am_sk_test_fixture');
-  vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', orgId);
+export function enableScheduler(orgId: string, offline = false) {
+  if (!offline) {
+    vi.stubEnv('OURS_SCHEDULER_AUTUMN', 'sandbox');
+    vi.stubEnv('OURS_SCHEDULER_AUTUMN_SECRET_KEY', 'am_sk_test_fixture');
+    vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', orgId);
+  }
   const plans = schedulerPlans();
   type Grant = {
     id: string; customer_id: string; feature_id: string; included_grant: number;
@@ -102,7 +104,10 @@ export function enableScheduler(orgId: string) {
       default: throw Error('Unexpected method');
     }
   });
-  vi.stubGlobal('fetch', request);
+  if (!offline) vi.stubGlobal('fetch', request);
   onTestFinished(() => { vi.unstubAllGlobals(); });
-  return { plans, calls, control, customers };
+  const autumn = (method: string, body: object) => request('https://api.useautumn.com/v1/' + method, {
+    method: 'POST', redirect: 'error', headers: { 'x-api-version': '2.8.0' }, body: JSON.stringify(body),
+  });
+  return { plans, calls, control, customers, autumn };
 }

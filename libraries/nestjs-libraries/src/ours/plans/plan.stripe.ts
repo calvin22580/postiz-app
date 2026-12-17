@@ -638,7 +638,7 @@ const referenceId = (value: string | { id: string } | null | undefined) =>
 
 // OURS (2026-12-14): older signed invoices used a top-level subscription.
 // Accept only unambiguous references. Neither shape supplies payment evidence.
-const invoiceSubscriptionId = (invoice: Stripe.Invoice & { subscription?: unknown }, live: boolean) => {
+export const invoiceSubscriptionId = (invoice: Stripe.Invoice & { subscription?: unknown }, live: boolean) => {
   if (invoice.livemode !== undefined && invoice.livemode !== live) return undefined;
   const subscriptionId = (value: unknown) => {
     const ref = value as Partial<Stripe.Subscription> | null;
@@ -657,11 +657,14 @@ const invoiceSubscriptionId = (invoice: Stripe.Invoice & { subscription?: unknow
 
 // Checkout and portal targets must be prices we can recognise again on
 // the paid subscription. Compare decimal strings without rounding fractions.
-const planForPrice = (price: Stripe.Price | undefined, live: boolean) => {
-  const plan = planForStripeLookupKey(price?.lookup_key);
+const planForPrice = (price: Stripe.Price | undefined, live: boolean) =>
+  checkedPrice(price, live, planForStripeLookupKey(price?.lookup_key));
+
+// OURS (2026-12-17): share price arithmetic without enabling another catalogue.
+function checkedPrice(price: Stripe.Price | undefined, live: boolean, plan: PlanDefinition | undefined, pinned?: string) {
   const scheduler = plan && schedulerPlan(plan.key);
   if (!plan || typeof price?.id !== 'string' || !price.id.trim() ||
-      (scheduler && (standardMode()
+      (scheduler && (pinned ? live || price.id !== pinned : standardMode()
         ? live === stripeTestKey() || price.id !== process.env.OURS_STRIPE_STANDARD_PRICE_ID
         : live)) || price.livemode !== live ||
       price.currency !== (scheduler ? 'usd' : pricingDisplay().currency.toLowerCase()) ||
@@ -674,14 +677,16 @@ const planForPrice = (price: Stripe.Price | undefined, live: boolean) => {
     return null;
   }
   return plan;
-};
+}
 
-const planForItem = (sub: Stripe.Subscription) => {
+const planForItem = (sub: Stripe.Subscription, pinned?: string) => {
   const item = sub.items?.data?.[0];
   if (!item?.id || item.subscription !== sub.id || item.quantity !== 1 ||
       sub.items.has_more !== false || sub.items.data.length !== 1) return null;
   if (!Number.isSafeInteger(item.current_period_start) || !Number.isSafeInteger(item.current_period_end)) return null;
   if (typeof sub.livemode !== 'boolean' || item.price?.currency !== sub.currency) return null;
+  if (pinned) return item.price.lookup_key === stripeLookupKey(SCHEDULER_STANDARD.key)
+    ? checkedPrice(item.price, sub.livemode, SCHEDULER_STANDARD, pinned) : null;
   return planForPrice(item.price, sub.livemode);
 };
 
@@ -755,6 +760,24 @@ const paidForItem = (
   return !!prior && source?.invoice === prior.id && source.invoice_line_items?.length === 1 &&
     !!oldPrice && oldPrice !== priceId && paidForItem(sub, prior, earlier, oldPrice, credit);
 };
+
+// OURS (2026-12-17): first invoice only. The offline caller separately
+// verifies the signature, account, bound page and customer identity.
+export function fixtureInvoice(sub: Stripe.Subscription, pinned: string) {
+  const invoice = sub.latest_invoice;
+  if (!pinned || sub.object !== 'subscription' || sub.livemode !== false || sub.status !== 'active' ||
+      sub.pause_collection || sub.pending_update || sub.metadata.plan !== SCHEDULER_STANDARD.key ||
+      !planForItem(sub, pinned) || !invoice || typeof invoice === 'string' ||
+      invoice.billing_reason !== 'subscription_create' || invoice.amount_paid !== SCHEDULER_STANDARD.monthlyPence ||
+      invoice.payments?.has_more !== false || invoice.payments.data.length !== 1 ||
+      !paidForItem(sub, invoice, [], pinned)) return null;
+  const payment = invoice.payments.data[0].payment;
+  const paymentId = payment.type === 'payment_intent' && referenceId(payment.payment_intent);
+  const { start, end } = invoice.lines.data[0].period;
+  if (!paymentId || !/^pi_fixture_/.test(paymentId) || !/^in_fixture_/.test(invoice.id) ||
+      end - start < 28 * 86400 || end - start > 31 * 86400) return null;
+  return { invoiceId: invoice.id, paymentId, paidFrom: new Date(start * 1000), paidThrough: new Date(end * 1000) };
+}
 
 // OURS (2026-12-17): only paid triggers for the pinned purchase can
 // race a new period or the expansion of its payment allocation.

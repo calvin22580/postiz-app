@@ -1,6 +1,7 @@
 // OURS (2026-12-17): the scheduler has no Autumn payment or plan-change path.
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { ownerFixture } from '../owner.fixture';
 import { standardMode, stripeTestKey } from '../plans.config';
 
 export const trial = 'ks_scheduler_trial_v1';
@@ -12,6 +13,7 @@ const balanceId = (w: Window, featureId: string) => createHash('sha256')
 export type Totals = Record<typeof metrics[number], number>;
 export type Intents = Partial<Record<keyof Totals, { from: number; to: number }>>;
 export type Window = {
+  offline?: boolean;
   customer: string; plan: typeof trial | typeof standard; period: string;
   from: number; through: number; limits: Totals; used: Totals;
 };
@@ -139,14 +141,18 @@ export async function mirror(
   orgId: string, w: Window, previous: Totals | null, intents: Intents,
   stillCurrent: () => Promise<void>, record: (metric: keyof Totals, from: number) => Promise<void>
 ) {
-  const key = sandboxKey(orgId);
+  const offline = w.offline ? ownerFixture() : undefined;
+  if (w.offline) check(offline);
+  const key = w.offline ? null : sandboxKey(orgId);
   const customer_id = w.customer;
   async function post(method: string, body: object, missing = false) {
     if (method === 'customers.get_or_create' || method === 'balances.create' || method === 'balances.update') {
       await stillCurrent();
     }
-    check(key === sandboxKey(orgId) && Date.now() < w.through);
-    const response = await fetch('https://api.useautumn.com/v1/' + method, {
+    check(Date.now() < w.through);
+    if (w.offline) check(offline && offline === ownerFixture());
+    else check(key === sandboxKey(orgId));
+    const response = w.offline ? await offline.autumn(method, body) : await fetch('https://api.useautumn.com/v1/' + method, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(3500),
       headers: {
         Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'x-api-version': '2.8.0',

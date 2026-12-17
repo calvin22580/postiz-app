@@ -2,7 +2,9 @@
 import { createHash } from 'node:crypto';
 import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { ADMISSION_SCOPE, enrolAdmission } from '../plans/hosted.pilot';
+// OURS (2026-12-17): pin the optional test installation at opening.
+import { consumed, openingScope, OWNER_SCOPE } from '../plans/owner.fixture';
+import { enrolAdmission } from '../plans/hosted.pilot';
 
 type Tx = Prisma.TransactionClient;
 type Note = { actor: string; reason: string };
@@ -71,7 +73,7 @@ async function lock(tx: Tx, expected: Opening, stage: Stage) {
   const { openingId, codeCap, deadline, emailDigest } = expected;
   if (!openingId) throw new ForbiddenException();
   const { count } = await tx.oursHostedAdmission.updateMany({
-    where: { ...open, openingId, codeCap, deadline, emailDigest,
+    where: { ...open, hostedScope: openingScope(), openingId, codeCap, deadline, emailDigest,
       mailState: stage === 'creating' ? 'sent' : stage,
       workspaceReservedAt: stage === 'creating' ? { not: null } : null },
     data: { outcome: null },
@@ -93,7 +95,7 @@ export class HostedAdmission {
       live(envelope);
       const openedAt = new Date(Date.now());
       const { openingId } = await tx.oursHostedAdmission.create({
-        data: { slot, emailDigest, deadline, codeCap, openedAt },
+        data: { slot, emailDigest, deadline, codeCap, openedAt, hostedScope: openingScope() },
       });
       await budgets(tx, codeCap, 'unused');
       if (await tx.oursHostedPilot.count()) throw new ForbiddenException();
@@ -129,7 +131,7 @@ export class HostedAdmission {
     fixture();
     const { row, counters } = await this.db.$transaction(async tx => ({
       row: await tx.oursHostedAdmission.findUnique({
-        where: { ...open, emailDigest: envelope.emailDigest, deadline: envelope.deadline,
+        where: { ...open, hostedScope: openingScope(), emailDigest: envelope.emailDigest, deadline: envelope.deadline,
           codeCap: envelope.codeCap, openingId: expectedId },
       }),
       counters: await tx.oursUsageCounter.findMany({ where: service }),
@@ -207,6 +209,22 @@ export class HostedAdmission {
     });
   }
 
+  // A sent email is not an operator review of the closed opening. Keep
+  // reconcileMail exclusively for unresolved dispatches on failed openings.
+  reviewClosure(openingId: string, organizationId: string, ownerId: string, note: Note) {
+    if (openingScope() !== OWNER_SCOPE || !openingId || !organizationId || !ownerId) return false;
+    return this.db.$transaction(async tx => {
+      const row = await consumed(tx, { organizationId, ownerId });
+      if (!row || row.openingId !== openingId || note.actor === ownerId ||
+          row.events.some(e => e.action === 'closureReviewed') ||
+          !['open', 'reserveMail', 'sending', 'sent', 'reserveWorkspace', 'consumed'].every(
+            action => row.events.some(e => e.action === action && e.changedAt <= row.closedAt))) return false;
+      await budgets(tx, row.codeCap, 'creating');
+      await audit(tx, openingId, 'closureReviewed', note);
+      return true;
+    });
+  }
+
   async lockForCreation(tx: Tx, expected: Opening) {
     await lock(tx, expected, 'creating');
     await budgets(tx, expected.codeCap, 'creating');
@@ -225,11 +243,15 @@ export class HostedAdmission {
     const trialEndsAt = new Date(startedAt);
     trialEndsAt.setDate(trialEndsAt.getDate() + 14);
     await tx.oursPlanSubscription.create({ data: { organizationId, plan: 'trial', startedAt, trialEndsAt } });
-    await enrolAdmission(tx, organizationId, ownerId);
+    const hostedScope = await enrolAdmission(tx, organizationId, ownerId);
     const closedAt = new Date();
+    // Match the exact scope used for enrolment, even if configuration
+    // changes during the transaction. Old private openings have null here.
+    const selected = hostedScope === OWNER_SCOPE ? OWNER_SCOPE : null;
+    if (selected !== openingScope()) throw new ForbiddenException();
     await tx.oursHostedAdmission.update({
-      where: { ...open, openingId: expected.openingId },
-      data: { outcome: 'consumed', closedAt, organizationId, ownerId, hostedScope: ADMISSION_SCOPE },
+      where: { ...open, openingId: expected.openingId, hostedScope: selected },
+      data: { outcome: 'consumed', closedAt, organizationId, ownerId, hostedScope },
     });
     await audit(tx, expected.openingId, 'consumed', { actor: ownerId, reason: 'Verified owner created' }, closedAt);
     live(expected);
