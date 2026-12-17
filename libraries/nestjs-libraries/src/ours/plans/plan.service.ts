@@ -33,6 +33,7 @@ import {
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { needsStandardPeriod, paidNow, paymentNeeded, type StandardRow } from './standard.period';
 import { schedulerPlan, schedulerTrial } from './scheduler.plans';
 import { BillingUpdate, CheckoutOutcome, paymentProviderFor } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
@@ -66,6 +67,7 @@ const reservation = Symbol('Autumn reservation');
 export interface UsageTicket {
   metric: MeteredKey;
   period: string | null;
+  standardPaidThrough?: Date;
   [reservation]?: {
     orgId: string;
     hold: AutumnHold;
@@ -99,7 +101,7 @@ function sandboxPlan(snapshot: AutumnSnapshot, now: Date): CurrentPlan {
     (Object.keys(plan.limits) as (keyof typeof limits)[]).some((key) => !Number.isFinite(limits[key]) || limits[key] < 0)
   ) throw sandboxUnavailable();
   return {
-    row: { plan: planKey, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, autumn: snapshot },
+    row: { plan: planKey, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, standardPaidFrom: null, standardPaidThrough: null, autumn: snapshot },
     plan: { ...plan, limits },
     status: status === 'unstarted' || (status === 'trial' && !(trialEndsAt > now)) ? 'trial-ended' : status,
   };
@@ -133,10 +135,7 @@ export const usagePeriod = (startedAt: Date, now: Date = new Date(), tz = captio
 // The trial's allowance covers the whole trial and never resets; paid plans
 // reset each month on their billing date.
 export const allowancePeriod = (
-  row: {
-    plan: string; startedAt: Date; trialEndsAt: Date | null; autumn?: AutumnSnapshot;
-    paymentProvider?: string; externalId?: string | null;
-  },
+  row: StandardRow & { startedAt: Date; trialEndsAt: Date | null; autumn?: AutumnSnapshot },
   now: Date = new Date()
 ) => {
   if (row.autumn) {
@@ -156,6 +155,17 @@ export const allowancePeriod = (
       startDate: dayjs(row.startedAt).tz(captionTimezone()).format('YYYY-MM-DD'),
       resetsOn: null as string | null,
       spendFrom: row.startedAt,
+    };
+  }
+  // OURS (2026-12-17): keep showing the last confirmed allowance in a
+  // payment gap. A delayed payment belongs to the invoiced start date.
+  if (needsStandardPeriod(row)) {
+    const start = row.standardPaidFrom ?? row.startedAt;
+    const end = row.standardPaidThrough ?? start;
+    const day = (at: Date) => dayjs(at).tz(captionTimezone()).format('YYYY-MM-DD');
+    return {
+      key: day(start) + ':' + createHash('sha256').update(row.externalId ?? '').digest('hex'),
+      start, end, startDate: day(start), resetsOn: paidNow(row, now) ? day(end) : null, spendFrom: start,
     };
   }
   const month = usagePeriod(row.startedAt, now);
@@ -184,9 +194,10 @@ export const formatDay = (date: Date, tz = captionTimezone()) =>
   }).format(date);
 
 export const planStatus = (
-  row: { plan: string; trialEndsAt: Date | null; paymentProvider?: string },
+  row: StandardRow & { trialEndsAt: Date | null },
   now: Date = new Date()
 ): PlanStatus => {
+  if (needsStandardPeriod(row)) return paidNow(row, now) ? 'active' : 'ended';
   if (row.plan !== TRIAL_PLAN_KEY) {
     return 'active';
   }
@@ -382,10 +393,14 @@ export class PlanService {
       if (!hold) throw sandboxUnavailable();
       return { metric, period: null, [reservation]: { orgId, sandbox, hold } };
     }
-    if (!(await this._planRepository.claim(orgId, period.key, metric, plan.limits[metric]))) {
+    const standard = needsStandardPeriod(row);
+    const claimed = standard
+      ? await this._planRepository.claimStandard(orgId, period.key, metric, plan.limits[metric], row)
+      : await this._planRepository.claim(orgId, period.key, metric, plan.limits[metric]);
+    if (!claimed) {
       throw new HttpException(limitMessage(plan, metric, period.end), PLAN_LIMIT_STATUS);
     }
-    return { metric, period: period.key };
+    return { metric, period: period.key, ...(standard && { standardPaidThrough: period.end }) };
   }
 
   // How much of a monthly allowance is used, for a screen that shows it
@@ -543,7 +558,10 @@ export class PlanService {
       !trialOnly && canManage && !(await this._planRepository.schedulerCheckoutReady(orgId, row));
     const metrics = shownMetrics().filter((m) => !scheduler || m.key === 'postsScheduled');
     let summary = plan.summary;
-    if (schedulerBlocked) {
+    const paymentGap = status === 'ended' && plan.key !== TRIAL_PLAN_KEY && needsStandardPeriod(row);
+    if (paymentGap) {
+      summary = 'Payment for the current period hasn’t been confirmed. New scheduling and channel connections are paused. We’ll still try to publish scheduled posts, including repeats, unless you cancel them.';
+    } else if (schedulerBlocked) {
       summary = 'Check your existing payment or subscription before starting another plan.';
     } else if (status === 'ended') {
       summary = trialOnly
@@ -564,7 +582,7 @@ export class PlanService {
       } : {}),
       plan: {
         key: plan.key,
-        name: status === 'ended' ? 'No plan' : plan.name,
+        name: status === 'ended' && !paymentGap ? 'No plan' : plan.name,
         summary,
         monthlyPence: plan.monthlyPence,
         status,
@@ -852,6 +870,7 @@ export class PlanService {
     }
     const { orgId, externalId } = update;
     const planKey = update.state === 'live' ? update.planKey : null;
+    if (update.state === 'live' && standardMode() && schedulerPlan(update.planKey) && !update.standardPeriod) return null;
     if (planKey !== null && schedulerPlan(planKey) && (!checkoutPlans().some(p => p.key === planKey) ||
         billingMode() !== 'stripe' || providerName !== 'stripe')) return null;
     if (planKey !== null && !KNOWN_PAID_PLANS.some((p) => p.key === planKey)) {
@@ -942,6 +961,7 @@ export class PlanService {
   private assertUsable(row: { trialEndsAt: Date | null; autumn?: AutumnSnapshot }, status: PlanStatus) {
     const trialOnly = trialOnlyMode();
     if (status === 'ended') {
+      if (!row.trialEndsAt) throw new HttpException(paymentNeeded, PLAN_LIMIT_STATUS);
       throw new HttpException(
         trialOnly
           ? `Your plan ended on ${formatDay(row.trialEndsAt!)}. New paid plans aren’t available right now, so new work is paused.`

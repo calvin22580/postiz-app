@@ -96,10 +96,23 @@ the configuration and set `OURS_TRIAL_ONLY=true` to close new sales while
 retaining management, cancellations and verified renewals. Removing the
 selection stops new Standard grants and restores the default catalogue.
 
+Regenerate Prisma and apply the two nullable columns on our plan table
+in the disposable database. Only a verified Standard invoice supplies
+`standardPaidFrom` and `standardPaidThrough`. A pre-existing Stripe Standard
+row with no dates needs a fresh verified decision in this mode. Never
+backfill from the billing anchor. Keep the four-plan database separate
+because its Standard offer shares the key and has no invoice dates.
+
+The end instant is exclusive. A missing or failed renewal pauses new
+scheduling and added connections at that instant. It does not cancel the
+subscription, restart the trial or move usage into a new month. A signed
+delivery with fresh proof restores the invoiced interval. Existing queued
+posts and repeats retain their normal behaviour. A schedule is checked
+when saved, even if publication falls in a later month.
+
 Hold sales pending review of the provisional scheduling limit, tax setup
-and invoice totals, failed renewals, paid-through expiry, queued posts,
-refunds and disputes. A current-period check on a webhook does not expire
-an existing grant when no further event arrives.
+and invoice totals, real renewal and delivery behaviour, queued posts,
+refunds and disputes.
 
 ## Isolated scheduler tests
 

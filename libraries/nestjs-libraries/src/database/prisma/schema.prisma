@@ -2111,6 +2111,9 @@ model OursSeasonalSettings {
 // organisation is on, and how much of each monthly allowance it has used.
 // Separate from upstream's Subscription model, which stays untouched.
 model OursPlanSubscription {
+  // OURS (2026-12-17): last verified Standard invoice, exclusive end.
+  standardPaidFrom    DateTime?
+  standardPaidThrough DateTime?
   id              String    @id @default(uuid())
   organizationId  String    @unique
   // a key from plans.config.ts, or "trial"

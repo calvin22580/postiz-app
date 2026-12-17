@@ -5,7 +5,7 @@ import { validateSync } from 'class-validator';
 import type Stripe from 'stripe';
 import { pricing } from '../../database/prisma/subscriptions/pricing';
 import { ChangePlanDto } from './dtos/plan.dto';
-import { PlanService } from './plan.service';
+import { planStatus, PlanService } from './plan.service';
 import { billingUpdateFor, StripePaymentProvider } from './plan.stripe';
 import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
 import { AI_METRICS, checkoutPlans, PAID_PLANS, TRIAL_PLAN } from './plans.config';
@@ -244,4 +244,26 @@ it('requires an exact current monthly item and paid line on initial payment and 
     paid.metadata.standardCustomer = 'cus_other';
     expect(read()).toEqual({ state: 'ignore' });
   }
+});
+
+
+// OURS (2026-12-17): missing, partial or future evidence cannot grant access.
+// The separate four-plan sandbox and manual review plans have no dates.
+it('requires the verified interval before enabling local Stripe Standard', () => {
+  localStandard();
+  const row = { plan: standard.key, paymentProvider: 'stripe', externalId: 'sub_fixture', trialEndsAt: null as Date };
+  const standardPaidFrom = new Date('2030-01-31T12:00:00Z');
+  const standardPaidThrough = new Date('2030-02-28T12:00:00Z');
+  const paid = { ...row, standardPaidFrom, standardPaidThrough };
+  expect(planStatus(row, standardPaidFrom)).toBe('ended');
+  expect(planStatus({ ...row, standardPaidThrough }, standardPaidFrom)).toBe('ended');
+  expect(planStatus({ ...row, standardPaidFrom }, standardPaidFrom)).toBe('ended');
+  expect(planStatus(paid, new Date(+standardPaidFrom - 1))).toBe('ended');
+  expect(planStatus(paid, standardPaidFrom)).toBe('active');
+  expect(planStatus({ ...row, paymentProvider: 'manual' }, standardPaidThrough)).toBe('active');
+  vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+  expect(planStatus(paid, standardPaidThrough)).toBe('ended');
+  enable();
+  expect(planStatus(row, standardPaidThrough)).toBe('active');
+  expect(planStatus(paid, standardPaidThrough)).toBe('ended');
 });

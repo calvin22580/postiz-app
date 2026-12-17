@@ -595,10 +595,11 @@ export class CaptionService {
           (validation?.tooLong ? 'it is too long for this channel' : '');
         throw new Error(`post validation failed: ${refused || validation?.errors}`);
       }
-      const [created] = ticket.period === null
+      // OURS (2026-12-17): roll back if rendering outlives the paid period.
+      const [created] = ticket.period === null || ticket.standardPaidThrough
         ? await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {
             // A later workflow error must not reopen approval of a saved post.
-            const result = await this._calendar.save(orgId, undefined, write);
+            const result = await this._calendar.save(orgId, undefined, write, undefined, undefined, ticket.standardPaidThrough);
             postId = savedRootId(result);
             return result;
           })

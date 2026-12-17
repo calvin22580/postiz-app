@@ -359,3 +359,20 @@ it('shows one recurring Standard offer without test or legacy benefits', () => {
   expect(screen.getByTestId('plan-options').textContent).toContain('renews monthly in US dollars');
   expect(container.textContent).not.toMatch(/test plan|in this test|test prices|branded graphics|unlimited/i);
 });
+
+// OURS (2026-12-17): payment gaps keep management even with checkout closed.
+it('shows the payment pause without implying cancellation or a new trial', () => {
+  const summary = 'Payment for the current period hasn’t been confirmed.';
+  state.overview = {
+    ...makeOverview({
+      plan: { key: 'scheduler_standard', name: 'Standard', status: 'ended', trialEndsAt: null, summary },
+      billing: { mode: 'stripe', trialOnly: true, canManage: true },
+    }),
+    scheduler: true,
+  };
+  render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-current').textContent).toContain(summary);
+  expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
+  expect(screen.queryByTestId('plan-options')).toBeNull();
+  expect(screen.queryByTestId('plan-trial')).toBeNull();
+});

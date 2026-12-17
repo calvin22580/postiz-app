@@ -1,3 +1,4 @@
+// OURS (2026-12-17): bind the reservation to its paid period through commit.
 // OURS: only the signed-in calendar calls this service. Weekly approvals
 // already claim their own place before calling PostsService directly.
 import { ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
@@ -64,13 +65,13 @@ export class CalendarService {
 
       return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
         const before = existing.get(rootId(post));
+        const ticket = pending.get(post);
         const result = await this._calendar.save(
           orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined,
-          { post, existing, session, attempt: attempts.get(post), requested }
+          { post, existing, session, attempt: attempts.get(post), requested }, ticket?.standardPaidThrough
         );
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
-        const ticket = pending.get(post);
         if (ticket?.period === null && !savedRootId(result)) return result;
         pending.delete(post);
         if (ticket?.period === null) await this._plans.confirm(orgId, ticket);
@@ -97,7 +98,7 @@ export class CalendarService {
       let ticket: UsageTicket;
       try {
         ticket = await this._plans.claim(orgId, 'postsScheduled');
-        const result = await this._calendar.save(orgId, post, write);
+        const result = await this._calendar.save(orgId, post, write, undefined, undefined, ticket.standardPaidThrough);
         if (ticket.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       } catch (error) {

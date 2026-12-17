@@ -250,7 +250,7 @@ export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
 // OURS (2026-12-17): separate local Standard selection from the four-plan
 // sandbox. Refuse ambiguous settings, including a key in the wrong mode.
 // Trial-only stops sales independently so signed renewals still work.
-const standardRequested = () => process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined;
+export const standardRequested = () => process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined;
 const schedulerTestRequested = () => process.env.OURS_SCHEDULER_TEST_ONLY === 'true';
 export const schedulerRequested = () => schedulerTestRequested() || standardRequested();
 

@@ -1,7 +1,8 @@
 // OURS: the signed-in editor saves each channel before moving to the next.
 import { calendarAlreadySaved, type CalendarAttempt } from './calendar.attempt';
 import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
-import { ConflictException, Injectable } from '@nestjs/common';
+import { paymentNeeded } from './standard.period';
+import { ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { type Post, Prisma } from '@prisma/client';
 import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -97,7 +98,7 @@ export class CalendarRepository {
   // same snapshot as the upsert. A competing write then aborts this channel.
   async save<T>(
     orgId: string, before: SavedPost | undefined, write: (tx: Prisma.TransactionClient) => Promise<T>,
-    member?: CalendarMember, edit?: CalendarEdit
+    member?: CalendarMember, edit?: CalendarEdit, standardPaidThrough?: Date
   ) {
     if (before?.creationMethod === 'MCP' && !member) throw calendarConflict();
     const conflict = member ? calendarConflict : () => new ConflictException('This post changed. Refresh your calendar and try again.');
@@ -139,6 +140,9 @@ export class CalendarRepository {
       const result = await write(tx);
       if (edit?.attempt && !savedRootId(result)) throw conflict();
       if (member) await lockCalendarAccess(tx, orgId, member);
+      // OURS (2026-12-17): even a verified renewal cannot carry an old
+      // reservation across periods. Roll back and return the ticket.
+      if (standardPaidThrough && new Date() >= standardPaidThrough) throw new HttpException(paymentNeeded, 403);
       return result;
     }, { isolationLevel: 'RepeatableRead' });
     // Only replay a rolled-back assistant channel transaction. Reservations,
