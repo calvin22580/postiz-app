@@ -13,6 +13,7 @@ import {
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { SCHEDULER_STANDARD } from './scheduler.plans';
 import type { BillingUpdate, CheckoutOutcome, CurrentBilling } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const isUniqueClash = (e: unknown) =>
@@ -891,7 +892,7 @@ export class PlanRepository {
 
   // OURS (2026-12-17): only a completed signed session can bind this
   // immutable link. Keep checking it on renewal after settlement.
-  stripeCheckoutState(orgId: string, externalId: string, requireExisting = false) {
+  stripeCheckoutState(orgId: string, externalId: string, check?: 'deletion' | 'cycle' | 'unspecified') {
     return this._transaction.model.$transaction(async tx => {
       const where = { organizationId: orgId, paymentProvider: 'stripe', externalId };
       const pages = await tx.oursCheckoutReservation.findMany({
@@ -906,12 +907,20 @@ export class PlanRepository {
       const page = matches[0];
       // OURS (2026-12-17): without a current customer tag, never create
       // ownership. Require the original settled page and unique local owner.
-      if (requireExisting) {
+      // OURS (2026-12-17): only the current, nonterminal Standard
+      // subscription may request retries against an already settled page.
+      if (check === 'cycle' && !page) return 'unknown';
+      const renewal = (check === 'cycle' || check === 'unspecified') && !!page?.settledAt;
+      if (check === 'deletion' || renewal) {
         const other = { paymentProvider: 'stripe', externalId, NOT: { organizationId: orgId } };
         if (!page?.settledAt ||
             !(await tx.organization.count({ where: { id: orgId, deletedAt: null } })) ||
-            !(await tx.oursPlanSubscription.count({ where })) ||
-            !(await tx.oursBillingSubscription.count({ where: { ...where, decided: true } })) ||
+            !(await tx.oursPlanSubscription.count({ where: {
+              ...where, ...(renewal && { plan: { in: [SCHEDULER_STANDARD.key, TRIAL_PLAN_KEY] }, closedAt: null }),
+            } })) ||
+            !(await tx.oursBillingSubscription.count({ where: {
+              ...where, decided: true, ...(renewal && { terminal: false }),
+            } })) ||
             await this.hasOtherPlanOwner(tx, orgId, 'stripe', externalId) ||
             await tx.oursCheckoutReservation.count({ where: other, take: 1 })) return 'conflict';
       }

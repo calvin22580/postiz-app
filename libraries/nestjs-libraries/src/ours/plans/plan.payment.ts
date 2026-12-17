@@ -46,8 +46,11 @@ export interface BillingWebhook {
   // record is settled only once the decision it needs has been applied
   checkout?: CheckoutOutcome;
   // OURS (2026-12-17): a paid trigger with an inconclusive read can
-  // request redelivery for a pending purchase, never a live sighting.
+  // request redelivery for a purchase or renewal, never a live sighting.
   retryUntil?: number;
+  eventId?: string;
+  // An explicit cycle cannot be the missing link for a new purchase.
+  invoice?: 'cycle' | 'unspecified';
   // Read fresh on every call. A missing customer tag requires prior local ownership.
   read(): Promise<
     | (BillingUpdate & { requireExisting?: boolean })

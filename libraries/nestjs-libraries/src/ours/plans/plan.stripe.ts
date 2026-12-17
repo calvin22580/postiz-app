@@ -39,7 +39,7 @@ import type {
   PlanPaymentProvider,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
-// OURS (2026-12-17): allow one day for a pending purchase to converge.
+// OURS (2026-12-17): allow one day for a purchase or renewal to converge.
 const STANDARD_RETRY_SECONDS = 24 * 60 * 60;
 
 const CHECKOUT_FAILED = 'We couldn’t open the payment page. Please try again, or get in touch and we’ll sort it out.';
@@ -306,12 +306,16 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     // Invoice metadata cannot identify the owner, even as a revision hint.
     const object = event.data?.object as { metadata?: { organizationId?: unknown } | null } | undefined;
     const orgId = event.type === 'invoice.paid' ? undefined : object?.metadata?.organizationId;
+    const trigger = standardMode() && event.type === 'invoice.paid' ? event.data?.object : null;
     // from the signed event itself, so every read settles the same page
     const checkout = event.livemode === !this.isTest() || (!standardMode() && event.livemode === undefined)
       ? checkoutOutcomeFor(event) : null;
     return {
       ...(typeof orgId === 'string' && orgId ? { orgId } : {}),
       ...(checkout ? { checkout } : {}),
+      ...(standardMode() && { eventId: event.id }),
+      ...(trigger && (!trigger.billing_reason || trigger.billing_reason === 'subscription_cycle') &&
+        { invoice: trigger.billing_reason ? 'cycle' : 'unspecified' }),
       // Bound retries to the original signed event, even across restarts.
       ...(standardMode() && Number.isSafeInteger(event.created) && event.created * 1000 <= Date.now() &&
         { retryUntil: (event.created + STANDARD_RETRY_SECONDS) * 1000 }),
@@ -345,8 +349,22 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         const previous = await this.creditedInvoices(subscription);
         const decision = billingUpdateFor(subscription, new Date(), previous);
         if (decision.state === 'ended' && requireExisting) return { ...decision, requireExisting };
-        if (decision.state === 'ignore' && standardMode() && pendingPaymentRead(event, subscription)) {
-          return { state: 'unverified', orgId: subscription.metadata.organizationId, externalId: subscription.id };
+        // OURS (2026-12-17): the prior invoice can still be valid when a
+        // cycle notification arrives. Its ID can veto a stale read, never
+        // prove payment. Ignore an older replay behind a verified period.
+        if (standardMode() && decision.state !== 'ended') {
+          const latest = subscription.latest_invoice;
+          const mismatch = decision.state === 'live' && trigger && (
+            (trigger.id && trigger.id !== referenceId(latest)) ||
+            (trigger.billing_reason === 'subscription_cycle' && !trigger.id)
+          );
+          if (mismatch && trigger.lines?.data?.length === 1 &&
+              trigger.lines.data[0].period?.end <= subscription.items.data[0].current_period_start) {
+            return { state: 'ignore' };
+          }
+          if (mismatch || (decision.state === 'ignore' && pendingPaymentRead(event, subscription))) {
+            return { state: 'unverified', orgId: subscription.metadata.organizationId, externalId: subscription.id };
+          }
         }
         if (subscription.status === 'active' && decision.state === 'ignore') {
           this._logger.warn('Stripe subscription active without a verified payment for the current plan. Check billing.');
@@ -735,16 +753,16 @@ const paidForItem = (
 };
 
 // OURS (2026-12-17): only paid triggers for the pinned purchase can
-// race the first current period or the expansion of its payment allocation.
+// race a new period or the expansion of its payment allocation.
 const pendingPaymentRead = (event: Stripe.Event, sub: Stripe.Subscription) => {
   if (event.type !== 'invoice.paid' && event.type !== 'checkout.session.completed' &&
       event.type !== 'checkout.session.async_payment_succeeded') return false;
   if (sub.pause_collection || sub.pending_update || planForItem(sub)?.key !== SCHEDULER_STANDARD.key) return false;
-  if (sub.status === 'incomplete') return true;
+  if (sub.status === 'incomplete' || sub.status === 'past_due') return true;
   if (sub.status !== 'active') return false;
   const item = sub.items.data[0];
-  if (item.current_period_end <= item.current_period_start || item.current_period_start * 1000 > Date.now()) return false;
-  if (item.current_period_end * 1000 <= Date.now()) return true;
+  if (item.current_period_end <= item.current_period_start) return false;
+  if (item.current_period_start * 1000 > Date.now() || item.current_period_end * 1000 <= Date.now()) return true;
   const invoice = sub.latest_invoice;
   return !invoice || typeof invoice === 'string' ||
     (invoice.livemode === sub.livemode && invoice.currency === sub.currency &&
@@ -752,7 +770,7 @@ const pendingPaymentRead = (event: Stripe.Event, sub: Stripe.Subscription) => {
       invoiceSubscriptionId(invoice, sub.livemode) === sub.id &&
       (invoice.billing_reason === 'subscription_create' || invoice.billing_reason === 'subscription_cycle') &&
       (invoice.status === 'open' || (invoice.status === 'paid' && invoice.amount_due > 0 &&
-        invoice.amount_paid === invoice.amount_due && !invoice.payments?.data?.length)));
+        invoice.amount_paid === invoice.amount_due)));
 };
 
 // Unsettled changes (including past_due renewals) leave the last paid
