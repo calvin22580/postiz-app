@@ -48,8 +48,14 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
     if (free) {
       if (receipt || row.billingRevision !== 0 || +pilot.trialEndsAt !== +row.trialEndsAt) throw deny();
     } else if (!receipt || receipt.priceId !== OWNER_PRICE || receipt.reservationId !== pilot.reservationId ||
-        row.billingRevision !== 1 || receipt.externalId !== row.externalId ||
-        +receipt.paidFrom !== +row.standardPaidFrom || +receipt.paidThrough !== +row.standardPaidThrough ||
+        receipt.externalId !== row.externalId || row.billingRevision < 1 ||
+        (row.billingRevision === 1
+          ? +receipt.paidFrom !== +row.standardPaidFrom || +receipt.paidThrough !== +row.standardPaidThrough
+          : !await tx.oursOwnerPayment.count({ where: {
+              ...where, hostedScope: OWNER_SCOPE, reservationId: receipt.reservationId, ownerId: receipt.ownerId,
+              externalId: receipt.externalId, customerId: receipt.customerId, revision: row.billingRevision,
+              paidFrom: row.standardPaidFrom, paidThrough: row.standardPaidThrough, review: null, refundId: null,
+            } })) ||
         !await tx.oursCheckoutReservation.count({ where: { ...where, hostedScope: OWNER_SCOPE, id: receipt.reservationId,
           sessionDigest: receipt.sessionDigest, externalId: receipt.externalId, paymentProvider: 'stripe',
           outcome: 'completed', settledAt: { not: null } } })) throw deny();

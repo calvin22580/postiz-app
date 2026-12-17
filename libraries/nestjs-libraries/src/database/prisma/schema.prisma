@@ -2555,6 +2555,7 @@ enum OursHostedSlot {
 }
 
 model OursHostedPilot {
+  payments          OursOwnerPayment[]
   receipt           OursOwnerReceipt? // OURS (2026-12-17): scoped offline receipt
   slot              OursHostedSlot @id @default(STANDARD)
   organizationId    String @unique
@@ -2702,4 +2703,34 @@ model OursOwnerReceipt {
 
   @@unique([organizationId, ownerId, hostedScope])
   @@map("ours_owner_receipt")
+}
+
+// OURS (2026-12-17): offline payments, including charges that never granted
+// access. A review outlives cancellation and must be resolved before closure.
+model OursOwnerPayment {
+  paymentId      String @id
+  organizationId String
+  ownerId        String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  reservationId  String
+  externalId     String
+  customerId     String
+  invoiceId      String
+  eventId        String
+  revision       Int?
+  paidFrom       DateTime?
+  paidThrough    DateTime?
+  review         String?
+  refundRequestedAt DateTime?
+  refundUnconfirmed Boolean @default(false)
+  refundId       String? @unique
+  disputeId      String? @unique
+  disputeOutcome String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, revision])
+  @@index([organizationId, invoiceId])
+  @@map("ours_owner_payment")
 }

@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import Stripe from 'stripe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ownerCheckout, ownerPayment } from './owner.standard';
+import { ownerCheckout, ownerPayment, recoverOwnerCheckout, refundOwnerPayment } from './owner.standard';
 import { OWNER_ACCOUNT, OWNER_PRICE, OWNER_SCOPE, ownerFixture, withOwnerFixture } from './owner.fixture';
 import { fixtureInvoice } from './plan.stripe';
 import { paidSubscription } from './plan.stripe.fixture';
@@ -41,6 +41,8 @@ describe('private owner payment evidence', () => {
     expect(ownerFixture()).toBeUndefined();
     expect(await ownerCheckout('org', 'owner', 1, 'auth')).toBeNull();
     expect(await ownerPayment(Buffer.from('{}'), 'fake')).toBe(false);
+    expect(await recoverOwnerCheckout('org', 'owner', 'auth')).toBeNull();
+    expect(await refundOwnerPayment('org', 'in_fixture_one', 'pi_fixture_one')).toBe(false);
   }));
 
   it('rejects bad signatures and signed cross-mode and account events before transport', () => setup(async secret => {

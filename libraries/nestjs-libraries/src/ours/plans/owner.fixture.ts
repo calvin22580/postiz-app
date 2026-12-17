@@ -15,6 +15,9 @@ type Tx = Prisma.TransactionClient;
 type Offline = {
   signingSecret: string;
   checkout: (params: Stripe.Checkout.SessionCreateParams, key: string) => Promise<Stripe.Checkout.Session>;
+  lookupCheckout?: (reservationId: string) => Promise<{ account: string; pages: Stripe.Checkout.Session[] }>;
+  charge?: (paymentId: string) => Promise<Stripe.Charge>;
+  refund?: (paymentId: string, key: string) => Promise<void>;
   subscription: (id: string) => Promise<Stripe.Subscription>;
   customer: (id: string) => Promise<Stripe.Customer>;
   db: Pick<PrismaClient, '$transaction'>;
@@ -111,8 +114,14 @@ export async function readyForSale(tx: Tx, owner: Owner) {
   if (!event('closureReviewed') || !first || !back || first.actor !== ownerId || back.actor !== ownerId ||
       first.changedAt < row.closedAt || back.changedAt < first.changedAt) return false;
 
+  // Revocation updates this same row. Recheck after waiting and keep the
+  // grant through the approval or reservation commit.
+  const locked = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM ours_facebook_grant WHERE "organizationId" = ${organizationId}
+      AND "ownerId" = ${ownerId} AND active = 'PILOT' AND "revokedAt" IS NULL FOR SHARE`;
+  if (!locked.length) return false;
   const grant = await tx.oursFacebookGrant.findFirst({
-    where: { organizationId, ownerId, boot: process.env.OURS_MANAGED_BOOT, revokedAt: null, active: 'PILOT' },
+    where: { id: locked[0].id, organizationId, ownerId, boot: process.env.OURS_MANAGED_BOOT, revokedAt: null, active: 'PILOT' },
   });
   if (!grant) return false;
   const { integrationId, pageId, generation } = grant;

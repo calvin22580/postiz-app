@@ -155,3 +155,4 @@ Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstr
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/integrations/integration.repository.ts` | Rotate the supervised workspace generation atomically on login or Page selection. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | Supply scoped channel and grant delegates to the Calendar guard. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Bind a single offline Standard payment receipt to its admitted owner, organisation and scope. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Retain offline owner payment, review, dispute and refund evidence separately from the immutable first receipt. |

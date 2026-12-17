@@ -761,14 +761,14 @@ const paidForItem = (
     !!oldPrice && oldPrice !== priceId && paidForItem(sub, prior, earlier, oldPrice, credit);
 };
 
-// OURS (2026-12-17): first invoice only. The offline caller separately
+// OURS (2026-12-17): explicit invoice reason. The offline caller separately
 // verifies the signature, account, bound page and customer identity.
-export function fixtureInvoice(sub: Stripe.Subscription, pinned: string) {
+export function fixtureInvoice(sub: Stripe.Subscription, pinned: string, reason: 'subscription_create' | 'subscription_cycle' = 'subscription_create') {
   const invoice = sub.latest_invoice;
   if (!pinned || sub.object !== 'subscription' || sub.livemode !== false || sub.status !== 'active' ||
       sub.pause_collection || sub.pending_update || sub.metadata.plan !== SCHEDULER_STANDARD.key ||
       !planForItem(sub, pinned) || !invoice || typeof invoice === 'string' ||
-      invoice.billing_reason !== 'subscription_create' || invoice.amount_paid !== SCHEDULER_STANDARD.monthlyPence ||
+      invoice.billing_reason !== reason || invoice.amount_paid !== SCHEDULER_STANDARD.monthlyPence ||
       invoice.payments?.has_more !== false || invoice.payments.data.length !== 1 ||
       !paidForItem(sub, invoice, [], pinned)) return null;
   const payment = invoice.payments.data[0].payment;

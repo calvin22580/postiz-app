@@ -1,4 +1,5 @@
 // OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
+import { OWNER_SCOPE } from './owner.fixture';
 import { HostedPilot } from './hosted.pilot';
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
@@ -1330,16 +1331,17 @@ export class PlanRepository {
   // reading anything else, so the owners read are the ones after any closure
   // that held a row first
   private async readClosure(tx: Prisma.TransactionClient, userId: string, orgIds: string[], lock: boolean) {
-    const plans: (ClosurePlan | null)[] = [];
+    const select = { ...closureSelect, hostedScope: true };
+    const plans: (Prisma.OursPlanSubscriptionGetPayload<{ select: typeof select }> | null)[] = [];
     for (const organizationId of orgIds) {
       plans.push(
         lock
           ? await tx.oursPlanSubscription.update({
               where: { organizationId },
               data: { updatedAt: new Date() },
-              select: closureSelect,
+              select,
             })
-          : await tx.oursPlanSubscription.findUnique({ where: { organizationId }, select: closureSelect })
+          : await tx.oursPlanSubscription.findUnique({ where: { organizationId }, select })
       );
     }
     const owners = await tx.userOrganization.findMany({
@@ -1364,7 +1366,11 @@ export class PlanRepository {
           where: { organizationId },
           select: { paymentProvider: true, externalId: true, state: true, terminal: true },
         });
-        const openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
+        let openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
+        // A terminal subscription can still have a payment awaiting resolution.
+        if (plan?.hostedScope === OWNER_SCOPE) openCheckouts += await tx.oursOwnerPayment.count({
+          where: { organizationId, hostedScope: OWNER_SCOPE, review: { not: null } },
+        });
         const inactiveOwners = others.filter((o) => !o.disabled && !o.user.deletedAt && !o.user.activated).length;
         closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners });
       }
