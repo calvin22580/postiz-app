@@ -2111,6 +2111,9 @@ model OursSeasonalSettings {
 // organisation is on, and how much of each monthly allowance it has used.
 // Separate from upstream's Subscription model, which stays untouched.
 model OursPlanSubscription {
+  // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
+  hostedScope     String?
+  hostedPilot     OursHostedPilot? @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
   // OURS (2026-12-17): last verified Standard invoice, exclusive end.
   // OURS (2026-12-17): false only for explicit four-plan test purchases.
   // Preserve the distinction when an end replaces the plan key with trial.
@@ -2161,6 +2164,9 @@ model OursPlanSubscription {
 // it expired. Until then, account closure waits. Billing records with no
 // customer content.
 model OursCheckoutReservation {
+  // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
+  hostedScope     String?
+  hostedPilot     OursHostedPilot? @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
   id              String    @id @default(uuid())
   organizationId  String
   paymentProvider String
@@ -2433,6 +2439,9 @@ model OursTrackedSearch {
 // the provider says it is over. Billing records with no customer content,
 // kept like ours_plan_subscription.
 model OursBillingSubscription {
+  // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
+  hostedScope     String?
+  hostedPilot     OursHostedPilot? @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
   id              String    @id @default(uuid())
   organizationId  String
   paymentProvider String
@@ -2535,4 +2544,48 @@ model OursFacebookPublish {
   @@id([organizationId, postId])
   @@unique([organizationId, releaseId])
   @@map("ours_facebook_publish")
+}
+
+// OURS (2026-12-17): only one slot, including across simultaneous enrolments.
+// The provider, environment and account form a single canonical scope.
+enum OursHostedSlot {
+  STANDARD
+}
+
+model OursHostedPilot {
+  slot              OursHostedSlot @id @default(STANDARD)
+  organizationId    String @unique
+  ownerId           String
+  hostedScope       String
+  planId            String
+  trialStartedAt    DateTime
+  trialEndsAt       DateTime
+  revision          Int @default(0)
+  approvedUntil     DateTime?
+  reservationId     String? @unique
+  createdAt         DateTime @default(now())
+  plans             OursPlanSubscription[]
+  pages             OursCheckoutReservation[]
+  subscriptions     OursBillingSubscription[]
+  changes           OursHostedChange[]
+
+  @@unique([organizationId, hostedScope])
+  @@map("ours_hosted_pilot")
+}
+
+model OursHostedChange {
+  organizationId String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  revision       Int
+  action         String
+  actor          String
+  reason         String
+  changedAt      DateTime
+  beforeUntil    DateTime?
+  afterUntil     DateTime?
+  reservationId  String?
+
+  @@id([organizationId, revision])
+  @@map("ours_hosted_change")
 }

@@ -1,3 +1,5 @@
+// OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
+import { HostedPilot } from './hosted.pilot';
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
@@ -56,6 +58,7 @@ export type BillingDecision = Exclude<BillingUpdate, { state: 'ignore' }>;
 // decision (never the provider's ids for them).
 export type BillingResult = BillingOutcome & { pages?: string[] };
 type BillingOutcome =
+  | { result: 'scope-mismatch' }
   // the plan is now on this subscription (other: the live one it replaced)
   | { result: 'started'; other?: string }
   // a renewal, or the same decision again
@@ -219,6 +222,10 @@ export class PlanRepository {
     private _transaction: PrismaTransaction
   ) {}
 
+  hostedPilot() {
+    return new HostedPilot(this._transaction.model, checkoutDigest);
+  }
+
   schedulerAccess(orgId: string) {
     return reconcile(this._transaction.model, orgId);
   }
@@ -244,7 +251,7 @@ export class PlanRepository {
   billingForManagement(orgId: string, paymentProvider: string) {
     return this._transaction.model.$transaction(async (tx) => {
       const row = await tx.oursPlanSubscription.findUnique({
-        where: { organizationId: orgId },
+        where: { organizationId: orgId, hostedScope: null },
         select: { plan: true, paymentProvider: true, externalId: true, closedAt: true },
       });
       if (!row || row.closedAt) return null;
@@ -297,10 +304,10 @@ export class PlanRepository {
       });
       if (!org) return false;
       const row = await tx.oursPlanSubscription.findUnique({
-        where, select: { ...closureSelect, billingRevision: true },
+        where, select: { ...closureSelect, billingRevision: true, hostedScope: true },
       });
       if (row && (
-        row.plan !== TRIAL_PLAN_KEY || row.paymentProvider !== 'none' || row.externalId !== null ||
+        row.hostedScope != null || row.plan !== TRIAL_PLAN_KEY || row.paymentProvider !== 'none' || row.externalId !== null ||
         row.closedAt || row.closingBy || row.closingUntil || row.billingRevision !== 0
       )) return false;
       return !(await tx.oursBillingSubscription.count({ where })) &&
@@ -336,7 +343,7 @@ export class PlanRepository {
   // business a plan. The plan row must exist (PlanService.current makes it).
   async setPlan(orgId: string, plan: string, paymentProvider: string, externalId?: string, startedAt?: Date) {
     const { count } = await this._plan.model.oursPlanSubscription.updateMany({
-      where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
+      where: { organizationId: orgId, hostedScope: null, closedAt: null, ...notHeld(new Date()) },
       data: { plan, paymentProvider, externalId, ...noStandardPeriod, trialEndsAt: null, ...(startedAt ? { startedAt } : {}) },
     });
     return count === 1;
@@ -375,11 +382,12 @@ export class PlanRepository {
         data: { updatedAt: new Date() },
       });
       const row = count
-        ? await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: { billingRevision: true } })
+        ? await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: { billingRevision: true, hostedScope: true } })
         : null;
       if (!row) {
         return 0;
       }
+      if (row.hostedScope != null) return row.billingRevision;
       const { paymentProvider, update, observedAt } = sighting;
       return this.keepSighting(tx, paymentProvider, update, undefined, row.billingRevision, observedAt);
     });
@@ -444,11 +452,12 @@ export class PlanRepository {
           ],
           skipDuplicates: true,
         });
-        const { billingRevision, closedAt, ...before } = await tx.oursPlanSubscription.update({
+        const { billingRevision, closedAt, hostedScope, ...before } = await tx.oursPlanSubscription.update({
           where: { organizationId: orgId },
           data: { updatedAt: new Date() },
-          select: { billingRevision: true, closedAt: true, ...planSelect },
+          select: { billingRevision: true, closedAt: true, hostedScope: true, ...planSelect },
         });
+        if (hostedScope != null) throw new AbortBillingUpdate({ result: 'scope-mismatch' });
         let coalesced: BillingRecord | null = null;
         if (readFrom !== undefined && readFrom !== billingRevision) {
           if (created) {
@@ -959,7 +968,7 @@ export class PlanRepository {
       const where = { organizationId: orgId, paymentProvider: 'stripe', externalId };
       const pages = await tx.oursCheckoutReservation.findMany({
         where: {
-          organizationId: orgId, paymentProvider: 'stripe', sessionDigest: { not: null },
+          organizationId: orgId, hostedScope: null, paymentProvider: 'stripe', sessionDigest: { not: null },
           OR: [{ externalId, outcome: 'completed' }, { settledAt: null, outcome: null }],
         },
         select: { id: true, externalId: true, settledAt: true, createdAt: true },
@@ -1067,7 +1076,7 @@ export class PlanRepository {
     const now = new Date();
     const row = await tx.oursPlanSubscription.findFirst({
       where: {
-        organizationId: orgId, plan: TRIAL_PLAN_KEY, paymentProvider, externalId, closedAt: null, ...notHeld(now),
+        organizationId: orgId, hostedScope: null, plan: TRIAL_PLAN_KEY, paymentProvider, externalId, closedAt: null, ...notHeld(now),
         ...(externalId && { trialEndsAt: { lte: now } }),
       },
       select: { id: true },
@@ -1092,7 +1101,7 @@ export class PlanRepository {
   openCheckout(orgId: string, paymentProvider: string, scheduler?: CurrentBilling) {
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursPlanSubscription.updateMany({
-        where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
+        where: { organizationId: orgId, hostedScope: null, closedAt: null, ...notHeld(new Date()) },
         data: { updatedAt: new Date() },
       });
       if (count !== 1) {
@@ -1120,7 +1129,7 @@ export class PlanRepository {
     }
     const { count } = await this._transaction.model.$transaction((tx) =>
       tx.oursCheckoutReservation.updateMany({
-        where: { id: reservationId, organizationId: orgId, sessionDigest: null, settledAt: null },
+        where: { id: reservationId, organizationId: orgId, hostedScope: null, sessionDigest: null, settledAt: null },
         data: { sessionDigest: checkoutDigest(checkoutId) },
       })
     );
@@ -1148,7 +1157,7 @@ export class PlanRepository {
     return this._transaction.model.$transaction(async (tx): Promise<CheckoutResult> => {
       await tx.oursPlanSubscription.updateMany({ where: { organizationId: orgId }, data: { updatedAt: new Date() } });
       const page = await tx.oursCheckoutReservation.findFirst({
-        where: { organizationId: orgId, paymentProvider, sessionDigest },
+        where: { organizationId: orgId, hostedScope: null, paymentProvider, sessionDigest },
         select: { id: true, settledAt: true, externalId: true },
       });
       if (!page) {

@@ -28,7 +28,8 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
   const where = { organizationId };
   const row = await tx.oursPlanSubscription.findUnique({ where });
   const now = new Date();
-  if (!row || row.closedAt || row.closingBy ||
+  // OURS (2026-12-17): never send a hosted customer to the scheduler sandbox.
+  if (!row || row.hostedScope != null || row.closedAt || row.closingBy ||
       !await tx.organization.count({ where: { id: organizationId, deletedAt: null, paymentId: null, subscription: null } }) ||
       await tx.oursUsageCounter.count({ where: {
         ...where, period: 'lifetime', used: 1, metric: { in: ['schedulerTrialSignups', 'publicTrialSignups'] },

@@ -148,3 +148,4 @@ Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstr
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Require unique Page IDs across our pilot enrolments. |
 | 17/12/2026 | `apps/orchestrator/src/activities/post.activity.ts` | Guard queued comments and pending finalisation against enrolled Pages. Pass neutral Facebook failure wording to the notification service without changing activity signatures or workflows. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/automations/automation.service.ts` | Check the same destination before automated replies or messages. Skip delivery on a hold. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Add a single hosted Standard slot and audit history. Bind new pilot evidence to the workspace and provider scope on our plan, checkout and subscription tables. |

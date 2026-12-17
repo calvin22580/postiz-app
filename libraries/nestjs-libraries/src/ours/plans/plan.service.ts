@@ -952,6 +952,10 @@ export class PlanService {
       : await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);
     const what = `${update.state} decision for ${providerName} ${externalId}`;
     switch (done.result) {
+      // OURS (2026-12-17): this adapter has no hosted provider evidence.
+      case 'scope-mismatch':
+        this._logger.error(`org=${orgId} rejected an unscoped billing decision`);
+        break;
       case 'closed':
         // account closure took the business first: someone may be paying for a
         // business that's gone, so a person needs to cancel and refund
