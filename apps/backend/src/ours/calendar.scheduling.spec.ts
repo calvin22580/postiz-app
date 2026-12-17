@@ -163,8 +163,9 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     media as never, null, null, null, null, null
   );
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
-  const calendar = new CalendarService(posts, new CalendarRepository(db, transaction as never), plans);
-  const guard = new CalendarPlanGuard(new Reflector(), plans, posts);
+  const store = new CalendarRepository(db, transaction as never);
+  const calendar = new CalendarService(posts, store, plans);
+  const guard = new CalendarPlanGuard(new Reflector(), plans, posts, store);
   const controller = new PostsController(posts, calendar, null, null);
   const save = async (input: ReturnType<typeof body>) => {
     const request = { method: 'POST', org, body: input };

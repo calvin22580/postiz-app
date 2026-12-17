@@ -29,7 +29,10 @@ export function enableScheduler(orgId: string) {
   };
   const customers = new Map<string, { metadata: object; grants: Grant[] }>();
   const calls: string[] = [];
-  const control = { offline: false, lose: '', stale: false, slug: 'kanosena' };
+  const control = {
+    offline: false, lose: '', stale: false, slug: 'kanosena', refuseUpdate: false,
+    afterUpdate: undefined as undefined | (() => Promise<void>),
+  };
   let stale: Grant[] | undefined;
   const request = vi.fn<typeof fetch>(async (url, options) => {
     const method = String(url).slice('https://api.useautumn.com/v1/'.length);
@@ -87,11 +90,13 @@ export function enableScheduler(orgId: string) {
         });
         return ok();
       case 'balances.update': {
+        if (control.refuseUpdate) throw Error('update not applied');
         const row = current.grants.find(b => b.id === balance_id && b.feature_id === feature_id);
         if (control.stale) stale = structuredClone(current.grants);
         row.usage = usage;
         row.remaining = row.included_grant - usage;
         row.status = row.remaining ? 'active' : 'expired';
+        await control.afterUpdate?.();
         return ok();
       }
       default: throw Error('Unexpected method');

@@ -7,11 +7,15 @@ import dayjs from 'dayjs';
 import { captionTimezone } from '../../captions/caption.plan';
 import { paidNow } from '../standard.period';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
-import { check, mirror, sandboxKey, selected, standard, trial, type Window } from './scheduler.api';
+import { check, mirror, sandboxKey, selected, standard, trial, type Intents, type Window } from './scheduler.api';
 
 type Store = Pick<PrismaClient, '$transaction'>;
 type Tx = Prisma.TransactionClient;
-const unavailable = () => new HttpException('Scheduler access could not be verified. Please try again later.', 503);
+export class SchedulerUnavailable extends HttpException {
+  constructor() {
+    super('Scheduler access could not be verified. Please try again later.', 503);
+  }
+}
 const deny = () => new HttpException('Check your current scheduling allowance in Plan and usage.', 403);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 export const standardCounter = (from: Date, externalId: string) =>
@@ -79,10 +83,38 @@ export async function reconcile(db: Store, organizationId: string) {
         posts: rows.find(r => r.metric === 'posts').used, channels: rows.find(r => r.metric === 'channels').used,
       } : null;
       check(!previous || previous.posts <= w.used.posts);
-      await mirror(organizationId, w, previous, async () => {
+      const journal = { ...where, metric: { startsWith: 'intent:' } };
+      const outstanding = await tx.oursUsageCounter.findMany({ where: journal });
+      const intents: Intents = {};
+      for (const m of ['posts', 'channels'] as const) {
+        const from = outstanding.find(r => r.metric === 'intent:from:' + m)?.used;
+        const to = outstanding.find(r => r.metric === 'intent:to:' + m)?.used;
+        if (from === undefined && to === undefined) continue;
+        check(from !== undefined && to !== undefined && from !== to &&
+          from >= 0 && to >= 0 && from <= w.limits[m] && to <= w.limits[m]);
+        if (m === 'posts') check(from < to && to <= w.used.posts);
+        intents[m] = { from, to };
+      }
+      check(outstanding.length === 2 * Object.keys(intents).length);
+      const stillCurrent = async () => {
         const fresh = await local(tx, organizationId);
         check(fresh.customer === w.customer && fresh.used.posts === w.used.posts && fresh.used.channels === w.used.channels);
+      };
+      await mirror(organizationId, w, previous, intents, stillCurrent, async (m, from) => {
+        // A separate commit under the outer synchroniser lock survives a
+        // lost reply or process exit. Keep both possible outcomes even if
+        // a corrective write itself fails before reaching the provider.
+        await db.$transaction(async log => {
+          for (const [side, used] of [['from', from], ['to', w.used[m]]] as const) {
+            const id = { ...where, metric: 'intent:' + side + ':' + m };
+            await log.oursUsageCounter.upsert({
+              where: { organizationId_period_metric: id }, create: { ...id, used }, update: { used },
+            });
+          }
+        });
       });
+      // Retire exceptions atomically with both verified acknowledgements.
+      await tx.oursUsageCounter.deleteMany({ where: journal });
       for (const metric of ['posts', 'channels'] as const) {
         const id = { ...where, metric };
         const used = w.used[metric];
@@ -100,7 +132,7 @@ export async function reconcile(db: Store, organizationId: string) {
     return result;
   } catch (error) {
     if (error instanceof HttpException && error.getStatus() === 403) throw error;
-    throw unavailable();
+    throw new SchedulerUnavailable();
   }
 }
 
@@ -115,7 +147,7 @@ export async function afterCommit(db: Store, orgId: string) {
 
 async function lock(tx: Tx, organizationId: string, window: Window) {
   if (!selected(organizationId)) throw deny();
-  try { sandboxKey(organizationId); } catch { throw unavailable(); }
+  try { sandboxKey(organizationId); } catch { throw new SchedulerUnavailable(); }
   await tx.oursPlanSubscription.update({ where: { organizationId }, data: { updatedAt: new Date() } });
   const current = await local(tx, organizationId);
   if (window.customer !== current.customer || window.period !== current.period) throw deny();
@@ -186,7 +218,7 @@ export async function guardedWrite<T>(
   }
   // A known refresh or queued edit can still proceed during an outage.
   const proof = await reconcile(db, orgId).catch((error: unknown) =>
-    error instanceof HttpException ? error : unavailable());
+    error instanceof HttpException ? error : new SchedulerUnavailable());
   const result = await db.$transaction(async client => {
     if (await exempt(client)) return write(client);
     if (proof instanceof HttpException) throw proof;

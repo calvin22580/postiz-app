@@ -335,6 +335,9 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     expect(calls).toHaveLength(before);
     expect(create).toHaveBeenCalledTimes(1);
     await expect(access()).rejects.toMatchObject({ status: 503 });
+    await expect(main.plans.assertCanAddChannel(org)).rejects.toMatchObject({
+      status: 503, response: { statusCode: 503, planLimit: 'channels', message: expect.stringMatching(/try again later/i) },
+    });
     control.offline = false;
     control.slug = 'wrong-project';
     await expect(access()).rejects.toMatchObject({ status: 503 });
@@ -348,6 +351,9 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     const checkout = await main.db.oursCheckoutReservation.findFirstOrThrow({ where });
     await main.db.oursCheckoutReservation.updateMany({ where, data: { settledAt: null } });
     await expect(access()).rejects.toMatchObject({ status: 403 });
+    await expect(main.plans.assertCanAddChannel(org)).rejects.toMatchObject({
+      status: 403, response: { statusCode: 403, planLimit: 'channels' },
+    });
     await main.db.oursCheckoutReservation.updateMany({ where, data: { settledAt: checkout.settledAt } });
     plans[1].price = 29;
     await expect(access()).rejects.toMatchObject({ status: 503 });
@@ -411,6 +417,58 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await expect(claim()).rejects.toMatchObject({ status: 403 });
     expect(calls.filter(m => m === 'balances.create')).toHaveLength(2);
     expect((await main.repo.getUsage(org, 'trial')).postsScheduled).toBe(15);
+  });
+
+  it('repairs only the lost channel acknowledgement after a removal, even across workers', async () => {
+    const { org, overview } = await standardFixture();
+    const { customers, calls, control } = enableScheduler(org);
+    await overview();
+    const where = { organizationId: org };
+    const connect = () => standardConnection(main.db, org, null, tx => tx.integration.create({
+      data: { ...where, name: 'Local', type: 'social', providerIdentifier: 'sandbox', internalId: randomUUID(), token: '' },
+      select: { id: true },
+    }));
+    try {
+      await connect();
+      control.lose = 'balances.update';
+      const second = await connect();
+      const [channels, posts] = [...customers.values()][0].grants;
+      expect(channels.usage).toBe(2);
+      expect((await main.repo.getUsage(org, channels.customer_id)).channels).toBe(1);
+      await main.db.integration.delete({ where: { ...where, id: second.id } });
+      const restart = plansOn();
+      const access = () => restart.plans.assertActive(org);
+      const writes = () => calls.filter(m => m === 'balances.update').length;
+      // No other feature or value can borrow the missing reply.
+      posts.usage = 2;
+      posts.remaining -= 2;
+      await expect(access()).rejects.toMatchObject({ status: 503 });
+      posts.usage = 0;
+      posts.remaining += 2;
+      channels.usage = 0;
+      channels.remaining = 3;
+      await expect(access()).rejects.toMatchObject({ status: 503 });
+      expect(writes()).toBe(2);
+      channels.usage = 2;
+      channels.remaining = 1;
+      // A second interruption, this time before the correction takes effect.
+      control.refuseUpdate = true;
+      await expect(access()).rejects.toMatchObject({ status: 503 });
+      expect(channels.usage).toBe(2);
+      expect(writes()).toBe(3);
+      control.refuseUpdate = false;
+      await access();
+      expect(channels.usage).toBe(1);
+      await access();
+      expect(writes()).toBe(4);
+      // An acknowledged correction retires the exception.
+      channels.usage = 2;
+      channels.remaining = 1;
+      await expect(access()).rejects.toMatchObject({ status: 503 });
+      expect(writes()).toBe(4);
+    } finally {
+      await main.db.integration.deleteMany({ where });
+    }
   });
 
   it('serialises Autumn channel additions, frees removed seats and recovers abandoned holds', async () => {

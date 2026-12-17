@@ -617,7 +617,11 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
           )}
           {!trialOnly && returned === 'success' && (data.plan.status === 'active' || awaitingPayment(data)) &&
             (data.plan.status === 'active' ? (
-              <Notice testId="plan-checkout-done">Thank you. Your payment went through and your plan is ready.</Notice>
+              <Notice testId="plan-checkout-done">
+                {data.scheduler
+                  ? 'Payment confirmed. If scheduling is temporarily unavailable, try again later. Don’t pay again.'
+                  : 'Thank you. Your payment is confirmed.'}
+              </Notice>
             ) : waitedEnough ? (
               <Notice tone="attention" testId="plan-checkout-slow">
                 We haven’t confirmed your payment yet. Please refresh in a minute or get in touch before trying again.

@@ -527,14 +527,15 @@ export class PlanService {
     const { row, plan, status } = await this.current(orgId);
     // planLimit: 'channels' tells the app's connect buttons to show the
     // message instead of following a connection link (ours/plans/channel.limit.ts)
-    const stop = (message: string) =>
-      new HttpException({ statusCode: PLAN_LIMIT_STATUS, message, planLimit: 'channels' }, PLAN_LIMIT_STATUS);
+    const stop = (message: string, statusCode = PLAN_LIMIT_STATUS) =>
+      new HttpException({ statusCode, message, planLimit: 'channels' }, statusCode);
     try {
       this.assertUsable(row, status);
+      if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
     } catch (e) {
-      throw stop((e as HttpException).message);
+      if (!(e instanceof HttpException) || ![PLAN_LIMIT_STATUS, 503].includes(e.getStatus())) throw e;
+      throw stop(e.message, e.getStatus());
     }
-    if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
     const used = await this.channelsUsed(orgId);
     if (used + newChannels > plan.limits.channels) {
       throw stop(

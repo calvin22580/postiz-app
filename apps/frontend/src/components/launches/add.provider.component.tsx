@@ -20,6 +20,22 @@ import clsx from 'clsx';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
+// OURS (2026-12-17): validate ordinary OAuth links before copying or opening them.
+// Custom fields, extension and Web3 flows use nonces instead.
+const connectionLink = async (response: Response): Promise<string | undefined> => {
+  if (!response.ok) return;
+  try {
+    const { url, err } = await response.json();
+    if (err || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
+    const parsed = new URL(url);
+    if (parsed.username || parsed.password) return;
+    if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) return;
+    return url;
+  } catch {
+    return;
+  }
+};
+
 const resolver = classValidatorResolver(ApiKeyDto);
 
 export const useAddProvider = (update?: () => void, invite?: boolean) => {
@@ -588,12 +604,12 @@ export const AddProviderComponent: FC<{
             .join('&');
           const response = await fetch(
             `/integrations/social/${identifier}${params ? `?${params}` : ''}`
-          );
-          if (response.status === 402) {
+          ).catch(() => null);
+          if (response?.status === 402) {
             return;
           }
-          const { url, err } = await response.json();
-          if (err) {
+          const url = response && await connectionLink(response);
+          if (!url) {
             toaster.show(
               t(
                 'could_not_connect_to_platform',
@@ -605,12 +621,15 @@ export const AddProviderComponent: FC<{
           }
 
           if (invite) {
+            if (!copy(url)) {
+              toaster.show(t('invite_copy_failed', 'Could not copy the invite link. Please try again.'), 'warning');
+              return;
+            }
             toaster.show(
               'Invite link copied to clipboard, link will be available for 1 hour',
               'success'
             );
             modal.closeAll();
-            copy(url);
             return;
           }
 

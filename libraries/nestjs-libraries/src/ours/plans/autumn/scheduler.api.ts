@@ -10,6 +10,7 @@ const metrics = ['channels', 'posts'] as const;
 const balanceId = (w: Window, featureId: string) => createHash('sha256')
   .update([w.customer, w.plan, featureId].join('/')).digest('hex').slice(0, 32);
 export type Totals = Record<typeof metrics[number], number>;
+export type Intents = Partial<Record<keyof Totals, { from: number; to: number }>>;
 export type Window = {
   customer: string; plan: typeof trial | typeof standard; period: string;
   from: number; through: number; limits: Totals; used: Totals;
@@ -134,7 +135,10 @@ function snapshot(raw: unknown, entries: unknown, w: Window) {
 
 // A fresh customer per local interval. No independent provider reset, no
 // payment method, no customer details, no plan replacement on mismatch.
-export async function mirror(orgId: string, w: Window, previous: Totals | null, stillCurrent: () => Promise<void>) {
+export async function mirror(
+  orgId: string, w: Window, previous: Totals | null, intents: Intents,
+  stillCurrent: () => Promise<void>, record: (metric: keyof Totals, from: number) => Promise<void>
+) {
   const key = sandboxKey(orgId);
   const customer_id = w.customer;
   async function post(method: string, body: object, missing = false) {
@@ -176,7 +180,8 @@ export async function mirror(orgId: string, w: Window, previous: Totals | null, 
     check(row && feature.parse(row).consumable === (m === 'posts'));
   }
   const expand = ['balances.feature', 'account'];
-  const read = () => post('customers.get', { customer_id, expand }, !previous);
+  const first = !previous && !intents.posts && !intents.channels;
+  const read = () => post('customers.get', { customer_id, expand }, first);
   const entries = () => post('balances.list', { customer_id, statuses: ['active', 'expired'] });
   let raw = await read();
   if (!raw) {
@@ -192,7 +197,9 @@ export async function mirror(orgId: string, w: Window, previous: Totals | null, 
   // A lost reply may already have applied either write. Never repair an
   // unexplained grant or usage delta by silently replacing it.
   for (const m of metrics) {
-    if (actual[m] === undefined) check(!previous);
+    const intent = intents[m];
+    if (actual[m] === undefined) check(!previous && !intent);
+    else if (intent) check(actual[m] === intent.from || actual[m] === intent.to);
     else check(actual[m] === (previous?.[m] ?? 0) || actual[m] === w.used[m]);
   }
   let changed = false;
@@ -205,6 +212,10 @@ export async function mirror(orgId: string, w: Window, previous: Totals | null, 
       changed = true;
     }
     if ((actual[m] ?? 0) !== w.used[m]) {
+      // Record just this update, after validating both balances. Recheck
+      // local authority again inside post() before sending the request.
+      await stillCurrent();
+      await record(m, actual[m] ?? 0);
       z.object({ success: z.literal(true) }).parse(await post('balances.update', { ...target, usage: w.used[m] }));
       changed = true;
     }

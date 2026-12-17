@@ -324,6 +324,24 @@ it('labels monthly scheduler tests and shows only the supported allowances', () 
   expect(container.textContent).not.toMatch(/unlimited|weekly drafts|branded graphics|website read|yearly/i);
 });
 
+it('confirms scheduler payment without promising immediate scheduling or another checkout', () => {
+  state.search = 'checkout=success';
+  state.overview = {
+    ...makeOverview({
+      plan: { key: 'scheduler_standard', name: 'Standard', status: 'active' },
+      billing: { mode: 'stripe', trialOnly: false, canManage: true, testPayments: true },
+    }),
+    scheduler: true,
+  };
+  render(createElement(PlanPage));
+  const notice = screen.getByTestId('plan-checkout-done').textContent;
+  expect(notice).toMatch(/payment.*confirmed/i);
+  expect(notice).toMatch(/scheduling.*try again later/i);
+  expect(notice).toMatch(/don’t pay again/i);
+  expect(notice).not.toMatch(/plan is ready/i);
+  expect(screen.queryByTestId('plan-options')).toBeNull();
+});
+
 // OURS (2026-12-17): returning from Checkout does not release a reservation.
 it.each(['ended', 'trial-ended', 'trial'] as const)('keeps scheduler payment guidance after a cancelled return (%s)', status => {
   state.search = 'checkout=cancelled';

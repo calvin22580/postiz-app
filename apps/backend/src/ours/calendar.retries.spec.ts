@@ -1,6 +1,12 @@
 // OURS (2026-12-15): two independent workers against a disposable PostgreSQL
 // socket. Exercise dashboard validation, channel transactions and allowances.
 import 'reflect-metadata';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
+import { CalendarPlanGuard } from './calendar.plan.guard';
+import { stripeClient } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
+import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
+import { standardCounter } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler';
 // OURS (2026-12-17): use the same provider fake for both database clients.
 import { enableScheduler } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.fixture';
 import { randomUUID } from 'node:crypto';
@@ -51,6 +57,7 @@ function worker(model: PrismaClient, org: Organization) {
   const repo = new PostsRepository(db, db, db, db, db, db, { decryptFields: (row: unknown) => row } as never);
   const provider = { getSocialIntegration: () => ({ maxLength: () => 5000, checkValidity: () => true }) };
   const integrations = {
+    getIntegrationsList: (organizationId: string) => model.integration.findMany({ where: { organizationId }, select: { id: true } }),
     getIntegrationById: (organizationId: string, id: string) => model.integration.findFirst({
       where: { organizationId, id }, select: { id: true, providerIdentifier: true },
     }),
@@ -58,15 +65,32 @@ function worker(model: PrismaClient, org: Organization) {
   const posts = new PostsService(repo, provider as never, integrations as never, null, null, null, null, null, null);
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
   const billing = new PlanRepository(db, db, db, db);
-  const plans = new PlanService(billing, null);
+  const plans = new PlanService(billing, integrations as never);
   const claim = vi.spyOn(plans, 'claim');
   const refund = vi.spyOn(plans, 'giveBack');
-  const store = new CalendarRepository(db, db);
+  // Pause after Calendar has reverified access but before its write transaction starts.
+  const beforeWrite = vi.fn(async () => {});
+  const afterWrite = vi.fn();
+  const store = new CalendarRepository(db, { model: {
+    $transaction: async (...args: Parameters<PrismaClient['$transaction']>) => {
+      const writing = args[1]?.isolationLevel === 'RepeatableRead';
+      if (writing) await beforeWrite();
+      const result = await model.$transaction(...args);
+      if (writing) afterWrite();
+      return result;
+    },
+  } } as never);
   const controller = new PostsController(posts, new CalendarService(posts, store, plans), null, null);
   const save = (type: string, ...posts: ReturnType<typeof channel>[]) => controller.createPost(org, {
     type, posts, tags: [], shortLink: false, date: '2099-08-01T10:30:00',
   });
-  return { repo, store, workflow, plans, billing, claim, refund, save, posts };
+  const guard = new CalendarPlanGuard(new Reflector(), plans, posts, store);
+  const guarded = async (post: ReturnType<typeof channel>) => {
+    const request = { method: 'POST', org, body: { type: 'schedule', posts: [post] } };
+    await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.createPost));
+    return save('schedule', post);
+  };
+  return { repo, store, workflow, plans, billing, claim, refund, save, posts, guarded, beforeWrite, afterWrite };
 }
 
 const temporaryId = (): string => randomUUID();
@@ -97,7 +121,134 @@ async function fixture() {
   return { model, other, where, id, integration, usage, read, count, a: worker(model, org), b: worker(other, org) };
 }
 
+// Sign the same fictional checkout and paid invoice the local webhook receives.
+// Stripe SDK responses, Autumn transport and workflow dispatch are simulated.
+async function paidPilot() {
+  const context = await fixture();
+  const { model, where, a } = context;
+  const { organizationId } = where;
+  onTestFinished(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  const plan = SCHEDULER_STANDARD;
+  const price = monthlyPrice(plan, 'usd');
+  const secret = 'whsec_fixture';
+  for (const [key, value] of Object.entries({
+    OURS_BILLING_MODE: 'stripe', OURS_SCHEDULER_STANDARD_MODE: 'test', FRONTEND_URL: 'http://localhost:4200',
+    OURS_STRIPE_STANDARD_PRICE_ID: price.id, OURS_STRIPE_SECRET_KEY: 'sk_test_fixture', OURS_STRIPE_WEBHOOK_SECRET: secret,
+  })) vi.stubEnv(key, value);
+  const provider = enableScheduler(organizationId);
+  const { control, calls } = provider;
+  control.offline = true;
+  await model.oursPlanSubscription.update({ where, data: { trialEndsAt: new Date(Date.now() + 86400_000) } });
+  await model.oursUsageCounter.createMany({ data: ['publicTrialSignups', 'schedulerTrialSignups'].map(
+    metric => ({ ...where, period: 'lifetime', metric, used: 1 }),
+  ) });
+  const stripe = stripeClient();
+  const id = 'sub_' + randomUUID();
+  const customer = 'cus_1';
+  const owner = { id: customer, metadata: where, livemode: false };
+  const metadata = { ...where, plan: plan.key, standardCustomer: customer };
+  const page = { id: 'cs_' + randomUUID(), object: 'checkout.session', mode: 'subscription', livemode: false,
+    customer, client_reference_id: organizationId, metadata };
+  const paid = paidSubscription({ id, metadata, billing_cycle_anchor: Math.floor(Date.now() / 1000) - 3600 }, plan, 'usd');
+  vi.spyOn(stripe.prices, 'list').mockResolvedValue({ data: [price] } as never);
+  vi.spyOn(stripe.customers, 'search').mockResolvedValue({ data: [owner], has_more: false } as never);
+  vi.spyOn(stripe.customers, 'retrieve').mockResolvedValue(owner as never);
+  vi.spyOn(stripe.subscriptions, 'list').mockResolvedValue({ data: [], has_more: false } as never);
+  vi.spyOn(stripe.subscriptions, 'retrieve').mockResolvedValue(paid as never);
+  const checkout = vi.spyOn(stripe.checkout.sessions, 'create').mockResolvedValue({ ...page, url: 'https://fixture.invalid' } as never);
+  const deliver = async (type: string, object: object) => {
+    const payload = JSON.stringify({ id: 'evt_' + randomUUID(), object: 'event', created: Math.floor(Date.now() / 1000),
+      type, data: { object }, livemode: false });
+    const signature = stripe.webhooks.generateTestHeaderString({ payload, secret });
+    expect(await a.plans.paymentWebhook('stripe', Buffer.from(payload), signature)).toEqual({ ok: true, retry: false });
+  };
+  await a.plans.changePlan(organizationId, plan.key, true);
+  await deliver('checkout.session.completed', { ...page, status: 'complete', subscription: id, payment_status: 'unpaid' });
+  await deliver('invoice.paid', { object: 'invoice', subscription: id, customer, livemode: false, billing_reason: 'subscription_create' });
+  expect(calls).toEqual([]);
+  expect(await model.oursCheckoutReservation.count({ where: {
+    ...where, outcome: 'completed', externalId: id, settledAt: { not: null }, sessionDigest: { not: null },
+  } })).toBe(1);
+  const { standardPaidFrom } = await model.oursPlanSubscription.findUniqueOrThrow({ where });
+  const period = standardCounter(standardPaidFrom, id);
+  const verify = async (total: number, receipts = total) => {
+    expect(checkout).toHaveBeenCalledOnce();
+    expect(await context.count()).toBe(receipts);
+    expect(await context.read()).toHaveLength(total);
+    expect(await a.billing.getUsage(organizationId, 'trial')).toEqual({});
+    expect((await a.billing.getUsage(organizationId, period)).postsScheduled ?? 0).toBe(total);
+    expect(await model.oursUsageCounter.count({ where: { ...where, metric: { startsWith: 'pending:' } } })).toBe(0);
+  };
+  return { ...context, ...provider, verify };
+}
+
 describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
+  it('guards the paid Calendar during an outage, recognises replay and keeps verified edits', async () => {
+    const { a, b, id, read, verify, control, customers } = await paidPilot();
+    const first = channel(id);
+    await expect(a.guarded(first)).rejects.toMatchObject({ status: 503 });
+    await verify(0);
+    expect(a.workflow).not.toHaveBeenCalled();
+    control.offline = false;
+    await a.guarded(first);
+    await verify(1);
+    expect(a.workflow).toHaveBeenCalledOnce();
+    expect([...customers.values()][0].grants[1]).toMatchObject({ usage: 1, remaining: 999_999 });
+    control.offline = true;
+    await expect(b.guarded(channel(id, first.calendarSaveId))).rejects.toMatchObject({
+      ...duplicate, response: { ...duplicate.response, savedIntegrationIds: [id] },
+    });
+    await expect(b.guarded(channel(randomUUID(), first.calendarSaveId))).rejects.toMatchObject({ status: 503 });
+    await expect(b.guarded(channel(id))).rejects.toMatchObject({ status: 503 });
+    expect(b.workflow).not.toHaveBeenCalled();
+    await verify(1);
+    const [root] = await read();
+    const edit = channel(id, randomUUID(), 'Edited');
+    edit.value[0].id = root.id;
+    edit.group = root.group;
+    await b.guarded(edit);
+    expect(await read()).toMatchObject([{ id: root.id, state: 'QUEUE', content: 'Edited' }]);
+    expect(b.claim).not.toHaveBeenCalled();
+    await verify(1, 2);
+  });
+
+  it('reconciles a lost intermediate reply between two independently authorised paid saves', async () => {
+    const { a, b, id, where, verify, control, customers, calls, read } = await paidPilot();
+    control.offline = false;
+    // B has already reserved and reverified. Hold its commit until A's
+    // absolute update lands, then lose A's reply only after B commits.
+    let startFirst: () => void, applied: () => void, committed: () => void;
+    const ready = new Promise<void>(resolve => { startFirst = resolve; });
+    const landed = new Promise<void>(resolve => { applied = resolve; });
+    const saved = new Promise<void>(resolve => { committed = resolve; });
+    b.beforeWrite.mockImplementationOnce(async () => {
+      startFirst();
+      await landed;
+    });
+    b.afterWrite.mockImplementationOnce(() => committed());
+    const second = b.guarded(channel(id, randomUUID(), 'Second'));
+    await ready;
+    control.lose = 'balances.update';
+    const observations: number[][] = [];
+    control.afterUpdate = async () => {
+      control.afterUpdate = undefined;
+      const posts = [...customers.values()][0].grants[1];
+      observations.push([posts.usage, (await read()).length]);
+      applied();
+      await saved;
+      observations.push([posts.usage, (await read()).length]);
+    };
+    await Promise.all([a.guarded(channel(id, randomUUID(), 'First')), second]);
+    expect(observations).toEqual([[1, 1], [1, 2]]);
+    expect(control.lose).toBe('');
+    expect([...customers.values()][0].grants[1].usage).toBe(2);
+    await verify(2);
+    expect(a.workflow).toHaveBeenCalledOnce();
+    expect(b.workflow).toHaveBeenCalledOnce();
+    await a.plans.assertActive(where.organizationId);
+    expect(calls.filter(m => m === 'balances.update')).toHaveLength(3);
+  });
+
   it('counts one saved root when two Autumn workers reserve and the usage reply is lost', async () => {
     const { model, a, b, id, where, read, usage, count } = await fixture();
     onTestFinished(() => { vi.unstubAllEnvs(); });
