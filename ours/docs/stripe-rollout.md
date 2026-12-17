@@ -119,7 +119,40 @@ plus `checkout.session.async_payment_succeeded` and
 `checkout.session.async_payment_failed`. An unpaid completion binds the
 reservation. Only a fresh matching subscription and verified paid invoice
 can activate a plan. Test first purchase, monthly renewal, management and
-cancellation. Stripe plan switching and proration are excluded from this test.
+cancellation followed by a new purchase. Stripe plan switching and proration
+are excluded from this test.
+
+<!-- OURS (2026-12-17): hosted scheduler return checks, pending separate approval. -->
+### Manual scheduler sandbox checks
+
+Use a fresh disposable database. Scheduler Stripe usage now includes a
+subscription digest in the monthly counter key. Old date-only test counters
+are not migrated. Keep signup and live checkout closed throughout.
+
+- [ ] Verify all four sandbox lookup keys, one USD monthly item and the
+  cancellation-only default portal. Confirm the approved tax settings
+  before paying. Compare `OURS_VAT_REGISTERED`, the displayed
+  `OURS_VAT_RATE`, price tax behaviour, product tax code and sandbox Tax
+  registrations. When enabled, check automatic tax, address collection,
+  tax added to the listed amount and the resulting invoice total. When
+  disabled, confirm no unexpected tax. Stop on any discrepancy.
+- [ ] Pay with a test card. Confirm the signed events, paid invoice,
+  correct channel cap and one Calendar allowance debit. Schedule
+  cancellation at period end. Check access continues without a second
+  purchase option. Confirm actual cancellation by webhook. Scheduling
+  must stop, billing management must remain available and the admin
+  must see the four offers again. Check a paused or unpaid subscription
+  cannot start a new purchase.
+- [ ] Open two tabs and request another plan. Confirm one Checkout for
+  the same customer. Abandon it and confirm only its signed expiry
+  releases the reservation. A browser return alone cannot do this.
+  Reconcile any unbound reservation manually before retrying.
+- [ ] Repeat with a decline and delayed payment. Check no access or new
+  Checkout while pending. Confirm payment, a distinct subscription,
+  one active bill, a fresh allowance even on the same day and a reset
+  on its next billing date. Replay the old invoice and cancellation,
+  then the new invoice. Usage and access must stay with the new plan.
+  Record only redacted results, including event delivery and totals.
 
 Set `OURS_TRIAL_ONLY=true` first to stop new purchases while keeping the test
 catalogue, webhook processing and management available. Resolve open sessions

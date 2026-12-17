@@ -202,7 +202,9 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         });
         return { status: 'redirect', url: session.url };
       }
-      if (has_more) throw new HttpException(CHECKOUT_FAILED, 502);
+      if (has_more || (schedulerPlan(plan.key) && has_more !== false)) {
+        throw new HttpException(CHECKOUT_FAILED, 502);
+      }
       const metadata = { organizationId: orgId, plan: plan.key };
       const vat = pricingDisplay().vatRegistered;
       // recorded before the page exists, so a closure never misses it
@@ -415,7 +417,20 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         // An existing subscription goes to the portal. Only a returning
         // customer starting a new Checkout needs the email filled in here.
         if (TERMINAL_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
-          const known = typeof subscription.customer === 'string' ? null : subscription.customer;
+          // OURS (2026-12-17): the end leaves a trial row, so confirm
+          // the old test catalogue and customer before reusing either.
+          let known = typeof subscription.customer === 'string' ? null : subscription.customer;
+          if (schedulerTestMode()) {
+            const prior = planForItem(subscription);
+            if (!prior || !schedulerPlan(prior.key) || subscription.metadata.plan !== prior.key) {
+              throw new HttpException(CHECKOUT_FAILED, 502);
+            }
+            known = await this._stripe.customers.retrieve(id);
+            if (known.deleted || known.id !== id || !('livemode' in known) ||
+                known.livemode !== false || known.metadata?.organizationId !== orgId) {
+              throw new HttpException(CHECKOUT_FAILED, 502);
+            }
+          }
           if (known && !known.deleted) {
             this.remember(orgId, id, !!emailOf(known));
           }

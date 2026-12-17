@@ -5,6 +5,7 @@
 // PermissionsService) is separate and stays off while STRIPE_PUBLISHABLE_KEY
 // is unset.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -131,7 +132,10 @@ export const usagePeriod = (startedAt: Date, now: Date = new Date(), tz = captio
 // The trial's allowance covers the whole trial and never resets; paid plans
 // reset each month on their billing date.
 export const allowancePeriod = (
-  row: { plan: string; startedAt: Date; trialEndsAt: Date | null; autumn?: AutumnSnapshot },
+  row: {
+    plan: string; startedAt: Date; trialEndsAt: Date | null; autumn?: AutumnSnapshot;
+    paymentProvider?: string; externalId?: string | null;
+  },
   now: Date = new Date()
 ) => {
   if (row.autumn) {
@@ -156,7 +160,13 @@ export const allowancePeriod = (
   const month = usagePeriod(row.startedAt, now);
   // AI spent during the trial doesn't count against the first paid month
   const spendFrom = row.startedAt > month.start ? row.startedAt : month.start;
-  return { ...month, spendFrom };
+  // OURS (2026-12-17): a new test subscription can start on the same
+  // day. Keep its counters and late ticket releases separate, even after
+  // disabling the test catalogue. Display dates stay unchanged.
+  const key = schedulerPlan(row.plan) && row.paymentProvider === 'stripe' && row.externalId
+    ? month.key + ':' + createHash('sha256').update(row.externalId).digest('hex')
+    : month.key;
+  return { ...month, key, spendFrom };
 };
 
 // in plans.config.ts so the plan repository can use it too
@@ -191,7 +201,7 @@ export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels'
   offersFor(current).find((p) => p.limits[key] > current.limits[key]);
 
 // Do not convert an existing subscriber between the test and legacy families.
-// Scheduler Stripe tests cover first purchase and management only.
+// Scheduler Stripe tests allow a fresh purchase only after a permanent end.
 const offersFor = (plan: PlanDefinition) => {
   if (plan.key !== TRIAL_PLAN_KEY && !!schedulerPlan(plan.key) !== schedulerTestMode()) return [];
   if (schedulerPlan(plan.key) && billingMode() === 'stripe') return [];
@@ -528,9 +538,13 @@ export class PlanService {
     const pending = canManage && provider?.manageUrl && row.paymentProvider === 'none'
       ? await this._planRepository.billingForManagement(orgId, provider.name)
       : null;
+    const schedulerBlocked = scheduler && mode === 'stripe' && plan.key === TRIAL_PLAN_KEY &&
+      !trialOnly && canManage && !(await this._planRepository.schedulerCheckoutReady(orgId, row));
     const metrics = shownMetrics().filter((m) => !scheduler || m.key === 'postsScheduled');
     let summary = plan.summary;
-    if (status === 'ended') {
+    if (schedulerBlocked) {
+      summary = 'Check your existing payment or subscription before starting another plan.';
+    } else if (status === 'ended') {
       summary = trialOnly
         ? 'Your plan has ended.'
         : 'Your plan has ended. Choose one below to keep going.';
@@ -564,7 +578,7 @@ export class PlanService {
       })),
       channels: { used: channels, limit: plan.limits.channels },
       fairUseReached: !scheduler && spent >= plan.limits.aiSpendUsd,
-      plans: (trialOnly ? [] : offers).map((p) => ({
+      plans: (trialOnly || schedulerBlocked ? [] : offers).map((p) => ({
         key: p.key,
         name: p.name,
         summary: p.summary,
@@ -583,7 +597,7 @@ export class PlanService {
         mode,
         trialOnly,
         // only admins change the plan, and only where the app can do it
-        canChange: !trialOnly && offers.length > 0 && mode !== 'off' && canManage && !pending,
+        canChange: !trialOnly && offers.length > 0 && mode !== 'off' && canManage && !pending && !schedulerBlocked,
         // card details, invoices and cancelling, on the provider's own page
         canManage:
           canManage && !!provider?.manageUrl && (
@@ -670,12 +684,20 @@ export class PlanService {
         return { ...(await this.overview(orgId, canManage)), redirect };
       }
     }
+    const schedulerCheckout = schedulerPlan(plan.key) && provider.name === 'stripe';
+    const unavailable = 'We can’t start another payment yet. Check your billing or get in touch.';
+    if (schedulerCheckout && !(await this._planRepository.schedulerCheckoutReady(orgId, row))) {
+      throw new HttpException(unavailable, 409);
+    }
     // a payment page that can start a subscription is recorded before it
     // opens, so account closure waits for what comes of it; none opens once
     // closure has taken the organisation. The record is tied to the page's
     // own id as soon as it exists, so only that page's outcome settles it.
     const openCheckout = async () => {
-      const reservation = await this._planRepository.openCheckout(orgId, provider.name);
+      const reservation = schedulerCheckout
+        ? await this._planRepository.openCheckout(orgId, provider.name, row)
+        : await this._planRepository.openCheckout(orgId, provider.name);
+      if (!reservation && schedulerCheckout) throw new HttpException(unavailable, 409);
       if (!reservation) {
         throw new HttpException(
           'This business is being closed, so a plan can’t be started. If you want to keep it, please get in touch.',

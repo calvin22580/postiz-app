@@ -145,3 +145,30 @@ it('checks payment status and ownership before using a delayed payment notificat
   expect(await provider.subscriptionFor(event('checkout.session.completed', 'paid', 'org-2'))).toBeNull();
   expect(await provider.subscriptionFor(event('checkout.session.async_payment_succeeded', 'paid'))).toBe(sub);
 });
+
+// OURS (2026-12-17): verify the previous subscription and customer
+// before putting an admin's email on a returning Checkout.
+it('refuses a legacy subscription, mismatched customer or incomplete Stripe list on return', async () => {
+  stripe();
+  const old = paidSubscription({ status: 'canceled' }, standard, 'usd');
+  const owner = { id: old.customer, livemode: false, metadata: { organizationId: 'org-1' } };
+  const retrieve = vi.fn(async () => old);
+  const customer = vi.fn(async () => owner);
+  const update = vi.fn();
+  const create = vi.fn();
+  const provider = new StripePaymentProvider({
+    prices: { list: async () => ({ data: [monthlyPrice(standard, 'usd')] }) },
+    customers: { retrieve: customer, update },
+    subscriptions: { retrieve, list: async () => ({ data: [] as Stripe.Subscription[] }) },
+    checkout: { sessions: { create } },
+  } as unknown as Stripe);
+  const buy = () => provider.changePlan('org-1', standard, { paymentProvider: 'stripe', externalId: old.id },
+    'admin@example.invalid');
+  retrieve.mockResolvedValueOnce(paidSubscription({ status: 'canceled' }));
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  customer.mockResolvedValueOnce({ ...owner, metadata: { organizationId: 'org-2' } });
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  expect(update).not.toHaveBeenCalled();
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  expect(create).not.toHaveBeenCalled();
+});

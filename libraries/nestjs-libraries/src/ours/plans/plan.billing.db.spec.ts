@@ -334,6 +334,132 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await expect(claim()).rejects.toMatchObject({ status: 403 });
   });
 
+  // OURS (2026-12-17): the customer list can lag behind both webhooks and
+  // other tabs. Use the same billing day to expose counter collisions.
+  const returningScheduler = async (finish: (cleanup: () => Promise<void>) => void) => {
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+    const org = newOrg();
+    await main.db.organization.create({ data: { id: org, name: 'Returning fixture' }, select: { id: true } });
+    finish(async () => { await main.db.organization.deleteMany({ where: { id: org } }); });
+    const plan = SCHEDULER_PLANS[0];
+    const metadata = { organizationId: org, plan: plan.key };
+    const first = paidSubscription({ id: 'sub_' + randomUUID(), metadata, billing_cycle_anchor: base / 1000 }, plan, 'usd');
+    const next = paidSubscription({ id: 'sub_' + randomUUID(), metadata, billing_cycle_anchor: base / 1000 }, plan, 'usd');
+    const client = stripeClient();
+    const page = 'cs_' + randomUUID();
+    const create = vi.spyOn(client.checkout.sessions, 'create')
+      .mockResolvedValue({ id: page, url: 'https://fixture.invalid/return' } as never);
+    vi.spyOn(client.prices, 'list').mockResolvedValue({ data: [monthlyPrice(plan, 'usd')] } as never);
+    vi.spyOn(client.customers, 'retrieve').mockResolvedValue({
+      id: first.customer, livemode: false, metadata: { organizationId: org },
+    } as never);
+    const list = vi.spyOn(client.subscriptions, 'list').mockResolvedValue({ data: [], has_more: false } as never);
+    const current = new Map([[first.id, first], [next.id, next]]);
+    vi.spyOn(client.subscriptions, 'retrieve').mockImplementation(async id =>
+      current.get(id) as Stripe.Response<Stripe.Subscription>);
+    const send = async (sub: Stripe.Subscription, status: Stripe.Subscription.Status) => {
+      current.set(sub.id, { ...sub, status });
+      expect(await deliver(main.plans, org, sub.id)).toEqual(OK);
+    };
+    const checkoutEvent = (expired = false) => {
+      const payload = JSON.stringify({
+        id: 'evt_' + randomUUID(), object: 'event', livemode: false,
+        type: expired ? 'checkout.session.expired' : 'checkout.session.completed',
+        data: { object: {
+          object: 'checkout.session', mode: 'subscription', id: page, metadata, client_reference_id: org,
+          ...(expired ? { status: 'expired' } : { status: 'complete', subscription: next.id, payment_status: 'unpaid' }),
+        } },
+      });
+      const header = client.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET });
+      return main.plans.paymentWebhook('stripe', Buffer.from(payload), header);
+    };
+    const buy = (app = main) => app.plans.changePlan(org, plan.key, true);
+    const overview = () => main.plans.overview(org, true);
+    const claim = () => main.plans.claim(org, 'postsScheduled');
+    const allowance = () => main.plans.allowance(org, 'postsScheduled');
+    await send(first, 'active');
+    return { org, first, next, send, buy, overview, claim, allowance, create, list, checkoutEvent };
+  };
+
+  it('requires a permanent scheduler end and rejects a second open page across processes', async ({ onTestFinished }) => {
+    const { first, next, send, buy, overview, create, checkoutEvent, list } = await returningScheduler(onTestFinished);
+    await send({ ...first, cancel_at_period_end: true }, 'active');
+    expect((await overview()).plan.status).toBe('active');
+    await expect(buy()).rejects.toMatchObject({ status: 403 });
+    for (const state of ['unpaid', 'paused'] as const) {
+      await send(first, state);
+      expect((await overview()).billing).toMatchObject({ canChange: false, canManage: true });
+      await expect(buy()).rejects.toMatchObject({ status: 409 });
+    }
+    await send(first, 'canceled');
+    const available = await overview();
+    expect(available.billing.canChange).toBe(true);
+    expect(available.plans.map(p => p.key)).toEqual(SCHEDULER_PLANS.map(p => p.key));
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    await expect(buy()).rejects.toMatchObject({ status: 403 });
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    list.mockResolvedValueOnce({ data: [next], has_more: false } as never);
+    await expect(buy()).rejects.toMatchObject({ status: 502 });
+    expect(create).not.toHaveBeenCalled();
+    const results = await Promise.allSettled([buy(), buy(plansOn())]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(r => r.status === 'rejected')).toMatchObject({ reason: { status: 409 } });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((await overview()).billing.canChange).toBe(false);
+    expect(await checkoutEvent(true)).toEqual(OK);
+    expect((await overview()).billing.canChange).toBe(true);
+    // A payment arriving after the preflight still wins the row lock.
+    list.mockImplementationOnce(() =>
+      send(next, 'active').then(() => ({ data: [], has_more: false })) as never);
+    await expect(buy()).rejects.toMatchObject({ status: 409 });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks duplicate scheduler purchases through incomplete and recoverable unpaid replacements', async ({ onTestFinished }) => {
+    const { first, next, send, buy, overview, create, checkoutEvent, claim } = await returningScheduler(onTestFinished);
+    await send(first, 'canceled');
+    await buy();
+    expect(await checkoutEvent()).toEqual(OK);
+    for (const state of ['incomplete', 'unpaid'] as const) {
+      await send(next, state);
+      expect((await overview()).billing.canChange).toBe(false);
+      await expect(buy()).rejects.toMatchObject({ status: 409 });
+      await expect(claim()).rejects.toMatchObject({ status: 403 });
+    }
+    expect(create).toHaveBeenCalledTimes(1);
+    await send(next, 'canceled');
+    expect((await overview()).billing.canChange).toBe(true);
+  });
+
+  it('repurchases a scheduler plan on the same day without sharing counters or reviving old bills', async ({ onTestFinished }) => {
+    const { org, first, next, send, buy, overview, create, checkoutEvent, claim, allowance } =
+      await returningScheduler(onTestFinished);
+    const oldTicket = await claim();
+    await send(first, 'canceled');
+    expect(await buy()).toMatchObject({ plan: { status: 'ended' }, redirect: 'https://fixture.invalid/return' });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ customer: first.customer, currency: 'usd' }));
+    expect(await checkoutEvent()).toEqual(OK);
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    await send(next, 'active');
+    expect(await allowance()).toMatchObject({ used: 0, limit: 1_000_000 });
+    const ticket = await claim();
+    expect(ticket.period).not.toEqual(oldTicket.period);
+    await main.plans.giveBack(org, oldTicket);
+    await send(first, 'active');
+    expect((await main.plans.current(org)).row.externalId).toBe(next.id);
+    await send(first, 'canceled');
+    expect((await overview()).plan.status).toBe('active');
+    await send(next, 'active');
+    expect(await checkoutEvent()).toEqual(OK);
+    expect((await main.plans.current(org)).row.externalId).toBe(next.id);
+    expect((await overview()).billing).toMatchObject({ canChange: false, canManage: true });
+    expect(await allowance()).toMatchObject({ used: 1 });
+    const reset = dayjs.utc(base).add(1, 'month').toDate();
+    expect(await main.plans.allowance(org, 'postsScheduled', reset)).toMatchObject({ used: 0 });
+    await expect(buy()).rejects.toMatchObject({ status: 403 });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses schedule 26 after a £0 Growth upgrade until the £70 proration is paid', async () => {
     const org = newOrg();
     const id = 'sub_' + randomUUID();

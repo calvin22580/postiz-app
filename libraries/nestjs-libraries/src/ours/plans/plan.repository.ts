@@ -13,7 +13,7 @@ import {
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import type { BillingUpdate, CheckoutOutcome } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import type { BillingUpdate, CheckoutOutcome, CurrentBilling } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const isUniqueClash = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
@@ -889,13 +889,44 @@ export class PlanRepository {
     return billingRevision;
   }
 
+  // OURS (2026-12-17): a trial row can also mean unpaid or paused.
+  // A returning scheduler customer needs a decided, permanent end, and
+  // no other subscription or open page that could still take payment.
+  schedulerCheckoutReady(orgId: string, current: CurrentBilling) {
+    return this._transaction.model.$transaction(
+      tx => this.checkSchedulerCheckout(tx, orgId, current),
+      { isolationLevel: 'RepeatableRead' }
+    );
+  }
+
+  private async checkSchedulerCheckout(tx: Prisma.TransactionClient, orgId: string, current: CurrentBilling) {
+    const { paymentProvider, externalId } = current;
+    if (externalId ? paymentProvider !== 'stripe' : paymentProvider !== 'none') return false;
+    const now = new Date();
+    const row = await tx.oursPlanSubscription.findFirst({
+      where: {
+        organizationId: orgId, plan: TRIAL_PLAN_KEY, paymentProvider, externalId, closedAt: null, ...notHeld(now),
+        ...(externalId && { trialEndsAt: { lte: now } }),
+      },
+      select: { id: true },
+    });
+    if (!row) return false;
+    const where = { organizationId: orgId, paymentProvider: 'stripe' };
+    if (await tx.oursCheckoutReservation.count({ where: { ...where, settledAt: null } })) return false;
+    const records = await tx.oursBillingSubscription.findMany({
+      where, select: { externalId: true, state: true, decided: true, terminal: true },
+    });
+    return records.every(r => r.decided && r.terminal && r.state === 'ended') &&
+      (!externalId || records.some(r => r.externalId === externalId));
+  }
+
   // Right before a payment page that can start a subscription opens: records
   // it, unless account closure has taken the organisation or holds it
   // (holdAccount). Takes the plan row first with a conditional update, so it
   // waits while a closure or a billing decision holds the row and then sees
   // what that wrote. Answers the record's id, or null when the organisation
   // is closed or held (or has no plan row): open no page.
-  openCheckout(orgId: string, paymentProvider: string) {
+  openCheckout(orgId: string, paymentProvider: string, scheduler?: CurrentBilling) {
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursPlanSubscription.updateMany({
         where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
@@ -904,6 +935,9 @@ export class PlanRepository {
       if (count !== 1) {
         return null;
       }
+      // Repeat the check under the same row lock as settlement and billing
+      // decisions. Two tabs can both have seen an available offer.
+      if (scheduler && !(await this.checkSchedulerCheckout(tx, orgId, scheduler))) return null;
       const { id } = await tx.oursCheckoutReservation.create({
         data: { organizationId: orgId, paymentProvider },
         select: { id: true },
