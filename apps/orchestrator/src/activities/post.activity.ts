@@ -1,6 +1,8 @@
 import { skippedCommentsMessage } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): terminal comment failure
 import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
 // OURS (2026-12-17): opt-in durable publishing guard.
+import { requireOrdinaryDelivery } from '../ours/facebook.publish';
+import { deliveryNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Inject, Injectable } from '@nestjs/common';
@@ -256,6 +258,7 @@ export class PostActivity {
           posts
         );
 
+        await requireOrdinaryDelivery(this.publishDb, integration); // OURS (2026-12-17): queued comments
         return getIntegration.comment(
           integration.internalId,
           postId,
@@ -558,9 +561,10 @@ export class PostActivity {
 
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
-        this.refreshAndRepeat(integration, (current) =>
-          getIntegration.finalizePost(current.token, pendingData, current)
-        )
+        this.refreshAndRepeat(integration, async (current) => {
+          await requireOrdinaryDelivery(this.publishDb, current); // OURS (2026-12-17): pending stories and retries
+          return getIntegration.finalizePost(current.token, pendingData, current);
+        })
       )
     );
   }
@@ -574,6 +578,7 @@ export class PostActivity {
     digest = false,
     type: NotificationType = 'success'
   ) {
+    ({ subject, message } = deliveryNotice(subject, message, type)); // OURS (2026-12-17): neutral timeout notice
     await this._notificationService.inAppNotification(
       orgId,
       subject,

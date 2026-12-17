@@ -145,3 +145,5 @@ Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstr
 | 17/12/2026 | `apps/orchestrator/src/activities/post.activity.ts` | Verify idempotent publication results and protect confirmed receipts from late failures without changing activity arguments. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | Resolve workspace and provider for ID-only worker callbacks in the internal state read. Allowlist the fixed hold message for Calendar. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Require unique Page IDs across our pilot enrolments. |
+| 17/12/2026 | `apps/orchestrator/src/activities/post.activity.ts` | Guard queued comments and pending finalisation against enrolled Pages. Pass neutral Facebook failure wording to the notification service without changing activity signatures or workflows. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/automations/automation.service.ts` | Check the same destination before automated replies or messages. Skip delivery on a hold. |

@@ -8,7 +8,7 @@ import type {
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import {
   activePage, approvedPhoto, enabled, occurrence,
-  configuredDestination, pageHoldMessage,
+  ordinaryDeliveryAllowed, pageHoldMessage,
   plainPageSettings,
 } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import { sendPageRequest } from './facebook.feed';
@@ -20,6 +20,10 @@ function hold(): never {
     '{}',
     'Facebook publication is on hold. Check the Page and reconcile the attempt before posting again.'
   );
+}
+
+export async function requireOrdinaryDelivery(db: PrismaClient, integration: Integration) {
+  if (!await ordinaryDeliveryAllowed(db, integration)) hold();
 }
 
 function receipt(page: string, id: unknown, url: unknown) {
@@ -70,12 +74,10 @@ export async function publishPage(
     if (!pilot && !intent) {
       // Only a completed negative lookup permits legacy dispatch. Even an
       // old group or a removed pilot row cannot release a previous claim.
-      if (configuredDestination(organizationId, integrationId, pageId) ||
-          await db.oursFacebookIntent.findFirst({
-            where: { organizationId, OR: [{ postId }, { integrationId }, { pageId }] },
-          }) ||
+      if (await db.oursFacebookIntent.findFirst({ where: scope, select: { postId: true } }) ||
           await db.oursFacebookPublish.findFirst({ where: scope }) ||
           !await db.post.findFirst({ where: { organizationId, id: postId, integrationId }, select: { id: true } })) hold();
+      await requireOrdinaryDelivery(db, integration);
       return;
     }
     const { workflowType, workflowExecution: { workflowId, runId } } = Context.current().info;

@@ -1,6 +1,7 @@
 // OURS (2026-12-17): real PostgreSQL on a private disposable socket only.
 // Simulate Graph and Temporal. Never use a provider or an application DB URL.
 import { randomUUID } from 'node:crypto';
+import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
 import { occurrence } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import { client, enrol, pg } from './facebook.test.store';
 import { type Integration, type Post } from '@prisma/client';
@@ -13,6 +14,10 @@ import { PostActivity } from '../activities/post.activity';
 import { postWorkflowV112 } from '../workflows/post-workflows/post.workflow.v1.1.2';
 
 const queues = vi.hoisted(() => ({ activities: {} }));
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/organizations/organization.service', () => ({
+  OrganizationService: class {},
+}));
 vi.mock('./facebook.feed', () => ({ sendPageRequest: vi.fn() }));
 vi.mock('@temporalio/workflow', async () => ({
   ...(await import('@temporalio/common')),
@@ -106,7 +111,7 @@ async function fixture(enrolled = true, internalId = '123') {
     data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0 }, select: { id: true },
   });
   await db.userOrganization.create({ data: { organizationId, userId: ownerId } });
-  const activation = JSON.stringify([organizationId, integration.id, '123', ownerId]);
+  const activation = JSON.stringify([organizationId, integration.id, internalId, ownerId]);
   if (enrolled) {
     await db.oursCalendarSave.create({
       data: { organizationId, integrationId: integration.id, saveId },
@@ -404,4 +409,210 @@ pg('a legacy workflow can use an unrelated channel but cannot acquire a pilot cl
   await expect(unrelated.run()).resolves.toBeUndefined();
   await expect(bound.run()).rejects.toMatchObject(held);
   expect(send).not.toHaveBeenCalled();
+});
+
+// OURS (2026-12-17): exercise the activity boundary, including continuations
+// originally queued before enrolment and notices sent by the frozen workflow.
+function activities(db: ReturnType<typeof client>) {
+  const dispatch = vi.fn().mockResolvedValue([]);
+  const notice = vi.fn();
+  const worker = new PostActivity(
+    { updateTags: (_org: string, posts: Post[]) => posts, updateMedia: (): never[] => [] } as never,
+    { inAppNotification: notice } as never,
+    { getSocialIntegration: () => ({
+      editor: 'normal', post: dispatch, postPending: dispatch, comment: dispatch, finalizePost: dispatch,
+    }) } as never,
+    { decryptTokens: (row: Integration) => row } as never,
+    null!, null!, null!, null!
+  );
+  Object.assign(worker, { publishDb: db });
+  return { worker, dispatch, notice };
+}
+
+function routes(worker: PostActivity, { integration, post }: Awaited<ReturnType<typeof fixture>>) {
+  return [
+    () => worker.postSocial(integration, [post]),
+    () => worker.postSocialPending(integration, [post]),
+    () => worker.finalizePost(integration, { postType: 'story', attempting: 0, confirmed: true }),
+    () => worker.postComment(integration.internalId + '_456', undefined, integration, [post]),
+  ];
+}
+
+pg.each(['enabled', 'unset', 'mismatched'])('cross-workspace ordinary routes with activation %s', async mode => {
+  const first = await fixture();
+  send.mockRejectedValueOnce(new Error('lost feed acknowledgement'));
+  await expect(first.run()).rejects.toMatchObject(held);
+  const second = await fixture(false);
+  const other = await fixture(false, '555');
+  const { worker, dispatch } = activities(second.db);
+  vi.stubEnv('OURS_FACEBOOK_PILOT', mode === 'enabled' ? first.activation :
+    mode === 'unset' ? undefined : JSON.stringify(['another', 'channel', '999', 'owner']));
+  for (const run of routes(worker, second)) {
+    const failure = await run().catch(e => e);
+    expect(failure).toMatchObject(held);
+    for (const value of [...JSON.parse(first.activation), first.post.id]) {
+      expect(JSON.stringify(failure)).not.toContain(value);
+    }
+  }
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(await second.db.oursFacebookPublish.count({ where: second.where })).toBe(0);
+  expect(await first.db.oursFacebookPilot.findFirst({
+    where: { organizationId: first.where.organizationId },
+  })).toMatchObject({ heldPostId: first.post.id });
+  for (const run of routes(worker, other)) await run();
+  expect(dispatch).toHaveBeenCalledTimes(4);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+pg('enrolment alone fences a previously ordinary Page and confirmation only permits matching replay', async () => {
+  const second = await fixture(false);
+  const { worker, dispatch } = activities(second.db);
+  await worker.postSocialPending(second.integration, [second.post]);
+  const first = await fixture();
+  vi.stubEnv('OURS_FACEBOOK_PILOT', undefined);
+  await expect(worker.postSocialPending(second.integration, [second.post])).rejects.toMatchObject(held);
+  vi.stubEnv('OURS_FACEBOOK_PILOT', first.activation);
+  await expect(first.run()).resolves.toMatchObject([{ postId: ok.id }]);
+  await expect(first.run(client())).resolves.toMatchObject([{ postId: ok.id }]);
+  vi.stubEnv('OURS_FACEBOOK_PILOT', undefined);
+  await expect(worker.postSocial(second.integration, [second.post])).rejects.toMatchObject(held);
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+pg('stale, ambiguous or unreadable destinations cannot authorise ordinary delivery', async () => {
+  const second = await fixture(false);
+  const { worker, dispatch } = activities(second.db);
+  const check = vi.spyOn(second.db.oursFacebookPilot, 'count').mockRejectedValue(new Error('private details'));
+  for (const internalId of ['456', '', '0123', 'me']) {
+    await expect(worker.finalizePost({ ...second.integration, internalId }, {})).rejects.toMatchObject(held);
+  }
+  expect(check).not.toHaveBeenCalled();
+  for (const run of routes(worker, second)) {
+    const failure = await run().catch(e => e);
+    expect(failure).toMatchObject(held);
+    expect(JSON.stringify(failure)).not.toContain('private details');
+  }
+  expect(check).toHaveBeenCalledTimes(4);
+  for (const run of routes(worker, {
+    ...second, integration: { ...second.integration, providerIdentifier: 'instagram' },
+  })) await run();
+  expect(dispatch).toHaveBeenCalledTimes(4);
+  expect(check).toHaveBeenCalledTimes(4);
+});
+
+pg.each(['before dispatch', 'in flight', 'after confirmation'])(
+  'V112 timeout %s gives the notification service a neutral subject and body', async phase => {
+    const { db, post, integration, where } = await fixture();
+    const { worker, notice, dispatch } = activities(db);
+    const original = { ...post, integration };
+    const webhook = vi.fn();
+    let release!: () => void;
+    let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    let pending: Promise<unknown> | undefined;
+    send.mockImplementationOnce(async () => {
+      started();
+      if (phase === 'in flight') await wait;
+      return ok;
+    });
+    queues.activities = {
+      getPost: () => original, getPostsList: () => [original],
+      postSocialPending: async () => {
+        if (phase !== 'before dispatch') {
+          pending = worker.postSocialPending(integration, [post]);
+          await (phase === 'in flight' ? ready : pending);
+        }
+        throw new ActivityFailure('lost', 'postSocialPending', '1', RetryState.NON_RETRYABLE_FAILURE,
+          undefined, new TimeoutFailure('timeout', 'stage', TimeoutType.HEARTBEAT));
+      },
+      changeState: worker.changeState.bind(worker),
+      inAppNotification: worker.inAppNotification.bind(worker), sendWebhooks: webhook,
+    };
+    const root = { organizationId: post.organizationId, id: post.id };
+    try {
+      expect(await postWorkflowV112({
+        taskQueue: 'facebook', organizationId: post.organizationId, postId: post.id,
+      })).toBe(false);
+      expect(notice).toHaveBeenCalledExactlyOnceWith(post.organizationId, 'Check your Facebook post',
+        'Check Calendar and the Facebook Page before posting again to avoid a duplicate.',
+        true, false, 'fail');
+      expect(webhook).not.toHaveBeenCalled();
+      expect(await db.post.findFirst({ where: root })).toMatchObject({
+        state: phase === 'after confirmation' ? 'PUBLISHED' : 'ERROR',
+      });
+    } finally {
+      release();
+      await pending;
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+    if (phase === 'before dispatch') {
+      expect(send).not.toHaveBeenCalled();
+      expect(await db.oursFacebookPublish.count({ where })).toBe(0);
+    } else {
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await db.post.findFirst({ where: root })).toMatchObject({
+        state: 'PUBLISHED', releaseId: ok.id, error: null,
+      });
+    }
+  }
+);
+
+it('forwards other provider timeouts, other failures and successes unchanged', async () => {
+  const { worker, notice } = activities(null!);
+  const subject = "We couldn't confirm your post on Facebook";
+  const body = "Your post was sent to Facebook, but we couldn't confirm it was published. Please check your Page account before posting again to avoid duplicates.";
+  for (const args of [
+    [subject.replace('Facebook', 'Instagram'), body.replace('Facebook', 'Instagram'), 'fail'],
+    [subject, 'Invalid media', 'fail'],
+    [subject, body, 'success'],
+  ] as const) {
+    await worker.inAppNotification('org', args[0], args[1], true, true, args[2]);
+    expect(notice).toHaveBeenLastCalledWith('org', args[0], args[1], true, true, args[2]);
+  }
+});
+
+pg('automation replies and private messages respect the same Page boundary', async () => {
+  const first = await fixture();
+  const second = await fixture(false);
+  const other = await fixture(false, '555');
+  vi.stubEnv('AUTOMATIONS_VERIFY_TOKEN', 'fictional');
+  const reply = vi.fn().mockResolvedValue({ id: 'reply' });
+  const dm = vi.fn().mockResolvedValue({ id: 'message' });
+  const updateRun = vi.fn();
+  const run = (integration: Integration) => {
+    const service = new AutomationService({
+      getRun: () => ({
+        status: 'QUEUED', platform: integration.providerIdentifier,
+        organizationId: integration.organizationId, integrationId: integration.id,
+        automation: { activated: true, data: JSON.stringify({ reply: ['Example'], dm: ['Example'] }) },
+      }),
+      recipientIds: (): string[] => [], isOptedOut: () => false, updateRun,
+    } as never, {
+      getSocialIntegration: () => ({ reply, dm }),
+      getAllAutomations: () => [{
+        identifier: 'facebook',
+        actions: ['reply', 'dm'].map(type => ({ type, methodName: type, scopes: [] as string[] })),
+      }],
+    } as never, {
+      getIntegrationById: () => integration, getGrantedScopes: (): string[] => [],
+    } as never, null!, null!, null!, null!);
+    Object.assign(service, { publishDb: second.db });
+    return service.runAutomation('example');
+  };
+  for (const flag of [first.activation, undefined, other.activation]) {
+    vi.stubEnv('OURS_FACEBOOK_PILOT', flag);
+    await run(second.integration);
+    expect(updateRun).toHaveBeenLastCalledWith('example', {
+      status: 'SKIPPED', reason: 'Delivery is on hold. Check the channel before sending again.',
+    });
+  }
+  expect(reply).not.toHaveBeenCalled();
+  expect(dm).not.toHaveBeenCalled();
+  vi.stubEnv('OURS_FACEBOOK_PILOT', undefined);
+  await run(other.integration);
+  expect(reply).toHaveBeenCalledTimes(1);
+  expect(dm).toHaveBeenCalledTimes(1);
+  expect(updateRun).toHaveBeenLastCalledWith('example', { status: 'SENT', reason: null });
 });

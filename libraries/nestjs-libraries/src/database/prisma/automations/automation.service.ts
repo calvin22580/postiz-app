@@ -1,4 +1,7 @@
-import { HttpException, Injectable } from '@nestjs/common';
+// OURS (2026-12-17): check the channel before automated replies and messages.
+import { ordinaryDeliveryAllowed } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
+import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { Integration, Prisma } from '@prisma/client';
 import { TemporalService } from 'nestjs-temporal-core';
 import { ApplicationFailure, TypedSearchAttributes } from '@temporalio/common';
@@ -82,6 +85,8 @@ const plain = (value: string) => (value || '').replace(/[<>]/g, '');
 
 @Injectable()
 export class AutomationService {
+  @Inject(PrismaService) private readonly publishDb: PrismaService; // OURS (2026-12-17): share the worker client
+
   constructor(
     private _automationRepository: AutomationRepository,
     private _integrationManager: IntegrationManager,
@@ -1137,6 +1142,11 @@ export class AutomationService {
         'all the automation runs of this month were used, upgrade the subscription to reach more people'
       );
       return skip('All the automation runs of this month were used');
+    }
+
+    // OURS (2026-12-17): no ordinary send on a protected destination.
+    if (!await ordinaryDeliveryAllowed(this.publishDb, integration)) {
+      return skip('Delivery is on hold. Check the channel before sending again.');
     }
 
     // a forged or replayed webhook, or a comment deleted since, is never

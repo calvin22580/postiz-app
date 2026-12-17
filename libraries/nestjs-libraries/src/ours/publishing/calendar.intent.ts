@@ -2,7 +2,7 @@
 // pilot approval. The save ID is an idempotency key, never authorisation.
 import { ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { OursFacebookPilot, Post, Prisma, PrismaClient } from '@prisma/client';
+import type { Integration, OursFacebookPilot, Post, Prisma, PrismaClient } from '@prisma/client';
 import type { CreatePostDto, Post as Edit } from '../../dtos/posts/create.post.dto';
 import type { CalendarSession } from '../plans/calendar.editor';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -26,6 +26,32 @@ export function configuredDestination(organizationId: string, integrationId: str
       (selected[0] === organizationId && selected[1] === integrationId) ||
       (!!pageId && selected[2] === pageId)
     );
+  } catch {
+    return false;
+  }
+}
+
+// OURS (2026-12-17): ordinary delivery has no pilot authority. Resolve the
+// exact destination in the sending organisation before testing occupancy of
+// its unique Page key. Never fetch a different tenant's row or cache a miss.
+export async function ordinaryDeliveryAllowed(db: PrismaClient, integration: Integration) {
+  const { providerIdentifier, organizationId, id: integrationId, internalId: pageId } = integration;
+  if (providerIdentifier !== 'facebook') return true;
+  if (!organizationId || !integrationId || typeof pageId !== 'string' ||
+      !/^[1-9]\d*$/.test(pageId) || configuredDestination(organizationId, integrationId, pageId)) return false;
+  try {
+    const channel = await db.integration.findFirst({
+      where: { organizationId, id: integrationId, providerIdentifier, internalId: pageId, deletedAt: null },
+      select: { internalId: true },
+    });
+    if (!channel || await db.oursFacebookPilot.findFirst({
+      where: { organizationId, integrationId }, select: { integrationId: true },
+    }) || await db.oursFacebookIntent.findFirst({
+      where: { organizationId, OR: [{ integrationId }, { pageId }] }, select: { postId: true },
+    })) return false;
+    // System-wide uniqueness check only. The key comes from the scoped
+    // channel above, never directly from an activity argument or a request.
+    return await db.oursFacebookPilot.count({ where: { pageId: channel.internalId } }) === 0;
   } catch {
     return false;
   }
