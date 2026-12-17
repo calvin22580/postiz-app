@@ -1,3 +1,5 @@
+import { pageHoldMessage, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
+import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -36,7 +38,7 @@ dayjs.extend(utc);
 @Injectable()
 export class PostsRepository {
   constructor(
-    private _post: PrismaRepository<'post'>,
+    private _post: PrismaRepository<'post' | 'oursPlanSubscription' | '$transaction' | 'oursFacebookIntent' | 'oursFacebookPilot'>, // OURS (2026-12-17): durable guard
     private _popularPosts: PrismaRepository<'popularPosts'>,
     private _comments: PrismaRepository<'comments' | '$transaction'>, // OURS (2026-12-15): recheck preview on write
     private _tags: PrismaRepository<'tags'>,
@@ -99,6 +101,9 @@ export class PostsRepository {
         deletedAt: null,
       },
       select: {
+        // OURS (2026-12-17): scope frozen ID-only activity callbacks internally.
+        organizationId: true,
+        integration: { select: { providerIdentifier: true } },
         state: true,
       },
     });
@@ -141,10 +146,11 @@ export class PostsRepository {
     });
   }
 
-  updateImages(id: string, images: string) {
+  async updateImages(id: string, images: string, orgId?: string) {
+    if (orgId) await assertEditable(this._post.model, orgId, id); // OURS (2026-12-17): never rewrite an approved photo
     return this._post.model.post.update({
       where: {
-        id,
+        id, organizationId: orgId, // OURS (2026-12-17): match the requesting organisation
       },
       data: {
         image: images,
@@ -182,6 +188,8 @@ export class PostsRepository {
     if (!error) {
       return null;
     }
+    // OURS (2026-12-17): allow only our fixed hold guidance through this filter.
+    if (error === pageHoldMessage) return pageHoldMessage;
     // the post may be live, but the platform never gave a final status
     if (
       error === 'Could not confirm the post status' ||
@@ -623,6 +631,8 @@ export class PostsRepository {
   }
 
   async deletePost(orgId: string, group: string) {
+    const cancelled = await cancelIntent(this._post.model, orgId, group); // OURS (2026-12-17): cancel only before claim
+    if (cancelled) return cancelled;
     await this._post.model.post.updateMany({
       where: {
         organizationId: orgId,
@@ -776,16 +786,16 @@ export class PostsRepository {
     });
   }
 
-  async changeState(id: string, state: State, err?: any, body?: any) {
+  async changeState(id: string, state: State, err?: any, body?: any, orgId?: string) {
+    if (orgId) await assertEditable(this._post.model, orgId, id); // OURS (2026-12-17): no status bypass
     // OURS (2026-12-16): workflows target the root even for failed comment writes.
     if (state === 'ERROR') {
       const published = await recordSkippedComments(this._post.model, id, err, body);
       if (published) return published;
     }
-    const update = await this._post.model.post.update({
-      where: {
-        id,
-      },
+    // OURS (2026-12-17): public draft promotion also schedules a post.
+    const write = (tx?: Prisma.TransactionClient) => (tx ?? this._post.model).post.update({
+      where: { id, organizationId: orgId },
       data: {
         state,
         ...(err
@@ -800,6 +810,10 @@ export class PostsRepository {
         },
       },
     });
+
+    const update = orgId && state === 'QUEUE'
+      ? await standardSchedule(this._post.model, undefined, orgId, { id }, write)
+      : await write();
 
     if (state === 'ERROR' && err && body) {
       try {
@@ -835,7 +849,8 @@ export class PostsRepository {
     action: 'schedule' | 'update' = 'schedule',
     tx?: Prisma.TransactionClient // OURS (2026-12-12): check and retry together
   ) {
-    return (tx ?? this._post.model).post.update({ // OURS (2026-12-12): calendar transaction
+    await assertEditable(tx ?? this._post.model, orgId, id); // OURS (2026-12-17): retry only via an approved edit
+    const write = (client?: Prisma.TransactionClient) => (client ?? this._post.model).post.update({ // OURS (2026-12-17): retry in the calendar transaction
       where: {
         organizationId: orgId,
         id,
@@ -853,6 +868,9 @@ export class PostsRepository {
           : {}),
       },
     });
+    return action === 'schedule' && !isDraft
+      ? standardSchedule(this._post.model, tx, orgId, { id }, write)
+      : write(tx);
   }
 
   countPostsFromDay(orgId: string, date: Date) {
@@ -907,6 +925,10 @@ export class PostsRepository {
     batchId?: string,
     tx?: Prisma.TransactionClient // OURS (2026-12-12): commit or roll back this channel as a unit
   ) {
+    // OURS (2026-12-17): share the calendar transaction or protect a direct write.
+    const save = async (tx?: Prisma.TransactionClient) => {
+    // OURS (2026-12-17): include replacement IDs and group sweeps in the fence.
+    const bind = await prepareCalendarWrite(this._post.model, tx, orgId, body, creationMethod, keepGroup, state);
     const postModel = (tx ?? this._post.model).post; // OURS (2026-12-12): all post reads and writes below use this transaction
     const posts: Post[] = [];
     const uuid = uuidv4();
@@ -1098,7 +1120,11 @@ export class PostsRepository {
       });
     }
 
+    await bind?.(posts[0]); // OURS (2026-12-17): commit approval before dispatch
     return { previousPost, posts };
+    };
+    return state === 'draft' ? save(tx)
+      : standardSchedule(this._post.model, tx, orgId, { state, body, inter }, save);
   }
 
   async submit(id: string, order: string, buyerOrganizationId: string) {

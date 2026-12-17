@@ -144,22 +144,27 @@ jobs:
           WORKER_SLACK_SECRET: ${{ secrets.SLACK_SECRET }}
         run: |
           set -euo pipefail
-          if [ "$FIRST_FIVE_CONFIRMED" = true ]; then
+          # OURS (2026-12-17): a timed second place needs the same inventory as the wave.
+          if [ "$FIRST_FIVE_CONFIRMED" = true ] || [ "$PRIVATE_TEST_CONFIRMED" = true ]; then
             # A rerun would reuse an old confirmation and checkout, even after closure.
             if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
-              echo "Recheck the first-five prerequisites and start a fresh dispatch."
+              echo "Recheck the admission prerequisites and start a fresh dispatch."
               exit 1
             fi
             # Reject conflicting local switches before calling Cloudflare.
-            test "$(python3 -B check-controlled-trial.py --before-inventory)" = inventory-required
-            # A Worker keeps omitted secrets. Verify names only, before building.
-            stage="$(pnpm exec wrangler secret list --format json | python3 -B check-controlled-trial.py)"
+            stage="$(python3 -B check-controlled-trial.py --before-inventory)"
+            if [ "$stage" = inventory-required ]; then
+              # A Worker keeps omitted secrets. Verify names only, before building.
+              stage="$(pnpm exec wrangler secret list --format json | python3 -B check-controlled-trial.py)"
+            elif [ "$stage" != controlled ]; then
+              exit 1
+            fi
           else
             stage="$(python3 -B check-controlled-trial.py)"
           fi
           case "$stage" in
             closed|first-five) unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
-            controlled) ;;
+            controlled|pilot) ;;
             *) exit 1 ;;
           esac
           secrets_dir="$(mktemp -d "$RUNNER_TEMP/worker-secrets.XXXXXXXX")"

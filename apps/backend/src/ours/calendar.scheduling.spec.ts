@@ -49,6 +49,7 @@ const stored = (id: string, state: State, parentPostId: string | null = null) =>
 function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const plan = { plan: 'trial', startedAt: new Date(), trialEndsAt: new Date('2100-01-01'), paymentProvider: 'none' };
   const usage = {
+    findMany: async () => [] as never[],
     upsert: vi.fn(),
     updateMany: vi.fn(async ({ where, data }) => {
       expect(where).toMatchObject({ organizationId: org.id, metric: 'postsScheduled', period: allowancePeriod(plan).key });
@@ -79,6 +80,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   };
   const database = (target: typeof rows) => ({
     ...access,
+    oursFacebookPilot: { findFirst: async (): Promise<null> => null },
+    oursFacebookIntent: { findFirst: async (): Promise<null> => null }, // OURS (2026-12-17): unenrolled fixture
+
+    oursPlanSubscription: model.oursPlanSubscription, // OURS (2026-12-17): write-time plan read
     post: {
       findMany: async ({ where }: any) => [...target.values()].filter(
         (p) => p.organizationId === where.organizationId && (where.group ? p.group === where.group :
@@ -161,8 +166,9 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     media as never, null, null, null, null, null
   );
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
-  const calendar = new CalendarService(posts, new CalendarRepository(db, transaction as never), plans);
-  const guard = new CalendarPlanGuard(new Reflector(), plans, posts);
+  const store = new CalendarRepository(db, transaction as never);
+  const calendar = new CalendarService(posts, store, plans);
+  const guard = new CalendarPlanGuard(new Reflector(), plans, posts, store);
   const controller = new PostsController(posts, calendar, null, null);
   const save = async (input: ReturnType<typeof body>) => {
     const request = { method: 'POST', org, body: input };

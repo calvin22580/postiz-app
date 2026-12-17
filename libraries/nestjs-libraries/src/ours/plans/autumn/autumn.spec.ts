@@ -1,3 +1,5 @@
+// OURS (2026-12-17): two inert scheduler definitions share the sandbox.
+import { schedulerPlans } from './scheduler.fixture';
 // OURS (2026-12-14): no credentials, customer data or network. Fake Autumn 2.6.0 responses.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAID_PLANS, TRIAL_PLAN } from '../plans.config';
@@ -265,6 +267,17 @@ describe('read and enrolment', () => {
     });
     await expect(sandbox().reserve('rewrites')).rejects.toMatchObject({ status: 403 });
     expect(calls().every((c) => ['plans.list', 'customers.get'].includes(c.method))).toBe(true);
+  });
+
+  it('keeps the GBP catalogue isolated beside both scheduler references', async () => {
+    const scheduler = schedulerPlans();
+    const list = [...plans(), ...scheduler];
+    request.mockResolvedValueOnce(reply({ list })).mockResolvedValueOnce(missing());
+    expect(await sandbox().read()).toMatchObject({ status: 'unstarted' });
+    scheduler[1].auto_enable = true;
+    request.mockResolvedValueOnce(reply({ list }));
+    await expect(sandbox().read()).rejects.toMatchObject({ status: 503 });
+    expect(calls().map(c => c.method)).toEqual(['plans.list', 'customers.get', 'plans.list']);
   });
 
   it.each(['price', 'display', 'trial', 'unlimited', 'interval', 'credits', 'duplicate', 'env', 'auto'])(

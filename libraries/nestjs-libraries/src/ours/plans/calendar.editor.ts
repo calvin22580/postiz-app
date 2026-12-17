@@ -1,5 +1,6 @@
 // OURS (2026-12-15): only the signed-in group read and editor save use this
 // check. Never put the session, or the check, in post settings or share links.
+import { configuredDestination } from '../publishing/calendar.intent'; // OURS (2026-12-17): bind pilot edits to their opened version
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Post, User, UserOrganization } from '@prisma/client';
 import type { Request } from 'express';
@@ -32,12 +33,17 @@ export function calendarSession(orgId: string, req?: CalendarRequest) {
   };
 }
 
-export function calendarGroup<T extends Group & { siblings: Group[] }>(data: T, session: CalendarSession, member?: Membership) {
+export function checkedRoot(root?: Root, orgId?: string) {
+  return root?.creationMethod === 'MCP' ||
+    (root?.creationMethod === 'WEB' && !!orgId && configuredDestination(orgId, root.integrationId));
+}
+
+export function calendarGroup<T extends Group & { siblings: Group[] }>(data: T, session: CalendarSession, member?: Membership, orgId?: string) {
   const mark = <G extends Group>(group: G) => {
     const root = group.posts[0];
     // Also mark a fresh read of a scheduled assistant post. The owner can
     // deliberately return it to drafts, but an older draft tab cannot.
-    if (root?.creationMethod !== 'MCP') return group;
+    if (!checkedRoot(root, orgId)) return group;
     if (!session || !member) throw calendarConflict();
     return { ...group, calendarCheck: session.check(root, member) };
   };
@@ -76,7 +82,7 @@ function threadOwners(existing: Map<string, Root>) {
 
 // The editor supplies IDs even on new posts. Check the whole request before
 // reserving any places, then the current channel in its write transaction.
-export function checkCalendarEdits(posts: Edit[], existing: Map<string, Root>, session: CalendarSession, member?: Membership) {
+export function checkCalendarEdits(posts: Edit[], existing: Map<string, Root>, session: CalendarSession, member?: Membership, orgId?: string) {
   const { byId, byGroup } = threadOwners(existing);
   const used = new Set<string>();
   for (const post of posts) {
@@ -97,8 +103,8 @@ export function checkCalendarEdits(posts: Edit[], existing: Map<string, Root>, s
       }
       used.add(part.id);
     }
-    if (check === undefined && root?.creationMethod !== 'MCP') continue;
-    if (!session || !member || !root || root.creationMethod !== 'MCP' || root.deletedAt || root.parentPostId ||
+    if (check === undefined && !checkedRoot(root, orgId)) continue;
+    if (!session || !member || !root || !checkedRoot(root, orgId) || root.deletedAt || root.parentPostId ||
         root.group !== post.group || root.integrationId !== post.integration.id ||
         typeof check !== 'string' || !/^[0-9a-f]{64}$/.test(check) ||
         !timingSafeEqual(Buffer.from(check), Buffer.from(session.check(root, member)))) {

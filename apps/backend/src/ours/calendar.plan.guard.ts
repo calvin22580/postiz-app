@@ -6,6 +6,9 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { SchedulerUnavailable } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler';
+import { calendarAttempts } from '@gitroom/nestjs-libraries/ours/plans/calendar.attempt';
+import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 @Injectable()
@@ -13,7 +16,8 @@ export class CalendarPlanGuard implements CanActivate {
   constructor(
     private _reflector: Reflector,
     private _planService: PlanService,
-    private _postsService: PostsService
+    private _postsService: PostsService,
+    private _calendar: CalendarRepository
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -41,7 +45,8 @@ export class CalendarPlanGuard implements CanActivate {
     try {
       await this._planService.assertActive(orgId);
     } catch (error) {
-      if (!(error instanceof HttpException) || error.getStatus() !== PLAN_LIMIT_STATUS) {
+      const outage = error instanceof SchedulerUnavailable;
+      if (!outage && (!(error instanceof HttpException) || error.getStatus() !== PLAN_LIMIT_STATUS)) {
         throw error;
       }
       if (move) {
@@ -55,15 +60,24 @@ export class CalendarPlanGuard implements CanActivate {
         if (post && !post.parentPostId && (post.state === 'DRAFT' || post.state === 'QUEUE')) {
           return true;
         }
+        if (outage) throw error;
         // Tell the calendar why the requested date was refused.
         throw new HttpException(
           { statusCode: PLAN_LIMIT_STATUS, message: error.message, planLimit: 'calendar-retry' },
           PLAN_LIMIT_STATUS
         );
       }
+      // This runs before DTO validation. A claimed ID never grants access.
+      // Only a matching, committed workspace/channel receipt can return 409.
+      const posts = request.body?.posts;
+      if (Array.isArray(posts) && posts.every(p => typeof p?.integration?.id === 'string' && p.integration.id)) {
+        const attempts = [...calendarAttempts(posts).values()];
+        if (attempts.length) await this._calendar.assertUnsaved(orgId, attempts);
+      }
       if (await this.onlyEdits(orgId, request.body)) {
         return true;
       }
+      if (outage) throw error;
       if (request.body?.type === 'schedule' && Array.isArray(request.body.posts) && request.body.posts.length > 1) {
         throw new HttpException(
           `${error.message} If you’re editing scheduled posts, untick drafts and failed posts first.`,

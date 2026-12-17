@@ -1,0 +1,31 @@
+// OURS (2026-12-17): DELETE can lose to dispatch or lose its reply after commit.
+type Target = { group?: string; id?: string };
+type Request = (path: string, options: RequestInit) => Promise<Response>;
+
+async function remove(fetch: Request, { group, id }: Target) {
+  if (!group || !id) return false;
+  try {
+    const response = await fetch('/posts/' + encodeURIComponent(group), { method: 'DELETE' });
+    if (response.status !== 200 || response.redirected) return false;
+    const result = await response.json();
+    return result?.id === id && !result.error;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteCalendarPosts(
+  fetch: Request, targets: Target[], warn: (message: string) => void, refresh: () => void
+) {
+  // The dashboard can consume a response without settling the fetch promise.
+  // Stop waiting, never retry a possibly committed request.
+  let timer: ReturnType<typeof setTimeout>;
+  const confirmed = await Promise.race([
+    Promise.all(targets.map(target => remove(fetch, target)))
+      .then(results => results.length > 0 && results.every(Boolean)),
+    new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 15000); }),
+  ]).finally(() => clearTimeout(timer));
+  if (!confirmed) warn('Cancellation was not confirmed. Check the Page before posting again.');
+  refresh();
+  return confirmed;
+}

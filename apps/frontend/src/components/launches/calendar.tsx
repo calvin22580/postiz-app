@@ -1,5 +1,6 @@
 'use client';
 
+import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
 import React, {
   FC,
   Fragment,
@@ -293,16 +294,13 @@ export const usePostActions = (
         return;
       }
 
-      await fetch(`/posts/${post.group}`, {
-        method: 'DELETE',
-      });
+      // OURS (2026-12-17): refresh even when cancellation is uncertain.
+      if (!await deleteCalendarPosts(fetch, [post], message => toaster.show(message, 'warning'), mutate)) return;
 
       toaster.show(
         t('post_deleted_successfully', 'Post deleted successfully'),
         'success'
       );
-
-      mutate();
     },
     [toaster, t, fetch, mutate]
   );

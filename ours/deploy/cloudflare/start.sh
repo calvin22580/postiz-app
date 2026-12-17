@@ -13,7 +13,7 @@ nginx
 export OURS_HOSTED_TRIAL_GUARD=true
 # Keep the schema push and all three apps. Never revive a writer after
 # an ambiguous exit or kill outstanding calls to restart another process.
-pnpm run prisma-db-push
+bash ./ours/deploy/cloudflare/prisma-push.sh
 for app in frontend backend orchestrator; do
   pm2 start pnpm --cwd "/app/apps/$app" --name "$app" --no-autorestart -- start
 done

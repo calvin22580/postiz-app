@@ -1,6 +1,11 @@
 import { skippedCommentsMessage } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): terminal comment failure
 import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): avoid targeting unidentified posts
-import { Injectable } from '@nestjs/common';
+// OURS (2026-12-17): opt-in durable publishing guard.
+import { requireOrdinaryDelivery } from '../ours/facebook.publish';
+import { deliveryNotice } from '../ours/delivery.notice';
+import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
+import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   Activity,
   ActivityMethod,
@@ -99,6 +104,8 @@ function reanchorInterval(post: any) {
 @Injectable()
 @Activity()
 export class PostActivity {
+  @Inject(PrismaService) private readonly publishDb: PrismaService; // OURS (2026-12-17): share the worker's client
+
   constructor(
     private _postService: PostsService,
     private _notificationService: NotificationService,
@@ -158,6 +165,8 @@ export class PostActivity {
 
   @ActivityMethod()
   async updatePost(id: string, postId: string, releaseURL: string) {
+    // OURS (2026-12-17): a confirmed Calendar receipt already committed this update.
+    if (await guardedStatus(this.publishDb, this._postService, id, { releaseId: postId, releaseURL })) return;
     // OURS (2026-12-16): only the unsent comment failed, never its live parent.
     if (!releaseURL && postId === skippedCommentId(id)) {
       await this._postService.changeState(
@@ -249,6 +258,7 @@ export class PostActivity {
           posts
         );
 
+        await requireOrdinaryDelivery(this.publishDb, integration); // OURS (2026-12-17): queued comments
         return getIntegration.comment(
           integration.internalId,
           postId,
@@ -480,13 +490,16 @@ export class PostActivity {
         media: await this._postService.updateMedia(
           p.id,
           JSON.parse(p.image || '[]'),
-          getIntegration?.convertToJPEG || false
+          getIntegration?.convertToJPEG || false,
+          true, integration.organizationId // OURS (2026-12-17): protect approved media on dispatch
         ),
       }))
     );
 
     setHeartbeatDetails(`${integration.providerIdentifier}: publish`);
-    const postNow =
+    // OURS (2026-12-17): only unguarded calls fall through to the normal provider.
+    const guarded = await guardedPublish(this.publishDb, integration, posts, mappedPosts);
+    const postNow = guarded ? guarded :
       allowPending && getIntegration.postPending
         ? await getIntegration.postPending(
             integration.internalId,
@@ -548,9 +561,10 @@ export class PostActivity {
 
     return withHeartbeat(() =>
       this.handleDisconnect(integration, () =>
-        this.refreshAndRepeat(integration, (current) =>
-          getIntegration.finalizePost(current.token, pendingData, current)
-        )
+        this.refreshAndRepeat(integration, async (current) => {
+          await requireOrdinaryDelivery(this.publishDb, current); // OURS (2026-12-17): pending stories and retries
+          return getIntegration.finalizePost(current.token, pendingData, current);
+        })
       )
     );
   }
@@ -564,6 +578,7 @@ export class PostActivity {
     digest = false,
     type: NotificationType = 'success'
   ) {
+    ({ subject, message } = deliveryNotice(subject, message, type)); // OURS (2026-12-17): neutral timeout notice
     await this._notificationService.inAppNotification(
       orgId,
       subject,
@@ -585,6 +600,7 @@ export class PostActivity {
 
   @ActivityMethod()
   async changeState(id: string, state: State, err?: any, body?: any) {
+    if (state === 'ERROR' && await recordHeldOutcome(this.publishDb, this._postService, id, body)) return; // OURS (2026-12-17): protect newer revisions and receipts
     await this._postService.changeState(id, state, err, body);
   }
 

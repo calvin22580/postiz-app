@@ -5,7 +5,7 @@ import { validateSync } from 'class-validator';
 import type Stripe from 'stripe';
 import { pricing } from '../../database/prisma/subscriptions/pricing';
 import { ChangePlanDto } from './dtos/plan.dto';
-import { PlanService } from './plan.service';
+import { planStatus, PlanService } from './plan.service';
 import { billingUpdateFor, StripePaymentProvider } from './plan.stripe';
 import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
 import { AI_METRICS, checkoutPlans, PAID_PLANS, TRIAL_PLAN } from './plans.config';
@@ -144,4 +144,150 @@ it('checks payment status and ownership before using a delayed payment notificat
   expect(retrieve).not.toHaveBeenCalled();
   expect(await provider.subscriptionFor(event('checkout.session.completed', 'paid', 'org-2'))).toBeNull();
   expect(await provider.subscriptionFor(event('checkout.session.async_payment_succeeded', 'paid'))).toBe(sub);
+});
+
+// OURS (2026-12-17): verify the previous subscription and customer
+// before putting an admin's email on a returning Checkout.
+it('refuses a legacy subscription, mismatched customer or incomplete Stripe list on return', async () => {
+  stripe();
+  const old = paidSubscription({ status: 'canceled' }, standard, 'usd');
+  const owner = { id: old.customer, livemode: false, metadata: { organizationId: 'org-1' } };
+  const retrieve = vi.fn(async () => old);
+  const customer = vi.fn(async () => owner);
+  const update = vi.fn();
+  const create = vi.fn();
+  const provider = new StripePaymentProvider({
+    prices: { list: async () => ({ data: [monthlyPrice(standard, 'usd')] }) },
+    customers: { retrieve: customer, update },
+    subscriptions: { retrieve, list: async () => ({ data: [] as Stripe.Subscription[] }) },
+    checkout: { sessions: { create } },
+  } as unknown as Stripe);
+  const buy = () => provider.changePlan('org-1', standard, { paymentProvider: 'stripe', externalId: old.id },
+    'admin@example.invalid');
+  retrieve.mockResolvedValueOnce(paidSubscription({ status: 'canceled' }));
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  customer.mockResolvedValueOnce({ ...owner, metadata: { organizationId: 'org-2' } });
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  expect(update).not.toHaveBeenCalled();
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  expect(create).not.toHaveBeenCalled();
+});
+
+// OURS (2026-12-17): explicit local mode and a pinned Standard price are
+// both required. All keys and SDK results here are fictional.
+const localStandard = () => {
+  stripe();
+  vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
+  vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'test');
+  vi.stubEnv('OURS_STRIPE_STANDARD_PRICE_ID', monthlyPrice(standard).id);
+  vi.stubEnv('FRONTEND_URL', 'http://localhost:4200');
+  vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', undefined);
+};
+
+it.each([
+  ['NODE_ENV', 'production'], ['NODE_ENV', undefined], ['FRONTEND_URL', 'https://localhost.invalid'],
+  ['OURS_HOSTED_TRIAL_GUARD', 'true'], ['OURS_SCHEDULER_TEST_ONLY', 'true'], ['OURS_BILLING_MODE', 'test'],
+  ['OURS_SCHEDULER_STANDARD_MODE', 'live'], ['OURS_SCHEDULER_STANDARD_MODE', ''],
+  ['OURS_STRIPE_STANDARD_PRICE_ID', undefined], ['OURS_STRIPE_WEBHOOK_SECRET', '  '],
+  ['OURS_STRIPE_SECRET_KEY', 'rk_live_fictional'],
+])('closes Standard checkout with %s=%s', (flag, value) => {
+  localStandard();
+  vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', 'true');
+  expect(checkoutPlans()).toEqual([standard]);
+  vi.stubEnv(flag!, value);
+  expect(checkoutPlans()).toEqual([]);
+});
+
+it('rejects a substituted price or customer before updating email or reserving checkout', async () => {
+  localStandard();
+  const price = monthlyPrice(standard, 'usd');
+  const list = vi.fn(async () => ({ data: [price] }));
+  const update = vi.fn();
+  const reserve = vi.fn();
+  const provider = new StripePaymentProvider({
+    prices: { list },
+    customers: {
+      search: async () => ({ has_more: false, data: [{ id: 'cus_1' }] }),
+      retrieve: async () => ({ id: 'cus_1', livemode: false, metadata: { organizationId: 'elsewhere' } }),
+      update,
+    },
+  } as unknown as Stripe);
+  const buy = () => provider.changePlan('org-1', standard, null, 'admin@example.invalid', reserve);
+  list.mockResolvedValueOnce({ data: [{ ...price, id: 'price_substitute' }] });
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  await expect(buy()).rejects.toMatchObject({ status: 502 });
+  expect(update).not.toHaveBeenCalled();
+  expect(reserve).not.toHaveBeenCalled();
+});
+
+it('requires an exact current monthly item and paid line on initial payment and renewal', () => {
+  localStandard();
+  for (const reason of ['subscription_create', 'subscription_cycle'] as const) {
+    const paid = paidSubscription({}, standard, 'usd');
+    paid.metadata.standardCustomer = 'cus_1';
+    const invoice = paid.latest_invoice as Stripe.Invoice;
+    invoice.billing_reason = reason;
+    const item = paid.items.data[0];
+    const read = () => billingUpdateFor(paid);
+    expect(read()).toMatchObject({ state: 'live', planKey: standard.key });
+    expect(billingUpdateFor(paid, new Date(item.current_period_end * 1000))).toEqual({ state: 'ignore' });
+    for (const change of [{ id: 'price_other' }, { unit_amount: 2901 }, { unit_amount_decimal: '2900.1' },
+      { currency: 'gbp' }, { livemode: true }, { recurring: { ...item.price.recurring, interval_count: 2 } }]) {
+      const original = item.price;
+      item.price = { ...original, ...change } as Stripe.Price;
+      expect(read()).toEqual({ state: 'ignore' });
+      item.price = original;
+    }
+    invoice.lines.data[0].amount = 2899;
+    expect(read()).toEqual({ state: 'ignore' });
+    invoice.lines.data[0].amount = 2900;
+    paid.metadata.standardCustomer = 'cus_other';
+    expect(read()).toEqual({ state: 'ignore' });
+  }
+});
+
+// OURS (2026-12-17): closing admission does not change any workspace's plan.
+it('restricts the scheduler pilot alone, including when the reviewer has a channel marker', async () => {
+  const { plans, repo } = service(3);
+  repo.getUsage = async (org?: string, period?: string) => period === 'lifetime'
+    ? { publicTrialSignups: 1, ...(org === 'pilot' && { schedulerTrialSignups: 1 }) } : {};
+  vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+  for (const admission of ['true', 'false']) {
+    vi.stubEnv('OURS_PUBLIC_TRIALS', admission);
+    expect(await plans.overview('pilot', true)).toMatchObject({
+      scheduler: true, channels: { limit: 3 }, usage: [{ key: 'postsScheduled', limit: 15 }],
+      plans: [], billing: { canChange: false },
+    });
+    for (const metric of AI_METRICS) await expect(plans.claim('pilot', metric)).rejects.toMatchObject({ status: 403 });
+    await expect(plans.assertCanSpendOnSearchData('pilot')).rejects.toMatchObject({ status: 403 });
+    await expect(plans.assertCanTrackSearches('pilot')).resolves.toMatchObject({ limit: 0 });
+    await expect(plans.assertCanAddChannel('pilot')).rejects.toMatchObject({ status: 403 });
+    expect((await plans.current('reviewer')).plan).toBe(TRIAL_PLAN);
+    expect((await plans.overview('reviewer', true)).scheduler).toBeUndefined();
+    await expect(plans.assertCanSpendOnSearchData('reviewer')).resolves.toBeUndefined();
+  }
+  vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+  await expect(plans.changePlan('pilot', 'starter', true)).rejects.toMatchObject({ status: 403 });
+});
+
+// OURS (2026-12-17): missing, partial or future evidence cannot grant access.
+// The separate four-plan sandbox and manual review plans have no dates.
+it('requires the verified interval before enabling local Stripe Standard', () => {
+  localStandard();
+  const row = { plan: standard.key, paymentProvider: 'stripe', externalId: 'sub_fixture', trialEndsAt: null as Date };
+  const standardPaidFrom = new Date('2030-01-31T12:00:00Z');
+  const standardPaidThrough = new Date('2030-02-28T12:00:00Z');
+  const paid = { ...row, standardPaidFrom, standardPaidThrough };
+  expect(planStatus(row, standardPaidFrom)).toBe('ended');
+  expect(planStatus({ ...row, standardPaidThrough }, standardPaidFrom)).toBe('ended');
+  expect(planStatus({ ...row, standardPaidFrom }, standardPaidFrom)).toBe('ended');
+  expect(planStatus(paid, new Date(+standardPaidFrom - 1))).toBe('ended');
+  expect(planStatus(paid, standardPaidFrom)).toBe('active');
+  expect(planStatus({ ...row, paymentProvider: 'manual' }, standardPaidThrough)).toBe('active');
+  vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+  expect(planStatus(paid, standardPaidThrough)).toBe('ended');
+  enable();
+  expect(planStatus(row, standardPaidThrough)).toBe('ended');
+  expect(planStatus({ ...row, standardPeriodRequired: false }, standardPaidThrough)).toBe('active');
+  expect(planStatus(paid, standardPaidThrough)).toBe('ended');
 });

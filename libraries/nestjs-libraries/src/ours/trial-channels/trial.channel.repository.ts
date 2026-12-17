@@ -17,13 +17,27 @@ export class TrialChannelRepository {
   ) {}
 
   // Never commit an owner without the restriction, even on a timeout.
-  createWorkspace<T extends { id: string }>(create: (tx: Prisma.TransactionClient) => Promise<T>) {
+  createWorkspace<T extends { id: string }>(
+    create: (tx: Prisma.TransactionClient) => Promise<T>,
+    schedulerOnly = false,
+    recheck?: () => void
+  ) {
     return this.transaction.model.$transaction(async tx => {
+      recheck?.();
       const workspace = await create(tx);
       await tx.oursUsageCounter.create({
         data: { ...signup(workspace.id), used: 1 },
         select: { id: true },
       });
+      // OURS (2026-12-17): an existing channel marker alone never changes
+      // a reviewer's plan. Roll back all three writes if admission expires.
+      if (schedulerOnly) {
+        await tx.oursUsageCounter.create({
+          data: { ...signup(workspace.id), metric: 'schedulerTrialSignups', used: 1 },
+          select: { id: true },
+        });
+      }
+      recheck?.();
       return workspace;
     });
   }

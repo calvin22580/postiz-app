@@ -23,8 +23,11 @@ const monthly = (name: string, cents: number, channels: number): PlanDefinition 
   limits: { ...schedulingOnly, channels },
 });
 
+// OURS (2026-12-17): the sole offer in the local recurring catalogue.
+export const SCHEDULER_STANDARD = monthly('Standard', 2900, 5);
+
 export const SCHEDULER_PLANS = [
-  monthly('Standard', 2900, 5),
+  SCHEDULER_STANDARD,
   monthly('Team', 3900, 10),
   monthly('Pro', 4900, 30),
   monthly('Ultimate', 9900, 100),

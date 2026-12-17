@@ -177,12 +177,13 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
       return { id: key };
     }),
     updateMany: vi.fn(async ({ where, data }: {
-      where: { organizationId: string; period: string; metric: string; used: { lt?: number; gt?: number } };
+      where: { organizationId: string; period: string; metric: string; used: { lt?: number; gt?: number; gte?: number } };
       data: { used: { increment?: number; decrement?: number } };
     }) => {
       const key = usageKey(where.organizationId, where.period, where.metric);
       const row = usageRows.get(key);
       if (!row) return { count: 0 };
+      if (where.used.gte !== undefined && row.used < where.used.gte) return { count: 0 };
       if (where.used.lt !== undefined && !(row.used < where.used.lt)) return { count: 0 };
       if (where.used.gt !== undefined && !(row.used > where.used.gt)) return { count: 0 };
       row.used += (data.used.increment ?? 0) - (data.used.decrement ?? 0);
@@ -303,6 +304,7 @@ beforeEach(() => {
     JWT_SECRET: 'mocked', NOT_SECURED: '', POSTIZ_GENERIC_OAUTH: '', POSTIZ_OAUTH_CLIENT_ID: '', DISALLOW_PLUS: '',
   })) vi.stubEnv(key, value);
   vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', undefined);
+  vi.stubEnv('OURS_TRIAL_PILOT_APPROVED', undefined);
   vi.stubEnv('OURS_TRIAL_CODE_CAP', undefined);
   vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
   vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
@@ -1280,14 +1282,17 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
       }],
     ]);
 
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    // Cap 2 is reserved for the private scheduler pilot.
+    sharedUsage.set(usageKey(TRIAL_CAP_COUNTER.organizationId, 'lifetime', 'trialWorkspaces'),
+      { ...TRIAL_CAP_COUNTER, used: 1 });
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '3');
     const f = setup(sharedUsage);
     const [e1, e2, e3, e4] = [address(), address(), address(), address()];
     for (const [i, email] of [e1, e2].entries()) {
       await expect(f.send({ email }, {}, `198.51.100.${i + 1}`)).resolves.toEqual({ sent: true });
       await expect(f.complete({ email })).resolves.toEqual({ created: true });
     }
-    expect(f.capUsed()).toBe(2);
+    expect(f.capUsed()).toBe(3);
     expect(sharedUsage.get(usageKey(realOrgId, 'trial', 'captionWeeks'))?.used).toBe(99);
     expect(sharedUsage.get(usageKey(realOrgId, TRIAL_CAP_COUNTER.period, TRIAL_CAP_COUNTER.metric))?.used).toBe(99);
 
@@ -1312,14 +1317,14 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     await expect(restarted.send({ email: e3 }, {}, '198.51.100.5')).rejects.toThrow(ForbiddenException);
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
     await expect(restarted.send({ email: e4 }, {}, '198.51.100.6')).rejects.toThrow(ForbiddenException);
-    expect(restarted.capUsed()).toBe(2);
+    expect(restarted.capUsed()).toBe(3);
     expect(restarted.sendEmail).not.toHaveBeenCalled();
 
     // Raising the cap permits additional admissions up to the new total.
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '3');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '4');
     await expect(restarted.send({ email: e3 }, {}, '198.51.100.7')).resolves.toEqual({ sent: true });
     await expect(restarted.complete({ email: e3 })).resolves.toEqual({ created: true });
-    expect(restarted.capUsed()).toBe(3);
+    expect(restarted.capUsed()).toBe(4);
     await expect(restarted.send({ email: e4 }, {}, '198.51.100.8')).rejects.toThrow(ForbiddenException);
   });
 
@@ -1467,7 +1472,7 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     expect(f.capUsed()).toBe(1);
 
     // Same address submitted twice concurrently spends the code once and claims one slot only.
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '3');
     const g = setup();
     await g.send({}, {}, '198.51.100.3');
     const dup = await Promise.allSettled([g.complete(), g.complete({}, {}, '198.51.100.4')]);
@@ -1543,7 +1548,7 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     await expect(f.send({ email: e2 }, {}, '198.51.100.3')).rejects.toThrow(ForbiddenException);
 
     // Post-reservation unique clash: 409, no automatic refund, slot retained.
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '3');
     await expect(f.send({ email: e2 }, {}, '198.51.100.4')).resolves.toEqual({ sent: true });
     f.create.mockImplementationOnce(async ({ data }) => {
       f.seed({ id: 'raced', email: e2 });
@@ -1598,6 +1603,137 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
     expect(f.usageModel.upsert).not.toHaveBeenCalled();
     expect(f.usageModel.updateMany).not.toHaveBeenCalled();
     expect(f.capUsed()).toBe(1);
+  });
+});
+
+// OURS (2026-12-17): one approved send and one new scheduler workspace.
+describe('private second lifetime place', () => {
+  const key = usageKey(TRIAL_CODE_COUNTER.organizationId, 'lifetime', 'trialCodeAttempts');
+  const workspaceKey = usageKey(TRIAL_CAP_COUNTER.organizationId, 'lifetime', 'trialWorkspaces');
+  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+  const pilot = (f = setup()) => {
+    vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', 'true');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    vi.stubEnv('OURS_TRIAL_PILOT_APPROVED', 'true');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + 50 * 60_000).toISOString());
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', createHash('sha256').update(f.email).digest('hex'));
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
+    f.usageRows.set(workspaceKey, { ...TRIAL_CAP_COUNTER, used: 1 });
+    f.usageRows.set(key, { ...TRIAL_CODE_COUNTER, used: 7 });
+    return f;
+  };
+
+  it('denies a second inbox, spends one attempt under contention and retains login after closure', async () => {
+    const f = pilot();
+    const otherEmail = address();
+    await expect(f.send({ email: otherEmail })).rejects.toThrow(ForbiddenException);
+    await expect(f.complete({ email: otherEmail, code: '00000000' })).rejects.toThrow(ForbiddenException);
+    expect(redis.eval).not.toHaveBeenCalled();
+    const sends = await Promise.allSettled([f.send({ email: f.email.toUpperCase() }), f.send()]);
+    expect(sends.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    await settle();
+    expect(f.sendEmail).toHaveBeenCalledOnce();
+    expect(f.usageRows.get(key)?.used).toBe(8);
+    await expect(f.send()).rejects.toThrow(ForbiddenException);
+    const results = await Promise.allSettled([f.complete(), f.complete()]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(f.capUsed()).toBe(2);
+    expect(f.usageRows.get(key)?.used).toBe(8);
+    expect(f.accounts).toHaveLength(1);
+    const { id } = await f.create.mock.results[0].value;
+    for (const metric of ['publicTrialSignups', 'schedulerTrialSignups']) {
+      expect(f.recordSignup).toHaveBeenCalledWith({
+        data: { organizationId: id, period: 'lifetime', metric, used: 1 }, select: { id: true },
+      });
+    }
+    vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '0');
+    for (const name of ['PILOT_APPROVED', 'TEST_UNTIL', 'TEST_EMAIL_SHA256', 'CODE_CAP']) {
+      vi.stubEnv('OURS_TRIAL_' + name, undefined);
+    }
+    await expect(f.send()).rejects.toThrow(NotFoundException);
+    await expect(f.complete()).rejects.toThrow(NotFoundException);
+    expect((await f.signIn()).json).toHaveBeenCalledWith({ login: true });
+    expect((await f.signIn()).headers.get('reload')).toBe('true');
+  });
+
+  it.each([
+    ['OURS_TRIAL_CODE_CAP', undefined], ['OURS_TRIAL_CODE_CAP', '08'],
+    ['OURS_TRIAL_PILOT_APPROVED', undefined], ['OURS_HOSTED_TRIAL_GUARD', undefined],
+    ['OURS_TRIAL_TEST_UNTIL', undefined], ['OURS_TRIAL_TEST_EMAIL_SHA256', undefined],
+    ['OURS_OWNER_INVITE', 'true'], ['OURS_STRIPE_ALLOW_LIVE', 'true'], ['OURS_SCHEDULER_TEST_ONLY', 'true'],
+  ])('fails closed on both steps with %s set to %s', async (name, value) => {
+    const f = pilot();
+    await f.send();
+    await settle();
+    vi.stubEnv(name, value);
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', undefined);
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    expect(evals(TRIAL_CONSUME)).toHaveLength(0);
+    expect(f.capUsed()).toBe(1);
+  });
+
+  it('rejects public codes and codes from a different window or allowance', async () => {
+    const f = setup();
+    await f.send();
+    pilot(f);
+    await expect(f.complete()).rejects.toThrow(BadRequestException);
+    await f.send();
+    await settle();
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '9');
+    await expect(f.complete()).rejects.toThrow(BadRequestException);
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + MINUTES_10).toISOString());
+    await expect(f.complete()).rejects.toThrow(BadRequestException);
+    expect(f.capUsed()).toBe(1);
+  });
+
+  it('requires the previous place, exactly one send available and a durable receipt on completion', async () => {
+    const f = pilot();
+    f.usageRows.delete(workspaceKey);
+    await expect(f.send()).rejects.toThrow(ForbiddenException);
+    pilot(f);
+    f.usageRows.get(key)!.used = 6;
+    await expect(f.send()).rejects.toThrow(ForbiddenException);
+    f.usageRows.get(key)!.used = 7;
+    await f.send();
+    await settle();
+    f.usageRows.delete(key);
+    await expect(f.complete()).rejects.toThrow(ForbiddenException);
+    expect(f.capUsed()).toBe(1);
+  });
+
+  it('stops a reserved send on expiry while waiting for the account lookup', async () => {
+    const f = pilot();
+    const now = vi.spyOn(Date, 'now');
+    f.users.getUserByEmail.mockImplementationOnce(async () => {
+      now.mockReturnValue(Date.parse(process.env.OURS_TRIAL_TEST_UNTIL!));
+      return undefined;
+    });
+    await f.send();
+    await settle();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(f.usageRows.get(key)?.used).toBe(8);
+    expect(f.giveBack).not.toHaveBeenCalled();
+  });
+
+  it.each(['expired', 'write failed'])('rolls back the owner when the second marker is %s', async failure => {
+    const f = pilot();
+    await f.send();
+    await settle();
+    f.recordSignup.mockResolvedValueOnce({ id: 'first' }).mockImplementationOnce(async () => {
+      if (failure === 'write failed') throw new Error('storage unavailable');
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse(process.env.OURS_TRIAL_TEST_UNTIL!));
+      return { id: 'second' };
+    });
+    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    expect(f.accounts).toHaveLength(0);
+    expect(f.capUsed()).toBe(2);
+    expect(f.giveBack).not.toHaveBeenCalled();
   });
 });
 

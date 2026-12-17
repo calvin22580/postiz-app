@@ -46,6 +46,18 @@ describe('Calendar and channel plan messages', () => {
     expect(deleteDialog).toHaveBeenCalledOnce();
   });
 
+  it('explains a channel outage without suggesting a purchase or hiding unrelated errors', async () => {
+    const inform = vi.fn().mockResolvedValue(true);
+    const outage = (planLimit?: string) => new Response(JSON.stringify({ planLimit }), { status: 503 });
+    expect(await showChannelLimit(outage(), inform)).toBe(false);
+    expect(await showChannelLimit(outage('channels'), inform)).toBe(true);
+    expect(inform).toHaveBeenCalledOnce();
+    expect(inform).toHaveBeenCalledWith(expect.objectContaining({
+      description: expect.stringMatching(/try again later/i), onlyApprove: true,
+    }));
+    expect(deleteDialog).not.toHaveBeenCalled();
+  });
+
   function unavailable(path: string) {
     const response = new Response(JSON.stringify({ err: true, channelUnavailable: true }), { status: 403 });
     return Object.defineProperty(response, 'url', { value: 'https://example.invalid/api/integrations/' + path });

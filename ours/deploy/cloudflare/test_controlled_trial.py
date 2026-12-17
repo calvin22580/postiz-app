@@ -36,6 +36,12 @@ def deadline(minutes):
     return end.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# OURS (2026-12-17): synthetic reviewed private second place.
+def pilot():
+    return config("2", OURS_TRIAL_TEST_UNTIL=deadline(50), OURS_TRIAL_CODE_CAP="8",
+                  OURS_TRIAL_PILOT_APPROVED="true")
+
+
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -72,27 +78,102 @@ class ReleaseTest(unittest.TestCase):
         for until in ["", "invalid", deadline(-1), deadline(44), deadline(61)]:
             self.check(config("1", OURS_TRIAL_TEST_UNTIL=until), PRIVATE)
 
+    def test_private_second_place(self):
+        self.check(pilot(), PRIVATE, INVENTORY, "pilot")
+        for env in [CLOSED, PUBLIC, {**PRIVATE, "PRIVATE_SETTINGS_PRESENT": "true"},
+                    {**PRIVATE, "FIRST_FIVE_CONFIRMED": "true"}, {**PRIVATE, DIGEST: ""},
+                    {**PRIVATE, "WORKER_OPENAI_API_KEY": "fixture"}]:
+            self.check(pilot(), env)
+        for name in ["OURS_TRIAL_CODE_CAP", "OURS_TRIAL_TEST_UNTIL", "OURS_TRIAL_PILOT_APPROVED"]:
+            cfg = pilot()
+            del cfg["vars"][name]
+            self.check(cfg, PRIVATE)
+        for name, value in [
+            ("OURS_TRIAL_TEST_UNTIL", deadline(42)), ("OURS_TRIAL_TEST_UNTIL", deadline(62)),
+            ("OURS_TRIAL_PILOT_APPROVED", "false"), ("OURS_TRIAL_CODE_CAP", "01"),
+            ("OURS_SCHEDULER_STANDARD_MODE", ""), ("OURS_SCHEDULER_STANDARD_MODE", "test"),
+            ("OURS_TRIAL_TEST_OTHER", ""), ("OURS_SCHEDULER_TEST_ONLY", "true"),
+            ("OURS_TRIAL_TEST_EMAIL_SHA256", "a" * 64), ("ANTHROPIC_API_KEY", ""),
+        ]:
+            cfg = pilot()
+            cfg["vars"][name] = value
+            self.check(cfg, PRIVATE)
+        standard = "OURS_SCHEDULER_STANDARD_MODE"
+        self.check(pilot(), {**PRIVATE, "WORKER_" + standard: "test"})
+        self.check(pilot(), {**PRIVATE, standard: ""})
+        cfg = pilot()
+        cfg["secrets"] = {"required": [*CONFIG["secrets"]["required"], standard]}
+        self.check(cfg, PRIVATE, INVENTORY + [{"name": standard}])
+        self.check(pilot(), PRIVATE, INVENTORY[:-1])
+        for name in ["OURS_SCHEDULER_STANDARD_MODE", "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_UNTIL", "ANTHROPIC_API_KEY",
+                     "OURS_DATAFORSEO_PASSWORD", "OURS_TRIAL_CODE_CAP", "OURS_TRIAL_PILOT_APPROVED"]:
+            self.check(pilot(), PRIVATE, INVENTORY + [{"name": name}])
+        self.check(config(OURS_TRIAL_PILOT_APPROVED="true"))
+
     def test_hosted_entrypoint_enforces_guard(self):
-        # OURS (2026-12-16): hosted startup remains guarded and single use.
-        for name in ["redis-server", "nginx", "pnpm", "pm2", "mkdir"]:
+        # OURS (2026-12-17): run both real scripts with local service and CLI recorders.
+        folder = self.root / "ours/deploy/cloudflare"
+        folder.mkdir(parents=True)
+        shutil.copy(HERE / "prisma-push.sh", folder)
+        shutil.copy(HERE.parents[2] / "package.json", self.root)
+        (self.root / "bash").symlink_to("/bin/bash")
+        (self.root / "node").symlink_to(shutil.which("node"))
+        for name, script in {
+            "mkdir": '[[ "$*" = /run/kanosena-boot ]] && /bin/mkdir boot',
+            "redis-server": "echo redis >> calls",
+            "nginx": "echo nginx >> calls",
+            "pm2": '[[ "$OURS_HOSTED_TRIAL_GUARD" = true ]] && echo "pm2 $*" >> calls',
+        }.items():
             stub = self.root / name
-            stub.write_text("#!/bin/bash\n" + {
-                "mkdir": '[[ "$1" = /run/kanosena-boot ]] && /bin/mkdir boot\n',
-                "pnpm": '[[ "$*" = "run prisma-db-push" && "$OURS_HOSTED_TRIAL_GUARD" = true ]]\n',
-                "pm2": '[[ "$OURS_HOSTED_TRIAL_GUARD" = true ]] && echo "$*" >> calls\n',
-            }.get(name, "exit 0\n"))
+            stub.write_text(f"#!/bin/bash\n{script}\n")
             stub.chmod(0o700)
-        cmd = ["/bin/bash", str(HERE / "start.sh")]
-        env = {"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false"}
-        self.assertNotEqual(subprocess.run(cmd, cwd=self.root, env=env, capture_output=True).returncode, 0)
-        self.assertFalse((self.root / "boot").exists())
-        env["OURS_MANAGED_BOOT"] = "fixture"
-        subprocess.run(cmd, cwd=self.root, env=env, check=True)
-        self.assertNotEqual(subprocess.run(cmd, cwd=self.root, env=env, capture_output=True).returncode, 0)
-        self.assertEqual((self.root / "calls").read_text().splitlines(), [
-            f"start pnpm --cwd /app/apps/{app} --name {app} --no-autorestart -- start"
+        cli = self.root / "node_modules/prisma/build/index.js"
+        cli.parent.mkdir(parents=True)
+        cli.write_text(r"""
+            const args = process.argv.slice(2);
+            const env = process.env;
+            if (env.OURS_HOSTED_TRIAL_GUARD !== "true" ||
+                env.PRISMA_GENERATE_SKIP_AUTOINSTALL !== "1" ||
+                env.CHECKPOINT_DISABLE !== "1") process.exit(18);
+            require("fs").appendFileSync("calls", args.join(" ") + "\n");
+            if (env.FAIL === args[0]) process.exit(17);
+        """)
+        schema = "./libraries/nestjs-libraries/src/database/prisma/schema.prisma"
+        steps = ["redis", "nginx", f"generate --schema {schema}",
+                 f"db push --skip-generate --schema {schema}"] + [
+            f"pm2 start pnpm --cwd /app/apps/{app} --name {app} --no-autorestart -- start"
             for app in ["frontend", "backend", "orchestrator"]
-        ] + ["logs"])
+        ] + ["pm2 logs"]
+        calls = self.root / "calls"
+        boot = self.root / "boot"
+
+        def start(**env):
+            return subprocess.run(
+                ["/bin/bash", str(HERE / "start.sh")], cwd=self.root, capture_output=True,
+                text=True, env={"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false", **env},
+            )
+
+        self.assertNotEqual(start().returncode, 0)
+        self.assertFalse(boot.exists())
+        self.assertFalse(calls.exists())
+        for fail, status, count in [("", 0, len(steps)), ("generate", 17, 3), ("db", 17, 4),
+                                    ("prisma", 1, 2), ("@prisma/client", 1, 2)]:
+            with self.subTest(fail=fail):
+                calls.write_text("")
+                for name in ["prisma", "@prisma/client"]:
+                    package = self.root / "node_modules" / name / "package.json"
+                    package.parent.mkdir(parents=True, exist_ok=True)
+                    version = "6.5.1" if name == fail else "6.5.0"
+                    package.write_text(json.dumps({"name": name, "version": version}))
+                result = start(OURS_MANAGED_BOOT="fixture", FAIL=fail)
+                self.assertEqual(result.returncode, status, result.stderr)
+                if fail in ("prisma", "@prisma/client"):
+                    self.assertIn(f"Expected pinned and installed {fail}", result.stderr)
+                self.assertTrue(boot.is_dir())
+                self.assertEqual(calls.read_text().splitlines(), steps[:count])
+                self.assertNotEqual(start(OURS_MANAGED_BOOT="fixture").returncode, 0)
+                self.assertEqual(calls.read_text().splitlines(), steps[:count])
+                boot.rmdir()
 
     def test_unprovisioned_controller_blocks_deployment(self):
         guard = "node check-maintenance.mjs"
@@ -243,6 +324,7 @@ esac
             (config(), {"WORKER_OURS_TRIAL_CODE_CAP": "2"}),
             (config(OURS_TRIAL_CODE_CAP="0"), {}),
             (config(), {"GITHUB_RUN_ATTEMPT": "2"}),
+            (pilot(), {**PRIVATE, "GITHUB_RUN_ATTEMPT": "2"}),
             (config(), {"PRIVATE_TEST_CONFIRMED": "true"}),
             (config(), {"PRIVATE_SETTINGS_PRESENT": "true"}),
             (CONFIG, {}),
@@ -271,6 +353,8 @@ esac
             ("closed", SOURCE, {**CLOSED, DIGEST: "obsolete"}, 0, 0),
             ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0),
             ("first-five", config(), PUBLIC, 0, 0),
+            ("pilot", pilot(), PRIVATE, 0, 0),
+            ("pilot", pilot(), PRIVATE, 7, 0),
             ("read failure with plausible output", config(), PUBLIC, 7, 0),
             ("deploy failure", config(), PUBLIC, 0, 8),
         ]:
@@ -286,11 +370,11 @@ esac
                 )
                 self.assertEqual(result.returncode, read or deploy, result.stderr)
                 self.assertEqual(list(temp.iterdir()), [])
-                expected = ["list"] if env == PUBLIC else []
+                expected = ["list"] if env == PUBLIC or stage == "pilot" else []
                 if not read:
                     expected.append("deploy")
                     sent = {"EXAMPLE": "fictional"}
-                    if stage == "controlled":
+                    if stage in ("controlled", "pilot"):
                         sent["OURS_TRIAL_TEST_EMAIL_SHA256"] = PRIVATE[DIGEST]
                     self.assertEqual(json.loads((self.root / "transmitted").read_text()), sent)
                 self.assertEqual(actions.read_text().splitlines(), expected)

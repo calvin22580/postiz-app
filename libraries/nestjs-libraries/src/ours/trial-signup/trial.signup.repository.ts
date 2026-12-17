@@ -120,6 +120,11 @@ const digest = (purpose: string, ...values: string[]) => {
 
 const codes = (email: string) => `${PREFIX}:codes:${digest('codes', email)}`;
 
+// OURS (2026-12-17): keep one guess counter per inbox, but reject codes
+// from another window, allowance or sign-up mode in both directions.
+const codeDigest = (email: string, code: string, scope?: string) =>
+  scope ? digest('pilot-code', email, code, scope) : digest('code', email, code);
+
 // A navigation hint only. A different account on the same device cannot
 // pick it up, and it still works if the owner signs in on another device.
 const PROFILE_SECONDS = 14 * DAY;
@@ -162,13 +167,13 @@ export class TrialSignupRepository {
 
   // A new random eight-digit code, stored only as a digest. Returned once,
   // for the email.
-  async issue(email: string) {
+  async issue(email: string, scope?: string) {
     const code = randomInt(0, 100_000_000).toString().padStart(8, '0');
     const lifetime = TRIAL_CODE_MINUTES * 60 * 1000;
     const now = Date.now();
     const issued = await strictRedis(() => ioRedis.eval(
       TRIAL_ISSUE, 1, codes(email),
-      digest('code', email, code), now, now + lifetime, lifetime
+      codeDigest(email, code, scope), now, now + lifetime, lifetime
     ));
     // OURS (2026-12-15): never dispatch on ambiguous storage acknowledgement.
     if (issued !== 1) throw new ServiceUnavailableException();
@@ -176,10 +181,10 @@ export class TrialSignupRepository {
   }
 
   // True once, for a live code sent to this address.
-  async consume(email: string, code: string) {
+  async consume(email: string, code: string, scope?: string) {
     return (await strictRedis(() => ioRedis.eval(
       TRIAL_CONSUME, 1, codes(email),
-      digest('code', email, code), Date.now(), TRIAL_CODE_GUESSES
+      codeDigest(email, code, scope), Date.now(), TRIAL_CODE_GUESSES
     ))) === 1;
   }
 }

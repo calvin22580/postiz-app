@@ -1,6 +1,10 @@
+// OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
+import { afterCommit, reconcile, save, type SchedulerHold } from './autumn/scheduler';
 // OURS: the signed-in editor saves each channel before moving to the next.
 import { calendarAlreadySaved, type CalendarAttempt } from './calendar.attempt';
 import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
+import type { StandardReservation } from './standard.period';
+import { lockStandard, requirePayment } from './standard.write';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { type Post, Prisma } from '@prisma/client';
 import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
@@ -97,9 +101,10 @@ export class CalendarRepository {
   // same snapshot as the upsert. A competing write then aborts this channel.
   async save<T>(
     orgId: string, before: SavedPost | undefined, write: (tx: Prisma.TransactionClient) => Promise<T>,
-    member?: CalendarMember, edit?: CalendarEdit
+    member?: CalendarMember, edit?: CalendarEdit, reserved?: StandardReservation, hold?: SchedulerHold
   ) {
     if (before?.creationMethod === 'MCP' && !member) throw calendarConflict();
+    const proof = hold && await reconcile(this._transaction.model, orgId);
     const conflict = member ? calendarConflict : () => new ConflictException('This post changed. Refresh your calendar and try again.');
     const attempt = (retry: boolean) => this._transaction.model.$transaction(async (tx) => {
       // A preflight miss cannot authorise a write. Insert first, so even
@@ -112,7 +117,7 @@ export class CalendarRepository {
       }
       if (edit) {
         const current = await this.existing(orgId, [edit.post], tx);
-        checkCalendarEdits([edit.post], current, edit.session, member);
+        checkCalendarEdits([edit.post], current, edit.session, member, orgId);
         await checkOriginalThread(tx, orgId, edit, current);
       }
       if (before) {
@@ -121,7 +126,7 @@ export class CalendarRepository {
           where: {
             id, organizationId: orgId, state, integrationId, parentPostId, updatedAt, deletedAt: null,
             ...(member && {
-              group: before.group, creationMethod: 'MCP', content: before.content, publishDate: before.publishDate,
+              group: before.group, creationMethod: before.creationMethod, content: before.content, publishDate: before.publishDate,
             }),
           },
           select: { id: true },
@@ -136,16 +141,24 @@ export class CalendarRepository {
             +active.user.updatedAt !== +member.user.updatedAt ||
             +active.organization.updatedAt !== +member.organization.updatedAt) throw calendarConflict();
       }
-      const result = await write(tx);
-      if (edit?.attempt && !savedRootId(result)) throw conflict();
+      // OURS (2026-12-17): pin the reserved subscription until commit.
+      // Check time again after any post and access locks.
+      const billing = reserved && await lockStandard(tx, orgId);
+      if (billing) requirePayment(billing, reserved);
+      const result = proof ? await save(tx, orgId, proof, hold, write) : await write(tx);
+      if ((edit?.attempt || (hold && (edit || !before))) && !savedRootId(result)) throw conflict();
       if (member) await lockCalendarAccess(tx, orgId, member);
+      if (proof && Date.now() >= proof.through) throw conflict();
+      if (billing) requirePayment(billing, reserved);
       return result;
     }, { isolationLevel: 'RepeatableRead' });
-    // Only replay a rolled-back assistant channel transaction. Reservations,
+    // OURS (2026-12-17): Only replay a rolled-back membership-checked channel transaction. Reservations,
     // confirmations, provider work and workflow dispatch are outside it.
     for (const retry of [false, true]) {
       try {
-        return await attempt(retry);
+        const result = await attempt(retry);
+        if (proof) await afterCommit(this._transaction.model, orgId);
+        return result;
       } catch (error) {
         if (edit?.attempt && error instanceof Prisma.PrismaClientKnownRequestError) {
           // Check outside the aborted snapshot. Another unique constraint

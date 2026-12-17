@@ -1,4 +1,6 @@
 // OURS (2026-12-14): only accept the fictional Kanosena catalogue and customer shape.
+// OURS (2026-12-17): accept only the two isolated scheduler entries alongside GBP.
+import { schedulerEntry } from './scheduler.api';
 import { HttpException } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -77,7 +79,15 @@ const cataloguePlan = z.object({
 });
 
 export function validateCatalogue(data: unknown) {
-  const { list } = parse(z.object({ list: z.array(cataloguePlan) }), data);
+  const rows = parse(z.object({ list: z.array(z.unknown()) }), data).list;
+  let list: z.output<typeof cataloguePlan>[];
+  try {
+    const legacy = rows.filter(row => !schedulerEntry(row));
+    check(new Set(rows.map(row => (row as { id: string }).id)).size === rows.length);
+    list = parse(z.array(cataloguePlan), legacy);
+  } catch {
+    check(false);
+  }
   const expected = [TRIAL_PLAN, ...PAID_PLANS];
   check(list.length === expected.length);
   for (const plan of expected) {

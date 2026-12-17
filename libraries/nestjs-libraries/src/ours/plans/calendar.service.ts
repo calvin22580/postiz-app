@@ -1,10 +1,13 @@
+// OURS (2026-12-17): consume the scheduler hold in the same transaction as the post.
+// OURS (2026-12-17): bind the reservation to its paid period through commit.
 // OURS: only the signed-in calendar calls this service. Weekly approvals
 // already claim their own place before calling PostsService directly.
 import { ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { prepareSubmission } from '../publishing/calendar.intent'; // OURS (2026-12-17): authenticated Calendar only
 import { calendarAttempts } from './calendar.attempt';
-import { calendarGroup, checkCalendarEdits, type CalendarSession } from './calendar.editor';
+import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
@@ -18,12 +21,12 @@ export class CalendarService {
 
   async getPostsByGroup(orgId: string, group: string, session: CalendarSession) {
     const data = await this._posts.getPostsByGroup(orgId, group);
-    const assistant = [data, ...data.siblings].some(item => item.posts[0]?.creationMethod === 'MCP');
-    const member = assistant ? await this._calendar.member(orgId, session) : undefined;
-    return calendarGroup(data, session, member);
+    const checked = [data, ...data.siblings].some(item => checkedRoot(item.posts[0], orgId));
+    const member = checked ? await this._calendar.member(orgId, session) : undefined;
+    return calendarGroup(data, session, member, orgId);
   }
 
-  async createPost(orgId: string, body: CreatePostDto, session?: CalendarSession) {
+  async createPost(orgId: string, body: CreatePostDto, session?: CalendarSession, raw?: CreatePostDto) {
     // The editor also assigns IDs to unsaved posts. Only a stored root
     // already queued on this channel is an edit of an existing schedule.
     const rootId = (post: Post) => post.value[0].id;
@@ -33,9 +36,10 @@ export class CalendarService {
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
     if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
+    const pilot = prepareSubmission(orgId, body, session, raw);
     const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
-    const member = assistant ? await this._calendar.member(orgId, session) : undefined;
-    checkCalendarEdits(body.posts, existing, session, member);
+    const member = assistant || pilot ? await this._calendar.member(orgId, session) : undefined;
+    checkCalendarEdits(body.posts, existing, session, member, orgId);
     const pending = new Map<Post, UsageTicket>();
     try {
       // Reserve the entire request before starting any channel's workflow.
@@ -64,13 +68,13 @@ export class CalendarService {
 
       return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
         const before = existing.get(rootId(post));
+        const ticket = pending.get(post);
         const result = await this._calendar.save(
-          orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined,
-          { post, existing, session, attempt: attempts.get(post), requested }
+          orgId, before, write, pilot || before?.creationMethod === 'MCP' ? member : undefined,
+          { post, existing, session, attempt: attempts.get(post), requested }, ticket?.standardReservation, ticket?.schedulerHold
         );
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
-        const ticket = pending.get(post);
         if (ticket?.period === null && !savedRootId(result)) return result;
         pending.delete(post);
         if (ticket?.period === null) await this._plans.confirm(orgId, ticket);
@@ -97,7 +101,7 @@ export class CalendarService {
       let ticket: UsageTicket;
       try {
         ticket = await this._plans.claim(orgId, 'postsScheduled');
-        const result = await this._calendar.save(orgId, post, write);
+        const result = await this._calendar.save(orgId, post, write, undefined, undefined, ticket.standardReservation, ticket.schedulerHold);
         if (ticket.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       } catch (error) {
