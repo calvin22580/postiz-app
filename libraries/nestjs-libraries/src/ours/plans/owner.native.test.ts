@@ -1,5 +1,4 @@
-// OURS (2026-12-17): offline direct-account refund rehearsal for an already
-// receipted first purchase. No Checkout creation, grant path or HTTP handler.
+// OURS (2026-12-17): offline direct-account evidence and first-receipt refunds.
 import { createHash } from 'node:crypto';
 import type { OursOwnerReceipt, Prisma } from '@prisma/client';
 import Stripe from 'stripe';
@@ -9,7 +8,7 @@ import { invoiceSubscriptionId } from './plan.stripe';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
 const account = 'acct_TestOwner01';
-const priceId = 'price_TestMonthly01';
+export const priceId = 'price_TestMonthly01';
 const amount = SCHEDULER_STANDARD.monthlyPence;
 const version = '2026-02-25.clover';
 type Target = { organizationId: string; ownerId: string; reservationId: string };
@@ -24,12 +23,12 @@ export function hostedDigest(page: Stripe.Checkout.Session) {
   return digest(page.id);
 }
 
-function single<T>(list?: Stripe.ApiList<T>) {
+export function single<T>(list?: Stripe.ApiList<T>) {
   return list?.object === 'list' && list.has_more === false && Array.isArray(list.data) &&
     list.data.length === 1 ? list.data[0] : undefined;
 }
 
-function allocated(p: Stripe.InvoicePayment, r: OursOwnerReceipt) {
+export function allocated(p: Stripe.InvoicePayment, r: Pick<OursOwnerReceipt, 'invoiceId' | 'paymentId'>) {
   return p?.object === 'invoice_payment' && /^inpay_[a-zA-Z0-9]+$/.test(p.id) && p.livemode === false &&
     p.invoice === r.invoiceId && p.status === 'paid' && p.currency === 'usd' && p.amount_paid === amount &&
     p.payment?.type === 'payment_intent' && p.payment.payment_intent === r.paymentId;
@@ -54,6 +53,17 @@ async function attribution(sdk: Stripe, r: OursOwnerReceipt, charge: Stripe.Char
   if (typeof match.invoice !== 'string') return false;
   const invoice: Stripe.Invoice | null = await sdk.invoices.retrieve(match.invoice, { expand: ['payments'] }).catch(() => null);
   if (!invoice) return 'ambiguous';
+  const details = invoiceDetails(invoice, r);
+  if (!details) return false;
+  const sub: Stripe.Subscription | null = await sdk.subscriptions.retrieve(r.externalId).catch(() => null);
+  if (!sub) return 'ambiguous';
+  if (!matchesItem(sub, r, details.subscription_item)) return false;
+  const reverse = single(invoice.payments);
+  return single(payments) && reverse?.id === match.id && allocated(reverse, r) ? 'exact' : 'ambiguous';
+}
+
+export function invoiceDetails(invoice: Stripe.Invoice,
+  r: Pick<OursOwnerReceipt, 'invoiceId' | 'externalId' | 'customerId' | 'paidFrom' | 'paidThrough'>) {
   const line = single(invoice.lines);
   const details = line?.parent?.subscription_item_details;
   if (invoice.object !== 'invoice' || invoice.id !== r.invoiceId || invoice.livemode !== false ||
@@ -66,20 +76,22 @@ async function attribution(sdk: Stripe, r: OursOwnerReceipt, charge: Stripe.Char
       line.pricing?.type !== 'price_details' || line.pricing.price_details?.price !== priceId ||
       line.period.start * 1000 !== +r.paidFrom || line.period.end * 1000 !== +r.paidThrough) return false;
 
-  const sub: Stripe.Subscription | null = await sdk.subscriptions.retrieve(r.externalId).catch(() => null);
-  if (!sub) return 'ambiguous';
+  return details;
+}
+
+export function matchesItem(sub: Stripe.Subscription, r: Target & { externalId: string; customerId: string },
+  subscriptionItem: string) {
   const item = single(sub.items);
   const price = item?.price;
   if (sub.object !== 'subscription' || sub.id !== r.externalId || sub.livemode !== false ||
       sub.customer !== r.customerId || sub.currency !== 'usd' || sub.metadata?.organizationId !== r.organizationId ||
       sub.metadata.ownerId !== r.ownerId || sub.metadata.reservationId !== r.reservationId ||
       sub.metadata.standardCustomer !== r.customerId || sub.metadata.plan !== SCHEDULER_STANDARD.key ||
-      item?.id !== details.subscription_item || item.subscription !== sub.id || item.quantity !== 1 ||
+      item?.id !== subscriptionItem || item.subscription !== sub.id || item.quantity !== 1 ||
       price?.id !== priceId || price.livemode !== false || price.currency !== 'usd' ||
       price.unit_amount !== amount || price.type !== 'recurring' || price.recurring?.interval !== 'month' ||
       price.recurring.interval_count !== 1) return false;
-  const reverse = single(invoice.payments);
-  return single(payments) && reverse?.id === match.id && allocated(reverse, r) ? 'exact' : 'ambiguous';
+  return true;
 }
 
 function refundId(list: Stripe.ApiList<Stripe.Refund>, charge: Stripe.Charge) {
@@ -131,7 +143,8 @@ async function apply(tx: Prisma.TransactionClient, r: OursOwnerReceipt, confirma
 
 // No caller-supplied SDK or default fetch. Even a missed mock has no network
 // fallback. The direct endpoint has its own ephemeral secret and account pin.
-export function directRefund(target: Target, secret: string, read: (url: URL) => Promise<unknown>) {
+export type Exchange = (url: URL, init: RequestInit) => Promise<unknown>;
+export function directEndpoint(secret: string, exchange: Exchange) {
   const offline = ownerFixture();
   const seen = new Map<string, string>();
   const sdk = new Stripe('offline-placeholder', {
@@ -139,30 +152,44 @@ export function directRefund(target: Target, secret: string, read: (url: URL) =>
     httpClient: Stripe.createFetchHttpClient(async (url: string, init: RequestInit) => {
       const u = new URL(url), headers = new Headers(init.headers);
       if (!offline || ownerFixture() !== offline || u.origin !== 'https://no-network.invalid' ||
-          init.method !== 'GET' || headers.has('stripe-account') || headers.has('stripe-context') ||
+          headers.has('stripe-account') || headers.has('stripe-context') ||
           headers.get('stripe-version') !== version) return new Response(null, { status: 403 });
-      return Response.json(await read(u));
+      return Response.json(await exchange(u, init));
     }),
   });
-  return async (raw: Buffer, signature: string) => {
-    if (!offline || ownerFixture() !== offline || !/^whsec_[a-f0-9]{64}$/.test(secret)) return false;
+  async function pinned() {
+    const current = await sdk.accounts.retrieve();
+    return current.object === 'account' && current.id === account && ownerFixture() === offline;
+  }
+  function verify(raw: Buffer, signature: string) {
+    if (!offline || ownerFixture() !== offline || !/^whsec_[a-f0-9]{64}$/.test(secret)) return null;
+    const event = sdk.webhooks.constructEvent(raw, signature, secret);
+    if (event.object !== 'event' || event.api_version !== version ||
+        event.livemode !== false || event.account !== undefined || event.context !== undefined ||
+        !/^evt_[a-zA-Z0-9]+$/.test(event.id)) return null;
+    const hash = createHash('sha256').update(raw).digest('hex');
+    if (seen.has(event.id) && seen.get(event.id) !== hash) return null;
+    seen.set(event.id, hash);
+    return event;
+  }
+  async function deliver(target: Target, raw: Buffer, signature: string,
+    purchase?: (event: Stripe.Event) => Promise<boolean>) {
     try {
-      const event = sdk.webhooks.constructEvent(raw, signature, secret);
-      if (event.object !== 'event' || event.type !== 'charge.refunded' || event.api_version !== version ||
-          event.livemode !== false || event.account !== undefined || event.context !== undefined ||
-          !/^evt_[a-zA-Z0-9]+$/.test(event.id)) return false;
-      const charge = event.data.object;
+      const event = verify(raw, signature);
+      if (!event) return false;
+      if (event.type === 'charge.refunded') return await reconcileRefund(event.data.object);
+      return !!purchase && await pinned() && await purchase(event);
+    } catch {
+      return false;
+    }
+    async function reconcileRefund(charge: Stripe.Charge) {
       if (charge.object !== 'charge' || charge.livemode !== false || !/^ch_[a-zA-Z0-9]+$/.test(charge.id) ||
           charge.status !== 'succeeded' || charge.paid !== true || charge.currency !== 'usd' ||
           charge.amount !== amount || !Number.isSafeInteger(charge.amount_refunded) ||
           charge.amount_refunded <= 0 || charge.amount_refunded > amount ||
           typeof charge.payment_intent !== 'string' || !/^pi_[a-zA-Z0-9]+$/.test(charge.payment_intent) ||
           typeof charge.customer !== 'string' || !/^cus_[a-zA-Z0-9]+$/.test(charge.customer)) return false;
-      const hash = createHash('sha256').update(raw).digest('hex');
-      if (seen.has(event.id) && seen.get(event.id) !== hash) return false;
-      seen.set(event.id, hash);
-      const current = await sdk.accounts.retrieve();
-      if (current.object !== 'account' || current.id !== account) return false;
+      if (!await pinned()) return false;
       const { customer: customerId, payment_intent: paymentId } = charge;
       const receipt = await offline.db.$transaction(tx => tx.oursOwnerReceipt.findUnique({ where: {
         ...target, hostedScope: OWNER_SCOPE, priceId, customerId, paymentId,
@@ -183,8 +210,15 @@ export function directRefund(target: Target, secret: string, read: (url: URL) =>
       if (held.refundId) return held.refundId === id;
       const result = await offline.db.$transaction(tx => apply(tx, receipt, { id, version: held.holdVersion }));
       return result?.refundId === id;
-    } catch {
-      return false;
     }
-  };
+  }
+  return { sdk, pinned, deliver, offline };
+}
+
+export function directRefund(target: Target, secret: string, read: (url: URL) => Promise<unknown>) {
+  const endpoint = directEndpoint(secret, async (url, init) => {
+    if (init.method !== 'GET') throw Error('Read-only refund evidence');
+    return read(url);
+  });
+  return (raw: Buffer, signature: string) => endpoint.deliver(target, raw, signature);
 }
