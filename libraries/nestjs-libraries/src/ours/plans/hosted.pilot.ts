@@ -17,6 +17,14 @@ const valid = (value: string) => typeof value === 'string' && !!value.trim() && 
 const audited = (note: Audit) => valid(note.actor) && valid(note.reason);
 const maxApproval = 15 * 60_000;
 class RefuseEnrolment extends Error {}
+class ApprovalExpired extends Error {}
+
+// Prisma reports a snapshot conflict on a model write as P2034 and on
+// SELECT FOR SHARE as a PostgreSQL code inside P2010. Do not replay a spend.
+function contention(error: { code?: string; meta?: { code?: string } }) {
+  return error?.code === 'P2034' || (error?.code === 'P2010' &&
+    (error.meta?.code === '40001' || error.meta?.code === '40P01'));
+}
 
 // Only fictional accounts can be represented here. No flag selects a live mode.
 function scope(target: Target) {
@@ -52,10 +60,27 @@ async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string
     !await tx.oursCheckoutReservation.count({ where });
 }
 
-async function eligible(tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot) {
+// Snapshot reads prevent mixing two versions of eligibility. For a grant or
+// spend, also hold the rows that can change outside the plan lock until commit.
+// A change since the snapshot aborts the transaction. Locking the organisation
+// FOR UPDATE also conflicts with new membership/subscription FK checks.
+async function lockEvidence(tx: Tx, organizationId: string, ownerId: string) {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT m.id FROM "Organization" o
+    JOIN "UserOrganization" u ON u."organizationId" = o.id
+    JOIN "User" a ON a.id = u."userId"
+    JOIN ours_usage_counter m ON m."organizationId" = o.id
+    WHERE o.id = ${organizationId} AND a.id = ${ownerId}
+      AND m.period = 'lifetime' AND m.metric IN ('publicTrialSignups', 'schedulerTrialSignups')
+    ORDER BY m.metric FOR UPDATE OF o FOR SHARE OF u, a, m`;
+  return rows.length === 2;
+}
+
+async function eligible(tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot, write: boolean) {
   return pilot.reservationId === null &&
     +pilot.trialStartedAt === +plan.startedAt && +pilot.trialEndsAt === +plan.trialEndsAt &&
-    await originalTrial(tx, plan, pilot.ownerId) && pilot.trialEndsAt > new Date();
+    await originalTrial(tx, plan, pilot.ownerId) &&
+    (!write || await lockEvidence(tx, pilot.organizationId, pilot.ownerId)) && pilot.trialEndsAt > new Date();
 }
 
 type Change = { action: 'approve' | 'revoke' | 'reserve'; afterUntil: Date | null; reservationId?: string };
@@ -71,6 +96,10 @@ async function change(tx: Tx, pilot: OursHostedPilot, note: Audit, next: Change,
     organizationId, hostedScope, revision, action, changedAt, beforeUntil, afterUntil, reservationId,
     actor: note.actor, reason: note.reason,
   } });
+  // The page, pilot and audit writes can all wait. Throw after the last one
+  // to roll back all three. Revocation remains available even after expiry.
+  const deadline = action === 'reserve' ? beforeUntil : afterUntil;
+  if (action !== 'revoke' && (!deadline || deadline <= new Date())) throw new ApprovalExpired();
 }
 
 // This scope has no payment adapter or purchase target, even in the billing
@@ -116,16 +145,18 @@ export class HostedPilot {
     return this.db.$transaction(async tx => {
       await enrolTrial(tx, organizationId, ownerId, hostedScope, note);
       return true;
-    }).catch(error => {
-      if (error instanceof RefuseEnrolment) return false;
+    }, { isolationLevel: 'RepeatableRead' }).catch(error => {
+      if (error instanceof RefuseEnrolment || contention(error)) return false;
       throw error;
     });
   }
 
   // All writes take the same plan lock as closure, billing and legacy checkout
   // before reading the slot. Even a stale tab must name the approved revision.
+  // Receipt replay and emergency revocation can still follow a concurrent
+  // plan writer. Only new grants and preflights need a fixed snapshot.
   private async withPilot<T extends boolean | string>(
-    target: Target, write: boolean,
+    target: Target, mode: 'read' | 'grant' | 'update',
     run: (tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot) => Promise<T>
   ) {
     const hostedScope = scope(target);
@@ -133,23 +164,26 @@ export class HostedPilot {
     const { organizationId, ownerId } = target;
     const where = { organizationId, hostedScope };
     return this.db.$transaction(async tx => {
-      if (write && !(await tx.oursPlanSubscription.updateMany({ where, data: { updatedAt: new Date() } })).count) {
+      if (mode !== 'read' && !(await tx.oursPlanSubscription.updateMany({ where, data: { updatedAt: new Date() } })).count) {
         return false;
       }
       const plan = await tx.oursPlanSubscription.findUnique({ where });
       const pilot = await tx.oursHostedPilot.findUnique({ where: { ...where, ownerId } });
       if (!plan || !pilot || pilot.planId !== plan.id) return false;
       return run(tx, plan, pilot);
-    }, { isolationLevel: write ? 'ReadCommitted' : 'RepeatableRead' });
+    }, { isolationLevel: mode === 'update' ? 'ReadCommitted' : 'RepeatableRead' }).catch(error => {
+      if (error instanceof ApprovalExpired || (mode === 'grant' && contention(error))) return false as const;
+      throw error;
+    });
   }
 
   // null explicitly revokes. A hold or lost membership must never prevent revocation.
   changeApproval(target: Target, revision: number, until: Date | null, note: Audit) {
-    return this.withPilot(target, true, async (tx, plan, pilot) => {
+    return this.withPilot(target, until === null ? 'update' : 'grant', async (tx, plan, pilot) => {
       if (!audited(note) || pilot.revision !== revision || pilot.reservationId) return false;
       if (until === null) {
         if (!pilot.approvedUntil) return false;
-      } else if (!(until instanceof Date) || !await eligible(tx, plan, pilot)) return false;
+      } else if (!(until instanceof Date) || !await eligible(tx, plan, pilot, true)) return false;
       const now = new Date();
       if (until !== null && (!(until > now) || +until - +now > maxApproval || until > pilot.trialEndsAt ||
           (pilot.approvedUntil && pilot.approvedUntil > now))) return false;
@@ -159,9 +193,9 @@ export class HostedPilot {
   }
 
   private purchase(request: Purchase, reserve: boolean) {
-    return this.withPilot(request, reserve, async (tx, plan, pilot) => {
+    return this.withPilot(request, reserve ? 'grant' : 'read', async (tx, plan, pilot) => {
       if (request.planKey !== SCHEDULER_STANDARD.key || pilot.revision !== request.revision ||
-          !pilot.approvedUntil || !await eligible(tx, plan, pilot)) return false;
+          !pilot.approvedUntil || !await eligible(tx, plan, pilot, reserve)) return false;
       const now = new Date();
       if (pilot.approvedUntil <= now) return false;
       if (!reserve) return true;
@@ -186,7 +220,7 @@ export class HostedPilot {
 
   // A consumed approval cannot be reopened, even if creating the page was ambiguous.
   bindCheckout(page: Page) {
-    return this.withPilot(page, true, async (tx, plan, pilot) => {
+    return this.withPilot(page, 'update', async (tx, plan, pilot) => {
       if (!valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
           !valid(page.checkoutId) || !/^cs_fixture_[a-zA-Z0-9]+$/.test(page.checkoutId)) return false;
       const { organizationId, hostedScope } = plan;
@@ -201,7 +235,7 @@ export class HostedPilot {
   // Combined fictional completion and live observation. Preserve the existing
   // undecided sighting semantics. Only a later verified decision may settle or grant.
   recordLiveSighting(page: Page, externalId: string) {
-    return this.withPilot(page, true, async (tx, plan, pilot) => {
+    return this.withPilot(page, 'update', async (tx, plan, pilot) => {
       if (!valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
           !valid(page.checkoutId) || !valid(externalId) || !/^sub_fixture_[a-zA-Z0-9]+$/.test(externalId)) return false;
       const { organizationId, hostedScope } = plan;
