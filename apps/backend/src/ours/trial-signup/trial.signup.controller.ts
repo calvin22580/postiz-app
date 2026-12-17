@@ -2,7 +2,7 @@
 // Same-origin JSON from a signed-out browser without a team invitation:
 // first only the address, then the emailed code with the business name and
 // password. No session or cookie on success.
-import { BadRequestException, Body, Controller, Header, HttpCode, Post, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { RealIP } from 'nestjs-real-ip';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
@@ -37,6 +37,12 @@ export function checkTrialSignedOut(req: Request, auth: AuthService) {
 @Controller('/auth/trial')
 export class TrialSignupController {
   constructor(private service: TrialSignupService, private auth: AuthService) {}
+
+  @Get('admission')
+  @Header('Cache-Control', 'no-store')
+  async admission() {
+    return { open: await this.service.available() };
+  }
 
   // Sends a code to a new address, and again on each resend. The same
   // status and body whether or not the address already has an account.

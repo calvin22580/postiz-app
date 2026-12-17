@@ -1,6 +1,6 @@
 # Public trial sign-up (server side)
 
-Off by default. Nothing in the deploy configuration turns it on. The public mode offers the ordinary free trial. The two private modes restrict admission to one inbox. The trial starts on the first plan read. The second private place has scheduler-only limits.
+Off by default. Nothing in the deploy configuration turns it on. The public mode offers the ordinary free trial. The two private modes restrict admission to one inbox. Ordinary trials start on the first plan read. The local cap-2 fixture starts a scheduler trial during owner creation.
 
 Nothing is stored for an address until its owner proves they can read its email: no account, no workspace, no password. Step one only emails a code. Step two takes the code with the business name and password, and only then creates the account, already verified.
 
@@ -26,7 +26,7 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 
 The trial completion transaction records one signup in `OursUsageCounter` under the new organisation ID, period `lifetime`, metric `publicTrialSignups`, even when the service-wide cap is off. A failed write rolls back the account and workspace. Preserve this row when maintaining counters. Its presence identifies the workspace across sign-ins, team members, plan changes and pauses in registration. The single-use onboarding reminder has no role in authorisation.
 
-Ship the backend and matching UI before admitting public owners. No schema migration or new setting is needed. Earlier workspaces, private owner invitations and ordinary registration have no marker and keep their existing access. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
+Ship the backend and matching UI before admitting public owners. The cap-2 fixture additionally requires the admission and hosted pilot schema. Earlier workspaces, private owner invitations and ordinary registration have no marker and keep their existing access. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
 
 The app uses signed-in `GET /integrations/available`. The public provider directory remains general. New self-service workspaces may connect Facebook Pages, Instagram professional accounts linked to a Page, Tumblr and Discord, subject to `HIDDEN_PROVIDERS` and the usual plan limits. X, review-only providers, Instagram Standalone and Sandbox stay unavailable. No environment switch can enable X for these workspaces.
 
@@ -102,15 +102,19 @@ The checked-in app stays **closed**. The manual **Deploy to Cloudflare (ours)** 
 |---|---|---|---|
 | Closed | `"false"` | `"0"` | No deadline. Leave both confirmations off. |
 | Private rehearsal | `"true"` | `"1"` | Only `confirm_controlled_access`. See the private restrictions below. Use whole UTC seconds, 45–60 minutes ahead at the check. Recheck at least 15 minutes remain after startup. |
-| Private scheduler pilot | `"true"` | `"2"` | Only `confirm_controlled_access` on a fresh dispatch. Require `OURS_TRIAL_PILOT_APPROVED="true"`, both private settings, verified lifetime sends plus one, and the provider and inventory checks below. |
+| Private scheduler pilot | `"true"` | `"2"` | Deployment remains blocked. The existing checker requires `confirm_controlled_access` on a fresh dispatch, `OURS_TRIAL_PILOT_APPROVED="true"`, both private settings, verified lifetime sends plus one, and the provider and inventory checks below. |
 | First five | `"true"` | `"6"` | Explicit approved `OURS_TRIAL_CODE_CAP` in `vars`. Only `confirm_first_five`, on a fresh dispatch. No private settings or deadline. No automatic closing time. |
 
 <!-- OURS (2026-12-17): a separate approval for the second lifetime reservation. -->
 ### Private scheduler pilot
 
-Cap 2 is reserved for one named inbox. Keep intake closed unless the operator has approved the release, the exact inbox and one verification attempt. Use the same private edge restrictions, digest and timing as cap 1. Confirm exactly one lifetime workspace reservation, recount `trialCodeAttempts` and set `OURS_TRIAL_CODE_CAP` to that count plus one. Use a fresh deadline. Keep owner invitations, live checkout and scheduler test mode off. Stop if a retained digest remains. Never remove a provider binding needed by a reviewer to make the check pass.
+**Local test only. Keep production closed.** The service requires the existing private settings, the hosted guard, test mode, a fictional origin and inbox, and an explicit private fixture. There is no managed opening command. The deployment checker alone cannot admit anyone. Keep owner invitations, live checkout and scheduler test mode off.
 
-Both steps require the reviewed settings. An accepted request can spend the only attempt even if mail never arrives. A valid code is bound to this inbox, deadline and allowance. Completion verifies the spent attempt and claims the second workspace. Close immediately, remove `OURS_TRIAL_PILOT_APPROVED` with the other opening settings, and verify separate password sign-in. Preserve both lifetime rows on the new workspace. Only `schedulerTrialSignups` selects the 14-day scheduler trial with three channels, 15 schedules and zero AI and paid search allowances. The original `publicTrialSignups` restricts channels independently.
+Use one unchanged boot. Verify private edge restrictions on the form and both POSTs before any future managed opening. The single Standard slot starts closed. Opening records a new revision, the named inbox digest, the 45–60 minute deadline, actor and reason. Confirm exactly one prior lifetime workspace and set the mail allowance to the previous total plus one. A failed or uncertain attempt stays spent. The no-store admission read controls the form. Both POSTs check admission independently. Codes are valid only for the exact opening and allowance.
+
+Revoke the matching opening under the admission lock for an early stop. Expiry denies immediately and is recorded on observation or an explicit sweep. Successful creation consumes and closes the opening with the activated owner, both lifetime markers, the original 14-day trial and the hosted slot. Neither a full counter nor a timed-out response proves creation. Never reset, transfer or reopen the slot. Inspect the audit, drain authorised mail, reconcile ambiguous attempts and verify both POSTs are refused, then verify separate first and return login and recovery. No checkout or Page is authorised.
+
+Do not change settings or use a managed hold to close signup. Changing the boot fingerprint can interrupt the whole application. Remove approval, deadline, digest and mail allowance only at the next authorised controlled retirement. Preserve the two workspace markers. Only `schedulerTrialSignups` selects three channels, 15 schedules and zero AI and paid search allowances. The `publicTrialSignups` marker restricts channels independently.
 
 Keep project-funded provider bindings absent through closure and later releases. The opening check cannot verify future deployments, upstream helpers or queued jobs. Stop if this cannot be maintained while preserving reviewer access.
 
@@ -131,6 +135,8 @@ If existing owners need a binding, preserve it and their access. Keep the wave c
 
 ### If a private test setting remains
 
+For a managed boot, defer all settings changes to authorised controlled retirement.
+
 Keep intake closed. Never edit Worker settings or secrets in the dashboard or through the settings API. That can detach the container and take the app offline. See the [deployment guide](../deploy/cloudflare/README.md).
 
 Confirm the account, Worker and closed release before making any change. From `ours/deploy/cloudflare`, use `pnpm exec wrangler secret list --format json` to check names only. If the old private digest is present, obtain approval for its removal, remove the corresponding repository secret so it cannot be sent again, then run `pnpm exec wrangler secret delete OURS_TRIAL_TEST_EMAIL_SHA256` for that Worker only. Skip deletion if absent. Remove a deadline in the versioned configuration through the reviewed closed deployment. Stop for investigation on any unexpected binding.
@@ -141,7 +147,7 @@ Recheck secret names, the container binding, the running image and app health wh
 
 At capacity, on an unexpected admission, payment or channel path, loss of owner access, or a provider warning, stop directing traffic. For an immediate stop, block `/auth/trial`, `/api/auth/trial` and `/api/auth/trial/complete` at the edge, including trailing slashes. Keep login and recovery reachable. The shared `/auth` form also needs those APIs.
 
-On the **current** app revision restore `OURS_PUBLIC_TRIALS="false"` and `OURS_PUBLIC_TRIAL_CAP="0"`, removing `OURS_TRIAL_PILOT_APPROVED`, `OURS_TRIAL_CODE_CAP` and any `OURS_TRIAL_TEST_UNTIL`. Dispatch the same workflow from `main` with **both boxes off**. Never roll back to an image predating the billing schema. After the cron replacement and startup, verify the application itself refuses both POST routes, the form is closed, and login and recovery still work before removing any temporary block. Unused codes stop working. Existing owners, usage history and ongoing costs remain. A closed deploy omits the digest but cannot delete a retained Worker secret.
+For a managed boot, close admission first as described above. At the next controlled retirement, on the **current** app revision restore `OURS_PUBLIC_TRIALS="false"` and `OURS_PUBLIC_TRIAL_CAP="0"`, removing `OURS_TRIAL_PILOT_APPROVED`, `OURS_TRIAL_CODE_CAP` and any `OURS_TRIAL_TEST_UNTIL`. Dispatch the same workflow from `main` with **both boxes off**. Never roll back to an image predating the billing schema. After the cron replacement and startup, verify the application itself refuses both POST routes, the form is closed, and login and recovery still work before removing any temporary block. Unused codes stop working. Existing owners, usage history and ongoing costs remain. A closed deploy omits the digest but cannot delete a retained Worker secret.
 
 ### Offline checks
 
@@ -165,7 +171,7 @@ From the repository root, run `python3 -B ours/deploy/cloudflare/test_controlled
 
 - **Off when absent:** when `OURS_PUBLIC_TRIAL_CAP` is unset (absent, not an empty string), sign-up keeps its existing uncapped behaviour and never reads or writes the durable counter.
 - **Strict configuration:** when present, only a canonical base-10 non-negative integer within Prisma `Int` range (`0` to `2147483647`, matching `/^(0|[1-9]\d*)$/`) is accepted. `0` pauses new trial sign-ups. Anything else — including an empty string `""`, spaces, `+`/`-` signs, leading zeros (`01`), decimals, exponents, separators, non-ASCII digits, or values above `2147483647` — fails closed with `503` on both `/auth/trial` and `/auth/trial/complete` before touching Redis, the database or email. Nothing is read or queried in the constructor, so start-up never breaks even when sign-up is off or the cap is misconfigured.
-- **Storage and isolation:** stored in Postgres `ours_usage_counter` (`OursUsageCounter`) through existing `PlanRepository.getUsage` (step one) and atomic conditional `PlanRepository.claim` (step two), under the fixed service-level key `organizationId = "ours:service:trial-signup"`, `period = "lifetime"`, `metric = "trialWorkspaces"`. That key sits outside real organisation UUIDs and real plan periods/metrics, so real organisations' usage and erasure sweeps never touch it.
+- **Storage and isolation:** stored in Postgres `ours_usage_counter` (`OursUsageCounter`) through `HostedAdmission` for cap 2 or `PlanRepository.getUsage` and `PlanRepository.claim` for other caps, under the fixed service-level key `organizationId = "ours:service:trial-signup"`, `period = "lifetime"`, `metric = "trialWorkspaces"`. That key sits outside real organisation UUIDs and real plan periods/metrics, so real organisations' usage and erasure sweeps never touch it.
 - **Behaviour at capacity:**
   - Step one checks the workspace counter after the attempt limits and **before** reading any user account. If this initial check finds the counter full or set to `0`, every address gets the same plain `403`. There is no account lookup, code or email.
   - Step two reserves one slot atomically strictly **after** spending a valid verification code and confirming the address has no account, and strictly **before** `createOrgAndUser`. Two simultaneous valid verifications racing for the last slot cannot both win: Postgres's conditional increment admits one and refuses the other with a plain `403`. Step one, wrong or expired codes, duplicates (`409`), wrong requests, sessions, team invitations, private owner invitations, password resets and activation resends never reserve a slot.

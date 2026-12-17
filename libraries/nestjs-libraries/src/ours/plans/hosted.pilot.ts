@@ -73,6 +73,39 @@ async function change(tx: Tx, pilot: OursHostedPilot, note: Audit, next: Change,
   } });
 }
 
+// This scope has no payment adapter or purchase target, even in the billing
+// fixture. A later commercial gate must verify closure and supervised delivery.
+export const ADMISSION_SCOPE = 'signup:fixture:standard';
+
+export async function enrolAdmission(tx: Tx, organizationId: string, ownerId: string) {
+  if (process.env.NODE_ENV !== 'test' || process.env.OURS_HOSTED_TRIAL_GUARD !== 'true' ||
+      process.env.OURS_ADMISSION_FIXTURE !== 'private') throw new RefuseEnrolment();
+  await enrolTrial(tx, organizationId, ownerId, ADMISSION_SCOPE,
+    { actor: ownerId, reason: 'Verified private signup' });
+}
+
+async function enrolTrial(tx: Tx, organizationId: string, ownerId: string, hostedScope: string, note: Audit) {
+  const where: Prisma.OursPlanSubscriptionWhereUniqueInput = { organizationId, hostedScope: null };
+  if (!(await tx.oursPlanSubscription.updateMany({ where, data: { updatedAt: new Date() } })).count) throw new RefuseEnrolment();
+  const plan = await tx.oursPlanSubscription.findUnique({ where });
+  // Roll back the lock write too for a reviewer or a losing workspace.
+  if (!plan || !await originalTrial(tx, plan, ownerId) || plan.trialEndsAt <= new Date()) {
+    throw new RefuseEnrolment();
+  }
+  // The enum primary key arbitrates different organisations racing for the only slot.
+  const { count } = await tx.oursHostedPilot.createMany({
+    data: [{ organizationId, ownerId, hostedScope, planId: plan.id,
+      trialStartedAt: plan.startedAt, trialEndsAt: plan.trialEndsAt }],
+    skipDuplicates: true,
+  });
+  if (!count) throw new RefuseEnrolment();
+  await tx.oursPlanSubscription.update({ where, data: { hostedScope } });
+  await tx.oursHostedChange.create({ data: {
+    organizationId, hostedScope, revision: 0, action: 'enrol', changedAt: new Date(),
+    actor: note.actor, reason: note.reason,
+  } });
+}
+
 export class HostedPilot {
   constructor(private db: Pick<PrismaClient, '$transaction'>, private digest: (id: string) => string) {}
 
@@ -81,25 +114,7 @@ export class HostedPilot {
     if (!hostedScope || !audited(note)) return false;
     const { organizationId, ownerId } = target;
     return this.db.$transaction(async tx => {
-      const where: Prisma.OursPlanSubscriptionWhereUniqueInput = { organizationId, hostedScope: null };
-      if (!(await tx.oursPlanSubscription.updateMany({ where, data: { updatedAt: new Date() } })).count) return false;
-      const plan = await tx.oursPlanSubscription.findUnique({ where });
-      // Roll back the lock write too for a reviewer or a losing workspace.
-      if (!plan || !await originalTrial(tx, plan, ownerId) || plan.trialEndsAt <= new Date()) {
-        throw new RefuseEnrolment();
-      }
-      // The enum primary key arbitrates different organisations racing for the only slot.
-      const { count } = await tx.oursHostedPilot.createMany({
-        data: [{ organizationId, ownerId, hostedScope, planId: plan.id,
-          trialStartedAt: plan.startedAt, trialEndsAt: plan.trialEndsAt }],
-        skipDuplicates: true,
-      });
-      if (!count) throw new RefuseEnrolment();
-      await tx.oursPlanSubscription.update({ where, data: { hostedScope } });
-      await tx.oursHostedChange.create({ data: {
-        organizationId, hostedScope, revision: 0, action: 'enrol', changedAt: new Date(),
-        actor: note.actor, reason: note.reason,
-      } });
+      await enrolTrial(tx, organizationId, ownerId, hostedScope, note);
       return true;
     }).catch(error => {
       if (error instanceof RefuseEnrolment) return false;

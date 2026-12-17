@@ -2568,6 +2568,9 @@ model OursHostedPilot {
   pages             OursCheckoutReservation[]
   subscriptions     OursBillingSubscription[]
   changes           OursHostedChange[]
+  admission         OursHostedAdmission?
+
+  @@unique([organizationId, ownerId, hostedScope])
 
   @@unique([organizationId, hostedScope])
   @@map("ours_hosted_pilot")
@@ -2588,4 +2591,39 @@ model OursHostedChange {
 
   @@id([organizationId, revision])
   @@map("ours_hosted_change")
+}
+
+// OURS: single opening per installation. A missing row denies both steps.
+// openingId is the immutable opening revision, independent of billing revisions.
+model OursHostedAdmission {
+  slot                OursHostedSlot @id @default(STANDARD)
+  openingId           String @unique @default(uuid())
+  emailDigest         String
+  deadline            DateTime
+  codeCap             Int
+  openedAt            DateTime
+  mailState           String @default("unused")
+  workspaceReservedAt DateTime?
+  closedAt            DateTime?
+  outcome             String?
+  organizationId      String?
+  ownerId             String?
+  hostedScope         String?
+  pilot               OursHostedPilot? @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  events              OursAdmissionEvent[]
+
+  @@unique([organizationId, ownerId, hostedScope])
+  @@map("ours_hosted_admission")
+}
+
+model OursAdmissionEvent {
+  openingId String
+  admission OursHostedAdmission @relation(fields: [openingId], references: [openingId], onUpdate: Restrict, onDelete: Restrict)
+  action    String
+  actor     String
+  reason    String
+  changedAt DateTime
+
+  @@id([openingId, action])
+  @@map("ours_admission_event")
 }

@@ -6,6 +6,9 @@
 // disposable local Redis), the last tests check the model and the
 // repository's keys against them.
 import 'reflect-metadata';
+import { statSync } from 'node:fs';
+import { Redis } from 'ioredis';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -1610,7 +1613,6 @@ describe('optional durable workspace cap (OURS_PUBLIC_TRIAL_CAP)', () => {
 describe('private second lifetime place', () => {
   const key = usageKey(TRIAL_CODE_COUNTER.organizationId, 'lifetime', 'trialCodeAttempts');
   const workspaceKey = usageKey(TRIAL_CAP_COUNTER.organizationId, 'lifetime', 'trialWorkspaces');
-  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
   const pilot = (f = setup()) => {
     vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', 'true');
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
@@ -1623,38 +1625,13 @@ describe('private second lifetime place', () => {
     return f;
   };
 
-  it('denies a second inbox, spends one attempt under contention and retains login after closure', async () => {
+  it('refuses both steps without the local profile before using Redis or mail', async () => {
     const f = pilot();
-    const otherEmail = address();
-    await expect(f.send({ email: otherEmail })).rejects.toThrow(ForbiddenException);
-    await expect(f.complete({ email: otherEmail, code: '00000000' })).rejects.toThrow(ForbiddenException);
+    vi.stubEnv('OURS_ADMISSION_FIXTURE', undefined);
+    await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.complete({ code: '00000000' })).rejects.toThrow(ServiceUnavailableException);
     expect(redis.eval).not.toHaveBeenCalled();
-    const sends = await Promise.allSettled([f.send({ email: f.email.toUpperCase() }), f.send()]);
-    expect(sends.filter(r => r.status === 'fulfilled')).toHaveLength(1);
-    await settle();
-    expect(f.sendEmail).toHaveBeenCalledOnce();
-    expect(f.usageRows.get(key)?.used).toBe(8);
-    await expect(f.send()).rejects.toThrow(ForbiddenException);
-    const results = await Promise.allSettled([f.complete(), f.complete()]);
-    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
-    expect(f.capUsed()).toBe(2);
-    expect(f.usageRows.get(key)?.used).toBe(8);
-    expect(f.accounts).toHaveLength(1);
-    const { id } = await f.create.mock.results[0].value;
-    for (const metric of ['publicTrialSignups', 'schedulerTrialSignups']) {
-      expect(f.recordSignup).toHaveBeenCalledWith({
-        data: { organizationId: id, period: 'lifetime', metric, used: 1 }, select: { id: true },
-      });
-    }
-    vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '0');
-    for (const name of ['PILOT_APPROVED', 'TEST_UNTIL', 'TEST_EMAIL_SHA256', 'CODE_CAP']) {
-      vi.stubEnv('OURS_TRIAL_' + name, undefined);
-    }
-    await expect(f.send()).rejects.toThrow(NotFoundException);
-    await expect(f.complete()).rejects.toThrow(NotFoundException);
-    expect((await f.signIn()).json).toHaveBeenCalledWith({ login: true });
-    expect((await f.signIn()).headers.get('reload')).toBe('true');
+    expect(f.sendEmail).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1664,77 +1641,18 @@ describe('private second lifetime place', () => {
     ['OURS_OWNER_INVITE', 'true'], ['OURS_STRIPE_ALLOW_LIVE', 'true'], ['OURS_SCHEDULER_TEST_ONLY', 'true'],
   ])('fails closed on both steps with %s set to %s', async (name, value) => {
     const f = pilot();
-    await f.send();
-    await settle();
+    vi.stubEnv('OURS_ADMISSION_FIXTURE', 'private');
     vi.stubEnv(name, value);
     await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
-    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.complete({ code: '00000000' })).rejects.toThrow(ServiceUnavailableException);
     vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
     vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', undefined);
     await expect(f.send()).rejects.toThrow(ServiceUnavailableException);
-    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
+    await expect(f.complete({ code: '00000000' })).rejects.toThrow(ServiceUnavailableException);
     expect(evals(TRIAL_CONSUME)).toHaveLength(0);
     expect(f.capUsed()).toBe(1);
   });
 
-  it('rejects public codes and codes from a different window or allowance', async () => {
-    const f = setup();
-    await f.send();
-    pilot(f);
-    await expect(f.complete()).rejects.toThrow(BadRequestException);
-    await f.send();
-    await settle();
-    vi.stubEnv('OURS_TRIAL_CODE_CAP', '9');
-    await expect(f.complete()).rejects.toThrow(BadRequestException);
-    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
-    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + MINUTES_10).toISOString());
-    await expect(f.complete()).rejects.toThrow(BadRequestException);
-    expect(f.capUsed()).toBe(1);
-  });
-
-  it('requires the previous place, exactly one send available and a durable receipt on completion', async () => {
-    const f = pilot();
-    f.usageRows.delete(workspaceKey);
-    await expect(f.send()).rejects.toThrow(ForbiddenException);
-    pilot(f);
-    f.usageRows.get(key)!.used = 6;
-    await expect(f.send()).rejects.toThrow(ForbiddenException);
-    f.usageRows.get(key)!.used = 7;
-    await f.send();
-    await settle();
-    f.usageRows.delete(key);
-    await expect(f.complete()).rejects.toThrow(ForbiddenException);
-    expect(f.capUsed()).toBe(1);
-  });
-
-  it('stops a reserved send on expiry while waiting for the account lookup', async () => {
-    const f = pilot();
-    const now = vi.spyOn(Date, 'now');
-    f.users.getUserByEmail.mockImplementationOnce(async () => {
-      now.mockReturnValue(Date.parse(process.env.OURS_TRIAL_TEST_UNTIL!));
-      return undefined;
-    });
-    await f.send();
-    await settle();
-    expect(f.sendEmail).not.toHaveBeenCalled();
-    expect(f.usageRows.get(key)?.used).toBe(8);
-    expect(f.giveBack).not.toHaveBeenCalled();
-  });
-
-  it.each(['expired', 'write failed'])('rolls back the owner when the second marker is %s', async failure => {
-    const f = pilot();
-    await f.send();
-    await settle();
-    f.recordSignup.mockResolvedValueOnce({ id: 'first' }).mockImplementationOnce(async () => {
-      if (failure === 'write failed') throw new Error('storage unavailable');
-      vi.spyOn(Date, 'now').mockReturnValue(Date.parse(process.env.OURS_TRIAL_TEST_UNTIL!));
-      return { id: 'second' };
-    });
-    await expect(f.complete()).rejects.toThrow(ServiceUnavailableException);
-    expect(f.accounts).toHaveLength(0);
-    expect(f.capUsed()).toBe(2);
-    expect(f.giveBack).not.toHaveBeenCalled();
-  });
 });
 
 // OURS (2026-12-15): no production allowance is implied by these fixtures.
@@ -2595,5 +2513,391 @@ describe.runIf(!!process.env.OURS_TEST_REDIS_URL)('the Redis scripts on a real R
       if (own.size) await real.del(...own);
       real.disconnect();
     }
+  });
+});
+
+// Real service, Redis scripts and nested create. No fallback to a configured
+// database or host. Construct neither pool until the disposable sockets exist.
+function admissionSockets() {
+  try {
+    const url = new URL(process.env.OURS_ADMISSION_TEST_DATABASE_URL!);
+    const dir = url.searchParams.get('host')!;
+    const socket = dir + '/redis.sock';
+    if (/^\/private\/tmp\/kn-db\.\w{8}$/.test(dir) &&
+        url.href === `postgresql://localqa@localhost:55737/postgres?schema=admission_qa&connection_limit=4&host=${dir}` &&
+        process.env.OURS_TEST_REDIS_URL === socket && statSync(socket).isSocket() &&
+        statSync(dir + '/.s.PGSQL.55737').isSocket()) return { socket, url: url.href };
+  } catch {}
+  return undefined;
+}
+
+const sockets = admissionSockets();
+describe.skipIf(!sockets)('one private admission across two pools', () => {
+  const operator = { actor: 'fixture-operator', reason: 'Local rehearsal' };
+  const slot = { slot: 'STANDARD' as const };
+  const pool = () => {
+    const db = new PrismaClient({ datasourceUrl: sockets!.url });
+    const store = { model: db } as never;
+    const plans = new PlanRepository(store, store, store, store);
+    const channels = new TrialChannelRepository(store, store);
+    const orgs = new OrganizationRepository(store, null!, null!, null!);
+    const trials = new TrialSignupRepository();
+    const worker = new TrialSignupService(trials, f.auth, f.users as never, orgs, f.mail, plans, channels);
+    const controller = new TrialSignupController(worker, f.auth);
+    return { db, plans, channels, orgs, gate: channels.hostedAdmission(), trials, worker, controller };
+  };
+  let a: ReturnType<typeof pool>, b: ReturnType<typeof pool>, f: ReturnType<typeof setup>;
+  let redisClient: Redis;
+  let envelope: { emailDigest: string; deadline: Date; codeCap: number };
+  let empty = false;
+  const state = () => a.db.oursHostedAdmission.findUniqueOrThrow({ where: slot });
+  const usage = () => a.plans.getUsage(TRIAL_CAP_COUNTER.organizationId, 'lifetime');
+  const request = (client = a, email = f.email) => client.controller.request(req({ email }), { email }, ip);
+  const complete = (client = a, code = f.codeFor(), email = f.email) => {
+    const body = { code, email, password: f.password, company: 'Fictional business' };
+    return client.controller.complete(req(body), Object.assign(new TrialCompleteDto(), body), ip, 'test');
+  };
+  const sent = async () => {
+    await request();
+    await vi.waitFor(async () => expect((await state()).mailState).toBe('sent'));
+    expect(f.sendEmail).toHaveBeenCalledOnce();
+  };
+  const noCreation = async () => {
+    expect(await a.db.user.count()).toBe(0);
+    expect(await a.db.organization.count()).toBe(0);
+    expect(await a.db.oursUsageCounter.count()).toBe(2);
+    expect(await a.db.oursHostedPilot.count()).toBe(0);
+    expect(await a.db.oursPlanSubscription.count()).toBe(0);
+    expect(await a.db.oursHostedChange.count()).toBe(0);
+  };
+
+  beforeEach(async () => {
+    empty = false;
+    vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Unexpected network'); }));
+    f = setup();
+    a = pool();
+    b = pool();
+    redisClient = new Redis(sockets!.socket);
+    redis.eval.mockImplementation((script: string, count: number, ...args: (string | number)[]) =>
+      redisClient.eval(script, count, ...args));
+    redis.set.mockImplementation((key, value, mode, ttl) => redisClient.set(key, value, mode, ttl));
+    redis.del.mockImplementation(key => redisClient.del(key));
+    f.users.getUserByEmail.mockImplementation(async email => a.db.user.findFirst({ where: { email } }));
+    const passwords = await vi.importActual<typeof import('@gitroom/helpers/auth/auth.service')>(
+      '@gitroom/helpers/auth/auth.service');
+    vi.mocked(AuthChecker.hashPassword).mockImplementation(passwords.AuthService.hashPassword);
+    vi.spyOn(AuthChecker, 'comparePassword').mockImplementation(passwords.AuthService.comparePassword);
+    vi.mocked(AuthChecker.fixedEncryption).mockReturnValue(randomUUID());
+    vi.stubEnv('JWT_SECRET', randomUUID());
+    vi.stubEnv('OURS_ADMISSION_FIXTURE', 'private');
+    vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', 'true');
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    vi.stubEnv('OURS_TRIAL_PILOT_APPROVED', 'true');
+    envelope = { deadline: new Date(Date.now() + 50 * 60_000), codeCap: 8,
+      emailDigest: createHash('sha256').update(f.email).digest('hex') };
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', envelope.deadline.toISOString());
+    vi.stubEnv('OURS_TRIAL_TEST_EMAIL_SHA256', envelope.emailDigest);
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
+    const db = a.db;
+    expect(await db.oursUsageCounter.count()).toBe(0);
+    expect(await db.oursHostedAdmission.count()).toBe(0);
+    expect(await db.oursHostedPilot.count()).toBe(0);
+    expect(await db.oursPlanSubscription.count()).toBe(0);
+    expect(await db.organization.count()).toBe(0);
+    expect(await db.user.count()).toBe(0);
+    empty = true;
+    await db.oursUsageCounter.createMany({ data: [{ ...TRIAL_CAP_COUNTER, used: 1 }, { ...TRIAL_CODE_COUNTER, used: 7 }] });
+  });
+
+  afterEach(async () => {
+    const db = a.db;
+    try {
+      expect(fetch).not.toHaveBeenCalled();
+      if (empty) await db.$transaction([
+        db.oursAdmissionEvent.deleteMany(), db.oursHostedAdmission.deleteMany(),
+        db.oursHostedChange.deleteMany(), db.oursPlanSubscription.deleteMany(), db.oursHostedPilot.deleteMany(),
+        db.oursUsageCounter.deleteMany(), db.userOrganization.deleteMany(), db.organization.deleteMany(), db.user.deleteMany(),
+      ]);
+    } finally {
+      redisClient.disconnect();
+      await Promise.all([db.$disconnect(), b.db.$disconnect()]);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('denies both routes by default, on lookup errors, outside test and for any other inbox', async () => {
+    expect(await a.controller.admission()).toEqual({ open: false });
+    await expect(request()).rejects.toThrow(ForbiddenException);
+    await expect(complete(a, '00000000')).rejects.toThrow(ForbiddenException);
+    vi.spyOn(a.db, '$transaction').mockRejectedValueOnce(new Error('unavailable'));
+    expect(await a.controller.admission()).toEqual({ open: false });
+    vi.stubEnv('NODE_ENV', 'production');
+    await expect(request()).rejects.toThrow(ServiceUnavailableException);
+    expect(() => a.gate.open(envelope, operator)).toThrow(ServiceUnavailableException);
+    vi.stubEnv('NODE_ENV', 'test');
+    await a.gate.open(envelope, operator);
+    expect(await b.controller.admission()).toEqual({ open: true });
+    await expect(request(b, address())).rejects.toThrow(ForbiddenException);
+    await expect(complete(b, '00000000', address())).rejects.toThrow(ForbiddenException);
+    expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('admits once, creates an isolated original trial, closes and permits first and return login', async () => {
+    const db = a.db;
+    const reviewer = await db.organization.create({ data: { name: 'Reviewer' } });
+    await db.oursUsageCounter.create({ data: {
+      organizationId: reviewer.id, period: 'lifetime', metric: 'publicTrialSignups', used: 1,
+    } });
+    const billing = new PlanService(a.plans, { getIntegrationsList: async (): Promise<never[]> => [] } as never);
+    const before = await billing.overview(reviewer.id, true);
+    expect(before.scheduler).toBeUndefined();
+    const openingId = await a.gate.open(envelope, operator);
+    const requests = await Promise.allSettled([request(a, f.email.toUpperCase()), request(b)]);
+    expect(requests.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    await vi.waitFor(async () => expect((await state()).mailState).toBe('sent'));
+    expect(f.sendEmail).toHaveBeenCalledOnce();
+    await expect(request()).rejects.toThrow(ForbiddenException);
+    const results = await Promise.allSettled([complete(), complete(b), complete()]);
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    const owner = await db.user.findFirstOrThrow({ where: { email: f.email } });
+    const organizationId = (await db.organization.findFirstOrThrow({ where: { name: 'Fictional business' } })).id;
+    const where = { organizationId };
+    expect(owner.activated).toBe(true);
+    expect(await usage()).toEqual({ trialCodeAttempts: 8, trialWorkspaces: 2 });
+    expect(await a.plans.getUsage(organizationId, 'lifetime')).toEqual({ publicTrialSignups: 1, schedulerTrialSignups: 1 });
+    const pilot = await db.oursHostedPilot.findUniqueOrThrow({ where });
+    expect(pilot).toMatchObject({ ownerId: owner.id, approvedUntil: null, revision: 0, reservationId: null });
+    expect(await state()).toMatchObject({ openingId, organizationId, ownerId: owner.id, outcome: 'consumed',
+      closedAt: expect.any(Date), hostedScope: pilot.hostedScope });
+    expect(await db.oursAdmissionEvent.count({ where: { openingId, action: 'consumed' } })).toBe(1);
+    const end = new Date(pilot.trialStartedAt);
+    end.setDate(end.getDate() + 14);
+    expect(await db.oursPlanSubscription.findUnique({ where })).toMatchObject({
+      id: pilot.planId, plan: 'trial', startedAt: pilot.trialStartedAt, trialEndsAt: end, paymentProvider: 'none',
+    });
+    expect(await db.oursCheckoutReservation.count()).toBe(0);
+    expect(await db.oursFacebookPilot.count()).toBe(0);
+    expect(await b.controller.admission()).toEqual({ open: false });
+    await expect(request()).rejects.toThrow(ForbiddenException);
+    await expect(complete()).rejects.toThrow(ForbiddenException);
+    expect(await b.gate.close(openingId, operator)).toBe(false);
+    await expect(b.gate.open(envelope, operator)).rejects.toThrow();
+    await expect(f.signup()).rejects.toThrow('Registration is disabled');
+    const first = await f.signIn();
+    expect(first.json).toHaveBeenCalledWith({ login: true });
+    expect(first.headers.get('onboarding')).toBe('business-profile');
+    const back = await f.signIn();
+    expect(back.json).toHaveBeenCalledWith({ login: true });
+    expect(back.headers.has('onboarding')).toBe(false);
+    expect(await billing.overview(reviewer.id, true)).toEqual(before);
+    expect(await billing.overview(organizationId, true)).toMatchObject({ scheduler: true, channels: { limit: 3 } });
+    vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', undefined);
+    expect(await a.plans.hostedPilot().changeApproval({
+      organizationId, ownerId: owner.id, account: 'acct_fixture_A', environment: 'fixture',
+    }, 0, new Date(Date.now() + 60_000), operator)).toBe(false);
+  });
+
+  it('refuses missing or mismatched counters and requires one reviewed opening', async () => {
+    const db = a.db;
+    await db.oursUsageCounter.deleteMany({ where: TRIAL_CAP_COUNTER });
+    await expect(a.gate.open(envelope, operator)).rejects.toThrow(ForbiddenException);
+    await db.oursUsageCounter.create({ data: { ...TRIAL_CAP_COUNTER, used: 1 } });
+    await db.oursUsageCounter.updateMany({ where: TRIAL_CODE_COUNTER, data: { used: 6 } });
+    await expect(a.gate.open(envelope, operator)).rejects.toThrow(ForbiddenException);
+    await db.oursUsageCounter.updateMany({ where: TRIAL_CODE_COUNTER, data: { used: 7 } });
+    await expect(a.gate.open(envelope, { ...operator, actor: '' })).rejects.toThrow(ForbiddenException);
+    for (const mins of [44, 61]) {
+      const deadline = new Date(Date.now() + mins * 60000);
+      vi.stubEnv('OURS_TRIAL_TEST_UNTIL', deadline.toISOString());
+      await expect(a.gate.open({ ...envelope, deadline }, operator)).rejects.toThrow(ForbiddenException);
+    }
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', envelope.deadline.toISOString());
+    const opens = await Promise.allSettled([a.gate.open(envelope, operator), b.gate.open(envelope, operator)]);
+    expect(opens.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await db.oursAdmissionEvent.count()).toBe(1);
+    await sent();
+    await db.oursUsageCounter.deleteMany({ where: TRIAL_CODE_COUNTER });
+    await expect(complete()).rejects.toThrow(ForbiddenException);
+    expect(evals(TRIAL_CONSUME)).toHaveLength(0);
+    expect((await usage()).trialWorkspaces).toBe(1);
+  });
+
+  it('binds Redis codes to the opening revision, inbox, window and allowance', async () => {
+    const openingId = await a.gate.open(envelope, operator);
+    const old = `pilot:${+envelope.deadline}:8`;
+    const publicCode = await a.trials.issue(f.email);
+    const oldCode = await a.trials.issue(f.email, old);
+    const stale = await a.trials.issue(f.email, old + ':' + randomUUID());
+    await sent();
+    for (const code of [publicCode, oldCode, stale]) {
+      if (code !== f.codeFor()) await expect(complete(b, code)).rejects.toThrow(BadRequestException);
+    }
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '9');
+    await expect(complete()).rejects.toThrow(ForbiddenException);
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(+envelope.deadline + 60000).toISOString());
+    await expect(complete()).rejects.toThrow(ForbiddenException);
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', envelope.deadline.toISOString());
+    expect(await b.gate.close(randomUUID(), operator)).toBe(false);
+    expect(await b.gate.close(openingId, operator)).toBe(true);
+    await expect(complete()).rejects.toThrow(ForbiddenException);
+    await expect(a.gate.open(envelope, operator)).rejects.toThrow();
+    expect(await state()).toMatchObject({ outcome: 'revoked', closedAt: expect.any(Date), ownerId: null });
+    expect(await a.db.oursAdmissionEvent.findFirst({ where: { action: 'revoked' } })).toMatchObject(operator);
+    expect(await usage()).toEqual({ trialCodeAttempts: 8, trialWorkspaces: 1 });
+    await noCreation();
+  });
+
+  it.each(['expiry', 'revocation'])('withholds detached mail on %s during lookup', async mode => {
+    const openingId = await a.gate.open(envelope, operator);
+    f.users.getUserByEmail.mockImplementationOnce(async () => {
+      if (mode === 'expiry') vi.spyOn(Date, 'now').mockReturnValue(+envelope.deadline);
+      else await b.gate.close(openingId, operator);
+      return undefined;
+    });
+    await request();
+    await vi.waitFor(async () => expect((await state()).mailState).toBe('skipped'));
+    const outcome = mode === 'expiry' ? 'expired' : 'revoked';
+    expect((await state()).outcome).toBe(outcome);
+    expect(await b.db.oursAdmissionEvent.count({ where: { action: outcome } })).toBe(1);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    expect(await usage()).toEqual({ trialCodeAttempts: 8, trialWorkspaces: 1 });
+    await expect(request()).rejects.toThrow(ForbiddenException);
+  });
+
+  it('records a late ambiguous send after close and requires explicit reconciliation', async () => {
+    const openingId = await a.gate.open(envelope, operator);
+    let fail!: () => void;
+    f.sendEmail.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error()); }));
+    await request();
+    await vi.waitFor(() => expect(f.sendEmail).toHaveBeenCalledOnce());
+    expect((await state()).mailState).toBe('sending');
+    expect(await b.gate.reconcileMail(openingId, 'sending', operator)).toBe(false);
+    expect(await b.gate.close(openingId, operator)).toBe(true);
+    fail();
+    await vi.waitFor(async () => expect((await state()).mailState).toBe('uncertain'));
+    expect(await b.gate.reconcileMail(openingId, 'sending', operator)).toBe(false);
+    expect(await b.gate.reconcileMail(openingId, 'uncertain', operator)).toBe(true);
+    expect((await state()).outcome).toBe('revoked');
+    await expect(complete()).rejects.toThrow(ForbiddenException);
+    expect(await usage()).toEqual({ trialCodeAttempts: 8, trialWorkspaces: 1 });
+  });
+
+  it('denies expiry after waiting for the admission lock without spending mail', async () => {
+    const openingId = await a.gate.open(envelope, operator);
+    let started!: () => void;
+    const attempt = new Promise<void>(resolve => { started = resolve; });
+    const model = { model: a.db.$extends({ query: { oursHostedAdmission: {
+      updateMany({ args, query }) { started(); return query(args); },
+    } } }) } as never;
+    const gate = new TrialChannelRepository(model, model).hostedAdmission();
+    vi.spyOn(a.channels, 'hostedAdmission').mockReturnValue(gate);
+    let pending!: Promise<void>;
+    await b.db.$transaction(async tx => {
+      await tx.oursHostedAdmission.update({ where: slot, data: { outcome: null } });
+      pending = expect(request()).rejects.toThrow(ForbiddenException);
+      await attempt;
+      vi.spyOn(Date, 'now').mockReturnValue(+envelope.deadline);
+    });
+    await pending;
+    expect(await state()).toMatchObject({ openingId, outcome: 'expired' });
+    expect(await a.controller.admission()).toEqual({ open: false });
+    expect(await usage()).toEqual({ trialCodeAttempts: 7, trialWorkspaces: 1 });
+    expect(f.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('lets revoke win after the workspace debit but before the nested create', async () => {
+    const openingId = await a.gate.open(envelope, operator);
+    await sent();
+    const model = { model: a.db.$extends({ query: { oursHostedAdmission: {
+      async updateMany({ args, query }) {
+        if (args.where.workspaceReservedAt) await b.gate.close(openingId, operator);
+        return query(args);
+      },
+    } } }) } as never;
+    const channels = new TrialChannelRepository(model, model);
+    const worker = new TrialSignupService(a.trials, f.auth, f.users as never, a.orgs, f.mail, a.plans, channels);
+    const create = vi.spyOn(a.orgs, 'createOrgAndUser');
+    await expect(worker.complete(Object.assign(new TrialCompleteDto(), {
+      email: f.email, password: f.password, company: 'Fictional business', code: f.codeFor(),
+    }), ip, 'test')).rejects.toThrow(ServiceUnavailableException);
+    expect(create).not.toHaveBeenCalled();
+    expect(await usage()).toEqual({ trialCodeAttempts: 8, trialWorkspaces: 2 });
+    expect((await state()).outcome).toBe('revoked');
+    await noCreation();
+  });
+
+  it('serialises revoke behind creation when the owner transaction holds admission', async () => {
+    const openingId = await a.gate.open(envelope, operator);
+    await sent();
+    let revoke!: Promise<boolean>;
+    let started!: () => void;
+    const attempt = new Promise<void>(resolve => { started = resolve; });
+    const model = { model: b.db.$extends({ query: { oursHostedAdmission: {
+      updateMany({ args, query }) { started(); return query(args); },
+    } } }) } as never;
+    const gate = new TrialChannelRepository(model, model).hostedAdmission();
+    const nested = a.orgs.createOrgAndUser.bind(a.orgs);
+    vi.spyOn(a.orgs, 'createOrgAndUser').mockImplementationOnce(async (...args) => {
+      revoke = gate.close(openingId, operator);
+      await attempt;
+      return nested(...args);
+    });
+    expect(await complete()).toEqual({ created: true });
+    expect(await revoke).toBe(false);
+    expect((await state()).outcome).toBe('consumed');
+    expect(await a.db.oursAdmissionEvent.count({ where: { action: 'revoked' } })).toBe(0);
+  });
+
+  it.each(['audit', 'expiry', 'membership', 'marker'])('rolls back all creation on %s failure but keeps both spends', async mode => {
+    const openingId = await a.gate.open(envelope, operator);
+    await sent();
+    let reached = false;
+    const model = { model: a.db.$extends({ query: {
+      oursAdmissionEvent: {
+        async create({ args, query }) {
+          const result = await query(args);
+          if (args.data.action === 'consumed') {
+            reached = true;
+            if (mode === 'expiry') vi.spyOn(Date, 'now').mockReturnValue(+envelope.deadline);
+            if (mode === 'audit') throw new Error('lost audit');
+          }
+          return result;
+        },
+      },
+      oursUsageCounter: {
+        async create({ args, query }) {
+          if (mode === 'marker' && args.data.metric === 'schedulerTrialSignups') {
+            reached = true;
+            throw new Error('marker failed');
+          }
+          return query(args);
+        },
+      },
+      organization: {
+        async create({ args, query }) {
+          if (mode === 'membership') {
+            reached = true;
+            const data = args.data.users!.create as Prisma.UserOrganizationCreateWithoutOrganizationInput;
+            data.disabled = true;
+          }
+          return query(args);
+        },
+      },
+    } }) } as never;
+    const worker = new TrialSignupService(a.trials, f.auth, f.users as never, a.orgs, f.mail,
+      a.plans, new TrialChannelRepository(model, model));
+    await expect(worker.complete(Object.assign(new TrialCompleteDto(), {
+      email: f.email, password: f.password, company: 'Fictional business', code: f.codeFor(),
+    }), ip, 'test')).rejects.toThrow(ServiceUnavailableException);
+    expect(reached).toBe(true);
+    await noCreation();
+    expect(await usage()).toEqual({ trialCodeAttempts: 8, trialWorkspaces: 2 });
+    expect(await a.db.oursAdmissionEvent.count({ where: { action: 'consumed' } })).toBe(0);
+    expect((await state()).outcome).toBe(mode === 'expiry' ? 'expired' : null);
+    expect(await b.controller.admission()).toEqual({ open: false });
+    if (mode !== 'expiry') expect(await b.gate.close(openingId, operator)).toBe(true);
+    await expect(complete()).rejects.toThrow(ForbiddenException);
   });
 });

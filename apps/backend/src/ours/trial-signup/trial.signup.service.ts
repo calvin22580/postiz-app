@@ -2,9 +2,9 @@
 // stores nothing but its digest: no account, workspace or password. Step two
 // spends the code and only then creates a new, activated local owner of a new
 // organisation, through upstream's own nested create. Its ordinary free trial
-// starts when the plan is first read. No invitations, payment, tracking,
-// newsletter or session, and it never reads into, changes or joins an
-// existing account.
+// starts when the plan is first read. The local pilot starts at creation.
+// No invitations, payment, tracking, newsletter or session. Never change
+// an existing account or join a team.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
@@ -27,22 +27,12 @@ import {
   TRIAL_CODE_MINUTES, TrialAttemptKind, TrialSignupRepository,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 
+import {
+  Envelope, Opening, Stage, TRIAL_CAP_COUNTER, TRIAL_CODE_COUNTER,
+} from '@gitroom/nestjs-libraries/ours/trial-signup/hosted.admission';
+
+export { TRIAL_CAP_COUNTER, TRIAL_CODE_COUNTER };
 const SEND_TIMEOUT = 10000;
-
-// Dedicated service-level row in OursUsageCounter, outside real organisation
-// UUIDs and real plan periods/metrics. Durable across restarts and deletions,
-// never resets monthly.
-export const TRIAL_CAP_COUNTER = {
-  organizationId: 'ours:service:trial-signup',
-  period: 'lifetime',
-  metric: 'trialWorkspaces',
-} as const;
-
-// OURS (2026-12-15): a different lifetime counter, never per address or release.
-export const TRIAL_CODE_COUNTER = {
-  ...TRIAL_CAP_COUNTER,
-  metric: 'trialCodeAttempts',
-} as const;
 
 // Prisma Int (PostgreSQL int4) upper bound, so used < cap and increment: 1
 // stay within 32-bit signed Int range.
@@ -181,36 +171,72 @@ export class TrialSignupService {
     private channels: TrialChannelRepository
   ) {}
 
-  private check(email: string, completing: boolean) {
+  private check(email: string | undefined, completing: boolean) {
     if (!publicTrialsOn()) throw new NotFoundException();
     if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
     const cap = trialWorkspaceCap();
+    if (process.env.OURS_ADMISSION_FIXTURE !== undefined && cap !== 2) throw new ServiceUnavailableException();
     const restriction = trialTestRestriction(cap);
     if (restriction) {
       if (
         cap === 0 ||
-        Date.now() >= restriction.untilMs ||
-        !matchesTrialTestEmail(email, restriction.emailDigest)
+        (cap !== 2 && Date.now() >= restriction.untilMs) ||
+        (email !== undefined && !matchesTrialTestEmail(email, restriction.emailDigest)) ||
+        (cap === 2 && email !== undefined && !email.endsWith('@example.invalid'))
       ) {
         throw new ForbiddenException();
       }
     }
-    if (process.env.DISALLOW_PLUS && email.includes('+')) throw new BadRequestException();
+    if (process.env.DISALLOW_PLUS && email?.includes('+')) throw new BadRequestException();
     // Wave codes already sent remain valid if only the wave mail cap is removed.
     const codeCap = completing && cap === 6 ? null : trialCodeCap(cap);
-    const scope = cap === 2 ? `pilot:${restriction!.untilMs}:${codeCap}` : undefined;
-    return { cap, codeCap, scope };
+    const envelope: Envelope | undefined = cap === 2 ? {
+      deadline: new Date(restriction!.untilMs), emailDigest: restriction!.emailDigest.toString('hex'), codeCap: codeCap!,
+    } : undefined;
+    return { cap, codeCap, envelope };
   }
 
-  private admission(email: string, completing = false) {
+  // Only the boolean crosses the API boundary. A failed lookup hides the form.
+  async available() {
+    try {
+      const { envelope } = this.check(undefined, false);
+      if (!envelope) return false;
+      await this.channels.hostedAdmission().current(envelope);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async guarded<T>(operation: () => Promise<T>) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error instanceof ForbiddenException) throw error;
+      throw new ServiceUnavailableException();
+    }
+  }
+
+  private async admission(email: string, completing = false) {
     const initial = this.check(email, completing);
-    const recheck = () => {
+    const { envelope } = initial;
+    const gate = envelope && this.channels.hostedAdmission();
+    const opening: Opening | undefined = envelope && await this.guarded(() =>
+      gate.current(envelope, completing ? 'sent' : 'unused'));
+    const scope = opening && `pilot:${+opening.deadline}:${opening.codeCap}:${opening.openingId}`;
+    const checkSettings = () => {
       const next = this.check(email, completing);
-      if (initial.cap !== next.cap || initial.codeCap !== next.codeCap || initial.scope !== next.scope) {
-        throw new ServiceUnavailableException();
-      }
+      if (initial.cap !== next.cap || initial.codeCap !== next.codeCap ||
+          (opening && (+opening.deadline !== +next.envelope.deadline ||
+            opening.emailDigest !== next.envelope.emailDigest))) throw new ServiceUnavailableException();
+      if (opening && Date.now() >= +opening.deadline) throw new ForbiddenException();
     };
-    return { ...initial, recheck };
+    const recheck = async (stage: Stage) => {
+      if (opening) await this.guarded(() => gate.current(opening, stage, opening.openingId));
+      checkSettings();
+    };
+    checkSettings();
+    return { ...initial, opening, gate, scope, checkSettings, recheck };
   }
 
   // Every request counts, whatever happens next.
@@ -242,18 +268,12 @@ export class TrialSignupService {
       if (used >= limit) throw new ForbiddenException();
     };
     check(TRIAL_CAP_COUNTER.metric, cap);
-    if (cap === 2) {
-      // Exactly one previous owner and one reviewed send. After the claim
-      // require its durable receipt, including when completing at exhaustion.
-      const attempts = TRIAL_CODE_COUNTER.metric in usage ? usage[TRIAL_CODE_COUNTER.metric] : 0;
-      if (usage[TRIAL_CAP_COUNTER.metric] !== 1 || codeCap === null ||
-          attempts !== codeCap - (reserved ? 0 : 1)) throw new ForbiddenException();
-    } else if (!reserved && codeCap !== null) check(TRIAL_CODE_COUNTER.metric, codeCap);
+    if (!reserved && codeCap !== null) check(TRIAL_CODE_COUNTER.metric, codeCap);
   }
 
   // Never refund either reservation, even if a commit or dispatch is uncertain.
   private async reserveCapSlot(
-    cap: number, counter: typeof TRIAL_CAP_COUNTER | typeof TRIAL_CODE_COUNTER, pilot = false
+    cap: number, counter: typeof TRIAL_CAP_COUNTER | typeof TRIAL_CODE_COUNTER
   ) {
     if (cap === 0) {
       await this.assertCapRoom(0);
@@ -265,8 +285,7 @@ export class TrialSignupService {
         counter.organizationId,
         counter.period,
         counter.metric,
-        cap,
-        pilot ? cap - 1 : 0
+        cap
       );
     } catch {
       throw new ServiceUnavailableException();
@@ -282,23 +301,21 @@ export class TrialSignupService {
   // lookup or email.
   async request(email: string, source: string) {
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const admission = this.admission(normalizedEmail);
-    const { cap, codeCap, scope, recheck } = admission;
+    const admission = await this.admission(normalizedEmail);
+    const { cap, codeCap, opening, gate, checkSettings, recheck } = admission;
     await this.count('code', source, normalizedEmail);
-    recheck();
-    if (cap !== null) {
+    await recheck('unused');
+    if (cap !== null && !opening) {
       await this.assertCapRoom(cap, codeCap);
-      recheck();
+      checkSettings();
     }
     await this.assertRegistrationClosed();
-    recheck();
+    await recheck('unused');
     if (codeCap !== null) {
-      // OURS (2026-12-15): spend the same unit even for an existing address.
-      // A probe of the last place, a slow lookup or a failed send must not
-      // identify an account. Acknowledge acceptance independently of all
-      // address-specific work. A crash can lose this attempt. Never replay it.
-      await this.reserveCapSlot(codeCap, TRIAL_CODE_COUNTER, !!scope);
-      recheck();
+      // Acknowledge independently of address-specific work. Never replay.
+      if (opening) await this.guarded(() => gate.transition(opening, 'unused', checkSettings));
+      else await this.reserveCapSlot(codeCap, TRIAL_CODE_COUNTER);
+      await recheck('reserved');
       void this.issueIfNew(normalizedEmail, admission).catch(() => {});
     } else {
       await this.issueIfNew(normalizedEmail, admission);
@@ -308,64 +325,65 @@ export class TrialSignupService {
 
   private async issueIfNew(
     email: string,
-    { cap, codeCap, scope, recheck }: ReturnType<TrialSignupService['admission']>
+    { cap, codeCap, scope, opening, gate, checkSettings, recheck }: Awaited<ReturnType<TrialSignupService['admission']>>
   ) {
-    const exists = await this.hasAccount(email);
-    recheck();
-    if (exists) return;
-    // OURS (2026-12-15): a different owner may have finished while the
-    // detached lookup or code write waited. This attempt is already counted,
-    // so check workspace room. The pilot also needs its spent reservation.
-    if (codeCap !== null) {
-      await this.assertCapRoom(cap, codeCap, true);
-      recheck();
+    let sending = false;
+    try {
+      const exists = await this.hasAccount(email);
+      await recheck('reserved');
+      if (exists) return;
+      if (codeCap !== null && !opening) {
+        await this.assertCapRoom(cap, codeCap, true);
+        checkSettings();
+      }
+      const code = await this.trials.issue(email, scope);
+      await recheck('reserved');
+      if (opening) {
+        await gate.transition(opening, 'reserved', checkSettings);
+        await recheck('sending');
+        sending = true;
+      } else if (codeCap !== null) {
+        await this.assertCapRoom(cap, codeCap, true);
+        checkSettings();
+      }
+      const delivered = await this.deliver(email, code);
+      if (opening) await gate.finishMail(opening.openingId, delivered ? 'sent' : 'uncertain');
+      if (!delivered) throw new ServiceUnavailableException();
+    } finally {
+      if (opening && !sending) await gate.finishMail(opening.openingId, 'skipped');
     }
-    const code = await this.trials.issue(email, scope);
-    recheck();
-    if (codeCap !== null) {
-      await this.assertCapRoom(cap, codeCap, true);
-      recheck();
-    }
-    if (!(await this.deliver(email, code))) throw new ServiceUnavailableException();
   }
 
-  // Step two. Spend the code first and never restore it: a failure after
-  // this point needs a new code.
+  // Step two. Spend the code first and never restore it.
   async complete(body: TrialCompleteDto, ip: string, userAgent: string) {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
     const { code, company, password } = body;
-    const { cap, codeCap, scope, recheck } = this.admission(email, true);
+    const { cap, scope, opening, gate, checkSettings, recheck } = await this.admission(email, true);
     if (!(await this.trials.consume(email, code, scope))) throw new BadRequestException();
-    recheck();
-
-    // Only someone holding a code sent to this address learns that it has
-    // an account (one created since the code was sent).
+    await recheck('sent');
     await this.assertRegistrationClosed();
-    recheck();
+    await recheck('sent');
     const exists = await this.hasAccount(email);
-    recheck();
+    await recheck('sent');
     if (exists) throw new ConflictException();
     if (cap !== null) {
-      if (scope) {
-        await this.assertCapRoom(cap, codeCap, true);
-        recheck();
-      }
-      await this.reserveCapSlot(cap, TRIAL_CAP_COUNTER, !!scope);
-      recheck();
+      if (opening) await this.guarded(() => gate.transition(opening, 'sent', checkSettings));
+      else await this.reserveCapSlot(cap, TRIAL_CAP_COUNTER);
+      await recheck('creating');
     }
     let created: Awaited<ReturnType<OrganizationRepository['createOrgAndUser']>>;
     try {
       // Upstream's nested create hashes the password and makes the owner of
       // the new organisation only. The address is already proved, so no
       // activation email is due: hasEmail false stores the account activated
-      // in the same write. Nothing is enrolled, tracked or attributed.
+      // in the same write. Only the private fixture enrols the trial.
       created = await this.channels.createWorkspace(tx => this.organisations.createOrgAndUser(
         { email, company, password, provider: Provider.LOCAL, datafast_visitor_id: '' },
         false,
         ip,
         userAgent,
         tx
-      ), !!scope, recheck);
+      ), opening, checkSettings);
     } catch {
       // Another sign-up for the address won the unique constraint. Database
       // errors can include the address: never pass them on. Any reserved

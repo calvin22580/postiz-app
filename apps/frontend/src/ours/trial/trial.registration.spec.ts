@@ -141,9 +141,9 @@ afterEach(() => {
 });
 
 describe('flag gating for /auth/trial and /auth', () => {
-  it('calls notFound on /auth/trial unless all three server flags are strictly true', () => {
+  it('calls notFound on /auth/trial unless all three server flags are strictly true', async () => {
     enablePublicTrials();
-    render(createElement(TrialPage));
+    render(await TrialPage());
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
     cleanup();
 
@@ -155,9 +155,29 @@ describe('flag gating for /auth/trial and /auth', () => {
       for (const value of [undefined, '', 'false', '1', 'TRUE']) {
         enablePublicTrials();
         vi.stubEnv(flag, value);
-        expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+        await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
       }
     }
+  });
+
+  it('reads private admission afresh and hides the form on closure or lookup failure', async () => {
+    enablePublicTrials();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    vi.stubEnv('OURS_TRIAL_PILOT_APPROVED', 'true');
+    vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', 'true');
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + 60000).toISOString());
+    mock.internalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ open: true }) });
+    render(await TrialPage());
+    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+    expect(mock.internalFetch).toHaveBeenCalledWith('/auth/trial/admission',
+      expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
+    cleanup();
+    mock.internalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ open: false }) })
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ open: true }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ open: 'true' }) })
+      .mockRejectedValueOnce(new Error('offline'));
+    for (let i = 0; i < 4; i++) await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
   it('offers a manual enquiry and normal login after public intake closes', () => {
@@ -277,17 +297,17 @@ describe('flag gating for /auth/trial and /auth', () => {
     expect(screen.queryByTestId('trial-signup')).toBeNull();
     cleanup();
 
-    render(createElement(TrialPage));
+    render(await TrialPage());
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
     cleanup();
 
     now.mockReturnValue(untilMs);
-    expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+    await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
 
     now.mockReturnValue(untilMs - 60_000);
     for (const badCap of [undefined, '0', '2', '']) {
       vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', badCap);
-      expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+      await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
     }
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
     for (const badUntil of [
@@ -297,7 +317,7 @@ describe('flag gating for /auth/trial and /auth', () => {
       '2030-02-29T11:15:00Z',
     ]) {
       vi.stubEnv('OURS_TRIAL_TEST_UNTIL', badUntil);
-      expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+      await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
     }
     now.mockRestore();
   });

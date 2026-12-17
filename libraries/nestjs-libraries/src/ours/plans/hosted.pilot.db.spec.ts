@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanRepository } from './plan.repository';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
@@ -30,8 +30,12 @@ describe.skipIf(!disposable())('hosted Standard purchase gate on disposable Post
     const plans = new PlanRepository(model, model, model, model);
     return { db, plans, gate: plans.hostedPilot() };
   }
-  const { db, plans, gate } = pool();
-  const peer = pool();
+  let db: PrismaClient, plans: PlanRepository, gate: ReturnType<PlanRepository['hostedPilot']>;
+  let peer: ReturnType<typeof pool>;
+  beforeAll(() => {
+    ({ db, plans, gate } = pool());
+    peer = pool();
+  });
   const orgs: string[] = [];
   const users: string[] = [];
 
