@@ -117,7 +117,7 @@ export class CalendarRepository {
       }
       if (edit) {
         const current = await this.existing(orgId, [edit.post], tx);
-        checkCalendarEdits([edit.post], current, edit.session, member);
+        checkCalendarEdits([edit.post], current, edit.session, member, orgId);
         await checkOriginalThread(tx, orgId, edit, current);
       }
       if (before) {
@@ -126,7 +126,7 @@ export class CalendarRepository {
           where: {
             id, organizationId: orgId, state, integrationId, parentPostId, updatedAt, deletedAt: null,
             ...(member && {
-              group: before.group, creationMethod: 'MCP', content: before.content, publishDate: before.publishDate,
+              group: before.group, creationMethod: before.creationMethod, content: before.content, publishDate: before.publishDate,
             }),
           },
           select: { id: true },
@@ -152,7 +152,7 @@ export class CalendarRepository {
       if (billing) requirePayment(billing, reserved);
       return result;
     }, { isolationLevel: 'RepeatableRead' });
-    // Only replay a rolled-back assistant channel transaction. Reservations,
+    // OURS (2026-12-17): Only replay a rolled-back membership-checked channel transaction. Reservations,
     // confirmations, provider work and workflow dispatch are outside it.
     for (const retry of [false, true]) {
       try {

@@ -2479,3 +2479,60 @@ model OursCalendarSave {
   @@unique([organizationId, integrationId, saveId])
   @@map("ours_calendar_save")
 }
+
+// OURS (2026-12-17): one independently enrolled owner and Page per business.
+// Never remove the destination fence when pausing dispatch.
+model OursFacebookPilot {
+  organizationId String   @id
+  integrationId  String
+  pageId         String
+  ownerId        String
+  heldPostId     String?
+  createdAt      DateTime @default(now())
+
+  @@map("ours_facebook_pilot")
+}
+
+// Keep superseded approvals. A reopened editor cannot recreate a previous
+// occurrence under a new save ID, group and root.
+model OursFacebookIntent {
+  organizationId String
+  integrationId  String
+  pageId         String
+  ownerId        String
+  saveId         String   @db.Uuid
+  postId         String
+  postGroup      String
+  editorRootId   String?
+  editorGroup    String?
+  approvedHash   String
+  publishDate    DateTime
+  state          String   @default("QUEUED")
+  createdAt      DateTime @default(now())
+
+  @@id([organizationId, saveId])
+  @@unique([organizationId, postGroup])
+  @@unique([organizationId, editorRootId])
+  @@unique([organizationId, editorGroup])
+  @@unique([organizationId, pageId, approvedHash])
+  @@index([organizationId, postId])
+  @@map("ours_facebook_intent")
+}
+
+// One irreversible claim per root across edits, retries and workflow runs.
+model OursFacebookPublish {
+  organizationId String
+  postId         String
+  saveId         String   @db.Uuid
+  workflowId     String
+  runId          String
+  claimedAt      DateTime @default(now())
+  photoId        String?
+  releaseId      String?
+  releaseURL     String?
+  confirmedAt    DateTime?
+
+  @@id([organizationId, postId])
+  @@unique([organizationId, releaseId])
+  @@map("ours_facebook_publish")
+}

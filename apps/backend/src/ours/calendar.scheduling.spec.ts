@@ -80,6 +80,9 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   };
   const database = (target: typeof rows) => ({
     ...access,
+    oursFacebookPilot: { findFirst: async (): Promise<null> => null },
+    oursFacebookIntent: { findFirst: async (): Promise<null> => null }, // OURS (2026-12-17): unenrolled fixture
+
     oursPlanSubscription: model.oursPlanSubscription, // OURS (2026-12-17): write-time plan read
     post: {
       findMany: async ({ where }: any) => [...target.values()].filter(

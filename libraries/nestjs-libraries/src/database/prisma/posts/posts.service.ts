@@ -610,7 +610,7 @@ export class PostsService {
     return this._postRepository.searchPosts(orgId, query);
   }
 
-  async updateMedia(id: string, imagesList: any[], convertToJPEG = false, persist = true) { // OURS (2026-12-15): display-only resolution
+  async updateMedia(id: string, imagesList: any[], convertToJPEG = false, persist = true, orgId?: string) { // OURS (2026-12-17): scope automatic media refresh
     try {
       let imageUpdateNeeded = false;
       const getImageList = await Promise.all(
@@ -714,7 +714,7 @@ export class PostsService {
       if (imageUpdateNeeded && persist) { // OURS (2026-12-15): keep the version read by the editor
         await this._postRepository.updateImages(
           id,
-          JSON.stringify(getImageList)
+          JSON.stringify(getImageList), orgId // OURS (2026-12-17): protect an approved photo
         );
       }
 
@@ -853,7 +853,8 @@ export class PostsService {
             post.id,
             JSON.parse(post.image || '[]'),
             convertToJPEG,
-            posts[0].creationMethod !== 'MCP' && post.creationMethod !== 'MCP' // OURS (2026-12-15): no write on assistant reads, including replies
+            posts[0].creationMethod !== 'MCP' && post.creationMethod !== 'MCP', // OURS (2026-12-15): no write on assistant reads, including replies
+            post.organizationId // OURS (2026-12-17): protect approved media on editor reads
           ),
         }))
       ),

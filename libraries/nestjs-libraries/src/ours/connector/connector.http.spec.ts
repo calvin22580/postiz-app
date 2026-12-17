@@ -218,7 +218,10 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     findMany: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows : [],
     count: async ({ where }: { where: { organizationId: string } }) => where.organizationId === business.id ? rows.length : 0,
   };
-  const db = { model: model ?? { post, tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
+  const db = { model: model ?? { post,
+    oursFacebookPilot: { findFirst: async (): Promise<null> => null },
+    oursFacebookIntent: { findFirst: async (): Promise<null> => null }, // OURS (2026-12-17): unenrolled fixture
+    tagsPosts: { deleteMany: vi.fn() }, oAuthAuthorization: connections } } as never;
   const workflow = {
     list: vi.fn((): { workflowId: string }[] => []), start: vi.fn(), terminate: vi.fn(),
   };

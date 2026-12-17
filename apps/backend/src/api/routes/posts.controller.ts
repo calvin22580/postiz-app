@@ -269,7 +269,7 @@ export class PostsController {
     }
 
     const body = await this._postsService.mapTypeToPost(rawBody, org.id);
-    return this._calendar.createPost(org.id, body, calendarSession(org.id, req)); // OURS (2026-12-15): check before reserving
+    return this._calendar.createPost(org.id, body, calendarSession(org.id, req), rawBody); // OURS (2026-12-17): verify original editor text
   }
 
   @Post('/generator/draft')
