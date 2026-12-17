@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["node_modules", "test", "dist", "**/*spec.ts"],
+  // OURS (2026-12-17): Keep the Facebook specs' Vitest helper out of production declarations.
+  "exclude": ["node_modules", "test", "dist", "**/*spec.ts", "src/ours/facebook.test.store.ts"],
   "compilerOptions": {
     "module": "CommonJS",
     "resolveJsonModule": true,
