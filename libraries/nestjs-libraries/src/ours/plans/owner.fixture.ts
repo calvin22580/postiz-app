@@ -16,6 +16,7 @@ type Offline = {
   signingSecret: string;
   checkout: (params: Stripe.Checkout.SessionCreateParams, key: string) => Promise<Stripe.Checkout.Session>;
   lookupCheckout?: (reservationId: string) => Promise<{ account: string; pages: Stripe.Checkout.Session[] }>;
+  invoice?: (invoiceId: string) => Promise<Stripe.Invoice>;
   charge?: (paymentId: string) => Promise<Stripe.Charge>;
   refund?: (paymentId: string, key: string) => Promise<void>;
   subscription: (id: string) => Promise<Stripe.Subscription>;

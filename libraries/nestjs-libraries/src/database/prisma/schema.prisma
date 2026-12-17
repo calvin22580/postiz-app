@@ -2720,6 +2720,7 @@ model OursOwnerPayment {
   customerId     String
   invoiceId      String
   eventId        String
+  allocationEventId String? // OURS (2026-12-17): a reversal alone cannot prove the invoice allocation
   revision       Int?
   paidFrom       DateTime?
   paidThrough    DateTime?

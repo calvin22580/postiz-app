@@ -26,6 +26,22 @@ function allocations(invoice: Stripe.Invoice) {
   });
 }
 
+// A paid session awaits its first allocation independently of truncated lists.
+// Replays cannot reopen a resolved debit or overwrite a stronger, versioned
+// hold. Legacy paid revisions also prove attribution. A refund alone does not.
+async function holdCheckout(tx: Tx, identity: Identity, invoiceId: string, eventId: string) {
+  const key = { ...identity, invoiceId };
+  if (await tx.oursOwnerPayment.count({ where: {
+    ...key, OR: [{ allocationEventId: { not: null } }, { revision: { not: null } }],
+  } })) return false;
+  const paymentId = 'checkout/' + invoiceId;
+  await tx.oursOwnerPayment.upsert({
+    where: { ...key, paymentId }, update: {},
+    create: { ...key, paymentId, eventId, review: 'unallocated' },
+  });
+  return true;
+}
+
 // Preserve even a second allocation on the same invoice. A truncated list
 // also leaves an invoice-level hold until complete evidence arrives.
 async function observe(tx: Tx, identity: Identity, invoice: Stripe.Invoice, eventId: string, holds?: Holds) {
@@ -42,8 +58,20 @@ async function observe(tx: Tx, identity: Identity, invoice: Stripe.Invoice, even
     create: { ...key, paymentId: unknown, eventId, review: 'unallocated', holdVersion: 1 },
     update: { review: 'unallocated', holdVersion: { increment: 1 } },
   });
-  // A signed payload can add evidence but only a later provider read
-  // can clear a hold. Repeated truncation also invalidates in-flight reads.
+  // A complete signed invoice can replace a Checkout-only placeholder
+  // atomically, even if the subscription now points at a different bill.
+  // Every actual debit retains its own review, reversal and revision.
+  if (complete && invoice.currency === 'usd' && invoice.amount_paid === amount &&
+      invoice.payments.data.some(p => p.currency === 'usd' && p.amount_paid === amount)) {
+    await tx.oursOwnerPayment.updateMany({
+      where: { ...key, paymentId: { in: ids }, allocationEventId: null }, data: { allocationEventId: eventId },
+    });
+    await tx.oursOwnerPayment.deleteMany({
+      where: { ...key, paymentId: 'checkout/' + invoice.id, review: 'unallocated' },
+    });
+  }
+  // Only a later provider read can clear a truncated allocation list.
+  // Repeated truncation also invalidates in-flight reads.
   const holdVersion = holds?.get(invoice.id);
   if (complete && holdVersion !== undefined) await tx.oursOwnerPayment.updateMany({
     where: { ...key, paymentId: unknown, review: 'unallocated', holdVersion }, data: { review: null },
@@ -125,6 +153,11 @@ export async function ownerPayment(raw: Buffer, signature: string) {
     const identity = { ...where, ownerId, reservationId, externalId, customerId };
     if (page && (!matchesPage(page, identity) || page.status !== 'complete' || page.amount_total !== amount ||
         !(page.payment_status === 'paid' || (event.type === 'checkout.session.completed' && page.payment_status === 'unpaid')))) return false;
+    const reference = page?.payment_status === 'paid' ? page.invoice : null;
+    const expanded = typeof reference === 'object' ? reference : null;
+    const checkoutInvoice = typeof reference === 'string' ? reference : expanded?.id;
+    if (page?.payment_status === 'paid' && (typeof checkoutInvoice !== 'string' || !invoiceId.test(checkoutInvoice) ||
+        (expanded && !matchesInvoice(expanded, identity)))) return false;
     if (invoice && (!matchesInvoice(invoice, identity) || invoice.status !== 'paid')) return false;
     if (cancelled && (!matchesSub(cancelled, identity) || cancelled.status !== 'canceled')) return false;
 
@@ -155,13 +188,17 @@ export async function ownerPayment(raw: Buffer, signature: string) {
     // Commit signed allocations before any provider I/O. The customer
     // digest identifies this reservation even when Checkout lost its
     // response. Observation alone never binds a subscription or grants use.
-    const allocation = invoice && await offline.db.$transaction(async tx => {
+    const target = invoice?.id ?? checkoutInvoice;
+    const signedInvoice = invoice ?? expanded;
+    const allocation = !target ? null : await offline.db.$transaction(async tx => {
       const locked = await lockReservation(tx);
       if (!locked) return null;
-      const complete = await observe(tx, identity, invoice, event.id);
-      return { complete, bound: !!locked.bound.externalId };
+      const complete = !signedInvoice ||
+        (signedInvoice.status === 'paid' && await observe(tx, identity, signedInvoice, event.id));
+      const pending = !!checkoutInvoice && await holdCheckout(tx, identity, checkoutInvoice, event.id);
+      return { complete, pending, bound: !!locked.bound.externalId };
     });
-    if (invoice && !allocation?.bound) return false;
+    if (target && (!allocation || (invoice && !allocation.bound))) return false;
 
     const outstanding = reversal ? [] : await offline.db.$transaction(tx => tx.oursOwnerPayment.findMany({
       where: { ...identity, paymentId: { startsWith: 'invoice/' }, review: 'unallocated' },
@@ -186,6 +223,10 @@ export async function ownerPayment(raw: Buffer, signature: string) {
     }
     const latest = verified && typeof sub.latest_invoice === 'object' ? sub.latest_invoice : null;
     const validLatest = latest && matchesInvoice(latest, identity) ? latest : null;
+    // An older bill may still need a complete provider read. It can
+    // account for a debit, but only the current bill can prove a period.
+    const exact = target && validLatest?.id !== target && (allocation?.pending || holds.has(target))
+      ? await offline.invoice?.(target).catch(() => null) : null;
     const renewal = invoice?.billing_reason === 'subscription_cycle';
     const reason = renewal ? 'subscription_cycle' : 'subscription_create';
     const proof = validLatest && fixtureInvoice(sub, OWNER_PRICE, reason);
@@ -194,6 +235,9 @@ export async function ownerPayment(raw: Buffer, signature: string) {
       const locked = await lockReservation(tx);
       if (!locked) return false;
       const { row, bound, receiptKey, receipt } = locked;
+      if (exact && exact.id === target && exact.status === 'paid' && matchesInvoice(exact, identity)) {
+        await observe(tx, identity, exact, event.id, holds);
+      }
       if (cancelled && (!verified || sub.status !== 'canceled' || !Number.isSafeInteger(sub.ended_at) ||
           sub.ended_at !== cancelled.ended_at || sub.ended_at * 1000 > Date.now() ||
           sub.ended_at < Math.floor(+bound.createdAt / 1000))) return false;
@@ -227,12 +271,12 @@ export async function ownerPayment(raw: Buffer, signature: string) {
       // A retried delivery may contain only the original allocation, while
       // the fresh expansion now shows an extra payment (or vice versa).
       const observed = invoice ?? validLatest;
-      if (!observed || observed.status !== 'paid' || (page && page.invoice !== observed.id)) return false;
+      if (!observed || observed.status !== 'paid' || (page && checkoutInvoice !== observed.id)) return false;
       if (validLatest?.status === 'paid' && validLatest.id === observed.id) {
         if (!await observe(tx, identity, validLatest, event.id, holds)) return false;
       }
-      if ((invoice && !allocation.complete) || !proof || observed.id !== proof.invoiceId) return false;
-      const signed = invoice ? fixtureInvoice({ ...sub, latest_invoice: invoice }, OWNER_PRICE, reason) : proof;
+      if ((allocation && !allocation.complete) || !proof || observed.id !== proof.invoiceId) return false;
+      const signed = signedInvoice ? fixtureInvoice({ ...sub, latest_invoice: signedInvoice }, OWNER_PRICE, reason) : proof;
       if (!signed || signed.paymentId !== proof.paymentId || +signed.paidFrom !== +proof.paidFrom ||
           +signed.paidThrough !== +proof.paidThrough) return false;
       const payment = await tx.oursOwnerPayment.findUniqueOrThrow({

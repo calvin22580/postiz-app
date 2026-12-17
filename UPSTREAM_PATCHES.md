@@ -158,3 +158,4 @@ Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstr
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Retain offline owner payment, review, dispute and refund evidence separately from the immutable first receipt. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Version offline invoice holds and retain signed owner dispute identities before payment attribution. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Pin the original Page grant to offline owner reservations and retain signed dispute amounts. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Distinguish observed offline invoice allocations from charges known only through a reversal. |

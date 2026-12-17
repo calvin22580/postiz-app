@@ -38,6 +38,7 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
   const state = () => db.oursPlanSubscription.findUniqueOrThrow({ where });
   const payment = (id: string) => db.oursOwnerPayment.findUniqueOrThrow({ where: { paymentId: 'pi_fixture_' + id } });
   const subscription = vi.fn(async () => sub);
+  const invoiceRead = vi.fn(async (_id: string): Promise<Stripe.Invoice> => { throw Error('unavailable'); });
   const refund = vi.fn(async () => { throw Error('accepted but response lost'); });
   function charge(id: string, returned = false, invoice = id) {
     const key = 'ch_fixture_' + id, pi = 'pi_fixture_' + id;
@@ -54,7 +55,7 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
   }
   const read = vi.fn(async (id: string) => charge(id.slice('pi_fixture_'.length)));
   const run = (fn: () => Promise<void>) => withOwnerFixture({
-    db, subscription, refund, charge: read, signingSecret: secret,
+    db, subscription, invoice: invoiceRead, refund, charge: read, signingSecret: secret,
     lookupCheckout: async () => ({ account: OWNER_ACCOUNT, pages: [{
       id: 'cs_fixture_1', object: 'checkout.session', status: 'complete', subscription: externalId, metadata,
       mode: 'subscription', currency: 'usd', livemode: false, customer, client_reference_id: organizationId,
@@ -77,8 +78,8 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
     allocation.payment.payment_intent = 'pi_fixture_' + id;
     return invoice;
   }
-  function deliver(type: string, object: object, account = OWNER_ACCOUNT) {
-    const payload = JSON.stringify({ object: 'event', id: 'evt_fixture_' + randomUUID(), account, livemode: false,
+  function deliver(type: string, object: object, account = OWNER_ACCOUNT, id = 'evt_fixture_' + randomUUID()) {
+    const payload = JSON.stringify({ object: 'event', id, account, livemode: false,
       type, data: { object } });
     return ownerPayment(Buffer.from(payload), Stripe.webhooks.generateTestHeaderString({ payload, secret }));
   }
@@ -160,6 +161,201 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
     expect(await state()).toMatchObject({ plan: 'trial' });
     await expect(close()).rejects.toMatchObject({ status: 409 });
     first.payments.has_more = false;
+    expect(await cancel()).toBe(true);
+    expect(await close()).toEqual(await owned());
+  }));
+
+  const checkout = (invoice: string | Stripe.Invoice) => ({
+    object: 'checkout.session', id: 'cs_fixture_1', metadata, mode: 'subscription', livemode: false,
+    customer, subscription: externalId, client_reference_id: organizationId, currency: 'usd',
+    status: 'complete', amount_total: 2900, payment_status: 'paid', invoice,
+  });
+
+  it('rejects unrelated paid sessions before storing evidence or reading the subscription', () => run(async () => {
+    const first = bill('one'), page = checkout(first.id);
+    const completed = 'checkout.session.completed';
+    expect(await deliver(completed, page, 'acct_fixture_other')).toBe(false);
+    for (const over of [
+      { id: 'cs_fixture_other' }, { customer: 'cus_fixture_other' }, { subscription: 'sub_fixture_other' },
+      { metadata: { ...metadata, ownerId: 'other' } }, { metadata: { ...metadata, reservationId: 'other' } },
+      { client_reference_id: 'other' }, { invoice: 'not-an-invoice' }, { invoice: null },
+      { invoice: { ...first, customer: 'cus_fixture_other' } }, { livemode: true }, { amount_total: 1 },
+    ]) expect(await deliver(completed, { ...page, ...over })).toBe(false);
+    expect(subscription).not.toHaveBeenCalled();
+    expect(invoiceRead).not.toHaveBeenCalled();
+    expect(await db.oursOwnerPayment.count({ where })).toBe(0);
+  }));
+
+  for (const revoke of [false, true]) {
+    it.each([
+      ['cancel', 'invoice', 'refund'], ['cancel', 'refund', 'invoice'],
+      ['invoice', 'cancel', 'refund'], ['invoice', 'refund', 'cancel'],
+      ['refund', 'invoice', 'cancel'], ['refund', 'cancel', 'invoice'],
+    ] as const)('reconciles delayed Checkout A after void B, revoked=' + revoke + ', %s → %s → %s',
+      (...order) => run(async () => {
+        await db.oursCheckoutReservation.update({ where: { id: reservationId }, data: { externalId: null } });
+        if (revoke) await db.oursFacebookGrant.update({ where: { id: ownerGrantId }, data: revoked });
+        const first = bill('one'), active = structuredClone(sub);
+        const event = 'evt_fixture_' + randomUUID();
+        const complete = () => deliver('checkout.session.completed', checkout(first.id), OWNER_ACCOUNT, event);
+        const hold = { ...scope, ownerId, reservationId, externalId, customerId: customer, invoiceId: first.id,
+          paymentId: 'checkout/' + first.id, review: 'unallocated', eventId: event, holdVersion: 0 };
+        sub.latest_invoice = first.id;
+        subscription.mockRejectedValueOnce(Error('unavailable'));
+        expect(await complete()).toBe(false);
+        expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([hold]);
+        expect(await db.oursCheckoutReservation.findUniqueOrThrow({ where: { id: reservationId } }))
+          .toMatchObject({ externalId: null, settledAt: null });
+        expect(await complete()).toBe(false);
+        expect(await db.oursCheckoutReservation.findUniqueOrThrow({ where: { id: reservationId } }))
+          .toMatchObject({ externalId, settledAt: null });
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime((start + month + 10) * 1000);
+        const last = bill('last', start + month, true);
+        Object.assign(last, { status: 'void', amount_paid: 0 });
+        last.payments.data = [];
+        expect(await complete()).toBe(false);
+        expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([hold]);
+        expect(await paid({ ...first, customer: 'cus_fixture_other' })).toBe(false);
+        const returned = () => deliver('charge.refunded', charge('one', true));
+        const steps = {
+          cancel: async () => {
+            expect(await cancel()).toBe(true);
+            expect(await db.oursBillingSubscription.findFirstOrThrow({ where })).toMatchObject({ terminal: true });
+          },
+          invoice: async () => {
+            subscription.mockRejectedValueOnce(Error('still unavailable'));
+            expect(await paid(first)).toBe(false);
+            expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{
+              invoiceId: first.id, paymentId: 'pi_fixture_one', revision: null, allocationEventId: expect.any(String),
+              review: order.indexOf('refund') < order.indexOf('invoice') ? null : 'unallocated',
+            }]);
+          },
+          refund: async () => {
+            expect(await deliver('charge.refunded', charge('one', true), 'acct_fixture_other')).toBe(false);
+            await expect(close()).rejects.toMatchObject({ status: 409 });
+            expect(await returned()).toBe(true);
+          },
+        };
+        for (const step of order) {
+          await expect(close()).rejects.toMatchObject({ status: 409 });
+          await steps[step]();
+          expect(await complete()).toBe(false);
+          expect(await state()).toMatchObject({ closedAt: null, plan: 'trial', standardPaidThrough: null });
+        }
+        expect(await close()).toEqual(await owned());
+        sub = active;
+        vi.setSystemTime(start * 1000);
+        expect(await complete()).toBe(false);
+        expect(await paid(first)).toBe(false);
+        expect(await returned()).toBe(true);
+        expect(await state()).toMatchObject({ closedAt: expect.any(Date), plan: 'trial', standardPaidThrough: null });
+        expect(await db.oursOwnerReceipt.count({ where })).toBe(0);
+        expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{
+          ...scope, ownerId, reservationId, externalId, customerId: customer, invoiceId: first.id,
+          paymentId: 'pi_fixture_one', revision: null, review: null, refundId: 're_fixture_one',
+        }]);
+      }));
+  }
+
+  it('commits the async paid hold before a stalled read and serializes cancellation with its stale reply', () => run(async () => {
+    const first = bill('one'), active = structuredClone(sub);
+    let release: () => void;
+    const waiting = new Promise<void>(resolve => subscription.mockImplementationOnce(async () => {
+      resolve();
+      await new Promise<void>(resume => { release = resume; });
+      return active;
+    }));
+    const early = deliver('checkout.session.async_payment_succeeded', checkout(first.id));
+    await waiting;
+    try {
+      expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{
+        paymentId: 'checkout/' + first.id, review: 'unallocated', holdVersion: 0,
+      }]);
+      const last = bill('last');
+      Object.assign(last, { status: 'void', amount_paid: 0 });
+      last.payments.data = [];
+      expect(await cancel()).toBe(true);
+      await expect(close()).rejects.toMatchObject({ status: 409 });
+    } finally { release(); }
+    expect(await early).toBe(false);
+    expect(await payment('one')).toMatchObject({ review: 'unallocated', revision: null });
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await deliver('charge.refunded', charge('one', true))).toBe(true);
+    expect(await close()).toEqual(await owned());
+    expect(await db.oursOwnerReceipt.count({ where })).toBe(0);
+  }));
+
+  it('keeps an early refund of a different payment on A separate from the paid Checkout', () => run(async () => {
+    const first = bill('one');
+    sub.latest_invoice = first.id;
+    expect(await deliver('charge.refunded', charge('extra', true, 'one'))).toBe(true);
+    expect(await deliver('checkout.session.completed', checkout(first.id))).toBe(false);
+    expect(await payment('extra')).toMatchObject({ refundId: 're_fixture_extra', allocationEventId: null });
+    expect(await db.oursOwnerPayment.count({ where: { ...where, review: 'unallocated' } })).toBe(1);
+    expect(await deliver('checkout.session.completed', checkout(first))).toBe(false);
+    expect(await payment('one')).toMatchObject({ review: 'unallocated', revision: null });
+    expect(await db.oursOwnerPayment.count({ where })).toBe(2);
+  }));
+
+  it('attributes A by ID without granting on the current paid bill B', () => run(async () => {
+    const first = bill('one'), complete = () => deliver('checkout.session.completed', checkout(first.id));
+    const last = bill('last', start + month, true);
+    invoiceRead.mockResolvedValueOnce(last);
+    expect(await complete()).toBe(false);
+    expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{ paymentId: 'checkout/' + first.id }]);
+    invoiceRead.mockResolvedValueOnce(first);
+    expect(await complete()).toBe(false);
+    expect(invoiceRead).toHaveBeenLastCalledWith(first.id);
+    expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{
+      paymentId: 'pi_fixture_one', invoiceId: first.id, review: 'unallocated', revision: null,
+    }]);
+    expect(await db.oursOwnerReceipt.count({ where })).toBe(0);
+    expect(await state()).toMatchObject({ plan: 'trial', billingRevision: 0 });
+  }));
+
+  it('requires a fresh exact read of truncated A after B, even with complete signed redelivery', () => run(async () => {
+    const first = bill('one'), complete = () => deliver('checkout.session.completed', checkout(first.id));
+    const last = bill('last');
+    Object.assign(last, { status: 'void', amount_paid: 0 });
+    last.payments.data = [];
+    invoiceRead.mockResolvedValueOnce({ ...first, customer: 'cus_fixture_other' });
+    expect(await complete()).toBe(false);
+    expect(invoiceRead).toHaveBeenCalledExactlyOnceWith(first.id);
+    expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{ paymentId: 'checkout/' + first.id }]);
+    expect(await paid({ ...first, payments: { ...first.payments, has_more: true } })).toBe(false);
+    expect(await cancel()).toBe(true);
+    expect(await deliver('charge.refunded', charge('one', true))).toBe(true);
+    expect(await paid(first)).toBe(false);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    invoiceRead.mockResolvedValueOnce(last);
+    expect(await complete()).toBe(false);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    invoiceRead.mockResolvedValueOnce(first);
+    expect(await complete()).toBe(false);
+    expect(invoiceRead).toHaveBeenLastCalledWith(first.id);
+    expect(await db.oursOwnerPayment.count({ where: { ...where, review: { not: null } } })).toBe(0);
+    expect(await close()).toEqual(await owned());
+  }));
+
+  it('recovers the exact Checkout after lookup failure once, including legacy receipt replay', () => run(async () => {
+    const first = bill('one');
+    const complete = () => deliver('checkout.session.completed', checkout(first.id));
+    subscription.mockRejectedValueOnce(Error('unavailable'));
+    expect(await complete()).toBe(false);
+    expect(await complete()).toBe(true);
+    const receipt = await db.oursOwnerReceipt.findUniqueOrThrow({ where });
+    expect(await paid(first)).toBe(true);
+    expect(await db.oursOwnerPayment.count({ where })).toBe(1);
+    await db.oursOwnerPayment.deleteMany({ where });
+    sub.latest_invoice = first.id;
+    expect(await complete()).toBe(false);
+    expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{
+      paymentId: receipt.paymentId, revision: 1, review: null, allocationEventId: null,
+    }]);
+    expect(await db.oursOwnerReceipt.findUniqueOrThrow({ where })).toEqual(receipt);
+    expect(await state()).toMatchObject({ plan: metadata.plan, billingRevision: 1 });
+    sub.latest_invoice = first;
     expect(await cancel()).toBe(true);
     expect(await close()).toEqual(await owned());
   }));
@@ -267,11 +463,7 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
     // A replacement for the very same owner and Page must not authorise this URL.
     await db.oursFacebookGrant.create({ data: { ...grant, connectedAt: new Date() } });
     const first = bill('one');
-    const complete = () => deliver('checkout.session.completed', {
-      object: 'checkout.session', id: 'cs_fixture_1', metadata, mode: 'subscription', livemode: false,
-      customer, subscription: externalId, client_reference_id: organizationId, currency: 'usd',
-      status: 'complete', amount_total: 2900, payment_status: 'paid', invoice: first.id,
-    });
+    const complete = () => deliver('checkout.session.completed', checkout(first.id));
     if (invoiceFirst) expect(await paid(first)).toBe(false);
     expect(await complete()).toBe(false);
     expect(await Promise.all([paid(first), complete()])).toEqual([false, false]);
