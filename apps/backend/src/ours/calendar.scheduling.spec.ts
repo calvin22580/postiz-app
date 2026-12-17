@@ -80,6 +80,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   };
   const database = (target: typeof rows) => ({
     ...access,
+    integration: { findMany: async ({ where }: any) => where.id.in.map((id: string) => ({ id, providerIdentifier: 'sandbox' })) },
     oursFacebookPilot: { findFirst: async (): Promise<null> => null },
     oursFacebookIntent: { findFirst: async (): Promise<null> => null }, // OURS (2026-12-17): unenrolled fixture
 

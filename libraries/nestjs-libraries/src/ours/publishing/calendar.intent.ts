@@ -2,64 +2,35 @@
 // pilot approval. The save ID is an idempotency key, never authorisation.
 import { ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { Integration, OursFacebookPilot, Post, Prisma, PrismaClient } from '@prisma/client';
+import type { Integration, Post, Prisma, PrismaClient } from '@prisma/client';
 import type { CreatePostDto, Post as Edit } from '../../dtos/posts/create.post.dto';
 import type { CalendarSession } from '../plans/calendar.editor';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
-type Store = Pick<Prisma.TransactionClient, 'oursFacebookIntent' | 'oursFacebookPilot'>;
+import { activePage, conflict, lockGrant, pageChecks, requireValidity, type PageChecks, type PageStore } from './facebook.authority';
+
+type Store = PageStore;
 export type IntentStore = Store & Pick<PrismaClient, '$transaction'>;
-type Destination = Pick<OursFacebookPilot, 'organizationId' | 'integrationId' | 'pageId' | 'ownerId'>;
-const submitted = new WeakMap<Edit, { ownerId: string; date: Date; hash: string }>();
+const submitted = new WeakMap<Edit, { grantId: string; ownerId: string; date: Date; hash: string; expiration?: Date | null }>();
+
+// Read only the expiry pinned by this save, never a client-supplied value.
+export function checkSubmissionExpiry(post: Edit) {
+  const approval = submitted.get(post);
+  if (approval) requireValidity(approval.expiration);
+}
 
 export const pageHoldMessage =
   'Publishing is on hold. Check the Facebook Page and contact support before posting again.';
 
-export function conflict(): never {
-  throw new ConflictException('This post is on hold. Check Calendar and the Page before making any changes.');
-}
-
-export function configuredDestination(organizationId: string, integrationId: string, pageId?: string) {
-  try {
-    const selected = JSON.parse(process.env.OURS_FACEBOOK_PILOT || 'null');
-    return Array.isArray(selected) && (
-      (selected[0] === organizationId && selected[1] === integrationId) ||
-      (!!pageId && selected[2] === pageId)
-    );
-  } catch {
-    return false;
-  }
-}
-
-// OURS (2026-12-17): ordinary delivery has no pilot authority. Resolve the
-// exact destination in the sending organisation before testing occupancy of
-// its unique Page key. Never fetch a different tenant's row or cache a miss.
 export async function ordinaryDeliveryAllowed(db: PrismaClient, integration: Integration) {
-  const { providerIdentifier, organizationId, id: integrationId, internalId: pageId } = integration;
+  const { providerIdentifier, organizationId, id, internalId } = integration;
   if (providerIdentifier !== 'facebook') return true;
-  if (!organizationId || !integrationId || typeof pageId !== 'string' ||
-      !/^[1-9]\d*$/.test(pageId) || configuredDestination(organizationId, integrationId, pageId)) return false;
+  if (!internalId) return false;
   try {
-    const channel = await db.integration.findFirst({
-      where: { organizationId, id: integrationId, providerIdentifier, internalId: pageId, deletedAt: null },
-      select: { internalId: true },
-    });
-    if (!channel || await db.oursFacebookPilot.findFirst({
-      where: { organizationId, integrationId }, select: { integrationId: true },
-    }) || await db.oursFacebookIntent.findFirst({
-      where: { organizationId, OR: [{ integrationId }, { pageId }] }, select: { postId: true },
-    })) return false;
-    // System-wide uniqueness check only. The key comes from the scoped
-    // channel above, never directly from an activity argument or a request.
-    return await db.oursFacebookPilot.count({ where: { pageId: channel.internalId } }) === 0;
+    return !(await pageChecks(db, organizationId, [id], undefined, internalId)).size;
   } catch {
     return false;
   }
-}
-
-export function enabled({ organizationId, integrationId, pageId, ownerId }: Destination) {
-  return !!ownerId && /^\d+$/.test(pageId) &&
-    process.env.OURS_FACEBOOK_PILOT === JSON.stringify([organizationId, integrationId, pageId, ownerId]);
 }
 
 export function occurrence(message: string, date: Date, image: string) {
@@ -96,10 +67,12 @@ export async function approvedPhoto(db: Prisma.TransactionClient, organizationId
 }
 
 export function prepareSubmission(
-  organizationId: string, body: CreatePostDto, session: CalendarSession, raw?: CreatePostDto
+  checks: PageChecks, body: CreatePostDto, session: CalendarSession, raw?: CreatePostDto
 ) {
-  if (!body.posts.some(post => configuredDestination(organizationId, post.integration.id))) return false;
+  if (!checks.size) return false;
   const [channel] = body.posts;
+  const grantId = checks.get(channel.integration.id);
+  if (!grantId || checks.size !== 1) conflict();
   const [root] = channel.value;
   const html = raw?.posts?.[0]?.value?.[0]?.content;
   const utc = channel.date ?? body.date;
@@ -120,7 +93,7 @@ export function prepareSubmission(
   if ((!message.trim() && !root.image.length) || /[<>]|\(post:/.test(message)) conflict();
   channel.date = date.toISOString();
   root.content = message;
-  submitted.set(channel, { ownerId: session.userId, date, hash: occurrence(message, date, JSON.stringify(root.image)) });
+  submitted.set(channel, { grantId, ownerId: session.userId, date, hash: occurrence(message, date, JSON.stringify(root.image)) });
   return true;
 }
 
@@ -128,6 +101,8 @@ export async function assertEditable(db: Store, organizationId: string, postId: 
   if (!organizationId || !postId || await db.oursFacebookIntent.findFirst({
     where: { organizationId, postId }, select: { postId: true },
   })) conflict();
+  const row = await db.post.findFirst({ where: { organizationId, id: postId }, select: { integrationId: true } });
+  if (row && (await pageChecks(db, organizationId, [row.integrationId])).size) conflict();
 }
 
 // Cancellation, edit and dispatch all compete on the same QUEUED revision.
@@ -160,7 +135,11 @@ export async function prepareCalendarWrite(
   const integrationId = body.integration.id;
   const ids = body.value.map(v => v.id).filter(Boolean);
   const group = body.group;
-  const pilot = await db.oursFacebookPilot.findFirst({ where: { organizationId, integrationId } });
+  const targets = await db.post.findMany({
+    where: { organizationId, OR: [{ id: { in: ids } }, { group: { in: group ? [group] : [] }, deletedAt: null }] },
+    select: { integrationId: true },
+  });
+  const checks = await pageChecks(db, organizationId, [integrationId, ...targets.map(row => row.integrationId)]);
   const previous = await db.oursFacebookIntent.findFirst({
     where: { organizationId, OR: [
       { postId: { in: ids } }, { editorRootId: { in: ids } },
@@ -168,27 +147,31 @@ export async function prepareCalendarWrite(
     ] }, orderBy: { createdAt: 'desc' },
   });
   const approval = submitted.get(body);
-  if (!pilot && !approval && !configuredDestination(organizationId, integrationId)) {
+  if (!checks.size && !approval) {
     if (previous) conflict();
     return;
   }
+  if (!tx || !approval || !checks.has(integrationId) || checks.size !== 1) conflict();
+  const pilot = await tx.oursFacebookPilot.findFirst({ where: { organizationId, integrationId } });
   const saveId = 'calendarSaveId' in body && body.calendarSaveId;
-  if (!pilot || pilot.heldPostId || !enabled(pilot) || !tx || !approval || approval.ownerId !== pilot.ownerId ||
+  if (!pilot || pilot.heldPostId || approval.ownerId !== pilot.ownerId ||
       creationMethod !== 'WEB' || keepGroup || typeof saveId !== 'string' ||
       !await tx.oursCalendarSave.findFirst({ where: { organizationId, integrationId, saveId } })) conflict();
   const { pageId, ownerId } = pilot;
   const destination = { organizationId, integrationId, pageId, ownerId };
+  const grantId = approval.grantId;
+  approval.expiration = await lockGrant(tx, destination, grantId);
   const [id] = ids;
   const original = await tx.post.findFirst({
     where: { organizationId, OR: [{ id }, { group }] },
     select: { id: true, group: true, state: true, integrationId: true, publishDate: true },
   });
   if (previous) {
-    if (original?.id !== id || original.group !== group || original.state !== 'QUEUE' ||
+    if (previous.grantId !== grantId || original?.id !== id || original.group !== group || original.state !== 'QUEUE' ||
         original.integrationId !== integrationId || previous.postId !== id || previous.postGroup !== group ||
         +original.publishDate <= Date.now() || (state === 'update' && +original.publishDate !== +approval.date)) conflict();
     const retired = await tx.oursFacebookIntent.updateMany({
-      where: { ...destination, postId: id, postGroup: group, state: 'QUEUED' },
+      where: { ...destination, grantId, postId: id, postGroup: group, state: 'QUEUED' },
       data: { state: 'SUPERSEDED' },
     });
     if (retired.count !== 1) conflict();
@@ -207,15 +190,8 @@ export async function prepareCalendarWrite(
         !await tx.integration.findFirst({ where: activePage(destination), select: { id: true } })) conflict();
     await approvedPhoto(tx, organizationId, root.image);
     await tx.oursFacebookIntent.create({ data: {
-      ...destination, saveId, postId: root.id, postGroup: root.group, publishDate: root.publishDate,
+      ...destination, grantId, saveId, postId: root.id, postGroup: root.group, publishDate: root.publishDate,
       approvedHash: approval.hash, ...(!previous && { editorRootId: id, editorGroup: group }),
     } });
-  };
-}
-
-export function activePage({ organizationId, integrationId, pageId }: Destination): Prisma.IntegrationWhereInput {
-  return {
-    organizationId, id: integrationId, internalId: pageId, providerIdentifier: 'facebook',
-    disabled: false, deletedAt: null, refreshNeeded: false, inBetweenSteps: false,
   };
 }

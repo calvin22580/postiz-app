@@ -21,9 +21,11 @@ export class CalendarService {
 
   async getPostsByGroup(orgId: string, group: string, session: CalendarSession) {
     const data = await this._posts.getPostsByGroup(orgId, group);
-    const checked = [data, ...data.siblings].some(item => checkedRoot(item.posts[0], orgId));
+    const groups = [data, ...data.siblings];
+    const checks = await this._calendar.pages(orgId, groups.flatMap(g => g.posts.map(p => p.integrationId)), session);
+    const checked = groups.some(item => checkedRoot(item.posts[0], checks));
     const member = checked ? await this._calendar.member(orgId, session) : undefined;
-    return calendarGroup(data, session, member, orgId);
+    return calendarGroup(data, session, member, checks);
   }
 
   async createPost(orgId: string, body: CreatePostDto, session?: CalendarSession, raw?: CreatePostDto) {
@@ -36,10 +38,13 @@ export class CalendarService {
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
     if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
-    const pilot = prepareSubmission(orgId, body, session, raw);
+    const checks = await this._calendar.pages(orgId, [
+      ...body.posts.map(p => p.integration.id), ...Array.from(existing.values(), row => row.integrationId),
+    ], session);
+    const pilot = prepareSubmission(checks, body, session, raw);
     const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
     const member = assistant || pilot ? await this._calendar.member(orgId, session) : undefined;
-    checkCalendarEdits(body.posts, existing, session, member, orgId);
+    checkCalendarEdits(body.posts, existing, session, member, checks);
     const pending = new Map<Post, UsageTicket>();
     try {
       // Reserve the entire request before starting any channel's workflow.
@@ -90,7 +95,7 @@ export class CalendarService {
       if (post.parentPostId || post.deletedAt) throw new NotFoundException('Post not found');
       // Old clients send no version, including date-only moves. Never infer
       // approval from the current state of an assistant post.
-      if (post.creationMethod === 'MCP') {
+      if (post.creationMethod === 'MCP' || (await this._calendar.pages(orgId, [post.integrationId])).size) {
         throw new ConflictException('Open this post in the Calendar editor to change its date or time.');
       }
       // Dragging a draft leaves it a draft. Only a failed or published

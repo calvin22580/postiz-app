@@ -88,11 +88,11 @@ async function fixture(enrolled = true, internalId = '123') {
     name: 'Page',
     providerIdentifier: 'facebook',
     type: 'social',
-    internalId,
+    internalId, rootInternalId: 'login', scopes: '["pages_manage_posts"]',
     token: 'fictional',
   };
   const integration = await db.integration
-    .create({ data, select: { id: true } })
+    .create({ data, select: { id: true, updatedAt: true } })
     .then((row) => ({ ...data, ...row } as Integration));
   const post = await db.post.create({
     data: {
@@ -110,14 +110,16 @@ async function fixture(enrolled = true, internalId = '123') {
   const { id: ownerId } = await db.user.create({
     data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0 }, select: { id: true },
   });
-  await db.userOrganization.create({ data: { organizationId, userId: ownerId } });
+  await db.userOrganization.create({ data: { organizationId, userId: ownerId, role: 'SUPERADMIN' } });
   const activation = JSON.stringify([organizationId, integration.id, internalId, ownerId]);
   if (enrolled) {
     await db.oursCalendarSave.create({
       data: { organizationId, integrationId: integration.id, saveId },
     });
+    const grantId = await enrol(db, { organizationId, integrationId: integration.id, pageId: '123', ownerId });
     await db.oursFacebookIntent.create({
       data: {
+        grantId,
         organizationId,
         saveId,
         integrationId: integration.id,
@@ -129,7 +131,6 @@ async function fixture(enrolled = true, internalId = '123') {
         ownerId, publishDate: post.publishDate, approvedHash: occurrence(post.content, post.publishDate, post.image),
       },
     });
-    await enrol(db, { organizationId, integrationId: integration.id, pageId: '123', ownerId });
     vi.stubEnv('OURS_FACEBOOK_PILOT', activation);
   }
   const execution = { runId: 'run', workflowId: 'post_' + post.id };
@@ -615,4 +616,26 @@ pg('automation replies and private messages respect the same Page boundary', asy
   expect(reply).toHaveBeenCalledTimes(1);
   expect(dm).toHaveBeenCalledTimes(1);
   expect(updateRun).toHaveBeenLastCalledWith('example', { status: 'SENT', reason: null });
+});
+
+pg('scheduler marker alone holds pending, ordinary, finalisation and comments before Page selection', async () => {
+  const f = await fixture(false, '897');
+  const { worker, dispatch } = activities(f.db);
+  const marker = { organizationId: f.where.organizationId, period: 'lifetime', used: 1 };
+  await f.db.oursUsageCounter.create({ data: { ...marker, metric: 'publicTrialSignups' } });
+  await worker.postSocialPending(f.integration, [f.post]);
+  expect(dispatch).toHaveBeenCalledOnce();
+  dispatch.mockClear();
+  await f.db.oursUsageCounter.create({ data: { ...marker, used: 0, metric: 'schedulerTrialSignups' } });
+  for (const run of routes(worker, f)) await expect(run()).rejects.toMatchObject(held);
+  expect(send).not.toHaveBeenCalled();
+  expect(dispatch).not.toHaveBeenCalled();
+});
+
+pg('a legacy intent without a grant never authorises a claim even with an exact retained binding', async () => {
+  const f = await fixture();
+  await f.db.oursFacebookIntent.updateMany({ where: f.where, data: { grantId: null } });
+  await expect(f.run()).rejects.toMatchObject(held);
+  expect(send).not.toHaveBeenCalled();
+  expect(await f.db.oursFacebookPublish.count({ where: f.where })).toBe(0);
 });

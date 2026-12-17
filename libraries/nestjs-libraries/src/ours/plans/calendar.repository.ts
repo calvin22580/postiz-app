@@ -1,3 +1,6 @@
+import { checkSubmissionExpiry } from '../publishing/calendar.intent';
+import { lockCalendarAccess, type CalendarMember } from './calendar.access';
+import { pageChecks, type PageStore } from '../publishing/facebook.authority'; // OURS (2026-12-17): scoped preflight and edit checks
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { afterCommit, reconcile, save, type SchedulerHold } from './autumn/scheduler';
 // OURS: the signed-in editor saves each channel before moving to the next.
@@ -30,9 +33,13 @@ type CalendarEdit = {
 @Injectable()
 export class CalendarRepository {
   constructor(
-    private _post: PrismaRepository<'post' | 'userOrganization' | 'oursCalendarSave'>,
+    private _post: PrismaRepository<keyof PageStore | 'oursCalendarSave'>,
     private _transaction: PrismaTransaction
   ) {}
+
+  pages(orgId: string, ids: string[], session?: CalendarSession) {
+    return pageChecks(this._post.model, orgId, ids, session?.userId);
+  }
 
   async assertUnsaved(organizationId: string, attempts: CalendarAttempt[], conflictingId?: string) {
     const saved = await this._post.model.oursCalendarSave.findMany({
@@ -117,7 +124,10 @@ export class CalendarRepository {
       }
       if (edit) {
         const current = await this.existing(orgId, [edit.post], tx);
-        checkCalendarEdits([edit.post], current, edit.session, member, orgId);
+        const checks = await pageChecks(tx, orgId, [
+          edit.post.integration.id, ...Array.from(current.values(), row => row.integrationId),
+        ], edit.session?.userId);
+        checkCalendarEdits([edit.post], current, edit.session, member, checks);
         await checkOriginalThread(tx, orgId, edit, current);
       }
       if (before) {
@@ -150,6 +160,7 @@ export class CalendarRepository {
       if (member) await lockCalendarAccess(tx, orgId, member);
       if (proof && Date.now() >= proof.through) throw conflict();
       if (billing) requirePayment(billing, reserved);
+      if (edit) checkSubmissionExpiry(edit.post);
       return result;
     }, { isolationLevel: 'RepeatableRead' });
     // OURS (2026-12-17): Only replay a rolled-back membership-checked channel transaction. Reservations,
@@ -166,7 +177,7 @@ export class CalendarRepository {
           if (error.code === 'P2002' || error.code === 'P2034') {
             await this.assertUnsaved(orgId, edit.requested ?? [edit.attempt], edit.attempt.integrationId);
           }
-          if (error.code === 'P2002' || error.code === 'P2028') throw conflict();
+          if (error.code === 'P2002' || error.code === 'P2028' || error.code === 'P2025') throw conflict();
         }
         if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2034') throw error;
         if (!member || !edit || !(error instanceof Prisma.PrismaClientKnownRequestError)) throw conflict();
@@ -206,33 +217,4 @@ async function checkOriginalThread(
       id = row.parentPostId;
     }
   }
-}
-
-// A Repeatable Read snapshot alone does not conflict with revocation. Write
-// the exact stored timestamps back under matching predicates before commit.
-// PostgreSQL now serialises each row with removal/reset, without advancing
-// @updatedAt, changing roles or undoing another writer's changes.
-type CalendarMember = Awaited<ReturnType<CalendarRepository['member']>>;
-async function lockCalendarAccess(tx: Prisma.TransactionClient, organizationId: string, member: CalendarMember) {
-  const { id, userId, updatedAt, user, organization } = member;
-  const membership = await tx.userOrganization.updateMany({
-    where: { organizationId, userId, id, updatedAt, disabled: false },
-    data: { updatedAt },
-  });
-  if (membership.count !== 1) throw calendarConflict();
-
-  const account = await tx.user.updateMany({
-    where: {
-      id: userId, activated: true, deletedAt: null, sessionsValidAfter: member.sessionsValidAfter,
-      updatedAt: user.updatedAt, organizations: { some: { id, organizationId } },
-    },
-    data: { updatedAt: user.updatedAt },
-  });
-  if (account.count !== 1) throw calendarConflict();
-
-  const business = await tx.organization.updateMany({
-    where: { id: organizationId, deletedAt: null, updatedAt: organization.updatedAt },
-    data: { updatedAt: organization.updatedAt },
-  });
-  if (business.count !== 1) throw calendarConflict();
 }

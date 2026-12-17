@@ -151,3 +151,6 @@ Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstr
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Add a single hosted Standard slot and audit history. Bind new pilot evidence to the workspace and provider scope on our plan, checkout and subscription tables. |
 | 17/12/2026 | `apps/orchestrator/tsconfig.build.json` | Exclude the Facebook test store from the production Nest build to avoid TS4023 while retaining declaration emit and Vitest discovery. |
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Record one private admission, its audit events and the exact consumed hosted organisation, owner and scope. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Add independent supervised workspace scope, grant history, control slot and nullable intent grant. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/integrations/integration.repository.ts` | Rotate the supervised workspace generation atomically on login or Page selection. |
+| 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | Supply scoped channel and grant delegates to the Calendar guard. |

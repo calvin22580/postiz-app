@@ -38,7 +38,7 @@ dayjs.extend(utc);
 @Injectable()
 export class PostsRepository {
   constructor(
-    private _post: PrismaRepository<'post' | 'oursPlanSubscription' | '$transaction' | 'oursFacebookIntent' | 'oursFacebookPilot'>, // OURS (2026-12-17): durable guard
+    private _post: PrismaRepository<'post' | 'oursPlanSubscription' | '$transaction' | keyof import('@gitroom/nestjs-libraries/ours/publishing/facebook.authority').PageStore>, // OURS (2026-12-17): resolve stored destinations
     private _popularPosts: PrismaRepository<'popularPosts'>,
     private _comments: PrismaRepository<'comments' | '$transaction'>, // OURS (2026-12-15): recheck preview on write
     private _tags: PrismaRepository<'tags'>,

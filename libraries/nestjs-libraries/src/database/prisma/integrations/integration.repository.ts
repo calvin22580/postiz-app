@@ -1,3 +1,4 @@
+import { connectionWrite } from '@gitroom/nestjs-libraries/ours/publishing/facebook.connection'; // OURS (2026-12-17): invalidate supervised login authority
 import { standardConnection } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): check additions after OAuth
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
@@ -299,7 +300,7 @@ export class IntegrationRepository {
     // OURS (2026-12-17): a page pick can also revive a deleted channel.
     return standardConnection(this._integration.model, params.organizationId!, {
       id: existing?.id ?? id, internalId: params.internalId, providerIdentifier: picked.providerIdentifier,
-    }, async tx => {
+    }, client => connectionWrite(this._integration.model, params.organizationId!, picked.providerIdentifier, client, async tx => {
     if (existing) {
       const { count } = await (tx ?? this._integration.model).integration.updateMany({
         where: stillPicked,
@@ -352,7 +353,7 @@ export class IntegrationRepository {
     });
 
     return count ? { id: existing ? existing.id : id } : null;
-    });
+    }));
   }
 
   // only a channel that still has none saved: a reconnect in the meantime
@@ -619,7 +620,7 @@ export class IntegrationRepository {
 
     // OURS (2026-12-17): a claimed refresh may actually insert or restore.
     const upsert = await standardConnection(this._integration.model, org, { internalId, providerIdentifier: provider },
-      tx => (tx ?? this._integration.model).integration.upsert({
+      client => connectionWrite(this._integration.model, org, provider, client, tx => (tx ?? this._integration.model).integration.upsert({
       where: {
         organizationId_internalId: {
           internalId,
@@ -651,7 +652,7 @@ export class IntegrationRepository {
           : '[]',
       },
       update,
-    }));
+    })));
 
     if (oneTimeToken) {
       // the root of the row just written: reading it back in a second query
