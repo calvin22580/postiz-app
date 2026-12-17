@@ -160,7 +160,8 @@ describe('flag gating for /auth/trial and /auth', () => {
     }
   });
 
-  it('reads private admission afresh and hides the form on closure or lookup failure', async () => {
+  // OURS (2026-12-17): exercise the real server decision and the client shortcut together.
+  async function openPrivateForm() {
     enablePublicTrials();
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
     vi.stubEnv('OURS_TRIAL_PILOT_APPROVED', 'true');
@@ -170,6 +171,10 @@ describe('flag gating for /auth/trial and /auth', () => {
     mock.internalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ open: true }) });
     render(await TrialPage());
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
+  }
+
+  it('reads private admission afresh and hides the form on closure or lookup failure', async () => {
+    await openPrivateForm();
     expect(mock.internalFetch).toHaveBeenCalledWith('/auth/trial/admission',
       expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
     cleanup();
@@ -178,6 +183,58 @@ describe('flag gating for /auth/trial and /auth', () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ open: 'true' }) })
       .mockRejectedValueOnce(new Error('offline'));
     for (let i = 0; i < 4; i++) await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('resumes after reload and Change email without a send or inbox lookup', async () => {
+    await openPrivateForm();
+    const enterEmail = () => fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'owner@example.invalid' },
+    });
+    const resume = () => fireEvent.click(screen.getByRole('button', { name: 'I already have a code' }));
+    enterEmail();
+    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    expect(screen.getByLabelText('Verification code')).toBeTruthy();
+    cleanup();
+    await openPrivateForm();
+    expect(document.body.innerHTML).not.toContain('owner@example.invalid');
+    resume();
+    expect(document.activeElement).toBe(screen.getByLabelText('Email address'));
+    expect(screen.getByText('Enter your email address.')).toBeTruthy();
+    enterEmail();
+    resume();
+    fillCompleteForm({ code: '00123456' });
+    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+    resume();
+    expect((screen.getByLabelText('Verification code') as HTMLInputElement).value).toBe('');
+    expect(mock.internalFetch).toHaveBeenCalledTimes(2);
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+    const values = { code: '00123456', company: 'Fictional Ltd', password: 'secret-password' };
+    fillCompleteForm(values);
+    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(mock.fetch.mock.calls[1][0]).toBe('/auth/trial/complete');
+    expect(JSON.parse(mock.fetch.mock.calls[1][1].body)).toEqual({ email: 'owner@example.invalid', ...values });
+    expect(screen.getByTestId('trial-created')).toBeTruthy();
+  });
+
+  it('keeps code entry available after refused requests and resends without revealing the inbox', async () => {
+    await openPrivateForm();
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'other@example.invalid' } });
+    const json = vi.fn(async () => ({ message: 'raw private detail' }));
+    mock.fetch.mockResolvedValue({ ok: false, status: 403, json });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    expect(screen.getByRole('alert').innerHTML).not.toMatch(/mailto:|early access|raw|private|example.invalid/i);
+    fireEvent.click(screen.getByRole('button', { name: 'I already have a code' }));
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+    const { code } = fillCompleteForm({ code: '00123456' });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resend code' })); });
+    expect(screen.getByRole('alert').innerHTML).not.toMatch(/mailto:|early access|raw|private|example.invalid/i);
+    expect(screen.getByLabelText('Verification code')).toBe(code);
+    expect(code.value).toBe('00123456');
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(json).not.toHaveBeenCalled();
   });
 
   it('offers a manual enquiry and normal login after public intake closes', () => {

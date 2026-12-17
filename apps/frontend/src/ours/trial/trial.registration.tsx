@@ -99,7 +99,8 @@ const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
-export function TrialRegistration() {
+// OURS (2026-12-17): a returning recipient can enter a code without spending another send.
+export function TrialRegistration({ allowExistingCode = false }: { allowExistingCode?: boolean }) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
@@ -239,12 +240,8 @@ export function TrialRegistration() {
     setStep('email');
   }
 
-  async function handleStartSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!hydrated || submittingRef.current || busy) {
-      return;
-    }
-
+  function startEmail() {
+    if (!hydrated || submittingRef.current || busy) return;
     const validation = validateTrialStartForm({ email });
     if (validation.ok === false) {
       setStartFieldErrors(validation.errors);
@@ -252,9 +249,19 @@ export function TrialRegistration() {
       emailRef.current?.focus();
       return;
     }
+    return validation.payload;
+  }
 
+  function resumeCode() {
+    const payload = startEmail();
+    if (payload) enterCode(payload.email);
+  }
+
+  async function handleStartSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const payload = startEmail();
+    if (!payload) return;
     const requestFlowId = ++flowIdRef.current;
-    const targetEmail = validation.payload.email;
     submittingRef.current = true;
     setBusy(true);
     setStartFieldErrors({});
@@ -266,7 +273,7 @@ export function TrialRegistration() {
       const outcome = await postTrial(
         fetch,
         '/auth/trial',
-        validation.payload,
+        payload,
         classifyTrialStartResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
@@ -274,7 +281,7 @@ export function TrialRegistration() {
       }
 
       if (outcome.kind === 'sent') {
-        enterCode(targetEmail);
+        enterCode(payload.email);
         return;
       }
 
@@ -829,7 +836,10 @@ export function TrialRegistration() {
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
           Plan your own posts in {brand.name} Calendar and schedule them on
-          supported accounts you connect. Request an 8-digit code by email to get started.
+          supported accounts you connect.{' '}
+          {allowExistingCode
+            ? 'Request an 8-digit code by email or enter one you already have.'
+            : 'Request an 8-digit code by email to get started.'}
         </p>
       </div>
 
@@ -855,7 +865,7 @@ export function TrialRegistration() {
             <p>{submitError.message}</p>
             {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
             {/* OURS (2026-12-15): 403 can mean no more sends. On closure (404), completion is unavailable too. */}
-            {((publicTrials && submitError.kind === 'disabled' && submitError.status === 403) ||
+            {!allowExistingCode && ((publicTrials && submitError.kind === 'disabled' && submitError.status === 403) ||
               submitError.kind === 'network' ||
               submitError.kind === 'unexpected' ||
               submitError.kind === 'unavailable' ||
@@ -863,13 +873,8 @@ export function TrialRegistration() {
               <button
                 type="button"
                 className={clsx(touchLinkClass, 'self-start')}
-                disabled={busy}
-                onClick={() => {
-                  const checked = validateTrialStartForm({ email });
-                  if (checked.ok && !submittingRef.current) {
-                    enterCode(checked.payload.email);
-                  }
-                }}
+                disabled={!hydrated || busy}
+                onClick={resumeCode}
               >
                 I already have a code
               </button>
@@ -937,6 +942,16 @@ export function TrialRegistration() {
         >
           {busy ? 'Sending code…' : 'Send my code'}
         </button>
+        {allowExistingCode && submitError?.status !== 404 && (
+          <button
+            type="button"
+            className={clsx(touchLinkClass, 'self-center')}
+            disabled={!hydrated || busy}
+            onClick={resumeCode}
+          >
+            I already have a code
+          </button>
+        )}
       </form>
 
       <div className="border-t border-white/10 pt-3 text-center text-sm text-white/80">

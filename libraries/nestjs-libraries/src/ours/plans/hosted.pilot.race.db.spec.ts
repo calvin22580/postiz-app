@@ -1,4 +1,4 @@
-// OURS: two independent single-connection pools on disposable PostgreSQL.
+// OURS (2026-12-17): independent single-connection pools on disposable PostgreSQL.
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { PrismaClient, type Prisma } from '@prisma/client';
@@ -62,6 +62,7 @@ describe.skipIf(!disposable())('hosted reservation interleavings', () => {
     await a.oursPlanSubscription.deleteMany(filter);
     await a.oursHostedPilot.deleteMany(filter);
     await a.oursUsageCounter.deleteMany(filter);
+    await a.subscription.deleteMany(filter);
     await a.userOrganization.deleteMany(filter);
     await a.organization.delete({ where: { id: organizationId } });
     await a.user.delete({ where: { id: ownerId } });
@@ -161,7 +162,8 @@ describe.skipIf(!disposable())('hosted reservation interleavings', () => {
     const id = await new HostedPilot(tapped as unknown as PrismaClient, digest).reserve(request());
     console.log(trace.join(' -> '));
     expect(trace.slice(0, 2)).toEqual(['A read enabled owner', 'B committed disable + repair']);
-    expect(trace[2]).toBe('valid markers seen by A = 1');
+    // The locked owner recheck now stops the spend before counting the repaired markers.
+    expect(trace).toHaveLength(2);
     await check(id, false);
   });
 
@@ -179,6 +181,157 @@ describe.skipIf(!disposable())('hosted reservation interleavings', () => {
     const id = await new HostedPilot(tapped as unknown as PrismaClient, digest).reserve(request());
     expect(changed).toBe(true);
     await check(id, false);
+  });
+
+  it('keeps a single snapshot across owner and marker reads in preflight', async () => {
+    await invalidate();
+    let validMarkers: unknown;
+    const tapped = a.$extends({ query: {
+      organization: {
+        async findUnique({ args, query }) {
+          const org = await query(args);
+          expect(org).toMatchObject({ users: [{ userId: ownerId, disabled: false }] });
+          await flip();
+          return org;
+        },
+      },
+      oursUsageCounter: {
+        async count({ args, query }) {
+          const n = await query(args);
+          validMarkers = n;
+          return n;
+        },
+      },
+    } });
+    expect(await new HostedPilot(tapped as unknown as PrismaClient, digest).canPurchase(request())).toBe(false);
+    expect(validMarkers).toBe(1);
+  });
+
+  it.each(['promote', 'insert'])('refuses a second owner before the lock (%s)', async mode => {
+    await approve();
+    const userId = randomUUID();
+    await b.user.create({ data: {
+      id: userId, email: userId+'@example.test', timezone: 0, activated: true, providerName: 'LOCAL',
+    } });
+    const membership = { organizationId, userId };
+    try {
+      if (mode === 'promote') await b.userOrganization.create({ data: membership });
+      const tapped = a.$extends({ query: { userOrganization: {
+        async findMany({ args, query }) {
+          const owners = await query(args);
+          expect(owners).toHaveLength(1);
+          if (mode === 'promote') {
+            await b.userOrganization.updateMany({ where: membership, data: { role: 'SUPERADMIN' } });
+          } else {
+            await b.userOrganization.create({ data: { ...membership, role: 'SUPERADMIN' } });
+          }
+          return owners;
+        },
+      } } });
+      await check(await new HostedPilot(tapped as unknown as PrismaClient, digest).reserve(request()), false);
+      expect(await b.userOrganization.count({ where: { organizationId, role: 'SUPERADMIN' } })).toBe(2);
+    } finally {
+      await b.userOrganization.deleteMany({ where: membership });
+      await b.user.delete({ where: { id: userId } });
+    }
+  });
+
+  const legacy = () => ({
+    organizationId, subscriptionTier: 'STANDARD', totalChannels: 3, period: 'MONTHLY',
+  } as const);
+  const attempt = (service: HostedPilot, stage: string) => stage === 'approve'
+    ? service.changeApproval(request(), 0, new Date(Date.now() + 60_000), note)
+    : service.reserve(request());
+
+  async function waitForBlock(db: Prisma.TransactionClient, waiter: number, blocker: number) {
+    const limit = Date.now() + 2500;
+    do {
+      const [state] = await db.$queryRaw<{ waiting: boolean }[]>`
+        SELECT ${blocker}::int = ANY(pg_blocking_pids(${waiter}::int)) AS waiting`;
+      if (state.waiting) return;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    } while (Date.now() < limit);
+    throw Error(`Expected PostgreSQL backend ${waiter} to wait for ${blocker}`);
+  }
+
+  describe.each(['approve', 'reserve'])('%s with upstream subscription', stage => {
+    beforeEach(async () => {
+      if (stage === 'reserve') await approve();
+    });
+
+    async function evidence() {
+      const filter = { where: where() };
+      return {
+        pilot: await b.oursHostedPilot.findUniqueOrThrow(filter),
+        changes: await b.oursHostedChange.findMany({ ...filter, orderBy: { revision: 'asc' } }),
+        pages: await b.oursCheckoutReservation.findMany(filter),
+      };
+    }
+
+    it('refuses an insert committed after the candidate read without changing any evidence', async () => {
+      const before = await evidence();
+      const tapped = a.$extends({ query: { userOrganization: {
+        async findMany({ args, query }) {
+          const owners = await query(args);
+          expect(owners).toMatchObject([{ userId: ownerId, disabled: false }]);
+          await b.subscription.create({ data: legacy() });
+          if (stage === 'reserve') expect(await peer.canPurchase(request())).toBe(false);
+          return owners;
+        },
+      } } });
+      const result = await attempt(new HostedPilot(tapped as unknown as PrismaClient, digest), stage);
+      expect(await b.subscription.count({ where: where() })).toBe(1);
+      expect(await evidence()).toEqual(before);
+      expect(result).toBe(stage === 'approve' ? false : null);
+    });
+
+    it('sees the insert when the organisation lock waits for its commit', async () => {
+      const before = await evidence();
+      let pending: ReturnType<typeof attempt> | undefined;
+      try {
+        await b.$transaction(async tx => {
+          await tx.subscription.create({ data: legacy() });
+          pending = attempt(gate, stage);
+          await waitForBlock(tx, aPid, bPid);
+        });
+      } catch (error) {
+        await pending?.catch(() => {});
+        throw error;
+      }
+      expect(await pending).toBe(stage === 'approve' ? false : null);
+      expect(await evidence()).toEqual(before);
+    });
+
+    it('holds back a later insert through the final audit', async () => {
+      const observer = new PrismaClient({ datasources: { db: { url } } });
+      let insert: Promise<unknown> | undefined;
+      try {
+        const tapped = a.$extends({ query: { oursHostedChange: {
+          async create({ args, query }) {
+            const audit = await query(args);
+            insert = b.subscription.create({ data: legacy() }).then(row => row.id);
+            await waitForBlock(observer, bPid, aPid);
+            return audit;
+          },
+        } } });
+        const result = await attempt(new HostedPilot(tapped as unknown as PrismaClient, digest), stage);
+        expect(await insert).toBeTruthy();
+        expect(await peer.canPurchase(request())).toBe(false);
+        if (stage === 'reserve') {
+          expect(typeof result).toBe('string');
+          await check(result as string, true);
+        } else {
+          expect(result).toBe(true);
+          expect(await evidence()).toMatchObject({
+            pilot: { revision: 1, approvedUntil: expect.any(Date), reservationId: null },
+            changes: [{ action: 'enrol' }, { action: 'approve', revision: 1 }], pages: [],
+          });
+        }
+      } finally {
+        await insert?.catch(() => {});
+        await observer.$disconnect();
+      }
+    });
   });
 
   // B holds SHARE, which admits readers but conflicts with the RowExclusiveLock

@@ -25,8 +25,10 @@ async function admissionOpen() {
 }
 
 export default async function TrialPage() {
-  if (!trialPageEnabled() || (process.env.OURS_PUBLIC_TRIAL_CAP === '2' && !(await admissionOpen()))) {
+  // OURS (2026-12-17): only the open one-send form offers direct code entry.
+  const singleSend = process.env.OURS_PUBLIC_TRIAL_CAP === '2';
+  if (!trialPageEnabled() || (singleSend && !(await admissionOpen()))) {
     notFound();
   }
-  return <TrialRegistration />;
+  return <TrialRegistration allowExistingCode={singleSend} />;
 }

@@ -34,7 +34,7 @@ function scope(target: Target) {
   return 'stripe:fixture:' + target.account;
 }
 
-async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string) {
+async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string, write: boolean) {
   const { organizationId } = plan;
   if (plan.plan !== 'trial' || plan.paymentProvider !== 'none' || plan.externalId !== null ||
       plan.billingRevision !== 0 || plan.standardPeriodRequired !== null || plan.standardPaidFrom ||
@@ -42,17 +42,30 @@ async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string
       !plan.trialEndsAt || plan.startedAt > new Date() || plan.trialEndsAt <= plan.startedAt ||
       +plan.trialEndsAt - +plan.startedAt > 14 * 86400_000 + 3600_000) return false;
 
-  const owners = await tx.userOrganization.findMany({
-    where: { organizationId, role: 'SUPERADMIN' },
+  // OURS (2026-12-17): reject an invalid candidate before taking wider locks.
+  // Only the fresh read below can authorise a write.
+  if (write) {
+    const candidates = await tx.userOrganization.findMany({
+      where: { organizationId, role: 'SUPERADMIN' },
+      select: { id: true, userId: true, disabled: true }, take: 2,
+    });
+    const candidate = candidates[0];
+    if (candidates.length !== 1 || candidate.userId !== ownerId || candidate.disabled ||
+        !await lockEvidence(tx, organizationId, ownerId, candidate.id)) return false;
+  }
+  const org = await tx.organization.findUnique({
+    where: { id: organizationId },
     select: {
-      userId: true, disabled: true, user: { select: { activated: true, deletedAt: true } },
-      organization: { select: { deletedAt: true, paymentId: true, subscription: { select: { id: true } } } },
+      deletedAt: true, paymentId: true, subscription: { select: { id: true } },
+      users: {
+        where: { role: 'SUPERADMIN' }, take: 2,
+        select: { userId: true, disabled: true, user: { select: { activated: true, deletedAt: true } } },
+      },
     },
   });
-  const owner = owners[0];
-  if (owners.length !== 1 || owner.userId !== ownerId || owner.disabled || !owner.user.activated ||
-      owner.user.deletedAt || owner.organization.deletedAt || owner.organization.paymentId !== null ||
-      owner.organization.subscription) return false;
+  if (!org || org.deletedAt || org.paymentId !== null || org.subscription || org.users.length !== 1) return false;
+  const owner = org.users[0];
+  if (owner.userId !== ownerId || owner.disabled || !owner.user.activated || owner.user.deletedAt) return false;
   const where = { organizationId };
   return await tx.oursUsageCounter.count({ where: {
     ...where, period: 'lifetime', used: 1, metric: { in: ['publicTrialSignups', 'schedulerTrialSignups'] },
@@ -60,27 +73,29 @@ async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string
     !await tx.oursCheckoutReservation.count({ where });
 }
 
-// Snapshot reads prevent mixing two versions of eligibility. For a grant or
-// spend, also hold the rows that can change outside the plan lock until commit.
-// A change since the snapshot aborts the transaction. Locking the organisation
-// FOR UPDATE also conflicts with new membership/subscription FK checks.
-async function lockEvidence(tx: Tx, organizationId: string, ownerId: string) {
+// The plan lock serialises our billing, checkout and closure writers. Upstream
+// membership and Subscription inserts take a foreign-key lock on Organization.
+// Take its conflicting lock in a separate statement so Read Committed sees
+// inserts that won the wait. Lock every membership (including possible role
+// promotions), the candidate user and both unique markers through the audit.
+async function lockEvidence(tx: Tx, organizationId: string, ownerId: string, membershipId: string) {
+  const org = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Organization" WHERE id = ${organizationId} FOR UPDATE`;
+  if (!org.length) return false;
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT m.id FROM "Organization" o
-    JOIN "UserOrganization" u ON u."organizationId" = o.id
-    JOIN "User" a ON a.id = u."userId"
-    JOIN ours_usage_counter m ON m."organizationId" = o.id
-    WHERE o.id = ${organizationId} AND a.id = ${ownerId}
+    SELECT u.id FROM "UserOrganization" u
+    JOIN "User" a ON a.id = ${ownerId}
+    JOIN ours_usage_counter m ON m."organizationId" = u."organizationId"
+    WHERE u."organizationId" = ${organizationId}
       AND m.period = 'lifetime' AND m.metric IN ('publicTrialSignups', 'schedulerTrialSignups')
-    ORDER BY m.metric FOR UPDATE OF o FOR SHARE OF u, a, m`;
-  return rows.length === 2;
+    ORDER BY u.id, m.metric FOR SHARE OF u, a, m`;
+  return rows.filter(row => row.id === membershipId).length === 2;
 }
 
 async function eligible(tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot, write: boolean) {
   return pilot.reservationId === null &&
     +pilot.trialStartedAt === +plan.startedAt && +pilot.trialEndsAt === +plan.trialEndsAt &&
-    await originalTrial(tx, plan, pilot.ownerId) &&
-    (!write || await lockEvidence(tx, pilot.organizationId, pilot.ownerId)) && pilot.trialEndsAt > new Date();
+    await originalTrial(tx, plan, pilot.ownerId, write) && pilot.trialEndsAt > new Date();
 }
 
 type Change = { action: 'approve' | 'revoke' | 'reserve'; afterUntil: Date | null; reservationId?: string };
@@ -118,7 +133,7 @@ async function enrolTrial(tx: Tx, organizationId: string, ownerId: string, hoste
   if (!(await tx.oursPlanSubscription.updateMany({ where, data: { updatedAt: new Date() } })).count) throw new RefuseEnrolment();
   const plan = await tx.oursPlanSubscription.findUnique({ where });
   // Roll back the lock write too for a reviewer or a losing workspace.
-  if (!plan || !await originalTrial(tx, plan, ownerId) || plan.trialEndsAt <= new Date()) {
+  if (!plan || !await originalTrial(tx, plan, ownerId, true) || plan.trialEndsAt <= new Date()) {
     throw new RefuseEnrolment();
   }
   // The enum primary key arbitrates different organisations racing for the only slot.
@@ -145,7 +160,7 @@ export class HostedPilot {
     return this.db.$transaction(async tx => {
       await enrolTrial(tx, organizationId, ownerId, hostedScope, note);
       return true;
-    }, { isolationLevel: 'RepeatableRead' }).catch(error => {
+    }, { isolationLevel: 'ReadCommitted' }).catch(error => {
       if (error instanceof RefuseEnrolment || contention(error)) return false;
       throw error;
     });
@@ -153,8 +168,7 @@ export class HostedPilot {
 
   // All writes take the same plan lock as closure, billing and legacy checkout
   // before reading the slot. Even a stale tab must name the approved revision.
-  // Receipt replay and emergency revocation can still follow a concurrent
-  // plan writer. Only new grants and preflights need a fixed snapshot.
+  // Preflight is a read-only snapshot. Grants recheck under evidence locks.
   private async withPilot<T extends boolean | string>(
     target: Target, mode: 'read' | 'grant' | 'update',
     run: (tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot) => Promise<T>
@@ -171,7 +185,7 @@ export class HostedPilot {
       const pilot = await tx.oursHostedPilot.findUnique({ where: { ...where, ownerId } });
       if (!plan || !pilot || pilot.planId !== plan.id) return false;
       return run(tx, plan, pilot);
-    }, { isolationLevel: mode === 'update' ? 'ReadCommitted' : 'RepeatableRead' }).catch(error => {
+    }, { isolationLevel: mode === 'read' ? 'RepeatableRead' : 'ReadCommitted' }).catch(error => {
       if (error instanceof ApprovalExpired || (mode === 'grant' && contention(error))) return false as const;
       throw error;
     });
