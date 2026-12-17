@@ -77,23 +77,25 @@ const hasPublicTrialTriple = (env: Env) =>
   env.OURS_TRIAL_ONLY === 'true' &&
   env.DISABLE_REGISTRATION === 'true';
 
-// Self-service public trial sign-up for normal visitors (/auth and sign-in
-// links) is active only when all three server flags are strictly 'true' and
-// OURS_TRIAL_TEST_UNTIL is absent. Never reads any secret.
+// OURS (2026-12-17): keep the private route out of the public sign-in
+// options even when the deadline has been omitted. Never read the digest.
 export const publicTrialsEnabled = (env: Env = process.env) =>
-  hasPublicTrialTriple(env) && env.OURS_TRIAL_TEST_UNTIL === undefined;
+  hasPublicTrialTriple(env) && env.OURS_TRIAL_TEST_UNTIL === undefined &&
+  env.OURS_PUBLIC_TRIAL_CAP !== '2' && env.OURS_TRIAL_PILOT_APPROVED === undefined;
 
-// Direct /auth/trial route: follows publicTrialsEnabled() when
-// OURS_TRIAL_TEST_UNTIL is absent. When OURS_TRIAL_TEST_UNTIL is defined
-// (controlled one-place rehearsal), renders only while all three flags are
-// strictly 'true', OURS_PUBLIC_TRIAL_CAP is exactly '1', and
-// OURS_TRIAL_TEST_UNTIL is a valid, unexpired UTC ISO timestamp. Never reads
-// OURS_TRIAL_TEST_EMAIL_SHA256 or any other secret.
 export const trialPageEnabled = (env: Env = process.env, now = Date.now()) => {
   if (!hasPublicTrialTriple(env)) return false;
+  const cap = env.OURS_PUBLIC_TRIAL_CAP;
   const untilRaw = env.OURS_TRIAL_TEST_UNTIL;
-  if (untilRaw === undefined) return true;
-  if (env.OURS_PUBLIC_TRIAL_CAP !== '1') return false;
+  if (cap === '2') {
+    const budget = env.OURS_TRIAL_CODE_CAP;
+    if (env.OURS_TRIAL_PILOT_APPROVED !== 'true' || env.OURS_HOSTED_TRIAL_GUARD !== 'true' ||
+        !budget || !/^[1-9]\d*$/.test(budget) || Number(budget) > 2_147_483_647) return false;
+  } else {
+    if (env.OURS_TRIAL_PILOT_APPROVED !== undefined) return false;
+    if (untilRaw === undefined) return true;
+    if (cap !== '1') return false;
+  }
   const untilMs = parseTrialTestUntil(untilRaw);
   return untilMs !== null && now < untilMs;
 };

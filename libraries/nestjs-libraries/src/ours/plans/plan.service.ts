@@ -200,9 +200,14 @@ export const planStatus = (
 export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels' | 'trackedSearches') =>
   offersFor(current).find((p) => p.limits[key] > current.limits[key]);
 
+// OURS (2026-12-17): distinguish the resolved scheduler trial from the
+// ordinary trial without changing its persisted plan key or counters.
+const schedulingTrial = schedulerTrial(TRIAL_PLAN);
+
 // Do not convert an existing subscriber between the test and legacy families.
 // Scheduler Stripe tests allow a fresh purchase only after a permanent end.
 const offersFor = (plan: PlanDefinition) => {
+  if (plan === schedulingTrial && !schedulerTestMode()) return [];
   if (plan.key !== TRIAL_PLAN_KEY && !!schedulerPlan(plan.key) !== schedulerTestMode()) return [];
   if (schedulerPlan(plan.key) && billingMode() === 'stripe') return [];
   return checkoutPlans();
@@ -322,14 +327,15 @@ export class PlanService {
       const sandbox = await this.sandboxFor(orgId);
       return sandboxPlan(await autumnCall(() => sandbox.read()), now);
     }
-    const row =
-      (await this._planRepository.getPlan(orgId)) ||
-      (await this._planRepository.startTrial(
-        orgId,
-        dayjs(now).add(trialDays(), 'day').toDate()
-      ));
+    const existing = await this._planRepository.getPlan(orgId);
+    const pilot = (!existing || existing.plan === TRIAL_PLAN_KEY) &&
+      'schedulerTrialSignups' in (await this._planRepository.getUsage(orgId, 'lifetime'));
+    const row = existing || await this._planRepository.startTrial(
+      orgId,
+      dayjs(now).add(pilot ? 14 : trialDays(), 'day').toDate()
+    );
     let plan = schedulerPlan(row.plan) ?? findPlan(row.plan);
-    if (plan === TRIAL_PLAN && schedulerTestMode()) plan = schedulerTrial(TRIAL_PLAN);
+    if (plan === TRIAL_PLAN && (pilot || schedulerTestMode())) plan = schedulingTrial;
     if (!plan) {
       // a plan key was renamed in plans.config.ts: never lock the owner out
       this._logger.warn(`Unknown plan "${row.plan}" for org=${orgId}, using ${PAID_PLANS[0].key}`);
@@ -534,7 +540,7 @@ export class PlanService {
     const provider = autumn ? null : paymentProviderFor(mode);
     const offers = offersFor(plan);
     const trialOnly = !autumn && trialOnlyMode();
-    const scheduler = !autumn && (!!schedulerPlan(plan.key) || (plan.key === TRIAL_PLAN_KEY && schedulerTestMode()));
+    const scheduler = !autumn && (!!schedulerPlan(plan.key) || plan === schedulingTrial);
     const pending = canManage && provider?.manageUrl && row.paymentProvider === 'none'
       ? await this._planRepository.billingForManagement(orgId, provider.name)
       : null;

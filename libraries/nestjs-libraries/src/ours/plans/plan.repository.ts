@@ -1243,7 +1243,7 @@ export class PlanRepository {
 
   // Takes one unit if any is left, in a single conditional update, so double
   // clicks and parallel requests can't go past the limit.
-  async claim(orgId: string, period: string, metric: string, limit: number) {
+  async claim(orgId: string, period: string, metric: string, limit: number, minimum = 0) {
     try {
       await this._usage.model.oursUsageCounter.upsert({
         where: {
@@ -1260,8 +1260,8 @@ export class PlanRepository {
       }
     }
     const { count } = await this._usage.model.oursUsageCounter.updateMany({
-      // OURS (2026-12-15): a corrupt negative count must never grant extra sends.
-      where: { organizationId: orgId, period, metric, used: { gte: 0, lt: limit } },
+      // OURS (2026-12-17): the pilot must claim exactly the reviewed next unit.
+      where: { organizationId: orgId, period, metric, used: { gte: Math.max(0, minimum), lt: limit } },
       data: { used: { increment: 1 } },
     });
     return count === 1;

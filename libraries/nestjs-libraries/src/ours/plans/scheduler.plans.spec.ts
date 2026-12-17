@@ -172,3 +172,27 @@ it('refuses a legacy subscription, mismatched customer or incomplete Stripe list
   await expect(buy()).rejects.toMatchObject({ status: 502 });
   expect(create).not.toHaveBeenCalled();
 });
+
+// OURS (2026-12-17): closing admission does not change any workspace's plan.
+it('restricts the scheduler pilot alone, including when the reviewer has a channel marker', async () => {
+  const { plans, repo } = service(3);
+  repo.getUsage = async (org?: string, period?: string) => period === 'lifetime'
+    ? { publicTrialSignups: 1, ...(org === 'pilot' && { schedulerTrialSignups: 1 }) } : {};
+  vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+  for (const admission of ['true', 'false']) {
+    vi.stubEnv('OURS_PUBLIC_TRIALS', admission);
+    expect(await plans.overview('pilot', true)).toMatchObject({
+      scheduler: true, channels: { limit: 3 }, usage: [{ key: 'postsScheduled', limit: 15 }],
+      plans: [], billing: { canChange: false },
+    });
+    for (const metric of AI_METRICS) await expect(plans.claim('pilot', metric)).rejects.toMatchObject({ status: 403 });
+    await expect(plans.assertCanSpendOnSearchData('pilot')).rejects.toMatchObject({ status: 403 });
+    await expect(plans.assertCanTrackSearches('pilot')).resolves.toMatchObject({ limit: 0 });
+    await expect(plans.assertCanAddChannel('pilot')).rejects.toMatchObject({ status: 403 });
+    expect((await plans.current('reviewer')).plan).toBe(TRIAL_PLAN);
+    expect((await plans.overview('reviewer', true)).scheduler).toBeUndefined();
+    await expect(plans.assertCanSpendOnSearchData('reviewer')).resolves.toBeUndefined();
+  }
+  vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+  await expect(plans.changePlan('pilot', 'starter', true)).rejects.toMatchObject({ status: 403 });
+});
