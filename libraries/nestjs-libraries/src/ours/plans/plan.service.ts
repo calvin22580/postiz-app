@@ -33,7 +33,7 @@ import {
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { needsStandardPeriod, paidNow, paymentNeeded, type StandardRow } from './standard.period';
+import { needsStandardPeriod, paidNow, paymentNeeded, type StandardReservation, type StandardRow } from './standard.period';
 import { schedulerPlan, schedulerTrial } from './scheduler.plans';
 import { BillingUpdate, CheckoutOutcome, paymentProviderFor } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
@@ -67,7 +67,8 @@ const reservation = Symbol('Autumn reservation');
 export interface UsageTicket {
   metric: MeteredKey;
   period: string | null;
-  standardPaidThrough?: Date;
+  // OURS (2026-12-17): local only, never include the subscription in receipts.
+  standardReservation?: StandardReservation;
   [reservation]?: {
     orgId: string;
     hold: AutumnHold;
@@ -101,7 +102,10 @@ function sandboxPlan(snapshot: AutumnSnapshot, now: Date): CurrentPlan {
     (Object.keys(plan.limits) as (keyof typeof limits)[]).some((key) => !Number.isFinite(limits[key]) || limits[key] < 0)
   ) throw sandboxUnavailable();
   return {
-    row: { plan: planKey, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, standardPaidFrom: null, standardPaidThrough: null, autumn: snapshot },
+    row: {
+      plan: planKey, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, autumn: snapshot,
+      standardPeriodRequired: null, standardPaidFrom: null, standardPaidThrough: null,
+    },
     plan: { ...plan, limits },
     status: status === 'unstarted' || (status === 'trial' && !(trialEndsAt > now)) ? 'trial-ended' : status,
   };
@@ -393,14 +397,16 @@ export class PlanService {
       if (!hold) throw sandboxUnavailable();
       return { metric, period: null, [reservation]: { orgId, sandbox, hold } };
     }
-    const standard = needsStandardPeriod(row);
+    const standard = needsStandardPeriod(row) ? {
+      externalId: row.externalId, standardPaidFrom: row.standardPaidFrom, standardPaidThrough: row.standardPaidThrough,
+    } : undefined;
     const claimed = standard
-      ? await this._planRepository.claimStandard(orgId, period.key, metric, plan.limits[metric], row)
+      ? await this._planRepository.claimStandard(orgId, period.key, metric, plan.limits[metric], standard)
       : await this._planRepository.claim(orgId, period.key, metric, plan.limits[metric]);
     if (!claimed) {
       throw new HttpException(limitMessage(plan, metric, period.end), PLAN_LIMIT_STATUS);
     }
-    return { metric, period: period.key, ...(standard && { standardPaidThrough: period.end }) };
+    return { metric, period: period.key, ...(standard && { standardReservation: standard }) };
   }
 
   // How much of a monthly allowance is used, for a screen that shows it

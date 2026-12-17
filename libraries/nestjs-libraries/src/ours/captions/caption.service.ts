@@ -596,10 +596,10 @@ export class CaptionService {
         throw new Error(`post validation failed: ${refused || validation?.errors}`);
       }
       // OURS (2026-12-17): roll back if rendering outlives the paid period.
-      const [created] = ticket.period === null || ticket.standardPaidThrough
+      const [created] = ticket.period === null || ticket.standardReservation
         ? await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {
             // A later workflow error must not reopen approval of a saved post.
-            const result = await this._calendar.save(orgId, undefined, write, undefined, undefined, ticket.standardPaidThrough);
+            const result = await this._calendar.save(orgId, undefined, write, undefined, undefined, ticket.standardReservation);
             postId = savedRootId(result);
             return result;
           })

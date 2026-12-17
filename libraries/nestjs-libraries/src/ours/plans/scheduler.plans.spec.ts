@@ -264,6 +264,7 @@ it('requires the verified interval before enabling local Stripe Standard', () =>
   vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
   expect(planStatus(paid, standardPaidThrough)).toBe('ended');
   enable();
-  expect(planStatus(row, standardPaidThrough)).toBe('active');
+  expect(planStatus(row, standardPaidThrough)).toBe('ended');
+  expect(planStatus({ ...row, standardPeriodRequired: false }, standardPaidThrough)).toBe('active');
   expect(planStatus(paid, standardPaidThrough)).toBe('ended');
 });

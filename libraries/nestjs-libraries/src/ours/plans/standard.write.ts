@@ -3,14 +3,14 @@
 import { HttpException } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
-import { needsStandardPeriod, paidNow, paymentNeeded } from './standard.period';
+import { needsStandardPeriod, paidNow, paymentNeeded, type StandardReservation } from './standard.period';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
 type Tx = Prisma.TransactionClient;
 type Store = Pick<PrismaClient, 'oursPlanSubscription' | '$transaction'>;
 const select = {
   plan: true, paymentProvider: true, externalId: true, closedAt: true,
-  standardPaidFrom: true, standardPaidThrough: true,
+  standardPeriodRequired: true, standardPaidFrom: true, standardPaidThrough: true,
 } as const;
 
 export async function lockStandard(tx: Tx, organizationId: string) {
@@ -20,8 +20,15 @@ export async function lockStandard(tx: Tx, organizationId: string) {
   });
 }
 
-export function requirePayment(row: Awaited<ReturnType<typeof lockStandard>>) {
+// OURS (2026-12-17): check the same immutable reservation at claim and
+// save. A replacement can overlap the old dates, even down to the second.
+export function requirePayment(row: Awaited<ReturnType<typeof lockStandard>>, reserved?: StandardReservation) {
   if (row.closedAt || !paidNow(row, new Date())) throw new HttpException(paymentNeeded, 403);
+  if (reserved && (
+    row.externalId !== reserved.externalId ||
+    row.standardPaidFrom.getTime() !== reserved.standardPaidFrom.getTime() ||
+    row.standardPaidThrough.getTime() !== reserved.standardPaidThrough.getTime()
+  )) throw new HttpException(paymentNeeded, 403);
 }
 
 // Keep other catalogues on their original write path. A calendar save

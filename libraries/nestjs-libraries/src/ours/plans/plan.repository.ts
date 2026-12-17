@@ -1,15 +1,17 @@
 // OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
-import { HttpException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { lockStandard, requirePayment } from './standard.write';
-import { paymentNeeded, type StandardRow } from './standard.period';
+import { SCHEDULER_STANDARD } from './scheduler.plans';
+import { acceptsStandardPeriod, type StandardReservation, type StandardRow } from './standard.period';
 import { Prisma, Role } from '@prisma/client';
 import { createHash } from 'crypto';
 import dayjs from 'dayjs';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import {
   keepsBillingDate,
+  schedulerTestMode,
   LOCAL_PAYMENT_PROVIDERS,
   KNOWN_PAID_PLANS,
   TRIAL_PLAN_KEY,
@@ -74,8 +76,11 @@ type BillingOutcome =
   // record for this one; the plan stays on it until a person looks
   | { result: 'held'; other: string };
 
-const noStandardPeriod: Pick<StandardRow, 'standardPaidFrom' | 'standardPaidThrough'> = { standardPaidFrom: null, standardPaidThrough: null };
+const noStandardPeriod: Pick<StandardRow, 'standardPaidFrom' | 'standardPaidThrough' | 'standardPeriodRequired'> = {
+  standardPaidFrom: null, standardPaidThrough: null, standardPeriodRequired: null,
+};
 const planSelect = {
+  standardPeriodRequired: true,
   standardPaidFrom: true,
   standardPaidThrough: true,
   plan: true,
@@ -581,13 +586,24 @@ export class PlanRepository {
           return decided({ result: 'closed' });
         }
         const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
-        if (row?.paymentProvider === paymentProvider && row.externalId === externalId && row.plan === update.planKey) {
-          // OURS (2026-12-17): advance only on a verified new interval.
+        // OURS (2026-12-17): never reclassify an existing Standard
+        // subscription as a sandbox purchase after a mode change or end.
+        const same = row?.paymentProvider === paymentProvider && row.externalId === externalId;
+        const standard = paymentProvider === 'stripe' && update.planKey === SCHEDULER_STANDARD.key;
+        const period = update.standardPeriod;
+        const sandbox = standard && !period && schedulerTestMode() &&
+          (!same || row.standardPeriodRequired === false);
+        if (same && standard) {
+          const matches = period ? acceptsStandardPeriod(row, period)
+            : sandbox && !row.standardPaidFrom && !row.standardPaidThrough;
+          if (!matches) return decided({ result: 'unchanged' });
+        }
+        if (same && row.plan === update.planKey) {
           // Never change startedAt or clear counters for a duplicate.
-          const period = update.standardPeriod;
-          if (period && (!row.standardPaidThrough || period.standardPaidThrough > row.standardPaidThrough)) {
+          if (period && (!row.standardPaidFrom || !row.standardPaidThrough ||
+              period.standardPaidThrough > row.standardPaidThrough)) {
             await tx.oursPlanSubscription.update({
-              where: { organizationId: orgId }, data: period, select: { id: true },
+              where: { organizationId: orgId }, data: { ...period, standardPeriodRequired: true }, select: { id: true },
             });
           }
           return decided({ result: 'unchanged' });
@@ -607,7 +623,8 @@ export class PlanRepository {
           where: { organizationId: orgId },
           data: {
             plan: update.planKey,
-            ...(update.standardPeriod ?? noStandardPeriod),
+            ...(period ?? noStandardPeriod),
+            standardPeriodRequired: standard ? !sandbox : null,
             paymentProvider,
             externalId,
             trialEndsAt: null,
@@ -1258,7 +1275,12 @@ export class PlanRepository {
     if (ends || moves) {
       await tx.oursPlanSubscription.update({
         where: { organizationId: orgId },
-        data: { plan: TRIAL_PLAN_KEY, paymentProvider, externalId, trialEndsAt: endedAt },
+        data: {
+          plan: TRIAL_PLAN_KEY, paymentProvider, externalId, trialEndsAt: endedAt,
+          // Stamp an undated pre-upgrade row before losing its only identifier.
+          ...(onIt && paymentProvider === 'stripe' && row.plan === SCHEDULER_STANDARD.key &&
+            row.standardPeriodRequired == null && { standardPeriodRequired: true }),
+        },
         select: { id: true },
       });
     }
@@ -1301,19 +1323,16 @@ export class PlanRepository {
 
   // OURS (2026-12-17): the paid interval, subscription and counter must
   // still agree after waiting for concurrent billing and usage writes.
-  claimStandard(orgId: string, period: string, metric: string, limit: number, standard: StandardRow) {
+  claimStandard(orgId: string, period: string, metric: string, limit: number, standard: StandardReservation) {
     return this._transaction.model.$transaction(async tx => {
       const row = await lockStandard(tx, orgId);
-      if (row.externalId !== standard.externalId ||
-          row.standardPaidFrom?.getTime() !== standard.standardPaidFrom?.getTime()) {
-        throw new HttpException(paymentNeeded, 403);
-      }
+      requirePayment(row, standard);
       const key = { organizationId: orgId, period, metric };
       await tx.oursUsageCounter.createMany({ data: [key], skipDuplicates: true });
       const result = await tx.oursUsageCounter.updateMany({
         where: { ...key, used: { gte: 0, lt: limit } }, data: { used: { increment: 1 } },
       });
-      requirePayment(row);
+      requirePayment(row, standard);
       return result.count === 1;
     });
   }

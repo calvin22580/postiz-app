@@ -408,6 +408,34 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     const [, firstReplay, secondReplay] = await Promise.all([peer.plans.claim(org, 'postsScheduled'), recovery(), recovery()]);
     expect([firstReplay, secondReplay]).toEqual([OK, OK]);
     expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+    // OURS (2026-12-17): a verified read repairs incomplete evidence
+    // without granting a fresh allowance or trusting the billing anchor.
+    const where = { organizationId: org };
+    const gaps: Prisma.OursPlanSubscriptionUpdateInput[] = [
+      { standardPaidFrom: null }, { standardPaidThrough: null }, { standardPaidFrom: null, standardPaidThrough: null },
+    ];
+    for (const missing of gaps) {
+      await main.db.oursPlanSubscription.update({ where, data: missing });
+      expect(await status(org)).toBe('ended');
+      invoice.status = 'open';
+      await recovery();
+      expect(await status(org)).toBe('ended');
+      invoice.status = 'paid';
+      if (!('standardPaidThrough' in missing) || !('standardPaidFrom' in missing)) {
+        // Still current and paid, but conflicts with the surviving boundary.
+        item.current_period_start = invoice.lines.data[0].period.start = inSeconds(through) + 1;
+        item.current_period_end = invoice.lines.data[0].period.end = inSeconds(next) + 1;
+        await recovery();
+        expect(await status(org)).toBe('ended');
+        item.current_period_start = invoice.lines.data[0].period.start = inSeconds(through);
+        item.current_period_end = invoice.lines.data[0].period.end = inSeconds(next);
+      }
+      expect(await recovery()).toEqual(OK);
+      expect((await peer.plans.current(org)).row).toMatchObject({
+        standardPaidFrom: through, standardPaidThrough: next, startedAt: started,
+      });
+      expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+    }
     // A recoverable end followed by proof for the same period must
     // neither reopen the free trial nor give the customer another month.
     read.mockResolvedValueOnce({ ...paid, status: 'unpaid' } as never);
@@ -541,6 +569,25 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await send(first, 'active');
     return { org, first, next, send, buy, overview, claim, allowance, create, list, checkoutEvent };
   };
+
+  it('isolates a confirmed four-plan Stripe purchase from the paid-period catalogue', async ({ onTestFinished }) => {
+    const { org, first, send, claim, allowance } = await returningScheduler(onTestFinished);
+    expect((await main.plans.current(org)).row).toMatchObject({
+      standardPeriodRequired: false, standardPaidFrom: null, standardPaidThrough: null,
+    });
+    await claim();
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
+    expect(await status(org)).toBe('ended');
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'test');
+    expect(await status(org)).toBe('ended');
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+    expect(await status(org)).toBe('active');
+    expect((await allowance()).used).toBe(1);
+    await send(first, 'canceled');
+    expect(await status(org)).toBe('ended');
+  });
 
   it('requires a permanent scheduler end and rejects a second open page across processes', async ({ onTestFinished }) => {
     const { first, next, send, buy, overview, create, checkoutEvent, list } = await returningScheduler(onTestFinished);

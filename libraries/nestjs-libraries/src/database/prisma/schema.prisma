@@ -2112,6 +2112,9 @@ model OursSeasonalSettings {
 // Separate from upstream's Subscription model, which stays untouched.
 model OursPlanSubscription {
   // OURS (2026-12-17): last verified Standard invoice, exclusive end.
+  // OURS (2026-12-17): false only for explicit four-plan test purchases.
+  // Preserve the distinction when an end replaces the plan key with trial.
+  standardPeriodRequired Boolean?
   standardPaidFrom    DateTime?
   standardPaidThrough DateTime?
   id              String    @id @default(uuid())

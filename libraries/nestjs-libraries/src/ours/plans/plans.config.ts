@@ -265,7 +265,7 @@ export const standardMode = () => {
     /^price_[a-zA-Z0-9_]+$/.test(env.OURS_STRIPE_STANDARD_PRICE_ID ?? '');
 };
 
-const schedulerTestMode = () => {
+export const schedulerTestMode = () => {
   if (!schedulerTestRequested() || standardRequested()) return false;
   const mode = billingMode();
   return mode === 'test' || (mode === 'stripe' && stripeTestKey());

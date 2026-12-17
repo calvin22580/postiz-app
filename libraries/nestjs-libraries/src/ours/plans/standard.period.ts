@@ -1,24 +1,43 @@
 // OURS (2026-12-17): Standard access is a paid invoice interval. Reading
 // the clock never creates a billing decision, a trial or another interval.
 import { SCHEDULER_STANDARD } from './scheduler.plans';
-import { standardRequested } from './plans.config';
+import { schedulerTestMode } from './plans.config';
 
 export type StandardRow = {
   plan: string;
   paymentProvider?: string;
   externalId?: string | null;
+  standardPeriodRequired?: boolean | null;
   standardPaidFrom?: Date | null;
   standardPaidThrough?: Date | null;
 };
 
 export const paymentNeeded = 'Payment for the current period hasn’t been confirmed. New scheduling and channel connections are paused. Check Plan and usage.';
 
-// The four-plan sandbox shares the key, but never writes invoice dates.
-// Keep enforcing recorded boundaries even after switching off checkout.
-// Retain dates on an ended subscription so late writes also see the end.
-export const needsStandardPeriod = (row: StandardRow) =>
-  row.paymentProvider === 'stripe' && (!!row.standardPaidFrom || !!row.standardPaidThrough ||
-    (standardRequested() && row.plan === SCHEDULER_STANDARD.key));
+// OURS (2026-12-17): old Stripe Standard rows have no marker. Only
+// an explicit four-plan purchase in its own sandbox may omit proof.
+// A cancellation changes the key to trial but keeps the marker and dates.
+export function needsStandardPeriod(row: StandardRow) {
+  if (row.paymentProvider !== 'stripe') return false;
+  if (row.standardPaidFrom || row.standardPaidThrough) return true;
+  if (row.plan !== SCHEDULER_STANDARD.key) return row.standardPeriodRequired != null;
+  const sandbox = row.standardPeriodRequired === false && row.externalId && schedulerTestMode();
+  return !sandbox;
+}
+
+export type StandardReservation = {
+  externalId: string;
+  standardPaidFrom: Date;
+  standardPaidThrough: Date;
+};
+
+// A fresh provider decision must agree with any surviving boundary.
+// Only a complete stored period can advance to a later renewal.
+export function acceptsStandardPeriod(row: StandardRow, proof: Omit<StandardReservation, 'externalId'>) {
+  const { standardPaidFrom: from, standardPaidThrough: through } = row;
+  if (from && through && proof.standardPaidThrough > through) return true;
+  return (!from || +from === +proof.standardPaidFrom) && (!through || +through === +proof.standardPaidThrough);
+}
 
 export const paidNow = (row: StandardRow, now: Date) =>
   row.paymentProvider === 'stripe' && row.plan === SCHEDULER_STANDARD.key && !!row.externalId &&

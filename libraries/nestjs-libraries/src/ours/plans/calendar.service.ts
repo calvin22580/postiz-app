@@ -68,7 +68,7 @@ export class CalendarService {
         const ticket = pending.get(post);
         const result = await this._calendar.save(
           orgId, before, write, before?.creationMethod === 'MCP' ? member : undefined,
-          { post, existing, session, attempt: attempts.get(post), requested }, ticket?.standardPaidThrough
+          { post, existing, session, attempt: attempts.get(post), requested }, ticket?.standardReservation
         );
         // The whole channel (root, replies, tags and sweep) committed. Later
         // failures, including another channel's, must not refund this one.
@@ -98,7 +98,7 @@ export class CalendarService {
       let ticket: UsageTicket;
       try {
         ticket = await this._plans.claim(orgId, 'postsScheduled');
-        const result = await this._calendar.save(orgId, post, write, undefined, undefined, ticket.standardPaidThrough);
+        const result = await this._calendar.save(orgId, post, write, undefined, undefined, ticket.standardReservation);
         if (ticket.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       } catch (error) {

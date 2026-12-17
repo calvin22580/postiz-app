@@ -96,12 +96,17 @@ the configuration and set `OURS_TRIAL_ONLY=true` to close new sales while
 retaining management, cancellations and verified renewals. Removing the
 selection stops new Standard grants and restores the default catalogue.
 
-Regenerate Prisma and apply the two nullable columns on our plan table
-in the disposable database. Only a verified Standard invoice supplies
-`standardPaidFrom` and `standardPaidThrough`. A pre-existing Stripe Standard
-row with no dates needs a fresh verified decision in this mode. Never
-backfill from the billing anchor. Keep the four-plan database separate
-because its Standard offer shares the key and has no invoice dates.
+<!-- OURS (2026-12-17): retain Standard identity through mode changes and end. -->
+Apply all three nullable columns to the disposable plan table and regenerate
+Prisma before starting any consumer. Only a verified Standard invoice supplies
+`standardPaidFrom` and `standardPaidThrough`. A partial interval needs a fresh
+decision matching the surviving boundary. Never backfill from the billing
+anchor. An unmarked Stripe Standard row requires proof in every mode.
+`standardPeriodRequired` survives cancellation. Only an explicit four-plan
+Stripe test purchase sets it to false and only that sandbox accepts the
+exemption. Keep the databases separate and recreate old sandbox fixtures.
+Reconcile any already-ended, undated Stripe trial rows before upgrade because
+the old plan key is no longer available.
 
 The end instant is exclusive. A missing or failed renewal pauses new
 scheduling and added connections at that instant. It does not cancel the
