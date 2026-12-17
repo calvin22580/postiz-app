@@ -2164,6 +2164,7 @@ model OursPlanSubscription {
 // it expired. Until then, account closure waits. Billing records with no
 // customer content.
 model OursCheckoutReservation {
+  ownerGrantId    String? @db.Uuid // OURS (2026-12-17): exact Page grant at offline reservation
   // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
   hostedScope     String?
   hostedPilot     OursHostedPilot? @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
@@ -2740,6 +2741,7 @@ model OursOwnerPayment {
 // OURS (2026-12-17): a signed dispute identifies the account and payment
 // before we can attribute it to an invoice or even a customer.
 model OursOwnerDispute {
+  amountCents    Int? // OURS (2026-12-17): older notices admitted only the full USD amount
   organizationId String
   ownerId        String
   hostedScope    String

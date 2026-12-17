@@ -2,7 +2,7 @@
 import type { OursBillingSubscription, OursCheckoutReservation, OursPlanSubscription, Prisma } from '@prisma/client';
 import Stripe from 'stripe';
 import { fixtureInvoice, invoiceSubscriptionId } from './plan.stripe';
-import { ownerFixture, OWNER_ACCOUNT, OWNER_PRICE, OWNER_SCOPE } from './owner.fixture';
+import { lockOwnerGrant, ownerFixture, OWNER_ACCOUNT, OWNER_PRICE, OWNER_SCOPE } from './owner.fixture';
 import { customerFor, digest, matchesPage } from './owner.checkout';
 import { holdDispute, recordReversal, trackPayment, type PaymentKey, type Reversal } from './owner.reconciliation';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
@@ -250,6 +250,14 @@ export async function ownerPayment(raw: Buffer, signature: string) {
           +proof.paidFrom < Math.floor(+bound.createdAt / 1000) * 1000 ||
           await tx.oursOwnerPayment.count({ where: { ...where, invoiceId: proof.invoiceId, revision: { not: null } } })) return false;
 
+      // A shared URL outlives revocation. Keep the observed debit and the
+      // billing binding for cancellation, even if another grant is now active.
+      if (!bound.ownerGrantId || (await lockOwnerGrant(tx, identity))?.id !== bound.ownerGrantId) {
+        await tx.oursOwnerPayment.update({
+          where: { ...identity, paymentId: payment.paymentId }, data: { review: 'cancel-refund-review' },
+        });
+        return false;
+      }
       const revision = row.billingRevision + 1;
       if (renewal) {
         if (!receipt || !bound.settledAt || bound.outcome !== 'completed' || row.plan !== plan ||

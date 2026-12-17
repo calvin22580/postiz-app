@@ -5,6 +5,7 @@ import { statSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import Stripe from 'stripe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as capability from '../publishing/facebook.capability';
 import { checkedDeletionOrgs, holdDeletionOrgs } from '../erasure/account.deletion';
 import { customerFor, digest } from './owner.checkout';
 import { OWNER_ACCOUNT, OWNER_PRICE, OWNER_SCOPE, withOwnerFixture } from './owner.fixture';
@@ -20,6 +21,11 @@ const socket = dir && statSync(dir + '/.s.PGSQL.55737', { throwIfNoEntry: false 
 describe.skipIf(!socket)('signed offline owner reconciliation', () => {
   const organizationId = randomUUID(), ownerId = randomUUID(), reservationId = randomUUID();
   const where = { organizationId };
+  const ownerGrantId = randomUUID(), generation = randomUUID();
+  const destination = { organizationId, ownerId, integrationId: randomUUID(), pageId: '81202' };
+  const audit = { actor: 'fixture', reason: 'offline' };
+  const grant = { ...destination, ...audit, generation, membershipId: randomUUID(), boot: 'test', active: 'PILOT' as const };
+  const revoked: { active: null; revokedAt: Date } = { active: null, revokedAt: new Date() };
   const scope = { ...where, hostedScope: OWNER_SCOPE };
   const externalId = 'sub_fixture_test', customer = customerFor(reservationId);
   const metadata = { organizationId, ownerId, reservationId, plan: SCHEDULER_STANDARD.key, standardCustomer: customer };
@@ -84,6 +90,7 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
     read.mockReset();
     for (const [name, value] of Object.entries({
       OURS_OWNER_STANDARD_FIXTURE: OWNER_SCOPE, OURS_ADMISSION_FIXTURE: 'private', OURS_MANAGED_BOOT: 'test',
@@ -105,15 +112,20 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
     await db.oursHostedChange.create({ data: { ...scope, revision: 2, action: 'reserve', reservationId,
       actor: ownerId, changedAt: startedAt, reason: metadata.plan } });
     await db.oursPlanSubscription.create({ data: { ...scope, id: planId, plan: 'trial', startedAt, trialEndsAt } });
-    await db.oursCheckoutReservation.create({ data: { ...scope, id: reservationId, externalId,
+    await db.oursFacebookScope.create({ data: { ...where, ownerId, ...audit, generation, customer: true } });
+    await db.oursFacebookPilot.create({ data: destination });
+    await db.oursFacebookGrant.create({ data: { ...grant, id: ownerGrantId, connectedAt: startedAt } });
+    await db.oursCheckoutReservation.create({ data: { ...scope, id: reservationId, externalId, ownerGrantId,
       sessionDigest: digest('cs_fixture_1'), createdAt: startedAt, paymentProvider: 'stripe' } });
   });
   afterEach(async () => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     try {
       await db.$transaction([
-        db.oursOwnerDispute.deleteMany({ where }),
+        db.oursFacebookGrant.deleteMany({ where }), db.oursFacebookScope.deleteMany({ where }),
+        db.oursFacebookPilot.deleteMany({ where }), db.oursOwnerDispute.deleteMany({ where }),
         db.oursOwnerPayment.deleteMany({ where }), db.oursOwnerReceipt.deleteMany({ where }),
         db.oursBillingSubscription.deleteMany({ where }), db.oursCheckoutReservation.deleteMany({ where }),
         db.oursHostedChange.deleteMany({ where }), db.oursPlanSubscription.deleteMany({ where }),
@@ -179,6 +191,142 @@ describe.skipIf(!socket)('signed offline owner reconciliation', () => {
     id: 'dp_fixture_' + id, object: 'dispute', charge: 'ch_fixture_' + id, payment_intent: 'pi_fixture_' + id,
     livemode: false, amount: 2900, currency: 'usd', status: 'needs_response',
   });
+
+  it('holds a partial renewal dispute through lookup failure, redelivery and cancellation', () => run(async () => {
+    expect(await paid(bill('one'))).toBe(true);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime((start + month) * 1000);
+    const next = bill('two', start + month, true);
+    expect(await paid(next)).toBe(true);
+    const dispute = { ...disputeFor('two'), amount: 100 };
+    for (const invalid of [{ currency: 'gbp' }, { amount: -1 }, { amount: 1.5 }, { amount: 0 }]) {
+      expect(await deliver('charge.dispute.created', { ...dispute, ...invalid })).toBe(false);
+    }
+    expect(await db.oursOwnerDispute.count({ where })).toBe(0);
+    read.mockRejectedValueOnce(Error('unavailable'));
+    expect(await deliver('charge.dispute.created', dispute)).toBe(false);
+    expect(read).toHaveBeenCalledExactlyOnceWith(dispute.payment_intent);
+    expect(await db.oursOwnerDispute.findMany({ where })).toMatchObject([{
+      ...scope, ownerId, reservationId, paymentId: dispute.payment_intent, amountCents: 100, closedEventId: null,
+    }]);
+    expect(await payment('one')).toMatchObject({ review: null });
+    expect(await payment('two')).toMatchObject({ review: 'dispute-unverified', disputeId: dispute.id });
+    expect(await state()).toMatchObject({ plan: 'trial', trialEndsAt: new Date() });
+    expect(await paid(next)).toBe(false);
+    expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await deliver('charge.dispute.created', dispute)).toBe(true);
+    const closed = { ...dispute, status: 'lost' };
+    expect(await deliver('charge.dispute.closed', { ...closed, amount: 2900 })).toBe(false);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await deliver('charge.dispute.closed', closed)).toBe(true);
+    expect(await deliver('charge.dispute.created', dispute)).toBe(true);
+    expect(await payment('two')).toMatchObject({ review: null, disputeOutcome: 'lost' });
+    expect(await close()).toEqual(await owned());
+  }));
+
+  it('holds an unsupported dispute amount even after a signed close', () => run(async () => {
+    expect(await paid(bill('one'))).toBe(true);
+    const dispute = { ...disputeFor('one'), amount: 3000, status: 'lost' };
+    expect(await deliver('charge.dispute.closed', dispute)).toBe(false);
+    expect(await payment('one')).toMatchObject({ review: 'dispute-unverified', disputeOutcome: null });
+    expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+  }));
+
+  it.each(['missing', 'reconnected', 'boot'])('rejects a stale or absent grant binding (%s)', fault => run(async () => {
+    if (fault === 'missing') await db.oursCheckoutReservation.update({
+      where: { id: reservationId }, data: { ownerGrantId: null },
+    });
+    if (fault === 'reconnected') await db.oursFacebookScope.update({ where, data: { generation: randomUUID() } });
+    if (fault === 'boot') await db.oursFacebookGrant.update({ where: { id: ownerGrantId }, data: { boot: 'other' } });
+    expect(await paid(bill('one'))).toBe(false);
+    expect(await payment('one')).toMatchObject({ revision: null, review: 'cancel-refund-review' });
+    expect(await db.oursOwnerReceipt.count({ where })).toBe(0);
+    expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+  }));
+
+  it('keeps a partial loss on a revoked debit open for the remaining balance', () => run(async () => {
+    const first = bill('one'), dispute = { ...disputeFor('one'), amount: 100 };
+    await db.oursFacebookGrant.update({ where: { id: ownerGrantId }, data: revoked });
+    read.mockRejectedValueOnce(Error('unavailable'));
+    expect(await deliver('charge.dispute.created', dispute)).toBe(false);
+    expect(await paid(first)).toBe(false);
+    expect(await payment('one')).toMatchObject({ review: 'dispute-unverified', revision: null });
+    expect(await deliver('charge.dispute.closed', { ...dispute, status: 'lost' })).toBe(true);
+    expect(await cancel()).toBe(true);
+    expect(await payment('one')).toMatchObject({ review: 'unallocated', disputeOutcome: 'lost' });
+    expect(await refundOwnerPayment(organizationId, first.id, dispute.payment_intent)).toBe(false);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+  }));
+
+  it.each([false, true])('holds a revoked shared checkout, invoice first = %s', invoiceFirst => run(async () => {
+    await db.oursCheckoutReservation.update({ where: { id: reservationId }, data: { externalId: null } });
+    await db.oursFacebookGrant.update({ where: { id: ownerGrantId }, data: revoked });
+    // A replacement for the very same owner and Page must not authorise this URL.
+    await db.oursFacebookGrant.create({ data: { ...grant, connectedAt: new Date() } });
+    const first = bill('one');
+    const complete = () => deliver('checkout.session.completed', {
+      object: 'checkout.session', id: 'cs_fixture_1', metadata, mode: 'subscription', livemode: false,
+      customer, subscription: externalId, client_reference_id: organizationId, currency: 'usd',
+      status: 'complete', amount_total: 2900, payment_status: 'paid', invoice: first.id,
+    });
+    if (invoiceFirst) expect(await paid(first)).toBe(false);
+    expect(await complete()).toBe(false);
+    expect(await Promise.all([paid(first), complete()])).toEqual([false, false]);
+    expect(await state()).toMatchObject({ plan: 'trial', billingRevision: 0, standardPaidThrough: null });
+    expect(await db.oursOwnerReceipt.count({ where })).toBe(0);
+    expect(await db.oursOwnerPayment.findMany({ where })).toMatchObject([{
+      ...scope, ownerId, reservationId, externalId, paymentId: 'pi_fixture_one', invoiceId: first.id,
+      revision: null, review: 'cancel-refund-review', refundRequestedAt: null,
+    }]);
+    const returned = () => deliver('charge.refunded', charge('one', true));
+    await expect(refundOwnerPayment(organizationId, first.id, 'pi_fixture_one')).rejects.toThrow('response lost');
+    expect(await refundOwnerPayment(organizationId, first.id, 'pi_fixture_one')).toBe(false);
+    expect(refund).toHaveBeenCalledOnce();
+    if (invoiceFirst) expect(await returned()).toBe(true);
+    else expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    if (invoiceFirst) expect(await cancel()).toBe(true);
+    else expect(await returned()).toBe(true);
+    expect(await paid(first)).toBe(false);
+    expect(await close()).toEqual(await owned());
+  }));
+
+  it.each([false, true])('waits for competing grant revocation, renewal = %s', renewal => run(async () => {
+    if (renewal) {
+      expect(await paid(bill('one'))).toBe(true);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime((start + month) * 1000);
+    }
+    const before = await state(), receipt = await db.oursOwnerReceipt.findUnique({ where });
+    const next = bill('next', renewal ? start + month : start, renewal);
+    let settlement: Promise<boolean>;
+    await db.$transaction(async tx => {
+      await tx.oursFacebookGrant.update({ where: { id: ownerGrantId }, data: revoked });
+      const [writer] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      settlement = paid(next);
+      // Observe a real row lock wait, then let the revocation commit.
+      await vi.waitFor(async () => {
+        const [row] = await db.$queryRaw<{ waiting: boolean }[]>`
+          SELECT EXISTS(SELECT FROM pg_stat_activity WHERE ${writer.pid} = ANY(pg_blocking_pids(pid))
+            AND query LIKE '%ours_facebook_grant%') AS waiting`;
+        expect(row.waiting).toBe(true);
+      });
+    });
+    expect(await settlement).toBe(false);
+    expect(await paid(next)).toBe(false);
+    expect(await state()).toMatchObject({ plan: before.plan, billingRevision: before.billingRevision,
+      standardPaidFrom: before.standardPaidFrom, standardPaidThrough: before.standardPaidThrough });
+    expect(await db.oursOwnerReceipt.findUnique({ where })).toEqual(receipt);
+    expect(await payment('next')).toMatchObject({ revision: null, review: 'cancel-refund-review' });
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await cancel()).toBe(true);
+    await expect(close()).rejects.toMatchObject({ status: 409 });
+    expect(await deliver('charge.refunded', charge('next', true))).toBe(true);
+    expect(await close()).toEqual(await owned());
+  }));
 
   it('matches a signed dispute before first allocation when charge lookup failed', () => run(async () => {
     const first = bill('one'), dispute = disputeFor('one');

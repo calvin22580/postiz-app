@@ -66,7 +66,7 @@ export async function refundOwnerPayment(organizationId: string, invoiceId: stri
     if (disputeId && !await tx.oursOwnerDispute.count({ where: {
       ...where, reservationId, ownerId, paymentId, disputeId, chargeId: charge.id, closedEventId: { not: null },
     } })) return false;
-    if (review !== null && review !== 'unallocated') return false;
+    if (review !== null && review !== 'unallocated' && review !== 'cancel-refund-review') return false;
     return (await tx.oursOwnerPayment.updateMany({
       where: { ...key, externalId, reservationId, ownerId, refundRequestedAt: null, refundId: null,
         refundUnconfirmed: false, disputeId, disputeOutcome, revision, review },
@@ -84,7 +84,8 @@ export async function holdDispute(dispute: Stripe.Dispute, eventId: string) {
   const offline = ownerFixture();
   const paymentId = dispute.payment_intent, chargeId = dispute.charge;
   if (!offline || typeof paymentId !== 'string' || typeof chargeId !== 'string' ||
-      !/^ch_fixture_[a-zA-Z0-9]+$/.test(chargeId) || dispute.currency !== 'usd' || dispute.amount !== amount) return false;
+      !/^ch_fixture_[a-zA-Z0-9]+$/.test(chargeId) || dispute.currency !== 'usd' ||
+      !Number.isSafeInteger(dispute.amount) || dispute.amount <= 0 || dispute.amount > 2147483647) return false;
   return offline.db.$transaction(async tx => {
     const pilot = await tx.oursHostedPilot.findUnique({ where: { slot: 'STANDARD', hostedScope: OWNER_SCOPE } });
     if (!pilot?.reservationId) return false;
@@ -94,9 +95,10 @@ export async function holdDispute(dispute: Stripe.Dispute, eventId: string) {
     const key = { ...where, paymentId, reservationId: pilot.reservationId, ownerId: pilot.ownerId };
     const notice = await tx.oursOwnerDispute.upsert({
       where: disputeKey(key), update: {},
-      create: { ...key, chargeId, disputeId: dispute.id, eventId },
+      create: { ...key, chargeId, disputeId: dispute.id, amountCents: dispute.amount, eventId },
     });
-    if (notice.disputeId !== dispute.id || notice.chargeId !== chargeId) return false;
+    if (notice.disputeId !== dispute.id || notice.chargeId !== chargeId ||
+        (notice.amountCents ?? amount) !== dispute.amount) return false;
     let payment = await tx.oursOwnerPayment.findUnique({ where: key });
     if (!payment) {
       // A first receipt may predate the payment ledger.
@@ -125,7 +127,7 @@ export async function recordReversal(tx: Prisma.TransactionClient, row: OursPlan
   const data: Prisma.OursOwnerPaymentUpdateManyMutationInput = {};
   if (dispute) {
     if (dispute.object !== 'dispute' || dispute.livemode !== false || dispute.charge !== charge.id ||
-        dispute.payment_intent !== key.paymentId || dispute.currency !== 'usd' || dispute.amount !== amount ||
+        dispute.payment_intent !== key.paymentId || dispute.currency !== 'usd' || dispute.amount > amount ||
         !/^dp_fixture_[a-zA-Z0-9]+$/.test(dispute.id) ||
         (previous.disputeId && previous.disputeId !== dispute.id)) return false;
     if (previous.disputeOutcome && !closed) return true;
@@ -141,10 +143,11 @@ export async function recordReversal(tx: Prisma.TransactionClient, row: OursPlan
       });
       if (previous.disputeOutcome) return true;
       data.disputeOutcome = dispute.status;
-      // Winning a dispute over an unexplained debit doesn't explain it.
+      // A win or a partial loss cannot account for an unexplained debit.
       data.review = previous.refundUnconfirmed ? 'refund-unconfirmed' :
         previous.refundRequestedAt && !previous.refundId ? 'refund-pending' :
-        dispute.status === 'won' && !previous.revision && !previous.refundId ? 'unallocated' : null;
+        !previous.revision && !previous.refundId && (dispute.status === 'won' || dispute.amount < amount)
+          ? 'unallocated' : null;
     }
   } else {
     if (previous.disputeId) {

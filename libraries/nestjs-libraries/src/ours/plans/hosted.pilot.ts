@@ -98,10 +98,10 @@ async function lockEvidence(tx: Tx, organizationId: string, ownerId: string, mem
 }
 
 async function eligible(tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot, write: boolean) {
-  return pilot.reservationId === null &&
-    +pilot.trialStartedAt === +plan.startedAt && +pilot.trialEndsAt === +plan.trialEndsAt &&
-    await originalTrial(tx, plan, pilot.ownerId, write) &&
-    (pilot.hostedScope !== OWNER_SCOPE || await readyForSale(tx, pilot)) && pilot.trialEndsAt > new Date();
+  if (pilot.reservationId !== null || +pilot.trialStartedAt !== +plan.startedAt ||
+      +pilot.trialEndsAt !== +plan.trialEndsAt || !await originalTrial(tx, plan, pilot.ownerId, write)) return false;
+  const evidence = pilot.hostedScope === OWNER_SCOPE ? await readyForSale(tx, pilot) : {};
+  return pilot.trialEndsAt > new Date() && evidence;
 }
 
 type Change = { action: 'approve' | 'revoke' | 'reserve'; afterUntil: Date | null; reservationId?: string };
@@ -218,13 +218,14 @@ export class HostedPilot {
   private purchase(request: Purchase, reserve: boolean) {
     return this.withPilot(request, reserve ? 'grant' : 'read', async (tx, plan, pilot) => {
       if (request.planKey !== SCHEDULER_STANDARD.key || pilot.revision !== request.revision ||
-          !pilot.approvedUntil || !await eligible(tx, plan, pilot, reserve) ||
-          (pilot.hostedScope === OWNER_SCOPE && !await ownerSession(tx, pilot, request.auth))) return false;
+          !pilot.approvedUntil) return false;
+      const approval = await eligible(tx, plan, pilot, reserve);
+      if (!approval || (pilot.hostedScope === OWNER_SCOPE && !await ownerSession(tx, pilot, request.auth))) return false;
       const now = new Date();
       if (pilot.approvedUntil <= now) return false;
       if (!reserve) return true;
       const page = await tx.oursCheckoutReservation.create({
-        data: { organizationId: pilot.organizationId, hostedScope: pilot.hostedScope, paymentProvider: 'stripe' },
+        data: { organizationId: pilot.organizationId, hostedScope: pilot.hostedScope, paymentProvider: 'stripe', ...approval },
         select: { id: true },
       });
       await change(tx, pilot, { actor: pilot.ownerId, reason: request.planKey },

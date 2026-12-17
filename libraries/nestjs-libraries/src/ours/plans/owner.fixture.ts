@@ -108,29 +108,21 @@ export async function ownerSession(tx: Tx, owner: Owner, token: string | undefin
 export async function readyForSale(tx: Tx, owner: Owner) {
   const { organizationId, ownerId } = owner;
   const row = await consumed(tx, { organizationId, ownerId });
-  if (!row || !ownerFixture() || pilotBoot() !== process.env.OURS_MANAGED_BOOT) return false;
+  if (!row || !ownerFixture()) return false;
   const event = (action: string) => row.events.find(e => e.action === action);
   const first = event('firstLogin'), back = event('returnLogin');
   if (!event('closureReviewed') || !first || !back || first.actor !== ownerId || back.actor !== ownerId ||
       first.changedAt < row.closedAt || back.changedAt < first.changedAt) return false;
 
-  // Revocation updates this same row. Recheck after waiting and keep the
-  // grant through the approval or reservation commit.
-  const locked = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM ours_facebook_grant WHERE "organizationId" = ${organizationId}
-      AND "ownerId" = ${ownerId} AND active = 'PILOT' AND "revokedAt" IS NULL FOR SHARE`;
-  if (!locked.length) return false;
-  const grant = await tx.oursFacebookGrant.findFirst({
-    where: { id: locked[0].id, organizationId, ownerId, boot: process.env.OURS_MANAGED_BOOT, revokedAt: null, active: 'PILOT' },
-  });
+  const grant = await lockOwnerGrant(tx, owner);
   if (!grant) return false;
-  const { integrationId, pageId, generation } = grant;
+  const { integrationId, pageId } = grant;
   const where = { organizationId, ownerId, integrationId, pageId };
   const intent = await tx.oursFacebookIntent.findFirst({
     where: { ...where, grantId: grant.id, state: 'CONFIRMED', createdAt: { gte: row.closedAt } },
     orderBy: { createdAt: 'asc' },
   });
-  if (!intent || !await tx.oursFacebookScope.count({ where: { organizationId, ownerId, generation, customer: true } }) ||
+  if (!intent ||
       !await tx.oursFacebookPilot.count({ where: { ...where, heldPostId: null } })) return false;
   const { postId, saveId } = intent;
   const claim = await tx.oursFacebookPublish.findFirst({
@@ -140,5 +132,22 @@ export async function readyForSale(tx: Tx, owner: Owner) {
     !!await tx.oursCalendarSave.count({ where: { organizationId, integrationId, saveId } }) &&
     !!await tx.post.count({ where: { organizationId, integrationId, id: postId, group: intent.postGroup,
       state: 'PUBLISHED', deletedAt: null, releaseId: claim.releaseId, releaseURL: claim.releaseURL,
-      publishedAt: claim.confirmedAt } });
+      publishedAt: claim.confirmedAt } }) && { ownerGrantId: grant.id };
+}
+
+// Revocation writes this grant and reconnect rotates the scope generation.
+// Keep both locked until the reservation, URL release or paid interval commits.
+export async function lockOwnerGrant(tx: Tx, { organizationId, ownerId }: Owner) {
+  const boot = pilotBoot();
+  if (!ownerFixture() || !boot || boot !== process.env.OURS_MANAGED_BOOT) return null;
+  const [grant] = await tx.$queryRaw<{ id: string; integrationId: string; pageId: string }[]>`
+    SELECT g.id, g."integrationId", g."pageId" FROM ours_facebook_grant g
+    JOIN ours_facebook_scope s ON s."organizationId" = g."organizationId"
+      AND s."ownerId" = g."ownerId" AND s.generation = g.generation AND s.customer
+    JOIN ours_facebook_pilot p ON p."organizationId" = g."organizationId" AND p."ownerId" = g."ownerId"
+      AND p."integrationId" = g."integrationId" AND p."pageId" = g."pageId"
+    WHERE g."organizationId" = ${organizationId} AND g."ownerId" = ${ownerId}
+      AND g.boot = ${boot} AND g.active = 'PILOT' AND g."revokedAt" IS NULL
+    FOR SHARE OF g, s`;
+  return grant;
 }

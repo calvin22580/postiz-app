@@ -44,7 +44,11 @@ async function bind(offline: Offline, target: Target, page: Stripe.Checkout.Sess
     });
     // Keep the digest for reconciliation even when the Page was revoked
     // after reservation. Only release a payable URL under a current grant.
-    return bound.count === 1 && open && await readyForSale(tx, target) ? page.url : null;
+    if (bound.count !== 1 || !open) return null;
+    const approval = await readyForSale(tx, target);
+    return approval && await tx.oursCheckoutReservation.count({
+      where: { ...where, id: reservationId, ownerGrantId: approval.ownerGrantId },
+    }) ? page.url : null;
   });
 }
 
