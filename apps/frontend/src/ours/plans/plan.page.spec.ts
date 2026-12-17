@@ -381,3 +381,20 @@ it.each([true, false])('does not infer checkout from a closed pilot (trialOnly=%
   expect((state.refreshInterval as (latest: PlanOverview) => number)(state.overview)).toBe(0);
   expect(screen.queryByTestId('plan-options')).toBeNull();
 });
+
+// OURS (2026-12-17): payment gaps keep management even with checkout closed.
+it('shows the payment pause without implying cancellation or a new trial', () => {
+  const summary = 'Payment for the current period hasn’t been confirmed.';
+  state.overview = {
+    ...makeOverview({
+      plan: { key: 'scheduler_standard', name: 'Standard', status: 'ended', trialEndsAt: null, summary },
+      billing: { mode: 'stripe', trialOnly: true, canManage: true },
+    }),
+    scheduler: true,
+  };
+  render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-current').textContent).toContain(summary);
+  expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
+  expect(screen.queryByTestId('plan-options')).toBeNull();
+  expect(screen.queryByTestId('plan-trial')).toBeNull();
+});

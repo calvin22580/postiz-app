@@ -160,7 +160,8 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
   const remaining = plan.status === 'trial' && plan.trialEndsAt ? daysLeft(plan.trialEndsAt) : 0;
   const summary = !data.scheduler && trialOnly && plan.status === 'trial'
     ? 'Write your own posts in Calendar or use your business profile for weekly drafts.'
-    : trialOnly && plan.status === 'ended' ? 'Your plan has ended.' : plan.summary;
+    // OURS (2026-12-17): lapsed paid access can still have a subscription.
+    : trialOnly && plan.status === 'ended' && (!data.scheduler || plan.trialEndsAt) ? 'Your plan has ended.' : plan.summary;
   return (
     <Card testId="plan-current">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">

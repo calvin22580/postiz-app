@@ -791,17 +791,25 @@ export const billingUpdateFor = (
     if (schedulerPlan(plan.key) && (invoice.billing_reason === 'subscription_update' ||
         subscription.metadata.plan !== plan.key)) return { state: 'ignore' };
     const item = subscription.items.data[0];
-    if (standardMode() && (subscription.metadata.standardCustomer !== referenceId(subscription.customer) ||
-        item.current_period_start * 1000 > now.getTime() || item.current_period_end * 1000 <= now.getTime())) {
-      return { state: 'ignore' };
-    }
     const priceId = item.price.id;
     if (!paidForItem(subscription, invoice, previous, priceId)) return { state: 'ignore' };
+    // OURS (2026-12-17): paidForItem matched the single full monthly debit
+    // to this subscription item. Neither the anchor nor delivery time pays it.
+    let standardPeriod;
+    if (standardMode()) {
+      const { start, end } = invoice.lines.data[0].period;
+      const standardPaidFrom = new Date(start * 1000);
+      const standardPaidThrough = new Date(end * 1000);
+      if (subscription.metadata.standardCustomer !== referenceId(subscription.customer) ||
+          !(standardPaidFrom <= now && now < standardPaidThrough)) return { state: 'ignore' };
+      standardPeriod = { standardPaidFrom, standardPaidThrough };
+    }
     return {
       state: 'live',
       orgId,
       externalId: subscription.id,
       planKey: plan.key,
+      ...(standardPeriod && { standardPeriod }),
       ...(subscription.billing_cycle_anchor ? { billingAnchor: new Date(subscription.billing_cycle_anchor * 1000) } : {}),
     };
   }

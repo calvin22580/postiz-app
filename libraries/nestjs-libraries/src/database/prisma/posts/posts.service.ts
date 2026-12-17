@@ -1540,7 +1540,7 @@ export class PostsService {
     }
 
     const state: State = status === 'draft' ? 'DRAFT' : 'QUEUE';
-    await this._postRepository.changeState(id, state);
+    await this._postRepository.changeState(id, state, undefined, undefined, orgId); // OURS (2026-12-17): check public scheduling for this workspace
 
     try {
       await this.startWorkflow(

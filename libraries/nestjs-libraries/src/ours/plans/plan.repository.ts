@@ -2,12 +2,15 @@
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
 import { Injectable } from '@nestjs/common';
+import { lockStandard, requirePayment } from './standard.write';
+import { acceptsStandardPeriod, type StandardReservation, type StandardRow } from './standard.period';
 import { Prisma, Role } from '@prisma/client';
 import { createHash } from 'crypto';
 import dayjs from 'dayjs';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import {
   keepsBillingDate,
+  schedulerTestMode,
   LOCAL_PAYMENT_PROVIDERS,
   KNOWN_PAID_PLANS,
   standardMode,
@@ -76,7 +79,13 @@ type BillingOutcome =
   // record for this one; the plan stays on it until a person looks
   | { result: 'held'; other: string };
 
+const noStandardPeriod: Pick<StandardRow, 'standardPaidFrom' | 'standardPaidThrough' | 'standardPeriodRequired'> = {
+  standardPaidFrom: null, standardPaidThrough: null, standardPeriodRequired: null,
+};
 const planSelect = {
+  standardPeriodRequired: true,
+  standardPaidFrom: true,
+  standardPaidThrough: true,
   plan: true,
   trialEndsAt: true,
   paymentProvider: true,
@@ -314,7 +323,7 @@ export class PlanRepository {
   async setPlan(orgId: string, plan: string, paymentProvider: string, externalId?: string, startedAt?: Date) {
     const { count } = await this._plan.model.oursPlanSubscription.updateMany({
       where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
-      data: { plan, paymentProvider, externalId, trialEndsAt: null, ...(startedAt ? { startedAt } : {}) },
+      data: { plan, paymentProvider, externalId, ...noStandardPeriod, trialEndsAt: null, ...(startedAt ? { startedAt } : {}) },
     });
     return count === 1;
   }
@@ -437,6 +446,10 @@ export class PlanRepository {
             update.state === 'live' &&
             before.paymentProvider === paymentProvider &&
             before.externalId === externalId &&
+            // A stale paid read may only coalesce with the identical period.
+            (!update.standardPeriod ||
+              (before.standardPaidFrom?.getTime() === update.standardPeriod.standardPaidFrom.getTime() &&
+               before.standardPaidThrough?.getTime() === update.standardPeriod.standardPaidThrough.getTime())) &&
             before.plan === update.planKey
           ) {
             const planKey = update.planKey;
@@ -576,9 +589,26 @@ export class PlanRepository {
           return decided({ result: 'closed' });
         }
         const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
-        if (row?.paymentProvider === paymentProvider && row.externalId === externalId && row.plan === update.planKey) {
-          // a renewal, or the same event twice: keep startedAt, which the
-          // fair-use month counts from
+        // OURS (2026-12-17): never reclassify an existing Standard
+        // subscription as a sandbox purchase after a mode change or end.
+        const same = row?.paymentProvider === paymentProvider && row.externalId === externalId;
+        const standard = paymentProvider === 'stripe' && update.planKey === SCHEDULER_STANDARD.key;
+        const period = update.standardPeriod;
+        const sandbox = standard && !period && schedulerTestMode() &&
+          (!same || row.standardPeriodRequired === false);
+        if (same && standard) {
+          const matches = period ? acceptsStandardPeriod(row, period)
+            : sandbox && !row.standardPaidFrom && !row.standardPaidThrough;
+          if (!matches) return decided({ result: 'unchanged' });
+        }
+        if (same && row.plan === update.planKey) {
+          // Never change startedAt or clear counters for a duplicate.
+          if (period && (!row.standardPaidFrom || !row.standardPaidThrough ||
+              period.standardPaidThrough > row.standardPaidThrough)) {
+            await tx.oursPlanSubscription.update({
+              where: { organizationId: orgId }, data: { ...period, standardPeriodRequired: true }, select: { id: true },
+            });
+          }
           return decided({ result: 'unchanged' });
         }
         // read after every decision saved, so it wins over the subscription
@@ -596,6 +626,8 @@ export class PlanRepository {
           where: { organizationId: orgId },
           data: {
             plan: update.planKey,
+            ...(period ?? noStandardPeriod),
+            standardPeriodRequired: standard ? !sandbox : null,
             paymentProvider,
             externalId,
             trialEndsAt: null,
@@ -1285,7 +1317,12 @@ export class PlanRepository {
     if (ends || moves) {
       await tx.oursPlanSubscription.update({
         where: { organizationId: orgId },
-        data: { plan: TRIAL_PLAN_KEY, paymentProvider, externalId, trialEndsAt: endedAt },
+        data: {
+          plan: TRIAL_PLAN_KEY, paymentProvider, externalId, trialEndsAt: endedAt,
+          // Stamp an undated pre-upgrade row before losing its only identifier.
+          ...(onIt && paymentProvider === 'stripe' && row.plan === SCHEDULER_STANDARD.key &&
+            row.standardPeriodRequired == null && { standardPeriodRequired: true }),
+        },
         select: { id: true },
       });
     }
@@ -1324,6 +1361,22 @@ export class PlanRepository {
       data: { used: { increment: 1 } },
     });
     return count === 1;
+  }
+
+  // OURS (2026-12-17): the paid interval, subscription and counter must
+  // still agree after waiting for concurrent billing and usage writes.
+  claimStandard(orgId: string, period: string, metric: string, limit: number, standard: StandardReservation) {
+    return this._transaction.model.$transaction(async tx => {
+      const row = await lockStandard(tx, orgId);
+      requirePayment(row, standard);
+      const key = { organizationId: orgId, period, metric };
+      await tx.oursUsageCounter.createMany({ data: [key], skipDuplicates: true });
+      const result = await tx.oursUsageCounter.updateMany({
+        where: { ...key, used: { gte: 0, lt: limit } }, data: { used: { increment: 1 } },
+      });
+      requirePayment(row, standard);
+      return result.count === 1;
+    });
   }
 
   // returns a unit when the work it paid for didn't happen

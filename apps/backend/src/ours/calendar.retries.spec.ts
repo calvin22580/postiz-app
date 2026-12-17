@@ -7,6 +7,8 @@ import { PrismaClient, type Organization } from '@prisma/client';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.repository';
+import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
@@ -53,7 +55,8 @@ function worker(model: PrismaClient, org: Organization) {
   };
   const posts = new PostsService(repo, provider as never, integrations as never, null, null, null, null, null, null);
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
-  const plans = new PlanService(new PlanRepository(db, db, db, db), null);
+  const billing = new PlanRepository(db, db, db, db);
+  const plans = new PlanService(billing, null);
   const claim = vi.spyOn(plans, 'claim');
   const refund = vi.spyOn(plans, 'giveBack');
   const store = new CalendarRepository(db, db);
@@ -61,7 +64,7 @@ function worker(model: PrismaClient, org: Organization) {
   const save = (type: string, ...posts: ReturnType<typeof channel>[]) => controller.createPost(org, {
     type, posts, tags: [], shortLink: false, date: '2099-08-01T10:30:00',
   });
-  return { repo, store, workflow, plans, claim, refund, save };
+  return { repo, store, workflow, plans, billing, claim, refund, save, posts };
 }
 
 const temporaryId = (): string => randomUUID();
@@ -277,5 +280,256 @@ describe.skipIf(!socket)('Calendar retry exclusion on PostgreSQL', () => {
     await new ErasureRepository(db, db, db).eraseOrganisation(where.organizationId);
     expect(await count()).toBe(0);
     expect(await other.count()).toBe(1);
+  });
+});
+
+// OURS (2026-12-17): the billing suite verifies signed decisions. Exercise
+// the persisted interval here, including time spent inside writes.
+describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
+  async function paid() {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    const end = new Date('2030-02-28T12:00:00Z');
+    vi.setSystemTime(+end - 1000);
+    const context = await fixture();
+    const { model, where } = context;
+    await model.oursPlanSubscription.update({
+      where, data: {
+        plan: SCHEDULER_STANDARD.key, paymentProvider: 'stripe', externalId: randomUUID(), trialEndsAt: null,
+        standardPaidFrom: new Date('2030-01-31T12:00:00Z'), standardPaidThrough: end,
+      },
+    });
+    const db = { model } as never;
+    const connections = new IntegrationRepository(db, db, db, db, db, db, {
+      encrypt: (text: string) => text, decryptFields: (row: unknown) => row, encryptFields: (row: unknown) => row,
+    } as never);
+    const connect = (internalId: string, refresh?: string) => connections.createOrUpdateIntegration(
+      undefined, false, where.organizationId, 'Fixture', undefined, 'social', internalId, 'sandbox', '', '', 0,
+      undefined, false, refresh
+    );
+    return { ...context, end, connect, connections };
+  }
+
+  // OURS (2026-12-17): exercise real writes after preflight, including
+  // older Stripe Standard rows with neither invoice field populated.
+  it.each([['manual', SCHEDULER_STANDARD.key], ['stripe', 'starter']])(
+    'keeps %s %s scheduling and connections available without Standard dates', async (paymentProvider, plan) => {
+      const { a, id, model, where, connect, count } = await paid();
+      await model.oursPlanSubscription.update({
+        where, data: { paymentProvider, plan, standardPaidFrom: null, standardPaidThrough: null },
+      });
+      await a.save('schedule', channel(id));
+      await connect('new');
+      expect(await count()).toBe(1);
+      expect(await model.integration.count({ where })).toBe(2);
+    }
+  );
+
+  it.each(['rollback', 'end', 'rollback then end', 'four-plan switch'])('blocks undated Standard after %s', async transition => {
+    const { a, model, where, id, connect, read } = await paid();
+    const orgId = where.organizationId;
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'test');
+    onTestFinished(() => { vi.unstubAllEnvs(); });
+    const { externalId } = await model.oursPlanSubscription.update({
+      where, data: { standardPaidFrom: null, standardPaidThrough: null }, select: { externalId: true },
+    });
+    expect((await a.plans.current(orgId)).status).toBe('ended');
+    if (transition !== 'end') vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+    if (transition === 'end' || transition === 'rollback then end') {
+      await a.plans.applyBillingUpdate('stripe', {
+        state: 'ended', orgId, externalId, terminal: true, endedAt: new Date(),
+      });
+      expect((await a.plans.current(orgId)).row.plan).toBe('trial');
+    }
+    if (transition === 'four-plan switch') {
+      vi.stubEnv('OURS_BILLING_MODE', 'test');
+      vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+    }
+    const writes = await Promise.allSettled([
+      a.repo.createOrUpdatePost('schedule', orgId, '2099-01-01', channel(id) as never, [], 'WEB'),
+      connect('late'),
+    ]);
+    expect(writes.map(result => result.status === 'rejected' ? result.reason.status : 'saved')).toEqual([403, 403]);
+    expect((await a.plans.current(orgId)).status).toBe('ended');
+    await expect(a.plans.claim(orgId, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+    expect(await read()).toEqual([]);
+    expect(await model.integration.count({ where })).toBe(1);
+  });
+
+  it('rejects an end change between the initial plan read and the locked claim', async () => {
+    const { a, other, where, end, id, count } = await paid();
+    const claim = a.billing.claimStandard.bind(a.billing);
+    vi.spyOn(a.billing, 'claimStandard').mockImplementationOnce(async (...args) => {
+      await other.oursPlanSubscription.update({ where, data: { standardPaidThrough: new Date(+end + 1000) } });
+      return claim(...args);
+    });
+    await expect(a.save('schedule', channel(id))).rejects.toMatchObject({ status: 403 });
+    expect(await count()).toBe(0);
+    expect(await other.oursUsageCounter.count({ where })).toBe(0);
+    expect(a.workflow).not.toHaveBeenCalled();
+  });
+
+  it.each(['repurchase', 'start', 'end'])('refunds the exact reservation on a pre-cutoff %s change', async change => {
+    const { a, b, id, model, where, end, count, read } = await paid();
+    const orgId = where.organizationId;
+    const { externalId, standardPaidFrom } = (await a.plans.current(orgId)).row;
+    const claim = a.plans.claim.bind(a.plans);
+    a.claim.mockImplementationOnce(async (...args) => {
+      const ticket = await claim(...args);
+      if (change === 'repurchase') {
+        await b.plans.applyBillingUpdate('stripe', {
+          state: 'ended', orgId, externalId, terminal: true, endedAt: new Date(),
+        });
+        await b.billing.applyBillingUpdate('stripe', {
+          state: 'live', orgId, externalId: randomUUID(), planKey: SCHEDULER_STANDARD.key,
+          standardPeriod: { standardPaidFrom, standardPaidThrough: end },
+        }, new Date());
+      } else {
+        await model.oursPlanSubscription.update({
+          where, data: change === 'start' ? { standardPaidFrom: new Date(+standardPaidFrom + 1000) }
+            : { standardPaidThrough: new Date(+end + 1000) },
+        });
+      }
+      return ticket;
+    });
+    const post = channel(id);
+    await expect(a.save('schedule', post)).rejects.toMatchObject({ status: 403 });
+    expect(await read()).toEqual([]);
+    expect(await count()).toBe(0);
+    expect(a.workflow).not.toHaveBeenCalled();
+    expect(a.refund).toHaveBeenCalledOnce();
+    const counters = () => model.oursUsageCounter.findMany({ where, select: { period: true, used: true } });
+    const old = await counters();
+    expect(old).toEqual([{ period: expect.any(String), used: 0 }]);
+    await b.save('schedule', channel(id, post.calendarSaveId));
+    expect(await count()).toBe(1);
+    expect(b.workflow).toHaveBeenCalledOnce();
+    expect((await b.plans.allowance(orgId, 'postsScheduled')).used).toBe(1);
+    if (change === 'repurchase') {
+      expect(await counters()).toHaveLength(2);
+      expect(await counters()).toContainEqual(old[0]);
+    }
+  });
+
+  it('returns the old unit when payment changes before rescheduling a failed post', async () => {
+    const { a, id, other, where, read, usage } = await paid();
+    await a.save('draft', channel(id));
+    const [draft] = await read();
+    await a.repo.changeState(draft.id, 'ERROR');
+    const failed = await read();
+    a.workflow.mockClear();
+    const calendar = new CalendarService(a.posts, a.store, a.plans);
+    const retry = () => calendar.changeDate(where.organizationId, draft.id, '2099-09-01', 'schedule');
+    const claim = a.plans.claim.bind(a.plans);
+    a.claim.mockImplementationOnce(async (...args) => {
+      const ticket = await claim(...args);
+      await other.oursPlanSubscription.update({ where, data: { externalId: randomUUID() } });
+      return ticket;
+    });
+    await expect(retry()).rejects.toMatchObject({ status: 403 });
+    expect(await read()).toEqual(failed);
+    expect(a.workflow).not.toHaveBeenCalled();
+    expect(await usage()).toBe(0);
+    await retry();
+    expect((await read())[0].state).toBe('QUEUE');
+    expect(a.workflow).toHaveBeenCalledOnce();
+    expect((await a.plans.allowance(where.organizationId, 'postsScheduled')).used).toBe(1);
+  });
+
+  it('rolls back an in-flight calendar save and its key, returns the allowance and never dispatches', async () => {
+    const { a, id, model, end, usage, count, read } = await paid();
+    model.$use(async (args, next) => {
+      const result = await next(args);
+      if (args.model === 'Post' && args.action === 'upsert') vi.setSystemTime(end);
+      return result;
+    });
+    await expect(a.save('schedule', channel(id))).rejects.toMatchObject({ status: 403 });
+    expect(await read()).toEqual([]);
+    expect(await count()).toBe(0);
+    expect(await usage()).toBe(0);
+    expect(a.workflow).not.toHaveBeenCalled();
+  });
+
+  it('refuses to spend a previous month’s reservation even when the next payment wins the race', async () => {
+    const { a, id, model, where, end, count, read } = await paid();
+    const claim = a.plans.claim.bind(a.plans);
+    a.claim.mockImplementationOnce(async (...args) => {
+      const ticket = await claim(...args);
+      vi.setSystemTime(end);
+      await model.oursPlanSubscription.update({
+        where, data: { standardPaidFrom: end, standardPaidThrough: new Date('2030-03-31T12:00:00Z') },
+      });
+      return ticket;
+    });
+    await expect(a.save('schedule', channel(id))).rejects.toMatchObject({ status: 403 });
+    expect(await read()).toEqual([]);
+    expect(await count()).toBe(0);
+    expect(await model.oursUsageCounter.count({ where: { ...where, used: { gt: 0 } } })).toBe(0);
+    await a.save('schedule', channel(id));
+    expect(await count()).toBe(1);
+    expect(a.workflow).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the queue editable and drafts available, blocks direct schedules, retries and promotion', async () => {
+    const { a, id, where, end, usage, read } = await paid();
+    const org = where.organizationId;
+    await a.save('schedule', channel(id));
+    const [queued] = await read();
+    vi.setSystemTime(end);
+    const edit = channel(id);
+    edit.value[0].id = queued.id;
+    await a.save('schedule', edit);
+    await a.save('draft', channel(id));
+    const draft = (await read()).find(row => row.state === 'DRAFT')!;
+    await expect(a.posts.changePostStatus(org, draft.id, 'schedule')).rejects.toMatchObject({ status: 403 });
+    await expect(a.repo.createOrUpdatePost('schedule', org, '2099-01-01', channel(id) as never, [], 'WEB'))
+      .rejects.toMatchObject({ status: 403 });
+    await a.repo.changeState(queued.id, 'ERROR');
+    await expect(a.repo.changeDate(org, queued.id, '2099-01-01', false)).rejects.toMatchObject({ status: 403 });
+    expect((await read()).map(row => row.state).sort()).toEqual(['DRAFT', 'ERROR']);
+    expect(await usage()).toBe(1);
+  });
+
+  it('serialises the last place and blocks new, copied, restored and disguised connections after expiry', async () => {
+    const { connect, connections, integration, model, where, end, id } = await paid();
+    await integration();
+    await integration();
+    await connect('refresh');
+    const adds = await Promise.allSettled([connect('a'), connect('b')]);
+    expect(adds.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(adds.find(result => result.status === 'rejected')).toMatchObject({ reason: { status: 403 } });
+    await model.integration.updateMany({ where: { ...where, internalId: { in: ['a', 'b'] } }, data: { deletedAt: new Date() } });
+    vi.setSystemTime(end);
+    await connect('refresh');
+    await expect(connect('new', id)).rejects.toMatchObject({ status: 403 });
+    await expect(connect('a')).rejects.toMatchObject({ status: 403 });
+    await expect(connect('b')).rejects.toMatchObject({ status: 403 });
+    await expect(connections.copyInBetweenIntegration(where.organizationId, id)).rejects.toMatchObject({ status: 403 });
+    await expect(connections.updateIntegration(id, { ...where, internalId: 'new-page' }, {
+      providerIdentifier: 'sandbox', internalId: (await model.integration.findFirstOrThrow({
+        where: { ...where, id }, select: { internalId: true },
+      })).internalId,
+    })).rejects.toMatchObject({ status: 403 });
+    expect(await model.integration.count({ where: { ...where, deletedAt: null } })).toBe(4);
+  });
+
+  it('checks time after waiting behind a billing decision', async () => {
+    const { model, other, where, end, connect } = await paid();
+    let start!: () => void;
+    const waiting = new Promise<void>(resolve => { start = resolve; });
+    model.$use((args, next) => {
+      const result = next(args);
+      if (args.model === 'OursPlanSubscription' && args.action === 'update') start();
+      return result;
+    });
+    let refused: Promise<unknown>;
+    await other.$transaction(async tx => {
+      await tx.oursPlanSubscription.update({ where, data: { updatedAt: new Date() } });
+      refused = expect(connect('late')).rejects.toMatchObject({ status: 403 });
+      await waiting;
+      vi.setSystemTime(end);
+    });
+    await refused;
+    expect(await other.integration.count({ where })).toBe(1);
   });
 });

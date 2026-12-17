@@ -398,8 +398,14 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   });
 
   it.each([false, true])('verifies local Standard purchase, renewal and cancellation (livemode=%s)', async livemode => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
     const { org, customer, metadata, owner, plan, price, paid, invoice, client, getOwner, read, create,
-      overview, notice, payment, complete, cancel } = await standardFixture(livemode);
+      overview, notice, payment, complete } = await standardFixture(livemode);
+    const item = paid.items.data[0];
+    const through = new Date('2030-02-28T12:00:00Z');
+    item.current_period_end = invoice.lines.data[0].period.end = inSeconds(through);
     expect(await overview()).toMatchObject({
       plans: [{ key: plan.key, monthlyPence: 2900, limits: { channels: 5 } }],
       pricing: { currency: 'USD' }, billing: { testPayments: !livemode },
@@ -456,10 +462,91 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     }] } as never);
     vi.spyOn(client.billingPortal.sessions, 'create').mockResolvedValue({ url: 'https://fixture.invalid/manage' } as never);
     expect(await main.plans.manageBilling(org, true)).toEqual({ url: 'https://fixture.invalid/manage' });
-    read.mockResolvedValueOnce({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
-    expect(await cancel()).toEqual(OK);
+    // OURS (2026-12-17): no delivery at period end. The billing anchor,
+    // trial start and webhook arrival are all different from this boundary.
+    const peer = plansOn();
+    vi.setSystemTime(+through - 1);
+    await peer.plans.assertActive(org);
+    vi.setSystemTime(through);
+    const stopped = async () => {
+      expect(await overview()).toMatchObject({
+        plan: { status: 'ended', trialEndsAt: null, key: plan.key },
+        billing: { canManage: true, canChange: false }, plans: [], period: { resetsOn: null },
+      });
+      await expect(peer.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+      await expect(main.plans.assertCanAddChannel(org)).rejects.toMatchObject({ status: 403 });
+      expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+    };
+    await stopped();
+    expect(await main.plans.manageBilling(org, true)).toEqual({ url: 'https://fixture.invalid/manage' });
+    const update = { object: 'subscription', id: paid.id, customer, metadata, livemode };
+    await signed('invoice.payment_failed', notice, livemode)();
+    read.mockResolvedValueOnce({ ...paid, status: 'past_due' } as never);
+    await signed('customer.subscription.updated', update, livemode)();
+    await signed('invoice.paid', notice, livemode)(); // expired invoice
+    await stopped();
+    expect(await records(paid.id)).toEqual([{ organizationId: org, state: 'live', terminal: false }]);
+
+    vi.setSystemTime(+through + 3 * 86400_000);
+    const next = new Date('2030-03-31T12:00:00Z');
+    item.current_period_start = invoice.lines.data[0].period.start = inSeconds(through);
+    item.current_period_end = invoice.lines.data[0].period.end = inSeconds(next);
+    invoice.id = invoice.lines.data[0].invoice = invoice.payments!.data[0].invoice = 'in_next';
+    const recovery = signed('invoice.paid', notice, livemode);
+    invoice.status = 'open';
+    await recovery();
+    invoice.status = 'paid';
+    await recovery('invalid');
+    await stopped();
+    expect(await recovery()).toEqual(OK);
+    expect((await peer.plans.current(org)).row).toMatchObject({
+      standardPaidFrom: through, standardPaidThrough: next, startedAt: started,
+    });
+    expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(0);
+    await main.plans.assertCanAddChannel(org);
+    const [, firstReplay, secondReplay] = await Promise.all([peer.plans.claim(org, 'postsScheduled'), recovery(), recovery()]);
+    expect([firstReplay, secondReplay]).toEqual([OK, OK]);
+    expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+    // OURS (2026-12-17): a verified read repairs incomplete evidence
+    // without granting a fresh allowance or trusting the billing anchor.
+    const where = { organizationId: org };
+    const gaps: Prisma.OursPlanSubscriptionUpdateInput[] = [
+      { standardPaidFrom: null }, { standardPaidThrough: null }, { standardPaidFrom: null, standardPaidThrough: null },
+    ];
+    for (const missing of gaps) {
+      await main.db.oursPlanSubscription.update({ where, data: missing });
+      expect(await status(org)).toBe('ended');
+      invoice.status = 'open';
+      await recovery();
+      expect(await status(org)).toBe('ended');
+      invoice.status = 'paid';
+      if (!('standardPaidThrough' in missing) || !('standardPaidFrom' in missing)) {
+        // Still current and paid, but conflicts with the surviving boundary.
+        item.current_period_start = invoice.lines.data[0].period.start = inSeconds(through) + 1;
+        item.current_period_end = invoice.lines.data[0].period.end = inSeconds(next) + 1;
+        await recovery();
+        expect(await status(org)).toBe('ended');
+        item.current_period_start = invoice.lines.data[0].period.start = inSeconds(through);
+        item.current_period_end = invoice.lines.data[0].period.end = inSeconds(next);
+      }
+      expect(await recovery()).toEqual(OK);
+      expect((await peer.plans.current(org)).row).toMatchObject({
+        standardPaidFrom: through, standardPaidThrough: next, startedAt: started,
+      });
+      expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+    }
+    // A recoverable end followed by proof for the same period must
+    // neither reopen the free trial nor give the customer another month.
+    read.mockResolvedValueOnce({ ...paid, status: 'unpaid' } as never);
+    await signed('customer.subscription.updated', update, livemode)();
     expect(await status(org)).toBe('ended');
-    await payment(); // even a stale active provider read cannot revive a terminal subscription
+    expect(await recovery()).toEqual(OK);
+    expect(await status(org)).toBe('active');
+    expect((await main.plans.allowance(org, 'postsScheduled')).used).toBe(1);
+    read.mockResolvedValueOnce({ ...paid, status: 'canceled', ended_at: inSeconds(new Date()) } as never);
+    expect(await signed('customer.subscription.deleted', update, livemode)()).toEqual(OK);
+    expect(await status(org)).toBe('ended');
+    await recovery(); // even a stale active provider read cannot revive a terminal subscription
     expect(await status(org)).toBe('ended');
     await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
   });
@@ -856,6 +943,25 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await send(first, 'active');
     return { org, first, next, send, buy, overview, claim, allowance, create, list, checkoutEvent };
   };
+
+  it('isolates a confirmed four-plan Stripe purchase from the paid-period catalogue', async ({ onTestFinished }) => {
+    const { org, first, send, claim, allowance } = await returningScheduler(onTestFinished);
+    expect((await main.plans.current(org)).row).toMatchObject({
+      standardPeriodRequired: false, standardPaidFrom: null, standardPaidThrough: null,
+    });
+    await claim();
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
+    expect(await status(org)).toBe('ended');
+    await expect(claim()).rejects.toMatchObject({ status: 403 });
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'test');
+    expect(await status(org)).toBe('ended');
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+    vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
+    expect(await status(org)).toBe('active');
+    expect((await allowance()).used).toBe(1);
+    await send(first, 'canceled');
+    expect(await status(org)).toBe('ended');
+  });
 
   it('requires a permanent scheduler end and rejects a second open page across processes', async ({ onTestFinished }) => {
     const { first, next, send, buy, overview, create, checkoutEvent, list } = await returningScheduler(onTestFinished);

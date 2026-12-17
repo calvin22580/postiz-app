@@ -23,7 +23,9 @@ export type BillingUpdate =
   | { state: 'ignore' }
   // paid up: the organisation is on planKey
   // billingAnchor: when the subscription's billing month starts
-  | { state: 'live'; orgId: string; externalId: string; planKey: string; billingAnchor?: Date }
+  | { state: 'live'; orgId: string; externalId: string; planKey: string; billingAnchor?: Date;
+      // OURS (2026-12-17): only after verifying the entire paid Standard line.
+      standardPeriod?: { standardPaidFrom: Date; standardPaidThrough: Date } }
   // over: new work stops until the owner picks a plan again
   // terminal: over for good (cancelled, or never paid for and expired), so
   // nothing later about this subscription can give the plan back. Otherwise
