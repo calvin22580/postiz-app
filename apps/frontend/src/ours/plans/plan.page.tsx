@@ -145,6 +145,16 @@ const daysLeft = (date: string) =>
 const schedulerTest = (data: PlanOverview) =>
   data.scheduler && (data.billing.mode === 'test' || data.billing.testPayments);
 
+const ownerTrial = (data: PlanOverview) =>
+  data.scheduler && data.billing.trialOnly && data.billing.mode === 'off' &&
+  data.plan.key === 'trial' && ['trial', 'trial-ended'].includes(data.plan.status);
+
+// A fresh approval alone isn't evidence of checkout. Once we've seen a
+// reservation, a partial refresh mustn't put a purchase button back on screen.
+const awaitingOwnerPayment = (data: PlanOverview, sawReservation: boolean) =>
+  ownerTrial(data) && data.billing.ownerCheckout?.state !== 'expired' &&
+  (sawReservation || ['recover', 'pending', 'unavailable'].includes(data.billing.ownerCheckout?.state ?? ''));
+
 // The scheduler reports open reservations. Legacy checkout still uses
 // the return link while an offer is available.
 const awaitingPayment = (data: PlanOverview) =>
@@ -308,7 +318,7 @@ const Usage: FC<{ data: PlanOverview }> = ({ data }) => (
   <Card testId="plan-usage">
     <div className="flex flex-col gap-[4px]">
       <h2 className="text-[17px] font-[600]">
-        {data.billing.mode === 'autumn-sandbox'
+        {data.billing.mode === 'autumn-sandbox' || data.plan.status === 'ended'
           ? 'Feature usage'
           : data.plan.key === 'trial' ? 'Used in your free trial' : 'Used this month'}
       </h2>
@@ -332,7 +342,7 @@ const Usage: FC<{ data: PlanOverview }> = ({ data }) => (
     </ul>
     {data.fairUseReached && (
       <Notice tone="attention" testId="plan-fair-use">
-        {data.billing.mode === 'autumn-sandbox'
+        {data.billing.mode === 'autumn-sandbox' || data.plan.status === 'ended'
           ? 'You’ve reached the fair-use limit for AI writing. New posts and rewrites are paused.'
           : data.billing.trialOnly
             ? data.plan.key === 'trial'
@@ -496,39 +506,61 @@ const Plans: FC<{
 export const PlanPage: FC = () => {
   const user = useUser();
   const orgId = typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
-  return <BusinessPlan key={JSON.stringify([orgId, user?.id])} orgId={orgId} viewerId={user?.id} />;
-};
-
-const BusinessPlan: FC<{ orgId?: string; viewerId?: string }> = ({ orgId, viewerId }) => {
+  const scope = JSON.stringify([orgId, user?.id]);
   const params = useSearchParams();
-  const router = useRouter();
   // Capture a Stripe return once. Wait for the server to confirm the billing
   // mode before clearing the URL, showing a payment notice or polling.
-  const [returned] = useState(
-    () => params?.get('checkout') || (params?.get('billing') === 'updated' ? 'updated' : null)
+  // Bind the return to this viewer even if they switch before the first read finishes.
+  const [arrival] = useState(() => ({
+    scope,
+    returned: params?.get('checkout') || (params?.get('billing') === 'updated' ? 'updated' : null),
+  }));
+  return (
+    <BusinessPlan
+      key={scope}
+      orgId={orgId}
+      viewerId={user?.id}
+      returned={arrival.scope === scope ? arrival.returned : null}
+    />
   );
+};
+
+const BusinessPlan: FC<{
+  orgId?: string;
+  viewerId?: string;
+  returned: string | null;
+}> = ({ orgId, viewerId, returned }) => {
+  const router = useRouter();
+  const [sawReservation, setSawReservation] = useState(false);
   const [switched, setSwitched] = useState(false);
   const [waitedEnough, setWaitedEnough] = useState(false);
   // Just paid: keep checking until Stripe's confirmation reaches us, for up
   // to a minute. After a change on Stripe's billing page, check for half a
   // minute (we can't tell which plan was picked there).
   const waiting = (returned === 'success' || returned === 'updated') && !waitedEnough;
-  const { data, error, mutate } = usePlanOverview(
+  const { data, error, mutate, isValidating } = usePlanOverview(
     switched ? undefined : orgId,
     waiting
       ? (latest?: PlanOverview) => {
           if (!latest || latest.billing.mode === 'autumn-sandbox') return 0;
-          if (returned === 'success') return awaitingPayment(latest) ? 3000 : 0;
+          if (returned === 'success') {
+            return awaitingOwnerPayment(latest, sawReservation) || awaitingPayment(latest) ? 3000 : 0;
+          }
           return latest.billing.trialOnly && !latest.billing.canManage ? 0 : 3000;
         }
       : 0,
-    viewerId
+    viewerId,
+    returned !== 'success'
   );
   const sandbox = data?.billing.mode === 'autumn-sandbox';
-  const handleReturn = !!data && !error && !sandbox && !!returned;
+  const handleReturn = !!data && !sandbox && !!returned;
+  const ownerWaiting = returned === 'success' && data && awaitingOwnerPayment(data, sawReservation);
   useEffect(() => {
-    if (handleReturn) router.replace('/plan');
-  }, [handleReturn, router]);
+    if (ownerWaiting) setSawReservation(true);
+  }, [ownerWaiting]);
+  useEffect(() => {
+    if (handleReturn && !error) router.replace('/plan');
+  }, [handleReturn, error, router]);
   useEffect(() => {
     if (!handleReturn) return;
     if (returned !== 'success' && returned !== 'updated') {
@@ -538,7 +570,7 @@ const BusinessPlan: FC<{ orgId?: string; viewerId?: string }> = ({ orgId, viewer
     return () => clearTimeout(timer);
   }, [handleReturn, returned]);
   const trialOnly = Boolean(data?.billing.trialOnly);
-  const owner = data?.billing.ownerCheckout;
+  const owner = data && ownerTrial(data) ? data.billing.ownerCheckout : undefined;
   const showCheckout = data && !trialOnly &&
     (data.plans.length > 0 || data.billing.checkoutPending || data.plan.status === 'active');
   // no second checkout while the first one is still being confirmed
@@ -572,7 +604,7 @@ const BusinessPlan: FC<{ orgId?: string; viewerId?: string }> = ({ orgId, viewer
         </Notice>
       ) : error ? (
         <Notice testId="plan-error">
-          We couldn’t load your plan.{' '}
+          {ownerWaiting ? 'We couldn’t check your payment. Don’t pay again.' : 'We couldn’t load your plan.'}{' '}
           <button type="button" className="underline" onClick={() => mutate()}>
             Try again
           </button>
@@ -632,7 +664,20 @@ const BusinessPlan: FC<{ orgId?: string; viewerId?: string }> = ({ orgId, viewer
             ) : (
               <Notice testId="plan-checkout-waiting">Thank you. We’re setting up your plan, which takes a moment.</Notice>
             ))}
-          {showCheckout && returned === 'cancelled' && (
+          {ownerWaiting && (
+            <Notice testId={waitedEnough ? 'plan-checkout-slow' : 'plan-checkout-waiting'}>
+              <p role="status">
+                {waitedEnough
+                  ? 'We haven’t received payment confirmation yet. Check again in a minute or contact support. Don’t pay again.'
+                  : 'We’re waiting for payment confirmation. We’ll check automatically for up to a minute. Don’t pay again.'}
+              </p>
+              <button type="button" disabled={isValidating} onClick={() => mutate()}
+                className="mt-[12px] h-[40px] px-[16px] rounded-full bg-btnPrimary text-white font-[500] disabled:opacity-60">
+                {isValidating ? 'Checking…' : 'Check plan status'}
+              </button>
+            </Notice>
+          )}
+          {(showCheckout || owner?.state === 'recover') && returned === 'cancelled' && (
             <Notice testId="plan-checkout-cancelled">
               {data.scheduler ? 'You left checkout.' : 'Payment cancelled. Nothing was charged.'}
             </Notice>
@@ -645,8 +690,7 @@ const BusinessPlan: FC<{ orgId?: string; viewerId?: string }> = ({ orgId, viewer
             </Notice>
           )}
           <CurrentPlan data={data} />
-          {owner && typeof owner === 'object' && trialOnly && data.scheduler && data.billing.mode === 'off' &&
-            data.plan.key === 'trial' && ['trial', 'trial-ended'].includes(data.plan.status) && (
+          {!ownerWaiting && owner && typeof owner === 'object' && (
             <OwnerCheckoutPanel
               key={owner.state + ('approvalRevision' in owner ? owner.approvalRevision : '')}
               checkout={owner}

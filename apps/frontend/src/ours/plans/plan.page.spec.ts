@@ -257,6 +257,8 @@ describe('PlanPage under trialOnly=true', () => {
 
     const ended = screen.getByTestId('plan-ended').textContent || '';
     expect(ended).toContain('Your plan ended on 10/12/2026.');
+    expect(screen.getByTestId('plan-usage').textContent).toContain('Feature usage');
+    expect(screen.getByTestId('plan-usage').textContent).not.toContain('free trial');
     expect(ended).toContain('starting a new paid plan isn’t available in the app right now');
     expect(container.textContent).not.toMatch(/Choose one below|Choose a plan below/i);
 

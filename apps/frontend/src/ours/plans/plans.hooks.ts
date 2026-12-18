@@ -87,7 +87,8 @@ export const readOverview = async (res: Response, orgId: string): Promise<PlanOv
 export const usePlanOverview = (
   orgId: string | undefined,
   refreshInterval: number | ((latest?: PlanOverview) => number) = 0,
-  viewerId?: string
+  viewerId?: string,
+  retryOnError = true
 ) => {
   const fetch = useFetch();
   return useSWR<PlanOverview>(
@@ -99,7 +100,8 @@ export const usePlanOverview = (
     },
     {
       revalidateOnFocus: false,
-      shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
+      // Independent SWR retries must not outlive the return page’s polling window.
+      shouldRetryOnError: (error) => retryOnError && !(error instanceof BusinessSwitchedError),
       refreshInterval,
     }
   );

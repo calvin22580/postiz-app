@@ -10,12 +10,12 @@ import { checkoutNavigation } from './owner.checkout';
 import type { OwnerCheckout, PlanOverview } from './plans.hooks';
 
 const request = vi.hoisted(() => vi.fn());
-const viewer = vi.hoisted(() => ({ id: 'owner', orgId: 'a' }));
+const viewer = vi.hoisted(() => ({ id: 'owner', orgId: 'a', search: '' }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => viewer }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams('checkout=success&approvalRevision=99'),
+  useSearchParams: () => new URLSearchParams(viewer.search),
 }));
 
 const redirect = 'https://checkout.stripe.com/g/pay/cs_test_Direct01#test';
@@ -42,6 +42,7 @@ const button = (name: string) => screen.findByRole('button', { name });
 beforeEach(() => {
   request.mockReset();
   viewer.id = 'owner';
+  viewer.search = '';
   viewer.orgId = 'a';
   setUserTimezone('Europe/London');
   vi.spyOn(checkoutNavigation, 'open').mockImplementation(() => {});
@@ -74,6 +75,7 @@ it.each(['lost', '409'])('re-reads after %s and resumes the same checkout withou
 });
 
 it('opens the original newly approved test session only on a click', async () => {
+  viewer.search = 'checkout=success&approvalRevision=99';
   reply(view(approved()));
   reply({ ...view(), redirect });
   mount();
@@ -158,4 +160,114 @@ it('ignores a stale approval when the ordinary billing catalogue is enabled', as
   await screen.findByTestId('plan-current');
   expect(document.body.textContent).not.toMatch(/Standard|\$29/);
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+const active = () => {
+  const data = view();
+  data.plan = { ...data.plan, key: 'scheduler_standard', name: 'Standard', status: 'active' };
+  return data;
+};
+const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const checkOnly = () => {
+  expect(screen.getByRole('status').textContent).toContain('Don’t pay again');
+  expect(screen.getByRole('button').textContent).toBe('Check plan status');
+  expect(screen.getByTestId('plan-current-name').textContent).toBe('Free trial');
+  expect(screen.queryByTestId('plan-checkout-done')).toBeNull();
+  expect(checkoutNavigation.open).not.toHaveBeenCalled();
+};
+
+it('waits for the server after checkout and stops refreshing once Standard is active', async () => {
+  vi.useFakeTimers();
+  viewer.search = 'checkout=success';
+  reply(view(recovery));
+  reply(view({ state: 'pending' }));
+  reply(active());
+  mount();
+  await tick(0);
+  checkOnly();
+  await tick(3100);
+  checkOnly();
+  await tick(3100);
+  expect(screen.getByTestId('plan-current-name').textContent).toBe('Standard');
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('status')).toBeNull();
+  await tick(65000);
+  expect(request.mock.calls).toEqual(Array(3).fill(['/ours/plan']));
+});
+
+it('keeps a read-only fallback after a minute, even across incomplete or stale offers', async () => {
+  vi.useFakeTimers();
+  viewer.search = 'checkout=success';
+  reply(view(recovery));
+  reply(view());
+  request.mockImplementation(async () => Response.json(view(approved())));
+  mount();
+  await tick(0);
+  for (let i = 0; i < 21; i++) {
+    await tick(3000);
+    checkOnly();
+  }
+  expect(screen.getByTestId('plan-checkout-slow').textContent).toContain('contact support');
+  const reads = request.mock.calls.length;
+  expect(reads).toBeGreaterThan(2);
+  expect(reads).toBeLessThanOrEqual(21);
+  await tick(60000);
+  expect(request).toHaveBeenCalledTimes(reads);
+  reply(active());
+  fireEvent.click(screen.getByRole('button'));
+  await tick(0);
+  expect(screen.getByTestId('plan-current-name').textContent).toBe('Standard');
+  expect(request.mock.calls).toEqual(Array(reads + 1).fill(['/ours/plan']));
+});
+
+it.each(['orgId', 'id', 'unmount'] as const)('stops owner return checks on %s', async change => {
+  vi.useFakeTimers();
+  viewer.search = 'checkout=success';
+  reply(view(recovery));
+  const rerender = mount();
+  await tick(0);
+  checkOnly();
+  if (change === 'unmount') cleanup();
+  else {
+    viewer[change] = 'other';
+    reply(view(recovery, viewer.orgId));
+    rerender();
+    await tick(0);
+    expect(screen.getByRole('button').textContent).toBe('Resume checkout');
+    expect(screen.queryByRole('status')).toBeNull();
+  }
+  await tick(70000);
+  expect(request.mock.calls).toEqual(Array(change === 'unmount' ? 1 : 2).fill(['/ours/plan']));
+});
+
+it('allows a deliberate resume after a cancelled return', async () => {
+  viewer.search = 'checkout=cancelled';
+  reply(view(recovery));
+  reply({ redirect });
+  mount();
+  const resume = await button('Resume checkout');
+  expect(screen.getByTestId('plan-checkout-cancelled').textContent).toBe('You left checkout.');
+  expect(request.mock.calls).toEqual([['/ours/plan']]);
+  fireEvent.click(resume);
+  await waitFor(() => expect(checkoutNavigation.open).toHaveBeenCalledWith(redirect));
+  expect(request.mock.calls).toEqual([['/ours/plan'], ['/ours/plan/recover', put]]);
+});
+
+it('leaves a failed status read to manual retry without restarting the polling window', async () => {
+  vi.useFakeTimers();
+  viewer.search = 'checkout=success';
+  reply(view(recovery));
+  reply({}, 503);
+  reply(view(recovery));
+  mount();
+  await tick(0);
+  await tick(65000);
+  expect(screen.getByTestId('plan-error').textContent).toContain('Don’t pay again');
+  expect(request).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await tick(0);
+  checkOnly();
+  expect(screen.getByTestId('plan-checkout-slow')).toBeTruthy();
+  await tick(10000);
+  expect(request.mock.calls).toEqual(Array(3).fill(['/ours/plan']));
 });
