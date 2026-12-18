@@ -16,7 +16,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { FarcasterProvider } from '@gitroom/frontend/components/auth/providers/farcaster.provider';
 import WalletProvider from '@gitroom/frontend/components/auth/providers/wallet.provider';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { OursIfGoogleSignIn, OursIfSocialSignIn, OursSignUpLabel } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With", early access while sign-up is closed
+import { OursIfGoogleSignIn, OursIfSocialSignIn, OursSignUpLabel, OursSignUpLink } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With", early access while sign-up is closed
 type Inputs = {
   email: string;
   password: string;
@@ -152,9 +152,10 @@ export function Login() {
                 </div>
                 <p className="mt-4 text-sm">
                   {t('don_t_have_an_account', "Don't Have An Account?")}&nbsp;
-                  <Link href="/auth" className="underline cursor-pointer">
+                  {/* OURS (2026-12-14): keep OAuth parameters out of the trial link */}
+                  <OursSignUpLink className="underline cursor-pointer">
                     <OursSignUpLabel>{t('sign_up', 'Sign Up')}</OursSignUpLabel>{/* OURS (2026-12-12): "Ask for early access" while sign-up is closed */}
-                  </Link>
+                  </OursSignUpLink>
                 </p>
                 <p className="mt-4 text-sm">
                   <Link

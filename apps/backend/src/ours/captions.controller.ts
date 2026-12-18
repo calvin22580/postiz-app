@@ -40,8 +40,9 @@ export class CaptionsController {
   }
 
   @Get('/channels')
-  getChannels(@GetOrgFromRequest() org: Organization) {
-    return this._captionService.getChannels(org.id);
+  async getChannels(@GetOrgFromRequest() org: Organization) {
+    // Like the week, identify the session's business in case another tab switched it.
+    return { organizationId: org.id, ...(await this._captionService.getChannels(org.id)) };
   }
 
   // approving creates a post, so it counts towards the plan's monthly posts

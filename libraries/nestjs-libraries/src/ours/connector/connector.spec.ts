@@ -32,9 +32,13 @@ import {
   previewText,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 
+// OURS (2026-12-15): isolate the calendar loader here. The HTTP suite runs it.
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service', () => ({ OAuthService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
-vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.service', () => ({ BusinessProfileService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.repository', () => ({ BusinessProfileRepository: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/memory/brand.memory.service', () => ({ BrandMemoryService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/connector/connector.repository', () => ({ ConnectorRepository: class {} }));
 
@@ -119,14 +123,7 @@ const fakeTool = (id: string) =>
 const upstreamTools = () => ({
   integrationList: fakeTool('integrationList'),
   integrationSchema: fakeTool('integrationSchema'),
-  triggerTool: createTool({
-    id: 'triggerTool',
-    description: 'triggerTool',
-    inputSchema: z.object({}),
-    execute: async () => {
-      throw new Error('The channel was disconnected because its token expired, the user needs to reconnect it in Postiz');
-    },
-  }),
+  triggerTool: fakeTool('triggerTool'),
   postsListTool: fakeTool('postsListTool'),
   mediaListTool: fakeTool('mediaListTool'),
   mediaStatusTool: createTool({
@@ -175,6 +172,10 @@ const upstreamTools = () => ({
 const toolDeps = (over: Record<string, any> = {}) => ({
   upstream: upstreamTools() as any,
   connectorService: {
+    channelRules: vi.fn(),
+    supportsLookup: (platform: string) => platform === 'discord',
+    discordChannels: vi.fn(),
+    pinterestBoards: vi.fn(),
     assertCanSave: vi.fn(async () => undefined),
     deleteWaiting: vi.fn(async (_org: string, _group: string) => ({ postId: 'p1' })),
     businessFacts: vi.fn(async () => ({ facts: { businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }] }, styleNotes: null })),
@@ -189,6 +190,7 @@ const toolDeps = (over: Record<string, any> = {}) => ({
     ]) as unknown as ConnectorToolDeps['postsService']['getPostsRecursively'],
   },
   profileOn: true,
+  access: 'draft' as const, allowDelete: true, allowImport: true,
   env: LIVE_ENV,
   ...over,
 });
@@ -215,24 +217,48 @@ describe('connector tools', () => {
     expect(Object.keys(tools).sort()).toEqual(
       [
         'businessProfileTool',
-        'deletePostTool',
+        'deleteWaitingAssistantDraft',
         'integrationList',
-        'integrationSchedulePostTool',
+        'saveDraftsForReview',
         'integrationSchema',
         'mediaListTool',
         'mediaStatusTool',
         'postsListTool',
-        'triggerTool',
+        'listDiscordChannels',
         'uploadFromUrlTool',
       ].sort()
     );
     expect(Object.keys(connectorTools(toolDeps({ profileOn: false })))).not.toContain('businessProfileTool');
   });
 
+  it('keeps drafts in chat when the upstream writer is unavailable, even with both extras requested', () => {
+    const { integrationSchedulePostTool, ...upstream } = upstreamTools();
+    const tools = connectorTools(toolDeps({ upstream }));
+    expect(Object.keys(tools)).toEqual(Object.keys(connectorTools(toolDeps({ access: 'read' }))));
+    const instructions = connectorInstructions(tools);
+    expect(instructions).toContain('keep the draft in chat');
+    expect(instructions).toContain('Never use a scheduling tool');
+    expect(tools.mediaStatusTool.description).not.toContain('uploadFromUrlTool');
+    expect(tools.mediaListTool.description).not.toContain('draft attachment');
+  });
+
+  it('preserves the inline picture rules without requesting an unnecessary public import', async () => {
+    const deps = toolDeps();
+    deps.connectorService.channelRules.mockReturnValue({
+      rules: 'Use inline images (from the media library, upload it with uploadFromUrlTool first) for articles.',
+      maxLength: 280, settings: {},
+    });
+    const tool = connectorTools(deps).integrationSchema;
+    const response = await asOrg(() => tool.execute!({ platform: 'x', isPremium: false }, ctx() as never));
+    expect(response).toEqual({
+      output: { rules: 'Use inline images (from the media library) for articles.', maxLength: 280, settings: {} },
+    });
+  });
+
   it('gives every tool a title and the right hints', () => {
     const tools = connectorTools(toolDeps()) as Record<string, any>;
-    expect(tools.integrationSchedulePostTool.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false });
-    expect(tools.deletePostTool.mcp.annotations).toMatchObject({ destructiveHint: true });
+    expect(tools.saveDraftsForReview.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false, destructiveHint: true });
+    expect(tools.deleteWaitingAssistantDraft.mcp.annotations).toMatchObject({ destructiveHint: true });
     expect(tools.businessProfileTool.mcp.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.uploadFromUrlTool.description).not.toMatch(/postiz/i);
     expect(JSON.stringify(tools.uploadFromUrlTool.inputSchema.shape.url.description)).not.toMatch(/postiz/i);
@@ -244,9 +270,7 @@ describe('connector tools', () => {
       expect(tool.description).not.toMatch(/postiz/i);
     }
     expect(tools.mediaStatusTool.description).toMatch(/uploadFromUrlTool/);
-    await expect(tools.triggerTool.execute({}, {})).rejects.toThrow(
-      'the user needs to reconnect it in Kanosena'
-    );
+    expect(tools).not.toHaveProperty('triggerTool');
     const upload = await tools.uploadFromUrlTool.execute({ url: 'https://private.example/a.png' }, {});
     expect(upload.error).toBe(
       'Failed to upload media from URL: blocked. Only public http(s) URLs work: the owner can upload local or private files to the media library in Kanosena'
@@ -260,13 +284,13 @@ describe('connector tools', () => {
   });
 
   it('does not offer a choice of post type', () => {
-    const tool = connectorTools(toolDeps()).integrationSchedulePostTool as any;
+    const tool = connectorTools(toolDeps()).saveDraftsForReview as any;
     expect(Object.keys(tool.inputSchema.shape.socialPost.element.shape)).not.toContain('type');
   });
 
   it('saves every post as a draft waiting for review, even when asked to post now', async () => {
     const deps = toolDeps();
-    const tool = connectorTools(deps).integrationSchedulePostTool as any;
+    const tool = connectorTools(deps).saveDraftsForReview as any;
     const { type: _t, ...now } = post('now');
     const result = await asOrg(() => tool.execute({ socialPost: [{ ...now, type: 'now' }, post('schedule')] }, ctx()));
     expect(upstreamSchedule).toHaveBeenCalledTimes(1);
@@ -274,7 +298,9 @@ describe('connector tools', () => {
     expect(sent.socialPost.map((p: any) => p.type)).toEqual(['draft', 'draft']);
     expect(result.output).toEqual([0, 1].map((i) => ({
       postId: `post-${i}`, integration: 'int-1', status: 'waiting_for_review',
+      reviewAt: expect.stringMatching(/^https:\/\/app\.kanosena\.com\/connect-claude#draft=[0-9a-f]{32}$/),
     })));
+    expect(result.output[0].reviewAt).not.toBe(result.output[1].reviewAt);
     expect(result.reviewAt).toBe('https://app.kanosena.com/connect-claude');
     expect(result).not.toHaveProperty('approveAt');
     expect(deps.connectorService.assertCanSave).toHaveBeenCalledWith('org-1');
@@ -285,7 +311,7 @@ describe('connector tools', () => {
     deps.postsService.validatePosts = vi.fn(async () => [
       { name: 'X', valid: true, errors: true, tooLong: true, maximumCharacters: 280, emptyContent: false },
     ]) as any;
-    const tool = connectorTools(deps).integrationSchedulePostTool as any;
+    const tool = connectorTools(deps).saveDraftsForReview as any;
     const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.warnings).toEqual(['X: The maximum characters is 280']);
   });
@@ -295,7 +321,7 @@ describe('connector tools', () => {
     deps.connectorService.assertCanSave = vi.fn(async () => {
       throw new HttpException('Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going.', 402);
     });
-    const tool = connectorTools(deps).integrationSchedulePostTool as any;
+    const tool = connectorTools(deps).saveDraftsForReview as any;
     const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.output.errors).toMatch(/free trial ended/);
     expect(upstreamSchedule).not.toHaveBeenCalled();
@@ -303,7 +329,7 @@ describe('connector tools', () => {
 
   it('deletes only through the waiting check, by group', async () => {
     const deps = toolDeps();
-    const tool = connectorTools(deps).deletePostTool as any;
+    const tool = connectorTools(deps).deleteWaitingAssistantDraft as any;
     const result = await asOrg(() => tool.execute({ id: 'p1' }, ctx()));
     expect(deps.connectorService.deleteWaiting).toHaveBeenCalledWith('org-1', 'g1');
     expect(result.output).toEqual({ postId: 'p1' });
@@ -311,14 +337,14 @@ describe('connector tools', () => {
     deps.connectorService.deleteWaiting = vi.fn(async () => {
       throw new HttpException(NOT_WAITING, 409);
     });
-    const refused = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'p1' }, ctx()));
+    const refused = await asOrg(() => (connectorTools(deps).deleteWaitingAssistantDraft as any).execute({ id: 'p1' }, ctx()));
     expect(refused.output.errors).toBe(NOT_WAITING);
   });
 
   it('refuses a comment id', async () => {
     const deps = toolDeps();
     deps.postsService.getPostsRecursively = vi.fn(async () => [{ id: 'c1', group: 'g1', parentPostId: 'p1' }]) as any;
-    const result = await asOrg(() => (connectorTools(deps).deletePostTool as any).execute({ id: 'c1' }, ctx()));
+    const result = await asOrg(() => (connectorTools(deps).deleteWaitingAssistantDraft as any).execute({ id: 'c1' }, ctx()));
     expect(result.output.errors).toMatch(/comment/);
     expect(deps.connectorService.deleteWaiting).not.toHaveBeenCalled();
   });
@@ -331,8 +357,8 @@ describe('connector tools', () => {
   });
 
   it('directs the assistant to the calendar for owner review', () => {
-    expect(connectorInstructions(true, LIVE_ENV)).toMatch(/cannot approve, schedule or publish/);
-    expect(connectorInstructions(false, LIVE_ENV)).not.toMatch(/businessProfileTool/);
+    expect(connectorInstructions(connectorTools(toolDeps()), LIVE_ENV)).toMatch(/cannot approve, schedule or publish/);
+    expect(connectorInstructions(connectorTools(toolDeps({ profileOn: false })), LIVE_ENV)).not.toMatch(/businessProfileTool/);
   });
 });
 
@@ -342,17 +368,25 @@ describe('ConnectorService', () => {
   const setup = () => {
     const repo = {
       deleteDraft: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'p1' })),
-      connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, oauthApp: { name: 'Claude' } }]),
+      connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, name: 'Claude', choice: null as 'draft' | null }]),
       connection: vi.fn(async (_org: string, _user: string, id: string) => (id === 'auth-1' ? { id } : null)),
       waitingPosts: vi.fn(async () => []),
       countWaiting: vi.fn(async () => 0),
     };
-    const oauth = { revokeApp: vi.fn(async () => ({ success: true })) };
+    const oauth = {
+      connectorCatalogue: vi.fn(() => ({ read: ['integrationList'], draft: ['listDiscordChannels'] })),
+      revokeApp: vi.fn(async () => ({ success: true })),
+    };
     const plans = { assertActive: vi.fn(async () => undefined) };
-    const profiles = { getProfile: vi.fn(async () => ({ profile: null })) };
+    const profiles = { getProfile: vi.fn(async () => null) };
     const memory = { brief: vi.fn(async () => '') };
-    const service = new ConnectorService(repo as never, oauth as never, plans as never, profiles as never, memory as never);
-    return { service, repo, oauth, plans, profiles, memory };
+    const integrations = { getIntegrationById: vi.fn() };
+    const providers = { isHiddenProvider: vi.fn(() => false), getSocialIntegration: vi.fn() };
+    const service = new ConnectorService(
+      repo as never, oauth as never, plans as never, profiles as never, memory as never,
+      integrations as never, providers as never
+    );
+    return { service, repo, oauth, plans, profiles, memory, integrations, providers };
   };
 
   const savedBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
@@ -380,7 +414,7 @@ describe('ConnectorService', () => {
   it('only reports deletion when the scoped draft was removed', async () => {
     const { service, repo } = setup();
     expect(await service.deleteWaiting('org-1', 'g1')).toEqual({ postId: 'p1' });
-    expect(repo.deleteDraft).toHaveBeenCalledExactlyOnceWith('org-1', 'g1');
+    expect(repo.deleteDraft).toHaveBeenCalledExactlyOnceWith('org-1', 'g1', undefined);
     repo.deleteDraft.mockResolvedValue(null);
     await expect(service.deleteWaiting('org-1', 'g1')).rejects.toMatchObject({ status: 409, message: NOT_WAITING });
   });
@@ -396,9 +430,9 @@ describe('ConnectorService', () => {
   it('says whether it is on, with the issuer the consent screen adds', () => {
     const { service } = setup();
     process.env.NEXT_PUBLIC_BACKEND_URL = 'https://app.kanosena.com/api';
-    expect(service.status()).toEqual({ on: true, profileShared: true, issuer: 'https://app.kanosena.com' });
+    expect(service.status()).toEqual({ on: true, profileShared: true, lookups: { discord: true, pinterest: true }, issuer: 'https://app.kanosena.com' });
     process.env.NEXT_PUBLIC_BACKEND_URL = '';
-    expect(service.status()).toEqual({ on: true, profileShared: true, issuer: undefined });
+    expect(service.status()).toEqual({ on: true, profileShared: true, lookups: { discord: true, pinterest: true }, issuer: undefined });
     delete process.env.OURS_MCP_CONNECTOR;
     expect(service.status()).toEqual({ on: false, profileShared: false });
   });
@@ -407,7 +441,42 @@ describe('ConnectorService', () => {
     const { service } = setup();
     const overview: any = await service.overview('org-1', 'user-1');
     expect(overview.on).toBe(true);
-    expect(overview.connections).toEqual([{ id: 'auth-1', name: 'Claude', connectedAt: NOW.toISOString() }]);
+    expect(overview.connections).toEqual([{
+      id: 'auth-1', name: 'Claude', connectedAt: NOW.toISOString(), choice: null, destinationLookups: false,
+    }]);
+  });
+
+  // OURS (2026-12-15): no client name or generic write scope determines the receipt.
+  it('labels destination lookups only when included in the matched catalogue', async () => {
+    const { repo, service, oauth } = setup();
+    repo.connections.mockResolvedValue([{ id: 'one', name: 'App', createdAt: NOW, choice: 'draft' }]);
+    for (const enabled of [true, false]) {
+      const catalogue = { read: ['integrationList'], draft: enabled ? ['listDiscordChannels'] : [] };
+      oauth.connectorCatalogue.mockReturnValue(catalogue);
+      const result = await service.overview('org', 'owner');
+      expect(repo.connections).toHaveBeenCalledWith('org', 'owner', catalogue);
+      expect(result.on && result.connections[0]).toEqual({
+        id: 'one', name: 'App', connectedAt: NOW.toISOString(), choice: 'draft', destinationLookups: enabled,
+      });
+    }
+  });
+
+  it('avoids lookups on hidden, inactive and unrelated connections', async () => {
+    const { service, integrations, providers } = setup();
+    providers.isHiddenProvider.mockReturnValueOnce(true);
+    expect(await service.pinterestBoards('org-1', 'channel')).toBeNull();
+    expect(integrations.getIntegrationById).not.toHaveBeenCalled();
+    for (const inactive of [
+      { disabled: true }, { refreshNeeded: true }, { inBetweenSteps: true },
+      { deletedAt: new Date() }, { providerIdentifier: 'slack' },
+    ]) {
+      integrations.getIntegrationById.mockResolvedValueOnce({
+        providerIdentifier: 'discord', internalId: 'server', ...inactive,
+      });
+      expect(await service.discordChannels('org-1', 'channel')).toBeNull();
+      expect(integrations.getIntegrationById).toHaveBeenLastCalledWith('org-1', 'channel');
+    }
+    expect(providers.getSocialIntegration).not.toHaveBeenCalled();
   });
 
   it('gives the assistant only checked facts, never a demo profile', async () => {
@@ -415,13 +484,13 @@ describe('ConnectorService', () => {
     const fields = emptyFields();
     fields.businessName = { claims: [{ value: 'Kett Plumbing', origin: 'website', sources: [{ url: 'https://example.test/', quote: 'Kett Plumbing' }] }] };
     fields.openingHours = { claims: [{ value: 'Mon to Fri, 8am to 5pm', origin: 'owner', sources: [] }] };
-    profiles.getProfile.mockResolvedValue({ profile: { fields, demo: false } } as any);
+    profiles.getProfile.mockResolvedValue({ fields, extractor: 'owner' } as any);
     const real = await service.businessFacts('org-1');
     expect(real.facts).toEqual({
       businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }],
       openingHours: [{ value: 'Mon to Fri, 8am to 5pm', source: 'entered by the owner' }],
     });
-    profiles.getProfile.mockResolvedValue({ profile: { fields, demo: true } } as any);
+    profiles.getProfile.mockResolvedValue({ fields, extractor: 'demo' } as any);
     const demo = await service.businessFacts('org-1');
     expect(demo.facts).toEqual({});
     expect(demo.note).toMatch(/profile is empty/);

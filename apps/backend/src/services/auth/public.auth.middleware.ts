@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
-import { Organization } from '@prisma/client';
+import { Organization, Role } from '@prisma/client';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
@@ -16,9 +16,9 @@ export class PublicAuthMiddleware implements NestMiddleware {
     private _oauthService: OAuthService
   ) {}
 
-  private setOrg(req: Request, org: Organization) {
+  private setOrg(req: Request, org: Organization, role: Role = 'SUPERADMIN') {
     // @ts-ignore
-    req.org = { ...org, users: [{ users: { role: 'SUPERADMIN' } }] };
+    req.org = { ...org, users: [{ users: { role } }] };
   }
 
   async use(req: Request, res: Response, next: NextFunction) {
@@ -31,6 +31,7 @@ export class PublicAuthMiddleware implements NestMiddleware {
     }
     try {
       let org: Organization & { subscription?: unknown };
+      let role: Role = 'SUPERADMIN';
       const isOAuthApp = auth.startsWith('pos_');
 
       // @ts-ignore
@@ -44,9 +45,16 @@ export class PublicAuthMiddleware implements NestMiddleware {
             .json({ msg: 'Invalid OAuth token' });
           return;
         }
-        if (connectorOnlyToken(authorization)) { res.status(HttpStatus.UNAUTHORIZED).json({ msg: 'This token only works with the assistant connector' }); return; } // OURS (2026-12-09): a self-registered app's token works only on our connector while it is on
+        // OURS (2026-12-15): a self-registered app still needs separate assistant consent.
+        if (connectorOnlyToken(authorization)) {
+          res.status(HttpStatus.UNAUTHORIZED).json({
+            msg: 'This token cannot access the public API. To approve assistant access, reconnect through your assistant.',
+          });
+          return;
+        }
 
         org = authorization.organization;
+        role = authorization.role;
         // The user who approved the OAuth app, so /me can show who is connected
         // @ts-ignore
         req.oauthUserId = authorization.userId;
@@ -67,7 +75,7 @@ export class PublicAuthMiddleware implements NestMiddleware {
         return;
       }
 
-      this.setOrg(req, org);
+      this.setOrg(req, org, role);
       const includeDeleted =
         (req.headers['x-postiz-include-deleted'] as string)?.trim() === 'true';
       // @ts-ignore

@@ -2,12 +2,12 @@
 // OURS (2026-12-12): switched-business recovery vs transient retry on /captions.
 // Offline render checks only; no running app, AI calls or network requests.
 import { createElement, type ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SWRConfig, type Cache } from 'swr';
+import { SWRConfig, type Cache, useSWRConfig } from 'swr';
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
-import { captionWeekKey, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { captionWeekKey, type CaptionChannel, type CaptionWeek, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
   type BusinessProfile,
   profileNavigation,
@@ -144,7 +144,502 @@ afterEach(() => {
   reloadSpy.mockRestore();
 });
 
+it('leaves the previous business’s channels behind while the next list loads', async () => {
+  const cache = new Map();
+  const first: CaptionChannel = { id: 'sandbox-a', name: 'Business A', identifier: 'sandbox', platform: null, choose: null };
+  request.mockImplementation(async (path: string) => {
+    expect(path).toBe('/ours/captions/channels');
+    return jsonResponse({
+      organizationId: currentUser.value?.orgId,
+      realEnabled: false,
+      sandboxEnabled: true,
+      channels: currentUser.value?.orgId === 'org-a' ? [first] : [],
+    });
+  });
+  const { result, rerender } = renderHook(() => useCaptionChannels(), {
+    wrapper: ({ children }) =>
+      createElement(SWRConfig, { value: { provider: () => cache } }, children),
+  });
+  await waitFor(() => expect(result.current.data?.channels).toEqual([first]));
+  currentUser.value = { orgId: 'org-b' };
+  rerender();
+  expect(result.current.data).toBeUndefined();
+  await waitFor(() => expect(result.current.data?.channels).toEqual([]));
+  currentUser.value = undefined;
+  rerender();
+  expect(result.current.data).toBeUndefined();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
 describe('CaptionsPage switched-business recovery vs transient retry', () => {
+  const loadReadyWeek = (channels: () => Response) => {
+    request.mockImplementation(async (url: string) => {
+      if (url === '/ours/business-profile') return jsonResponse(profileResponse('org-a', 'ctx', makeProfile()));
+      if (url === '/ours/captions') return jsonResponse(weekResponse('org-a', approvalWeek()));
+      if (url === '/ours/captions/channels') return channels();
+      throw new Error('Unexpected request');
+    });
+    renderPage();
+  };
+
+  it('requires a reload if only the channel request reaches another business', async () => {
+    vi.useFakeTimers();
+    let remoteOrg = 'org-b';
+    loadReadyWeek(() => jsonResponse({
+      organizationId: remoteOrg, sandboxEnabled: true, realEnabled: false,
+      channels: [{ id: 'b', name: 'Other business', platform: null, choose: null, identifier: 'sandbox' }],
+    }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+    expect(screen.getByTestId('captions-switched-business')).toBeTruthy();
+    remoteOrg = 'org-a';
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(callsFor('/ours/captions')).toBe(1);
+    expect(screen.getByTestId('captions-switched-business')).toBeTruthy();
+    expect(screen.queryByText('Other business')).toBeNull();
+    expect(screen.queryByTestId('captions-review-bar')).toBeNull();
+    expect(callsFor('/ours/captions/channels')).toBe(1);
+  });
+
+  it.each([
+    {},
+    { channels: [null] },
+    { channels: [], realEnabled: 'true' },
+    { channels: [{ id: 'fb', name: 'Page', identifier: 'facebook', platform: 'facebook', choose: null }] },
+    { channels: [{ id: 'fb', name: 'Page', identifier: 'facebook', platform: null, choose: null }] },
+  ])(
+    'offers a channel-only retry when a response is incomplete (%o)',
+    async (invalid) => {
+      const valid = { organizationId: 'org-a', sandboxEnabled: true, realEnabled: false };
+      loadReadyWeek(() => jsonResponse(callsFor('/ours/captions/channels') === 1
+        ? { ...valid, ...invalid }
+        : { ...valid, channels: [{ id: 'a', name: 'My test', platform: null, choose: null, identifier: 'sandbox' }] }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Retry channels' }));
+      await screen.findByRole('combobox');
+      expect(screen.queryByRole('button', { name: 'Retry channels' })).toBeNull();
+      expect(callsFor('/ours/captions/channels')).toBe(2);
+      expect(callsFor('/ours/captions')).toBe(1);
+      expect(request.mock.calls.every(([, request]) => !request?.method || request.method === 'GET')).toBe(true);
+    }
+  );
+
+  const approvalWeek = () => makeWeek({
+    status: 'READY',
+    captions: [1, 2, 3].map((n) => ({
+      id: 'c-' + n, platform: 'facebook', scheduledFor: '2026-12-' + (13 + n) + 'T12:00:00Z',
+      theme: 'Bread', text: 'Fresh bread', facts: [], status: 'PENDING_APPROVAL',
+      channelId: null, postId: null, calendar: null, approvedAt: null, editedAt: null,
+      rejectedAt: null, rejectReason: null, rewritesLeft: 5, previousText: null,
+      maxLength: 2000, notInProfile: [],
+      graphic: { choice: 'auto', layout: null, size: null, path: null, profileVersion: null },
+    })),
+  });
+
+  describe.each([
+    { platform: 'pinterest', list: 'boards', label: 'board' },
+    { platform: 'discord', list: 'channels', label: 'Discord channel' },
+  ] as const)('$platform destinations', ({ platform, list, label }) => {
+    const secondId = '12345678901234567890';
+    const options = [{ id: 1, name: 'First' }, { id: secondId, name: 'Second' }];
+    const channel = { id: 'linked', identifier: platform, name: 'Shop', platform, choose: { list, label } };
+    const picker = () => screen.getByLabelText(`Shop: ${label}`) as HTMLSelectElement;
+    const approveAll = () => screen.getByTestId('captions-approve-all');
+    const confirm = () => screen.getByTestId('captions-approve-all-yes');
+    const choose = () => fireEvent.change(picker(), { target: { value: secondId } });
+    const blocked = () => {
+      expect(screen.getAllByTestId('caption-copy')).toHaveLength(3);
+      expect(screen.getAllByTestId('caption-approve').every((b) => b.hasAttribute('disabled'))).toBe(true);
+      expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+    };
+
+    const open = async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+      const week = approvalWeek();
+      week.captions.forEach((post) => { post.platform = platform; });
+      const read = vi.fn(async () => jsonResponse(options));
+      const approve = vi.fn(async () => jsonResponse({}));
+      const channels = vi.fn(async () => [channel]);
+      request.mockImplementation(async (url: string) => {
+        const org = currentUser.value!.orgId!;
+        if (url === '/ours/business-profile') return jsonResponse(profileResponse(org, 'ctx', makeProfile()));
+        if (url === '/ours/captions') return jsonResponse(weekResponse(org, week));
+        if (url === '/ours/captions/channels') return jsonResponse({
+          organizationId: org, sandboxEnabled: false, realEnabled: true, channels: await channels(),
+        });
+        if (url === '/integrations/function') return read();
+        if (url.endsWith('/approve')) return approve();
+        throw new Error('Unexpected request');
+      });
+      const cache = new Map();
+      let mutate!: ReturnType<typeof useSWRConfig>['mutate'];
+      const Page = () => {
+        mutate = useSWRConfig().mutate;
+        return createElement(CaptionsPage);
+      };
+      const page = () => createElement(SWRConfig, { value: { provider: () => cache } }, createElement(Page));
+      const view = render(page());
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      blocked();
+      choose();
+      expect(approveAll().textContent).toContain('3 waiting');
+      return {
+        read, approve, channels,
+        refresh: () => mutate((key) => String(key).startsWith('ours-channel-choices')),
+        refreshChannels: () => mutate('ours-caption-channels:org-a'),
+        switchBusiness: () => {
+          currentUser.value = { orgId: 'org-b' };
+          view.rerender(page());
+        },
+      };
+    };
+
+    it('keeps a verified pick across a clean refresh but discards confirmation', async () => {
+      const { read, refresh, channels, refreshChannels, approve } = await open();
+      fireEvent.click(approveAll());
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refresh(); });
+      blocked();
+      await act(async () => { settle(jsonResponse([...options].reverse())); await pending; });
+      expect(picker().value).toBe(secondId);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      fireEvent.click(approveAll());
+      expect(confirm()).toBeTruthy();
+      let finish!: () => void;
+      channels.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve([channel]); }));
+      await act(async () => { pending = refreshChannels(); });
+      blocked();
+      await act(async () => { finish(); await pending; });
+      expect(picker().value).toBe(secondId);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      expect(approveAll().textContent).toContain('3 waiting');
+      expect(approve).not.toHaveBeenCalled();
+    });
+
+    it('requires a fresh choice when the destination name changes under the same ID', async () => {
+      const { read, refresh } = await open();
+      read.mockResolvedValueOnce(jsonResponse([{ id: secondId, name: 'Renamed' }]));
+      await act(async () => { await refresh(); });
+      expect(picker().value).toBe('');
+      blocked();
+      await act(async () => { await refresh(); });
+      blocked();
+    });
+
+    it('blocks both approvals after a failed options refresh despite cached choices', async () => {
+      const { read, refresh, approve } = await open();
+      fireEvent.click(approveAll());
+      read.mockResolvedValueOnce(jsonResponse(false));
+      await act(async () => { await refresh(); });
+      expect(screen.getByText(/We couldn’t load the/)).toBeTruthy();
+      blocked();
+      expect(approve).not.toHaveBeenCalled();
+    });
+
+    it('drops a missing choice without substituting the first option', async () => {
+      const { read, refresh } = await open();
+      fireEvent.click(approveAll());
+      read.mockResolvedValueOnce(jsonResponse([options[0]]));
+      await act(async () => { await refresh(); });
+      expect(picker().value).toBe('');
+      blocked();
+    });
+
+    it('discards a confirmation while a refresh is pending and requires a fresh choice on retry', async () => {
+      const { read, refresh, approve } = await open();
+      fireEvent.click(approveAll());
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refresh(); });
+      expect(screen.getByText('Loading…')).toBeTruthy();
+      blocked();
+      await act(async () => { settle(jsonResponse(null, 503)); await pending; });
+      blocked();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: `Try again to load the ${label} list for Shop` }));
+      });
+      expect(picker().value).toBe('');
+      expect(picker().options[1].value).toBe('1');
+      expect(document.activeElement).toBe(picker());
+      blocked();
+      choose();
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      expect(approve).toHaveBeenCalledTimes(1);
+      const [, init] = request.mock.calls.find(([url]) => url.endsWith('/approve'))!;
+      expect(JSON.parse(init.body)).toEqual({ integrationId: 'linked', choice: secondId });
+    });
+
+    it('restores keyboard focus after retry unless the owner has moved on', async () => {
+      const { read, refresh } = await open();
+      const again = () => screen.getByRole('button', { name: `Try again to load the ${label} list for Shop` });
+      read.mockResolvedValueOnce(jsonResponse(null, 503));
+      await act(async () => { await refresh(); });
+      read.mockResolvedValueOnce(jsonResponse(null, 503));
+      await act(async () => { fireEvent.click(again()); });
+      expect(document.activeElement).toBe(again());
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      await act(async () => { fireEvent.click(again()); });
+      const copy = screen.getAllByTestId('caption-copy')[0];
+      copy.focus();
+      await act(async () => { settle(jsonResponse(options)); });
+      expect(document.activeElement).toBe(copy);
+      blocked();
+    });
+
+    it('rejects an empty or malformed list, including ambiguous IDs', async () => {
+      const { read, refresh } = await open();
+      for (const invalid of [
+        [], [null], [{ name: 'Missing ID' }], [{ id: secondId, name: ' ' }],
+        [{ id: '1'.repeat(101), name: 'Too long' }],
+        ...(platform === 'pinterest' ? [[{ id: 'two', name: 'Board name instead of ID' }]] : []),
+        [{ id: 1, name: 'One' }, { id: '1', name: 'Two' }],
+      ]) {
+        read.mockResolvedValueOnce(jsonResponse(invalid));
+        await act(async () => { await refresh(); });
+        expect(screen.queryByLabelText(`Shop: ${label}`)).toBeNull();
+        blocked();
+      }
+    });
+
+    it('never replaces a lost account or carries a choice across linked accounts', async () => {
+      const { channels, refreshChannels } = await open();
+      const other = { ...channel, id: 'other', name: 'Other' };
+      const account = () => within(screen.getByTestId(`captions-destination-${platform}`))
+        .getAllByRole('combobox')[0] as HTMLSelectElement;
+      channels.mockResolvedValue([other, channel]);
+      await act(async () => { await refreshChannels(); });
+      expect(account().value).toBe('linked');
+      choose();
+      fireEvent.change(account(), { target: { value: 'other' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      blocked();
+      fireEvent.change(account(), { target: { value: 'linked' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(picker().value).toBe('');
+      blocked();
+      choose();
+      fireEvent.click(approveAll());
+      channels.mockResolvedValue([other]);
+      await act(async () => { await refreshChannels(); });
+      expect(account().value).toBe('');
+      expect(screen.queryByTestId('caption-approve')).toBeNull();
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+      expect(screen.getAllByTestId('caption-copy')).toHaveLength(3);
+    });
+
+    it('requires a new choice after channel lookup fails and recovers', async () => {
+      const { channels, refreshChannels, approve } = await open();
+      fireEvent.click(approveAll());
+      let fail!: () => void;
+      channels.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('offline')); }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refreshChannels(); });
+      blocked();
+      await act(async () => { fail(); await pending; });
+      expect(screen.queryByTestId('caption-approve')).toBeNull();
+      expect(screen.getAllByTestId('caption-copy')).toHaveLength(3);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry channels' })); });
+      expect(picker().value).toBe('');
+      blocked();
+      expect(approve).not.toHaveBeenCalled();
+    });
+
+    it('isolates late options from another business even for the same channel and list', async () => {
+      const { read, refresh, switchBusiness } = await open();
+      let settle!: (response: Response) => void;
+      read.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      let pending!: Promise<unknown>;
+      await act(async () => { pending = refresh(); });
+      read.mockResolvedValueOnce(jsonResponse([{ id: secondId, name: 'New shop' }]));
+      switchBusiness();
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getByText('New shop')).toBeTruthy();
+      blocked();
+      await act(async () => { settle(jsonResponse(options)); await pending; });
+      expect(screen.queryByText('Second')).toBeNull();
+      expect(picker().value).toBe('');
+      blocked();
+    });
+
+    it('stops a batch even if the lost options return before the first approval settles', async () => {
+      const { read, refresh, approve } = await open();
+      let settle!: (response: Response) => void;
+      approve.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve; }));
+      fireEvent.click(approveAll());
+      fireEvent.click(confirm());
+      expect(approve).toHaveBeenCalledTimes(1);
+      read.mockRejectedValueOnce(new Error('offline'));
+      await act(async () => { await refresh(); });
+      await act(async () => { await refresh(); });
+      choose();
+      await act(async () => { settle(jsonResponse({})); });
+      expect(approve).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('captions-approve-all-result').textContent).toContain('we stopped');
+    });
+  });
+
+  const scheduled = (week: CaptionWeek, index: number) => {
+    const post = week.captions[index];
+    post.status = 'APPROVED';
+    post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };
+  };
+
+  const beginBatch = async (second: () => Promise<Response>, retryProfile?: () => Promise<Response>) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
+    const week = approvalWeek();
+    let offline = false;
+    const cache = new Map();
+    request.mockImplementation(async (url: string) => {
+      const org = currentUser.value!.orgId!;
+      if (url === '/ours/business-profile') {
+        if (offline) throw new Error('offline');
+        if (retryProfile && callsFor(url) > 1) return retryProfile();
+        return jsonResponse(profileResponse(org, 'ctx', makeProfile()));
+      }
+      if (url === '/ours/captions/channels') return jsonResponse({
+        organizationId: org, sandboxEnabled: true, realEnabled: false,
+        channels: [{ id: 'sandbox', name: 'Test', identifier: 'sandbox', platform: null, choose: null }],
+      });
+      if (url === '/ours/captions/c-1/approve') return jsonResponse({});
+      if (url === '/ours/captions/c-2/approve') {
+        offline = true;
+        return second();
+      }
+      if (offline) throw new Error('offline');
+      if (url === '/ours/captions') return jsonResponse(weekResponse(org, week));
+      throw new Error('Unexpected request');
+    });
+    const view = renderPage(cache);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
+    return { view, cache, week, recover: () => { offline = false; } };
+  };
+
+  it.each(['approval first', 'refresh first'])('keeps the result if both replies are lost (%s)', async (order) => {
+    let settle!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => { settle = resolve; });
+    const { recover } = await beginBatch(async () => {
+      if (order === 'approval first') throw new Error('offline');
+      return pending;
+    });
+    if (order === 'refresh first') {
+      expect(screen.getByTestId('captions-approve-all-progress').textContent).toContain('2 of 3');
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(50);
+      });
+    }
+    const retry = screen.getByRole('button', { name: 'Try again' });
+    if (order === 'refresh first') {
+      await act(async () => { settle(new Response(null, { status: 504 })); });
+    }
+    const result = () => screen.getByTestId('captions-approve-all-result').textContent;
+    expect(result()).toContain('scheduled 1 post');
+    expect(result()).toContain('couldn’t confirm');
+    expect(result()).toContain('calendar');
+    expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    recover();
+    await act(async () => { fireEvent.click(retry); });
+    expect(screen.getByTestId('captions-approve-all')).toBeTruthy();
+    expect(result()).toContain('calendar');
+    expect(callsFor('/ours/captions')).toBe(3);
+    expect(callsFor('/ours/captions/c-1/approve')).toBe(1);
+    expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
+    expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+  });
+
+  it.each([200, 504])('checks the saved week after a retry beats the pending reply (%i)', async (status) => {
+    let settle!: (response: Response) => void;
+    const { week, recover } = await beginBatch(() => new Promise((resolve) => { settle = resolve; }));
+    scheduled(week, 0);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(screen.getByTestId('captions-approve-all-progress').textContent).toContain('2 of 3');
+    recover();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+    const buttons = screen.getAllByTestId('caption-approve');
+    expect(buttons).toHaveLength(2);
+    expect(buttons.every((button) => button.hasAttribute('disabled'))).toBe(true);
+    fireEvent.click(buttons[0]);
+    // The server commits after the retry read, even if the reply then times out.
+    scheduled(week, 1);
+    let finishRead!: (response: Response) => void;
+    request.mockImplementationOnce(() => new Promise<Response>((resolve) => { finishRead = resolve; }));
+    await act(async () => { settle(new Response(null, { status })); });
+    expect(screen.getByTestId('captions-approve-all-result').textContent)
+      .toContain(status === 200 ? 'scheduled 2 posts' : 'calendar');
+    expect(callsFor('/ours/captions')).toBe(4);
+    expect(screen.queryByTestId('captions-approve-all')).toBeNull();
+    expect(screen.getAllByTestId('caption-approve').every((b) => b.hasAttribute('disabled'))).toBe(true);
+    await act(async () => { finishRead(jsonResponse(weekResponse('org-a', week))); });
+    expect(screen.getAllByTestId('caption-approved')).toHaveLength(2);
+    expect(screen.getByTestId('caption-approve').hasAttribute('disabled')).toBe(false);
+    expect(callsFor('/ours/captions')).toBe(4);
+    expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
+    expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+  });
+
+  it.each([200, 504])('checks the recovered week while the profile retry is still pending (%i)', async (status) => {
+    let settle!: (response: Response) => void;
+    let finishProfile!: (response: Response) => void;
+    const { week, recover } = await beginBatch(
+      () => new Promise((resolve) => { settle = resolve; }),
+      () => new Promise((resolve) => { finishProfile = resolve; })
+    );
+    scheduled(week, 0);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    const retry = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    await retry(); // Still offline. Both the week and the profile fail.
+    recover();
+    await retry(); // The week loads before the profile or the approval reply.
+    expect(callsFor('/ours/captions')).toBe(4);
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    scheduled(week, 1);
+    await act(async () => { settle(new Response(null, { status })); });
+    expect(callsFor('/ours/captions')).toBe(5);
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    await act(async () => { finishProfile(jsonResponse(profileResponse('org-a', 'ctx', makeProfile()))); });
+    expect(screen.getAllByTestId('caption-approved')).toHaveLength(2);
+    expect(screen.getByTestId('caption-approve').hasAttribute('disabled')).toBe(false);
+    expect(callsFor('/ours/captions')).toBe(5);
+    expect(callsFor('/ours/captions/c-2/approve')).toBe(1);
+    expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+  });
+
+  it('ignores a late batch reply after moving to another business in the same tab', async () => {
+    let settle!: (response: Response) => void;
+    const { view, cache, recover } = await beginBatch(() => new Promise((resolve) => { settle = resolve; }));
+    recover();
+    currentUser.value = { orgId: 'org-b' };
+    view.rerender(createElement(SWRConfig, { value: { provider: () => cache } }, createElement(CaptionsPage)));
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    expect(screen.getByTestId('captions-approve-all')).toBeTruthy();
+    const reads = callsFor('/ours/captions');
+    await act(async () => { settle(new Response(null, { status: 504 })); });
+    expect(callsFor('/ours/captions')).toBe(reads);
+    expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+    expect(screen.queryByTestId('captions-approve-all-result')).toBeNull();
+  });
+
   it('shows the switched-business recovery banner with Reload this page on BusinessSwitchedError and suppresses further captions requests', async () => {
     vi.useFakeTimers();
     request.mockImplementation(async (url: string) => {

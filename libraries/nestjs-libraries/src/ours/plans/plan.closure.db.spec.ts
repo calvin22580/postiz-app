@@ -32,6 +32,7 @@ import {
   recheckDeletionOrgs,
   releaseDeletionOrgs,
 } from '@gitroom/nestjs-libraries/ours/erasure/account.deletion';
+import { StripePaymentProvider } from './plan.stripe';
 import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 // made-up Checkout Session ids shaped like Stripe's test ones, and what we keep of one
@@ -213,6 +214,66 @@ describe.skipIf(!onThisMachine(url))('account closure and payment pages on Postg
     await app.repo.bindCheckout(orgId, reservation!, id);
     return id;
   };
+
+  it('keeps management and the closure hold for an unverified first payment during rollback', async () => {
+    const org = await newOrg();
+    const subscription = 'sub_' + randomUUID();
+    const before = await main.plans.current(org);
+    const checkoutId = await openPage(main, org);
+    vi.stubEnv('OURS_BILLING_MODE', 'stripe');
+    vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_test_fictional');
+    vi.stubEnv('OURS_STRIPE_WEBHOOK_SECRET', 'whsec_fictional');
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    const manage = vi.spyOn(StripePaymentProvider.prototype, 'manageUrl').mockResolvedValue('https://billing.example.test/');
+    try {
+      const app = appOn();
+      expect((await app.plans.overview(org, true)).billing.canManage).toBe(false);
+      await expect(app.plans.manageBilling(org, true)).rejects.toMatchObject({ status: 400 });
+      expect(await main.repo.settleCheckout('stripe', { orgId: org, checkoutId, subscription }))
+        .toMatchObject({ result: 'waiting' });
+      expect((await app.plans.overview(org, false)).billing.canManage).toBe(false);
+      await expect(app.plans.manageBilling(org, false)).rejects.toMatchObject({ status: 403 });
+      expect(manage).not.toHaveBeenCalled();
+      const view = await app.plans.overview(org, true);
+      expect(view.billing).toMatchObject({ canManage: true, canChange: false, trialOnly: true });
+      expect(view.plans).toEqual([]);
+      expect(await app.plans.manageBilling(org, true)).toEqual({ url: 'https://billing.example.test/' });
+      expect(manage).toHaveBeenCalledWith(org, { paymentProvider: 'stripe', externalId: subscription });
+      expect(await app.plans.current(org)).toEqual(before);
+      expect(await records(org)).toEqual([]);
+      await expect(app.close(org)).rejects.toMatchObject(blockedBy('pending'));
+      expect(await row(org)).toMatchObject({ openCheckouts: 1, closedAt: null });
+      await app.plans.applyBillingUpdate('stripe', cancelled(org, subscription, t(0)));
+      expect((await app.plans.overview(org, true)).billing.canManage).toBe(false);
+      expect(await row(org)).toMatchObject({ openCheckouts: 0, plan: 'trial' });
+    } finally {
+      manage.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('rejects unrelated, abandoned and conflicting subscriptions for billing management', async () => {
+    const org = await newOrg();
+    const other = await newOrg();
+    await main.plans.current(org);
+    const subscription = 'sub_' + randomUUID();
+    const checkoutId = await openPage(main, org);
+    const link = () => main.repo.billingForManagement(org, 'stripe');
+    await main.repo.settleCheckout('stripe', { orgId: other, checkoutId, subscription });
+    await main.repo.settleCheckout('other', { orgId: org, checkoutId, subscription });
+    expect(await link()).toBeNull();
+    await main.repo.settleCheckout('stripe', { orgId: org, checkoutId });
+    await main.repo.settleCheckout('stripe', { orgId: org, checkoutId, subscription });
+    expect(await link()).toBeNull();
+    const bound = await openPage(main, org);
+    await main.repo.settleCheckout('stripe', { orgId: org, checkoutId: bound, subscription });
+    expect(await main.repo.billingForManagement(org, 'other')).toBeNull();
+    expect(await link()).toEqual({ paymentProvider: 'stripe', externalId: subscription });
+    await main.plans.applyBillingUpdate('stripe', live(other, subscription));
+    expect(await link()).toBe('conflict');
+    await main.plans.applyBillingUpdate('stripe', cancelled(other, subscription, t(0)));
+    expect(await link()).toBe('conflict');
+  });
 
   it('makes a payment page wait while closure holds the plan row, then refuses it', async () => {
     const org = await newOrg();

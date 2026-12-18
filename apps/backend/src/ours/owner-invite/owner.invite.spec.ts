@@ -80,7 +80,7 @@ function setup() {
   });
   const count = vi.fn(async () => 1);
   const repository = new OrganizationRepository(
-    { model: { organization: { create, count } } } as any, null, null
+    { model: { organization: { create, count } } } as any, null, null, null
   );
   const organisations = new OrganizationService(repository, { hasEmailProvider: () => mail.hasProvider() } as any);
   const join = vi.spyOn(organisations, 'addUserToOrg');
@@ -222,6 +222,21 @@ describe('invited workspace', () => {
     expect(NewsletterService.register).not.toHaveBeenCalled();
     await expect(f.auth.activate('mock', '')).resolves.toBe(false);
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
+  });
+
+  // OURS (2026-12-15): two logins in one JWT timestamp must still invalidate old consent.
+  it('gives consecutive sign-ins distinct session claims within the same second', async () => {
+    const f = setup();
+    vi.useFakeTimers();
+    vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
+    f.users.getUserByEmail.mockImplementation(async () => ({ id: 'owner', activated: true } as User));
+    await f.login();
+    await f.login();
+    vi.stubEnv('OURS_MCP_CONNECTOR', 'false');
+    await f.login();
+    const [first, second, ordinary] = vi.mocked(AuthChecker.signJWT).mock.calls;
+    expect(first[0]).not.toEqual(second[0]);
+    expect(ordinary[0]).not.toHaveProperty('jti');
   });
 
   it('binds a private link to this installation as well as the account and address', () => {

@@ -30,26 +30,27 @@ export const COMPANY = {
   founder: 'Calvin Holloway',
 };
 
-// Our four promises. The homepage (public/index.html, "You stay in charge")
-// shows the same words: change both together.
+// Our four promises appear on the homepage, About and Connected accounts.
 export const promises = [
   ['Nothing goes out without your yes', 'Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.'],
-  ['No made-up facts', 'Posts are written from what your own website says. We don’t invent prices, offers, reviews or claims about your business.'],
+  ['No made-up facts', 'Posts are written from your business details and website if you share one. We don’t invent prices, offers, reviews or claims about your business.'],
   ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
   ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
 ];
 
-// Platforms. status 'now' = customers can connect it today; 'next' = built or
+// Platforms. 'now' includes workspace-specific channels (limitedAccess). 'next' = built or
 // being built, waiting for the platform's approval or our own testing.
 export const platforms = [
   {
     name: 'Facebook Pages',
+    icon: 'facebook',
     status: 'now',
     sees: 'Your Facebook name and ID, and the name, ID and picture of the Pages you manage and choose to connect.',
     does: 'Show the Pages you manage so you can pick one, publish the posts you approve, add a first comment if you wrote one, and show you reach and engagement for those posts.',
   },
   {
     name: 'Instagram professional accounts',
+    icon: 'instagram',
     note: 'Business or creator accounts linked to a Facebook Page.',
     status: 'now',
     sees: 'The username, ID and picture of the Instagram account linked to the Page you connect.',
@@ -99,7 +100,8 @@ export const platforms = [
   },
   {
     name: 'X',
-    note: 'Weekly drafts are available. You choose what to share in the calendar.',
+    limitedAccess: true,
+    note: 'Access to X depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
     status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
     does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
@@ -112,6 +114,7 @@ export const platforms = [
   },
   {
     name: 'Discord servers',
+    icon: 'discord',
     note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Discord user ID and username, and the name, ID, icon and text channels of the server you add our bot to.',
@@ -126,6 +129,7 @@ export const platforms = [
   },
   {
     name: 'Tumblr',
+    icon: 'tumblr',
     note: 'Weekly drafts are available. You choose what to share in the calendar.',
     status: 'now',
     sees: 'Your Tumblr username, and the name, title, web address and picture of your blogs.',
@@ -207,6 +211,7 @@ export const updates = [
   {
     date: '11/12/2026',
     iso: '2026-12-11',
+    anchor: 'tumblr',
     title: 'Tumblr is open',
     bodyHtml:
       'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. As with X, the posts we write each week don’t include Tumblr yet, so Tumblr posts are the ones you write or schedule yourself. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
@@ -214,6 +219,7 @@ export const updates = [
   {
     date: '11/12/2026',
     iso: '2026-12-11',
+    anchor: 'x',
     title: 'X is open',
     bodyHtml:
       'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. See <a href="/connected-accounts/">what we do with each account you connect</a>.',

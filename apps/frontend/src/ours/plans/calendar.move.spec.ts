@@ -14,7 +14,7 @@ const ui = vi.hoisted(() => ({
   request: vi.fn(),
   reload: vi.fn(),
   move: vi.fn(),
-  rows: [] as { id: string; state: string; publishDate: string }[],
+  rows: [] as { id: string; state: string; publishDate: string; creationMethod?: string }[],
 }));
 vi.mock('react-dnd', () => ({
   useDrop: (factory: () => { drop: (item: { id: string }) => Promise<void> }) => {
@@ -98,4 +98,13 @@ it('refreshes a successful schedule and keeps date-only edits available', async 
   await result;
   expect(ui.move).toHaveBeenCalledWith('post', destination);
   expect(ui.reload).toHaveBeenCalledOnce();
+});
+
+it('ignores a stale assistant drop before showing a move or calling the date route', async () => {
+  ui.rows = [{ id: 'post', state: 'DRAFT', creationMethod: 'MCP', publishDate: original }];
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'post' });
+  expect(ui.request).not.toHaveBeenCalled();
+  expect(ui.move).not.toHaveBeenCalled();
+  expect(ui.reload).not.toHaveBeenCalled();
 });

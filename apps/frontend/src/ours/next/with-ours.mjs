@@ -66,12 +66,16 @@ export const withOurs = (config) => {
     webpack: (webpackConfig, ctx) => {
       const out = upstreamWebpack ? upstreamWebpack(webpackConfig, ctx) : webpackConfig;
       out.resolve = out.resolve || {};
-      out.resolve.alias = {
-        ...(out.resolve.alias || {}),
-        ...Object.fromEntries(
-          Object.entries(aliases).map(([k, v]) => [k + '$', path.resolve(here, '../..', v.replace('./src/', ''))])
-        ),
-      };
+      out.resolve.alias = { ...out.resolve.alias };
+      // OURS (2026-12-14): Next's Webpack paths plugin can expand the
+      // @gitroom/frontend/* tsconfig mapping before alias resolution.
+      // Match both exact requests without redirecting other components.
+      for (const [request, replacement] of Object.entries(aliases)) {
+        const target = path.resolve(here, '../../..', replacement);
+        const expanded = path.resolve(here, '../..', request.slice('@gitroom/frontend/'.length));
+        out.resolve.alias[request + '$'] = target;
+        out.resolve.alias[expanded + '$'] = target;
+      }
       out.module.rules.push({
         test: /\.(tsx?|json)$/,
         include: [

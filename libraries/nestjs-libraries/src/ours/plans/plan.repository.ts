@@ -1,18 +1,32 @@
+// OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
+import { OWNER_SCOPE } from './owner.access';
+import { startCheckout, recoverCheckout, ownerWebhook, type PurchaseSession } from './owner.sandbox';
+import { HostedPilot } from './hosted.pilot';
+// OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
+import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
+// OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
 import { Injectable } from '@nestjs/common';
+import { lockStandard, requirePayment } from './standard.write';
+import { acceptsStandardPeriod, type StandardReservation, type StandardRow } from './standard.period';
 import { Prisma, Role } from '@prisma/client';
 import { createHash } from 'crypto';
 import dayjs from 'dayjs';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import {
   keepsBillingDate,
+  schedulerTestMode,
   LOCAL_PAYMENT_PROVIDERS,
-  PAID_PLANS,
+  KNOWN_PAID_PLANS,
+  standardMode,
+  standardRequested,
+  trialOnlyMode,
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import type { BillingUpdate, CheckoutOutcome } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import { SCHEDULER_STANDARD } from './scheduler.plans';
+import type { BillingUpdate, CheckoutOutcome, CurrentBilling } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const isUniqueClash = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
@@ -35,7 +49,8 @@ const checkoutDigest = (checkoutId: string) => createHash('sha256').update(check
 // (closingBy empty), or its hold lapsed (closingUntil passed). A hold with no
 // closingUntil is one whose cancellation call may still be running, and
 // never lapses by itself (ours/erasure/account.deletion.ts).
-const notHeld = (now: Date) => ({ OR: [{ closingBy: null }, { closingUntil: { lte: now } }] });
+const notHeld = (now: Date): { OR: Prisma.OursPlanSubscriptionWhereInput[] } =>
+  ({ OR: [{ closingBy: null }, { closingUntil: { lte: now } }] });
 
 // a paid-up or ended decision from a payment provider
 export type BillingDecision = Exclude<BillingUpdate, { state: 'ignore' }>;
@@ -45,6 +60,7 @@ export type BillingDecision = Exclude<BillingUpdate, { state: 'ignore' }>;
 // decision (never the provider's ids for them).
 export type BillingResult = BillingOutcome & { pages?: string[] };
 type BillingOutcome =
+  | { result: 'scope-mismatch' }
   // the plan is now on this subscription (other: the live one it replaced)
   | { result: 'started'; other?: string }
   // a renewal, or the same decision again
@@ -70,7 +86,13 @@ type BillingOutcome =
   // record for this one; the plan stays on it until a person looks
   | { result: 'held'; other: string };
 
+const noStandardPeriod: Pick<StandardRow, 'standardPaidFrom' | 'standardPaidThrough' | 'standardPeriodRequired'> = {
+  standardPaidFrom: null, standardPaidThrough: null, standardPeriodRequired: null,
+};
 const planSelect = {
+  standardPeriodRequired: true,
+  standardPaidFrom: true,
+  standardPaidThrough: true,
   plan: true,
   trialEndsAt: true,
   paymentProvider: true,
@@ -202,11 +224,109 @@ export class PlanRepository {
     private _transaction: PrismaTransaction
   ) {}
 
+  hostedPilot() {
+    return new HostedPilot(this._transaction.model, checkoutDigest);
+  }
+
+  startOwnerCheckout(orgId: string, key: string, session: PurchaseSession) {
+    return startCheckout(this._transaction.model, this.hostedPilot(), orgId, key, session);
+  }
+
+  recoverOwnerCheckout(orgId: string, key: string, session: PurchaseSession) {
+    return recoverCheckout(this._transaction.model, orgId, key, session);
+  }
+
+  ownerStripeWebhook(raw: Buffer, signature: string) {
+    return ownerWebhook(this._transaction.model, raw, signature);
+  }
+
+  schedulerAccess(orgId: string) {
+    return reconcile(this._transaction.model, orgId);
+  }
+
+  reserveScheduler(orgId: string, period: string) {
+    return reserve(this._transaction.model, orgId, period);
+  }
+
+  releaseScheduler(orgId: string, hold: SchedulerHold) {
+    return release(this._transaction.model, orgId, hold);
+  }
+
   getPlan(orgId: string) {
     return this._plan.model.oursPlanSubscription.findUnique({
       where: { organizationId: orgId },
-      select: planSelect,
+      select: { ...planSelect, hostedScope: true },
     });
+  }
+
+  // OURS (2026-12-15): a signed completion can bind a subscription before
+  // its first bill is clear. This read never grants access or settles a page.
+  // A conflict must not be mistaken for permission to start another Checkout.
+  billingForManagement(orgId: string, paymentProvider: string) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const row = await tx.oursPlanSubscription.findUnique({
+        where: { organizationId: orgId, hostedScope: null },
+        select: { plan: true, paymentProvider: true, externalId: true, closedAt: true },
+      });
+      if (!row || row.closedAt) return null;
+      let externalId = row.externalId;
+      if (row.paymentProvider === 'none' && !externalId && row.plan === TRIAL_PLAN_KEY) {
+        const pages = await tx.oursCheckoutReservation.findMany({
+          where: {
+            organizationId: orgId, paymentProvider, sessionDigest: { not: null }, externalId: { not: null },
+            OR: [{ settledAt: null, outcome: null }, { settledAt: { not: null }, outcome: 'completed' }],
+          },
+          select: { externalId: true, settledAt: true },
+        });
+        if (!pages.length) return null;
+        // A first payment can also be paused or unpaid. Its page has
+        // settled, but the subscription can still renew until a permanent end.
+        const records = await tx.oursBillingSubscription.findMany({
+          where: { organizationId: orgId, paymentProvider },
+          select: { externalId: true, terminal: true, decided: true },
+        });
+        const history = new Map(records.map(record => [record.externalId, record]));
+        const ids = new Set<string>();
+        for (const page of pages) {
+          if (!page.externalId) continue;
+          const record = history.get(page.externalId);
+          if (!record?.terminal && (!page.settledAt || record?.decided)) ids.add(page.externalId);
+        }
+        if (!ids.size) return null;
+        if (ids.size !== 1) return 'conflict' as const;
+        [externalId] = ids;
+      } else if (row.paymentProvider !== paymentProvider) {
+        return null;
+      }
+      if (!externalId || !(await tx.organization.count({ where: { id: orgId, deletedAt: null } })) ||
+          await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId) ||
+          await tx.oursBillingSubscription.count({
+            where: { paymentProvider, externalId, NOT: { organizationId: orgId } }, take: 1,
+          })) return 'conflict' as const;
+      return { paymentProvider, externalId };
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  // Read-only, including for an unopened workspace. A local trial is fine,
+  // but a paid plan, closure or any payment history rules out a sandbox.
+  canUseAutumnSandbox(orgId: string) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const where = { organizationId: orgId };
+      const org = await tx.organization.findFirst({
+        where: { id: orgId, deletedAt: null, paymentId: null, subscription: null },
+        select: { id: true },
+      });
+      if (!org) return false;
+      const row = await tx.oursPlanSubscription.findUnique({
+        where, select: { ...closureSelect, billingRevision: true, hostedScope: true },
+      });
+      if (row && (
+        row.hostedScope != null || row.plan !== TRIAL_PLAN_KEY || row.paymentProvider !== 'none' || row.externalId !== null ||
+        row.closedAt || row.closingBy || row.closingUntil || row.billingRevision !== 0
+      )) return false;
+      return !(await tx.oursBillingSubscription.count({ where })) &&
+        !(await tx.oursCheckoutReservation.count({ where }));
+    }, { isolationLevel: 'RepeatableRead' });
   }
 
   // the first time we see an organisation it starts a trial; an existing row
@@ -217,7 +337,7 @@ export class PlanRepository {
         where: { organizationId: orgId },
         create: { organizationId: orgId, plan: 'trial', trialEndsAt },
         update: {},
-        select: planSelect,
+        select: { ...planSelect, hostedScope: true },
       });
     } catch (e) {
       // two first requests at once: the other one created the row
@@ -237,8 +357,8 @@ export class PlanRepository {
   // business a plan. The plan row must exist (PlanService.current makes it).
   async setPlan(orgId: string, plan: string, paymentProvider: string, externalId?: string, startedAt?: Date) {
     const { count } = await this._plan.model.oursPlanSubscription.updateMany({
-      where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
-      data: { plan, paymentProvider, externalId, trialEndsAt: null, ...(startedAt ? { startedAt } : {}) },
+      where: { organizationId: orgId, hostedScope: null, closedAt: null, ...notHeld(new Date()) },
+      data: { plan, paymentProvider, externalId, ...noStandardPeriod, trialEndsAt: null, ...(startedAt ? { startedAt } : {}) },
     });
     return count === 1;
   }
@@ -262,7 +382,7 @@ export class PlanRepository {
     orgId: string,
     sighting?: { paymentProvider: string; update: Extract<BillingDecision, { state: 'live' }>; observedAt: Date }
   ) {
-    if (!sighting || sighting.update.orgId !== orgId || !PAID_PLANS.some((p) => p.key === sighting.update.planKey)) {
+    if (!sighting || sighting.update.orgId !== orgId || !KNOWN_PAID_PLANS.some((p) => p.key === sighting.update.planKey)) {
       const row = await this._plan.model.oursPlanSubscription.findUnique({
         where: { organizationId: orgId },
         select: { billingRevision: true },
@@ -276,11 +396,12 @@ export class PlanRepository {
         data: { updatedAt: new Date() },
       });
       const row = count
-        ? await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: { billingRevision: true } })
+        ? await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: { billingRevision: true, hostedScope: true } })
         : null;
       if (!row) {
         return 0;
       }
+      if (row.hostedScope != null) return row.billingRevision;
       const { paymentProvider, update, observedAt } = sighting;
       return this.keepSighting(tx, paymentProvider, update, undefined, row.billingRevision, observedAt);
     });
@@ -345,11 +466,12 @@ export class PlanRepository {
           ],
           skipDuplicates: true,
         });
-        const { billingRevision, closedAt, ...before } = await tx.oursPlanSubscription.update({
+        const { billingRevision, closedAt, hostedScope, ...before } = await tx.oursPlanSubscription.update({
           where: { organizationId: orgId },
           data: { updatedAt: new Date() },
-          select: { billingRevision: true, closedAt: true, ...planSelect },
+          select: { billingRevision: true, closedAt: true, hostedScope: true, ...planSelect },
         });
+        if (hostedScope != null) throw new AbortBillingUpdate({ result: 'scope-mismatch' });
         let coalesced: BillingRecord | null = null;
         if (readFrom !== undefined && readFrom !== billingRevision) {
           if (created) {
@@ -361,10 +483,14 @@ export class PlanRepository {
             update.state === 'live' &&
             before.paymentProvider === paymentProvider &&
             before.externalId === externalId &&
+            // A stale paid read may only coalesce with the identical period.
+            (!update.standardPeriod ||
+              (before.standardPaidFrom?.getTime() === update.standardPeriod.standardPaidFrom.getTime() &&
+               before.standardPaidThrough?.getTime() === update.standardPeriod.standardPaidThrough.getTime())) &&
             before.plan === update.planKey
           ) {
             const planKey = update.planKey;
-            if (PAID_PLANS.some((p) => p.key === planKey)) {
+            if (KNOWN_PAID_PLANS.some((p) => p.key === planKey)) {
               const existing = await tx.oursBillingSubscription.findFirst({
                 where: { organizationId: orgId, paymentProvider, externalId },
                 select: recordSelect,
@@ -500,9 +626,26 @@ export class PlanRepository {
           return decided({ result: 'closed' });
         }
         const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
-        if (row?.paymentProvider === paymentProvider && row.externalId === externalId && row.plan === update.planKey) {
-          // a renewal, or the same event twice: keep startedAt, which the
-          // fair-use month counts from
+        // OURS (2026-12-17): never reclassify an existing Standard
+        // subscription as a sandbox purchase after a mode change or end.
+        const same = row?.paymentProvider === paymentProvider && row.externalId === externalId;
+        const standard = paymentProvider === 'stripe' && update.planKey === SCHEDULER_STANDARD.key;
+        const period = update.standardPeriod;
+        const sandbox = standard && !period && schedulerTestMode() &&
+          (!same || row.standardPeriodRequired === false);
+        if (same && standard) {
+          const matches = period ? acceptsStandardPeriod(row, period)
+            : sandbox && !row.standardPaidFrom && !row.standardPaidThrough;
+          if (!matches) return decided({ result: 'unchanged' });
+        }
+        if (same && row.plan === update.planKey) {
+          // Never change startedAt or clear counters for a duplicate.
+          if (period && (!row.standardPaidFrom || !row.standardPaidThrough ||
+              period.standardPaidThrough > row.standardPaidThrough)) {
+            await tx.oursPlanSubscription.update({
+              where: { organizationId: orgId }, data: { ...period, standardPeriodRequired: true }, select: { id: true },
+            });
+          }
           return decided({ result: 'unchanged' });
         }
         // read after every decision saved, so it wins over the subscription
@@ -520,6 +663,8 @@ export class PlanRepository {
           where: { organizationId: orgId },
           data: {
             plan: update.planKey,
+            ...(period ?? noStandardPeriod),
+            standardPeriodRequired: standard ? !sandbox : null,
             paymentProvider,
             externalId,
             trialEndsAt: null,
@@ -625,9 +770,10 @@ export class PlanRepository {
   // saw is still true of the time it was read, so it is kept, and the outcome
   // doesn't depend on which delivery finished first:
   // - seen live: whenever new live evidence is recorded (a new record, a
-  //   known live record — including when liveRevision already matches
-  //   billingRevision after another renewal, so an earlier in-flight unpaid
-  //   read must retry even if the follow-up read is interrupted — a
+  //   known live record other than the first-payment duplicate below
+  //   — including when liveRevision already matches billingRevision after
+  //   another renewal, so an earlier in-flight unpaid read must retry even
+  //   if the follow-up read is interrupted — a
   //   non-terminal ended record not already sighted at this revision, a
   //   terminal ended record never seen live before, or a terminal ended
   //   record where from > endedRevision proves a recovery after the first end
@@ -671,7 +817,7 @@ export class PlanRepository {
   ): Promise<number> {
     const { orgId, externalId } = update;
     if (update.state === 'live') {
-      if (!PAID_PLANS.some((p) => p.key === update.planKey)) {
+      if (!KNOWN_PAID_PLANS.some((p) => p.key === update.planKey)) {
         return billingRevision;
       }
       // a read started before this sighting is saved may have started before
@@ -703,6 +849,18 @@ export class PlanRepository {
         return seenLive;
       }
       if (known.state !== 'ended') {
+        // OURS (2026-12-17): a stale Standard read begun before this
+        // undecided sighting adds no evidence. Advancing again would
+        // invalidate the fresh reads needed to decide the first payment.
+        // The caller still returns stale. Discovery and renewals still
+        // advance the revision, as does any sighting over a tentative end.
+        if (
+          update.standardPeriod && from !== undefined && from < known.liveRevision &&
+          known.state === 'live' && !known.decided && !known.terminal &&
+          known.liveRevision === billingRevision && known.endedAt === null && known.endedRevision === null
+        ) {
+          return billingRevision;
+        }
         const liveRevision = Math.max(known.liveRevision, seenLive);
         // Only a live read started after tentative end evidence committed
         // proves recovery; an earlier or unplaced (discovery) snapshot keeps
@@ -817,21 +975,156 @@ export class PlanRepository {
     return billingRevision;
   }
 
+  // OURS (2026-12-17): only a completed signed session can bind this
+  // immutable link. Keep checking it on renewal after settlement.
+  stripeCheckoutState(orgId: string, externalId: string, check?: 'deletion' | 'cycle' | 'unspecified') {
+    return this._transaction.model.$transaction(async tx => {
+      const where = { organizationId: orgId, paymentProvider: 'stripe', externalId };
+      const pages = await tx.oursCheckoutReservation.findMany({
+        where: {
+          organizationId: orgId, hostedScope: null, paymentProvider: 'stripe', sessionDigest: { not: null },
+          OR: [{ externalId, outcome: 'completed' }, { settledAt: null, outcome: null }],
+        },
+        select: { id: true, externalId: true, settledAt: true, createdAt: true },
+      });
+      const matches = pages.filter(page => page.externalId === externalId);
+      if (matches.length > 1) return 'conflict';
+      const page = matches[0];
+      // OURS (2026-12-17): without a current customer tag, never create
+      // ownership. Require the original settled page and unique local owner.
+      // OURS (2026-12-17): only the current, nonterminal Standard
+      // subscription may request retries against an already settled page.
+      if (check === 'cycle' && !page) return 'unknown';
+      const renewal = (check === 'cycle' || check === 'unspecified') && !!page?.settledAt;
+      if (check === 'deletion' || renewal) {
+        const other = { paymentProvider: 'stripe', externalId, NOT: { organizationId: orgId } };
+        if (!page?.settledAt ||
+            !(await tx.organization.count({ where: { id: orgId, deletedAt: null } })) ||
+            !(await tx.oursBillingSubscription.count({ where: {
+              ...where, decided: true, ...(renewal && { terminal: false }),
+            } })) ||
+            await this.hasOtherPlanOwner(tx, orgId, 'stripe', externalId) ||
+            await tx.oursCheckoutReservation.count({ where: other, take: 1 })) return 'conflict';
+        const owner = renewal
+          ? await this.standardRenewalOwner(tx, orgId, externalId, page)
+          : await tx.oursPlanSubscription.count({ where });
+        if (!owner) return 'conflict';
+      }
+      if (page) return page.settledAt ? 'linked' : 'bound';
+      return pages.some(page => !page.externalId) ? 'pending' : 'unknown';
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  // OURS (2026-12-17): before the first paid decision, an unpaid or
+  // paused end settles Checkout but leaves the trial on none or on the
+  // cancelled predecessor. Only the sole remaining subscription can recover.
+  private async standardRenewalOwner(
+    tx: Prisma.TransactionClient, orgId: string, externalId: string, page: { id: string; createdAt: Date }
+  ) {
+    const row = await tx.oursPlanSubscription.findFirst({
+      where: { organizationId: orgId, closedAt: null },
+      select: { plan: true, paymentProvider: true, externalId: true },
+    });
+    if (!row) return false;
+    if (row.paymentProvider === 'stripe' && row.externalId === externalId) {
+      return row.plan === SCHEDULER_STANDARD.key || row.plan === TRIAL_PLAN_KEY;
+    }
+    const first = row.paymentProvider === 'none' && row.externalId === null;
+    const replacement = row.paymentProvider === 'stripe' && !!row.externalId;
+    if (row.plan !== TRIAL_PLAN_KEY || !(first || replacement)) return false;
+
+    const where = { organizationId: orgId, paymentProvider: 'stripe' };
+    const records = await tx.oursBillingSubscription.findMany({
+      where, select: { externalId: true, state: true, decided: true, terminal: true },
+    });
+    // The discovery read itself can advance liveRevision before the
+    // second read. It does not turn an ended decision into a live one.
+    const prior = new Set<string>();
+    for (const record of records) {
+      if (!record.decided || record.state !== 'ended') return false;
+      if (record.externalId === externalId) continue; // checked nonterminal by the caller
+      if (!record.terminal) return false;
+      prior.add(record.externalId);
+    }
+    if (row.externalId && !prior.has(row.externalId)) return false;
+
+    const pages = await tx.oursCheckoutReservation.findMany({
+      where: {
+        ...where, id: { not: page.id },
+        OR: [{ settledAt: null }, { externalId: { not: null } }, { outcome: 'completed' }],
+      },
+      select: { externalId: true, settledAt: true, createdAt: true, outcome: true },
+    });
+    // An open, unaccounted-for or newer purchase makes this ambiguous.
+    return pages.every(p => p.settledAt && p.outcome === 'completed' && p.externalId &&
+      prior.has(p.externalId) && p.createdAt < page.createdAt);
+  }
+
+  // OURS (2026-12-17): a trial row can also mean unpaid or paused.
+  // A returning scheduler customer needs a decided, permanent end, and
+  // no other subscription or open page that could still take payment.
+  schedulerCheckoutState(orgId: string, current: CurrentBilling) {
+    return this._transaction.model.$transaction(
+      tx => this.checkSchedulerCheckout(tx, orgId, current),
+      { isolationLevel: 'RepeatableRead' }
+    );
+  }
+
+  private async checkSchedulerCheckout(
+    tx: Prisma.TransactionClient, orgId: string, current: CurrentBilling
+  ): Promise<'ready' | 'blocked' | 'pending'> {
+    // OURS (2026-12-17): a preflight can go stale before the provider
+    // calls openCheckout. Recheck both unique signup rows under the plan lock.
+    if (standardRequested()) {
+      if (!standardMode() || trialOnlyMode()) return 'blocked';
+      const markers = await tx.oursUsageCounter.count({
+        where: {
+          organizationId: orgId, period: 'lifetime', used: 1,
+          metric: { in: ['publicTrialSignups', 'schedulerTrialSignups'] },
+        },
+      });
+      if (markers !== 2) return 'blocked';
+    }
+    const { paymentProvider, externalId } = current;
+    if (externalId ? paymentProvider !== 'stripe' : paymentProvider !== 'none') return 'blocked';
+    const now = new Date();
+    const row = await tx.oursPlanSubscription.findFirst({
+      where: {
+        organizationId: orgId, hostedScope: null, plan: TRIAL_PLAN_KEY, paymentProvider, externalId, closedAt: null, ...notHeld(now),
+        ...(externalId && { trialEndsAt: { lte: now } }),
+      },
+      select: { id: true },
+    });
+    if (!row) return 'blocked';
+    const where = { organizationId: orgId, paymentProvider: 'stripe' };
+    if (await tx.oursCheckoutReservation.count({ where: { ...where, settledAt: null } })) return 'pending';
+    const records = await tx.oursBillingSubscription.findMany({
+      where, select: { externalId: true, state: true, decided: true, terminal: true },
+    });
+    const ended = records.every(r => r.decided && r.terminal && r.state === 'ended') &&
+      (!externalId || records.some(r => r.externalId === externalId));
+    return ended ? 'ready' : 'blocked';
+  }
+
   // Right before a payment page that can start a subscription opens: records
   // it, unless account closure has taken the organisation or holds it
   // (holdAccount). Takes the plan row first with a conditional update, so it
   // waits while a closure or a billing decision holds the row and then sees
   // what that wrote. Answers the record's id, or null when the organisation
   // is closed or held (or has no plan row): open no page.
-  openCheckout(orgId: string, paymentProvider: string) {
+  openCheckout(orgId: string, paymentProvider: string, scheduler?: CurrentBilling) {
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursPlanSubscription.updateMany({
-        where: { organizationId: orgId, closedAt: null, ...notHeld(new Date()) },
+        where: { organizationId: orgId, hostedScope: null, closedAt: null, ...notHeld(new Date()) },
         data: { updatedAt: new Date() },
       });
       if (count !== 1) {
         return null;
       }
+      // Repeat the check under the same row lock as settlement and billing
+      // decisions. Two tabs can both have seen an available offer.
+      if (standardRequested() && (!scheduler || paymentProvider !== 'stripe')) return null;
+      if (scheduler && (await this.checkSchedulerCheckout(tx, orgId, scheduler)) !== 'ready') return null;
       const { id } = await tx.oursCheckoutReservation.create({
         data: { organizationId: orgId, paymentProvider },
         select: { id: true },
@@ -850,7 +1143,7 @@ export class PlanRepository {
     }
     const { count } = await this._transaction.model.$transaction((tx) =>
       tx.oursCheckoutReservation.updateMany({
-        where: { id: reservationId, organizationId: orgId, sessionDigest: null, settledAt: null },
+        where: { id: reservationId, organizationId: orgId, hostedScope: null, sessionDigest: null, settledAt: null },
         data: { sessionDigest: checkoutDigest(checkoutId) },
       })
     );
@@ -878,7 +1171,7 @@ export class PlanRepository {
     return this._transaction.model.$transaction(async (tx): Promise<CheckoutResult> => {
       await tx.oursPlanSubscription.updateMany({ where: { organizationId: orgId }, data: { updatedAt: new Date() } });
       const page = await tx.oursCheckoutReservation.findFirst({
-        where: { organizationId: orgId, paymentProvider, sessionDigest },
+        where: { organizationId: orgId, hostedScope: null, paymentProvider, sessionDigest },
         select: { id: true, settledAt: true, externalId: true },
       });
       if (!page) {
@@ -1051,16 +1344,17 @@ export class PlanRepository {
   // reading anything else, so the owners read are the ones after any closure
   // that held a row first
   private async readClosure(tx: Prisma.TransactionClient, userId: string, orgIds: string[], lock: boolean) {
-    const plans: (ClosurePlan | null)[] = [];
+    const select = { ...closureSelect, hostedScope: true };
+    const plans: (Prisma.OursPlanSubscriptionGetPayload<{ select: typeof select }> | null)[] = [];
     for (const organizationId of orgIds) {
       plans.push(
         lock
           ? await tx.oursPlanSubscription.update({
               where: { organizationId },
               data: { updatedAt: new Date() },
-              select: closureSelect,
+              select,
             })
-          : await tx.oursPlanSubscription.findUnique({ where: { organizationId }, select: closureSelect })
+          : await tx.oursPlanSubscription.findUnique({ where: { organizationId }, select })
       );
     }
     const owners = await tx.userOrganization.findMany({
@@ -1085,7 +1379,11 @@ export class PlanRepository {
           where: { organizationId },
           select: { paymentProvider: true, externalId: true, state: true, terminal: true },
         });
-        const openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
+        let openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
+        // A terminal subscription can still have a payment awaiting resolution.
+        if (plan?.hostedScope === OWNER_SCOPE) openCheckouts += await tx.oursOwnerPayment.count({
+          where: { organizationId, hostedScope: OWNER_SCOPE, review: { not: null } },
+        });
         const inactiveOwners = others.filter((o) => !o.disabled && !o.user.deletedAt && !o.user.activated).length;
         closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners });
       }
@@ -1120,7 +1418,12 @@ export class PlanRepository {
     if (ends || moves) {
       await tx.oursPlanSubscription.update({
         where: { organizationId: orgId },
-        data: { plan: TRIAL_PLAN_KEY, paymentProvider, externalId, trialEndsAt: endedAt },
+        data: {
+          plan: TRIAL_PLAN_KEY, paymentProvider, externalId, trialEndsAt: endedAt,
+          // Stamp an undated pre-upgrade row before losing its only identifier.
+          ...(onIt && paymentProvider === 'stripe' && row.plan === SCHEDULER_STANDARD.key &&
+            row.standardPeriodRequired == null && { standardPeriodRequired: true }),
+        },
         select: { id: true },
       });
     }
@@ -1137,7 +1440,7 @@ export class PlanRepository {
 
   // Takes one unit if any is left, in a single conditional update, so double
   // clicks and parallel requests can't go past the limit.
-  async claim(orgId: string, period: string, metric: string, limit: number) {
+  async claim(orgId: string, period: string, metric: string, limit: number, minimum = 0) {
     try {
       await this._usage.model.oursUsageCounter.upsert({
         where: {
@@ -1154,10 +1457,27 @@ export class PlanRepository {
       }
     }
     const { count } = await this._usage.model.oursUsageCounter.updateMany({
-      where: { organizationId: orgId, period, metric, used: { lt: limit } },
+      // OURS (2026-12-17): the pilot must claim exactly the reviewed next unit.
+      where: { organizationId: orgId, period, metric, used: { gte: Math.max(0, minimum), lt: limit } },
       data: { used: { increment: 1 } },
     });
     return count === 1;
+  }
+
+  // OURS (2026-12-17): the paid interval, subscription and counter must
+  // still agree after waiting for concurrent billing and usage writes.
+  claimStandard(orgId: string, period: string, metric: string, limit: number, standard: StandardReservation) {
+    return this._transaction.model.$transaction(async tx => {
+      const row = await lockStandard(tx, orgId);
+      requirePayment(row, standard);
+      const key = { organizationId: orgId, period, metric };
+      await tx.oursUsageCounter.createMany({ data: [key], skipDuplicates: true });
+      const result = await tx.oursUsageCounter.updateMany({
+        where: { ...key, used: { gte: 0, lt: limit } }, data: { used: { increment: 1 } },
+      });
+      requirePayment(row, standard);
+      return result.count === 1;
+    });
   }
 
   // returns a unit when the work it paid for didn't happen

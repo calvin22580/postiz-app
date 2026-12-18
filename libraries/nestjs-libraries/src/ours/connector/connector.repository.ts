@@ -1,7 +1,26 @@
 // OURS (2026-12-12): assistant drafts and connections, scoped by organisation.
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import { connectorAccess, type ConnectorCatalogue } from './connector.grant';
+import { bindMembership, enabledMember } from './connector.membership';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+
+// OURS (2026-12-15): keep the stored value and membership inside the
+// repository. A receipt describes only a matching, current assistant choice.
+function receiptChoice(encrypted: string | null, member: string | undefined, catalogue?: ConnectorCatalogue) {
+  if (!catalogue || !encrypted || !member) return null;
+  try {
+    const value = AuthService.fixedDecryption(encrypted);
+    const choice = connectorAccess(value, catalogue);
+    if (!choice || AuthService.fixedEncryption(value) !== encrypted) return null;
+    const separator = value.indexOf('.');
+    return separator > 0 && bindMembership(value.slice(0, separator), member) === value ? choice : null;
+  } catch {
+    // An unreadable entry must still be listed and individually removable.
+    return null;
+  }
+}
 
 const WAITING_SELECT = {
   id: true,
@@ -10,6 +29,7 @@ const WAITING_SELECT = {
   image: true,
   publishDate: true,
   createdAt: true,
+  updatedAt: true,
   integration: {
     select: {
       id: true,
@@ -46,7 +66,8 @@ export class ConnectorRepository {
         parentPostId: null,
         integration: { organizationId: orgId, deletedAt: null },
       },
-      orderBy: { publishDate: 'asc' },
+      // OURS (2026-12-15): keep tied drafts stable at the list boundary.
+      orderBy: [{ publishDate: 'asc' }, { id: 'asc' }],
       take: WAITING_LIMIT,
       select: WAITING_SELECT,
     });
@@ -68,7 +89,7 @@ export class ConnectorRepository {
   // The calendar's general delete also cancels workflows. Here we can only
   // soft-delete unchanged drafts, including replies on older groups. Check
   // state again at the write and roll back if any part changed in between.
-  async deleteDraft(orgId: string, group: string) {
+  async deleteDraft(orgId: string, group: string, expected?: { id: string; updatedAt: string }) {
     if (!orgId || !group) return null;
     const scope: Prisma.PostWhereInput = { organizationId: orgId, group, deletedAt: null };
     return this._transaction.model.$transaction(async (tx) => {
@@ -78,6 +99,11 @@ export class ConnectorRepository {
       });
       const roots = rows.filter((p) => p.parentPostId === null);
       if (roots.length !== 1 || roots[0].creationMethod !== 'MCP' || rows.some((p) => p.state !== 'DRAFT')) {
+        return null;
+      }
+      // OURS (2026-12-14): the calendar may have edited or replaced the
+      // root since this owner saw the preview.
+      if (expected && (roots[0].id !== expected.id || roots[0].updatedAt.toISOString() !== expected.updatedAt)) {
         return null;
       }
       const { count } = await tx.post.updateMany({
@@ -99,21 +125,33 @@ export class ConnectorRepository {
 
   // Apps this person connected to this organisation with upstream's OAuth
   // server (the assistant connections), newest first.
-  connections(orgId: string, userId: string) {
-    return this._oauthAuth.model.oAuthAuthorization.findMany({
+  async connections(orgId: string, userId: string, catalogue?: ConnectorCatalogue) {
+    const rows = await this._oauthAuth.model.oAuthAuthorization.findMany({
       where: {
         organizationId: orgId,
         userId,
         revokedAt: null,
         accessToken: { not: null },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       select: {
         id: true,
         createdAt: true,
         oauthApp: { select: { name: true } },
+        ...(catalogue && {
+          accessToken: true,
+          organization: {
+            select: { users: { where: enabledMember(userId, orgId), select: { id: true } } },
+          },
+        }),
       },
     });
+    return rows.map(row => ({
+      id: row.id,
+      createdAt: row.createdAt,
+      name: row.oauthApp?.name?.trim() || 'Unnamed app',
+      choice: receiptChoice(row.accessToken, row.organization?.users?.[0]?.id, catalogue),
+    }));
   }
 
   // One of those connections, by id.

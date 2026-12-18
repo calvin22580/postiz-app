@@ -1,5 +1,6 @@
 'use client';
 
+import { needsSaveWarning } from '@gitroom/frontend/ours/autopost/autopost.save'; // OURS (2026-12-16): avoid duplicate save warnings
 import React, { FC, Fragment, useCallback, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
@@ -229,7 +230,7 @@ export const AddOrEditWebhook: FC<{
   });
   const callBack = useCallback(
     async (values: any) => {
-      await fetch(data?.id ? `/autopost/${data?.id}` : '/autopost', {
+      const response = await fetch(data?.id ? `/autopost/${data?.id}` : '/autopost', {
         method: data?.id ? 'PUT' : 'POST',
         body: JSON.stringify({
           ...(data?.id
@@ -246,7 +247,17 @@ export const AddOrEditWebhook: FC<{
                 lastUrl: '',
               }),
         }),
-      });
+      }).catch(() => null);
+      // OURS (2026-12-16): keep the form open and explain unhandled failures.
+      if (!response?.ok) {
+        if (needsSaveWarning(response)) {
+          toast.show(
+            t('autopost_save_failed', 'Could not save the autopost. Please try again.'),
+            'warning'
+          );
+        }
+        return;
+      }
       toast.show(
         data?.id
           ? t('autopost_updated_successfully', 'Autopost updated successfully')

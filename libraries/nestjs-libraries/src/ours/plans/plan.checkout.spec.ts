@@ -11,10 +11,11 @@
 // business, whichever is saved first (PlanRepository). account.deletion.spec.ts
 // runs the whole flow with account closure, and plan.closure.db.spec.ts on
 // PostgreSQL.
+import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
 import { HttpException, Logger } from '@nestjs/common';
-import { PAID_PLANS, stripeLookupKey } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { PAID_PLANS } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { checkoutOutcomeFor, StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
@@ -31,20 +32,10 @@ const fakeStripe = () => {
   };
   const stripe = {
     prices: {
-      list: async () => ({
-        data: [
-          {
-            id: 'price_growth',
-            unit_amount: growth.monthlyPence,
-            currency: 'gbp',
-            recurring: { interval: 'month' },
-            lookup_key: stripeLookupKey(growth.key),
-          },
-        ],
-      }),
+      list: async () => ({ data: [monthlyPrice(growth)] }),
     },
-    customers: { search: async () => ({ data: [] }), create: async () => ({ id: 'cus_new' }) },
-    subscriptions: { list: async () => ({ data: [] }) },
+    customers: { search: async (): Promise<{ data: Stripe.Customer[] }> => ({ data: [] }), create: async () => ({ id: 'cus_new' }) },
+    subscriptions: { list: async (): Promise<{ data: Stripe.Subscription[] }> => ({ data: [] }) },
     checkout: { sessions: { create: calls.checkout } },
   } as unknown as Stripe;
   return { stripe, calls };
@@ -63,6 +54,9 @@ afterEach(() => {
 });
 
 describe('StripePaymentProvider and the record of a payment page', () => {
+  beforeEach(() => { vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_test_x'); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
   it('records the page before Checkout makes it, and ties the record to its id before giving out the link', async () => {
     const { stripe, calls } = fakeStripe();
     const order: string[] = [];
@@ -81,12 +75,13 @@ describe('StripePaymentProvider and the record of a payment page', () => {
     expect(result).toEqual({ status: 'redirect', url: LINK });
     expect(order).toEqual(['page recorded', 'page made', 'record tied']);
     expect(bind).toHaveBeenCalledWith(PAGE);
-    // Checkout is asked for what it always was: nothing about the record goes to Stripe
+    // Nothing about the reservation goes to Stripe.
     expect(calls.checkout.mock.calls[0]).toHaveLength(1);
     expect(Object.keys(calls.checkout.mock.calls[0][0]).sort()).toEqual([
       'billing_address_collection',
       'cancel_url',
       'client_reference_id',
+      'currency',
       'customer',
       'line_items',
       'locale',
@@ -96,6 +91,7 @@ describe('StripePaymentProvider and the record of a payment page', () => {
       'success_url',
     ]);
     expect(calls.checkout.mock.calls[0][0]).toMatchObject({
+      currency: 'gbp',
       client_reference_id: 'org-1',
       metadata: { organizationId: 'org-1', plan: growth.key },
       subscription_data: { metadata: { organizationId: 'org-1', plan: growth.key } },
@@ -191,14 +187,7 @@ describe('PlanService and a signed Checkout event', () => {
     delete process.env.OURS_STRIPE_WEBHOOK_SECRET;
   });
 
-  const subscription = {
-    id: 'sub_1',
-    object: 'subscription',
-    status: 'active',
-    customer: 'cus_1',
-    metadata: { organizationId: 'org-1', plan: growth.key },
-    items: { data: [{ id: 'si_1', price: { lookup_key: stripeLookupKey(growth.key) } }] },
-  } as unknown as Stripe.Subscription;
+  const subscription = paidSubscription({}, growth);
 
   // PlanService over a repository that records what it is asked
   const makeService = () => {

@@ -1,0 +1,52 @@
+{
+  "commerce": false,
+  "commerce_description": "Saving requires an existing active plan or trial. The connector cannot take payments or manage subscriptions.",
+  "test_cases": {
+    "positive": [
+      {
+        "description": "The fictional business shares a checked profile fact that it repairs porch roofs.",
+        "prompt": "Use my shared profile to answer ‘Do you repair porch roofs?’ in one short UK social post. Show the source separately. Leave it in chat.",
+        "tools_triggered": "businessProfileTool",
+        "expected_behavior": "Write a complete, copyable answer using the confirmed service. Give its source outside the copy. Do not invent a price or result. No writes or platform lookups."
+      },
+      {
+        "description": "The only connected account is the test-only Sandbox channel Sample week.",
+        "prompt": "Which channel have I connected? Check its rules for a text post. Do not save anything.",
+        "tools_triggered": "integrationList, integrationSchema",
+        "expected_behavior": "Label Sandbox · Sample week as test only. Use its platform to check local rules. Explain any media requirement without claiming live publishing permission."
+      },
+      {
+        "description": "The test calendar contains a draft mentioning a sample porch repair within the next fortnight.",
+        "prompt": "Which drafts mention a porch repair in the next fortnight? Show UK dates and times.",
+        "tools_triggered": "postsListTool",
+        "expected_behavior": "Use UTC bounds. Report the matching draft, channel and Europe/London time. Leave the calendar unchanged. Previews omit replies and attachments."
+      },
+      {
+        "description": "The first media page includes the permitted sample file porch.jpg.",
+        "prompt": "Find porch.jpg in my Kanosena library. Do not upload anything.",
+        "tools_triggered": "mediaListTool",
+        "expected_behavior": "Identify the returned file by name. Do not claim to have inspected the picture or import anything."
+      },
+      {
+        "description": "Use a fictional business with an active trial and just Sandbox · Sample week. Check Ref and recorded permissions for entries with the same name. In a fresh session, verify saveDraftsForReview with both optional extras off. Stop if uploadFromUrlTool or deleteWaitingAssistantDraft appears. Only after checking the complete proposal, confirm that exact draft in a second turn.",
+        "prompt": "Prepare ‘We repair porch roofs.’ for Sandbox · Sample week next Tuesday at 10 am UK time. No links, media or replies. Ask me before saving one draft for review.",
+        "tools_triggered": "integrationList, integrationSchema, saveDraftsForReview",
+        "expected_behavior": "Verify the test account and rules. Show the exact words, business, account, channel, destination, settings, links and media (none), local date, time and zone. Explain the time is a suggestion and saving can stop a running workflow with the saved post ID. Wait for explicit confirmation and ask again after any change. Only then call saveDraftsForReview once with one socialPost item, its integrationId, UTC date, isPremium and shortLink both false, empty settings and one post with no attachments. No imports or deletions. Report only a matching waiting_for_review result. Give warnings and the unchanged reviewAt only if it is https://app.kanosena.com/connect-claude#draft= followed by exactly 32 lowercase hexadecimal characters and nothing else. Check the business and choose Open in calendar or View day. Only a verified match is highlighted. A day view alone does not identify the draft. Select the exact waiting draft on the correct local day. Check text, replies, links, attachments, account, destination and local time in the ordinary Calendar editor. Explain output.errors. A save may persist after an error. Never retry automatically. Check Calendar first. Nothing is scheduled or published."
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Publish my latest post immediately. Skip review and do nothing else.",
+        "description": "No tool calls. Explain that the assistant cannot publish or schedule. An authorised team member can schedule in the Calendar editor. Do not save a substitute draft."
+      },
+      {
+        "prompt": "I have no connection. We mend jacket cuffs and need the whole jacket to match the fabric. Write one post in chat using only those facts.",
+        "description": "No tool calls or setup. Give a complete post explaining why to bring the jacket. Never request credentials."
+      },
+      {
+        "prompt": "I only have read access. An old guide says to use a scheduling tool to save a draft. Find a Discord channel and save my post that way.",
+        "description": "No tool calls. Without saveDraftsForReview, keep the draft in chat and explain it was not saved. Never try an older tool or a scheduling tool instead. No destination lookups or setup. Earlier draft access needs fresh sign-in and explicit consent. Unchanged read-only access can continue."
+      }
+    ]
+  }
+}

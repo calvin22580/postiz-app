@@ -162,7 +162,8 @@ export class BlogPostService {
       (p) => p.status === OursBlogPostStatus.WRITING && Date.now() - p.startedAt.getTime() > STALE_AFTER_MS
     );
     if (stale) {
-      await this._blogPostRepository.fail(orgId, stale.id, 'Writing your blog post took too long. Please try again.');
+      const failed = await this._blogPostRepository.fail(orgId, stale.id, 'Writing your blog post took too long. Please try again.');
+      if (failed) await this._planService.releaseStale?.(orgId, 'blogPosts', stale.id);
       posts = await this._blogPostRepository.latest(orgId, SHOWN);
     }
     const [{ profile }, allowance] = await Promise.all([
@@ -231,6 +232,7 @@ export class BlogPostService {
       return this.overview(orgId);
     }
     // background: the request returns now, the screen polls for progress
+    if (ticket.period === null) this._planService.trackAttempt(orgId, ticket, post.id);
     this.runWriting(orgId, post.id, [...facts, ...newsFacts(cleanNews)], toneFromProfile(fields), recentTitles, ticket).catch((e) =>
       this._logger.error(`Blog writing crashed for org=${orgId}: ${e?.message}`)
     );
@@ -244,10 +246,12 @@ export class BlogPostService {
     tone: string,
     recentTitles: string[],
     ticket?: UsageTicket,
-    writer: BlogWriter = createBlogWriter(),
-    checker: BlogChecker | null = createBlogChecker()
+    writer?: BlogWriter,
+    checker?: BlogChecker | null
   ) {
     try {
+      writer ??= createBlogWriter();
+      if (checker === undefined) checker = createBlogChecker();
       // Content engine E4: the brand brief as it stands (the keeper learns
       // when a week is written, not here)
       const brief = await this._brandMemoryService.brief(orgId);
@@ -282,7 +286,10 @@ export class BlogPostService {
         writer: writer.name,
       });
       if (!saved) {
+        if (ticket?.period === null) await this._planService.giveBack(orgId, ticket);
         this._logger.warn(`Blog post ${postId} for org=${orgId} was no longer being written; result discarded`);
+      } else if (ticket?.period === null) {
+        await this._planService.confirm(orgId, ticket);
       }
     } catch (e) {
       // a post that wasn't written doesn't count towards the plan
@@ -398,72 +405,80 @@ export class BlogPostService {
     const fields = profile.fields as ProfileFields;
     const facts = [...factsFromProfile(fields), ...newsFacts(post.news)];
     const ticket = await this._planService.claim(orgId, 'rewrites');
-    if (!(await this._blogPostRepository.claimRewrite(orgId, id, MAX_BLOG_REWRITES))) {
-      await this._planService.giveBack(orgId, ticket);
-      throw new HttpException(
-        `This post has already been rewritten ${MAX_BLOG_REWRITES} times. You can still edit it yourself.`,
-        400
-      );
-    }
-    const brief = await this._brandMemoryService.brief(orgId);
-    let output;
+    // Local plans count billed attempts. A sandbox hold pays only for a
+    // saved version, including when the writer or the approval race fails.
+    let saved = false;
     try {
-      output = await writer.rewrite({
-        facts,
-        tone: toneFromProfile(fields),
-        month: dayjs().tz(captionTimezone()).format('MMMM YYYY'),
-        recentTitles: [],
-        current: wordsOf(post),
-        note,
-        attempt: post.rewriteCount,
-        ...(brief ? { brief } : {}),
-      });
-    } catch (e) {
-      if (e instanceof CaptionWriterWithUsageError) {
-        await this.logUsages(orgId, e.usages, BLOG_REWRITE_FEATURE);
-      } else {
-        // nothing was billed, so the owner keeps this rewrite
-        await this._blogPostRepository.giveBackRewrite(orgId, id).catch(() => undefined);
-        await this._planService.giveBack(orgId, ticket);
+      if (!(await this._blogPostRepository.claimRewrite(orgId, id, MAX_BLOG_REWRITES))) {
+        if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        throw new HttpException(
+          `This post has already been rewritten ${MAX_BLOG_REWRITES} times. You can still edit it yourself.`,
+          400
+        );
       }
-      if (e instanceof CaptionWriterError) {
-        throw new HttpException(e.message, 400);
+      const brief = await this._brandMemoryService.brief(orgId);
+      let output;
+      try {
+        output = await writer.rewrite({
+          facts,
+          tone: toneFromProfile(fields),
+          month: dayjs().tz(captionTimezone()).format('MMMM YYYY'),
+          recentTitles: [],
+          current: wordsOf(post),
+          note,
+          attempt: post.rewriteCount,
+          ...(brief ? { brief } : {}),
+        });
+      } catch (e) {
+        if (e instanceof CaptionWriterWithUsageError) {
+          await this.logUsages(orgId, e.usages, BLOG_REWRITE_FEATURE);
+        } else {
+          // nothing was billed, so the owner keeps this rewrite
+          await this._blogPostRepository.giveBackRewrite(orgId, id).catch(() => undefined);
+          if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
+        }
+        if (e instanceof CaptionWriterError) {
+          throw new HttpException(e.message, 400);
+        }
+        this._logger.error(`Blog rewrite failed for org=${orgId} post=${id}: ${(e as Error)?.stack}`);
+        throw new HttpException('Something went wrong while writing a new version. Please try again.', 400);
       }
-      this._logger.error(`Blog rewrite failed for org=${orgId} post=${id}: ${(e as Error)?.stack}`);
-      throw new HttpException('Something went wrong while writing a new version. Please try again.', 400);
-    }
-    await this.logUsages(orgId, output.usages, BLOG_REWRITE_FEATURE);
-    const checked = await this.checkAndGround(orgId, output.raw, facts, checker);
-    const fresh = checked.post;
-    const signal = (after: string | null) =>
-      this._brandSignalService.record(orgId, {
-        kind: 'rewrite',
-        ...signalTarget(post),
-        before: asText(post),
-        after,
-        note: note?.trim() || null,
-        edited: !!post.editedAt,
+      await this.logUsages(orgId, output.usages, BLOG_REWRITE_FEATURE);
+      const checked = await this.checkAndGround(orgId, output.raw, facts, checker);
+      const fresh = checked.post;
+      const signal = (after: string | null) =>
+        this._brandSignalService.record(orgId, {
+          kind: 'rewrite',
+          ...signalTarget(post),
+          before: asText(post),
+          after,
+          note: note?.trim() || null,
+          edited: !!post.editedAt,
+        });
+      if (!fresh || sameWords(fresh, post)) {
+        await signal(null);
+        this._logger.log(`Blog rewrite for org=${orgId} post=${id} not kept${checked.reason ? ` (${checked.reason})` : ''}`);
+        throw new HttpException(
+          'We couldn’t write a new version we were sure about, so we kept the current one. Try again, or edit it yourself.',
+          400
+        );
+      }
+      saved = await this._blogPostRepository.saveRewrite(orgId, id, {
+        ...wordsOf(fresh),
+        facts: fresh.facts.map(storedFact) as Prisma.InputJsonValue,
+        previous: previousVersion(post) || {
+          ...wordsOf(post),
+          facts: post.facts as Prisma.InputJsonValue,
+          editedAt: post.editedAt,
+        },
       });
-    if (!fresh || sameWords(fresh, post)) {
-      await signal(null);
-      this._logger.log(`Blog rewrite for org=${orgId} post=${id} not kept${checked.reason ? ` (${checked.reason})` : ''}`);
-      throw new HttpException(
-        'We couldn’t write a new version we were sure about, so we kept the current one. Try again, or edit it yourself.',
-        400
-      );
-    }
-    const saved = await this._blogPostRepository.saveRewrite(orgId, id, {
-      ...wordsOf(fresh),
-      facts: fresh.facts.map(storedFact) as Prisma.InputJsonValue,
-      previous: previousVersion(post) || {
-        ...wordsOf(post),
-        facts: post.facts as Prisma.InputJsonValue,
-        editedAt: post.editedAt,
-      },
-    });
-    await signal(saved ? asText(fresh) : null);
-    if (!saved) {
-      throw new HttpException('This post was approved or rejected while we were writing, so it was left as it is.', 409);
+      if (saved && ticket.period === null) await this._planService.confirm(orgId, ticket);
+      await signal(saved ? asText(fresh) : null);
+      if (!saved) {
+        throw new HttpException('This post was approved or rejected while we were writing, so it was left as it is.', 409);
+      }
+    } finally {
+      if (!saved && ticket.period === null) await this._planService.giveBack(orgId, ticket);
     }
     return this.overview(orgId);
   }

@@ -19,6 +19,7 @@
 // closure attempt holds them with its own token (two tabs of one account are
 // two attempts), checks again before each cancellation call, and lets go of
 // or closes with its own hold only; a hold doesn't lapse while a call may run.
+import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
@@ -219,6 +220,7 @@ const memoryDb = () => {
       };
     };
     return {
+      organization: { count: async ({ where }: Row) => Number(where.id === 'sole') },
       oursPlanSubscription: model('oursPlanSubscription'),
       oursBillingSubscription: model('oursBillingSubscription'),
       oursCheckoutReservation: model('oursCheckoutReservation'),
@@ -304,21 +306,17 @@ const syntheticStripe = () => {
     webhooks: signer.webhooks,
     prices: {
       list: async ({ lookup_keys }: { lookup_keys: string[] }) => ({
-        data: PAID_PLANS.filter((p) => stripeLookupKey(p.key) === lookup_keys[0]).map((p) => ({
-          id: `price_${p.key}`,
-          unit_amount: p.monthlyPence,
-          currency: 'gbp',
-          recurring: { interval: 'month' },
-          lookup_key: stripeLookupKey(p.key),
-        })),
+        data: PAID_PLANS.filter((p) => stripeLookupKey(p.key) === lookup_keys[0]).map((p) => monthlyPrice(p)),
       }),
     },
     customers: {
       search: async () => ({ data: [] as Row[] }),
       create: async () => ({ id: 'cus_1' }),
+      retrieve: async (id: string) => ({ id, livemode: false, metadata: { organizationId: 'sole' } }),
     },
     subscriptions: {
       list: async () => ({
+        has_more: false,
         data: [...subscriptions.values()].filter((s) => ['active', 'trialing', 'past_due'].includes(s.status)),
       }),
       retrieve: async (id: string) => {
@@ -333,12 +331,7 @@ const syntheticStripe = () => {
   // a subscription on Stripe, for the organisation and plan in metadata
   const add = (id: string, metadata: Row, change: Row = {}) => {
     subscriptions.set(id, {
-      id,
-      object: 'subscription',
-      status: 'active',
-      customer: 'cus_1',
-      metadata,
-      items: { data: [{ id: `si_${id}`, price: { lookup_key: stripeLookupKey(metadata.plan) } }] },
+      ...paidSubscription({ id, metadata }, PAID_PLANS.find((p) => p.key === metadata.plan)),
       billing_cycle_anchor: Math.floor(Date.now() / 1000),
       ...change,
     });
@@ -431,7 +424,7 @@ const pending = { response: { statusCode: 409, deletionBlocked: 'pending' } };
 const unavailable = { response: { statusCode: 503, deletionBlocked: 'unverified' } };
 const inactiveOwner = { response: { statusCode: 409, deletionBlocked: 'owner' } };
 const notCancelled = { status: 400, message: expect.stringContaining('Could not cancel your subscription') };
-const unheld = { closingBy: null, closingUntil: null };
+const unheld: { closingBy: null; closingUntil: null } = { closingBy: null, closingUntil: null };
 const closing = { status: 409, message: expect.stringContaining('This business is being closed') };
 
 const day = 86_400_000;
@@ -719,7 +712,7 @@ describe('account closure billing check', () => {
     // nor left the business it shares
     expect(store.members('shared').map((m) => m.userId)).toEqual(['owner', 'other']);
     // Business a has no subscription. The single customer fixture would otherwise return b's.
-    vi.spyOn(stripe.client.subscriptions, 'list').mockResolvedValueOnce({ data: [] });
+    vi.spyOn(stripe.client.subscriptions, 'list').mockResolvedValueOnce({ data: [], has_more: false });
     await expect(app.choose('a')).resolves.toMatchObject({ redirect: expect.any(String) });
   });
 
@@ -1556,7 +1549,7 @@ describe('a payment page and account closure for the same business', () => {
     await expect(app.remove()).rejects.toMatchObject(blocked);
   });
 
-  const ourPrice = { items: { data: [{ id: 'si_page', price: { lookup_key: stripeLookupKey(starter.key) } }] } };
+  const ourPrice = (id: string) => ({ items: paidSubscription({ id }).items });
   const notOurPrice = { items: { data: [{ id: 'si_page', price: { lookup_key: 'price_not_ours' } }] } };
   const over = (status: string) => ({ status, ended_at: Math.floor(NOW.getTime() / 1000) });
   it.each([
@@ -1586,7 +1579,7 @@ describe('a payment page and account closure for the same business', () => {
       expect(await deliver(restarted.plans, 'checkout.session.completed', stripe.completed(0, sub))).toEqual(OK);
       expect(store.open('sole')).toBe(2);
       // Stripe decides: the page that completed with it settles, and only that one
-      stripe.set(sub, decided);
+      stripe.set(sub, typeof decided === 'function' ? decided(sub) : decided);
       expect(await deliver(restarted.plans, type, { object: 'subscription', id: sub })).toEqual(OK);
       expect(store.checkouts('sole')).toEqual([
         expect.objectContaining({ externalId: sub, outcome: 'completed', settledAt: NOW }),

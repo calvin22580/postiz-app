@@ -57,6 +57,17 @@ describe('kanosena.com legal pages', () => {
     expect(app).toContain('href="/privacy/">Privacy policy</a>');
   });
 
+  it('keeps login and the early access request available on legal pages', () => {
+    for (const dir of ['privacy', 'terms', 'data-deletion'] as const) {
+      const page = committed(dir);
+      expect(page).toContain('<a href="https://app.kanosena.com/auth/login">Log in</a>');
+      expect(page).toContain(
+        '<a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>',
+      );
+      expect(page).not.toContain('/auth/trial');
+    }
+  });
+
   // every business starts on the app's 14-day trial, so no page may promise
   // early access is free with no end date
   it('every page describes the same 14-day free trial', () => {
@@ -70,5 +81,24 @@ describe('kanosena.com legal pages', () => {
       expect(html).toMatch(/14-day free trial|free trial of 14 days/);
       expect(html).not.toMatch(/free for our first businesses|free during early access|while we test/i);
     }
+  });
+
+  it('terms section 8 matches the no-card trial launch without placeholder payment or plan-page claims', () => {
+    // The header offers early access. Check the terms themselves.
+    const terms = committed('terms').match(/<main[^>]*>[\s\S]*?<\/main>/)?.[0] ?? '';
+    const fees = terms.match(/<section id="fees">[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(fees).toContain('14-day free trial');
+    expect(fees).toContain('do not need a payment card');
+    expect(fees).toContain('will not charge you automatically or move you to a paid plan');
+    expect(fees).toContain('writing and scheduling new posts pause');
+    expect(fees).toContain('posts you have already scheduled still go out unless you cancel them');
+    expect(fees).toContain('Paid plans are not currently available to new customers');
+    expect(fees).toContain('Prices shown for new plans are provisional');
+    expect(fees).toContain('will not charge you for a new plan without first');
+    expect(fees).toContain('showing you the price and terms and getting your separate agreement');
+    expect(fees).not.toMatch(/£\d+/);
+    expect(terms).not.toMatch(
+      /payment screen|takes no real money|not taking payments yet|early access|test payment|contact you before you can pay|choose a paid plan|choose a plan|upgrade|upgrading|buy a plan|pay for a plan|Plan and usage|monthly prices are shown|plans and monthly prices/i,
+    );
   });
 });

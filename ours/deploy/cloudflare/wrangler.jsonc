@@ -5,6 +5,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tidepost-app",
   "main": "src/index.ts",
+  // OURS (2026-12-16): also block direct Wrangler builds of the prototype.
+  // OURS (2026-12-18): passes only while the prototype stays unwired (maintenance.md).
+  "build": { "command": "node check-maintenance.mjs" },
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
   // app.kanosena.com is the live address. app.steadylamp.com (the address
@@ -53,6 +56,10 @@
     "CLOUDFLARE_BUCKET_URL": "https://media.kanosena.com",
     "ENCRYPTION_PROVIDER": "local",
     "DISABLE_REGISTRATION": "true",
+    // Protect the no-card cutover. Opening a test requires a separate review.
+    "OURS_TRIAL_ONLY": "true",
+    "OURS_PUBLIC_TRIALS": "false",
+    "OURS_PUBLIC_TRIAL_CAP": "0",
     "API_LIMIT": "30",
     // Assistant connector: owners connect Claude, ChatGPT and other MCP apps at
     // /api/connector, and everything those apps save waits for the owner's

@@ -1,0 +1,94 @@
+# Backup and rollback · 18/12/2026
+
+<!-- OURS (2026-12-18): written for the release of 84f61255 over 6872fc14. -->
+For the Cloudflare deployment in [README.md](README.md). Production data is in
+PlanetScale Postgres (London): database `tidepost`, production branch `main`.
+
+## Why an older commit cannot simply be redeployed
+
+Every image pushes its own schema when the container starts, without
+`--accept-data-loss`. An older image therefore tries to drop every table and
+column that a later release added.
+
+- While the new tables are empty, the old push drops them without a warning.
+- Once any new table has a row, the old push stops with "You are about to drop
+  the `ours_calendar_save` table, which is not empty", no app starts and
+  visitors stay on the holding page. An ordinary calendar save writes that row.
+
+Both were rehearsed on 18/12/2026 with Prisma 6.5.0 against a scratch local
+Postgres (empty apart from one test row, not a copy of production).
+
+So a rollback runs the **old code with the newer schema file**. The push then
+finds nothing to change, and the old code ignores tables and nullable columns
+it does not know. This only works while the newer schema is additive: new
+tables, new enums and new nullable columns. That is true for 84f61255 over
+6872fc14. Check it again for every later release, and do not use this recipe
+if a release renames, narrows or removes anything.
+
+Never get past a refused push with `--accept-data-loss`, and never empty or
+drop tables to make an old image start. Both discard customer records.
+
+## Before every deploy: back up the database
+
+Needs the `pscale` CLI, signed in.
+
+1. Take a named backup and note its ID:
+   `pscale backup create tidepost main --name pre-release-YYYYMMDD`
+2. Wait until it shows as finished: `pscale backup list tidepost main`.
+   If the CLI refuses, take the backup from the database's Backups page in the
+   PlanetScale dashboard instead. Do not deploy without a finished backup.
+3. Recommended for a release that changes the schema: rehearse the push on a
+   copy. `pscale backup restore tidepost release-rehearsal <BACKUP_ID>` creates
+   a new branch from the backup. Create a role on that branch, then from the
+   repo root at the release commit run
+   `DATABASE_URL='<rehearsal branch URL>' bash ours/deploy/cloudflare/prisma-push.sh`.
+   It must finish with no data-loss warning. Delete the branch afterwards.
+
+Restoring is a decision for the owner, because it discards everything written
+since the backup. `pscale backup restore tidepost <new-branch> <BACKUP_ID>`
+restores into a new branch and leaves `main` untouched. Role passwords are
+reset on the restored branch, so create a new role there (it needs the
+`postgres` permission), put its connection string in the `DATABASE_URL`
+repository secret and deploy. A rollback of the code alone, below, needs no
+restore.
+
+## Rolling back the code
+
+`<PREVIOUS>` is the commit production ran before (6872fc14 for this release).
+`<RELEASE>` is the commit being backed out (84f61255, or the merge that put it
+on `main`).
+
+1. Build the rollback tree on a branch. It is exactly `<PREVIOUS>` plus the
+   release's schema file:
+
+   ```bash
+   git fetch origin
+   git switch -c rollback/YYYYMMDD origin/main
+   git restore --source=<PREVIOUS> --staged --worktree -- .
+   git restore --source=<RELEASE> --staged --worktree -- libraries/nestjs-libraries/src/database/prisma/schema.prisma
+   git diff --cached --stat <PREVIOUS>     # must list schema.prisma and nothing else
+   git commit -m "Roll back to <PREVIOUS> code and keep the <RELEASE> schema"
+   git push -u origin rollback/YYYYMMDD
+   ```
+
+2. Merge that branch into `main` with an ordinary pull request. Do not
+   force-push `main`.
+3. Run "Deploy to Cloudflare (ours)" on `main` with every confirmation
+   unticked. The workflow file is the previous release's again, so its inputs
+   may differ from today's. Without GitHub, deploy the same tree from a Mac
+   with Docker and a Wrangler login: `cd ours/deploy/cloudflare && pnpm install && pnpm run deploy`.
+4. Within a minute or two the cron replaces the container. Wait for the cold
+   start (2 to 5 minutes), then check that you can sign in, the calendar opens,
+   a Sandbox post publishes and an image uploads. In the container logs the
+   schema push must say "The database is already in sync with the Prisma schema".
+5. To release again later, revert the rollback commit on a branch and merge it.
+
+What the rollback keeps: every row the release wrote, in the new tables and in
+the new nullable columns. The old code neither reads nor updates them. Rows the
+old code writes meanwhile leave the new columns empty, which the release treats
+as legacy records.
+
+What it does not undo: posts published, emails sent and Temporal workflows
+already started by the release. Wrangler's own version rollback is not a
+substitute: it has not been rehearsed with the container image, and on
+20/11/2026 it did not recover the site.

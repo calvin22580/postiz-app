@@ -152,13 +152,15 @@ export class AuthController {
         req?.cookies?.org
       );
 
-      const { jwt, addedOrg } = await this._authService.routeAuth(
+      // OURS (2026-12-14): keep the first trial sign-in hint for the onboarding header.
+      const session = await this._authService.routeAuth(
         body.provider,
         body,
         ip,
         userAgent,
         getOrgFromCookie
       );
+      const { jwt, addedOrg } = session;
 
       response.cookie('auth', jwt, {
         domain: getCookieUrlFromDomain(process.env.FRONTEND_URL!),
@@ -194,6 +196,10 @@ export class AuthController {
         }
       }
 
+      // OURS (2026-12-14): only after a successful trial sign-in.
+      if ('trialProfile' in session && session.trialProfile) {
+        response.header('onboarding', 'business-profile');
+      }
       response.header('reload', 'true');
       response.status(200).json({
         login: true,

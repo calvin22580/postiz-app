@@ -1,11 +1,11 @@
 export const dynamic = 'force-dynamic';
-// OURS: "Use Kanosena in Claude and ChatGPT" (the assistant connector). New route, see apps/frontend/src/ours/connector.
+// OURS (2026-12-14): match the AI assistants menu.
 import { Metadata } from 'next';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { ConnectorPage } from '@gitroom/frontend/ours/connector/connector.page';
 
 export const metadata: Metadata = {
-  title: `Use ${brand.name} in Claude and ChatGPT`,
+  title: `AI assistants | ${brand.name}`,
   description: '',
 };
 

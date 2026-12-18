@@ -13,7 +13,10 @@ import { Login } from '@gitroom/frontend/components/auth/login';
 import { RegisterAfter } from '@gitroom/frontend/components/auth/register';
 import {
   googleSignInHidden,
+  parseTrialTestUntil,
+  publicTrialsEnabled,
   registrationClosed,
+  trialPageEnabled,
 } from '@gitroom/frontend/ours/sign-in/sign.in.config';
 
 // The forms and the Google, Apple, GitHub and generic OAuth buttons are
@@ -57,6 +60,7 @@ const googleChannel: Env = {
 const signInVars = (env: Env): Vars => ({
   googleLoginHidden: googleSignInHidden(env),
   registrationClosed: registrationClosed(env),
+  publicTrials: publicTrialsEnabled(env),
 });
 
 const SignUp: FC = () => createElement(RegisterAfter, { token: '', provider: 'LOCAL' });
@@ -133,13 +137,174 @@ describe('registrationClosed', () => {
   });
 });
 
+describe('publicTrialsEnabled', () => {
+  it('is on only when all three server flags are strictly true and OURS_TRIAL_TEST_UNTIL is absent, and never reads secrets', () => {
+    const read: string[] = [];
+    const env = new Proxy<Env>(
+      {
+        OURS_PUBLIC_TRIALS: 'true',
+        OURS_TRIAL_ONLY: 'true',
+        DISABLE_REGISTRATION: 'true',
+        OURS_TRIAL_TEST_EMAIL_SHA256: 'a'.repeat(64),
+        ...googleChannel,
+      },
+      { get: (values, key: string) => (read.push(key), values[key]) }
+    );
+    expect(publicTrialsEnabled(env)).toBe(true);
+    expect(read.sort()).toEqual([
+      'DISABLE_REGISTRATION',
+      'OURS_PUBLIC_TRIALS',
+      'OURS_PUBLIC_TRIAL_CAP',
+      'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
+      'OURS_TRIAL_TEST_UNTIL',
+    ]);
+
+    const allOn: Env = {
+      OURS_PUBLIC_TRIALS: 'true',
+      OURS_TRIAL_ONLY: 'true',
+      DISABLE_REGISTRATION: 'true',
+    };
+    for (const flag of ['OURS_PUBLIC_TRIALS', 'OURS_TRIAL_ONLY', 'DISABLE_REGISTRATION']) {
+      for (const value of [undefined, '', 'false', '1', 'yes', 'TRUE']) {
+        expect(publicTrialsEnabled({ ...allOn, [flag]: value })).toBe(false);
+      }
+    }
+    for (const until of ['2030-05-21T11:15:00Z', '2020-01-01T00:00:00Z', '', 'invalid']) {
+      expect(
+        publicTrialsEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: until })
+      ).toBe(false);
+    }
+  });
+});
+
+describe('trialPageEnabled', () => {
+  const until = '2030-05-21T11:15:00Z';
+  const untilMs = Date.UTC(2030, 4, 21, 11, 15, 0, 0);
+  const allOn: Env = {
+    OURS_PUBLIC_TRIALS: 'true',
+    OURS_TRIAL_ONLY: 'true',
+    DISABLE_REGISTRATION: 'true',
+  };
+
+  // OURS (2026-12-17): the secret address check stays on the API.
+  it('keeps cap 2 private and gates only its direct form until the deadline', () => {
+    const pilot = { ...allOn, OURS_PUBLIC_TRIAL_CAP: '2', OURS_TRIAL_TEST_UNTIL: until,
+      OURS_HOSTED_TRIAL_GUARD: 'true', OURS_TRIAL_PILOT_APPROVED: 'true', OURS_TRIAL_CODE_CAP: '8' };
+    expect(publicTrialsEnabled(pilot)).toBe(false);
+    expect(trialPageEnabled(pilot, untilMs - 1)).toBe(true);
+    expect(trialPageEnabled(pilot, untilMs)).toBe(false);
+    for (const key of Object.keys(pilot)) {
+      const missing: Env = { ...pilot, [key]: undefined };
+      expect(publicTrialsEnabled(missing)).toBe(false);
+      expect(trialPageEnabled(missing, untilMs - 1)).toBe(false);
+    }
+    for (const value of ['0', '01', '2147483648', '']) {
+      expect(trialPageEnabled({ ...pilot, OURS_TRIAL_CODE_CAP: value }, untilMs - 1)).toBe(false);
+    }
+    expect(publicTrialsEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '2' })).toBe(false);
+    expect(trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '2' })).toBe(false);
+  });
+
+  it('keeps default behaviour when OURS_TRIAL_TEST_UNTIL is absent and never reads secrets', () => {
+    const read: string[] = [];
+    const env = new Proxy<Env>(
+      {
+        ...allOn,
+        OURS_TRIAL_TEST_EMAIL_SHA256: 'b'.repeat(64),
+        ...googleChannel,
+      },
+      { get: (values, key: string) => (read.push(key), values[key]) }
+    );
+    expect(trialPageEnabled(env, untilMs - 1000)).toBe(true);
+    expect(read.sort()).toEqual([
+      'DISABLE_REGISTRATION',
+      'OURS_PUBLIC_TRIALS',
+      'OURS_PUBLIC_TRIAL_CAP',
+      'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
+      'OURS_TRIAL_TEST_UNTIL',
+    ]);
+    for (const cap of [undefined, '0', '1', '5']) {
+      expect(trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: cap }, untilMs - 1000)).toBe(true);
+    }
+  });
+
+  it('requires triple + cap 1 + valid unexpired UTC timestamp when OURS_TRIAL_TEST_UNTIL is defined, without reading secrets', () => {
+    const read: string[] = [];
+    const env = new Proxy<Env>(
+      {
+        ...allOn,
+        OURS_PUBLIC_TRIAL_CAP: '1',
+        OURS_TRIAL_TEST_UNTIL: until,
+        OURS_TRIAL_TEST_EMAIL_SHA256: 'c'.repeat(64),
+        ...googleChannel,
+      },
+      { get: (values, key: string) => (read.push(key), values[key]) }
+    );
+    expect(trialPageEnabled(env, untilMs - 1)).toBe(true);
+    expect(read.sort()).toEqual([
+      'DISABLE_REGISTRATION',
+      'OURS_PUBLIC_TRIALS',
+      'OURS_PUBLIC_TRIAL_CAP',
+      'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
+      'OURS_TRIAL_TEST_UNTIL',
+    ]);
+
+    expect(trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: until }, untilMs)).toBe(false);
+    expect(trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: until }, untilMs + 1)).toBe(false);
+
+    expect(parseTrialTestUntil('2030-05-21T11:15:00.000Z')).toBe(untilMs);
+    for (const badUntil of [
+      '', ' ', '2030-05-21', '2030-05-21T11:15:00+00:00', '2030-05-21T11:15:00z',
+      '2030-02-29T11:15:00Z', ' 2030-05-21T11:15:00Z', 'invalid',
+    ]) {
+      expect(parseTrialTestUntil(badUntil)).toBeNull();
+      expect(
+        trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: badUntil }, untilMs - 1000)
+      ).toBe(false);
+    }
+
+    for (const badCap of [undefined, '', '0', '2', '10', '01', ' 1 ', 'bad']) {
+      expect(
+        trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: badCap, OURS_TRIAL_TEST_UNTIL: until }, untilMs - 1000)
+      ).toBe(false);
+    }
+
+    for (const flag of ['OURS_PUBLIC_TRIALS', 'OURS_TRIAL_ONLY', 'DISABLE_REGISTRATION']) {
+      expect(
+        trialPageEnabled({ ...allOn, [flag]: 'false', OURS_PUBLIC_TRIAL_CAP: '1', OURS_TRIAL_TEST_UNTIL: until }, untilMs - 1000)
+      ).toBe(false);
+    }
+  });
+});
+
 describe('what the server hands the sign-in screens', () => {
-  it('is two yes/no answers, with nothing of the Google channel in the page', () => {
+  it('is three yes/no answers, with nothing of the Google channel in the page', () => {
     const env = { FRONTEND_URL: 'https://social.example.test', ...googleChannel };
-    expect(signInVars(env)).toEqual({ googleLoginHidden: false, registrationClosed: false });
+    expect(signInVars(env)).toEqual({
+      googleLoginHidden: false,
+      registrationClosed: false,
+      publicTrials: false,
+    });
     expect(signInVars({ ...env, FRONTEND_URL: hosted, DISABLE_REGISTRATION: 'true' })).toEqual({
       googleLoginHidden: true,
       registrationClosed: true,
+      publicTrials: false,
+    });
+    expect(
+      signInVars({
+        ...env,
+        FRONTEND_URL: hosted,
+        DISABLE_REGISTRATION: 'true',
+        OURS_PUBLIC_TRIALS: 'true',
+        OURS_TRIAL_ONLY: 'true',
+      })
+    ).toEqual({
+      googleLoginHidden: true,
+      registrationClosed: true,
+      publicTrials: true,
     });
     for (const [, screen] of screens) {
       const html = draw(screen, signInVars(env));
@@ -259,6 +424,63 @@ describe('the link under the sign-in form', () => {
     expect(html).not.toMatch(/\/auth\/register|mailto:/);
     expect(html).toContain('href="/auth/forgot"');
   });
+
+  it.each([hosted, 'https://social.example.test'])('reads "Start a free trial" when public trials are on, and never mentions early access (%s)', (FRONTEND_URL) => {
+    const html = draw(
+      Login,
+      signInVars({
+        FRONTEND_URL,
+        DISABLE_REGISTRATION: 'true',
+        OURS_PUBLIC_TRIALS: 'true',
+        OURS_TRIAL_ONLY: 'true',
+      })
+    );
+    expect(html).toMatch(/<a [^>]*href="\/auth"[^>]*>Start a free trial<\/a>/);
+    expect(html.toLowerCase()).not.toContain('early access');
+    expect(html).not.toContain('>Sign Up<');
+    expect(html).not.toMatch(/\/auth\/register|mailto:/);
+    expect(html).toContain('href="/auth/forgot"');
+  });
+
+  it('keeps "Ask for early access" if only part of the public-trial flag set is enabled', () => {
+    const onlyPublic = draw(
+      Login,
+      signInVars({
+        FRONTEND_URL: hosted,
+        DISABLE_REGISTRATION: 'true',
+        OURS_PUBLIC_TRIALS: 'true',
+      })
+    );
+    const onlyTrialOnly = draw(
+      Login,
+      signInVars({
+        FRONTEND_URL: hosted,
+        DISABLE_REGISTRATION: 'true',
+        OURS_TRIAL_ONLY: 'true',
+      })
+    );
+    for (const html of [onlyPublic, onlyTrialOnly]) {
+      expect(html).toMatch(/<a [^>]*href="\/auth"[^>]*>Ask for early access<\/a>/);
+      expect(html).not.toContain('Start a free trial');
+    }
+  });
+
+  it('keeps "Ask for early access" during a controlled rehearsal window when OURS_TRIAL_TEST_UNTIL is defined', () => {
+    const html = draw(
+      Login,
+      signInVars({
+        FRONTEND_URL: hosted,
+        DISABLE_REGISTRATION: 'true',
+        OURS_PUBLIC_TRIALS: 'true',
+        OURS_TRIAL_ONLY: 'true',
+        OURS_PUBLIC_TRIAL_CAP: '1',
+        OURS_TRIAL_TEST_UNTIL: '2030-05-21T11:15:00Z',
+      })
+    );
+    expect(html).toMatch(/<a [^>]*href="\/auth"[^>]*>Ask for early access<\/a>/);
+    expect(html).not.toContain('Start a free trial');
+    expect(html).toContain('href="/auth/forgot"');
+  });
 });
 
 describe('using the forms', () => {
@@ -287,6 +509,28 @@ describe('using the forms', () => {
     act(() => view.render(withVars(screen, signInVars({ FRONTEND_URL: 'https://social.example.test' }))));
     await act(async () => { googleButton()!.click(); });
     expect(mock.fetch.mock.calls).toEqual([['/auth/oauth/GOOGLE']]);
+  });
+
+  it('offers a private trial link only while public trials are on', () => {
+    const target = window.location.origin + '/oauth/authorize-connector?state=fixture';
+    const path = '/auth/login?returnUrl=' + encodeURIComponent(target);
+    try {
+      for (const publicTrials of [false, true]) {
+        window.history.replaceState(null, '', path);
+        act(() => view.render(withVars(Login, { publicTrials, registrationClosed: true })));
+        const link = document.querySelector<HTMLAnchorElement>('a[href^="/auth"]:not([href="/auth/forgot"])')!;
+        if (publicTrials) {
+          expect(link.getAttribute('href')).toMatch(/^\/auth\?resume=[a-f0-9-]{36}$/);
+          expect(link.rel).toBe('noreferrer');
+        } else {
+          expect(link.getAttribute('href')).toBe('/auth');
+        }
+        act(() => view.render(null));
+      }
+    } finally {
+      sessionStorage.removeItem('kanosena.authReturn');
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('email sign-in works on our hosted app, where there is no Google to press', async () => {

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- OURS (2026-12-12): the five drafts and email address also work without JavaScript. -->
+<!-- OURS (2026-12-15): the five sample drafts and email links also work without JavaScript. -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
@@ -9,49 +9,108 @@
 <meta http-equiv="Content-Security-Policy" content="script-src 'self'; connect-src 'none'; form-action 'none'">
 <meta name="theme-color" content="#6B3BFF">
 <title>One roofing job, five Facebook drafts | Kanosena</title>
-<meta name="description" content="Try a week of posts for a fictional UK roofer. Shorten, edit, keep or skip each Facebook draft. No account needed and nothing gets posted.">
+<meta name="description" content="Try five example Facebook posts for a fictional UK roofer. Shorten, edit, keep or skip each Facebook draft. No account needed and nothing gets posted.">
 <link rel="canonical" href="https://kanosena.com/sample-week/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Kanosena">
+<meta property="og:locale" content="en_GB">
 <meta property="og:title" content="One roofing job, five Facebook drafts | Kanosena">
 <meta property="og:description" content="Try a sample week for a fictional UK roofer. No account needed and nothing gets posted.">
 <meta property="og:url" content="https://kanosena.com/sample-week/">
-<meta property="og:image" content="https://kanosena.com/logo-512.png">
+<meta property="og:image" content="https://kanosena.com/share-roofers.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kanosena. Five posts for roofers. Facebook examples you can adapt.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://kanosena.com/share-roofers.png">
+<meta name="twitter:image:alt" content="Kanosena. Five posts for roofers. Facebook examples you can adapt.">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/marketing.css">
 <link rel="stylesheet" href="./week.css">
 <script src="./week.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#review">Skip to drafts</a>
-<header>
+<header id="top">
   <div class="wrap bar">
-    <a class="brand" href="/" aria-label="Kanosena home"><img src="/logo-512.png" width="36" height="36" alt="">Kanosena</a>
-    <nav aria-label="Main">
-      <a class="hide-sm" href="/#how">How it works</a>
-      <a class="hide-sm" href="/#pricing">Pricing</a>
-      <a class="btn btn-butter btn-sm" href="#request">Request a sample</a>
+    <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
+    <nav class="wide" aria-label="Main">
+      <button class="nav-trigger" popovertarget="assistants-menu">AI assistants</button>
+      <div popover class="nav-panel" id="assistants-menu">
+        <a href="/ai-assistants/">AI assistants overview</a>
+        <a href="/ai-assistants/#request">Connection prompt</a>
+        <a href="/ai-assistants/claude/">Claude</a>
+        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
+        <a href="/ai-assistants/codex/">Codex CLI</a>
+        <a href="/ai-assistants/claude-code/">Claude Code</a>
+        <a href="/ai-assistants/mcp/">Other MCP apps</a>
+        <a href="/ai-assistants/#review">Review a draft</a>
+      </div>
+      <a href="/#how">How it works</a>
+      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
+      <div popover class="nav-panel" id="channels-menu">
+        <a href="/connected-accounts/">Channels overview</a>
+        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
+        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
+        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
+        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
+      </div>
+      <a href="/social-media-for/">Guides by trade</a>
+      <a href="/#questions">Questions</a>
+    </nav>
+    <nav aria-label="Access">
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+        <a href="/#how">How it works</a>
+        <details><summary>AI assistants</summary>
+          <a href="/ai-assistants/">AI assistants overview</a>
+          <a href="/ai-assistants/#request">Connection prompt</a>
+        <a href="/ai-assistants/claude/">Claude</a>
+        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
+        <a href="/ai-assistants/codex/">Codex CLI</a>
+        <a href="/ai-assistants/claude-code/">Claude Code</a>
+        <a href="/ai-assistants/mcp/">Other MCP apps</a>
+        <a href="/ai-assistants/#review">Review a draft</a>
+        </details>
+        <details><summary>Channels</summary>
+          <a href="/connected-accounts/">All accounts</a>
+          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
+        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
+        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
+        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
+        </details>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+        <a href="/#questions">Questions</a>
+        <a href="/about/">About us</a>
     </nav>
   </div>
 </header>
-<main>
+<main id="main">
   <div class="hero">
     <div class="wrap">
       <h1>One roofing job. <span class="hl">Five posts.</span></h1>
-      <p>Try a week of Facebook drafts for a fictional UK roofer. No account needed. Nothing gets posted.</p>
+      <p>Try five prewritten Facebook drafts for a fictional UK roofer. No account needed, no edits are sent and nothing gets posted.</p>
     </div>
   </div>
 
   <div class="wrap workspace">
     <aside aria-labelledby="note">
-      <img src="./porch.svg" width="360" height="210" alt="Illustration of the porch with six replacement tiles marked in yellow">
+      <img src="./porch.svg" width="360" height="210" alt="Six tiles marked in yellow">
       <div class="note">
         <h2 class="hand" id="note">The roofer’s note</h2>
-        <p>“42 clay tiles off a porch. Kept 36. Replaced six cracked ones with reclaimed tiles to match.”</p>
+        <p>“Took 42 clay tiles off a porch. Kept 36. Replaced six cracked ones with matching reclaimed clay tiles.”</p>
       </div>
-      <p class="facts">The firm takes progress photos and gives written quotes for small repairs.</p>
+      <p class="facts">“We show customers a photo of what’s under the tiles. For a written quote on a small repair, we ask them to message us privately with their area and what’s wrong.”</p>
     </aside>
 
     <div class="review" id="review" tabindex="-1">
@@ -67,19 +126,19 @@
       <div id="drafts">
         <article>
           <h2 tabindex="-1"><span>Monday</span> The job</h2>
-          <p data-short="We kept 36 of the 42 tiles on this porch. Six matching reclaimed ones took the place of the cracked tiles.">We took 42 clay tiles off this porch and put 36 of them straight back. The other six were cracked. We found reclaimed tiles to match.</p>
+          <p data-short="We kept 36 of the 42 tiles on this porch. Six matching reclaimed ones took the place of the cracked tiles.">We took 42 clay tiles off this porch and put 36 of them back. The other six were cracked. We found reclaimed tiles to match.</p>
         </article>
         <article>
-          <h2 tabindex="-1"><span>Tuesday</span> A question we hear</h2>
-          <p data-short="Worried the repair will stand out? We used reclaimed clay tiles on this porch to match the old ones.">Can you repair an old roof without leaving a patch of bright new tiles? On this porch, the answer was in a stack of reclaimed clay tiles.</p>
+          <h2 tabindex="-1"><span>Tuesday</span> Matching the tiles</h2>
+          <p data-short="Worried the repair will stand out? We used reclaimed clay tiles on this porch to match the old ones.">Can you replace six cracked tiles without leaving an obvious patch? On this porch we matched the old tiles with reclaimed clay ones.</p>
         </article>
         <article>
           <h2 tabindex="-1"><span>Wednesday</span> Behind the scenes</h2>
-          <p data-short="We take photos as we go, so you can see what’s underneath before the tiles go back on.">Our favourite photo is the one we take halfway through. It’s your chance to see what’s under the tiles before they go back on.</p>
+          <p data-short="We take a photo to show you what’s underneath before the tiles go back on.">Once the tiles go back on, you can’t see what’s underneath. That’s why we take a photo while they’re off and show it to you.</p>
         </article>
         <article>
           <h2 tabindex="-1"><span>Thursday</span> A useful tip</h2>
-          <p data-short="A question worth asking before you accept a roofing quote is ‘What can we keep?’">Two quotes for the same job? Check what stays, what gets replaced and who takes the old materials away.</p>
+          <p data-short="Before you accept a quote, ask which tiles can be kept.">Comparing quotes for a roof repair? Check how many tiles each roofer plans to reuse and how many they’ll replace.</p>
         </article>
         <article>
           <h2 tabindex="-1"><span>Friday</span> An invitation</h2>
@@ -108,33 +167,59 @@
       <div id="results" hidden>
         <h2 id="summary" tabindex="-1"></h2>
         <p id="outcome"></p>
-        <a href="#request">Request your own sample</a>
+        <a href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
         <div id="kept"></div>
       </div>
       <p class="privacy">Your edits and choices stay on this page. Reload to clear them. Shorter versions are prewritten.</p>
     </div>
   </div>
 
-  <section id="request" class="wrap" aria-labelledby="ask" tabindex="-1">
+  <div class="wrap">
+    <p class="guide-link">Want more quote enquiries? <a href="/social-media-for/roofers/">Try five Facebook posts for roofers</a>.</p>
+  </div>
+
+  <section id="trial" class="wrap" aria-labelledby="ask">
     <div>
-      <h2 id="ask">What could we write for you?</h2>
-      <p>Email us your website and a line about a recent job. Leave out customer details. We’ll reply with a sample and explain early access.</p>
+      <h2 id="ask">Want drafts for your own business?</h2>
+      <p>Request early access by email. Tell us what you do and where you work. Access is by invitation. If offered, the 14-day free trial needs no card and has no automatic charge.</p>
     </div>
     <div>
-      <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=A%20sample%20week%20for%20my%20business">Request my sample by email</a>
-      <p>Or write to <strong>support@kanosena.com</strong></p>
-      <p>You send the email. Your edits aren’t included.</p>
+      <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
+      <p>Nothing you typed on this sample page is sent.</p>
+      <p>Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
     </div>
   </section>
 </main>
 <footer>
-  <nav class="wrap foot-links" aria-label="Footer">
-    <a href="/">Kanosena home</a>
-    <a href="/about/">About us</a>
-    <a href="/privacy/">Privacy policy</a>
-    <a href="/terms/">Terms of service</a>
-    <a href="https://github.com/calvin22580/postiz-app">Source code</a>
-  </nav>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
+        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
+      </div>
+      <nav aria-label="Product"><strong>Product</strong>
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Account eligibility</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+      </nav>
+      <nav aria-label="Company"><strong>Company</strong>
+        <a href="/about/">About us</a>
+        <a href="/updates/">Updates</a>
+        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
+        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
+      </nav>
+      <nav aria-label="Help"><strong>Help</strong>
+        <a href="/#questions">Questions</a>
+        <a href="/privacy/">Privacy policy</a>
+        <a href="/terms/">Terms of service</a>
+        <a href="/data-deletion/">Data deletion</a>
+      </nav>
+    </div>
+    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>
+  </div>
 </footer>
 </body>
 </html>

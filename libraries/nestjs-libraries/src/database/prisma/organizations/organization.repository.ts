@@ -11,7 +11,8 @@ export class OrganizationRepository {
   constructor(
     private _organization: PrismaRepository<'organization'>,
     private _userOrg: PrismaRepository<'userOrganization'>,
-    private _user: PrismaRepository<'user'>
+    private _user: PrismaRepository<'user'>,
+    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>
   ) {}
 
   createMaxUser(id: string, name: string, saasName: string, email: string) {
@@ -456,6 +457,8 @@ export class OrganizationRepository {
       return false;
     }
 
+    await this.revokeOAuthAuthorizations(orgId, userId);
+
     const create = await this._userOrg.model.userOrganization.create({
       data: {
         role,
@@ -480,9 +483,10 @@ export class OrganizationRepository {
     body: Omit<CreateOrgUserDto, 'providerToken'> & { providerId?: string },
     hasEmail: boolean,
     ip: string,
-    userAgent: string
+    userAgent: string,
+    client = this._organization.model // OURS (2026-12-14): public signup records workspace origin in the same transaction
   ) {
-    return this._organization.model.organization.create({
+    return client.organization.create({
       data: {
         name: body.company,
         apiKey: AuthService.fixedEncryption(makeSecureId(20)),
@@ -688,7 +692,22 @@ export class OrganizationRepository {
     });
   }
 
+  private revokeOAuthAuthorizations(orgId: string, userId: string) {
+    return this._oauthAuth.model.oAuthAuthorization.updateMany({
+      where: {
+        organizationId: orgId,
+        userId,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: new Date(),
+      },
+    });
+  }
+
   async deleteTeamMember(orgId: string, userId: string) {
+    await this.revokeOAuthAuthorizations(orgId, userId);
+
     return this._userOrg.model.userOrganization.delete({
       where: {
         userId_organizationId: {

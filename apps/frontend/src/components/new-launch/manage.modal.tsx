@@ -1,5 +1,6 @@
 'use client';
 
+import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
 import React, {
   FC,
   ReactNode,
@@ -9,6 +10,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -287,6 +289,14 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   const deletePost = useCallback(async () => {
     setLoading(true);
+    // OURS (2026-12-17): only close after every selected root confirms.
+    const remove = async (targets: typeof existingPosts) => {
+      const confirmed = await deleteCalendarPosts(fetch,
+        targets.map(p => ({ group: p.group, id: p.posts?.[0]?.id })),
+        message => toaster.show(message, 'warning'), mutate);
+      if (confirmed) (onClose || modal.closeAll)();
+      else setLoading(false);
+    };
     if (existingData.siblings?.length) {
       const hasPublished = existingPosts.some(
         (p) => p.posts?.[0]?.state === 'PUBLISHED'
@@ -348,16 +358,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         return;
       }
 
-      await Promise.all(
-        groups.map((group) =>
-          fetch(`/posts/${group}`, {
-            method: 'DELETE',
-          })
-        )
-      );
-      mutate();
-      (onClose || modal.closeAll)();
-      return;
+      return remove(existingPosts.filter(p => groups.includes(p.group!)));
     }
 
     if (
@@ -378,16 +379,14 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       setLoading(false);
       return;
     }
-    await fetch(`/posts/${existingData.group}`, {
-      method: 'DELETE',
-    });
-    mutate();
-    (onClose || modal.closeAll)();
-    return;
-  }, [existingData, mutate, modal, integrations, date, channelDates]);
+    return remove([existingData]);
+  }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t]);
 
+  // OURS (2026-12-15): one retry history and submit lock per open editor.
+  const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
+    () => ref.current.getAllValues(), [date, channelDates, tags, repeater, stripLinks, shortlinkPreferenceData?.shortlink], !!props.onlyValues);
   const schedule = useCallback(
-    (type: 'draft' | 'now' | 'schedule' | 'update') => async () => {
+    (type: 'draft' | 'now' | 'schedule' | 'update') => () => calendar.run(async () => {
       let republish = false;
       // the channels saved as another type, the rest are saved as `type`
       const saveAs: Record<string, 'draft' | 'schedule' | 'update'> = {};
@@ -485,6 +484,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           };
         });
 
+        // OURS (2026-12-15): don't reselect channels the owner unticked before a failed save.
+        calendar.restoreChoices(type, rows);
         // the channels saved as `type`, the others keep their state
         let ticked = rows.filter((p) => p.checked).map((p) => p.id);
 
@@ -526,7 +527,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                             'Choose the channels to post or reschedule.'
                           )}
                       <div className="mt-[10px] text-[14px]">
-                        {t(
+                        {/* OURS (2026-12-15): a retry only writes outstanding channels. */}
+                        {calendar.retryNote || t(
                           'unticked_channels_saved_note',
                           'Unticked channels keep their status, but your edits are still saved to them.'
                         )}
@@ -703,6 +705,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       // (`/posts/valid`) for the actual validation — checkValidity now lives
       // server-side so it can't be bypassed.
       const allValues = await ref.current.getAllValues();
+      calendar.capture(allValues); // OURS (2026-12-15): protect edits made while a save is in flight
 
       const integrationById = (id: string) =>
         selectedIntegrations.find((p) => p.integration.id === id);
@@ -748,7 +751,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       if (!dummy) {
         const validResponse = await fetch('/posts/valid', {
           method: 'POST',
-          body: JSON.stringify({ type, posts }),
+          // OURS (2026-12-15): only pending channels can be written.
+          body: JSON.stringify({ type, posts: posts.filter((p: any) => calendar.pending(p.integration.id)) }),
         });
 
         if (!validResponse.ok) {
@@ -908,44 +912,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         if (addEditSets) {
           addEditSets(data);
         } else {
-          // every type of save is its own request, the drafts last, since a
-          // draft save skips the checks the others still run
-          let saved = false;
-          for (const requestType of ['update', 'schedule', 'now', 'draft']) {
-            const request = {
-              type: requestType,
-              posts: posts.filter(
-                (p: any) => saveTypeOf(p.integration.id) === requestType
-              ),
-            };
-            if (!request.posts.length) {
-              continue;
-            }
-
-            const response = await fetch('/posts', {
-              method: 'POST',
-              body: JSON.stringify({ ...data, ...request }),
-            });
-
-            if (!response.ok) {
-              if (response.status !== 402) {
-                const { message } = await response.json().catch(() => ({}));
-                toaster.show(
-                  typeof message === 'string'
-                    ? message
-                    : t('post_save_failed', 'Could not save the post'),
-                  'warning'
-                );
-              }
-              // the channels saved before the failure show in the calendar
-              if (saved) {
-                mutate();
-              }
-              setLoading(false);
-              return;
-            }
-            saved = true;
-          }
+          // OURS (2026-12-15): keep original checks and retry only pending channels.
+          if (!(await calendar.save(data, saveTypeOf))) return;
         }
 
         if (!addEditSets) {
@@ -966,9 +934,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           (onClose || modal.closeAll)();
         }
       }
-    },
+    }),
     [
+      calendar,
       ref,
+      existingData, // OURS (2026-12-15): bind the callback to this editor load
       repeater,
       tags,
       date,
@@ -985,9 +955,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   const scheduleLabel = dummy
     ? t('create_output', 'Create output')
-    : !existingData?.integration
-    ? t('add_to_calendar', 'Add to calendar')
-    : existingData?.posts?.[0]?.state === 'DRAFT'
+    // OURS (2026-12-16): name the new post action consistently with draft scheduling.
+    : !existingData?.integration || existingData?.posts?.[0]?.state === 'DRAFT'
     ? t('schedule', 'Schedule')
     : t('update', 'Update');
 
@@ -1080,6 +1049,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             }}
           />
         </MobileTopBar>
+        {calendar.notice} {/* OURS (2026-12-15): keep recovery visible beside the editor */}
         <div className="flex-1 flex mobile:contents">
           <div
             className={clsx(

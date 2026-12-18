@@ -105,6 +105,14 @@ Milestone 3 added `OursCaptionWeek` (one row per "write next week's posts") and 
 
 Milestone 4 added `OursBrandKit` (one per organisation: brand colour, and the owner's logo as a small re-encoded PNG in a `Bytes` column) and two nullable columns on `OursCaptionDraft`: `graphicLayout` (null = automatic, `none` = no graphic) and `graphicPath` (the image attached when approved).
 
+### Calendar saves (15/12/2026)
+
+Apply the additive `ours_calendar_save` table and its unique constraint before running the backend with its regenerated Prisma client. Update all backend workers before enabling the new editor. Older editors omit `calendarSaveId` and keep the previous behaviour without retry protection. There is no backfill.
+
+The signed-in editor supplies a fresh lowercase UUID v4 per open editor and channel. Each channel commits its save record together with the post and replies. A failed transaction leaves the ID available. An earlier commit returns 409 on retry, even with different edits. This confirms an earlier write only. It does not confirm workflow delivery or publication.
+
+Keep the record until organisation erasure, including after post deletion or channel disconnection. An open editor has no fixed retry deadline. Store only a generated row ID, organisation ID, integration ID and save ID. Never use a session, post content or settings as the key.
+
 ## AI calls (Milestone 2)
 
 - Our AI calls use the official Anthropic SDK (`@anthropic-ai/sdk`, added as a root dependency). They do not go through upstream's `OpenaiService`.

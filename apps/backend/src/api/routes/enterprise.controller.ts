@@ -95,6 +95,7 @@ export class EnterpriseController {
         throw new Error('Integration not allowed');
       }
 
+      await this._integrationService.trialChannels.assertAllowed(org.id, load.provider); // OURS (2026-12-14): check before enterprise OAuth
       const integrationProvider = this._integrationManager.getSocialIntegration(
         load.provider
       );

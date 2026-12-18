@@ -898,6 +898,20 @@ describe('CaptionService review', () => {
     expect(edited.rewritesLeft).toBe(MAX_REWRITES);
   });
 
+  it('shows no rewrites whenever a supervised budget blocks the action', async () => {
+    const { service, repo } = makeService();
+    repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY' } as never);
+    repo.getDrafts.mockResolvedValue([draft(), draft({ id: 'd2', rewriteCount: 1 })] as never);
+    try {
+      vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', 'org-1@2030-01-07');
+      const { week } = await service.getWeekForScreen('org-1');
+      expect(week?.maxRewrites).toBe(0);
+      expect(week?.captions.map((item) => item.rewritesLeft)).toEqual([0, 0]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects a waiting caption and can bring it back', async () => {
     const { service, repo } = makeService();
     repo.getDraft.mockResolvedValue(draft());
@@ -928,6 +942,7 @@ describe('CaptionService review', () => {
     await service.rewrite('org-1', 'd1', 'Shorter', writer);
 
     expect(repo.claimRewrite).toHaveBeenCalledWith('org-1', 'd1', MAX_REWRITES);
+    expect(writer.rewrite).not.toHaveBeenCalledWith(expect.objectContaining({ savedService: expect.anything() }));
     expect(writer.rewrite).toHaveBeenCalledWith(expect.objectContaining({
       platform: 'facebook',
       day: 'Tuesday',
@@ -1036,6 +1051,31 @@ describe('CaptionService review', () => {
     await expect(service.rewrite('org-1', 'd1', undefined, busy)).rejects.toThrow('has passed');
     await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('has passed');
     expect(busy.rewrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('distinguishes truncated services after a reorder and refuses a removed one', async () => {
+    const { service, repo, profiles, usage } = makeService();
+    const fields = profileFields();
+    const serviceName = 'Handmade sourdough loaves for independent cafés and local restaurants with a choice of flour and a regular collection day';
+    const original = { field: 'services', id: 'services.0', value: serviceName };
+    const reordered = { ...original, id: 'services.1' };
+    const [first, second] = fields.services.claims;
+    fields.services.claims = [{ ...first, value: serviceName + '.' }, { ...second, value: serviceName }];
+    profiles.getProfile.mockResolvedValue({ profile: { status: 'READY', fields, updatedAt: new Date() } });
+    repo.getDraft.mockResolvedValue(draft({
+      theme: ('Spotlight: ' + serviceName).slice(0, 120),
+      text: serviceName + '.\n\nWhat’s included? Message Harbour Lane Bakery for the details.',
+      facts: [original],
+    }));
+    await service.rewrite('org-1', 'd1', undefined, new DemoCaptionWriter());
+    expect(repo.saveRewrite).toHaveBeenCalledWith('org-1', 'd1', expect.objectContaining({
+      facts: expect.arrayContaining([reordered]),
+    }));
+    fields.services.claims.pop();
+    await expect(service.rewrite('org-1', 'd1', undefined, new DemoCaptionWriter()))
+      .rejects.toThrow('Demo mode has no other version');
+    expect(repo.saveRewrite).toHaveBeenCalledTimes(1);
+    expect(usage.logCall).not.toHaveBeenCalled();
   });
 
   it('rewrites in demo mode without any AI cost', async () => {
@@ -1382,6 +1422,7 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     const { service, repo, plans, week, create, updateManyAndReturn, updateMany, decrement, usage } = writing();
     let used = 1;
     const planService = new PlanService({
+      getUsage: async () => ({}),
       getPlan: async () => ({ plan: 'trial', startedAt: new Date(0), trialEndsAt: null }),
       aiSpendUsd: async () => 0,
       claim: async (_org: string, _period: string, _metric: string, limit: number) => {
@@ -1576,13 +1617,25 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
 // OURS (2026-12-12): the weekly screen says which business it was showing
 // when it starts a week; the session decides the business.
 describe('CaptionService on the weekly screen (business switches)', () => {
-  it('says which business the week belongs to', async () => {
-    const { service } = makeService();
-    expect(await service.getWeekForScreen('org-1')).toEqual({
-      week: null,
-      nextWeekStart: expect.any(String),
-      organizationId: 'org-1',
-    });
+  it.each([true, false])('reports the current template setting without starting a week (templates %s)', async (templates) => {
+    const { service, plans, repo } = makeService();
+    try {
+      vi.stubEnv('ANTHROPIC_API_KEY', templates ? undefined : 'offline-fixture');
+      expect(await service.getWeekForScreen('org-1')).toEqual({
+        week: null,
+        nextWeekStart: expect.any(String),
+        organizationId: 'org-1',
+        nextWeekUsesTemplates: templates,
+      });
+      repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY', writer: templates ? 'anthropic' : 'demo' } as never);
+      expect(await service.getWeekForScreen('org-1')).toMatchObject({
+        week: { demo: !templates },
+        nextWeekUsesTemplates: templates,
+      });
+      expect(plans.claim).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('starts nothing, and uses no allowance, for a business the screen was not showing', async () => {
@@ -1614,7 +1667,7 @@ describe('CaptionService on the weekly screen (business switches)', () => {
     expect(plans.claim).toHaveBeenCalledExactlyOnceWith('org-1', 'captionWeeks');
     expect(claimWeek).toHaveBeenCalledWith('org-1', expect.any(String), expect.any(String), '2026-11');
     expect(run.mock.calls[0][0]).toBe('org-1');
-    expect(answer).toMatchObject({ organizationId: 'org-1', nextWeekStart: expect.any(String) });
+    expect(answer).toMatchObject({ organizationId: 'org-1', nextWeekStart: expect.any(String), nextWeekUsesTemplates: expect.any(Boolean) });
   });
 
   it('keeps the usual refusals for the right business', async () => {
@@ -2204,6 +2257,7 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
       const { service, posts, repo, plans } = setup();
       // the real plan rules over a stored plan row
       const planRepo = {
+        getUsage: async () => ({}),
         getPlan: vi.fn(async () => row),
         startTrial: vi.fn(),
         claim: vi.fn(async () => true),

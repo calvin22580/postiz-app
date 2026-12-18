@@ -50,8 +50,14 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
     [t]
   );
 
+  // OURS (2026-12-16): keep the close button in view on narrow phones, including after scrolling through channels.
+  const frame = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    frame.current?.scrollIntoView?.({ block: 'start' });
+  }, [step]);
+
   return (
-    <div className="w-full min-h-full flex-1 p-[24px] flex relative">
+    <div ref={frame} className="w-full min-h-full flex-1 p-[24px] xs:px-[12px] flex relative">
       <style>{`#support-discord {display: none}`}</style>
       <div className="flex flex-1 bg-newBgColorInner rounded-[20px] flex-col relative">
         <button
@@ -74,7 +80,7 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
             ></path>
           </svg>
         </button>
-        <div className="flex-1 flex p-[32px]">
+        <div className="flex-1 flex p-[32px] xs:px-[12px] xs:pt-[44px]">
           <div className="flex flex-col gap-[24px] flex-1">
             {/* Step indicators */}
             <div className="flex items-center justify-center gap-[16px]">
@@ -138,7 +144,7 @@ const OnboardingStep1: FC<{ onNext: () => void; onSkip: () => void }> = ({
   const t = useT();
 
   const getIntegrations = useCallback(async () => {
-    return (await fetch('/integrations')).json();
+    return (await fetch('/integrations/available')).json(); // OURS (2026-12-14): workspace channel choices
   }, []);
 
   const load = useCallback(async (path: string) => {

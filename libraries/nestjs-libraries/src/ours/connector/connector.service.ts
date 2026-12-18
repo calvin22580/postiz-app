@@ -1,11 +1,17 @@
 // OURS (2026-12-12): the assistant connector lists partial previews,
 // manages draft deletion and connections, and checks access to saves.
 // Scheduling belongs to the signed-in calendar editor.
-import { HttpException, Injectable } from '@nestjs/common';
+import { reviewHandle } from './connector.review';
+import { ConflictException, HttpException, Injectable } from '@nestjs/common';
 import { OAuthService } from '@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
+import { BusinessProfileRepository } from '@gitroom/nestjs-libraries/ours/profile/business.profile.repository';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { getValidationSchemas } from '@gitroom/nestjs-libraries/chat/validation.schemas.helper';
+import { IntegrationManager, socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import type { DiscordProvider } from '@gitroom/nestjs-libraries/integrations/social/discord.provider';
+import type { PinterestProvider } from '@gitroom/nestjs-libraries/integrations/social/pinterest.provider';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import {
   PROFILE_FIELDS,
@@ -47,6 +53,8 @@ const firstImage = (image: string | null) => {
 
 export const presentWaiting = (post: WaitingPost) => ({
   id: post.id,
+  handle: reviewHandle(post.id),
+  updatedAt: post.updatedAt.toISOString(),
   group: post.group,
   text: previewText(post.content),
   image: firstImage(post.image),
@@ -81,8 +89,10 @@ export class ConnectorService {
     private _connectorRepository: ConnectorRepository,
     private _oauthService: OAuthService,
     private _planService: PlanService,
-    private _businessProfileService: BusinessProfileService,
-    private _brandMemoryService: BrandMemoryService
+    private _profiles: BusinessProfileRepository,
+    private _brandMemoryService: BrandMemoryService,
+    private _integrations: IntegrationService,
+    private _providers: IntegrationManager
   ) {}
 
   private assertOn() {
@@ -91,10 +101,22 @@ export class ConnectorService {
     }
   }
 
+  // OURS (2026-12-15): share the same registered tools with the signed-in page.
+  consentRevision(clientId: string, userId: string, orgId: string) {
+    return this._oauthService.connectorRevision(clientId, userId, orgId);
+  }
+
+  consentCatalogue() {
+    return this._oauthService.connectorCatalogue?.();
+  }
+
   // Whether it is on, without reading anything (the menu and the consent screen).
   status() {
     return connectorOn()
-      ? { on: true, profileShared: connectorProfileOn(), issuer: issuerIfSet() }
+      ? {
+          on: true, profileShared: connectorProfileOn(), issuer: issuerIfSet(),
+          lookups: { discord: this.supportsLookup('discord'), pinterest: this.supportsLookup('pinterest') },
+        }
       : { on: false, profileShared: false };
   }
 
@@ -102,8 +124,10 @@ export class ConnectorService {
     if (!connectorOn()) {
       return { on: false as const };
     }
+    // OURS (2026-12-15): use the mounted catalogue for this read only.
+    const catalogue = this.consentCatalogue();
     const [connections, waiting, waitingTotal] = await Promise.all([
-      this._connectorRepository.connections(orgId, userId),
+      this._connectorRepository.connections(orgId, userId, catalogue),
       this._connectorRepository.waitingPosts(orgId),
       this._connectorRepository.countWaiting(orgId),
     ]);
@@ -114,18 +138,36 @@ export class ConnectorService {
       profileShared: connectorProfileOn(),
       connections: connections.map((c) => ({
         id: c.id,
-        name: c.oauthApp?.name || 'AI assistant',
+        name: c.name,
         connectedAt: c.createdAt.toISOString(),
+        choice: c.choice,
+        destinationLookups: !!c.choice && c.choice !== 'read' && !!catalogue?.[c.choice]?.some(
+          name => name === 'listDiscordChannels' || name === 'listPinterestBoards'
+        ),
       })),
       waiting: waiting.map(presentWaiting),
       waitingTotal,
     };
   }
 
-  // Both the signed-in screen and the assistant use this draft-only delete.
-  async deleteWaiting(orgId: string, group: string) {
+  // OURS (2026-12-15): verify a calendar marker using only the same
+  // scoped projection. The ordinary group loader can repair stored media.
+  async calendarDraft(orgId: string, matches: (post: ReturnType<typeof presentWaiting>) => boolean) {
     this.assertOn();
-    const post = await this._connectorRepository.deleteDraft(orgId, group);
+    const rows = (await this._connectorRepository.waitingPosts(orgId))
+      .filter(row => matches(presentWaiting(row)));
+    if (rows.length !== 1) throw new ConflictException('Check the latest drafts in the calendar.');
+    const [row] = rows;
+    return {
+      id: row.id, group: row.group, channelId: row.integration.id,
+      publishDate: row.publishDate.toISOString(), content: row.content,
+    };
+  }
+
+  // Both the signed-in screen and the assistant use this draft-only delete.
+  async deleteWaiting(orgId: string, group: string, expected?: { id: string; updatedAt: string }) {
+    this.assertOn();
+    const post = await this._connectorRepository.deleteDraft(orgId, group, expected);
     if (!post) {
       throw new HttpException(NOT_WAITING, 409);
     }
@@ -146,13 +188,58 @@ export class ConnectorService {
     return this._planService.assertActive(orgId);
   }
 
+  // OURS (2026-12-14): use only local rules and DTO metadata. Upstream's
+  // integrationSchema also enumerates every callable provider method.
+  channelRules(platform: string, isPremium: boolean) {
+    const integration = socialIntegrationList.find(item => item.identifier === platform);
+    if (!integration) return null;
+    const schema = integration.dto && getValidationSchemas()[integration.dto.name];
+    return {
+      rules: this._providers.getAllRulesDescription()[platform] || '',
+      maxLength: integration.maxLength(isPremium),
+      settings: schema || 'No additional settings required',
+    };
+  }
+
+  // OURS (2026-12-14): only the two destination IDs required by draft
+  // settings. Call the fixed reads directly. The general executor can also
+  // refresh credentials, disconnect a channel and notify the business.
+  supportsLookup(platform: 'discord' | 'pinterest') {
+    return !this._providers.isHiddenProvider(platform);
+  }
+
+  private async destination(orgId: string, id: string, platform: 'discord' | 'pinterest') {
+    if (!orgId || !id || !this.supportsLookup(platform)) return null;
+    const channel = await this._integrations.getIntegrationById(orgId, id);
+    if (!channel || channel.providerIdentifier !== platform || channel.deletedAt ||
+        channel.disabled || channel.refreshNeeded || channel.inBetweenSteps) return null;
+    return channel;
+  }
+
+  async discordChannels(orgId: string, id: string) {
+    const channel = await this.destination(orgId, id, 'discord');
+    if (!channel?.internalId) return null;
+    const discord = this._providers.getSocialIntegration('discord') as DiscordProvider;
+    // The Discord provider uses the bot and the stored server ID.
+    return discord.channels('', {}, channel.internalId);
+  }
+
+  async pinterestBoards(orgId: string, id: string) {
+    const channel = await this.destination(orgId, id, 'pinterest');
+    if (!channel?.token) return null;
+    const pinterest = this._providers.getSocialIntegration('pinterest') as PinterestProvider;
+    return pinterest.boards(channel.token);
+  }
+
   // For the profile tool: the facts the business has checked, and the style
   // notes brand memory has learnt (empty while memory is off).
   async businessFacts(orgId: string) {
-    const { profile } = await this._businessProfileService.getProfile(orgId);
+    // Read the stored facts without the screen's stale-build cleanup, which
+    // can mark a build failed and release an allowance.
+    const profile = await this._profiles.getProfile(orgId);
     // a profile made by the labelled demo reader holds sample text, not facts
     const facts =
-      profile?.fields && !profile.demo ? presentFacts(profile.fields as any) : {};
+      profile?.fields && profile.extractor !== 'demo' ? presentFacts(profile.fields as any) : {};
     const styleNotes = await this._brandMemoryService.brief(orgId);
     return {
       facts,

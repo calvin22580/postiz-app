@@ -47,6 +47,7 @@ const makeService = (opts: { plan?: PlanRow | null; spent?: number; channels?: {
   });
   const repo = {
     getPlan: vi.fn(async () => plan),
+    billingForManagement: vi.fn(async (): Promise<PlanRow | 'conflict' | null> => plan?.externalId ? plan : null),
     startTrial: vi.fn(async (_org: string, trialEndsAt: Date) => {
       plan = plan || { plan: 'trial', trialEndsAt, paymentProvider: 'none', externalId: null, startedAt: new Date() };
       return plan;
@@ -193,7 +194,7 @@ describe('PlanService.changePlan under OURS_TRIAL_ONLY', () => {
 
       for (const existing of [
         null,
-        { plan: 'starter', trialEndsAt: null, paymentProvider: 'stripe', externalId: 'sub_1', startedAt: new Date('2026-11-01') },
+        { plan: 'starter', trialEndsAt: null as Date | null, paymentProvider: 'stripe', externalId: 'sub_1', startedAt: new Date('2026-11-01') },
       ]) {
         for (const canManage of [true, false]) {
           const { service, repo } = makeService({ plan: existing });
@@ -381,6 +382,16 @@ describe('PlanService overview, trial, limits and existing subscriber care under
       .mockResolvedValue('https://billing.stripe.test/portal');
     await expect(service.manageBilling('org-1', true)).resolves.toEqual({
       url: 'https://billing.stripe.test/portal',
+    });
+    expect(manageSpy).toHaveBeenCalledOnce();
+
+    repo.billingForManagement.mockResolvedValueOnce('conflict');
+    await expect(service.manageBilling('org-1', true)).rejects.toMatchObject({
+      status: 409, message: 'We couldn’t confirm your subscription. Please get in touch.',
+    });
+    repo.billingForManagement.mockResolvedValueOnce(null);
+    await expect(service.manageBilling('org-1', true)).rejects.toMatchObject({
+      status: 400, message: 'There’s no billing to manage yet.',
     });
     expect(manageSpy).toHaveBeenCalledOnce();
 

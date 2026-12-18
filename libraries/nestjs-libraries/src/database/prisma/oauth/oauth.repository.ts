@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
+import { readRevision, replaceGrant, type ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision'; // OURS (2026-12-15): stale approval guard
+import { enabledMember, cloudCodeWhere, type CloudCode } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): conditional cloud exchange
+
 @Injectable()
 export class OAuthRepository {
   constructor(
     private _oauthApp: PrismaRepository<'oAuthApp'>,
-    private _oauthAuth: PrismaRepository<'oAuthAuthorization'>,
+    private _oauthAuth: PrismaRepository<'oAuthAuthorization' | 'userOrganization'>, // OURS (2026-12-15): assistant membership
     private _oauthSelfHosted: PrismaRepository<'oAuthSelfHostedAuthorization'>
   ) {}
 
@@ -157,6 +160,11 @@ export class OAuthRepository {
     });
   }
 
+  // OURS (2026-12-15): compare the displayed assistant grant before replacing it.
+  connectorRevision(clientId: string, userId: string, organizationId: string) {
+    return readRevision(this._oauthAuth.model, clientId, userId, organizationId);
+  }
+
   createAuthorization(data: {
     oauthAppId: string;
     userId: string;
@@ -166,7 +174,8 @@ export class OAuthRepository {
     codeChallenge?: string;
     codeChallengeMethod?: string;
     redirectUri?: string;
-  }) {
+  }, revision?: ConnectorRevision) {
+    if (revision) return replaceGrant(this._oauthAuth.model, data, revision); // OURS (2026-12-15): assistant consent only
     return this._oauthAuth.model.oAuthAuthorization.upsert({
       where: {
         oauthAppId_userId_organizationId: {
@@ -206,16 +215,36 @@ export class OAuthRepository {
     });
   }
 
-  exchangeCodeForToken(id: string, encryptedToken: string) {
+  // OURS (2026-12-15): verify the exact assistant membership without returning user data.
+  connectorMembership(userId: string, organizationId: string) {
+    return this._oauthAuth.model.userOrganization.findFirst({
+      where: enabledMember(userId, organizationId),
+      select: { id: true, createdAt: true },
+    });
+  }
+
+  // OURS (2026-12-15): never consume a superseded, revoked or expired cloud code.
+  exchangeCodeForToken(id: string, encryptedToken: string, code: CloudCode) {
     return this._oauthAuth.model.oAuthAuthorization.update({
-      where: { id },
+      where: cloudCodeWhere(id, code),
       select: {
         organizationId: true,
         organization: {
           select: {
             paymentId: true,
           }
-        }
+        },
+        user: {
+          select: {
+            isSuperAdmin: true,
+            organizations: {
+              select: {
+                organizationId: true,
+                role: true,
+              },
+            },
+          },
+        },
       },
       data: {
         accessToken: encryptedToken,
@@ -233,6 +262,12 @@ export class OAuthRepository {
       where: {
         accessToken: encryptedToken,
         revokedAt: null,
+        organization: {
+          deletedAt: null,
+        },
+        user: {
+          deletedAt: null,
+        },
       },
       include: {
         oauthApp: {
@@ -258,6 +293,15 @@ export class OAuthRepository {
             id: true,
             email: true,
             activated: true,
+            organizations: {
+              where: {
+                disabled: false,
+              },
+              select: {
+                organizationId: true,
+                role: true,
+              },
+            },
           },
         },
       },

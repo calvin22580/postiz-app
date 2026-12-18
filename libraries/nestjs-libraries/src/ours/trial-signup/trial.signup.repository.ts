@@ -2,6 +2,7 @@
 // source, per address and for the whole service, and the emailed codes.
 // Redis only sees keyed digests and expiry times, never an address, an IP,
 // a code or a password. See ours/docs/trial-signup.md for tuning and reset.
+import { recordOwnerLogin } from '../plans/owner.access'; // OURS (2026-12-17): offline return evidence
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, randomInt } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
@@ -120,8 +121,38 @@ const digest = (purpose: string, ...values: string[]) => {
 
 const codes = (email: string) => `${PREFIX}:codes:${digest('codes', email)}`;
 
+// OURS (2026-12-17): keep one guess counter per inbox, but reject codes
+// from another window, allowance or sign-up mode in both directions.
+const codeDigest = (email: string, code: string, scope?: string) =>
+  scope ? digest('pilot-code', email, code, scope) : digest('code', email, code);
+
+// A navigation hint only. A different account on the same device cannot
+// pick it up, and it still works if the owner signs in on another device.
+const PROFILE_SECONDS = 14 * DAY;
+const profileKey = (id: string) => `${PREFIX}:profile:${digest('profile', id)}`;
+
+// Called after password and activation checks, even if sign-up has closed.
+// DEL grants the hint to just one login. Older accounts skip Redis entirely.
+export async function takeTrialProfile(user: { id: string; createdAt: Date }) {
+  await recordOwnerLogin(user.id);
+  const created = user.createdAt instanceof Date ? user.createdAt.getTime() : NaN;
+  if (!Number.isFinite(created) || created + PROFILE_SECONDS * 1000 <= Date.now()) return false;
+  try {
+    return (await strictRedis(() => ioRedis.del(profileKey(user.id)))) === 1;
+  } catch {
+    return false;
+  }
+}
+
 @Injectable()
 export class TrialSignupRepository {
+  async rememberTrialProfile(id: string) {
+    // The account is already committed. Never turn a missed hint into a
+    // sign-up failure or ask the owner to spend another code.
+    await strictRedis(() => ioRedis.set(profileKey(id), '1', 'EX', PROFILE_SECONDS))
+      .catch(() => {});
+  }
+
   // True when the attempt may go ahead. Fails closed without Redis.
   async attempt(kind: TrialAttemptKind, source: string, email: string) {
     const limits = trialAttemptLimits();
@@ -138,22 +169,24 @@ export class TrialSignupRepository {
 
   // A new random eight-digit code, stored only as a digest. Returned once,
   // for the email.
-  async issue(email: string) {
+  async issue(email: string, scope?: string) {
     const code = randomInt(0, 100_000_000).toString().padStart(8, '0');
     const lifetime = TRIAL_CODE_MINUTES * 60 * 1000;
     const now = Date.now();
-    await strictRedis(() => ioRedis.eval(
+    const issued = await strictRedis(() => ioRedis.eval(
       TRIAL_ISSUE, 1, codes(email),
-      digest('code', email, code), now, now + lifetime, lifetime
+      codeDigest(email, code, scope), now, now + lifetime, lifetime
     ));
+    // OURS (2026-12-15): never dispatch on ambiguous storage acknowledgement.
+    if (issued !== 1) throw new ServiceUnavailableException();
     return code;
   }
 
   // True once, for a live code sent to this address.
-  async consume(email: string, code: string) {
+  async consume(email: string, code: string, scope?: string) {
     return (await strictRedis(() => ioRedis.eval(
       TRIAL_CONSUME, 1, codes(email),
-      digest('code', email, code), Date.now(), TRIAL_CODE_GUESSES
+      codeDigest(email, code, scope), Date.now(), TRIAL_CODE_GUESSES
     ))) === 1;
   }
 }

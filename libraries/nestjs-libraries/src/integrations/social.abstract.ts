@@ -663,6 +663,9 @@ export abstract class SocialAbstract {
     return value;
   }
 
+  // OURS (2026-12-16): a provider can require reconciliation before HTTP retries.
+  protected checkResponseError?(url: string, body: string): void;
+
   async fetch(
     url: string,
     options: RequestInit = {},
@@ -694,6 +697,7 @@ export abstract class SocialAbstract {
       json = '{}';
     }
 
+    this.checkResponseError?.(url, json); // OURS (2026-12-16): even before rate-limit handling
     if (totalRetries > 2) {
       // Include the platform's actual response body so the failure is
       // diagnosable, instead of an empty '{}'.
