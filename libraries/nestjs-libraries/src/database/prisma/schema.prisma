@@ -2782,3 +2782,45 @@ model OursOwnerDispute {
   @@unique([hostedScope, disputeId])
   @@map("ours_owner_dispute")
 }
+
+// OURS (2026-12-18): billing a person has to look at, for hosted Standard
+// (ours/plans/plan.repository.ts). One row per provider object: an invoice
+// the provider calls paid that we couldn't confirm paid for the current
+// period, a payment still unconfirmed when redelivery ran out, a refund or a
+// dispute. reversesAccess: the paid interval it names (paidFrom) was fully
+// refunded or is disputed, so that interval gives no access and a later read
+// of the same invoice can't give it back. Our own short codes only, never the
+// provider's free text and no customer content. Kept like
+// ours_billing_subscription.
+model OursBillingReview {
+  id              String    @id @default(uuid())
+  organizationId  String
+  paymentProvider String
+  // the provider's subscription id (Stripe: sub_...)
+  externalId      String
+  // invoice | payment-unconfirmed | refund | partial-refund | dispute |
+  // dispute-inquiry | dispute-won
+  kind            String
+  // the provider's id for the invoice, charge, dispute or event it is about
+  reference       String
+  invoiceId       String?
+  reason          String
+  // minor currency units: what was billed, refunded or disputed
+  amount          Int?
+  currency        String?
+  paidFrom        DateTime?
+  paidThrough     DateTime?
+  reversesAccess  Boolean   @default(false)
+  eventId         String?
+  // set when a later verified payment settled it, a dispute was won, or by
+  // the person who looked (resolution says which)
+  resolvedAt      DateTime?
+  resolution      String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([paymentProvider, kind, reference])
+  @@index([organizationId, resolvedAt])
+  @@index([paymentProvider, externalId, reversesAccess])
+  @@map("ours_billing_review")
+}

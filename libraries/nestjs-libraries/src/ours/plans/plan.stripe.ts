@@ -21,6 +21,7 @@ import {
   PAID_PLANS,
   billingMode,
   checkoutPlans,
+  hostedStandardMode,
   schedulerMode,
   standardMode,
   trialOnlyMode,
@@ -31,10 +32,13 @@ import {
   stripeTestKey,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type {
+  BillingReversal,
   BillingUpdate,
   BillingWebhook,
+  BindCheckout,
   CheckoutOutcome,
   CurrentBilling,
+  OpenCheckouts,
   PlanChangeResult,
   PlanPaymentProvider,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
@@ -71,6 +75,16 @@ export const STRIPE_PLAN_EVENTS = [
   'customer.subscription.created',
   'customer.subscription.updated',
   'customer.subscription.deleted',
+];
+
+// OURS (2026-12-18): money going back. Only read while Standard is selected
+// (plans.config.ts standardMode). Each one is read fresh as well, so a
+// replay or a late delivery ends in the same place.
+export const STRIPE_REVERSAL_EVENTS = [
+  'charge.refunded',
+  'charge.dispute.created',
+  'charge.dispute.funds_withdrawn',
+  'charge.dispute.closed',
 ];
 
 const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
@@ -135,7 +149,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     plan: PlanDefinition,
     current: CurrentBilling | null,
     email?: string,
-    openCheckout?: () => Promise<(checkoutId: string) => Promise<void>>
+    openCheckout?: () => Promise<BindCheckout>
   ): Promise<PlanChangeResult> {
     if (trialOnlyMode() || !checkoutPlans().some((p) => p.key === plan.key) ||
         (schedulerPlan(plan.key) && billingMode() !== 'stripe')) {
@@ -220,7 +234,9 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         customer,
         line_items: [{ price: price.id, quantity: 1 }],
         client_reference_id: orgId,
-        metadata,
+        // OURS (2026-12-18): our record's id, so openCheckouts can find a
+        // page that was made but never tied to its record.
+        metadata: standardMode() && bind?.reference ? { ...metadata, reservation: bind.reference } : metadata,
         subscription_data: { metadata },
         // VAT on top of the price, as the plan cards say (needs Stripe Tax)
         ...(vat ? { automatic_tax: { enabled: true }, customer_update: { address: 'auto' as const } } : {}),
@@ -248,6 +264,63 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       this._logger.error('Stripe checkout failed');
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
+  }
+
+  // OURS (2026-12-18): one payment page at a time. Instead of opening a
+  // second, find the organisation's own pages for this plan, read fresh, and
+  // say which is still open and which ran out. Only Standard's pages carry
+  // what this checks, so nothing is answered for another plan. Never opens
+  // a page, makes a customer or changes one.
+  async openCheckouts(
+    orgId: string,
+    plan: PlanDefinition,
+    current: CurrentBilling | null,
+    owns: (checkoutId: string, reference?: string) => Promise<boolean>
+  ): Promise<OpenCheckouts> {
+    const unknown: OpenCheckouts = { expired: [], seen: [], complete: false };
+    if (!standardMode() || plan.key !== SCHEDULER_STANDARD.key) return unknown;
+    try {
+      const customer = await this.existingCustomer(orgId, current);
+      if (!customer) return { ...unknown, complete: customer === null };
+      const pages = await this._stripe.checkout.sessions.list({ customer, limit: 100 });
+      const found: OpenCheckouts = { expired: [], seen: [], complete: pages.has_more === false };
+      for (const page of pages.data) {
+        const reference = page.metadata?.reservation || undefined;
+        if (page.object !== 'checkout.session' || !page.id || page.livemode !== !this.isTest() ||
+            page.mode !== 'subscription' || page.client_reference_id !== orgId ||
+            page.metadata?.organizationId !== orgId || page.metadata.plan !== plan.key ||
+            page.metadata.standardCustomer !== customer || referenceId(page.customer) !== customer) continue;
+        if (reference) found.seen.push(reference);
+        // A completed page is tied to its record here too, so its signed
+        // completion can settle it. Only signed events decide what it bought.
+        if (!(await owns(page.id, reference))) continue;
+        if (page.status === 'expired' && !page.subscription) {
+          found.expired.push(page.id);
+        } else if (page.status === 'open' && !page.subscription && page.url && !found.url &&
+            page.expires_at * 1000 > Date.now() + 60 * 1000) {
+          found.url = page.url;
+        }
+      }
+      return found;
+    } catch {
+      this._logger.error('Stripe payment page lookup failed');
+      return unknown;
+    }
+  }
+
+  // null: the organisation has no customer. undefined: one is named but
+  // isn't confirmed as this organisation's.
+  private async existingCustomer(orgId: string, current: CurrentBilling | null) {
+    let id: string | undefined;
+    if (current?.paymentProvider === this.name && current.externalId) {
+      const subscription = await this._stripe.subscriptions.retrieve(current.externalId);
+      id = referenceId(subscription.customer);
+      if (!id || !this.matchesOwner(subscription, current.externalId, orgId, id)) return undefined;
+    } else {
+      id = (await this.recentCustomer(orgId))?.id ?? (await this.searchCustomer(orgId))?.id;
+      if (!id) return null;
+    }
+    return (await this.customerOwnedBy(orgId, id)) ? id : undefined;
   }
 
   async manageUrl(orgId: string, current: CurrentBilling | null) {
@@ -321,6 +394,9 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       ...(standardMode() && Number.isSafeInteger(event.created) && event.created * 1000 <= Date.now() &&
         { retryUntil: (event.created + STANDARD_RETRY_SECONDS) * 1000 }),
       read: async () => {
+        if (standardMode() && STRIPE_REVERSAL_EVENTS.includes(event.type)) {
+          return this.reversalFor(event);
+        }
         if (!STRIPE_PLAN_EVENTS.includes(event.type)) {
           return { state: 'ignore' };
         }
@@ -367,7 +443,10 @@ export class StripePaymentProvider implements PlanPaymentProvider {
           // Subscription updates and terminal ends still stand.
           const inconclusive = decision.state === 'ignore' || (renewal && subscription.status === 'unpaid');
           if (mismatch || (inconclusive && pendingPaymentRead(event, subscription))) {
-            return { state: 'unverified', orgId: subscription.metadata.organizationId, externalId: subscription.id };
+            return {
+              state: 'unverified', orgId: subscription.metadata.organizationId, externalId: subscription.id,
+              ...(decision.state === 'ignore' && decision.review && { review: decision.review }),
+            };
           }
         }
         if (subscription.status === 'active' && decision.state === 'ignore') {
@@ -375,6 +454,72 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         }
         return decision;
       },
+    };
+  }
+
+  // OURS (2026-12-18): a refund or dispute, traced from the charge to the
+  // invoice it paid and that invoice's Standard subscription, all read fresh.
+  // The signed event only says where to look. Anything that isn't a payment
+  // for a Standard subscription we can tie to its organisation is ignored.
+  private async reversalFor(event: Stripe.Event): Promise<BillingReversal | { state: 'ignore' }> {
+    const ignore = { state: 'ignore' as const };
+    const live = !this.isTest();
+    const object = event.data?.object as Stripe.Charge | Stripe.Dispute | undefined;
+    const disputed = event.type.startsWith('charge.dispute.');
+    if (event.livemode !== live || object?.object !== (disputed ? 'dispute' : 'charge') || !object.id) return ignore;
+    const chargeId = object.object === 'dispute' ? referenceId(object.charge) : object.id;
+    if (!chargeId) return ignore;
+    const charge = await this._stripe.charges.retrieve(chargeId);
+    const intent = referenceId(charge.payment_intent);
+    const customer = referenceId(charge.customer);
+    if (charge.object !== 'charge' || charge.id !== chargeId || charge.livemode !== live || !intent || !customer) {
+      return ignore;
+    }
+    const allocations = await this._stripe.invoicePayments.list({
+      payment: { type: 'payment_intent', payment_intent: intent }, limit: 2,
+    });
+    const invoiceId = allocations.data.length === 1 ? referenceId(allocations.data[0].invoice) : undefined;
+    if (allocations.has_more !== false || !invoiceId || allocations.data[0].livemode !== live) return ignore;
+    const invoice = await this._stripe.invoices.retrieve(invoiceId);
+    const id = invoiceSubscriptionId(invoice, live);
+    if (invoice.id !== invoiceId || referenceId(invoice.customer) !== customer || !id) return ignore;
+    const subscription = await this._stripe.subscriptions.retrieve(id);
+    if (subscription.metadata?.plan !== SCHEDULER_STANDARD.key) return ignore;
+    const orgId = subscription.metadata.organizationId;
+    const owner = await this._stripe.customers.retrieve(customer);
+    // A deleted customer has lost its tag. The plan repository still needs
+    // the subscription on record for this organisation and for no other.
+    if (!orgId || !this.matchesOwner(subscription, id, orgId, customer) ||
+        subscription.metadata.standardCustomer !== customer || owner.id !== customer ||
+        (owner.deleted !== true && (!('livemode' in owner) || owner.livemode !== live ||
+          owner.metadata?.organizationId !== orgId))) {
+      this._logger.error(`Reconcile Standard Stripe reversal ownership for subscription=${id}`);
+      return ignore;
+    }
+    const line = standardLines(id, invoice);
+    const period = line.length === 1 && Number.isSafeInteger(line[0].period?.start) &&
+      line[0].period.end > line[0].period.start
+      ? { paidFrom: new Date(line[0].period.start * 1000), paidThrough: new Date(line[0].period.end * 1000) }
+      : undefined;
+    const about = { state: 'reversal' as const, orgId, externalId: id, invoiceId, currency: charge.currency, ...(period && { period }) };
+    if (object.object === 'charge') {
+      const refunded = charge.amount_refunded;
+      if (!Number.isSafeInteger(refunded) || refunded <= 0) return ignore;
+      const full = charge.refunded === true || refunded >= charge.amount;
+      return {
+        ...about, kind: full ? 'refund' : 'partial-refund', reference: charge.id,
+        reason: full ? 'full-refund' : 'partial-refund', amount: refunded, reverses: full && !!period,
+      };
+    }
+    const dispute = await this._stripe.disputes.retrieve(object.id);
+    if (dispute.object !== 'dispute' || dispute.id !== object.id || dispute.livemode !== live ||
+        referenceId(dispute.charge) !== chargeId) return ignore;
+    // An inquiry (warning_*) takes no money yet. A dispute we won gave it back.
+    const kind = dispute.status === 'won' ? 'dispute-won'
+      : String(dispute.status).startsWith('warning_') ? 'dispute-inquiry' : 'dispute';
+    return {
+      ...about, kind, reference: dispute.id, reason: disputeReason(dispute.status),
+      amount: dispute.amount, reverses: kind === 'dispute' && !!period,
     };
   }
 
@@ -664,8 +809,11 @@ const planForPrice = (price: Stripe.Price | undefined, live: boolean) =>
 function checkedPrice(price: Stripe.Price | undefined, live: boolean, plan: PlanDefinition | undefined, pinned?: string) {
   const scheduler = plan && schedulerPlan(plan.key);
   if (!plan || typeof price?.id !== 'string' || !price.id.trim() ||
+      // OURS (2026-12-18): hosted Standard knows its price by lookup key,
+      // mode, amount, currency and interval. Only the local mode pins an id.
       (scheduler && (pinned ? live || price.id !== pinned : standardMode()
-        ? live === stripeTestKey() || price.id !== process.env.OURS_STRIPE_STANDARD_PRICE_ID
+        ? live === stripeTestKey() ||
+          (!hostedStandardMode() && price.id !== process.env.OURS_STRIPE_STANDARD_PRICE_ID)
         : live)) || price.livemode !== live ||
       price.currency !== (scheduler ? 'usd' : pricingDisplay().currency.toLowerCase()) ||
       price.unit_amount !== plan.monthlyPence || price.custom_unit_amount != null ||
@@ -767,6 +915,68 @@ const paidForItem = (
     !!oldPrice && oldPrice !== priceId && paidForItem(sub, prior, earlier, oldPrice, credit);
 };
 
+// OURS (2026-12-18): the lines of an invoice that bill a whole period of this
+// subscription (not a mid-period adjustment).
+const standardLines = (subscriptionId: string, invoice: Stripe.Invoice) =>
+  (invoice.lines?.data ?? []).filter((line) =>
+    line.amount > 0 && line.parent?.type === 'subscription_item_details' &&
+    line.parent.subscription_item_details?.subscription === subscriptionId &&
+    line.parent.subscription_item_details.proration === false);
+
+// only Stripe's own status words are kept, never anything a customer wrote
+const disputeReason = (status: unknown) =>
+  typeof status === 'string' && /^[a-z_]{1,40}$/.test(status) ? status : 'unknown';
+
+// OURS (2026-12-18): what a Standard invoice paid for. The older check
+// (paidForItem) wants one line and one payment for the whole amount, so a
+// coupon, credit applied from the customer's balance or an adjustment line on
+// a renewal left a charged customer without the plan. Here the invoice is
+// paid when Stripe collected all it asked for (amount_due, after any coupon
+// and credit) through payments it lists, and exactly one line bills the
+// current period at the plan's price. Other lines may only be adjustments of
+// the same subscription item. reason: Stripe calls it paid but this couldn't
+// confirm it, so a person must look (never silently dropped). No reason: it
+// simply isn't paid yet.
+export type StandardPayment = { paid: true; start: number; end: number } | { paid: false; reason?: string; start?: undefined; end?: undefined };
+export const standardPayment = (sub: Stripe.Subscription, invoice: Stripe.Invoice): StandardPayment => {
+  if (!invoice.id || invoice.status !== 'paid') return { paid: false };
+  const review = (reason: string) => ({ paid: false as const, reason });
+  const item = sub.items.data[0];
+  if (invoice.livemode !== sub.livemode || invoice.currency !== sub.currency || !referenceId(sub.customer) ||
+      referenceId(invoice.customer) !== referenceId(sub.customer) ||
+      invoice.parent?.type !== 'subscription_details' ||
+      referenceId(invoice.parent.subscription_details?.subscription) !== sub.id) return review('invoice-identity');
+  const lines = invoice.lines?.data;
+  if (invoice.lines?.has_more !== false || !lines?.length) return review('lines-incomplete');
+  const ours = lines.every((line) =>
+    line.invoice === invoice.id && line.currency === sub.currency && line.livemode === sub.livemode &&
+    Number.isSafeInteger(line.amount) && line.parent?.type === 'subscription_item_details' &&
+    line.parent.subscription_item_details?.subscription === sub.id &&
+    line.parent.subscription_item_details.subscription_item === item.id);
+  if (!ours) return review('unexpected-line');
+  const whole = lines.filter((line) => line.parent.subscription_item_details.proration === false);
+  const [main] = whole;
+  if (whole.length !== 1 || linePrice(main) !== item.price.id || main.quantity !== 1 ||
+      main.amount !== item.price.unit_amount || main.period?.start !== item.current_period_start ||
+      main.period.end !== item.current_period_end) return review('period-line');
+  if (!Number.isSafeInteger(invoice.amount_due) || invoice.amount_due < 0 || invoice.amount_remaining !== 0 ||
+      invoice.amount_paid !== invoice.amount_due) return review('totals');
+  // Covered entirely by a coupon or credit: nothing was collected for it.
+  if (invoice.amount_due === 0) return review('nothing-charged');
+  if (invoice.payments?.has_more !== false) return review('payment-unconfirmed');
+  let collected = 0;
+  for (const p of invoice.payments.data ?? []) {
+    if (p.status !== 'paid') continue;
+    if (p.livemode !== sub.livemode || p.currency !== sub.currency || referenceId(p.invoice) !== invoice.id ||
+        !Number.isSafeInteger(p.amount_paid) || p.amount_paid <= 0 ||
+        !((p.payment?.type === 'payment_intent' && !!referenceId(p.payment.payment_intent)) ||
+          (p.payment?.type === 'charge' && !!referenceId(p.payment.charge)))) return review('payment-unconfirmed');
+    collected += p.amount_paid;
+  }
+  if (collected !== invoice.amount_paid) return review('payment-unconfirmed');
+  return { paid: true, start: main.period.start, end: main.period.end };
+};
+
 // OURS (2026-12-17): explicit invoice reason. The offline caller separately
 // verifies the signature, account, bound page and customer identity.
 export function standardInvoice(sub: Stripe.Subscription, pinned: string, reason: 'subscription_create' | 'subscription_cycle' = 'subscription_create') {
@@ -825,16 +1035,36 @@ export const billingUpdateFor = (
     if (!plan || !invoice || typeof invoice === 'string') return { state: 'ignore' };
     // A rolled-back Standard payment must not re-enter via the wider sandbox.
     if (subscription.metadata.standardCustomer && !standardMode()) return { state: 'ignore' };
-    if (schedulerPlan(plan.key) && (invoice.billing_reason === 'subscription_update' ||
-        subscription.metadata.plan !== plan.key)) return { state: 'ignore' };
+    // OURS (2026-12-18): a Standard sale is judged by standardPayment, which
+    // also names what a person must look at. The other scheduler plans keep
+    // the strict single-line check and never follow a plan change.
+    const standardSale = standardMode() && plan.key === SCHEDULER_STANDARD.key;
+    if (schedulerPlan(plan.key) && subscription.metadata.plan !== plan.key) return { state: 'ignore' };
+    if (schedulerPlan(plan.key) && !standardSale && invoice.billing_reason === 'subscription_update') {
+      return { state: 'ignore' };
+    }
+    if (standardSale && subscription.metadata.standardCustomer !== referenceId(subscription.customer)) {
+      return { state: 'ignore' };
+    }
     const item = subscription.items.data[0];
     const priceId = item.price.id;
-    if (!paidForItem(subscription, invoice, previous, priceId)) return { state: 'ignore' };
-    // OURS (2026-12-17): paidForItem matched the single full monthly debit
-    // to this subscription item. Neither the anchor nor delivery time pays it.
+    const payment = standardSale ? standardPayment(subscription, invoice) : null;
+    if (payment && payment.paid === false) {
+      return payment.reason ? {
+        state: 'ignore',
+        review: {
+          orgId, externalId: subscription.id, kind: 'invoice', reference: invoice.id, invoiceId: invoice.id,
+          reason: payment.reason, currency: invoice.currency,
+          ...(Number.isSafeInteger(invoice.amount_paid) && { amount: invoice.amount_paid }),
+        },
+      } : { state: 'ignore' };
+    }
+    if (!payment && !paidForItem(subscription, invoice, previous, priceId)) return { state: 'ignore' };
+    // OURS (2026-12-17): the check above matched the single full monthly
+    // debit to this subscription item. Neither the anchor nor delivery time pays it.
     let standardPeriod;
     if (standardMode()) {
-      const { start, end } = invoice.lines.data[0].period;
+      const { start, end } = payment?.paid ? payment : invoice.lines.data[0].period;
       const standardPaidFrom = new Date(start * 1000);
       const standardPaidThrough = new Date(end * 1000);
       if (subscription.metadata.standardCustomer !== referenceId(subscription.customer) ||
@@ -846,9 +1076,25 @@ export const billingUpdateFor = (
       orgId,
       externalId: subscription.id,
       planKey: plan.key,
-      ...(standardPeriod && { standardPeriod }),
+      ...(standardPeriod && { standardPeriod, invoiceId: invoice.id }),
       ...(subscription.billing_cycle_anchor ? { billingAnchor: new Date(subscription.billing_cycle_anchor * 1000) } : {}),
     };
+  }
+  // OURS (2026-12-18): a renewal that wasn't paid. Standard already stops at
+  // its paid-through date (standard.period.ts). The older plans keep no such
+  // date, so they stayed on for as long as Stripe kept retrying: for them the
+  // paid time ended when the unpaid period began, whatever the account's
+  // retry settings do next. Not over for good: paying the invoice makes the
+  // subscription active, and the plan comes back with that payment.
+  if (subscription.status === 'past_due' && !subscription.metadata?.standardCustomer) {
+    const plan = planForItem(subscription);
+    const invoice = subscription.latest_invoice;
+    const started = subscription.items.data[0]?.current_period_start;
+    if (plan && !schedulerPlan(plan.key) && invoice && typeof invoice !== 'string' &&
+        invoice.billing_reason === 'subscription_cycle' && invoice.status !== 'paid' &&
+        Number.isSafeInteger(started) && started * 1000 <= now.getTime()) {
+      return { state: 'ended', orgId, externalId: subscription.id, endedAt: new Date(started * 1000), terminal: false };
+    }
   }
   if (ENDED_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
     const terminal = TERMINAL_SUBSCRIPTION_STATUSES.includes(subscription.status);

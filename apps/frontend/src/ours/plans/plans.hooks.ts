@@ -49,6 +49,9 @@ export interface PlanOverview {
     trialOnly: boolean;
     // OURS (2026-12-17): an open scheduler reservation, independent of offers.
     checkoutPending?: boolean;
+    // OURS (2026-12-18): the plan whose unpaid payment page is still open.
+    // Asking for it again goes back to that page, never to a second one.
+    resumePlan?: string;
     // Private test state, independent of the ordinary checkout catalogue.
     ownerCheckout?: OwnerCheckout;
     canChange: boolean;

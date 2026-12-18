@@ -235,6 +235,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   });
   afterAll(async () => {
     if (main) {
+      await main.db.oursBillingReview.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursUsageCounter.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursCheckoutReservation.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursBillingSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
@@ -687,7 +688,8 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await main.plans.changePlan(org, plan.key, true);
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'subscription', currency: 'usd', customer, line_items: [{ price: price.id, quantity: 1 }],
-      metadata, subscription_data: { metadata },
+      // OURS (2026-12-18): the page also names our record of it.
+      metadata: { ...metadata, reservation: expect.any(String) }, subscription_data: { metadata },
     }));
     await signed('checkout.session.completed', complete, !livemode)();
     await signed('invoice.paid', notice, !livemode)();
@@ -1561,16 +1563,23 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       { ...growth, status: 'past_due' as const, latest_invoice: open },
       { ...growth, latest_invoice: open },
       { ...growth, latest_invoice: previous },
-      { ...starter, status: 'past_due' as const, latest_invoice: {
-        ...previous, billing_reason: 'subscription_cycle' as const, status: 'open' as const,
-        amount_paid: 0, amount_remaining: 7900, payments: undefined,
-      } },
       { ...growth, status: 'trialing' as const },
     ]) {
       await update(sub);
       await expect(claim()).rejects.toMatchObject({ status: 403 });
       expect(await allowance()).toEqual(before);
     }
+    // OURS (2026-12-18): an unpaid renewal ends the plan at the start of the
+    // unpaid period, whatever Stripe's retries do next. Paying brings it back
+    // with the same month's usage.
+    await update({ ...starter, status: 'past_due' as const, latest_invoice: {
+      ...previous, billing_reason: 'subscription_cycle' as const, status: 'open' as const,
+      amount_paid: 0, amount_remaining: 7900, payments: undefined,
+    } });
+    await expect(claim()).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/Your plan ended on/) });
+    expect((await main.plans.current(org)).status).toBe('ended');
+    await update(starter);
+    expect(await allowance()).toEqual(before);
     await update(growth);
     await update(growth);
     expect(await allowance()).toEqual({ ...before, limit: 50 });

@@ -26,7 +26,9 @@ import {
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
-import type { BillingUpdate, CheckoutOutcome, CurrentBilling } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import type {
+  BillingReversal, BillingReviewNote, BillingUpdate, CheckoutOutcome, CurrentBilling,
+} from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const isUniqueClash = (e: unknown) =>
   e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
@@ -55,6 +57,23 @@ const notHeld = (now: Date): { OR: Prisma.OursPlanSubscriptionWhereInput[] } =>
 // a paid-up or ended decision from a payment provider
 export type BillingDecision = Exclude<BillingUpdate, { state: 'ignore' }>;
 
+// OURS (2026-12-18): a payment page record never tied to a page is given up
+// after this long, once the provider has listed every page and names none
+// for it. A page takes seconds to make, and the provider's list isn't
+// delayed the way its search is.
+export const UNOPENED_CHECKOUT_MS = 60 * 60 * 1000;
+
+// OURS (2026-12-18): what recording a refund or dispute did, for PlanService's log.
+export type ReversalResult =
+  // access bought by the refunded or disputed interval ended now
+  | 'ended'
+  // kept for a person; the plan wasn't on that interval, or nothing ends
+  | 'recorded'
+  // a dispute we won: its hold on the interval is lifted
+  | 'released'
+  // refused: no plan row, or the subscription is another organisation's
+  | 'refused';
+
 // What applying a decision did, for PlanService's log. pages: our records of
 // payment pages that completed with this subscription and settled with this
 // decision (never the provider's ids for them).
@@ -68,6 +87,9 @@ type BillingOutcome =
   // refused: account closure took the organisation before this confirmation;
   // the subscription is on record, and the plan isn't given back
   | { result: 'closed' }
+  // OURS (2026-12-18): refused: the paid interval was fully refunded or is
+  // disputed (ours_billing_review), so it gives no access
+  | { result: 'reversed' }
   // the plan ended with this subscription
   | { result: 'ended' }
   // the end is kept, though the plan isn't on this subscription
@@ -625,6 +647,17 @@ export class PlanRepository {
           // on record for a person to cancel and refund, and no plan comes back
           return decided({ result: 'closed' });
         }
+        // OURS (2026-12-18): the subscription can still be active with this
+        // invoice paid after a full refund or while it is disputed. Every
+        // later read of it lands here, whichever arrived first.
+        if (update.standardPeriod && await tx.oursBillingReview.count({
+          where: {
+            organizationId: orgId, paymentProvider, externalId, reversesAccess: true,
+            paidFrom: update.standardPeriod.standardPaidFrom,
+          },
+        })) {
+          return decided({ result: 'reversed' });
+        }
         const row = await tx.oursPlanSubscription.findUnique({ where: { organizationId: orgId }, select: planSelect });
         // OURS (2026-12-17): never reclassify an existing Standard
         // subscription as a sandbox purchase after a mode change or end.
@@ -973,6 +1006,144 @@ export class PlanRepository {
       }
     }
     return billingRevision;
+  }
+
+  // OURS (2026-12-18): keeps something a person must look at, once per
+  // provider object (a repeat changes nothing). Only for an organisation
+  // that has a plan row, and never under another organisation's entry.
+  async noteBillingReview(paymentProvider: string, note: BillingReviewNote, eventId?: string) {
+    const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency } = note;
+    return this._transaction.model.$transaction(async (tx) => {
+      // an organisation of ours, with or without a plan row yet (a first
+      // purchase that couldn't be confirmed has none)
+      if (!(await tx.organization.count({ where: { id: orgId } }))) return false;
+      const { count } = await tx.oursBillingReview.createMany({
+        data: [{
+          organizationId: orgId, paymentProvider, externalId, kind, reference, reason, invoiceId, amount, currency, eventId,
+        }],
+        skipDuplicates: true,
+      });
+      return count === 1;
+    });
+  }
+
+  // OURS (2026-12-18): a verified payment for the same invoice arrived after
+  // all (the first read came before Stripe listed the payment). Only once
+  // the plan row really holds that paid interval.
+  async settleBillingReview(
+    orgId: string, paymentProvider: string, externalId: string, invoiceId: string,
+    period: { standardPaidFrom: Date; standardPaidThrough: Date }
+  ) {
+    const granted = await this._plan.model.oursPlanSubscription.count({
+      where: { organizationId: orgId, paymentProvider, externalId, ...period },
+    });
+    if (!granted) return 0;
+    const { count } = await this._transaction.model.$transaction((tx) => tx.oursBillingReview.updateMany({
+      where: {
+        organizationId: orgId, paymentProvider, externalId, invoiceId, resolvedAt: null,
+        kind: { in: ['invoice', 'payment-unconfirmed'] },
+      },
+      data: { resolvedAt: new Date(), resolution: 'paid' },
+    }));
+    return count;
+  }
+
+  // OURS (2026-12-18): a refund or dispute the provider has verified for one
+  // of the organisation's Standard subscriptions. Takes the plan row first,
+  // like every billing decision, so it and a paid-up read of the same invoice
+  // agree whichever is saved first: the entry is kept, and when it reverses a
+  // paid interval the plan is on, that interval ends now. The plan stays on
+  // the subscription (a later paid period gives access again, and the
+  // provider's own cancellation ends it for good). A partial refund or an
+  // inquiry is only kept. A dispute we won lifts that dispute's hold, so the
+  // next verified read of the invoice restores what is left of the interval.
+  recordReversal(paymentProvider: string, reversal: BillingReversal, eventId?: string, now = new Date()) {
+    const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency, period, reverses } = reversal;
+    return this._transaction.model.$transaction(async (tx): Promise<ReversalResult> => {
+      const { count } = await tx.oursPlanSubscription.updateMany({
+        where: { organizationId: orgId, hostedScope: null }, data: { updatedAt: new Date() },
+      });
+      if (count !== 1 ||
+          await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId) ||
+          await tx.oursBillingSubscription.count({
+            where: { paymentProvider, externalId, NOT: { organizationId: orgId } }, take: 1,
+          })) return 'refused';
+      const about = { organizationId: orgId, paymentProvider, externalId };
+      await tx.oursBillingReview.createMany({
+        data: [{
+          ...about, kind, reference, reason, invoiceId, amount, currency, eventId,
+          paidFrom: period?.paidFrom, paidThrough: period?.paidThrough, reversesAccess: reverses,
+        }],
+        skipDuplicates: true,
+      });
+      // a second partial refund of the same charge: keep the running total
+      await tx.oursBillingReview.updateMany({
+        where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
+      });
+      if (kind === 'dispute-won') {
+        const lifted = await tx.oursBillingReview.updateMany({
+          where: { ...about, kind: 'dispute', reference, reversesAccess: true },
+          data: { reversesAccess: false, resolvedAt: now, resolution: 'dispute-won' },
+        });
+        return lifted.count ? 'released' : 'recorded';
+      }
+      if (!reverses || !period) return 'recorded';
+      const ended = await tx.oursPlanSubscription.updateMany({
+        where: {
+          ...about, hostedScope: null, standardPaidFrom: period.paidFrom, standardPaidThrough: { gt: now },
+        },
+        // never before it began: the interval stays a valid, finished one
+        data: { standardPaidThrough: now > period.paidFrom ? now : period.paidFrom },
+      });
+      return ended.count ? 'ended' : 'recorded';
+    });
+  }
+
+  // OURS (2026-12-18): whether a payment page the provider lists is on
+  // record and unsettled for the organisation, by the digest of its id. A
+  // record that was never tied to its page (the reply was lost after the
+  // page was made) is tied now, through the record id the page carries.
+  ownsCheckout(orgId: string, paymentProvider: string, checkoutId: string, reference?: string) {
+    const sessionDigest = checkoutDigest(checkoutId);
+    return this._transaction.model.$transaction(async (tx) => {
+      const where: Prisma.OursCheckoutReservationWhereInput = {
+        organizationId: orgId, hostedScope: null, paymentProvider, settledAt: null,
+      };
+      if (await tx.oursCheckoutReservation.count({ where: { ...where, sessionDigest } })) return true;
+      if (!reference) return false;
+      const { count } = await tx.oursCheckoutReservation.updateMany({
+        where: { ...where, id: reference, sessionDigest: null, externalId: null },
+        data: { sessionDigest },
+      });
+      return count === 1;
+    });
+  }
+
+  // OURS (2026-12-18): gives up payment page records that never became a
+  // page: never tied to one, not named on any page the provider listed
+  // (seen), and older than UNOPENED_CHECKOUT_MS. Without this, one failed
+  // call to the provider would stop the organisation buying for good.
+  async abandonUnopenedCheckouts(orgId: string, paymentProvider: string, seen: string[], now = new Date()) {
+    const { count } = await this._transaction.model.$transaction((tx) => tx.oursCheckoutReservation.updateMany({
+      where: {
+        organizationId: orgId, hostedScope: null, paymentProvider, settledAt: null, sessionDigest: null,
+        externalId: null, createdAt: { lt: new Date(now.getTime() - UNOPENED_CHECKOUT_MS) },
+        ...(seen.length && { id: { notIn: seen } }),
+      },
+      data: { settledAt: now, outcome: 'unopened' },
+    }));
+    return count;
+  }
+
+  // OURS (2026-12-18): every unsettled payment page record of the
+  // organisation is still waiting to be paid (no signed completion has
+  // named a subscription for it), so going back to that page makes sense.
+  async checkoutResumable(orgId: string, paymentProvider: string) {
+    const pages = await this._transaction.model.$transaction((tx) => tx.oursCheckoutReservation.findMany({
+      where: { organizationId: orgId, hostedScope: null, paymentProvider, settledAt: null },
+      select: { externalId: true },
+    }));
+    return pages.length > 0 && pages.every((page) => !page.externalId);
   }
 
   // OURS (2026-12-17): only a completed signed session can bind this

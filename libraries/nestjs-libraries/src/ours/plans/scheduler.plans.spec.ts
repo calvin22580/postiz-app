@@ -239,7 +239,10 @@ it('requires an exact current monthly item and paid line on initial payment and 
       item.price = original;
     }
     invoice.lines.data[0].amount = 2899;
-    expect(read()).toEqual({ state: 'ignore' });
+    // OURS (2026-12-18): Stripe calls it paid, so it is kept for a person.
+    expect(read()).toEqual({ state: 'ignore', review: expect.objectContaining({
+      kind: 'invoice', reference: invoice.id, reason: 'period-line', orgId: 'org-1', externalId: paid.id,
+    }) });
     invoice.lines.data[0].amount = 2900;
     paid.metadata.standardCustomer = 'cus_other';
     expect(read()).toEqual({ state: 'ignore' });

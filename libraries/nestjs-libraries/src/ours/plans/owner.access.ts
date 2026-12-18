@@ -45,7 +45,7 @@ export function ownerAccess() {
       [e.OURS_SCHEDULER_STANDARD_MODE, e.OURS_SCHEDULER_AUTUMN, e.OURS_SCHEDULER_AUTUMN_SECRET_KEY,
         e.OURS_SCHEDULER_AUTUMN_ORG_ID, e.OURS_AUTUMN_ORG_ID, e.AUTUMN_SECRET_KEY, e.OURS_BILLING_MODE,
         e.STRIPE_SECRET_KEY, e.STRIPE_PUBLISHABLE_KEY, e.OURS_STRIPE_SECRET_KEY, e.OURS_STRIPE_ALLOW_LIVE,
-        e.OURS_STRIPE_WEBHOOK_SECRET, e.OURS_STRIPE_STANDARD_PRICE_ID].some(value => value !== undefined)) return;
+        e.OURS_STRIPE_WEBHOOK_SECRET, e.OURS_STRIPE_STANDARD_PRICE_ID, e.OURS_STANDARD_LIVE_SALES].some(value => value !== undefined)) return;
   const access = installation.getStore();
   const stripe = access?.stripe;
   if ((stripe?.planOrigin !== undefined && stripe.planOrigin !== OWNER_LOOPBACK) ||

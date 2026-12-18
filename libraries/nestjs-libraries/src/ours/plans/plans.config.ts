@@ -250,20 +250,54 @@ export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
 // OURS (2026-12-17): separate local Standard selection from the four-plan
 // sandbox. Refuse ambiguous settings, including a key in the wrong mode.
 // Trial-only stops sales independently so signed renewals still work.
-export const standardRequested = () => process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined;
+// OURS (2026-12-18): the hosted sales switch also selects Standard, so a
+// half-set hosted configuration closes checkout instead of changing catalogue.
+export const standardRequested = () =>
+  process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined || process.env.OURS_STANDARD_LIVE_SALES !== undefined;
 const schedulerTestRequested = () => process.env.OURS_SCHEDULER_TEST_ONLY === 'true';
 export const schedulerRequested = () => schedulerTestRequested() || standardRequested();
 
-export const standardMode = () => {
+const standardKeyMode = () =>
+  process.env.OURS_SCHEDULER_STANDARD_MODE === (stripeTestKey() ? 'test' : 'live');
+
+const localStandardMode = () => {
   const env = process.env;
-  return standardRequested() && !schedulerTestRequested() &&
+  return env.OURS_SCHEDULER_STANDARD_MODE !== undefined && env.OURS_STANDARD_LIVE_SALES === undefined &&
+    !schedulerTestRequested() &&
     (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
     env.OURS_HOSTED_TRIAL_GUARD === undefined &&
     /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?\/?$/i.test(env.FRONTEND_URL ?? '') &&
     billingMode() === 'stripe' && !!env.OURS_STRIPE_WEBHOOK_SECRET?.trim() &&
-    env.OURS_SCHEDULER_STANDARD_MODE === (stripeTestKey() ? 'test' : 'live') &&
+    standardKeyMode() &&
     /^price_[a-zA-Z0-9_]+$/.test(env.OURS_STRIPE_STANDARD_PRICE_ID ?? '');
 };
+
+// OURS (2026-12-18): the hosted deployment. Its start script always sets the
+// trial guard (ours/deploy/cloudflare/start.sh); a production build counts
+// too, so a missing guard can't reopen the local catalogue.
+export const hostedDeployment = (env: NodeJS.ProcessEnv = process.env) =>
+  env.OURS_HOSTED_TRIAL_GUARD !== undefined || env.NODE_ENV === 'production';
+
+// OURS (2026-12-18): Standard on the hosted deployment, off by default.
+// OURS_STANDARD_LIVE_SALES=true is the explicit sales switch. It only counts
+// with Stripe billing fully configured (a live key also needs
+// OURS_STRIPE_ALLOW_LIVE=true), OURS_SCHEDULER_STANDARD_MODE naming the same
+// mode as the key, and a public https address for the return links. The
+// price is found by its lookup key alone: a pinned price id here is a
+// leftover local setting, so it closes checkout too. OURS_TRIAL_ONLY=true
+// still stops new sales by itself, and renewals, cancellations and refunds of
+// existing subscribers keep working while it does.
+export const hostedStandardMode = () => {
+  const env = process.env;
+  return env.OURS_STANDARD_LIVE_SALES === 'true' && hostedDeployment(env) &&
+    !schedulerTestRequested() && !autumnSandboxMode() &&
+    /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?\/?$/i.test(env.FRONTEND_URL ?? '') &&
+    billingMode() === 'stripe' && !!env.OURS_STRIPE_WEBHOOK_SECRET?.trim() &&
+    standardKeyMode() &&
+    env.OURS_STRIPE_STANDARD_PRICE_ID === undefined;
+};
+
+export const standardMode = () => localStandardMode() || hostedStandardMode();
 
 export const schedulerTestMode = () => {
   if (!schedulerTestRequested() || standardRequested()) return false;
@@ -273,8 +307,14 @@ export const schedulerTestMode = () => {
 
 export const schedulerMode = () => schedulerTestMode() || standardMode();
 
+// OURS (2026-12-18): Starter, Growth and Pro still carry placeholder prices,
+// so the hosted deployment never opens a Stripe payment page for them.
+// Existing subscriptions on them are still recognised (planForStripeLookupKey).
+const legacyCheckoutClosed = () => hostedDeployment() && process.env.OURS_BILLING_MODE === 'stripe';
+
 export const checkoutPlans = () => {
-  if (autumnSandboxMode() || !schedulerRequested()) return PAID_PLANS;
+  if (autumnSandboxMode()) return PAID_PLANS;
+  if (!schedulerRequested()) return legacyCheckoutClosed() ? [] : PAID_PLANS;
   if (standardMode()) return [SCHEDULER_STANDARD];
   return schedulerTestMode() ? SCHEDULER_PLANS : [];
 };

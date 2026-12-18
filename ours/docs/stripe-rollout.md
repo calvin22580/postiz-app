@@ -127,6 +127,37 @@ Hold sales pending review of the provisional scheduling limit, tax setup
 and invoice totals, real renewal and delivery behaviour, queued posts,
 refunds and disputes.
 
+## Hosted Standard sales
+
+Off by default. Without `OURS_STANDARD_LIVE_SALES` the hosted app behaves as before: checkout stays closed. The older Starter, Growth and Pro plans can never be bought on the hosted deployment, with or without the switch.
+
+Standard ($29.00 a month) is sold on hosted only when all of these hold. Any one missing closes checkout again:
+
+- `OURS_STANDARD_LIVE_SALES=true`
+- `OURS_SCHEDULER_STANDARD_MODE` is `live` or `test` and matches the mode of `OURS_STRIPE_SECRET_KEY`. A live key also needs `OURS_STRIPE_ALLOW_LIVE=true`.
+- `OURS_BILLING_MODE=stripe` and `OURS_STRIPE_WEBHOOK_SECRET` set
+- `OURS_TRIAL_ONLY` is not `true` (it stays an independent stop: setting it back to `true` closes checkout at once)
+- `OURS_STRIPE_STANDARD_PRICE_ID` is not set. The price is found by its lookup key, never by a pinned id.
+- `FRONTEND_URL` is a public `https://` address
+- `OURS_SCHEDULER_TEST_ONLY` is not set
+
+In the Stripe account the key belongs to:
+
+1. One active recurring price: USD 29.00, monthly, licensed, per unit, with lookup key `ours_plan_scheduler_standard_monthly`. Don't move the lookup key to another price while anyone subscribes.
+2. A webhook endpoint for `POST /ours/stripe/webhook` with these events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.funds_withdrawn`, `charge.dispute.closed`.
+3. The customer portal with cancelling on and plan changes off.
+
+What the app then does:
+
+- One payment page per business. A second click, tab or visit goes back to the page already open. A page that ran out is replaced.
+- A paid invoice gives the plan for the period it paid for, also with a coupon, credit from the customer's balance, several payments or an adjustment line on a renewal.
+- An invoice Stripe calls paid that the app can't confirm (for example one covered entirely by a coupon, so nothing was collected) gives no access and is kept in `ours_billing_review` with a `Billing review needed` error in the log. Grant it by hand if it should count.
+- A full refund or an opened dispute ends access at once. A partial refund or an inquiry keeps access and is recorded. A dispute that is won lets the next verified payment event restore the rest of the period.
+- The app never cancels a subscription in Stripe. After a refund or a lost dispute, cancel it there if it shouldn't renew.
+- Access ends at the paid-through date when a renewal isn't paid, whatever the account's retry settings are.
+
+Unresolved entries have `resolvedAt` empty in `ours_billing_review`. Only pilot businesses (the ones allowed to buy today) are offered the plan.
+
 ## Isolated scheduler tests
 
 <!-- OURS (2026-12-16): test-only monthly catalogue, separate from legacy Pro. -->
