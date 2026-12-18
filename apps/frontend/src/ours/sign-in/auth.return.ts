@@ -2,6 +2,7 @@
 // trial and sign-in links carry an opaque reference, never a nested OAuth URL.
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { isCheckoutReturn } from './checkout.return'; // OURS (2026-12-18): fixed plan destinations
 import { draftHandle } from '../connector/draft.link';
 
 const key = 'kanosena.authReturn';
@@ -11,7 +12,7 @@ function destination(value: string | null, inheritedHash = '') {
   if (typeof value !== 'string' || !value) return null;
   try {
     // The proxy knows the route, but the browser knows the public origin.
-    const url = value === '/connect-claude'
+    const url = value === '/connect-claude' || isCheckoutReturn(value)
       ? new URL(value, window.location.origin)
       : new URL(value);
     // OURS (2026-12-15): the browser inherits the fragment on the proxy's

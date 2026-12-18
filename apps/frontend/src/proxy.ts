@@ -10,6 +10,7 @@ import {
 } from '@gitroom/react/translation/i18n.config';
 import { hiddenScreenRedirect } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-16): hidden upstream screens
 import { keepMode } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
+import { checkoutLogin } from '@gitroom/frontend/ours/sign-in/checkout.return'; // OURS (2026-12-18): signed-out Checkout returns
 acceptLanguage.languages(languages);
 
 // This function can be marked `async` if using `await` inside
@@ -70,6 +71,10 @@ export async function proxy(request: NextRequest) {
   if (nextUrl.pathname.startsWith('/integrations/connect/')) {
     return topResponse;
   }
+
+  // OURS (2026-12-18): send Checkout returns through login while registration stays closed.
+  const login = !authCookie && checkoutLogin(nextUrl);
+  if (login) return NextResponse.redirect(login);
 
   // OURS (2026-12-14): return to AI assistants, never relay caller-supplied query parameters.
   if (!authCookie && nextUrl.pathname === '/connect-claude') {

@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+// OURS (2026-12-18): follow the real proxy through login and its one-use return.
+import { renderHook } from '@testing-library/react';
+import { NextRequest } from 'next/server';
+import { afterEach, expect, it, vi } from 'vitest';
+import { proxy } from '@gitroom/frontend/proxy';
+import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { useAuthReturnLink } from './auth.return';
+
+vi.mock('@gitroom/helpers/utils/internal.fetch', () => ({ internalFetch: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+const origin = 'https://app.example.invalid';
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
+});
+
+it.each(['success', 'cancelled'])('returns to the exact %s plan after sign-in', async outcome => {
+  vi.stubGlobal('sessionStorage', window.sessionStorage);
+  vi.stubGlobal('localStorage', window.localStorage);
+  const plan = '/plan?checkout=' + outcome;
+  for (const extra of ['', '&org=other&provider=google&returnUrl=https://other.invalid&resume=old']) {
+    const response = await proxy(new NextRequest(origin + plan + extra));
+    expect(response.status).toBe(307);
+    const login = new URL(response.headers.get('location')!);
+    expect(login.href).toBe(origin + '/auth/login?returnUrl=' + encodeURIComponent(plan));
+    expect((await proxy(new NextRequest(login))).headers.get('location')).toBeNull();
+
+    window.history.replaceState(null, '', login.pathname + login.search + '#ignored');
+    const form = renderHook(() => useAuthReturnLink('/auth'));
+    const reader = renderHook(useReturnUrl);
+    expect(reader.result.current.getAndClear()).toBe(window.location.origin + plan);
+    expect(reader.result.current.getAndClear()).toBeNull();
+    reader.unmount();
+    form.unmount();
+  }
+  const signedIn = await proxy(new NextRequest(origin + plan, { headers: { cookie: 'auth=fixture' } }));
+  expect(signedIn.headers.get('location')).toBeNull();
+});
+
+it.each(['/plan', '/plan?billing=updated', '/plan?checkout=unknown', '/plan/other?checkout=success'])(
+  'preserves ordinary signed-out routing for %s', async path => {
+    const response = await proxy(new NextRequest(origin + path));
+    expect(response.headers.get('location')).toBe(origin + '/auth' + new URL(origin + path).search);
+  }
+);
+
+it('does not choose between ambiguous outcomes or relay a supplied return', async () => {
+  const response = await proxy(new NextRequest(
+    origin + '/plan?checkout=success&checkout=cancelled&returnUrl=https://other.invalid'
+  ));
+  expect(response.headers.get('location')).toBe(origin + '/auth/login');
+});

@@ -103,6 +103,9 @@ it('drops the fragment even when session storage is blocked', () => {
 });
 
 it.each([
+  // OURS (2026-12-18): never extend the fixed paths to arbitrary plan URLs.
+  '/plan', '/plan?checkout=success&org=other', '/plan?checkout=cancelled#extra',
+  '/plan?checkout=success&checkout=cancelled', '/plan?checkout=unknown',
   '', 'not a URL', '//other.invalid', '/relative', 'javascript:alert(1)',
   'https://other.invalid', 'blob:' + target, window.location.origin + '//other.invalid',
   window.location.origin.replace('://', '://user@'),

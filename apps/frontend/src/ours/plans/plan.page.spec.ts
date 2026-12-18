@@ -324,6 +324,23 @@ it('labels monthly scheduler tests and shows only the supported allowances', () 
   expect(container.textContent).not.toMatch(/unlimited|weekly drafts|branded graphics|website read|yearly/i);
 });
 
+// OURS (2026-12-18): a success URL after login cannot confirm an open reservation.
+it('keeps the trial and waits for server confirmation after a success return', () => {
+  state.search = 'checkout=success';
+  state.overview = {
+    ...makeOverview({
+      billing: { mode: 'stripe', trialOnly: false, checkoutPending: true },
+    }),
+    scheduler: true,
+  };
+  render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-current-name').textContent).toBe('Free trial');
+  expect(screen.getByTestId('plan-checkout-waiting')).toBeTruthy();
+  expect(screen.queryByTestId('plan-checkout-done')).toBeNull();
+  expect(state.fetch).not.toHaveBeenCalled();
+  expect(state.mutate).not.toHaveBeenCalled();
+});
+
 it('confirms scheduler payment without promising immediate scheduling or another checkout', () => {
   state.search = 'checkout=success';
   state.overview = {
