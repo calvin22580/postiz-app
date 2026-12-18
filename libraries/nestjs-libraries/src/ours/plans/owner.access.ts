@@ -11,7 +11,11 @@ export const OWNER_SCOPE = 'owner:fixture:' + OWNER_ACCOUNT;
 export const OWNER_PRICE = 'price_fixture_standard';
 type Tx = Prisma.TransactionClient;
 
+// Only an explicitly installed test transport can select the private listener.
+// The environment must agree with its pin and cannot select the origin.
+export const OWNER_LOOPBACK = 'https://127.0.0.1:57443';
 export type LocalStripe = Readonly<{
+  planOrigin?: typeof OWNER_LOOPBACK;
   organizationId: string;
   ownerId: string;
   account: string;
@@ -26,10 +30,14 @@ export type OwnerAccess = {
 };
 const installation = new AsyncLocalStorage<OwnerAccess | undefined>();
 
+export function planOrigin(config?: LocalStripe) {
+  return config?.planOrigin === undefined ? 'https://app.example.invalid' : config.planOrigin;
+}
+
 export function ownerAccess() {
   const e = process.env;
   if (e.NODE_ENV !== 'test' || e.OURS_OWNER_STANDARD_FIXTURE !== OWNER_SCOPE ||
-      e.OURS_ADMISSION_FIXTURE !== 'private' || e.FRONTEND_URL !== 'https://app.example.invalid' ||
+      e.OURS_ADMISSION_FIXTURE !== 'private' ||
       e.OURS_HOSTED_TRIAL_GUARD !== 'true' || e.OURS_TRIAL_ONLY !== 'true' ||
       e.DISABLE_REGISTRATION !== 'true' || !e.OURS_MANAGED_BOOT ||
       e.OURS_REAL_CHANNEL_POSTS === 'true' || e.OURS_ALLOW_DIRECT_POSTING === 'true' ||
@@ -40,6 +48,8 @@ export function ownerAccess() {
         e.OURS_STRIPE_WEBHOOK_SECRET, e.OURS_STRIPE_STANDARD_PRICE_ID].some(value => value !== undefined)) return;
   const access = installation.getStore();
   const stripe = access?.stripe;
+  if ((stripe?.planOrigin !== undefined && stripe.planOrigin !== OWNER_LOOPBACK) ||
+      e.FRONTEND_URL !== planOrigin(stripe)) return;
   if (stripe && (!stripe.organizationId || !stripe.ownerId || !/^acct_[A-Za-z0-9]+$/.test(stripe.account) ||
       !/^price_[A-Za-z0-9]+$/.test(stripe.priceId) || !/^whsec_[A-Za-z0-9]{16,256}$/.test(stripe.signingSecret) ||
       typeof stripe.exchange !== 'function')) return;

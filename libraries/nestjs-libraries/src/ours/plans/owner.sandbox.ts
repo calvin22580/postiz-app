@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client';
 import Stripe from 'stripe';
 import { lock } from './owner.lock';
 import { HostedPilot } from './hosted.pilot';
-import { ownerAccess, ownerSession, readyForSale, OWNER_ACCOUNT, OWNER_SCOPE, type LocalStripe, type OwnerAccess } from './owner.access';
+import { ownerAccess, ownerSession, planOrigin, readyForSale, OWNER_ACCOUNT, OWNER_SCOPE, type LocalStripe, type OwnerAccess } from './owner.access';
 import { single } from './owner.evidence';
 import { reverse } from './owner.reversals';
 import { trackPayment } from './owner.ledger';
@@ -16,8 +16,10 @@ import { SCHEDULER_STANDARD } from './scheduler.plans';
 const sdkVersion = '2026-02-25.clover';
 const snapshotVersion = '2026-11-18.endive';
 const plan = SCHEDULER_STANDARD.key, amount = SCHEDULER_STANDARD.monthlyPence;
-const success = 'https://app.example.invalid/plan?checkout=success';
-const cancel = 'https://app.example.invalid/plan?checkout=cancelled';
+function returns(config: LocalStripe) {
+  const base = planOrigin(config) + '/plan?checkout=';
+  return { success_url: base + 'success', cancel_url: base + 'cancelled' };
+}
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 type Target = { organizationId: string; ownerId: string; reservationId: string };
 type Page = Stripe.Checkout.Session;
@@ -38,9 +40,12 @@ function matches(page: Page, t: Target, customer: string) {
 }
 
 export function hostedLink(page: Page) {
+  const config = ownerAccess()?.stripe;
+  if (!config) return null;
+  const { success_url, cancel_url } = returns(config);
   const url = page.url;
   if (typeof url !== 'string' || url.length > 8190 || page.status !== 'open' || page.payment_status !== 'unpaid' ||
-      page.subscription !== null || page.invoice !== null || page.success_url !== success || page.cancel_url !== cancel ||
+      page.subscription !== null || page.invoice !== null || page.success_url !== success_url || page.cancel_url !== cancel_url ||
       page.payment_method_types?.length !== 1 || page.payment_method_types[0] !== 'card' ||
       page.adaptive_pricing?.enabled !== false || !Number.isSafeInteger(page.expires_at) ||
       page.expires_at <= Date.now() / 1000) return null;
@@ -100,7 +105,7 @@ export async function startCheckout(db: OwnerAccess['db'], pilot: HostedPilot, o
     mode: 'subscription', currency: 'usd', customer: customer.id, client_reference_id: organizationId,
     payment_method_types: ['card'], adaptive_pricing: { enabled: false },
     metadata, subscription_data: { metadata }, line_items: [{ price: priceId, quantity: 1 }],
-    success_url: success, cancel_url: cancel,
+    ...returns(config),
   }, { idempotencyKey: reservationId });
   if (!matches(page, target, customer.id) || !hostedLink(page)) return null;
   if (!await standardLine(sdk, page, priceId)) return null;
