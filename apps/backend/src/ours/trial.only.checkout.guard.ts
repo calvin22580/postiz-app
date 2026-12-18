@@ -48,7 +48,8 @@ export class TrialOnlyCheckoutGuard implements CanActivate {
     const request: Request = context.switchToHttp().getRequest();
     const method = request.method?.toUpperCase();
 
-    if (trialOnlyMode() && controllerPath === '/ours/plan' && method === 'PUT' && handlerPath === '/' && !ownerAccess()?.stripe) {
+    if (trialOnlyMode() && controllerPath === '/ours/plan' && method === 'PUT' &&
+        (handlerPath === '/' || handlerPath === '/recover') && !ownerAccess()?.stripe) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
     if (

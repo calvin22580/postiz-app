@@ -62,7 +62,7 @@ export async function reverse(access: OwnerAccess, config: LocalStripe, sdk: Str
   if (typeof customerId !== 'string' || !/^cus_[a-zA-Z0-9]+$/.test(customerId)) return false;
   const scope = { organizationId, hostedScope: OWNER_SCOPE };
   const binding: Prisma.OursCheckoutReservationWhereInput = { ...scope, paymentProvider: 'stripe', sandboxAccount: account, sandboxPrice: priceId,
-    sandboxCustomer: customerId, sessionDigest: { not: null }, hostedPilot: { ownerId, slot: 'STANDARD' } };
+    sandboxCustomer: customerId, hostedPilot: { ownerId, slot: 'STANDARD' } };
   const pages = await db.$transaction(tx => tx.oursCheckoutReservation.findMany({ where: binding, take: 2 }));
   if (pages.length !== 1) return false;
   const [page] = pages;
@@ -82,15 +82,16 @@ export async function reverse(access: OwnerAccess, config: LocalStripe, sdk: Str
   // bound before Checkout. Fence that open reservation for manual review,
   // without inventing an allocation, subscription or successful refund.
   const r = await db.$transaction(async tx => {
-    const { fresh, bound } = await lock(tx, target);
-    if (ownerAccess() !== access || bound.sessionDigest !== page.sessionDigest ||
+    const { unsettled, bound } = await lock(tx, target);
+    if (ownerAccess() !== access ||
         !await tx.oursCheckoutReservation.count({ where: { ...binding, id: reservationId } })) return null;
-    if (fresh) {
+    if (unsettled) {
       await tx.oursOwnerReversal.createMany({ data: [notice], skipDuplicates: true });
       return null;
     }
+    if (!bound.sessionDigest) return null;
     return tx.oursOwnerReceipt.findUnique({ where: { ...scope, ...target, customerId, priceId,
-      sessionDigest: page.sessionDigest, eventDigest: { not: null } } });
+      sessionDigest: bound.sessionDigest, eventDigest: { not: null } } });
   });
   if (!r || r.eventId === event.id || !r.chargeId || !/^in_[a-zA-Z0-9]+$/.test(r.invoiceId) ||
       !/^sub_[a-zA-Z0-9]+$/.test(r.externalId)) return false;

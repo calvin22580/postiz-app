@@ -50,6 +50,20 @@ export class PlanController {
     return this._planService.manageBilling(signedInOrgId(org), canManagePlan(org));
   }
 
+  // Recovery never falls through to a purchase, even outside the fixture.
+  @Put('/recover')
+  recoverCheckout(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user: User,
+    @Body() body: ChangePlanDto,
+    @Req() request: Request
+  ) {
+    const auth = request.cookies?.auth || request.headers.auth;
+    return this._planService.recoverOwnerCheckout(signedInOrgId(org), body.plan, canManagePlan(org), {
+      ownerId: user?.id, auth: typeof auth === 'string' ? auth : '', revision: body.approvalRevision,
+    });
+  }
+
   @Put('/')
   async changePlan(
     @GetOrgFromRequest() org: Organization,

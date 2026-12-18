@@ -80,6 +80,7 @@ async function trial(db: PrismaClient, organizationId: string, ownerId: string, 
 function provider(organizationId: string, ownerId: string) {
   const price = { ...monthlyPrice(standard, 'usd'), object: 'price', id: priceId };
   const control = { account, refunded: false, wrongInvoice: false, customers: 0, pages: 0,
+    lost: false, lookup: '', pauseRead: undefined as undefined | (() => Promise<void>),
     stale: false, partial: false, ambiguous: false, wrongAllocation: false, missingRefund: false,
     wait: undefined as undefined | (() => Promise<void>) };
   const debit = () => ({ object: 'charge', id: charge, payment_intent: payment, customer, metadata: {},
@@ -106,7 +107,8 @@ function provider(organizationId: string, ownerId: string) {
         expect(headers.get('idempotency-key')).toBe('customer/' + target.reservationId);
         for (const [k, v] of Object.entries(target)) expect(body.get('metadata[' + k + ']')).toBe(v);
         return { object: 'customer', id: customer, livemode: false, metadata: target };
-      case 'GET /v1/customers/' + customer: return { object: 'customer', id: customer, livemode: false, metadata: target };
+      case 'GET /v1/customers/' + customer: return { object: 'customer', id: customer, livemode: false,
+        metadata: control.lookup === 'wrongOwner' ? { ...target, ownerId: 'other' } : target };
       case 'POST /v1/checkout/sessions': {
         control.pages++;
         expect(headers.get('idempotency-key')).toBe(target.reservationId);
@@ -120,15 +122,32 @@ function provider(organizationId: string, ownerId: string) {
           for (const [k, v] of Object.entries(metadata)) expect(body.get(prefix + '[' + k + ']')).toBe(v);
         }
         page = { object: 'checkout.session', id: session, livemode: false, status: 'open', mode: 'subscription',
-          customer, metadata, client_reference_id: organizationId, currency: 'usd', amount_total: 2900, invoice: null,
+          customer, metadata, client_reference_id: organizationId, currency: 'usd', amount_total: 2900, invoice: null, payment_intent: null,
           subscription: null, url: redirect, success_url: body.get('success_url'), cancel_url: body.get('cancel_url'),
           expires_at: Math.floor(Date.now() / 1000) + 3600, adaptive_pricing: { enabled: false },
           payment_method_types: ['card'], payment_status: 'unpaid' } as unknown as Stripe.Checkout.Session;
+        if (control.lost) throw Error('Lost Checkout response');
         return page;
       }
+      case 'GET /v1/checkout/sessions':
+        expect(Object.fromEntries(url.searchParams)).toEqual({ customer, limit: '2' });
+        switch (control.lookup) {
+          case 'error': throw Error('Read failed');
+          case 'empty': return list();
+          case 'duplicate': return list(page, page);
+          case 'truncated': return { ...list(page), has_more: true };
+          case 'wrongCustomer': return list({ ...page, customer: 'cus_Other' });
+          default: return list(page);
+        }
       case 'GET /v1/checkout/sessions/' + session + '/line_items':
-        return list({ price, quantity: 1, amount_total: 2900, currency: 'usd' });
-      case 'GET /v1/checkout/sessions/' + session: return control.wrongInvoice ? { ...page, invoice: 'in_Other' } : page;
+        return list({ price: control.lookup === 'wrongPrice' ? { ...price, id: 'price_Other' } : price,
+          quantity: 1, amount_total: 2900, currency: 'usd' });
+      case 'GET /v1/checkout/sessions/' + session: {
+        const observed = { ...page };
+        await control.pauseRead?.();
+        if (control.lookup === 'wrongSession') return { ...observed, id: 'cs_test_Other' };
+        return control.wrongInvoice ? { ...observed, invoice: 'in_Other' } : observed;
+      }
       case 'GET /v1/invoice_payments': {
         expect(url.searchParams.get('payment[type]')).toBe('payment_intent');
         expect(url.searchParams.get('payment[payment_intent]')).toBe(payment);
@@ -176,7 +195,8 @@ function provider(organizationId: string, ownerId: string) {
   return { control, exchange, pay, cancel, debit, open: () => page, price };
 }
 
-it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain', 'early'])(
+const recoveryCases = ['recover', 'revoked', 'stale', 'lostrefund', 'expire', 'late'];
+it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'partial', 'uncertain', 'early'])(
   'consumes one approval over HTTP and checks signed Endive events / %s', async scenario => {
   if (!/^\/private\/tmp\/kn-db\.\w{8}$/.test(socket) || !statSync(socket + '/.s.PGSQL.55737').isSocket()) {
     throw Error('Expected a private disposable PostgreSQL socket');
@@ -198,13 +218,20 @@ it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain
   vi.spyOn(capability, 'pilotBoot').mockReturnValue(boot);
   const store = { model: db } as never;
   const repo = new PlanRepository(store, store, store, store);
-  const plans = new PlanService(repo, { getIntegrationsList: async () => db.integration.findMany({ where: { organizationId } }) } as never);
+  const service = (repository: PlanRepository) => new PlanService(repository, {
+    getIntegrationsList: async () => db.integration.findMany({ where: { organizationId } }),
+  } as never);
+  const plans = service(repo);
   const auth = new AuthMiddleware(new OrganizationRepository(store, store, store, store) as never,
     new UsersRepository(store, store) as never);
   const token = (id: string) => AuthService.signJWT({ id, activated: true, providerName: 'LOCAL' }, { expiresIn: '1h' });
   const jwt = token(ownerId);
   const socketPath = socket + '/owner.sock';
-  @Module({ controllers: [PlanController, StripeWebhookController], providers: [{ provide: PlanService, useValue: plans }] })
+  // Each listener gets a new repository and service. Only PostgreSQL and
+  // the simulated provider retain checkout state across Nest restarts.
+  @Module({ controllers: [PlanController, StripeWebhookController], providers: [{
+    provide: PlanService, useFactory: () => service(new PlanRepository(store, store, store, store)),
+  }] })
   class LocalPlanModule {}
   const { exchange, control, open, pay, price, cancel, debit } = provider(organizationId, ownerId);
   const signingSecret = 'whsec_' + randomBytes(32).toString('hex');
@@ -221,6 +248,9 @@ it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain
     });
   const buy = (revision = 1, auth = jwt, plan = standard.key, showorg: string = organizationId) => call('PUT', '/ours/plan',
     JSON.stringify({ plan, approvalRevision: revision }), { auth, showorg });
+  const lost = recoveryCases.includes(scenario);
+  const recover = (revision = 1, auth = jwt, showorg: string = organizationId) => call('PUT', '/ours/plan/recover',
+    JSON.stringify({ plan: standard.key, approvalRevision: revision }), { auth, showorg });
   const overview = () => call('GET', '/ours/plan?checkout=success', '', { auth: jwt, showorg: organizationId });
   const where = { organizationId };
   const plan = () => db.oursPlanSubscription.findUniqueOrThrow({ where });
@@ -243,7 +273,10 @@ it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain
     user: { create: { id: admin, email: admin + '@example.invalid', providerName: 'LOCAL', activated: true, timezone: 0 } } } });
   const other = await db.organization.create({ data: { name: 'Other', apiKey: randomUUID(),
     users: { create: { role: 'SUPERADMIN', userId: ownerId } } } });
-  await serve(async () => expect((await buy()).status).toBe(403));
+  await serve(async () => {
+    expect((await buy()).status).toBe(403);
+    expect((await recover()).status).toBe(403);
+  });
   await withOwnerAccess({ db, autumn, stripe }, () => serve(async () => {
     expect((await buy()).status).toBe(409);
     const gate = repo.hostedPilot();
@@ -252,6 +285,7 @@ it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain
     vi.stubEnv('NODE_ENV', 'production');
     expect((await buy()).status).toBe(403);
     vi.stubEnv('NODE_ENV', 'test');
+    expect((await recover()).status).toBe(409); // recovery cannot spend the approval
     expect((await buy(1, 'bad')).status).toBe(403);
     expect((await buy(1, token(admin))).status).toBe(409);
     expect((await buy(1, jwt, standard.key, other.id)).status).toBe(409);
@@ -265,7 +299,16 @@ it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain
     expect((await buy()).status).toBe(409);
     price.active = true;
     expect(await db.oursCheckoutReservation.count()).toBe(0);
+    control.lost = lost;
     const results = await Promise.all([buy(), buy()]);
+    if (lost) {
+      expect(results.map(r => r.status)).toEqual([409, 409]);
+      expect(control).toMatchObject({ customers: 1, pages: 1 });
+      expect(await db.oursCheckoutReservation.findMany({ where })).toMatchObject([{
+        sessionDigest: null, sandboxAccount: account, sandboxPrice: priceId, sandboxCustomer: customer, settledAt: null,
+      }]);
+      return;
+    }
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     expect(results.find(r => r.status === 200)?.data).toMatchObject({ redirect, plan: { status: 'trial' } });
     expect(control).toMatchObject({ customers: 1, pages: 1 });
@@ -279,7 +322,8 @@ it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain
     expect(await db.oursOwnerReceipt.count()).toBe(0);
   }));
 
-  const signed = pay();
+  const expiredAt = Math.floor(Date.now() / 1000);
+  const signed = lost ? open() : pay();
   const bytes = (object: object = signed, patch = {}) => JSON.stringify({ id: 'evt_Owner01', object: 'event',
     type: 'checkout.session.completed', api_version: '2026-11-18.endive', livemode: false, data: { object }, ...patch }, null, 2);
   const payload = bytes();
@@ -291,6 +335,179 @@ it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain
   const blocked = (deletionBlocked: string) => expect(close()).rejects.toMatchObject({ status: 409, response: { deletionBlocked } });
   const refund = (id = 'evt_Refund') => bytes(debit(), { id, type: 'charge.refunded' });
   const run = (fn: () => Promise<void>) => withOwnerAccess({ db, autumn, stripe }, () => serve(fn));
+  const currentReservation = () => db.oursCheckoutReservation.findFirstOrThrow({ where });
+  const expiry = () => bytes({ ...open(), status: 'expired', url: null, payment_status: 'unpaid',
+    invoice: null, subscription: null, expires_at: expiredAt }, { id: 'evt_Expiry', type: 'checkout.session.expired' });
+  const expire = () => Object.assign(open(), { status: 'expired', url: null, expires_at: expiredAt });
+  const noLink = async (req = recover()) => {
+    const result = await req;
+    expect(result.status).toBe(409);
+    expect(result.data.redirect).toBeUndefined();
+    expect(JSON.stringify(result.data)).not.toContain(session);
+  };
+  const one = async () => {
+    expect(control).toMatchObject({ customers: 1, pages: 1 });
+    expect(await db.oursCheckoutReservation.count()).toBe(1);
+    expect(await db.oursHostedChange.count({ where: { action: 'reserve' } })).toBe(1);
+    expect(await db.oursHostedPilot.findFirst()).toMatchObject({ revision: 2, approvedUntil: null });
+    await noLink(buy());
+    expect(control).toMatchObject({ customers: 1, pages: 1 });
+  };
+  if (lost) {
+    await db.$disconnect();
+    await run(async () => {
+      exchange.mockClear();
+      expect((await recover(1, 'bad')).status).toBe(403);
+      await noLink(recover(1, token(admin)));
+      await noLink(recover(1, jwt, other.id));
+      await noLink(recover(2));
+      vi.stubEnv('NODE_ENV', 'production');
+      expect((await recover()).status).toBe(403);
+      vi.stubEnv('NODE_ENV', 'test');
+      expect(exchange).not.toHaveBeenCalled();
+      await one();
+      await blocked('pending');
+    });
+    if (scenario === 'recover') {
+      await run(async () => {
+        const before = await currentReservation();
+        for (const lookup of ['empty', 'duplicate', 'truncated', 'wrongOwner', 'wrongCustomer', 'wrongPrice',
+          'wrongSession', 'error']) {
+          control.lookup = lookup;
+          await noLink();
+        }
+        control.lookup = '';
+        control.account = 'acct_Other';
+        await noLink();
+        control.account = account;
+        expect(await currentReservation()).toEqual(before);
+        await one();
+        await blocked('pending');
+        const replies = await Promise.all([recover(), recover()]);
+        for (const reply of replies) expect(reply).toEqual({ status: 200, data: { redirect } });
+        expect(await currentReservation()).toMatchObject({ sessionDigest: hash(session), outcome: null, settledAt: null });
+      });
+      await run(async () => {
+        const original = { ...open() };
+        Object.assign(open(), { id: 'cs_test_Other', url: redirect.replace(session, 'cs_test_Other') });
+        exchange.mockClear();
+        await noLink();
+        expect(exchange.mock.calls.some(([url]) => url.pathname.includes('cs_test_Other'))).toBe(false);
+        Object.assign(open(), original);
+        const second = redirect.replace('/g/', '/c/');
+        open().url = second;
+        expect(await recover()).toEqual({ status: 200, data: { redirect: second } });
+        expect((await overview()).data.plan.status).toBe('trial');
+        await one();
+        const payload = bytes(pay());
+        expect(await post(payload)).toBe(200);
+        await noLink();
+        expect((await overview()).data.plan.status).toBe('active');
+        expect(await db.oursOwnerReceipt.count()).toBe(1);
+      });
+      return;
+    }
+    if (scenario === 'revoked' || scenario === 'stale') return run(async () => {
+      let release: () => void, started: () => void;
+      const waiting = new Promise<void>(resolve => { started = resolve; });
+      control.pauseRead = () => new Promise<void>(resolve => { release = resolve; started(); });
+      if (scenario === 'stale') expire();
+      const pending = recover();
+      await waiting;
+      control.pauseRead = undefined;
+      try {
+        if (scenario === 'revoked') {
+          await db.oursFacebookGrant.updateMany({ where, data: { active: null, revokedAt: new Date() } });
+        } else {
+          const payload = bytes(pay());
+          expect(await post(payload)).toBe(400); // no local session binding yet
+          expect(await recover()).toEqual({ status: 200, data: { checkout: 'pending' } });
+          expect(await plan()).toMatchObject({ plan: 'trial', billingRevision: 0 });
+          await blocked('pending');
+          const observed = { ...open() };
+          Object.assign(open(), { invoice: null, subscription: null, payment_status: 'unpaid' });
+          expire();
+          expect(await post(expiry())).toBe(400);
+          Object.assign(open(), observed);
+          expect(await post(payload)).toBe(200);
+        }
+      } finally { release(); }
+      await noLink(pending);
+      await noLink();
+      await one();
+      if (scenario === 'revoked') {
+        expect(await currentReservation()).toMatchObject({ sessionDigest: hash(session), outcome: null });
+        expect(await post(bytes(pay()))).toBe(400);
+        expect(await currentReservation()).toMatchObject({ externalId: subscription, settledAt: null });
+        Object.assign(open(), { invoice: null, subscription: null, payment_status: 'unpaid' });
+        expire();
+        expect(await post(expiry())).toBe(400);
+        await blocked('pending');
+      } else {
+        expect(await currentReservation()).toMatchObject({ outcome: 'completed', externalId: subscription });
+        expect(await plan()).toMatchObject({ plan: standard.key, billingRevision: 1 });
+        expect(await post(expiry())).toBe(400);
+      }
+    });
+    if (scenario === 'lostrefund') return run(async () => {
+      control.refunded = true;
+      expect(await post(refund())).toBe(400);
+      expect(await db.oursOwnerReversal.count()).toBe(1);
+      await noLink();
+      expire();
+      expect(await post(expiry())).toBe(400);
+      expect(await currentReservation()).toMatchObject({ sessionDigest: null, outcome: null, settledAt: null });
+      await blocked('pending');
+      await one();
+    });
+    await run(async () => {
+      if (scenario === 'late') expect((await recover()).data).toEqual({ redirect });
+      const before = await currentReservation();
+      const event = expiry();
+      expect(await post(event)).toBe(400); // provider still open
+      expire();
+      expect(await post(event, true)).toBe(400);
+      Object.assign(open(), { payment_intent: payment });
+      await noLink();
+      Object.assign(open(), { payment_intent: null });
+      control.wrongInvoice = true;
+      expect(await post(event)).toBe(400);
+      await noLink();
+      control.wrongInvoice = false;
+      open().payment_status = 'paid';
+      await noLink();
+      expect(await post(event)).toBe(400);
+      open().payment_status = 'unpaid';
+      expect(await currentReservation()).toEqual(before);
+      await blocked('pending');
+      if (scenario === 'expire') {
+        expect(await recover()).toEqual({ status: 200, data: { checkout: 'expired' } });
+      } else {
+        expect(await Promise.all([post(event), post(event)])).toEqual([200, 200]);
+      }
+      expect(await currentReservation()).toMatchObject({ sessionDigest: hash(session), outcome: 'expired',
+        settledAt: expect.any(Date), externalId: null });
+    });
+    return run(async () => {
+      const before = await currentReservation();
+      expect(await post(expiry())).toBe(200);
+      await noLink();
+      await one();
+      if (scenario === 'late') {
+        const payload = bytes(pay());
+        expect(await post(payload)).toBe(400);
+        expect(await post(payload)).toBe(400);
+        expect(await db.oursOwnerPayment.findMany()).toMatchObject([{ paymentId: payment, review: 'unallocated' }]);
+        await blocked('pending');
+      } else {
+        expect(await close()).toEqual([{ id: organizationId }]);
+      }
+      expect(await currentReservation()).toEqual(before);
+      expect(await plan()).toMatchObject({ plan: 'trial', billingRevision: 0 });
+      expect(await db.oursOwnerReceipt.count()).toBe(0);
+      expect(await db.oursBillingSubscription.count()).toBe(0);
+    });
+  }
   if (scenario === 'early') return run(async () => {
     control.refunded = true;
     const early = refund();

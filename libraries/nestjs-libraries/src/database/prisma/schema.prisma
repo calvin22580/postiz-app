@@ -2182,8 +2182,8 @@ model OursCheckoutReservation {
   sessionDigest   String?
   // "completed" or "expired" (or what a person who checked wrote)
   outcome         String?
-  // the subscription a completed page started (Stripe: sub_...), from that
-  // page's own signed completion, kept before it settles: the decision about
+  // The subscription a completed page started (Stripe: sub_...), from its
+  // signed completion or verified direct owner lookup. The decision about
   // that subscription for the same organisation settles it
   externalId      String?
   // when the outcome was recorded: it no longer holds account closure

@@ -718,6 +718,15 @@ export class PlanService {
     }
   }
 
+  async recoverOwnerCheckout(orgId: string, key: string, canManage: boolean, session: PurchaseSession) {
+    if (!canManage || !localStripeRequested()) {
+      throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
+    }
+    const result = await this._planRepository.recoverOwnerCheckout(orgId, key, session).catch(() => null);
+    if (!result) throw new HttpException('This checkout is unavailable.', 409);
+    return result;
+  }
+
   async changePlan(
     orgId: string,
     key: string,

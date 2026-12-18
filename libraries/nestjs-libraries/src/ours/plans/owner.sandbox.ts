@@ -30,7 +30,7 @@ function customerMatches(c: Stripe.Customer | Stripe.DeletedCustomer, target: Ta
 
 function matches(page: Page, t: Target, customer: string) {
   return page.object === 'checkout.session' && page.mode === 'subscription' && page.livemode === false &&
-    /^cs_test_[a-zA-Z0-9]+$/.test(page.id) && page.customer === customer && page.currency === 'usd' &&
+    typeof page.id === 'string' && /^cs_test_[a-zA-Z0-9]+$/.test(page.id) && page.customer === customer && page.currency === 'usd' &&
     page.amount_total === amount && page.client_reference_id === t.organizationId &&
     page.metadata?.organizationId === t.organizationId && page.metadata.ownerId === t.ownerId &&
     page.metadata.reservationId === t.reservationId && page.metadata.plan === plan &&
@@ -103,17 +103,114 @@ export async function startCheckout(db: OwnerAccess['db'], pilot: HostedPilot, o
     success_url: success, cancel_url: cancel,
   }, { idempotencyKey: reservationId });
   if (!matches(page, target, customer.id) || !hostedLink(page)) return null;
-  const line = single(await sdk.checkout.sessions.listLineItems(page.id, { limit: 2 }));
-  if (line?.quantity !== 1 || line.amount_total !== amount || line.currency !== 'usd' ||
-      !standardPrice(line.price, priceId)) return null;
+  if (!await standardLine(sdk, page, priceId)) return null;
   return db.$transaction(async tx => {
     const { fresh, bound } = await lock(tx, target);
-    if (!fresh || bound.sessionDigest || ownerAccess() !== access || !await ownerSession(tx, target, auth)) return null;
+    if (!fresh || bound.sessionDigest || ownerAccess() !== access || !await ownerSession(tx, target, auth) ||
+        await tx.oursOwnerReversal.count({ where: { reservationId } })) return null;
     await tx.oursCheckoutReservation.update({
       where: { ...binding, sandboxCustomer: customer.id }, data: { sessionDigest: digest(page.id) },
     });
     const grant = await readyForSale(tx, target);
     return grant && grant.ownerGrantId === bound.ownerGrantId ? hostedLink(page) : null;
+  });
+}
+
+async function standardLine(sdk: Stripe, page: Page, priceId: string) {
+  const line = single(await sdk.checkout.sessions.listLineItems(page.id, { limit: 2 }));
+  return line?.quantity === 1 && line.amount_total === amount && line.currency === 'usd' &&
+    standardPrice(line.price, priceId);
+}
+
+function expired(page: Page) {
+  return page.status === 'expired' && page.payment_status === 'unpaid' && page.subscription === null &&
+    page.invoice === null && page.payment_intent === null && page.url === null &&
+    !page.after_expiration?.recovery?.enabled && Number.isSafeInteger(page.expires_at) &&
+    page.expires_at > 0 && page.expires_at <= Date.now() / 1000;
+}
+
+function completed(page: Page): page is Page & { subscription: string; invoice: string } {
+  return page.status === 'complete' && page.payment_status === 'paid' &&
+    typeof page.subscription === 'string' && /^sub_[a-zA-Z0-9]+$/.test(page.subscription) &&
+    typeof page.invoice === 'string' && /^in_[a-zA-Z0-9]+$/.test(page.invoice);
+}
+
+export async function recoverCheckout(db: OwnerAccess['db'], organizationId: string, key: string, session: PurchaseSession) {
+  const access = ownerAccess(), config = access?.stripe;
+  if (!config || access.db !== db || organizationId !== config.organizationId || session.ownerId !== config.ownerId ||
+      !Number.isSafeInteger(session.revision) || session.revision < 1 || key !== plan || !session.auth) return null;
+  return reconcileCheckout(access, config, { session });
+}
+
+// The customer was dedicated to this reservation and persisted before the
+// Checkout POST. Never repeat either POST, even for zero or truncated results.
+async function reconcileCheckout(access: OwnerAccess, config: LocalStripe,
+  source: { session: PurchaseSession } | { expiry: Page }) {
+  const { organizationId, ownerId, account, priceId } = config;
+  const owner = { organizationId, ownerId };
+  const session = 'session' in source ? source.session : null;
+  const signed = 'expiry' in source ? source.expiry : null;
+  const bound = await access.db.$transaction(async tx => {
+    if (session && !await ownerSession(tx, owner, session.auth)) return null;
+    const pilot = await tx.oursHostedPilot.findUnique({ where: {
+      ...owner, slot: 'STANDARD', hostedScope: OWNER_SCOPE, approvedUntil: null,
+      ...(session && { revision: session.revision + 1 }),
+    } });
+    if (!pilot?.reservationId) return null;
+    return tx.oursCheckoutReservation.findUnique({ where: {
+      id: pilot.reservationId, organizationId, hostedScope: OWNER_SCOPE, paymentProvider: 'stripe',
+      sandboxAccount: account, sandboxPrice: priceId, externalId: null, reversals: { none: {} },
+      ...(session && { settledAt: null, outcome: null }),
+    } });
+  });
+  const customerId = bound?.sandboxCustomer;
+  if (!customerId || !/^cus_[a-zA-Z0-9]+$/.test(customerId)) return null;
+  const target = { ...owner, reservationId: bound.id };
+  const valid = (page: Page) => matches(page, target, customerId) &&
+    (bound.sessionDigest === null || bound.sessionDigest === digest(page.id));
+  if (signed && (!valid(signed) || !expired(signed))) return null;
+  const sdk = client(config);
+  if (!await pinned(sdk, config)) return null;
+  const customer = await sdk.customers.retrieve(customerId);
+  if (customer.id !== customerId || !customerMatches(customer, target)) return null;
+  const listed = single(await sdk.checkout.sessions.list({ customer: customerId, limit: 2 }));
+  if (!listed || !valid(listed) || (signed && listed.id !== signed.id) ||
+      !await standardLine(sdk, listed, priceId)) return null;
+  const page = await sdk.checkout.sessions.retrieve(listed.id);
+  if (!valid(page) || page.id !== listed.id || page.expires_at !== listed.expires_at ||
+      page.expires_at < Math.floor(+bound.createdAt / 1000)) return null;
+  const ended = expired(page) && expired(listed);
+  const paidSubscription = completed(page) && completed(listed) && page.subscription === listed.subscription &&
+    page.invoice === listed.invoice ? page.subscription : null;
+  if (signed && (!ended || signed.expires_at !== page.expires_at)) return null;
+  if (!ended && !paidSubscription) {
+    const link = hostedLink(listed);
+    if (!link || link !== hostedLink(page)) return null;
+  }
+
+  const sessionDigest = digest(page.id);
+  return access.db.$transaction(async tx => {
+    const { fresh, bound: current, pilot } = await lock(tx, target);
+    if (ownerAccess() !== access || current.sandboxCustomer !== customerId || current.sandboxAccount !== account ||
+        current.sandboxPrice !== priceId || (current.sessionDigest !== null && current.sessionDigest !== sessionDigest) ||
+        (session && (pilot.revision !== session.revision + 1 || !await ownerSession(tx, owner, session.auth))) ||
+        await tx.oursOwnerReversal.count({ where: { reservationId: bound.id } })) return null;
+    if (!fresh) return signed && current.outcome === 'expired' && current.settledAt &&
+      current.sessionDigest === sessionDigest && !current.externalId ? { checkout: 'expired' } : null;
+
+    // A completed lookup fences stale unpaid reads. Only signed payment
+    // evidence can settle the reservation and start an interval.
+    if (!current.sessionDigest || ended || paidSubscription) {
+      await tx.oursCheckoutReservation.update({
+        where: { id: current.id, sessionDigest: current.sessionDigest, externalId: null, outcome: null, settledAt: null },
+        data: { sessionDigest, ...(ended && { outcome: 'expired', settledAt: new Date() }),
+          ...(paidSubscription && { externalId: paidSubscription }) },
+      });
+    }
+    if (ended || paidSubscription) return { checkout: ended ? 'expired' : 'pending' };
+    const grant = await readyForSale(tx, target);
+    const redirect = hostedLink(page);
+    return grant && grant.ownerGrantId === current.ownerGrantId && redirect ? { redirect } : null;
   });
 }
 
@@ -125,7 +222,8 @@ function verify(raw: Buffer, signature: string, secret: string) {
     const event = Stripe.webhooks.constructEvent(raw, signature, secret, 300);
     if (event.object !== 'event' || event.api_version !== snapshotVersion || event.livemode !== false ||
         event.account !== undefined || event.context !== undefined || !/^evt_[a-zA-Z0-9]+$/.test(event.id) ||
-        (event.type !== 'checkout.session.completed' && event.type !== 'customer.subscription.deleted' &&
+        (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.expired' &&
+          event.type !== 'customer.subscription.deleted' &&
           event.type !== 'charge.refunded')) return null;
     return event;
   } catch {
@@ -176,6 +274,11 @@ export async function ownerWebhook(db: OwnerAccess['db'], raw: Buffer, signature
   if (!config || access.db !== db || !Buffer.isBuffer(raw)) return false;
   const event = verify(raw, signature, config.signingSecret);
   if (!event) return false;
+  if (event.type === 'checkout.session.expired') {
+    const expiry = event.data?.object;
+    return expiry?.object === 'checkout.session' &&
+      (await reconcileCheckout(access, config, { expiry }))?.checkout === 'expired';
+  }
   if (event.type !== 'checkout.session.completed') {
     const sdk = client(config);
     if (!await pinned(sdk, config)) return false;
@@ -184,14 +287,13 @@ export async function ownerWebhook(db: OwnerAccess['db'], raw: Buffer, signature
   const page = event.data?.object;
   if (page?.object !== 'checkout.session') return false;
   const { organizationId, ownerId, account, priceId } = config;
+  if (!completed(page)) return false;
   const { customer: customerId, subscription: externalId, invoice: invoiceId } = page;
   const reservationId = page.metadata?.reservationId;
   if (!reservationId || typeof reservationId !== 'string' ||
-      typeof customerId !== 'string' || !/^cus_[a-zA-Z0-9]+$/.test(customerId) ||
-      typeof externalId !== 'string' || !/^sub_[a-zA-Z0-9]+$/.test(externalId) ||
-      typeof invoiceId !== 'string' || !/^in_[a-zA-Z0-9]+$/.test(invoiceId)) return false;
+      typeof customerId !== 'string' || !/^cus_[a-zA-Z0-9]+$/.test(customerId)) return false;
   const target = { organizationId, ownerId, reservationId };
-  if (!matches(page, target, customerId) || page.status !== 'complete' || page.payment_status !== 'paid') return false;
+  if (!matches(page, target, customerId)) return false;
   const sessionDigest = digest(page.id);
   const binding = { id: reservationId, organizationId, hostedScope: OWNER_SCOPE, paymentProvider: 'stripe',
     sessionDigest, sandboxAccount: account, sandboxCustomer: customerId, sandboxPrice: priceId };
@@ -203,13 +305,25 @@ export async function ownerWebhook(db: OwnerAccess['db'], raw: Buffer, signature
   const purchase = { ...key, chargeId: proof.chargeId, paidFrom, paidThrough, sessionDigest, priceId, eventId: event.id, eventDigest: digest(raw) };
 
   return db.$transaction(async tx => {
-    const { row, where, link, fresh, bound } = await lock(tx, target);
+    const { row, where, link, unsettled, bound } = await lock(tx, target);
     if (ownerAccess() !== access || !await tx.oursCheckoutReservation.count({ where: binding })) return false;
     if (await tx.oursOwnerReversal.count({ where: { reservationId } })) return false;
-    if (!fresh) return row.plan === plan && row.billingRevision === 1 && row.externalId === externalId &&
+    if (bound.outcome === 'expired' && bound.settledAt) {
+      // Contradictory verified debit. Preserve expiry, require review before
+      // closure, and never grant from a late event.
+      await trackPayment(tx, key, event.id);
+      return false;
+    }
+    if (bound.externalId !== null && bound.externalId !== externalId) return false;
+    if (!unsettled) return row.plan === plan && row.billingRevision === 1 && row.externalId === externalId &&
       bound.outcome === 'completed' && bound.externalId === externalId && !!bound.settledAt &&
       !!await tx.oursOwnerReceipt.count({ where: purchase }) &&
       !!await tx.oursOwnerPayment.count({ where: { ...key, revision: 1, review: null, refundId: null } });
+    // A verified debit must also fence expiry when access cannot be
+    // granted (for example, the Page was revoked during payment).
+    if (bound.externalId === null) {
+      await tx.oursCheckoutReservation.update({ where: binding, data: { externalId } });
+    }
     const now = new Date();
     if (+paidFrom < Math.floor(+bound.createdAt / 1000) * 1000 || paidFrom > now || paidThrough <= now) return false;
     const grant = await readyForSale(tx, target);
@@ -221,7 +335,7 @@ export async function ownerWebhook(db: OwnerAccess['db'], raw: Buffer, signature
     await tx.oursOwnerPayment.update({ where: key, data: {
       paidFrom, paidThrough, revision: 1, review: null, allocationEventId: event.id,
     } });
-    await tx.oursCheckoutReservation.update({ where: binding, data: { externalId, settledAt: now, outcome: 'completed' } });
+    await tx.oursCheckoutReservation.update({ where: binding, data: { settledAt: now, outcome: 'completed' } });
     await tx.oursBillingSubscription.create({ data: {
       ...link, externalId, state: 'live', decided: true, observedAt: now, liveRevision: 1,
     } });

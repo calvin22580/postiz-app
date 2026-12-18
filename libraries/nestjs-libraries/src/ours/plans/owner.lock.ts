@@ -25,8 +25,10 @@ export async function lock(tx: Tx, t: Target) {
   } });
   const link = { ...where, paymentProvider: 'stripe' };
   const bound = await tx.oursCheckoutReservation.findUniqueOrThrow({ where: { ...link, id: t.reservationId } });
-  const fresh = !bound.externalId && !bound.outcome && !bound.settledAt &&
+  // A recovered paid session can already name its subscription. Only the
+  // matching signed completion may allocate it. Never release or expire it.
+  const unsettled = !bound.outcome && !bound.settledAt &&
     +row.startedAt === +pilot.trialStartedAt && +row.trialEndsAt === +pilot.trialEndsAt &&
     await originalTrial(tx, row, t.ownerId, true, t.reservationId);
-  return { where, link, row, bound, fresh };
+  return { where, link, row, bound, pilot, unsettled, fresh: unsettled && bound.externalId === null };
 }

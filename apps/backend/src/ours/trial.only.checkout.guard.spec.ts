@@ -97,6 +97,7 @@ describe('TrialOnlyCheckoutGuard', () => {
 
     expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'));
     expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'put'));
+    expectBlocked(ctx(PlanController, PlanController.prototype.recoverCheckout, 'PUT'));
     expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'POST'));
     expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'post'));
     expectBlocked(ctx(BillingController, BillingController.prototype.embedded, 'POST'));
