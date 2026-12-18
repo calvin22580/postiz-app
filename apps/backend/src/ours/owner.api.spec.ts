@@ -251,7 +251,22 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
   const lost = recoveryCases.includes(scenario);
   const recover = (revision = 1, auth = jwt, showorg: string = organizationId) => call('PUT', '/ours/plan/recover',
     JSON.stringify({ plan: standard.key, approvalRevision: revision }), { auth, showorg });
-  const overview = () => call('GET', '/ours/plan?checkout=success', '', { auth: jwt, showorg: organizationId });
+  const overview = (auth = jwt, showorg: string = organizationId) =>
+    call('GET', '/ours/plan?checkout=success', '', { auth, showorg });
+  const checkView = async (expected?: object, auth = jwt, showorg: string = organizationId) => {
+    const calls = exchange.mock.calls.length;
+    const { status, data } = await overview(auth, showorg);
+    expect(status).toBe(200);
+    expect(data).toMatchObject({ organizationId: showorg, plans: [],
+      billing: { mode: 'off', trialOnly: true, canChange: false, canManage: false } });
+    expect(data.billing.ownerCheckout).toEqual(expected);
+    for (const value of [ownerId, auth, account, priceId, session, customer, subscription, signingSecret, 'redirect']) {
+      expect(JSON.stringify(data)).not.toContain(value);
+    }
+    expect(exchange).toHaveBeenCalledTimes(calls);
+    return data.plan;
+  };
+  const recovery = { state: 'recover', approvalRevision: 1 };
   const where = { organizationId };
   const plan = () => db.oursPlanSubscription.findUniqueOrThrow({ where });
   const serve = async (run: () => Promise<void>) => {
@@ -273,16 +288,29 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
     user: { create: { id: admin, email: admin + '@example.invalid', providerName: 'LOCAL', activated: true, timezone: 0 } } } });
   const other = await db.organization.create({ data: { name: 'Other', apiKey: randomUUID(),
     users: { create: { role: 'SUPERADMIN', userId: ownerId } } } });
+  // Reviewer trials have just the public marker. Even a superadmin in
+  // that workspace must keep the original trial-only overview.
+  await db.oursUsageCounter.create({ data: { organizationId: other.id, period: 'lifetime',
+    metric: 'publicTrialSignups', used: 1 } });
+  let reviewerView: unknown;
   await serve(async () => {
+    reviewerView = (await overview(jwt, other.id)).data;
     expect((await buy()).status).toBe(403);
     expect((await recover()).status).toBe(403);
   });
   await withOwnerAccess({ db, autumn, stripe }, () => serve(async () => {
     expect((await buy()).status).toBe(409);
+    await checkView();
     const gate = repo.hostedPilot();
+    const until = new Date(Date.now() + 60000);
     expect(await gate.changeApproval({ organizationId, ownerId, environment: 'owner-fixture', account: OWNER_ACCOUNT },
-      0, new Date(Date.now() + 60000), { actor: 'operator', reason: 'Approved offline' })).toBe(true);
+      0, until, { actor: 'operator', reason: 'Approved offline' })).toBe(true);
+    await checkView({ state: 'approved', approvalRevision: 1, monthlyCents: 2900, expiresAt: until.toISOString() });
+    await checkView(undefined, token(admin));
+    await checkView(undefined, jwt, other.id);
+    expect((await overview(jwt, other.id)).data).toEqual(reviewerView);
     vi.stubEnv('NODE_ENV', 'production');
+    await checkView();
     expect((await buy()).status).toBe(403);
     vi.stubEnv('NODE_ENV', 'test');
     expect((await recover()).status).toBe(409); // recovery cannot spend the approval
@@ -301,6 +329,7 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
     expect(await db.oursCheckoutReservation.count()).toBe(0);
     control.lost = lost;
     const results = await Promise.all([buy(), buy()]);
+    await checkView(recovery);
     if (lost) {
       expect(results.map(r => r.status)).toEqual([409, 409]);
       expect(control).toMatchObject({ customers: 1, pages: 1 });
@@ -355,8 +384,12 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
   };
   if (lost) {
     await db.$disconnect();
+    await serve(async () => { await checkView(); });
     await run(async () => {
       exchange.mockClear();
+      await checkView(recovery);
+      await checkView(undefined, token(admin));
+      await checkView(undefined, jwt, other.id);
       expect((await recover(1, 'bad')).status).toBe(403);
       await noLink(recover(1, token(admin)));
       await noLink(recover(1, jwt, other.id));
@@ -402,7 +435,13 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
         const payload = bytes(pay());
         expect(await post(payload)).toBe(200);
         await noLink();
-        expect((await overview()).data.plan.status).toBe('active');
+        expect(await checkView()).toMatchObject({ key: standard.key, status: 'active', monthlyPence: 2900 });
+        const cancelled = bytes(cancel(), { id: 'evt_AfterRecovery', type: 'customer.subscription.deleted' });
+        expect(await post(cancelled, true)).toBe(400);
+        expect((await checkView()).status).toBe('active');
+        expect(await post(cancelled)).toBe(200);
+        expect((await checkView()).status).toBe('ended');
+        await one();
         expect(await db.oursOwnerReceipt.count()).toBe(1);
       });
       return;
@@ -422,6 +461,7 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
           const payload = bytes(pay());
           expect(await post(payload)).toBe(400); // no local session binding yet
           expect(await recover()).toEqual({ status: 200, data: { checkout: 'pending' } });
+          expect((await checkView({ state: 'pending' })).status).toBe('trial');
           expect(await plan()).toMatchObject({ plan: 'trial', billingRevision: 0 });
           await blocked('pending');
           const observed = { ...open() };
@@ -436,6 +476,7 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
       await noLink();
       await one();
       if (scenario === 'revoked') {
+        await checkView({ state: 'unavailable' });
         expect(await currentReservation()).toMatchObject({ sessionDigest: hash(session), outcome: null });
         expect(await post(bytes(pay()))).toBe(400);
         expect(await currentReservation()).toMatchObject({ externalId: subscription, settledAt: null });
@@ -485,6 +526,7 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
       } else {
         expect(await Promise.all([post(event), post(event)])).toEqual([200, 200]);
       }
+      await checkView({ state: 'expired' });
       expect(await currentReservation()).toMatchObject({ sessionDigest: hash(session), outcome: 'expired',
         settledAt: expect.any(Date), externalId: null });
     });
@@ -498,6 +540,7 @@ it.skipIf(!socket).each([...recoveryCases, 'purchase', 'deletion', 'refund', 'pa
         expect(await post(payload)).toBe(400);
         expect(await post(payload)).toBe(400);
         expect(await db.oursOwnerPayment.findMany()).toMatchObject([{ paymentId: payment, review: 'unallocated' }]);
+        await checkView({ state: 'unavailable' });
         await blocked('pending');
       } else {
         expect(await close()).toEqual([{ id: organizationId }]);

@@ -12,6 +12,10 @@ type Target = {
 };
 type Audit = { actor: string; reason: string };
 type Purchase = Target & { revision: number; planKey: string; auth?: string };
+type CheckoutState =
+  | { state: 'approved'; approvalRevision: number; expiresAt: string; monthlyCents: number }
+  | { state: 'recover'; approvalRevision: number }
+  | { state: 'pending' | 'expired' | 'unavailable' };
 type Page = Target & { reservationId: string; checkoutId: string };
 
 const valid = (value: string) => typeof value === 'string' && !!value.trim() && value === value.trim();
@@ -179,7 +183,7 @@ export class HostedPilot {
   // All writes take the same plan lock as closure, billing and legacy checkout
   // before reading the slot. Even a stale tab must name the approved revision.
   // Preflight is a read-only snapshot. Grants recheck under evidence locks.
-  private async withPilot<T extends boolean | string>(
+  private async withPilot<T extends boolean | string | CheckoutState>(
     target: Target, mode: 'read' | 'grant' | 'update',
     run: (tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot) => Promise<T>
   ) {
@@ -214,6 +218,40 @@ export class HostedPilot {
           (pilot.approvedUntil && pilot.approvedUntil > now))) return false;
       await change(tx, pilot, note, { action: until ? 'approve' : 'revoke', afterUntil: until }, now);
       return true;
+    });
+  }
+
+  // Read the same approval and eligibility evidence as reserve, without
+  // spending it or contacting Stripe. Only the original revision can recover.
+  async ownerCheckout(organizationId: string, ownerId: string, auth: string) {
+    const access = ownerAccess(), stripe = access?.stripe;
+    if (!stripe || access.db !== this.db || stripe.organizationId !== organizationId ||
+        stripe.ownerId !== ownerId || !auth) return false;
+    const target = { organizationId, ownerId, environment: 'owner-fixture' as const, account: OWNER_ACCOUNT };
+    return this.withPilot<CheckoutState | false>(target, 'read', async (tx, plan, pilot) => {
+      if (!await ownerSession(tx, pilot, auth) || plan.closedAt || plan.closingBy || plan.closingUntil ||
+          plan.plan !== 'trial' || plan.paymentProvider !== 'none' || pilot.revision < 1) return false;
+      const { revision, approvedUntil, reservationId, hostedScope } = pilot;
+      if (!reservationId) {
+        if (!approvedUntil || !await eligible(tx, plan, pilot, false) || approvedUntil <= new Date()) return false;
+        return { state: 'approved', approvalRevision: revision, expiresAt: approvedUntil.toISOString(),
+          monthlyCents: SCHEDULER_STANDARD.monthlyPence };
+      }
+      if (approvedUntil || revision < 2) return false;
+      const bound = await tx.oursCheckoutReservation.findUnique({
+        where: { id: reservationId, organizationId, hostedScope, paymentProvider: 'stripe',
+          sandboxAccount: stripe.account, sandboxPrice: stripe.priceId, reversals: { none: {} } },
+      });
+      if (!bound?.sandboxCustomer || await tx.oursOwnerPayment.count({ where: { reservationId } })) {
+        return { state: 'unavailable' };
+      }
+      if (bound.outcome === 'expired' && bound.settledAt && !bound.externalId) return { state: 'expired' };
+      if (bound.outcome || bound.settledAt) return false;
+      if (bound.externalId) return { state: 'pending' };
+      const grant = await readyForSale(tx, pilot);
+      if (!grant || grant.ownerGrantId !== bound.ownerGrantId ||
+          !await originalTrial(tx, plan, ownerId, false, reservationId)) return { state: 'unavailable' };
+      return { state: 'recover', approvalRevision: revision - 1 };
     });
   }
 

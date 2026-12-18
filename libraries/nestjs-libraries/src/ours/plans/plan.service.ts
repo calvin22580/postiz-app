@@ -586,9 +586,17 @@ export class PlanService {
     }
   }
 
-  async overview(orgId: string, canManage: boolean) {
+  async overview(orgId: string, canManage: boolean, viewer?: Pick<PurchaseSession, 'ownerId' | 'auth'>) {
     const now = new Date();
-    return this.presentOverview(orgId, canManage, await this.current(orgId, now), now);
+    const current = await this.current(orgId, now);
+    const view = await this.presentOverview(orgId, canManage, current, now);
+    if (viewer && canManage && localStripeRequested() && current.row.hostedScope === OWNER_SCOPE &&
+        current.plan === schedulingTrial && current.verifiedPilot && view.billing.trialOnly) {
+      const ownerCheckout = await this._planRepository.hostedPilot()
+        .ownerCheckout(orgId, viewer.ownerId, viewer.auth).catch(() => false as const);
+      if (ownerCheckout) return { ...view, billing: { ...view.billing, ownerCheckout } };
+    }
+    return view;
   }
 
   private async presentOverview(orgId: string, canManage: boolean, { row, plan, status, verifiedPilot }: CurrentPlan, now: Date) {

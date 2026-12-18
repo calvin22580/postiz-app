@@ -27,8 +27,14 @@ export class PlanController {
   constructor(private _planService: PlanService) {}
 
   @Get('/')
-  getOverview(@GetOrgFromRequest() org: Organization) {
-    return this._planService.overview(signedInOrgId(org), canManagePlan(org));
+  getOverview(
+    @GetOrgFromRequest() org: Organization,
+    @GetUserFromRequest() user?: User,
+    @Req() request?: Request
+  ) {
+    const auth = request?.cookies?.auth || request?.headers.auth;
+    return this._planService.overview(signedInOrgId(org), canManagePlan(org),
+      user?.id && typeof auth === 'string' ? { ownerId: user.id, auth } : undefined);
   }
 
   @Post('/autumn/trial')

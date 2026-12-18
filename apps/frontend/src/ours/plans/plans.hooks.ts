@@ -17,6 +17,11 @@ export interface PlanCard {
   limits: Partial<Record<MetricKey, number>> & Record<'channels', number>;
 }
 
+export type OwnerCheckout =
+  | { state: 'approved'; approvalRevision: number; expiresAt: string; monthlyCents: number }
+  | { state: 'recover'; approvalRevision: number }
+  | { state: 'pending' | 'expired' | 'unavailable' };
+
 export interface PlanOverview {
   organizationId: string;
   // OURS (2026-12-16): scheduling-only test offers use USD minor units.
@@ -44,6 +49,8 @@ export interface PlanOverview {
     trialOnly: boolean;
     // OURS (2026-12-17): an open scheduler reservation, independent of offers.
     checkoutPending?: boolean;
+    // Private test state, independent of the ordinary checkout catalogue.
+    ownerCheckout?: OwnerCheckout;
     canChange: boolean;
     // card details, invoices and cancelling on Stripe's billing page
     canManage: boolean;
@@ -79,11 +86,12 @@ export const readOverview = async (res: Response, orgId: string): Promise<PlanOv
 // tells us the payment went through
 export const usePlanOverview = (
   orgId: string | undefined,
-  refreshInterval: number | ((latest?: PlanOverview) => number) = 0
+  refreshInterval: number | ((latest?: PlanOverview) => number) = 0,
+  viewerId?: string
 ) => {
   const fetch = useFetch();
   return useSWR<PlanOverview>(
-    orgId ? `ours-plan:${orgId}` : null,
+    orgId ? ['ours-plan', orgId, viewerId] : null,
     async () => {
       const res = await fetch('/ours/plan');
       if (!orgId || !res.ok) throw new Error('load failed');

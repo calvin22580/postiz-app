@@ -11,6 +11,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { OwnerCheckoutPanel } from './owner.checkout';
 import { isTestPlan, useCurrentPage, usePlanChange } from './plan.actions';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
@@ -495,10 +496,10 @@ const Plans: FC<{
 export const PlanPage: FC = () => {
   const user = useUser();
   const orgId = typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
-  return <BusinessPlan key={orgId} orgId={orgId} />;
+  return <BusinessPlan key={JSON.stringify([orgId, user?.id])} orgId={orgId} viewerId={user?.id} />;
 };
 
-const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
+const BusinessPlan: FC<{ orgId?: string; viewerId?: string }> = ({ orgId, viewerId }) => {
   const params = useSearchParams();
   const router = useRouter();
   // Capture a Stripe return once. Wait for the server to confirm the billing
@@ -520,7 +521,8 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
           if (returned === 'success') return awaitingPayment(latest) ? 3000 : 0;
           return latest.billing.trialOnly && !latest.billing.canManage ? 0 : 3000;
         }
-      : 0
+      : 0,
+    viewerId
   );
   const sandbox = data?.billing.mode === 'autumn-sandbox';
   const handleReturn = !!data && !error && !sandbox && !!returned;
@@ -536,6 +538,7 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
     return () => clearTimeout(timer);
   }, [handleReturn, returned]);
   const trialOnly = Boolean(data?.billing.trialOnly);
+  const owner = data?.billing.ownerCheckout;
   const showCheckout = data && !trialOnly &&
     (data.plans.length > 0 || data.billing.checkoutPending || data.plan.status === 'active');
   // no second checkout while the first one is still being confirmed
@@ -642,6 +645,16 @@ const BusinessPlan: FC<{ orgId?: string }> = ({ orgId }) => {
             </Notice>
           )}
           <CurrentPlan data={data} />
+          {owner && typeof owner === 'object' && trialOnly && data.scheduler && data.billing.mode === 'off' &&
+            data.plan.key === 'trial' && ['trial', 'trial-ended'].includes(data.plan.status) && (
+            <OwnerCheckoutPanel
+              key={owner.state + ('approvalRevision' in owner ? owner.approvalRevision : '')}
+              checkout={owner}
+              orgId={data.organizationId}
+              refresh={() => mutate()}
+              onSwitched={() => setSwitched(true)}
+            />
+          )}
           <Usage data={data} />
           {options}
         </>
