@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// OURS (2026-12-16): Check both profile entry points.
 // OURS (2026-12-12): browser-side business pinning, failed-read recovery,
 // transient network handling, and 409 stale-form retry lockout for /business-profile.
 import { createElement, type ReactNode } from 'react';
@@ -104,6 +105,19 @@ afterEach(() => {
   vi.useRealTimers();
   cleanup();
   reloadSpy.mockRestore();
+});
+
+it.each([false, true])('offers Calendar without changing the profile (saved = %s)', async (saved) => {
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', saved ? makeProfile() : null)));
+  renderPage();
+  const link = await screen.findByRole('link', { name: /Write your own post in Calendar/ });
+  expect(link.getAttribute('href')).toBe('/launches');
+  if (saved) {
+    expect(screen.getByRole('link', { name: 'Go to your weekly posts' }).getAttribute('href')).toBe('/captions');
+  } else {
+    expect(screen.getByTestId('profile-start')).toBeTruthy();
+  }
+  expect(request).toHaveBeenCalledOnce();
 });
 
 describe('business-switch isolation (fail closed)', () => {

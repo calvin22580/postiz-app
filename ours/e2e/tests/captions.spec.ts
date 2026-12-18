@@ -38,6 +38,7 @@ test('writes a week of captions from the profile and schedules only the approved
       'A shorter finished week still uses one week of your allowance.'
     );
     await expect(page.getByTestId('captions-review-profile-link')).toHaveAttribute('href', '/business-profile');
+    await expect(page.getByTestId('captions-template-hint')).toContainText('templates');
     await page.getByRole('button', { name: 'Write next week’s posts' }).click();
     await expect(page.getByTestId('captions-summary')).toBeVisible({ timeout: 90_000 });
     await expect(page.getByTestId('captions-heading')).toHaveText(
@@ -45,7 +46,7 @@ test('writes a week of captions from the profile and schedules only the approved
     );
     await expect(page.getByTestId('captions-demo-notice')).toBeVisible();
     await expect(page.getByTestId('captions-short-week-notice')).toContainText('This week covers 4 of 5 weekdays.');
-    await expect(page.getByTestId('captions-short-week-notice')).toContainText('our checks remove posts');
+    await expect(page.getByTestId('captions-short-week-notice')).toContainText('Our checks can reduce the total');
     await expect(
       page.getByTestId('captions-short-week-notice').getByRole('link', { name: 'business profile' })
     ).toHaveAttribute('href', '/business-profile');

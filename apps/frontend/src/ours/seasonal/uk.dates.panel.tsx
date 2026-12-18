@@ -4,6 +4,7 @@
 // their nation, turn dates off, or skip one they don't want mentioned.
 import { FC, useState } from 'react';
 import clsx from 'clsx';
+import { WeekOption } from '@gitroom/frontend/ours/captions/week.option';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -101,7 +102,7 @@ export const UkDatesPanel: FC = () => {
     );
   }
   if (!data) {
-    return <div className="h-[132px] rounded-[18px] bg-newBgLineColor animate-pulse" />;
+    return <div className="h-[46px] flex-auto rounded-[10px] bg-newBgLineColor animate-pulse" />;
   }
 
   const save = async (kind: string, path: string, body: object) => {
@@ -127,19 +128,11 @@ export const UkDatesPanel: FC = () => {
   const weeks = Math.round(data.upcomingDays / 7);
 
   return (
-    <section
-      className="flex flex-col gap-[16px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
-      data-testid="uk-dates"
-    >
-      <div className="flex flex-col gap-[4px]">
-        <h2 className="text-[17px] font-[600]">UK dates in your posts</h2>
-        <p className="text-[14px] leading-[1.6] text-textItemBlur">
-          When a bank holiday or an occasion like Mother’s Day is coming up, we
-          may mention it in a post, but only where it fits your business, and
-          never to say you’re open or have something on. Every date links to
-          where we checked it.
-        </p>
-      </div>
+    <WeekOption testId="uk-dates" title={`UK dates · ${data.enabled ? nationLabel : 'Off'}`} message={message}>
+      <p className="text-[14px] leading-[1.6] text-textItemBlur">
+        We can suggest UK dates for future drafts without assuming you’re
+        open or running an event. Each date links to its source.
+      </p>
 
       <div className="flex flex-wrap items-center gap-x-[24px] gap-y-[12px]">
         <label className="flex items-center gap-[10px] text-[14px]">
@@ -179,7 +172,7 @@ export const UkDatesPanel: FC = () => {
 
       {!data.enabled ? (
         <p className="text-[14px] text-textItemBlur" data-testid="uk-dates-off">
-          Your posts won’t mention UK dates. Tick the box to turn them back on.
+          UK date suggestions are off for future drafts. Tick the box to turn them back on.
         </p>
       ) : !data.upcoming.length ? (
         <p className="text-[14px] text-textItemBlur" data-testid="uk-dates-empty">
@@ -219,11 +212,6 @@ export const UkDatesPanel: FC = () => {
       <p className="text-[12px] text-textItemBlur">
         Dates checked on {newDayjs(data.checkedOn).format('DD/MM/YYYY')}. Skipping a date skips it every year, along with any substitute bank holiday of the same name.
       </p>
-      {message && (
-        <div role="alert" className="text-[14px]">
-          {message}
-        </div>
-      )}
-    </section>
+    </WeekOption>
   );
 };

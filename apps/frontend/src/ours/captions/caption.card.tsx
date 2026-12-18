@@ -3,7 +3,7 @@
 // approved, edited, rewritten, rejected or copied; a rejected post can be
 // brought back; an approved post is scheduled and no longer changes here, but
 // its card follows what happens to it in the calendar (moved, sent, deleted).
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -49,9 +49,11 @@ export const SecondaryButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  ref?: Ref<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children }) => (
+}> = ({ onClick, disabled, testId, children, ref }) => (
   <button
+    ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
@@ -69,9 +71,11 @@ export const PrimarySmallButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  ref?: Ref<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children }) => (
+}> = ({ onClick, disabled, testId, children, ref }) => (
   <button
+    ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
@@ -137,6 +141,8 @@ export const CaptionCard: FC<{
   const draftLength = countLength(caption.platform, draft.trim());
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
+  // A refreshed allowance can run out while the rewrite panel is open.
+  const canRewrite = caption.rewritesLeft > 0;
   // the Approved sticker slaps on only when the owner approves it here, not
   // every time the page loads
   const firstStatus = useRef(caption.status);
@@ -158,6 +164,32 @@ export const CaptionCard: FC<{
   useEffect(() => {
     if (caption.status !== 'PENDING_APPROVAL') setMode('view');
   }, [caption.status]);
+
+  // OURS (2026-12-15): Edit and Rewrite replace the activated button.
+  // Keep keyboard users on this draft, unless they moved on during a save.
+  const keyboardAction = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const copyControl = useRef<HTMLButtonElement>(null);
+  // A late channel response can move Copy text between the header and
+  // the action row. Follow it only when the displaced button had focus.
+  const copyHadFocus = useRef(false);
+  const attachCopy = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) copyHadFocus.current = copyControl.current === document.activeElement;
+    copyControl.current = button;
+  }, []);
+  useLayoutEffect(() => {
+    if (copyHadFocus.current && document.activeElement === document.body) copyControl.current?.focus();
+    copyHadFocus.current = false;
+  });
+  useLayoutEffect(() => {
+    if (keyboardAction.current && document.activeElement === document.body) {
+      const target = mode === 'view'
+        ? copyControl.current
+        : panel.current?.querySelector<HTMLElement>('textarea, input:enabled, button:enabled');
+      target?.focus();
+    }
+    keyboardAction.current = false;
+  }, [mode]);
 
   // "Copy text" puts the saved words, exactly as shown, on the clipboard for
   // the owner to paste into a social app or the calendar. It only touches the
@@ -207,9 +239,50 @@ export const CaptionCard: FC<{
   const CopyButton = inCalendar ? PrimarySmallButton : SecondaryButton;
   const ApproveButton = inCalendar ? SecondaryButton : PrimarySmallButton;
   const copyButton = (
-    <CopyButton testId="caption-copy" disabled={!!busy} onClick={copyText}>
+    <CopyButton ref={attachCopy} testId="caption-copy" disabled={!!busy} onClick={copyText}>
       Copy text
     </CopyButton>
+  );
+  // OURS (2026-12-15): keep one live region beside the action. In the
+  // compact grid it sits below the platform. When the card has less room
+  // in text units, wrap the action below the labels and reserve space for
+  // “Copied.” even while empty. Refusal instructions get their own row.
+  const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
+  const headerCopy = manualDraft && mode === 'view' && caption.notInProfile.length === 0;
+  const manualFallback = copyShown?.outcome === 'manual';
+  const copyStatus = (
+    <p
+      role="status"
+      data-testid="caption-copy-status"
+      data-outcome={copyShown?.outcome}
+      className={clsx(
+        'text-[13px] leading-[1.5]',
+        !manualDraft && (copyShown ? 'basis-full' : 'sr-only'),
+        manualDraft && (manualFallback ? 'basis-full' : 'min-h-[1.5em] flex-[1_1_4em]'),
+        headerCopy && (manualFallback ? 'col-span-full row-start-3 mt-[12px]' : 'col-start-1 row-start-2')
+      )}
+    >
+      {copyShown && (
+        <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar && !manualOnly} manualOnly={manualOnly} />
+      )}
+    </p>
+  );
+  // OURS (2026-12-15): offer the saved words before the graphic, but
+  // always let the owner see any details to check before copying.
+  const manualCopy = manualDraft && mode === 'view' && (
+    <>
+      <button
+        type="button"
+        ref={attachCopy}
+        data-testid="caption-copy"
+        onClick={copyText}
+        disabled={!!busy}
+        className="row-start-1 row-span-2 col-start-2 min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white disabled:opacity-60"
+      >
+        Copy text
+      </button>
+      {copyStatus}
+    </>
   );
 
   const act = async (
@@ -284,14 +357,21 @@ export const CaptionCard: FC<{
     );
 
   const header = (
-    <div className="flex items-center justify-between gap-[12px] flex-wrap">
-      <div className="flex flex-wrap items-center gap-[10px]">
+    <div className={headerCopy
+      ? 'flex flex-wrap items-center gap-x-[12px] gap-y-[8px] [@container(min-width:14em)]:grid [@container(min-width:14em)]:gap-y-0 grid-cols-[minmax(min-content,1fr)_auto]'
+      : 'flex items-center justify-between gap-[12px] flex-wrap'}>
+      <div className={clsx('flex flex-wrap items-center gap-x-[10px]', manualDraft ? 'basis-full gap-y-[4px]' : 'gap-y-[10px]')}>
         <img
           src={`/icons/platforms/${caption.platform}.png`}
           alt=""
           className={clsx('h-[24px] w-[24px] rounded-full', rejected && 'grayscale')}
         />
         <span className="text-[15px] font-[600]">{platform.label}</span>
+        {manualDraft && (
+          <span data-testid="caption-status" className="text-[13px] text-textItemBlur">
+            {mode === 'view' ? 'Saved draft' : 'Draft'}
+          </span>
+        )}
         {(!manualOnly || approved) && (
           <span className="text-[14px] text-textItemBlur">
             {newDayjs(shownAt).format('HH:mm')}
@@ -309,22 +389,24 @@ export const CaptionCard: FC<{
           </span>
         )}
       </div>
-      <span
-        data-testid="caption-status"
-        className={clsx(
-          'k-sticker',
-          approved ? 'k-sticker-ok' : rejected ? 'k-sticker-off' : 'k-sticker-wait',
-          justApproved && 'k-sticker-slap'
-        )}
-      >
-        {approved
-          ? APPROVED_STICKER[standing.state]
-          : rejected
-            ? 'Rejected'
-            : manualOnly
-              ? 'Ready to copy'
+      {manualDraft ? (
+        caption.notInProfile.length === 0 && manualCopy
+      ) : (
+        <span
+          data-testid="caption-status"
+          className={clsx(
+            'k-sticker',
+            approved ? 'k-sticker-ok' : rejected ? 'k-sticker-off' : 'k-sticker-wait',
+            justApproved && 'k-sticker-slap'
+          )}
+        >
+          {approved
+            ? APPROVED_STICKER[standing.state]
+            : rejected
+              ? 'Rejected'
               : 'Waiting for your approval'}
-      </span>
+        </span>
+      )}
     </div>
   );
 
@@ -401,17 +483,20 @@ export const CaptionCard: FC<{
 
   return (
     <article
-      className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
+      onClickCapture={(event) => { keyboardAction.current = event.detail === 0; }}
+      className={clsx(
+        'flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]',
+        manualDraft && '[container-type:inline-size] break-words [&_select]:min-h-[1.5em] [&_label:has(>select)]:min-w-min'
+      )}
       data-testid="caption-card"
       data-platform={caption.platform}
       data-status={caption.status}
     >
       {header}
-      <div className="flex gap-[20px] mobile:flex-col">
-        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
+      <div className="flex flex-row-reverse gap-[20px] mobile:flex-col">
         <div className="flex flex-1 flex-col gap-[14px] min-w-0">
           {mode === 'edit' ? (
-            <div className="flex flex-col gap-[8px]">
+            <div ref={panel} className="flex flex-col gap-[8px]">
               <label className="sr-only" htmlFor={`caption-edit-${caption.id}`}>
                 Post text
               </label>
@@ -487,12 +572,17 @@ export const CaptionCard: FC<{
               That’s fine if it’s true.
             </div>
           )}
+          {caption.notInProfile.length > 0 && manualCopy && (
+            <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
+          )}
         </div>
+        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
       </div>
 
       {mode === 'rewrite' && (
         <div
           className="flex flex-col gap-[10px] rounded-[10px] border border-newBorder bg-newBgColorInner p-[14px]"
+          ref={panel}
           data-testid="caption-rewrite-panel"
         >
           <label className="flex flex-col gap-[6px]">
@@ -503,20 +593,20 @@ export const CaptionCard: FC<{
               onChange={(e) => setNote(e.target.value)}
               placeholder="For example: shorter, more relaxed, mention it’s family-run"
               data-testid="caption-rewrite-note"
-              disabled={week.demoRewrites}
-              className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px] outline-none focus:border-btnPrimary"
+              disabled={week.demoRewrites || !canRewrite}
+              className="min-h-[38px] min-w-0 rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px] outline-none focus:border-btnPrimary"
             />
           </label>
           <p className="text-[13px] leading-[1.5] text-textItemBlur">
             {week.demoRewrites
               ? 'Demo mode: no AI service is connected, so you’ll get another prepared version of this post, and notes can’t be used.'
-              : 'We only use details from your business profile. To mention something new, add it to your profile first.'}{' '}
+              : 'Add new business details to your profile before asking for a rewrite.'}{' '}
             {caption.rewritesLeft === 1
               ? '1 new version left for this post.'
               : `${caption.rewritesLeft} new versions left for this post.`}
           </p>
           <div className="flex gap-[10px] flex-wrap">
-            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy}>
+            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy || !canRewrite}>
               {busy === 'rewrite' ? 'Writing a new version…' : 'Write a new version'}
             </PrimarySmallButton>
             <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'rewrite'}>
@@ -535,7 +625,8 @@ export const CaptionCard: FC<{
       {approved ? (
         <ApprovedLine state={standing.state} when={when} sandbox={sandbox} />
       ) : mode === 'edit' ? (
-        <div className="flex gap-[10px] flex-wrap">
+        // Keep a focused Cancel from becoming Approve when the panel closes.
+        <div key="edit-actions" className="flex gap-[10px] flex-wrap">
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}
@@ -550,7 +641,7 @@ export const CaptionCard: FC<{
       ) : (
         mode === 'view' && (
           <div className="flex gap-[10px] flex-wrap">
-            {inCalendar && copyButton}
+            {!manualDraft && inCalendar && copyButton}
             {destination && (
               <ApproveButton
                 testId="caption-approve"
@@ -560,7 +651,7 @@ export const CaptionCard: FC<{
                 {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
               </ApproveButton>
             )}
-            {!inCalendar && copyButton}
+            {!manualDraft && !inCalendar && copyButton}
             <SecondaryButton
               testId="caption-edit"
               disabled={!!busy}
@@ -574,13 +665,13 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-rewrite"
-              disabled={!!busy || caption.rewritesLeft < 1}
+              disabled={!!busy || !canRewrite}
               onClick={() => {
                 setError(null);
                 setMode('rewrite');
               }}
             >
-              {caption.rewritesLeft < 1 ? 'No rewrites left' : 'Rewrite'}
+              {canRewrite ? 'Rewrite' : 'No rewrites left'}
             </SecondaryButton>
             <SecondaryButton
               testId="caption-reject"
@@ -601,15 +692,7 @@ export const CaptionCard: FC<{
                 Connect {aPlatform(caption.platform)} channel from your calendar to approve this post.
               </span>
             )}
-            {/* always there, so screen readers hear what copying did */}
-            <p
-              role="status"
-              data-testid="caption-copy-status"
-              data-outcome={copyShown?.outcome}
-              className={copyShown ? 'basis-full text-[13px] leading-[1.5]' : 'sr-only'}
-            >
-              {copyShown && <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar && !manualOnly} />}
-            </p>
+            {!manualDraft && copyStatus}
           </div>
         )
       )}
@@ -619,7 +702,11 @@ export const CaptionCard: FC<{
 
 // What "Copy text" did. When approving won't schedule the post on the owner's
 // own account, it says how to schedule it in the calendar.
-const CopyNote: FC<{ outcome: Copied['outcome']; inCalendar: boolean }> = ({ outcome, inCalendar }) => {
+const CopyNote: FC<{
+  outcome: Copied['outcome'];
+  inCalendar: boolean;
+  manualOnly: boolean;
+}> = ({ outcome, inCalendar, manualOnly }) => {
   const calendar = (
     <Link href="/launches" prefetch={false} className="underline">
       your calendar
@@ -631,6 +718,9 @@ const CopyNote: FC<{ outcome: Copied['outcome']; inCalendar: boolean }> = ({ out
     ) : (
       <>Copied.</>
     );
+  }
+  if (manualOnly) {
+    return <>Your browser didn’t let us copy it. Select the words in this draft and copy them yourself.</>;
   }
   return inCalendar ? (
     <>

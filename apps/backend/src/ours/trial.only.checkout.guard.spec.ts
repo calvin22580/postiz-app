@@ -58,14 +58,46 @@ const expectBlocked = (context: ExecutionContextHost) => {
 
 afterEach(() => {
   delete process.env.OURS_TRIAL_ONLY;
+  vi.unstubAllEnvs();
 });
 
 describe('TrialOnlyCheckoutGuard', () => {
+  // OURS (2026-12-16): only PlanService can start scheduler checkout.
+  // OURS (2026-12-17): even an incomplete Standard opt-in closes upstream checkout.
+  it.each(['OURS_SCHEDULER_TEST_ONLY', 'OURS_SCHEDULER_STANDARD_MODE'])(
+    'keeps upstream checkout closed with %s and respects trial-only', flag => {
+    vi.stubEnv(flag, flag === 'OURS_SCHEDULER_TEST_ONLY' ? 'true' : 'test');
+    vi.stubEnv('OURS_BILLING_MODE', 'test');
+    expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'POST'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.embedded, 'POST'));
+    expect(guard.canActivate(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'))).toBe(true);
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'));
+    expect(guard.canActivate(ctx(PlanController, PlanController.prototype.manageBilling, 'GET'))).toBe(true);
+    expect(guard.canActivate(ctx(StripeWebhookController, StripeWebhookController.prototype.webhook, 'POST'))).toBe(true);
+  });
+
+  it('isolates Autumn from payment routes, provider webhooks and upstream grants', () => {
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn-sandbox');
+    const blocked: RouteSpec[] = [
+      [BillingController, BillingController.prototype.subscribe, 'POST'],
+      [BillingController, BillingController.prototype.modifyPayment, 'GET'],
+      [BillingController, BillingController.prototype.addSubscription, 'POST'],
+      [StripeWebhookController, StripeWebhookController.prototype.webhook, 'POST'],
+      [StripeController, StripeController.prototype.stripe, 'POST'],
+      [PaymentController, PaymentController.prototype.webhook, 'POST'],
+    ];
+    for (const route of blocked) expect(() => guard.canActivate(ctx(...route))).toThrow('test workspace');
+    expect(guard.canActivate(ctx(PlanController, PlanController.prototype.startAutumnTrial, 'POST'))).toBe(true);
+    expect(guard.canActivate(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'))).toBe(true);
+  });
+
   it('blocks in-app plan changes and direct upstream checkout POSTs when OURS_TRIAL_ONLY=true', () => {
     process.env.OURS_TRIAL_ONLY = 'true';
 
     expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'));
     expectBlocked(ctx(PlanController, PlanController.prototype.changePlan, 'put'));
+    expectBlocked(ctx(PlanController, PlanController.prototype.recoverCheckout, 'PUT'));
     expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'POST'));
     expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'post'));
     expectBlocked(ctx(BillingController, BillingController.prototype.embedded, 'POST'));

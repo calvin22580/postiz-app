@@ -36,11 +36,14 @@ const setup = () => {
   const assertCanSave = vi.fn();
   const tools = connectorTools({
     upstream,
-    connectorService: { assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn() },
+    connectorService: {
+      assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn(),
+      channelRules: vi.fn(), supportsLookup: () => false, discordChannels: vi.fn(), pinterestBoards: vi.fn(),
+    },
     postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
-    profileOn: false,
+    profileOn: false, access: 'draft', allowDelete: true,
   });
-  const save = tools.integrationSchedulePostTool;
+  const save = tools.saveDraftsForReview;
   const execute = (socialPost: unknown[]) =>
     runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
       save.execute!({ socialPost }, { requestContext: new Map() } as never)
@@ -61,23 +64,37 @@ describe('assistant connector tool guidance', () => {
 
   it('explains when to avoid saving, how to supply plain text and which drafts can be deleted', () => {
     const { tools, schema } = setup();
-    for (const text of [connectorInstructions(false), tools.integrationSchedulePostTool.description]) {
+    for (const text of [connectorInstructions(tools), tools.saveDraftsForReview.description]) {
       expect(text).toMatch(/do not call .*only to publish, skip approval or change a scheduled post/i);
       expect(text).toContain('one post only');
+      expect(text).toMatch(/owner asks to save/i);
+      expect(text).toContain('text, business, account, channel, destination, channel settings, links, media');
+      expect(text).toContain('local date, time and time zone for each draft');
+      expect(text).toMatch(/confirm all these details explicitly before saving.*again after any change or in a new session/);
+      expect(text).toMatch(/duplicate drafts.*calendar before retrying/i);
       expect(text).toContain('Previews are partial');
       expect(text).toMatch(/calendar editor.*words, replies, links, media, destination and time/);
       expect(text).not.toContain('approveAt');
     }
     const content = schema.shape.socialPost.element.shape.postsAndComments.element.shape.content;
     expect(content.description).toMatch(/plain text/i);
-    expect(tools.deletePostTool.description).toContain('any connected assistant');
+    expect(tools.deleteWaitingAssistantDraft.description).toContain('any connected assistant');
   });
 });
 
 describe('assistant draft inputs', () => {
+  it('rejects incomplete settings and attempts to override the selected platform before writing', async () => {
+    const { execute, assertCanSave, posts } = setup();
+    for (const setting of [{ key: 'channel' }, { key: '__type', value: 'another-platform' }]) {
+      expect(await execute([{ ...post, settings: [setting] }])).toMatchObject({ error: true });
+    }
+    expect(assertCanSave).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('rejects a thread anywhere in a batch before checking the plan or writing a post', async () => {
     const { tools, assertCanSave, posts, execute } = setup();
-    const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });
+    const schema = standardSchemaToJSONSchema(tools.saveDraftsForReview.inputSchema!, { io: 'input' });
     const parts = 'properties.socialPost.items.properties.postsAndComments';
     expect(schema).toHaveProperty(`${parts}.minItems`, 1);
     expect(schema).toHaveProperty(`${parts}.maxItems`, 1);
@@ -98,7 +115,7 @@ describe('assistant draft inputs', () => {
 
   it('keeps calendar timestamps without a suffix valid in the schema shown to clients', () => {
     const { tools } = setup();
-    const schema = standardSchemaToJSONSchema(tools.integrationSchedulePostTool.inputSchema!, { io: 'input' });
+    const schema = standardSchemaToJSONSchema(tools.saveDraftsForReview.inputSchema!, { io: 'input' });
     const date = 'properties.socialPost.items.properties.date';
     expect(schema).toHaveProperty(`${date}.type`, 'string');
     expect(schema).not.toHaveProperty(`${date}.format`, 'date-time');

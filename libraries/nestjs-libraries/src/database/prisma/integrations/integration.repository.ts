@@ -1,3 +1,5 @@
+import { connectionWrite } from '@gitroom/nestjs-libraries/ours/publishing/facebook.connection'; // OURS (2026-12-17): invalidate supervised login authority
+import { standardConnection } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): check additions after OAuth
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
@@ -17,7 +19,7 @@ import {
 export class IntegrationRepository {
   private storage = UploadFactory.createStorage();
   constructor(
-    private _integration: PrismaRepository<'integration'>,
+    private _integration: PrismaRepository<'integration' | 'oursPlanSubscription' | '$transaction'>,
     private _posts: PrismaRepository<'post'>,
     private _plugs: PrismaRepository<'plugs'>,
     private _exisingPlugData: PrismaRepository<'exisingPlugData'>,
@@ -214,7 +216,7 @@ export class IntegrationRepository {
     if (!row) {
       return null;
     }
-    return this._integration.model.integration.create({
+    return standardConnection(this._integration.model, org, null, tx => (tx ?? this._integration.model).integration.create({
       data: {
         ...row,
         internalId: `${row.internalId}_${makeId(10)}`,
@@ -223,7 +225,7 @@ export class IntegrationRepository {
         refreshNeeded: false,
       },
       select: { id: true },
-    });
+    }));
   }
 
   // a copy whose page could not be saved
@@ -295,8 +297,12 @@ export class IntegrationRepository {
     // next refresh runs as the old identity and cannot find the page.
     const fresh = existing ? picked : null;
 
+    // OURS (2026-12-17): a page pick can also revive a deleted channel.
+    return standardConnection(this._integration.model, params.organizationId!, {
+      id: existing?.id ?? id, internalId: params.internalId, providerIdentifier: picked.providerIdentifier,
+    }, client => connectionWrite(this._integration.model, params.organizationId!, picked.providerIdentifier, client, async tx => {
     if (existing) {
-      const { count } = await this._integration.model.integration.updateMany({
+      const { count } = await (tx ?? this._integration.model).integration.updateMany({
         where: stillPicked,
         data: {
           internalId: `deleted_${params.internalId}_${makeId(10)}`,
@@ -308,7 +314,7 @@ export class IntegrationRepository {
         return null;
       }
 
-      await this._posts.model.post.updateMany({
+      await (tx ?? this._posts.model).post.updateMany({
         where: {
           integrationId: id,
         },
@@ -318,7 +324,7 @@ export class IntegrationRepository {
       });
     }
 
-    const { count } = await this._integration.model.integration.updateMany({
+    const { count } = await (tx ?? this._integration.model).integration.updateMany({
       where: existing
         ? { id: existing.id, providerIdentifier: picked.providerIdentifier }
         : stillPicked,
@@ -347,6 +353,7 @@ export class IntegrationRepository {
     });
 
     return count ? { id: existing ? existing.id : id } : null;
+    }));
   }
 
   // only a channel that still has none saved: a reconnect in the meantime
@@ -611,7 +618,9 @@ export class IntegrationRepository {
       );
     }
 
-    const upsert = await this._integration.model.integration.upsert({
+    // OURS (2026-12-17): a claimed refresh may actually insert or restore.
+    const upsert = await standardConnection(this._integration.model, org, { internalId, providerIdentifier: provider },
+      client => connectionWrite(this._integration.model, org, provider, client, tx => (tx ?? this._integration.model).integration.upsert({
       where: {
         organizationId_internalId: {
           internalId,
@@ -643,7 +652,7 @@ export class IntegrationRepository {
           : '[]',
       },
       update,
-    });
+    })));
 
     if (oneTimeToken) {
       // the root of the row just written: reading it back in a second query

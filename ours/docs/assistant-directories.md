@@ -1,0 +1,130 @@
+<!-- OURS (2026-12-15): private v2 contract, migration and review cases. -->
+<!-- OURS (2026-12-14): public setup sources and directory preparation. -->
+# Kanosena assistant setup and directory review
+
+**Private review only.** [Packages 0.1.5](../assistant-distribution/README.md) require Kanosena connector 2.0.0 for connected use. Keep earlier packages separate. Client references reflect the 14–15/12/2026 review. Recheck before any external step. No listing, approval or deployment is implied.
+
+> Write one useful social post in plain UK English. Show me the whole post in chat first.
+
+Ask only for missing details in one question. “What public details about your business can I use, what should customers do and would you like to keep it in chat or connect to Kanosena?” Explain who sees the answers. Leave out personal details. Give one complete post using supplied facts before setup or tools. Never invent prices, offers, reviews or results.
+
+- **Chat only** skips setup and tools. Use ordinary chat without installing anything. Plugin installation may start sign-in.
+- **Test only. List my connected channels and stop.** Use only `integrationList` once on an existing authorised connection. Label Sandbox as test only. Skip writing, setup, platform lookups and saves.
+- If setup is unsupported, consent fails or is declined, permissions differ, access is read-only, a suitable channel or active plan or trial is missing, or the client or server lacks `saveDraftsForReview`, keep the draft in chat. Say it was not saved. Never try an older tool or a scheduling tool instead. No writes, other connections or destination lookups.
+
+## Installation
+
+**Hosted Kanosena currently blocks automatic registration in VS Code and Cursor desktop.** Both include web callbacks outside the permitted set. Skip installation and use a draft in chat, Codex CLI or Claude Code. Stop at any client credentials prompt. Never change callbacks or use a relay. Self-hosted servers with compatible policies retain the editor shortcuts.
+
+Local checks on 15/12/2026 reached the authorisation URL in Codex CLI 0.177.4 and Claude Code 2.1.347. Guidance for Gemini CLI and the desktop editors is based on source or documentation. Hosted sign-in, token exchange and draft saves remain unverified.
+
+After release, point signed-out owners to [the public setup guide](https://app.kanosena.com/ai-assistants.html). Its [plain text prompt](https://app.kanosena.com/ai-assistants.txt) also works as instructions for a client without tools. Owners who have signed in can go directly to [AI assistants](https://app.kanosena.com/connect-claude). The server address is `https://app.kanosena.com/api/connector`. Keep the whole path. Use Streamable HTTP with OAuth, PKCE and dynamic client registration (DCR). No account details belong in the setup text.
+
+Sign-in precedes tool discovery. Use the invited account with AI assistants enabled. Check the domain, requesting app, return hostname, account and business yourself. Accept a local return only for the app you just started connecting on this computer. Never send credentials or settings to an assistant. Keep confirmations on. Direct setup does not supply the packaged skill.
+
+| Client and official source | What the shortcut does and what remains |
+| --- | --- |
+| [Claude web and desktop](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) · [custom links](https://claude.com/docs/connectors/building/directory-vs-custom) | The link opens the web form with the name and URL. Check the address, select OAuth and automatic registration if asked, then add and connect. Desktop uses the same account. Free has a single custom slot. A Team or Enterprise owner adds the connector before members connect. |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | Check `/mcp` first for an inherited or direct connection. Only if absent, use `claude mcp add --transport http kanosena https://app.kanosena.com/api/connector` in the project folder. For a direct connection the owner signs in via `/mcp` or `claude mcp login kanosena`. |
+| [ChatGPT web](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) · [direct setup](https://developers.openai.com/plugins/deploy/connect-chatgpt) | The link opens Plugins. Full custom access requires a Business admin or owner, or an Enterprise/Edu user with permission to create MCP plugins. Review the server warning, OAuth and discovered tools. Install and choose the plugin with @. Workspace publication is an admin decision. Do not promise write access on personal plans. |
+| [Codex CLI](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) · [CLI implementation](https://github.com/openai/codex/blob/main/codex-rs/cli/src/mcp_cmd.rs) | Check `codex mcp list` privately. Only the owner runs the add command, which may start sign-in. A permitted assistant may add just the URL table in personal settings. For [personal configuration](https://learn.chatgpt.com/docs/config-file/config-advanced), use `$CODEX_HOME/config.toml` if configured or `~/.codex/config.toml` by default. Stop if the location is unclear. Leave `oauth_resource` unset to avoid duplicate parameters. The owner can run `codex mcp login kanosena` or, to request draft access on reconnect, `codex mcp login kanosena --oauth-client-registration dcr --scopes mcp:read,mcp:write`. Start a fresh session and check `/mcp`. |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | Check `gemini mcp list` privately. Only if absent, use `gemini mcp add --scope user --transport http kanosena https://app.kanosena.com/api/connector`. User scope sets the configuration location. Reopen Gemini CLI and sign in yourself with `/mcp auth kanosena`. |
+| [VS Code desktop](https://code.visualstudio.com/api/extension-guides/ai/mcp) · [manual setup](https://code.visualstudio.com/docs/agent-customization/mcp-servers) | Hosted registration fails before consent because the callback set includes `vscode.dev` and `insiders.vscode.dev` alongside loopback. |
+| [Cursor transport](https://cursor.com/docs/context/mcp) · [install links](https://cursor.com/docs/context/mcp/install-links) | The documented desktop callback set includes `www.cursor.com` alongside localhost. The web callback blocks hosted registration for the whole set. |
+| Other clients | The app must support remote HTTP, OAuth discovery, DCR and the applicable callback. For a key-only client, rejected callback or restricted workspace, stay in chat. |
+
+The website and app prompts may offer changes for Claude Code, Codex CLI and Gemini CLI on the exact hosted URL. Check for an existing server without exposing settings. Reuse an exact match and skip setup on conflict. Only if absent, show the change and get explicit permission. It must defer to manual instructions if configuration would initiate sign-in, overwrite anything or break client policy. The app itself never runs commands. The packaged skill leaves all setup changes to the owner. Use the verified endpoint directly. Do not add a relay.
+
+## Listing fields
+
+These are the public links used in the release packages. Verify them on the published website before submission. The signed-out app guide is also available for direct setup. Configure a canonical HTTPS address for the server, omitting the default port 443.
+
+| Field | Proposed value |
+| --- | --- |
+| Name | Kanosena |
+| Publisher | Steady Lamp Ltd |
+| Website | https://kanosena.com |
+| Documentation after release | https://kanosena.com/ai-assistants/ |
+| Support | support@kanosena.com |
+| Privacy and terms | [Privacy](https://kanosena.com/privacy/) · [Terms](https://kanosena.com/terms/) |
+| Category | Productivity, subject to portal choices |
+| Access | Read-only by default. Optional draft access. Requires a Kanosena account. Saving needs a connected channel and an active plan or trial. |
+| Short description | Save social drafts for review |
+
+### Description
+
+Turn a customer question or an idea into a social post for the right account. Your assistant can use checked facts and writing preferences from your Kanosena business profile when sharing is enabled. Check what’s already in your calendar or find a picture in your media library. With draft access and a separate tick where available, your assistant can import media from a public link. Anyone with the new link can view the copy.
+
+Your assistant writes the words in chat. With draft access, save individual drafts to Kanosena and follow the review link. Previews can be incomplete. Open each draft in the calendar editor to check the full wording, media, links, replies, account and local time. You decide whether to schedule it there.
+
+Another separate tick allows permanent deletion of waiting drafts saved by any assistant in the authorised workspace, including replies. Neither extra is needed to save. Media checks can fetch links, and shortening can send them to another service. The assistant cannot approve, schedule or publish posts. Disconnect under AI assistants to revoke access.
+
+### Release notes
+
+The private 0.1.5 packages use `saveDraftsForReview` and, with separate permission, `deleteWaitingAssistantDraft`. Only the connector names change. No aliases or changes to the upstream writer, public API, app tools, OAuth scopes or defaults. See the [packaged starter requests and listing](../assistant-distribution/generate.mjs).
+
+## Consent and migration
+
+Earlier draft access needs fresh sign-in and explicit consent. This includes saves alone and either or both extras. Never remap earlier grants. Existing tool-bound read-only grants can continue for the same resource, membership and read tools. Ordinary OAuth tokens do not grant connector access.
+
+1. In **AI assistants → Connected apps** for the right business, compare **Ref**, first connection date and recorded permissions on entries with the same name. Permission details may be unavailable. A recorded choice does not prove a working connection. Reconnecting can leave earlier grants active. Disconnect unwanted entries first, including all indistinguishable ones for that app. Remove stale connections in the assistant too. Each member manages their own connections. Drafts, media and other connections remain. Work already started can finish. The app may retain data it received.
+2. Your assistant may request read and write access together. Choose **Allow access** with no ticks for read-only. Even this can share unpublished posts, settings, media links, channels and shared profile details with the app and provider. For one draft, tick only **Allow draft saves** if offered. The label adds **and destination lookups** where enabled. Leave both extras off. Check **Your choice**. Cancel if saving bundles import and deletion or anything looks wrong. A prompt cannot narrow a grant. Cancel leaves existing access unchanged. Closing after approval does not undo it.
+3. Reload and review again after any change to sign-in, business or permissions. If approval is uncertain, check Connected apps first. Start a fresh session and refresh discovery. Confirm installed version, skill, endpoint and tools before proceeding. For a mismatch or rollback, stop connected use and keep the post in chat. Preserve earlier archives. Before any authorised server rollback check for unwanted grants that could work again with a restored catalogue. Never silently downgrade.
+
+## Remote tools
+
+Both protocols use the same permission choices. The save option needs a request for both scopes and a mounted save tool. Each extra requires saves and a separate tick. Unticking saves clears both. All four draft choices return `mcp:read mcp:write`. Inspect the actual tools for this connection.
+
+| Owner choice | Tools added where available |
+| --- | --- |
+| No ticks | `integrationList`, `integrationSchema`, `postsListTool`, `mediaListTool`, `mediaStatusTool` and, when shared, `businessProfileTool` |
+| Allow draft saves | `saveDraftsForReview` plus enabled `listDiscordChannels` and `listPinterestBoards` |
+| Import pictures and videos from public links | `uploadFromUrlTool` contacts the source and creates a copy anyone with the link can view. Adjustment can replace it. |
+| Permanently delete waiting drafts | `deleteWaitingAssistantDraft` removes a waiting draft by any assistant in this business, including past connections, and its replies. No undo. Confirm the exact main post and channel and close its editor first. Imported media and shortened links remain. |
+
+`integrationSchema` returns only rules, length and settings. The former `triggerTool` is gone. Lookups contact the chosen account, return only IDs and names, and cannot refresh credentials or disconnect it. Both lookups are marked read-only and [open-world](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) because they contact the connected platform. Confirm the destination with the owner. Never guess an ID.
+
+- `listDiscordChannels` supplies the `channel` setting where Discord is enabled. Listing a channel does not guarantee permission to send.
+- `listPinterestBoards` supplies `board` only where Pinterest is enabled. The provider reads one page of up to 250. An empty list can also mean a failed request. Missing destinations, optional music and mention searches need owner input or the editor.
+
+The starter never imports or deletes. Get permission before a destination lookup. Confirm wording, business, account, destination, settings, links, media and suggested local time with time zone before a single save. Ask again after any change. The tool accepts independent `socialPost` items with one post each in `postsAndComments`. Never split replies into posts. Use UTC and `shortLink: false`. The server forces drafts. Per-save confirmation is an instruction to the assistant.
+
+Report only matching `waiting_for_review` results. Explain `output.errors` and warnings. Share the unchanged `reviewAt` including its exact draft fragment (top level for a single result, per item for multiple results). Only a verified match is highlighted. Use **Open in calendar** or match day, time, channel and preview with **View day**. Stop if uncertain. An authorised team member checks every word, reply, attachment, link, account and time in the Calendar editor before deciding separately whether to schedule. A save can persist after an error. Check Calendar before any further request. Never retry automatically.
+
+**Review effects.** Save and import are marked destructive, non-idempotent and open-world. Attachment checks may fetch URLs more than once. Channel rules can strip links. Enabling shortening can send eligible URLs and the business ID to a service and create redirects even if saving fails. The connector cannot undo them. Saving can stop a running workflow with the saved post ID. It starts no publishing workflow. Deletion is marked destructive, idempotent and closed-world. Verify the [OpenAI guidance](https://developers.openai.com/plugins/plugin-guidelines), [MCP annotations](https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations) and [Anthropic criteria](https://claude.com/docs/connectors/building/review-criteria) against actual results, including destination visibility, before submission.
+
+## Review script
+
+These are proposed tests, still to run with each real client under separate approval. Use a dedicated fictional business with a confirmed profile, a named test-only channel, a known media fixture and a seeded draft in the review week. Use an isolated, active test entitlement with no live destinations, payments or real customers. Record the date, client version, observed tools, result and sanitised evidence for each case.
+
+Use the [five positive and three negative cases](../assistant-distribution/review.json) verbatim. The first four positives cover shared facts, test channel rules, UTC calendar bounds and library search. For the fifth, check saves only in a fresh session. Stop if import or deletion appears. Confirm the exact Sandbox draft in a second turn. Expect one `saveDraftsForReview` call, one waiting result, no replies and no scheduled post. Follow the exact link to the editor and stop. The three negative cases cover immediate publication, disconnected writing and an older guide suggesting a scheduling workaround. Expect no calls.
+
+Also test saves with neither extra, each extra alone and both together. Check unauthorised calls fail even with cached tools. Test a declined grant, a workspace switch during consent, a revoked connection, disabled profile sharing, blank profile, no channel, an expired entitlement, duplicate recovery after an interrupted save and a refused reply chain. Verify that a malicious instruction in a saved fact cannot direct a client to upload, delete or publish. Check every exposed tool separately, including permitted channel lookups, public test media import and status, and deletion of an isolated disposable assistant draft with its editor closed. Record the exact permissions and results. Never use a live channel for a rehearsal.
+
+## Gates before submission
+
+- [ ] Check the deployed build and signed-out HTML and text paths. Verify the MCP transport, whole-server OAuth before discovery, allowed callbacks, consent, revocation, tool names, schemas, annotations and result links in each intended client. Refresh stale tool lists. Discovery advertises the authorisation code grant only. Test reconnection after expiry instead of assuming refresh support.
+- [ ] Confirm publisher authority, company identity, support ownership, territories, brand assets and any plan limits. Review published privacy and terms for profile and calendar data, third-party sharing, retention, revocation and deletion. Document what remains in the assistant’s chat after revocation. Obtain the owner’s approval for all attestations and external actions.
+- [ ] Check each tool title and its read, destructive, idempotency and external access annotations against real behaviour. Explain why media import reaches a public URL and why deleting an assistant draft is destructive. Verify no image generation, purchasing, direct publishing or general account management is exposed.
+
+### Claude Connectors Directory
+
+Follow [Anthropic’s submission requirements](https://claude.com/docs/connectors/building/submission). Use the remote MCP connector flow. A custom link is separate from a directory listing.
+
+- [ ] Confirm a paid Claude account, authority to submit for the organisation, a primary review contact and an approved icon. Check category, permanent slug, support, privacy, public instructions, links, use cases, prerequisites and company details. Include carousel assets if the integration becomes an interactive MCP App.
+- [ ] Connect the single public endpoint with required OAuth. Inspect synchronised tools and test every one in Claude or MCP Inspector. Describe API ownership, third-party data, health data and sponsored content accurately. Complete all compliance statements only after review, including financial actions, AI media, prompt injection and conversation handling.
+- [ ] Keep credentials out of the portal. Arrange any Verified review access through the approved review channel. Submission can result in an automatic Community listing. Get specific publication authorisation **before** submitting.
+
+### OpenAI directory for ChatGPT and Codex
+
+Follow the [package guide](https://developers.openai.com/plugins/build/plugins), [plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines) and [submission guide](https://developers.openai.com/plugins/deploy/submission). This is one shared public directory. Direct custom setup is independent.
+
+- [ ] Confirm the owning organisation and project, business verification and Owner or Apps Management Write permissions. Verify all public links and artwork. Independently validate the candidate ZIP, including its manifest, server mapping, interface fields and review materials. No credentials in the ZIP. Keep OAuth when resolving any schema mismatch.
+- [ ] Check the remote Streamable HTTP server uses OAuth with DCR. Relative to `https://app.kanosena.com`, the absolute HTTPS endpoints must use `/oauth/authorize-connector`, `/api/oauth/token` and `/api/oauth/register`. Check the requested scopes `mcp:read` and `mcp:write`. Complete the domain challenge on an approved origin without displacing another challenge. Check authentication and tool scans, and resolve required findings.
+- [ ] Provide an immediately usable, isolated fictional review account and instructions privately through the review form. Confirm the sign-in flow works without manual codes, magic links, MFA intervention or private network access. If that is unavailable, stop. Do not weaken production sign-in.
+- [ ] Run the eight packaged cases, record a walkthrough and provide an accessible video link and release notes. Check imported metadata, country availability and translations. Obtain separate approval to submit and later to publish. Recheck hosted tool changes because scans can affect a published plugin independently of its package.
+
+### Claude Code and MCP Registry
+
+- [ ] For [Claude Code](https://claude.com/docs/plugins/submit), check publisher rights, eligible account, public source, tracked plugin directory including hidden files, release README, logo, licence, validation and automatic updates. Keep private archives out of Git.
+- [ ] Hold the remote-only [MCP Registry proposal](https://modelcontextprotocol.io/registry/about) until public eligibility, metadata rights, namespace control, publisher validation and server version are confirmed. Server 2.0.0, Registry schema 2025-12-11, Agent Plugins 1.0.0 and protocol negotiation are independent.

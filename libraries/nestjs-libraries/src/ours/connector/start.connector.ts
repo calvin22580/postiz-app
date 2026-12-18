@@ -1,3 +1,4 @@
+// OURS (2026-12-14): route each validated grant to its own tool set.
 // OURS: starts the assistant connector's routes (connector.config.ts). Called
 // from apps/backend/src/main.ts in place of upstream's startMcp (one marked
 // line); it still starts upstream's MCP routes whenever upstreamMcpOn() says
@@ -6,10 +7,12 @@
 // Routes, all on the backend (the public address adds /api on the live site):
 // - /.well-known/oauth-authorization-server   our OAuth metadata (RFC 8414)
 // - /.well-known/oauth-protected-resource/... the MCP address's metadata (RFC 9728)
-// - /connector                                the MCP endpoint (Bearer pos_ token)
+// - /connector                                the MCP endpoint (OAuth bearer token)
 // - /.well-known/openai-apps-challenge        ChatGPT's domain check, when set
 // The OAuth endpoints themselves are upstream's (/oauth/register, /oauth/token)
 // and our consent screen (frontend, CONSENT_PATH).
+import { randomUUID } from 'node:crypto';
+import { catalogueNames, connectorAccess, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { MCPServer } from '@mastra/mcp';
@@ -95,25 +98,42 @@ export const startConnector = async (
   const loadToolsService = app.get(LoadToolsService, { strict: false });
 
   const profileOn = connectorProfileOn();
-  const server = new MCPServer({
-    name: connectorName(),
-    version: '1.0.0',
-    protocolVersion: '2026-07-28',
-    instructions: connectorInstructions(profileOn),
-    tools: connectorTools({
-      upstream: await loadToolsService.loadTools(),
-      connectorService,
-      postsService,
-      profileOn,
-    }),
-  });
-
-  // Only tokens from the OAuth sign-in (pos_), never an organisation's API
-  // key: customers can see and remove these under Approved apps.
-  const organizationFor = async (token: string) =>
-    token.startsWith('pos_')
-      ? (await oauthService.getOrgByOAuthToken(token))?.organization || null
-      : null;
+  const upstream = await loadToolsService.loadTools();
+  // Separate registries enforce both discovery and execution, including
+  // clients with cached tool lists. Never switch tools on a shared server.
+  const deps = { upstream, connectorService, postsService, profileOn };
+  const reads = connectorTools({ ...deps, access: 'read' });
+  // OURS (2026-12-15): one fixed server per supported choice, shared by all
+  // clients with that grant. No per-request mutation or client detection.
+  const catalogue: ConnectorCatalogue = { read: catalogueNames(reads) };
+  const servers = new Map<string, MCPServer>();
+  const mount = (access: ConnectorAccess, tools: typeof reads) => {
+    catalogue[access] = catalogueNames(tools);
+    servers.set(access, new MCPServer({
+      name: connectorName(), version: '2.0.0', protocolVersion: '2026-07-28',
+      instructions: connectorInstructions(tools), tools,
+    }));
+  };
+  mount('read', reads);
+  if (upstream.integrationSchedulePostTool) {
+    const draft = { ...deps, access: 'draft' as const };
+    mount('draft', connectorTools(draft));
+    mount('remove', connectorTools({ ...draft, allowDelete: true }));
+    if (upstream.uploadFromUrlTool) {
+      mount('import', connectorTools({ ...draft, allowImport: true }));
+      mount('both', connectorTools({ ...draft, allowDelete: true, allowImport: true }));
+    }
+  }
+  // OURS (2026-12-15): reject stale registries if settings change in place.
+  // A restart builds the new sets. An older approval cannot acquire them.
+  const currentCatalogue = () =>
+    connectorProfileOn() === profileOn &&
+    (!catalogue.draft || (
+      connectorService.supportsLookup('discord') === catalogue.draft.includes('listDiscordChannels') &&
+      connectorService.supportsLookup('pinterest') === catalogue.draft.includes('listPinterestBoards')
+    ))
+      ? catalogue : undefined;
+  oauthService.connectorCatalogue = currentCatalogue;
 
   const resource = connectorUrl();
   const resourceUrl = new URL(resource);
@@ -123,14 +143,19 @@ export const startConnector = async (
       authorizationServers: [issuer()],
       scopesSupported: CONNECTOR_SCOPES,
       resourceName: connectorName(),
-      validateToken: async (token: string) =>
-        (await organizationFor(token))
-          ? { valid: true, subject: token }
+      validateToken: async (token: string) => {
+        const grant = isConnectorToken(token)
+          ? await oauthService.getOrgByOAuthToken(token, true)
+          : null;
+        const access = grant?.organization && connectorAccess(token, currentCatalogue());
+        return access
+          ? { valid: true, subject: access, claims: { organization: grant.organization } }
           : {
               valid: false,
               error: 'invalid_token',
-              errorDescription: 'This connection was removed. Connect again.',
-            },
+              errorDescription: 'Sign in again to review and explicitly approve the current permissions.',
+            };
+      },
     },
     mcpPath: resourceUrl.pathname,
   });
@@ -174,16 +199,12 @@ export const startConnector = async (
       return;
     }
 
-    const token = result.tokenValidation!.subject!;
-    const organization = await organizationFor(token);
-    if (!organization) {
-      res.status(401).json({ error: 'invalid_token', error_description: 'This connection was removed. Connect again.' });
-      return;
-    }
-
+    const { subject, claims } = result.tokenValidation!;
+    const server = servers.get(subject);
+    if (!server) return res.sendStatus(401);
     endListenStream(req, res);
     fixAcceptHeader(req);
-    await runWithContext({ requestId: token, auth: organization }, async () => {
+    await runWithContext({ requestId: randomUUID(), auth: claims!.organization }, async () => {
       await server.startHTTP({
         url: resourceUrl,
         httpPath: resourceUrl.pathname,

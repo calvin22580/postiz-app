@@ -554,12 +554,18 @@ export class PostsService {
     });
   }
 
+  // OURS (2026-12-15): public previews are separate from signed-in reads.
+  getPublicPreview(id: string) {
+    return this._postRepository.getPublicPreview(id);
+  }
+
   async getPostsRecursively(
     id: string,
     includeIntegration = false,
-    orgId?: string,
+    orgId: string,
     isFirst?: boolean
   ): Promise<PostWithConditionals[]> {
+    if (!orgId) return []; // OURS (2026-12-15): no unscoped recursion
     const post = await this._postRepository.getPost(
       id,
       includeIntegration,
@@ -604,7 +610,7 @@ export class PostsService {
     return this._postRepository.searchPosts(orgId, query);
   }
 
-  async updateMedia(id: string, imagesList: any[], convertToJPEG = false) {
+  async updateMedia(id: string, imagesList: any[], convertToJPEG = false, persist = true, orgId?: string) { // OURS (2026-12-17): scope automatic media refresh
     try {
       let imageUpdateNeeded = false;
       const getImageList = await Promise.all(
@@ -705,10 +711,10 @@ export class PostsService {
           })
       );
 
-      if (imageUpdateNeeded) {
+      if (imageUpdateNeeded && persist) { // OURS (2026-12-15): keep the version read by the editor
         await this._postRepository.updateImages(
           id,
-          JSON.stringify(getImageList)
+          JSON.stringify(getImageList), orgId // OURS (2026-12-17): protect an approved photo
         );
       }
 
@@ -846,7 +852,9 @@ export class PostsService {
           image: await this.updateMedia(
             post.id,
             JSON.parse(post.image || '[]'),
-            convertToJPEG
+            convertToJPEG,
+            posts[0].creationMethod !== 'MCP' && post.creationMethod !== 'MCP', // OURS (2026-12-15): no write on assistant reads, including replies
+            post.organizationId // OURS (2026-12-17): protect approved media on editor reads
           ),
         }))
       ),
@@ -1533,7 +1541,7 @@ export class PostsService {
     }
 
     const state: State = status === 'draft' ? 'DRAFT' : 'QUEUE';
-    await this._postRepository.changeState(id, state);
+    await this._postRepository.changeState(id, state, undefined, undefined, orgId); // OURS (2026-12-17): check public scheduling for this workspace
 
     try {
       await this.startWorkflow(
@@ -1752,10 +1760,7 @@ export class PostsService {
   }
 
   async getComments(previewId: string) {
-    const posts = await this.getPostsRecursively(previewId, false);
-    const comments = await this._postRepository.getCommentsForPosts(
-      posts.map((p) => p.id)
-    );
+    const comments = await this._postRepository.getPreviewComments(previewId); // OURS (2026-12-15): scope to visible posts
 
     return comments.map((comment) => ({
       id: comment.id,
@@ -1780,9 +1785,12 @@ export class PostsService {
     previewId: string,
     body: CreatePublicCommentDto,
     userId: string | null,
-    ip: string
+    ip: string,
+    orgId?: string
   ) {
-    const posts = await this.getPostsRecursively(previewId, false);
+    // OURS (2026-12-16): signed-in comments need both team scope and public visibility.
+    if (userId && !orgId) throw new NotFoundException('Post not found');
+    const posts = await this._postRepository.getPublicPreview(previewId, orgId);
     if (!posts.length) {
       throw new NotFoundException('Post not found');
     }
@@ -1806,7 +1814,10 @@ export class PostsService {
     }
 
     if (body.parentId) {
-      const parent = await this._postRepository.getCommentById(body.parentId);
+      // OURS (2026-12-15): visible parents only
+      const parent = await this._postRepository.getCommentById(
+        body.parentId, post.organizationId, posts.map(p => p.id)
+      );
       if (!parent || !posts.some((p) => p.id === parent.postId)) {
         throw new BadRequestException('Parent comment not found');
       }
@@ -1838,6 +1849,7 @@ export class PostsService {
     }
 
     return this._postRepository.createComment(
+      previewId, // OURS (2026-12-15): recheck before saving
       post.organizationId,
       userId,
       post.id,
@@ -1879,7 +1891,7 @@ export class PostsService {
   }
 
   async resolveComment(orgId: string, commentId: string, resolved: boolean) {
-    const comment = await this._postRepository.getCommentById(commentId);
+    const comment = await this._postRepository.getCommentById(commentId, orgId); // OURS (2026-12-15): scoped lookup
     if (!comment || comment.post.organizationId !== orgId) {
       throw new NotFoundException('Comment not found');
     }

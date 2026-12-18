@@ -154,7 +154,9 @@ describe('publicTrialsEnabled', () => {
     expect(read.sort()).toEqual([
       'DISABLE_REGISTRATION',
       'OURS_PUBLIC_TRIALS',
+      'OURS_PUBLIC_TRIAL_CAP',
       'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
       'OURS_TRIAL_TEST_UNTIL',
     ]);
 
@@ -185,6 +187,25 @@ describe('trialPageEnabled', () => {
     DISABLE_REGISTRATION: 'true',
   };
 
+  // OURS (2026-12-17): the secret address check stays on the API.
+  it('keeps cap 2 private and gates only its direct form until the deadline', () => {
+    const pilot = { ...allOn, OURS_PUBLIC_TRIAL_CAP: '2', OURS_TRIAL_TEST_UNTIL: until,
+      OURS_HOSTED_TRIAL_GUARD: 'true', OURS_TRIAL_PILOT_APPROVED: 'true', OURS_TRIAL_CODE_CAP: '8' };
+    expect(publicTrialsEnabled(pilot)).toBe(false);
+    expect(trialPageEnabled(pilot, untilMs - 1)).toBe(true);
+    expect(trialPageEnabled(pilot, untilMs)).toBe(false);
+    for (const key of Object.keys(pilot)) {
+      const missing: Env = { ...pilot, [key]: undefined };
+      expect(publicTrialsEnabled(missing)).toBe(false);
+      expect(trialPageEnabled(missing, untilMs - 1)).toBe(false);
+    }
+    for (const value of ['0', '01', '2147483648', '']) {
+      expect(trialPageEnabled({ ...pilot, OURS_TRIAL_CODE_CAP: value }, untilMs - 1)).toBe(false);
+    }
+    expect(publicTrialsEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '2' })).toBe(false);
+    expect(trialPageEnabled({ ...allOn, OURS_PUBLIC_TRIAL_CAP: '2' })).toBe(false);
+  });
+
   it('keeps default behaviour when OURS_TRIAL_TEST_UNTIL is absent and never reads secrets', () => {
     const read: string[] = [];
     const env = new Proxy<Env>(
@@ -199,7 +220,9 @@ describe('trialPageEnabled', () => {
     expect(read.sort()).toEqual([
       'DISABLE_REGISTRATION',
       'OURS_PUBLIC_TRIALS',
+      'OURS_PUBLIC_TRIAL_CAP',
       'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
       'OURS_TRIAL_TEST_UNTIL',
     ]);
     for (const cap of [undefined, '0', '1', '5']) {
@@ -225,6 +248,7 @@ describe('trialPageEnabled', () => {
       'OURS_PUBLIC_TRIALS',
       'OURS_PUBLIC_TRIAL_CAP',
       'OURS_TRIAL_ONLY',
+      'OURS_TRIAL_PILOT_APPROVED',
       'OURS_TRIAL_TEST_UNTIL',
     ]);
 
@@ -485,6 +509,28 @@ describe('using the forms', () => {
     act(() => view.render(withVars(screen, signInVars({ FRONTEND_URL: 'https://social.example.test' }))));
     await act(async () => { googleButton()!.click(); });
     expect(mock.fetch.mock.calls).toEqual([['/auth/oauth/GOOGLE']]);
+  });
+
+  it('offers a private trial link only while public trials are on', () => {
+    const target = window.location.origin + '/oauth/authorize-connector?state=fixture';
+    const path = '/auth/login?returnUrl=' + encodeURIComponent(target);
+    try {
+      for (const publicTrials of [false, true]) {
+        window.history.replaceState(null, '', path);
+        act(() => view.render(withVars(Login, { publicTrials, registrationClosed: true })));
+        const link = document.querySelector<HTMLAnchorElement>('a[href^="/auth"]:not([href="/auth/forgot"])')!;
+        if (publicTrials) {
+          expect(link.getAttribute('href')).toMatch(/^\/auth\?resume=[a-f0-9-]{36}$/);
+          expect(link.rel).toBe('noreferrer');
+        } else {
+          expect(link.getAttribute('href')).toBe('/auth');
+        }
+        act(() => view.render(null));
+      }
+    } finally {
+      sessionStorage.removeItem('kanosena.authReturn');
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('email sign-in works on our hosted app, where there is no Google to press', async () => {

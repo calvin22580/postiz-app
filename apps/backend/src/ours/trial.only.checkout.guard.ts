@@ -4,10 +4,11 @@
 // runs or calls any payment provider. Signed webhooks, billing management
 // URL/invoices, cancellation and plan grants stay open.
 import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
+import { ownerAccess } from '@gitroom/nestjs-libraries/ours/plans/owner.access';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import { trialOnlyMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { autumnSandboxMode, schedulerRequested, trialOnlyMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { PLAN_LIMIT_STATUS, TRIAL_ONLY_CHECKOUT_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 const BLOCKED_UPSTREAM_BILLING_POST_PATHS = new Set([
@@ -25,15 +26,30 @@ export class TrialOnlyCheckoutGuard implements CanActivate {
   constructor(private _reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    if (!trialOnlyMode() || context.getType() !== 'http') {
+    const sandbox = autumnSandboxMode();
+    // OURS (2026-12-17): never route scheduler purchases through upstream checkout.
+    if ((!sandbox && !trialOnlyMode() && !schedulerRequested()) || context.getType() !== 'http') {
       return true;
     }
     const controllerPath = normalizePath(this._reflector.get(PATH_METADATA, context.getClass()));
     const handlerPath = normalizePath(this._reflector.get(PATH_METADATA, context.getHandler()));
+    if (sandbox) {
+      // Other billing entry points bypass PlanService. Account deletion and
+      // switching login emails also call the upstream payment provider.
+      if (
+        ['/billing', '/payment', '/stripe', '/ours/stripe', '/auth/trial'].includes(controllerPath) ||
+        (controllerPath === '/public' && handlerPath === '/modify-subscription') ||
+        (controllerPath === '/user' && ['/delete-account', '/switch'].includes(handlerPath))
+      ) {
+        throw new HttpException('Billing is unavailable in the test workspace.', PLAN_LIMIT_STATUS);
+      }
+      if (!trialOnlyMode()) return true;
+    }
     const request: Request = context.switchToHttp().getRequest();
     const method = request.method?.toUpperCase();
 
-    if (controllerPath === '/ours/plan' && method === 'PUT' && handlerPath === '/') {
+    if (trialOnlyMode() && controllerPath === '/ours/plan' && method === 'PUT' &&
+        (handlerPath === '/' || handlerPath === '/recover') && !ownerAccess()?.stripe) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
     if (

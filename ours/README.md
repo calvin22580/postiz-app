@@ -140,6 +140,14 @@ below, switches upstream's MCP routes off while it is on).
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
+<!-- OURS (2026-12-15): private connector 2 and plugin migration. -->
+
+[Private packages 0.1.5](assistant-distribution/README.md) require connector 2.0.0
+for connected use. A package version or installed name does not establish access.
+Check the server, skill and fresh tool list together. If the save tool is missing,
+use supplied facts to leave a complete post in chat. Never try an older tool or
+a scheduling tool instead. No installation, listing or release is implied.
+
 Owners can ask Claude, ChatGPT or another connected assistant to save drafts.
 “AI assistants” (`/connect-claude`) shows partial previews. The words may be
 shortened or formatted differently, and the preview can omit replies and media.
@@ -147,7 +155,8 @@ Choose **Open in calendar** to see the saved day in your time zone. Select the
 draft at the suggested time on the right channel. If the time has passed,
 choose a future time in the editor. Check every word, all replies, links and
 media, the destination account and the time before choosing **Schedule** there.
-Opening the calendar sends only the day range and view. It never schedules a post.
+Only a verified match is highlighted. **View day** alone cannot identify the
+draft. Stop if the match is unclear. Opening Calendar never schedules a post.
 
 The connector lives in
 `libraries/nestjs-libraries/src/ours/connector`,
@@ -158,30 +167,26 @@ The connector lives in
   the assistant reading the business profile (read-only, on by default, as
   chosen on 09/12/2026). `OURS_UPSTREAM_MCP=true` keeps upstream's MCP
   routes (`/mcp`, `/mcp/:apiKey`, `/mcp-oauth*`) running beside ours; they are off
-  while ours is on, because both accept the same OAuth tokens and upstream's
-  offers tools we don't (AI images and video, connecting channels, changing
-  scheduled posts).
+  while ours is on. Upstream offers tools we don't (AI images and video,
+  connecting channels, changing scheduled posts). Assistant tokens are
+  confined to the connector.
 - **Address.** `NEXT_PUBLIC_BACKEND_URL` + `/connector`, so
   `https://app.kanosena.com/api/connector` on the live site.
-- **Which apps (checked 09/12/2026).** The page has a tab for each:
-  - *Claude* (claude.ai and Claude Desktop, every plan; Free allows one custom
-    connector): "Add to Claude" opens Claude's add-connector form with the name
-    and address filled in.
-  - *ChatGPT* (web only): Plugins > plus > "Add custom MCP server", name,
-    address, OAuth, tick "I understand and want to continue", "Create as a
-    plugin". There is no link that fills the form in, so "Open ChatGPT" opens
-    `chatgpt.com/plugins` and the page shows the address with a Copy button.
-    OpenAI gives full MCP, including tools that save things, only to
-    Business, Enterprise and Edu (Pro gets read and fetch only; OpenAI's help
-    page says nothing about Plus or Free), and the page says so. Reaching every ChatGPT plan means publishing a ChatGPT app through
-    OpenAI's review; `OPENAI_APP_CHALLANGE` (upstream's spelling) answers its
-    domain check at `/.well-known/openai-apps-challenge` while upstream's MCP
-    is off, and the Worker sends that path to the backend.
-  - *Other apps*: Le Chat (Mistral), Claude Code, Cursor, VS Code, Gemini CLI
-    and the like, with the address. The Gemini app's own custom apps are
-    US-only (18+, personal accounts), so they are not offered to UK owners.
-- **Sign-in.** Upstream's OAuth server (dynamic client registration, PKCE,
-  `pos_` tokens), with our discovery documents and our consent screen at
+- **Public installation guide.** Link owners to [AI assistant setup](https://app.kanosena.com/ai-assistants.html)
+  after deploying these routes. [Plain text](https://app.kanosena.com/ai-assistants.txt)
+  is the generic MCP prompt. Both use the public page group's top-level file
+  convention and read only connector configuration. Make the feature and
+  profile flags and public backend URL available to the frontend server too.
+  When disabled or missing a secure address, the guide withholds setup and
+  the text request returns 404. The signed-in page uses the existing overview.
+- **Setup and review.** Choose a client and copy one prompt. The assistant
+  shows one post in chat first using public facts the owner supplies. The prompt asks
+  before saving and leaves sign-in, consent and scheduling to the owner.
+  This is guidance to the client. The server still enforces the draft-only
+  boundary. See [installation sources, directory copy and review cases](docs/assistant-directories.md)
+  for client permissions, OAuth limitations and evidence still needed.
+- **Sign-in.** Upstream's OAuth server (dynamic client registration and
+  PKCE), with our discovery documents and our consent screen at
   `/oauth/authorize-connector`. Upstream builds its discovery URLs with
   `new URL('/path', backend)`, which drops `/api`, so ours computes them
   itself. The documents live at the site root
@@ -193,45 +198,69 @@ The connector lives in
   (`authorization_response_iss_parameter_supported`); ChatGPT's newer fixed
   callback needs that. Client ID metadata documents (CIMD) are not supported;
   every app above falls back to dynamic registration.
-  Only `pos_` OAuth tokens work here, never an organisation API key.
-  While the connector is on, a token given to a self-registered app works only
-  here: the public API refuses it (`connectorOnlyToken()`, one logged line in
-  `public.auth.middleware.ts`), so the consent screen's "it can't change or
-  delete scheduled posts" holds. The consent screen names where upstream really
-  sends the owner back: the checked address of a self-registered app, or the
-  address saved on any other app.
-- **Tools.** The assistant can list channels, check their rules, look up
-  platform details, read calendar posts and media, check media status and
-  upload media from a public link. “Read business profile” returns checked
-  facts with sources and style notes when shared. It excludes demo facts.
-- **Save drafts for calendar review.** `integrationSchedulePostTool` accepts
+  Only dedicated assistant consent grants access. Ordinary OAuth tokens,
+  organisation API keys and legacy grants without tool binding cannot access
+  the connector. Earlier draft access needs fresh sign-in and explicit consent.
+  Old permissions are never remapped. Sign-in precedes tool discovery.
+  Existing tool-bound read access stays valid for the same resource, membership
+  and read tools. The one-use code and bearer bind the exact approved tools.
+  A change to those tools requires reconnection while the set differs.
+  Reload any open consent page after the upgrade or a competing approval.
+  The consent screen shows the checked return address of a self-registered
+  app or the address saved on any other app.
+- **Tools.** The assistant can list channels, check their rules, read calendar
+  posts and media and check media status. The assistant may request read
+  and write together. Choose **Allow access** with no ticks for read-only.
+  Even this can share unpublished team data with the app and its provider.
+  With both scopes requested, **Allow draft saves** adds saves and enabled Discord
+  channel and Pinterest board lookups. Two further choices, initially off,
+  allow permanent draft deletion and public media import independently
+  where available. Neither is needed for saving. Import contacts the source
+  and creates a copy anyone with the link can see. Adjustment can replace it.
+  Even without import, saving can fetch media URLs during validation and
+  send eligible links and the business ID to a shortening service when enabled.
+  Redirects may persist even if a save fails. The starter uses `shortLink: false`.
+  The writer can stop a running workflow with the saved post ID. It starts
+  no publishing workflow.
+  “Read business profile” returns checked facts with sources and style notes
+  when shared. It excludes demo facts.
+- **Save drafts for calendar review.** `saveDraftsForReview` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before
   any draft is written. The underlying writer saves replies separately, so
   the owner could otherwise open an incomplete draft. Add replies in the editor.
-  The tool returns `waiting_for_review`, a signed-in `reviewAt` link to AI
-  assistants and any warnings. Clients should refresh their tool definitions
-  to replace `approveAt` and the public `previewUrl`.
+  The starter asks for separate confirmation, then saves one item. Report
+  only matching `waiting_for_review` results. Preserve the exact `reviewAt`
+  including its fragment (top level for one result, per item for several).
+  Explain errors and warnings. A save can persist after failure. Check Calendar
+  before any new request and never retry automatically.
 - **Scheduling.** Saving needs a running plan or trial and uses no scheduling
   allowance. The connector forces draft saves, and the existing direct posting
   gate in `PostsService.createPost` still applies. The old signed-in
   `POST /ours/connector/posts/:group/approve` always returns 410. Only the
   calendar editor handles scheduling and its normal checks.
-- **Delete an assistant draft.** The tool and screen can delete a draft saved
-  by any connected assistant in this business, including its replies. The
+- **Delete an assistant draft.** The separately authorised
+  `deleteWaitingAssistantDraft` and the signed-in screen can permanently
+  remove a waiting draft saved by any assistant in this business, including
+  past connections and replies. Media and shortened links remain. The
   transaction checks that each row is still an unchanged draft at the write.
   It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
-- **Disconnecting.** "Connected apps" on the same page revokes the app's token
-  straight away (upstream's `revokeApp`). Settings > Apps lists it too.
-- **Live site.** On since 10/12/2026: `"OURS_MCP_CONNECTOR": "true"` in the `vars` in
-  `ours/deploy/cloudflare/wrangler.jsonc` (remove it and deploy to turn it off), and
-  `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`
-  so only those web apps can register a callback (apps on the owner's own
-  computer, like Claude Code, still can), then run "Deploy to Cloudflare (ours)".
+- **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
+  disconnect under **AI assistants → Connected apps** in the right business.
+  Reconnect and start a fresh session to choose different permissions.
+  Approval replaces the grant for the same client registration, member and business.
+  A new client registration can leave a separate connection in place.
+  Compare **Ref** and recorded permissions for entries with the same name.
+  These do not confirm a working connection. Disconnect unwanted entries
+  before reconnecting, including all indistinguishable ones for that app.
+- **Hosted configuration.** The existing connector flag predates v2.
+  `ours/deploy/cloudflare/wrangler.jsonc` sets `"OURS_MCP_CONNECTOR": "true"`
+  and `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`.
+  Desktop apps can also register local callbacks. This does not confirm live v2 support.
 - **Tests.** Run `pnpm exec vitest run --config ours/vitest.config.mts connector`
-  for the controller, tool, repository, calendar link and consent tests. The
-  whole sign-in was also run in a browser against a local stack behind a proxy
+  for the controller, tool, repository, calendar link and consent tests. An
+  earlier sign-in flow was also run in a browser against a local stack behind a proxy
   that copies the Worker's routing, once each the way Claude, ChatGPT (both
   callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
   and `state` on the way back, token, tools, cancel.
@@ -605,13 +634,13 @@ Settings (all optional):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OURS_BILLING_MODE` | `off` | `test`: admins switch plan on `/plan`, no payment, labelled "Test mode". `stripe`: admins pay through Stripe (below). `off`: the screen asks the owner to email us (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`). |
+| `OURS_BILLING_MODE` | `off` | `test` lets admins try plans locally. [`autumn-sandbox`](docs/autumn-sandbox.md) connects a single fictional local business to Autumn for trial, plan and shared credit tests. `stripe` uses Stripe (below). `off` directs the owner to email us (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`). |
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
-| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Optional `bpc_…` id of a customer portal set up for our plans. Stripe's default portal settings are used otherwise. |
+| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Verify a separate `bpc_…` ID before offering plan switches. Management always checks the default portal separately. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
-| `OURS_CURRENCY` | `GBP` | Currency the prices are shown in. |
+| `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |
 | `OURS_VAT_REGISTERED` | `false` | `true` shows prices as "+ VAT" with the VAT-inclusive figure. |
 | `OURS_VAT_RATE` | `0.2` | VAT rate used when registered. |
 
@@ -627,33 +656,65 @@ permissions (`pages_manage_metadata`, `pages_messaging`,
 
 ### Payments with Stripe (`OURS_BILLING_MODE=stripe`)
 
-Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
-`PlanService.stripeWebhook` / `syncStripeSubscription`.
+The [Stripe adapter](../libraries/nestjs-libraries/src/ours/plans/plan.stripe.ts)
+handles Checkout, the portal and payment checks. `PlanService.paymentWebhook`
+applies each decision through `applyBillingUpdate`. Keep checkout closed until
+the [Stripe rollout checklist](docs/stripe-rollout.md) passes.
 
-- **First plan:** Stripe Checkout, a monthly subscription. The plan changes
-  only when Stripe's webhook says the subscription is active, never on the
-  redirect back. `/plan?checkout=success` waits for it (up to a minute).
-- **Changing plan while paying:** Stripe's customer portal shows the prorated
-  amount and confirms. **Card, invoices and cancelling:** the same portal
-  (`GET /ours/plan/billing`).
-- **Cancelled or unpaid:** at the end of the paid period the plan ends. New
-  work stops with "Your plan ended on DD/MM/YYYY…", and posts already
-  scheduled still go out (same as an ended trial). An unpaid or paused
-  subscription comes back when it is paid or resumed; a cancelled one never
-  does.
-- **Prices** are found by lookup key `ours_plan_<key>_monthly` (`starter`,
-  `growth`, `pro`). Checkout refuses if Stripe's amount, currency or interval
-  differs from `plans.config.ts`, so a customer is never charged a price we
-  don't show. Changing a price means a new Stripe price with the same lookup
-  key (`transfer_lookup_key`) and the new amount in `plans.config.ts`.
-- **Webhook:** `POST <backend>/ours/stripe/webhook` (on the live site
-  `https://app.kanosena.com/api/ours/stripe/webhook`). Events:
-  `checkout.session.completed`, `customer.subscription.created`,
-  `customer.subscription.updated`, `customer.subscription.deleted`. The
-  code also handles `checkout.session.expired`, but the endpoint isn't
-  subscribed to it (see "What stays manual" below).
-  Each is checked against `OURS_STRIPE_WEBHOOK_SECRET`, and the
-  subscription is read fresh from Stripe, so order and repeats don't matter.
+- **First payment and upgrades** require a fresh, active subscription with
+  `metadata.organizationId`, one eligible item and a fully paid latest invoice.
+  One paid allocation to a PaymentIntent or charge must cover the bill.
+  Customer, subscription, item, price, period, currency and mode must agree.
+  A prorated upgrade needs one new debit and one linked credit. Each credit
+  must identify the exact debit on a previous paid invoice, back to the
+  original monthly charge (up to two prior invoices).
+  The redirect to `/plan?checkout=success` only waits for confirmation.
+- **Pending or unverifiable payments** give no new allowance. This includes
+  `trialing`, `past_due`, collection on hold, a pending update, a zero bill
+  and a payment marked paid outside Stripe. The last allowance, usage and
+  billing date stay in place. Payment can arrive later through `invoice.paid`
+  without another subscription update. A paid switch keeps that month's use.
+  Unsupported changes such as credit-only downgrades need reconciliation or
+  a later qualifying paid cycle.
+- **Ends** apply without checking a price or payment. `unpaid` and `paused`
+  can recover after a verified payment. `canceled` and `incomplete_expired`
+  are permanent. Existing scheduled posts still go out.
+- **Prices** use `ours_plan_<key>_monthly` for `starter`, `growth` and `pro`.
+  Checkout, app-initiated switches and grants require the configured amount
+  and currency, matching test or live mode, one licensed unit billed per unit
+  every month, and no quantity transformation or custom amount. A purchase
+  needs an active price. Archiving alone leaves an existing paid subscription
+  valid. Moving a lookup key can break recognition of the old price. Reconcile
+  existing subscribers before replacing any price.
+- **Switches** require a fresh subscription read and the same payment
+  evidence as a grant, including earlier credited invoices. An unresolved
+  payment leads to management only. Use a distinct product for each plan.
+- **Management** at `GET /ours/plan/billing` is available to admins with a
+  linked subscription or a first subscription bound by a signed Checkout
+  completion. The latter leaves the trial, usage and closure hold unchanged
+  while payment is unresolved. Opening the page checks the subscription
+  and customer against the business and billing mode. The default portal
+  must be readable, active, allow cancellation and disable subscription
+  updates. The app pins that configuration for management, including during
+  trial-only rollback. Without a separate ID, Stripe [uses the default
+  configuration](https://docs.stripe.com/api/customer_portal/sessions/create)
+  for switch confirmations too. Keep switches closed until a separate
+  configuration has passed a [hosted confirmation](https://docs.stripe.com/customer-management/portal-deep-links)
+  in the intended sandbox. Check the offered products, monthly prices,
+  quantity of one and treatment of prorations. Verify a declined switch
+  leaves access unchanged and cancellation remains available.
+- **Webhook** at `POST <backend>/ours/stripe/webhook` (public app path
+  `https://app.kanosena.com/api/ours/stripe/webhook`) needs
+  `checkout.session.completed`, `invoice.paid`, `customer.subscription.created`,
+  `customer.subscription.updated` and `customer.subscription.deleted`.
+  Verify `checkout.session.expired` separately for automatic expiry handling.
+  Match the endpoint to the installed Stripe SDK's `2026-02-25.clover` API
+  version. Verify delivery and version before rollout. Each event must pass
+  the raw-body signature check against `OURS_STRIPE_WEBHOOK_SECRET`.
+  A signed paid invoice supplies only a subscription reference from
+  `parent.subscription_details.subscription` or the older top-level
+  `subscription`. Conflicting or malformed references are ignored. All grant
+  evidence comes from fresh reads, including on duplicate deliveries.
   Deliveries handled at the same time, by any number of processes, are
   applied one at a time per organisation, in the order Stripe was read. Each
   notes the organisation's `billingRevision` before reading Stripe, and is
@@ -720,20 +781,21 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   `endedRevision` so an interrupted recovery forces in-flight unpaid reads
   to retry; and Stripe keeps no `unpaid_at` timestamp, so an unpaid end is
   dated only when observed before cancellation.
-  It never throws; a failure answers 500 and Stripe retries. A second live
-  subscription for one organisation, a subscription named by another
-  organisation, or a price we don't know, is logged as an error for a person
-  to check.
+  Read or storage failures return 500 for redelivery. Unverified active
+  payments (including unknown prices) are acknowledged with a warning and
+  require investigation. Check duplicate subscriptions and ownership errors
+  separately.
 - **One Stripe customer per organisation**, tagged
-  `metadata.organizationId`. A new checkout first looks for it and its live
-  subscription, so a second click or tab opens the portal instead of a
-  second subscription. Paused, cancelled and unpaid subscriptions end the
-  plan on the date Stripe ended them: `ended_at`, or `canceled_at` once
+  `metadata.organizationId`. When the app finds a live subscription, it
+  checks the proposed switch before opening the portal. A failed check
+  stops the change without creating a second subscription.
+  Paused, cancelled and unpaid subscriptions end the plan on the date
+  Stripe ended them, using `ended_at`, or `canceled_at` once
   cancelled, or `trial_end` once paused. Stripe keeps no date for unpaid, so
   that end dates from the first read that saw it, and the date stays the
   same whichever delivery is saved first. Later reads of the same end, a
   cancellation after an unpaid month included, keep its first date until
-  the subscription is paid for or resumed. A plan that ended before
+  a fresh read verifies an active, paid subscription. A plan that ended before
   `ours_billing_subscription` existed (12/12/2026) keeps its end date the
   same way.
 - **Legacy subscription ownership (plans from before 12/12/2026):** before
@@ -779,11 +841,10 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   subscription, read fresh from Stripe, has been applied for the same
   business (`decided` on its `ours_billing_subscription` row): at once if
   one already was, or with that decision, in whichever order they arrive,
-  across restarts. A first payment still going through (`incomplete`) or a
-  price we don't know leaves the row waiting until Stripe's later event
-  for that subscription (paid up, cancelled or expired) is applied. A
-  subscription event on its own settles only a row a completion tied to
-  it; a paid-up read kept without being applied, or a subscription the plan
+  across restarts. An unverified payment or unknown price leaves the row
+  waiting for a later decision. A subscription event or `invoice.paid`
+  can settle only a row that completion tied to that subscription.
+  A paid-up read kept without being applied, or a subscription the plan
   moved off, settles none. The last check marks the businesses closed
   (`closedAt`) in the same step, and no payment page opens for them after
   that. A subscription confirmed for a closed business gives it no plan and
@@ -842,10 +903,9 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
   attempt's hold is never cleared. Leave `closedAt` as it is (a closed
   business goes with the next deletion). The owner can then delete their
   account again, or pay. Write down what was checked.
-- **What stays manual:** the webhook endpoint isn't subscribed to
-  `checkout.session.expired`. The code handles it, but subscribing the
-  endpoint to it changes Stripe's configuration and needs separate approval
-  first. Until then a page left unpaid holds deletion until a person checks.
+- **Manual expiry checks** remain necessary until delivery of
+  `checkout.session.expired` is verified. Changing the endpoint needs separate
+  approval. Without delivery a page left unpaid holds deletion until a person checks.
   Nothing here assumes a page has expired after any set time: Stripe decides
   how long each one stays open, and it can be paid until it closes. Pages
   opened before this release, a page Stripe failed to open or whose row
@@ -986,17 +1046,12 @@ Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
 - **VAT:** with `OURS_VAT_REGISTERED=true`, Checkout adds VAT with Stripe Tax
   (`automatic_tax`), so Stripe Tax must be set up with the UK registration
   first. Prices in Stripe stay before VAT ("exclusive").
-- **Going live:** rows still hold test subscription ids; they're treated as
-  "none" when Stripe says they don't exist, so nothing needs clearing for
-  payments. Test subscriptions on record in `ours_billing_subscription` still
-  stop that business's account being deleted until a person checks them
-  against Stripe's test mode and reconciles them as above. Don't clear them
-  in bulk: a test row and a live row look the same in the database.
-- **Setup for a new Stripe account or sandbox:** one product per plan with a
-  monthly GBP price at the plan's amount and its lookup key; a webhook
-  endpoint with the events above; the customer portal switched on, with
-  "switch plans" listing the three prices. Then set the secrets above and
-  `OURS_BILLING_MODE=stripe`.
+- **Before any new account, sandbox or live rollout**, follow the
+  [Stripe checklist](docs/stripe-rollout.md), including signed `invoice.paid`
+  delivery and hosted portal acceptance. Check test and live records in their
+  own mode. A missing subscription in one mode can still exist in the other.
+  Test rows can block account deletion and have no separate mode marker.
+  Reconcile them individually and preserve their history.
 
 To move a customer to a plan by hand while `OURS_BILLING_MODE=off`, set
 `plan` on their row in `ours_plan_subscription` (Prisma Studio) to `starter`,

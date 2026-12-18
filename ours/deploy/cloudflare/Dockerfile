@@ -33,7 +33,7 @@ COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 # Pass that on instead of nginx's own scheme (http), so app redirects stay on https.
 RUN sed -i 's/X-Forwarded-Proto \$scheme/X-Forwarded-Proto $http_x_forwarded_proto/' /etc/nginx/nginx.conf \
  && grep -q 'X-Forwarded-Proto $http_x_forwarded_proto' /etc/nginx/nginx.conf
-COPY ours/deploy/cloudflare/start.sh /app/ours/deploy/cloudflare/start.sh
+COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/prisma-push.sh /app/ours/deploy/cloudflare/
 
 # Cloudflare rejects image layers with more than 100,000 hard links, and pnpm
 # hard-links every package from its store. Install by copying, drop the store

@@ -9,8 +9,10 @@ import {
   Put,
   Query,
   Res,
+  Req, Header, // OURS (2026-12-15): private, session-bound calendar edits
 } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { calendarSession, type CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor'; // OURS (2026-12-15): bind saved drafts to the editor read
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service'; // OURS (2026-12-12): signed-in scheduling allowance
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { Organization, User } from '@prisma/client';
@@ -87,12 +89,19 @@ export class PostsController {
 
   @Post('/:id/comments')
   async createComment(
+    @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
     @Param('id') id: string,
     @Body() body: CreatePublicCommentDto,
     @RealIP() ip: string
   ) {
-    return this._postsService.createPublicComment(id, body, user.id, ip);
+    return this._postsService.createPublicComment(
+      id,
+      body,
+      user.id,
+      ip,
+      org.id
+    );
   }
 
   @Put('/comments/:commentId/resolve')
@@ -192,11 +201,14 @@ export class PostsController {
   }
 
   @Get('/group/:group')
-  getPostsByGroup(
+  // OURS (2026-12-15): return a session-bound check for each assistant root.
+  @Header('Cache-Control', 'private, no-store')
+  async getPostsByGroup(
     @GetOrgFromRequest() org: Organization,
-    @Param('group') group: string
+    @Param('group') group: string,
+    @Req() req: CalendarRequest
   ) {
-    return this._postsService.getPostsByGroup(org.id, group);
+    return this._calendar.getPostsByGroup(org.id, group, calendarSession(org.id, req)); // OURS (2026-12-15): bind the active membership
   }
 
   @Get('/:id')
@@ -216,7 +228,8 @@ export class PostsController {
   @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
   async createPost(
     @GetOrgFromRequest() org: Organization,
-    @Body() rawBody: any
+    @Body() rawBody: any,
+    @Req() req?: CalendarRequest // OURS (2026-12-15): use the verified session at save
   ) {
     // Server-side validation — never trust the client to have validated.
     const validation = await this._postsService.validatePosts(
@@ -256,7 +269,7 @@ export class PostsController {
     }
 
     const body = await this._postsService.mapTypeToPost(rawBody, org.id);
-    return this._calendar.createPost(org.id, body); // OURS (2026-12-12): reserve after validation
+    return this._calendar.createPost(org.id, body, calendarSession(org.id, req), rawBody); // OURS (2026-12-17): verify original editor text
   }
 
   @Post('/generator/draft')

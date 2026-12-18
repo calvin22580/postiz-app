@@ -18,6 +18,7 @@ const LEGAL = '/apps/frontend/src/ours/legal';
 
 const config = {
   configFile: false,
+  envDir: false,
   root: ROOT,
   logLevel: 'error',
   // the frontend's tsconfig preserves JSX for Next.js; compile it here
@@ -41,7 +42,7 @@ const PATHS = {
 // have. Keep the few boxes that matter as our own classes, drop the rest.
 function tidy(html) {
   return html
-    .replace(/ class="overflow-x-auto[^"]*"/g, ' class="table-wrap"')
+    .replace(/ class="overflow-x-auto[^"]*"/g, ' class="table-wrap" tabindex="0"')
     .replace(/ class="rounded-\[10px\] border[^"]*"/g, ' class="note"')
     .replace(/ class="font-\[600\]"/g, ' class="sub"')
     .replace(/ class="[^"]*"/g, (m) => (/"(table-wrap|note|sub)"/.test(m) ? m : ''))

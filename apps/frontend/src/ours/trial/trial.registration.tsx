@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-16): Introduce Calendar and explain what happens at expiry.
 // OURS: two-step self-service 14-day free trial sign-up screen (/auth/trial and
 // /auth when public trials are switched on).
 // Step 1 requests an 8-digit verification code via POST /auth/trial ({ email })
@@ -10,7 +11,9 @@ import { FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalSto
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
+import { TrialEarlyAccess } from './trial.early.access';
+import { useAuthReturnLink } from '../sign-in/auth.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
 import {
@@ -33,6 +36,7 @@ type TrialStep = 'email' | 'complete' | 'created';
 type SubmitError = {
   kind: TrialCompleteErrorKind;
   message: string;
+  status?: 403 | 404;
 };
 
 // Bound both the request and reading its body. An interrupted response
@@ -85,38 +89,6 @@ const secondaryButtonClass =
 const touchLinkClass =
   'inline-flex min-h-[44px] items-center text-white underline underline-offset-4 hover:text-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:rounded';
 
-function scrubTrialUrlQuery(): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  try {
-    const url = new URL(window.location.href);
-    if (url.search) {
-      // Leave same-site redirects on the shared sign-in path for the existing
-      // return URL component. Public trial links always start clean.
-      const target = url.pathname === '/auth' && url.searchParams.get('returnUrl');
-      url.search = '';
-      if (target) {
-        try {
-          const destination = new URL(target);
-          if (destination.origin === url.origin && destination.protocol === url.protocol) {
-            url.searchParams.set('returnUrl', destination.toString());
-          }
-        } catch {
-          // Ignore invalid return addresses and still clear the ad parameters.
-        }
-      }
-      window.history.replaceState(
-        window.history.state,
-        '',
-        url.pathname + url.search + url.hash
-      );
-    }
-  } catch {
-    // Ignore restricted history APIs in embedded or privacy-hardened browsers.
-  }
-}
-
 function isWarningError(kind: TrialCompleteErrorKind): boolean {
   return kind === 'disabled' || kind === 'throttled' || kind === 'unavailable';
 }
@@ -127,9 +99,13 @@ const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
-export function TrialRegistration() {
+// OURS (2026-12-17): a returning recipient can enter a code without spending another send.
+export function TrialRegistration({ allowExistingCode = false }: { allowExistingCode?: boolean }) {
   const fetch = useFetch();
-  const { getAndClear: clearReturnUrl } = useReturnUrl();
+  // OURS (2026-12-14): private refusals stay generic, even for the same 403.
+  const { publicTrials } = useVariables();
+  // OURS (2026-12-14): only an explicit return on /auth survives the query scrub.
+  const signInHref = useAuthReturnLink('/auth/login');
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -161,19 +137,8 @@ export function TrialRegistration() {
   const completeHeadingRef = useRef<HTMLHeadingElement>(null);
   const createdHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  // Clear stale post-login redirects and any upstream marketing/ad-click
-  // storage written on landing so trial sign-up stays private and clean.
+  // Keep upstream marketing data out of the trial, including on resends.
   const clearPrivacyStorage = useCallback(() => {
-    try {
-      if (
-        window.location.pathname !== '/auth' ||
-        !new URLSearchParams(window.location.search).has('returnUrl')
-      ) {
-        clearReturnUrl();
-      }
-    } catch {
-      // Ignore blocked storage in strict private browsing.
-    }
     try {
       if (typeof localStorage !== 'undefined') {
         for (const key of TRIAL_PRIVACY_STORAGE_KEYS) {
@@ -183,11 +148,10 @@ export function TrialRegistration() {
     } catch {
       // Ignore blocked storage in strict private browsing.
     }
-  }, [clearReturnUrl]);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
-    scrubTrialUrlQuery();
     clearPrivacyStorage();
     return () => {
       mountedRef.current = false;
@@ -276,12 +240,8 @@ export function TrialRegistration() {
     setStep('email');
   }
 
-  async function handleStartSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!hydrated || submittingRef.current || busy) {
-      return;
-    }
-
+  function startEmail() {
+    if (!hydrated || submittingRef.current || busy) return;
     const validation = validateTrialStartForm({ email });
     if (validation.ok === false) {
       setStartFieldErrors(validation.errors);
@@ -289,9 +249,19 @@ export function TrialRegistration() {
       emailRef.current?.focus();
       return;
     }
+    return validation.payload;
+  }
 
+  function resumeCode() {
+    const payload = startEmail();
+    if (payload) enterCode(payload.email);
+  }
+
+  async function handleStartSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const payload = startEmail();
+    if (!payload) return;
     const requestFlowId = ++flowIdRef.current;
-    const targetEmail = validation.payload.email;
     submittingRef.current = true;
     setBusy(true);
     setStartFieldErrors({});
@@ -303,7 +273,7 @@ export function TrialRegistration() {
       const outcome = await postTrial(
         fetch,
         '/auth/trial',
-        validation.payload,
+        payload,
         classifyTrialStartResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
@@ -311,11 +281,11 @@ export function TrialRegistration() {
       }
 
       if (outcome.kind === 'sent') {
-        enterCode(targetEmail);
+        enterCode(payload.email);
         return;
       }
 
-      setSubmitError({ kind: outcome.kind, message: outcome.message });
+      setSubmitError(outcome);
     } catch {
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
         return;
@@ -366,7 +336,7 @@ export function TrialRegistration() {
 
       if (outcome.kind === 'sent') {
         setResendStatus(
-          `If ${targetEmail} is new to ${brand.name}, we’ve sent a fresh 8-digit code. It expires in 10 minutes.`
+          `If ${targetEmail} is new to ${brand.name}, check your inbox or junk folder for a fresh 8-digit code. Codes expire in 10 minutes.`
         );
         return;
       }
@@ -488,13 +458,14 @@ export function TrialRegistration() {
             <span className="font-medium text-white [overflow-wrap:anywhere]">
               {requestedEmail}
             </span>{' '}
-            and your new password. You can set up your business profile
-            without a website or social accounts.
+            and your new password. Start in Calendar. You can explore it
+            before connecting a channel. To schedule your own post, you’ll
+            need a supported account you can manage.
           </p>
         </div>
 
         <Link
-          href="/auth/login"
+          href={signInHref}
           onClick={clearPrivacyStorage}
           className={primaryButtonClass}
           style={{ backgroundColor: brand.colour }}
@@ -575,7 +546,7 @@ export function TrialRegistration() {
           </p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <Link
-              href="/auth/login"
+              href={signInHref}
               onClick={clearPrivacyStorage}
               className={clsx('font-medium', touchLinkClass)}
             >
@@ -620,10 +591,11 @@ export function TrialRegistration() {
               )}
             >
               <p>{submitError.message}</p>
+              {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
               {submitError.kind === 'duplicate' && (
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
                   <Link
-                    href="/auth/login"
+                    href={signInHref}
                     onClick={clearPrivacyStorage}
                     className={clsx('font-medium', touchLinkClass)}
                   >
@@ -644,7 +616,7 @@ export function TrialRegistration() {
                 submitError.kind === 'unexpected') && (
                 <div>
                   <Link
-                    href="/auth/login"
+                    href={signInHref}
                     onClick={clearPrivacyStorage}
                     className={clsx('font-medium', touchLinkClass)}
                   >
@@ -804,6 +776,11 @@ export function TrialRegistration() {
             className="flex flex-col gap-0.5 text-xs leading-[1.55] text-white/75"
             data-testid="trial-consent"
           >
+            <p>
+              When your trial ends, new scheduling and channel connections pause.
+              We’ll still try to publish scheduled posts, including repeats, unless
+              you cancel them. You won’t be charged automatically.
+            </p>
             <p>By starting your free trial, you agree to the terms and privacy policy below.</p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <a
@@ -858,8 +835,11 @@ export function TrialRegistration() {
           Start your free trial
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
-          {brand.name} writes social media drafts from your business details. You
-          decide what to share. We’ll email you an 8-digit code if you’re new here.
+          Plan your own posts in {brand.name} Calendar and schedule them on
+          supported accounts you connect.{' '}
+          {allowExistingCode
+            ? 'Request an 8-digit code by email or enter one you already have.'
+            : 'Request an 8-digit code by email to get started.'}
         </p>
       </div>
 
@@ -883,20 +863,18 @@ export function TrialRegistration() {
             )}
           >
             <p>{submitError.message}</p>
-            {(submitError.kind === 'network' ||
+            {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
+            {/* OURS (2026-12-15): 403 can mean no more sends. On closure (404), completion is unavailable too. */}
+            {!allowExistingCode && ((publicTrials && submitError.kind === 'disabled' && submitError.status === 403) ||
+              submitError.kind === 'network' ||
               submitError.kind === 'unexpected' ||
               submitError.kind === 'unavailable' ||
               submitError.kind === 'throttled') && (
               <button
                 type="button"
                 className={clsx(touchLinkClass, 'self-start')}
-                disabled={busy}
-                onClick={() => {
-                  const checked = validateTrialStartForm({ email });
-                  if (checked.ok && !submittingRef.current) {
-                    enterCode(checked.payload.email);
-                  }
-                }}
+                disabled={!hydrated || busy}
+                onClick={resumeCode}
               >
                 I already have a code
               </button>
@@ -907,7 +885,7 @@ export function TrialRegistration() {
               submitError.kind === 'validation') && (
               <div>
                 <Link
-                  href="/auth/login"
+                  href={signInHref}
                   onClick={clearPrivacyStorage}
                   className={clsx('font-medium', touchLinkClass)}
                 >
@@ -964,13 +942,23 @@ export function TrialRegistration() {
         >
           {busy ? 'Sending code…' : 'Send my code'}
         </button>
+        {allowExistingCode && submitError?.status !== 404 && (
+          <button
+            type="button"
+            className={clsx(touchLinkClass, 'self-center')}
+            disabled={!hydrated || busy}
+            onClick={resumeCode}
+          >
+            I already have a code
+          </button>
+        )}
       </form>
 
       <div className="border-t border-white/10 pt-3 text-center text-sm text-white/80">
         <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
           <span>Already have an account?</span>
           <Link
-            href="/auth/login"
+            href={signInHref}
             onClick={clearPrivacyStorage}
             className={clsx('font-medium', touchLinkClass)}
           >

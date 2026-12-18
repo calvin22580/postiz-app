@@ -13,6 +13,8 @@ import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.s
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { allowancePeriod, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
+import { calendarEdit } from '@gitroom/frontend/ours/calendar/calendar.edit';
 import { CalendarPlanGuard } from './calendar.plan.guard';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
@@ -41,12 +43,13 @@ const body = (type: string, ...posts: ReturnType<typeof channel>[]) =>
   ({ type, date, tags: [] as never[], shortLink: false, posts, organizationId: 'ignored' });
 const stored = (id: string, state: State, parentPostId: string | null = null) => ({
   id, organizationId: org.id, state, group: id + '-group', integrationId: 'a', parentPostId, deletedAt: null as Date | null,
-  updatedAt: new Date(0), integration: { providerIdentifier: 'sandbox' }, batchId: '',
+  creationMethod: 'WEB', updatedAt: new Date(0), integration: { providerIdentifier: 'sandbox' }, batchId: '',
 });
 
 function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const plan = { plan: 'trial', startedAt: new Date(), trialEndsAt: new Date('2100-01-01'), paymentProvider: 'none' };
   const usage = {
+    findMany: async () => [] as never[],
     upsert: vi.fn(),
     updateMany: vi.fn(async ({ where, data }) => {
       expect(where).toMatchObject({ organizationId: org.id, metric: 'postsScheduled', period: allowancePeriod(plan).key });
@@ -66,10 +69,28 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const beforeSave = vi.fn();
   const onWrite = vi.fn();
   let serial = 0;
+  const member = {
+    id: 'original-membership', userId: 'owner', updatedAt: new Date(1),
+    user: { updatedAt: new Date(2) }, organization: { updatedAt: new Date(3) },
+  };
+  const access = {
+    userOrganization: { findFirst: vi.fn(async () => member), updateMany: vi.fn(async () => ({ count: 1 })) },
+    user: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    organization: { updateMany: vi.fn(async () => ({ count: 1 })) },
+  };
   const database = (target: typeof rows) => ({
+    ...access,
+    integration: { findMany: async ({ where }: any) => where.id.in.map((id: string) => ({ id, providerIdentifier: 'sandbox' })) },
+    oursFacebookPilot: { findFirst: async (): Promise<null> => null },
+    oursFacebookIntent: { findFirst: async (): Promise<null> => null }, // OURS (2026-12-17): unenrolled fixture
+
+    oursPlanSubscription: model.oursPlanSubscription, // OURS (2026-12-17): write-time plan read
     post: {
       findMany: async ({ where }: any) => [...target.values()].filter(
-        (p) => p.organizationId === where.organizationId && where.id.in.includes(p.id)
+        (p) => p.organizationId === where.organizationId && (where.group ? p.group === where.group :
+          where.OR[0].id.in.includes(p.id) ||
+          (p.creationMethod === 'MCP' && !p.parentPostId && !p.deletedAt && where.OR[1].group.in.includes(p.group))
+        )
       ),
       findUnique: async ({ where }: any) => {
         const row = target.get(where.id);
@@ -140,13 +161,15 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const repository = new PostsRepository(db, db, db, db, db, db, { decryptFields: (row: unknown) => row } as never);
   const provider = { checkValidity: () => true, maxLength: () => 100 };
   const integrations = { getIntegrationById: async (_org: string, id: string) => ({ id, providerIdentifier: 'sandbox' }) };
+  const media = { getMediaById: async (id: string) => ({ id, status: 'ready', path: 'https://media.invalid/ready.jpg' }) };
   const posts = new PostsService(
     repository, { getSocialIntegration: () => provider } as never, integrations as never,
-    null, null, null, null, null, null
+    media as never, null, null, null, null, null
   );
   const workflow = vi.spyOn(posts, 'startWorkflow').mockResolvedValue(undefined);
-  const calendar = new CalendarService(posts, new CalendarRepository(db, transaction as never), plans);
-  const guard = new CalendarPlanGuard(new Reflector(), plans, posts);
+  const store = new CalendarRepository(db, transaction as never);
+  const calendar = new CalendarService(posts, store, plans);
+  const guard = new CalendarPlanGuard(new Reflector(), plans, posts, store);
   const controller = new PostsController(posts, calendar, null, null);
   const save = async (input: ReturnType<typeof body>) => {
     const request = { method: 'POST', org, body: input };
@@ -158,10 +181,24 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
     return controller.changeDate(org, id, date, action);
   };
-  return { save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
+  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
 }
 
 describe('signed-in calendar scheduling', () => {
+  it('rejects malformed save IDs and incomplete keyed batches before any reservation', async () => {
+    const app = setup();
+    const valid = '63a54213-200d-4029-bf4f-c37e2349f1f0';
+    const keyed = (calendarSaveId: unknown) => ({ ...channel(), calendarSaveId });
+    for (const id of [null, '', 1, [valid], valid.toUpperCase(), valid + ' ', valid.replace('-4', '-3'), valid.replace('-b', '-f')]) {
+      await expect(app.save(body('schedule', keyed(id)))).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(app.save(body('schedule', keyed(valid), channel('other', 'b')))).rejects.toMatchObject({ status: 400 });
+    await expect(app.save(body('schedule', keyed(valid), keyed(valid)))).rejects.toMatchObject({ status: 400 });
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
   it('enforces the same trial allowance as weekly approvals on every new queue entry', async () => {
     const app = setup(0, stored('draft', 'DRAFT'), stored('failed', 'ERROR'), stored('live', 'PUBLISHED'));
     for (let i = 0; i < limit; i++) await app.plans.claim(org.id, 'postsScheduled');
@@ -382,5 +419,134 @@ describe('signed-in calendar scheduling', () => {
     await expect(app.save(body('schedule', channel('new')))).rejects.toThrow('free trial ended');
     await app.save(body('schedule', channel('queued')));
     expect(app.used()).toBe(1);
+  });
+});
+
+// The ordinary editor reads the group once, then sends separate requests
+// for each save type. Guard even a draft-only request and an old client.
+describe('signed-in Calendar edits of assistant posts', () => {
+  const request = (id = 'owner', auth = 'first') => ({
+    user: { id, sessionsValidAfter: null }, cookies: { auth }, headers: { auth: 'ignored' },
+  }) as unknown as CalendarRequest;
+
+  async function editor(state: State = 'DRAFT') {
+    const initial = { ...stored('assistant', state), creationMethod: 'MCP', group: 'editor-group' };
+    const app = setup(0, initial);
+    const data = await app.controller.getPostsByGroup(org, initial.group, request());
+    const loaded = JSON.parse(JSON.stringify(data));
+    const input = (type: string) => body(type, ...calendarEdit([channel(initial.id)], [loaded]));
+    const save = (type: string, req = request()) => app.controller.createPost(org, input(type), req);
+    return { ...app, initial, input, save, loaded };
+  }
+
+  it.each(['draft', 'update', 'schedule', 'now'])('refuses stale %s before any channel consumes a place', async type => {
+    const app = await editor();
+    const next = { ...app.initial, state: 'QUEUE' as const };
+    app.rows.set(next.id, next);
+    const input = app.input(type);
+    input.posts.unshift(channel('new', 'b'));
+    await expect(app.controller.createPost(org, input, request())).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining('Copy your edits'),
+    });
+    expect(app.rows.get(next.id)).toEqual(next);
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it.each(['DRAFT', 'QUEUE', 'PUBLISHED', 'ERROR'] as const)('refuses old date requests for %s assistant posts', async state => {
+    const app = await editor();
+    app.rows.set('assistant', { ...app.initial, state });
+    for (const action of ['schedule', 'update', undefined] as const) {
+      await expect(app.controller.changeDate(org, 'assistant', date, action)).rejects.toMatchObject({
+        status: 409, message: expect.stringContaining('editor'),
+      });
+    }
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('resolves media on the opened version without repairing the assistant post', async () => {
+    const initial = { ...stored('assistant', 'DRAFT'), creationMethod: 'MCP', group: 'editor-group',
+      image: JSON.stringify([{ id: 'missing' }, { id: 'replaced', path: 'https://media.invalid/old.jpg' }]) };
+    const app = setup(0, initial);
+    const group = await app.controller.getPostsByGroup(org, initial.group, request());
+    expect(group.posts[0].image.map(item => item.path)).toEqual(Array(2).fill('https://media.invalid/ready.jpg'));
+    expect(app.onWrite).not.toHaveBeenCalled();
+    await app.controller.createPost(org, body('draft', ...calendarEdit([channel(initial.id)], [group])), request());
+    expect(app.onWrite).toHaveBeenCalledOnce();
+  });
+
+  it('refuses an old editor after rejoining or changing content in the same millisecond', async () => {
+    const app = await editor();
+    app.access.userOrganization.findFirst.mockResolvedValueOnce({ ...app.member, id: 'new-membership' });
+    await expect(app.save('schedule')).rejects.toMatchObject({ status: 409 });
+    const changed = { ...app.initial, content: 'A newer edit' };
+    app.rows.set(changed.id, changed);
+    await expect(app.save('schedule')).rejects.toMatchObject({ status: 409 });
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it.each(['userOrganization', 'user', 'organization'] as const)('rolls back and refunds a lost %s check', async key => {
+    const app = await editor();
+    app.access[key].updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(app.save('schedule')).rejects.toMatchObject({ status: 409 });
+    expect(app.rows.get(app.initial.id)).toEqual(app.initial);
+    expect(app.refund).toHaveBeenCalledOnce();
+    expect(app.used()).toBe(0);
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('requires the exact version, business, account and sign-in, even if still a draft', async () => {
+    const app = await editor();
+    for (const req of [request('member'), request('owner', 'second'), request('owner', '')]) {
+      await expect(app.save('draft', req)).rejects.toMatchObject({ status: 409 });
+    }
+    await expect(app.controller.createPost({ ...org, id: 'other' }, app.input('draft'), request()))
+      .rejects.toMatchObject({ status: 409 });
+    app.rows.set(app.initial.id, { ...app.initial, updatedAt: new Date(1) });
+    await expect(app.save('draft')).rejects.toMatchObject({ status: 409 });
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('refuses missing checks, a group sweep or a stored root posted as a reply', async () => {
+    const app = await editor('QUEUE');
+    for (const part of [channel('assistant'), channel('new'), channel('new', 'b', 'assistant')]) {
+      await expect(app.controller.createPost(org, body('draft', part), request())).rejects.toMatchObject({ status: 409 });
+    }
+    expect(app.onWrite).not.toHaveBeenCalled();
+  });
+
+  it('keeps separate channel checks and leaves new and duplicate forms alone', async () => {
+    const { loaded } = await editor();
+    const other = { integration: 'b', posts: [{ id: 'second' }], calendarCheck: 'other' };
+    const duplicate = { ...channel('fresh'), group: 'fresh-group' };
+    expect(calendarEdit([duplicate], [])).toEqual([duplicate]);
+    expect(calendarEdit([channel('fresh', 'c')], [loaded, other])).toEqual([channel('fresh', 'c')]);
+    expect(calendarEdit([channel('local-id', 'b', 'reply')], [loaded, other])[0]).toMatchObject({
+      calendarCheck: 'other', value: [{ id: 'second' }, { id: 'reply' }],
+    });
+    expect(calendarEdit([channel('assistant')], [other, loaded])[0]).toMatchObject({ calendarCheck: loaded.calendarCheck });
+  });
+
+  it.each(['draft', 'schedule'])('rechecks the root inside the %s transaction and returns any place', async type => {
+    const app = await editor();
+    app.beforeSave.mockImplementationOnce(() =>
+      app.rows.set(app.initial.id, { ...app.initial, updatedAt: new Date(1) }));
+    await expect(app.save(type)).rejects.toMatchObject({ status: 409 });
+    expect(app.beforeSave).toHaveBeenCalledOnce();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.used()).toBe(0);
+  });
+
+  it('allows a newly opened scheduled post to return to drafts deliberately', async () => {
+    const app = await editor('QUEUE');
+    await app.save('draft');
+    expect(app.rows.get(app.initial.id)?.state).toBe('DRAFT');
+    expect(app.used()).toBe(0);
   });
 });

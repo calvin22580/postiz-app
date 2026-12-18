@@ -1,10 +1,11 @@
 'use client';
+// OURS (2026-12-16): Offer Calendar before profile setup or a first week of drafts.
 // OURS: "Your posts for next week", the review screen. Captions written from
 // the business profile, grouped by day. Each one waits for the owner, who can
 // approve, edit, rewrite or reject it (Milestone 5). Nothing is scheduled
 // until they approve it: on a Sandbox channel, or with OURS_REAL_CHANNEL_POSTS
 // on, on the business's own channel for each platform.
-import { FC, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FC, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSWRConfig } from 'swr';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
@@ -89,9 +90,22 @@ const UnconfirmedStart: FC<{ org: string; checking: boolean }> = ({ org, checkin
   );
 };
 
+// OURS (2026-12-15): override the global !important outline reset only
+// inside this scroller. Leave a gap around filled buttons in both themes.
 const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
-    <div className="max-w-[820px] mx-auto flex flex-col gap-[28px]">{children}</div>
+  <div
+    onFocus={({ target, currentTarget }) => {
+      // The browser can scroll just the control into view, clipping its outline.
+      if (target.tabIndex < 0 || !target.matches(':focus-visible')) return;
+      const control = target.getBoundingClientRect();
+      const page = currentTarget.getBoundingClientRect();
+      if (control.top < Math.max(page.top, 0) + 6 || control.bottom > Math.min(page.bottom, window.innerHeight) - 6) {
+        target.scrollIntoView?.({ block: 'center' });
+      }
+    }}
+    className="flex-1 bg-newBgColorInner overflow-auto scroll-p-[6px] p-[40px] mobile:p-[16px] [&_:focus-visible]:![outline:3px_solid_var(--new-btn-text)] [&_:focus-visible]:outline-offset-2"
+  >
+    <div className="max-w-[820px] mx-auto flex flex-col gap-[16px] mobile:gap-[12px]">{children}</div>
   </div>
 );
 
@@ -121,7 +135,7 @@ const PrimaryButton: FC<{
     onClick={onClick}
     disabled={disabled}
     className={clsx(
-      'h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] whitespace-nowrap',
+      'min-h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
       disabled && 'opacity-60'
     )}
   >
@@ -150,43 +164,96 @@ const channelsFor = (channels: CaptionChannel[], platform: Caption['platform']) 
   ...channels.filter((c) => !c.platform),
 ];
 
+type ChannelPicks = Partial<Record<Caption['platform'], { id: string; choice?: string }>>;
+type ReportChoice = (platform: Caption['platform'], id: string, choice?: string) => void;
+
+const selectedChannel = (options: CaptionChannel[], picked?: { id: string }) =>
+  picked ? options.find((c) => c.id === picked.id) : options[0];
+
 // Picks from the channel's own list (its Discord channels, its Pinterest
 // boards) before its posts can be approved.
 const ChoiceSelect: FC<{
   channel: CaptionChannel;
   choose: { list: string; label: string };
-  value: string;
-  onChange: (value: string) => void;
-}> = ({ channel, choose, value, onChange }) => {
-  const { data, error, isLoading } = useChannelChoices(channel.id, choose.list);
-  if (isLoading) {
-    return <span className="text-textItemBlur">Loading…</span>;
-  }
-  if (error || !data) {
-    return (
-      <span className="text-textItemBlur">
-        We couldn’t load the {choose.label} list. Try connecting {channel.name} again from{' '}
-        <Link href="/launches" className="underline">
-          your calendar
-        </Link>
-        .
-      </span>
-    );
-  }
+  platform: Caption['platform'];
+  checkingChannels: boolean;
+  report: ReportChoice;
+}> = ({ channel, choose, platform, checkingChannels, report }) => {
+  const [choice, setChoice] = useState<{ id: string; name: string }>();
+  const { data, error, isLoading, isValidating, mutate } = useChannelChoices(channel.id, choose.list, platform);
+  const status = useRef<HTMLSpanElement>(null);
+  const picker = useRef<HTMLSelectElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const loading = checkingChannels || isLoading || isValidating;
+  const options = loading || error ? undefined : data;
+  // OURS (2026-12-15): remember the owner's choice during a clean refresh,
+  // but never restore it after a failure, removal or rename.
+  const selected = choice && options?.find(
+    (option) => option.id === choice.id && option.name === choice.name
+  )?.id;
+  if (choice && (error || (!loading && !selected))) setChoice(undefined);
+
+  // Only report a member of this picker's current list. Revoke it before
+  // paint when either read starts, membership is lost or the picker closes.
+  useLayoutEffect(() => {
+    report(platform, channel.id, selected);
+    return () => report(platform, channel.id);
+  }, [platform, channel.id, selected, report]);
+
+  // Keep the keyboard at this choice across a retry. Leave it alone if
+  // the owner tabs elsewhere while the provider responds.
+  useLayoutEffect(() => {
+    if (!loading && document.activeElement === status.current) {
+      (picker.current ?? retry.current)?.focus();
+    }
+  });
+
+  const notice = loading ? 'Loading…'
+    : !options ? `We couldn’t load the ${choose.label} list.`
+    : !options.length ? `No ${choose.label} is available.`
+    : !selected ? `Choose a ${choose.label} for ${channel.name}.` : '';
   return (
-    <select
-      aria-label={`${channel.name}: ${choose.label}`}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={SELECT_CLASS}
-    >
-      <option value="">Choose a {choose.label}</option>
-      {data.map((d) => (
-        <option key={d.id} value={d.id}>
-          {d.name}
-        </option>
+    <>
+      <span ref={status} role="status" tabIndex={-1} className={options?.length ? 'sr-only' : 'text-textItemBlur'}>
+        {notice}
+      </span>
+      {!loading && (!options?.length ? (
+        <span className="text-textItemBlur">
+          <button
+            ref={retry}
+            type="button"
+            className="underline"
+            aria-label={`Try again to load the ${choose.label} list for ${channel.name}`}
+            onClick={() => {
+              status.current?.focus();
+              void mutate();
+            }}
+          >
+            Try again
+          </button>{' '}
+          or reconnect {channel.name} from{' '}
+          <Link href="/launches" className="underline">
+            your calendar
+          </Link>
+          .
+        </span>
+      ) : (
+        <select
+          ref={picker}
+          aria-label={`${channel.name}: ${choose.label}`}
+          value={selected || ''}
+          onChange={(e) => setChoice(options.find((option) => option.id === e.target.value))}
+          className={SELECT_CLASS}
+        >
+          <option value="">Choose a {choose.label}</option>
+          {options.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+        </select>
       ))}
-    </select>
+    </>
   );
 };
 
@@ -195,17 +262,17 @@ const ChoiceSelect: FC<{
 const RealChannelBar: FC<{
   platforms: Caption['platform'][];
   channels: CaptionChannel[];
-  picked: Record<string, string>;
+  picked: ChannelPicks;
   pick: (platform: Caption['platform'], channelId: string) => void;
-  choices: Record<string, string>;
-  choose: (channelId: string, value: string) => void;
-}> = ({ platforms, channels, picked, pick, choices, choose }) => (
+  checkingChannels: boolean;
+  report: ReportChoice;
+}> = ({ platforms, channels, picked, pick, checkingChannels, report }) => (
   <Notice testId="captions-channel-note">
     <div className="flex flex-col gap-[10px]">
       <span className="font-[600]">Where posts go</span>
       {platforms.map((platform) => {
         const options = channelsFor(channels, platform);
-        const channel = options.find((c) => c.id === picked[platform]);
+        const channel = selectedChannel(options, picked[platform]);
         return (
           <div
             key={platform}
@@ -216,10 +283,11 @@ const RealChannelBar: FC<{
             {options.length ? (
               <select
                 aria-label={`${PLATFORMS[platform].label} posts go to`}
-                value={picked[platform] || ''}
+                value={channel?.id || ''}
                 onChange={(e) => pick(platform, e.target.value)}
                 className={SELECT_CLASS}
               >
+                {!channel && <option value="">Choose a channel</option>}
                 {options.map((c) => (
                   <option key={c.id} value={c.id}>
                     {channelLabel(c)}
@@ -242,10 +310,12 @@ const RealChannelBar: FC<{
             )}
             {channel?.choose && (
               <ChoiceSelect
+                key={JSON.stringify([channel.id, channel.name, channel.choose.list])}
                 channel={channel}
                 choose={channel.choose}
-                value={choices[channel.id] || ''}
-                onChange={(value) => choose(channel.id, value)}
+                platform={platform}
+                checkingChannels={checkingChannels}
+                report={report}
               />
             )}
           </div>
@@ -272,14 +342,14 @@ const ManualNote: FC<{ waiting: number; approvedCount: number; canConnect: boole
 }) => {
   const calendar = <Link href="/launches" prefetch={false} className="underline">your calendar</Link>;
   return (
-    <Notice testId="captions-channel-note">
+    <p className="text-[14px] leading-[1.5]" data-testid="captions-channel-note">
       {waiting > 0
-        ? <>Choose <strong>Copy text</strong>, then paste the draft into your social app. Copying doesn’t schedule or publish anything.</>
+        ? <>Choose <strong>Copy text</strong> and paste into your social app. Copying doesn’t schedule or publish anything.</>
         : approvedCount > 0
           ? <>Open {calendar} to view your approved {approvedCount === 1 ? 'post' : 'posts'}.</>
           : <>Choose <strong>Bring back</strong> on a rejected draft to edit or copy it.</>}
       {waiting > 0 && canConnect && <> To schedule posts here, connect a channel in {calendar}.</>}
-    </Notice>
+    </p>
   );
 };
 
@@ -545,6 +615,9 @@ const ReviewBar: FC<{
   manualOnly: boolean;
   batch: Batch;
 }> = ({ week, filter, setFilter, destinationFor, manualOnly, batch }) => {
+  if (!week.captions.length) {
+    return <ApproveAll batch={batch} waiting={[]} destinationFor={destinationFor} />;
+  }
   const count = (status: Filter) =>
     status === 'all' ? week.captions.length : week.captions.filter((c) => c.status === status).length;
   const filters = FILTERS.filter((f) => f.key !== 'APPROVED' || !manualOnly || count('APPROVED') > 0).map((f) =>
@@ -556,7 +629,10 @@ const ReviewBar: FC<{
   );
   return (
     <div
-      className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[16px]"
+      className={clsx(
+        'flex flex-col gap-[14px]',
+        !manualOnly && 'rounded-[18px] border border-newBorder bg-newBgColor p-[16px]'
+      )}
       data-testid="captions-review-bar"
     >
       <WeekProgress week={week} manualOnly={manualOnly} />
@@ -570,7 +646,7 @@ const ReviewBar: FC<{
             data-testid={`captions-filter-${f.key}`}
             onClick={() => setFilter(f.key)}
             className={clsx(
-              'h-[34px] px-[14px] rounded-full border text-[14px]',
+              'min-h-[36px] px-[14px] mobile:px-[10px] rounded-full border text-[14px]',
               filter === f.key
                 ? 'border-btnPrimary bg-btnPrimary text-white'
                 : 'border-newBorder hover:bg-newBgColorInner'
@@ -607,23 +683,28 @@ const WeekList: FC<{
   const manualOnly =
     !channels?.channels.length || (!channels.realEnabled && !channels.sandboxEnabled);
   const platforms = Array.from(new Set(week.captions.map((c) => c.platform)));
-  const [picked, setPicked] = useState<Record<string, string>>({});
-  const [choices, setChoices] = useState<Record<string, string>>({});
-  const channelFor = (platform: Caption['platform']) => {
-    const options = channelsFor(channels?.channels || [], platform);
-    return options.find((c) => c.id === picked[platform]) || options[0] || null;
-  };
+  const [picked, setPicked] = useState<ChannelPicks>({});
+  // Pin even the initially displayed picker, so a reordered list or removed
+  // account cannot move its posts elsewhere. Ignore a previous picker's cleanup.
+  const report = useCallback<ReportChoice>((platform, id, choice) => {
+    setPicked((all) => {
+      const current = all[platform];
+      if (current && (current.id !== id || current.choice === choice)) return all;
+      return { ...all, [platform]: { id, choice } };
+    });
+  }, []);
   const destinationFor = (caption: Caption): Destination | null => {
     if (!channels || manualOnly) return null;
     if (!realMode) return sandbox ? { channelId: sandbox.id, channelName: sandbox.name, real: false } : null;
-    const channel = channelFor(caption.platform);
+    const selection = picked[caption.platform];
+    const channel = selectedChannel(channelsFor(channels.channels, caption.platform), selection);
     if (!channel) return null;
     return {
       channelId: channel.id,
       channelName: channel.name,
       real: !!channel.platform,
       chooseLabel: channel.choose?.label,
-      choice: channel.choose ? choices[channel.id] : undefined,
+      choice: channel.choose && !availability.isValidating ? selection?.choice : undefined,
     };
   };
   const [filter, setFilter] = useState<Filter>('all');
@@ -634,6 +715,8 @@ const WeekList: FC<{
     return all;
   }, {} as Record<string, Caption[]>);
   const waiting = week.captions.filter((c) => c.status === 'PENDING_APPROVAL').length;
+  const hasDrafts = week.captions.length > 0;
+  const daysCovered = Object.keys(days).length;
   const approvedCount = week.captions.filter((c) => c.status === 'APPROVED').length;
   const activeFilter: Filter = filter === 'APPROVED' && manualOnly && !approvedCount ? 'all' : filter;
   const shown = Object.entries(days)
@@ -657,15 +740,20 @@ const WeekList: FC<{
               : 'Nothing is posted until you approve it.'}
           </>
         )}
+        {!manualOnly && shown.length > 0 && (
+          <a href="#weekly-posts" className="ml-[6px] text-newTextColor underline">
+            Jump to posts
+          </a>
+        )}
       </p>
-      {week.demo && (
-        <Notice tone="demo" testId="captions-demo-notice">
-          Demo mode: no AI service is connected, so these posts were written
-          from simple templates instead of AI. They still use only details from
-          your business profile.
-        </Notice>
+      {hasDrafts && week.demo && (
+        <p className="text-[14px] font-[600]" data-testid="captions-demo-notice">
+          {week.captions.some((c) => c.facts.some((fact) => fact.field === 'seasonal'))
+            ? 'Drafted from templates with your profile and UK dates.'
+            : 'Drafted from templates with your business profile.'}
+        </p>
       )}
-      {week.preferences && (
+      {hasDrafts && week.preferences && (
         <Notice tone={week.preferences.simulated ? 'demo' : 'plain'} testId="captions-learning-notice">
           {week.preferences.favour.length > 0 &&
             `We aimed for more ${listOf(week.preferences.favour.map((k) => `“${k.label}”`))} posts this week, as they did better than your others. `}
@@ -674,7 +762,6 @@ const WeekList: FC<{
           {week.preferences.simulated
             ? 'These results are simulated Sandbox numbers, not real ones. '
             : ''}
-          Every post still uses only details from your business profile.{' '}
           <Link href="/results" className="underline">
             See what worked
           </Link>
@@ -688,41 +775,42 @@ const WeekList: FC<{
           platform’s own limits.
         </Notice>
       )}
-      {Object.keys(days).length < 5 && (
-        <Notice testId="captions-short-week-notice">
-          This week covers {Object.keys(days).length} of 5 weekdays. That can
-          happen when your profile has fewer facts to draw on or when our checks
-          remove posts. Adding more services or details to your{' '}
+      {hasDrafts && daysCovered < 5 && (
+        <p className="text-[14px] leading-[1.5] text-textItemBlur" data-testid="captions-short-week-notice">
+          This week covers {daysCovered} of 5 weekdays. Our checks can
+          reduce the total. For more ideas, add details to your{' '}
           <Link href="/business-profile" className="underline">
             business profile
-          </Link>{' '}
-          may give us more to write about next time.
-        </Notice>
+          </Link>.
+        </p>
       )}
-      <BrandKitPanel />
-      <UkDatesPanel />
+      <div className="flex flex-wrap gap-[8px]">
+        {hasDrafts && <BrandKitPanel />}
+        <UkDatesPanel />
+      </div>
       {availability.error && (
         <Notice>
-          We couldn’t check your channels. You can still edit and copy drafts.{' '}
+          We couldn’t check your channels.{' '}
+          {waiting > 0 && 'You can still edit and copy drafts. '}
           <button type="button" className="underline" onClick={() => void availability.mutate()}>
             Retry channels
           </button>
         </Notice>
       )}
-      {realMode && channels ? (
+      {!hasDrafts ? null : realMode && channels ? (
         <RealChannelBar
           platforms={platforms}
           channels={channels.channels}
-          picked={Object.fromEntries(platforms.map((p) => [p, channelFor(p)?.id || '']))}
-          pick={(platform, id) => setPicked((all) => ({ ...all, [platform]: id }))}
-          choices={choices}
-          choose={(id, value) => setChoices((all) => ({ ...all, [id]: value }))}
+          picked={picked}
+          pick={(platform, id) => setPicked((all) => ({ ...all, [platform]: { id } }))}
+          checkingChannels={availability.isValidating}
+          report={report}
         />
       ) : channels && !manualOnly ? (
         <SandboxChannelBar channels={channels.channels} channelId={sandbox?.id ?? null} setChannelId={setSelectedSandbox} />
-      ) : week.captions.length > 0 ? (
+      ) : (
         <ManualNote waiting={waiting} approvedCount={approvedCount} canConnect={!!channels?.realEnabled} />
-      ) : null}
+      )}
       <ReviewBar
         batch={batch}
         week={week}
@@ -742,8 +830,14 @@ const WeekList: FC<{
             : 'Nothing is waiting for your approval.'}
         </p>
       )}
-      {shown.map(([day, captions]) => (
-        <section key={day} className="flex flex-col gap-[12px]" data-testid="caption-day">
+      {shown.map(([day, captions], index) => (
+        <section
+          key={day}
+          id={index === 0 ? 'weekly-posts' : undefined}
+          tabIndex={index === 0 ? -1 : undefined}
+          className="flex flex-col gap-[12px] scroll-mt-[12px]"
+          data-testid="caption-day"
+        >
           <div className="flex flex-col gap-[2px]">
             <h2 className="text-[18px] font-[600]">{formatDay(day)}</h2>
             {captions[0].theme && (
@@ -756,7 +850,7 @@ const WeekList: FC<{
               caption={c}
               week={week}
               destination={destinationFor(c)}
-              canConnect={realMode}
+              canConnect={realMode && !channelsFor(channels?.channels || [], c.platform).length}
               manualOnly={manualOnly}
               approvingAll={batch.busy}
               brandVersion={brandVersion}
@@ -919,16 +1013,22 @@ export const CaptionsPage: FC = () => {
     return (
       <Shell>
         <div className="flex flex-col gap-[10px]">
-          <h1 className="k-display text-[28px] leading-[1.15]">Your posts</h1>
+          <h1 className="k-display text-[28px] leading-[1.15]">Weekly posts</h1>
           <p className="text-[16px] leading-[1.6] text-textItemBlur">
-            We write a week of posts for your social media channels from your
-            business profile, so they only say things that are true about your
-            business. Start by setting up your profile.
+            You can write your own post in Calendar without a business profile.
+            Set one up only if you’d like help drafting weekly posts. You can
+            also use UK dates for ideas.
           </p>
         </div>
         <Link
-          href="/business-profile"
+          href="/launches"
           className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
+        >
+          Open Calendar
+        </Link>
+        <Link
+          href="/business-profile"
+          className="self-start text-[15px] underline"
           data-testid="captions-profile-link"
         >
           Set up your business profile
@@ -945,30 +1045,41 @@ export const CaptionsPage: FC = () => {
     (canWrite && startError.unconfirmedFor === nextWeekStart &&
       (week?.status !== 'FAILED' || week.id === startError.previousId))
   );
-  const heading =
-    week?.status === 'READY'
-      ? `Your posts for the week of ${formatDay(week.weekStart)}`
-      : 'Your posts';
+  // OURS (2026-12-15): keep the date together unless it exceeds a whole
+  // line at larger text sizes. Allow a break before the year in that case.
+  const start = week?.status === 'READY' ? newDayjs(week.weekStart) : null;
 
   return (
     <Shell>
       <div className="flex items-start justify-between gap-[16px] mobile:flex-col">
         <div className="flex flex-col gap-[8px]">
-          <h1 className="k-display text-[28px] leading-[1.15]" data-testid="captions-heading">
-            {heading}
+          <h1 className="k-display text-[28px] mobile:text-[21px] leading-[1.15]" data-testid="captions-heading">
+            Your posts{start && (
+              <>
+                {' for the week of '}{start.format('dddd')}{' '}
+                <span className="inline-block max-w-full">{start.format('DD/MM/')}<wbr />{start.format('YYYY')}</span>
+              </>
+            )}
           </h1>
           {!week && (
             <div className="flex flex-col gap-[8px]" data-testid="captions-first-week-note">
+              <Link href="/launches" className="self-start text-[15px] underline">
+                Write your own post in Calendar
+              </Link>
               <p className="text-[16px] leading-[1.6] text-textItemBlur">
                 We’ll write posts for up to five weekdays in the week starting{' '}
                 {formatDay(nextWeekStart)}, in a version for each channel your
-                plan includes, starting with the ones you’ve connected. You can
-                edit and copy drafts without connecting an account. Writing
-                drafts doesn’t schedule or publish them.
+                plan includes, starting with the ones you’ve connected.
+              </p>
+              <p className="text-[14px] leading-[1.5]">
+                You can edit and copy drafts without connecting an account.
+                Writing doesn’t schedule or publish anything. You choose
+                what to approve.
               </p>
               <p className="text-[14px] leading-[1.6] text-textItemBlur">
                 A name and one service may give you just one day of drafts.
-                Add another service or the area you cover for more ideas.
+                Add another service or the area you cover, or use UK dates
+                for ideas.
                 A shorter finished week still uses one week of your allowance.
               </p>
               <Link
@@ -990,7 +1101,12 @@ export const CaptionsPage: FC = () => {
           )}
         </div>
         {canWrite && (
-          <div className="shrink-0">
+          <div className="flex flex-col items-start gap-[8px] shrink-0 max-w-full">
+            {data.nextWeekUsesTemplates === true && (
+              <p className="max-w-[240px] text-[14px] font-[600]" data-testid="captions-template-hint">
+                We currently use templates for next week’s drafts.
+              </p>
+            )}
             <PrimaryButton onClick={write} disabled={starting !== null}>
               {starting !== null && starting === viewedOrg
                 ? 'Starting…'

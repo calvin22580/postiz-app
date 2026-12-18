@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// OURS (2026-12-16): Check the scheduling introduction and manual sign-in handoff.
 // OURS: offline regression tests for two-step self-service public trial sign-up
 // (/auth/trial and /auth), flag gating, exact request/response contracts,
 // backend-compatible emoji & bcrypt length validation, privacy scrubbing,
@@ -43,6 +44,11 @@ const mock = vi.hoisted(() => ({
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => mock.fetch,
 }));
+// OURS (2026-12-14): the layout supplies this server decision to both forms.
+vi.mock('@gitroom/react/helpers/variable.context', async () => {
+  const { publicTrialsEnabled } = await import('../sign-in/sign.in.config');
+  return { useVariables: () => ({ publicTrials: publicTrialsEnabled() }) };
+});
 vi.mock('@gitroom/helpers/utils/internal.fetch', () => ({
   internalFetch: (...args: unknown[]) => mock.internalFetch(...args),
 }));
@@ -135,9 +141,9 @@ afterEach(() => {
 });
 
 describe('flag gating for /auth/trial and /auth', () => {
-  it('calls notFound on /auth/trial unless all three server flags are strictly true', () => {
+  it('calls notFound on /auth/trial unless all three server flags are strictly true', async () => {
     enablePublicTrials();
-    render(createElement(TrialPage));
+    render(await TrialPage());
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
     cleanup();
 
@@ -149,12 +155,99 @@ describe('flag gating for /auth/trial and /auth', () => {
       for (const value of [undefined, '', 'false', '1', 'TRUE']) {
         enablePublicTrials();
         vi.stubEnv(flag, value);
-        expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+        await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
       }
     }
   });
 
-  it('renders an honest unavailable view with sign-in link on /auth/trial 404 fallback', () => {
+  // OURS (2026-12-17): exercise the real server decision and the client shortcut together.
+  async function openPrivateForm() {
+    enablePublicTrials();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
+    vi.stubEnv('OURS_TRIAL_PILOT_APPROVED', 'true');
+    vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', 'true');
+    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + 60000).toISOString());
+    mock.internalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ open: true }) });
+    render(await TrialPage());
+    expect(screen.getByTestId('trial-signup')).toBeTruthy();
+  }
+
+  it('reads private admission afresh and hides the form on closure or lookup failure', async () => {
+    await openPrivateForm();
+    expect(mock.internalFetch).toHaveBeenCalledWith('/auth/trial/admission',
+      expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
+    cleanup();
+    mock.internalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ open: false }) })
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ open: true }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ open: 'true' }) })
+      .mockRejectedValueOnce(new Error('offline'));
+    for (let i = 0; i < 4; i++) await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('resumes after reload and Change email without a send or inbox lookup', async () => {
+    await openPrivateForm();
+    const enterEmail = () => fireEvent.change(screen.getByLabelText('Email address'), {
+      target: { value: 'owner@example.invalid' },
+    });
+    const resume = () => fireEvent.click(screen.getByRole('button', { name: 'I already have a code' }));
+    enterEmail();
+    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    expect(screen.getByLabelText('Verification code')).toBeTruthy();
+    cleanup();
+    await openPrivateForm();
+    expect(document.body.innerHTML).not.toContain('owner@example.invalid');
+    resume();
+    expect(document.activeElement).toBe(screen.getByLabelText('Email address'));
+    expect(screen.getByText('Enter your email address.')).toBeTruthy();
+    enterEmail();
+    resume();
+    fillCompleteForm({ code: '00123456' });
+    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
+    resume();
+    expect((screen.getByLabelText('Verification code') as HTMLInputElement).value).toBe('');
+    expect(mock.internalFetch).toHaveBeenCalledTimes(2);
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+    const values = { code: '00123456', company: 'Fictional Ltd', password: 'secret-password' };
+    fillCompleteForm(values);
+    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(mock.fetch.mock.calls[1][0]).toBe('/auth/trial/complete');
+    expect(JSON.parse(mock.fetch.mock.calls[1][1].body)).toEqual({ email: 'owner@example.invalid', ...values });
+    expect(screen.getByTestId('trial-created')).toBeTruthy();
+  });
+
+  it('keeps code entry available after refused requests and resends without revealing the inbox', async () => {
+    await openPrivateForm();
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'other@example.invalid' } });
+    const json = vi.fn(async () => ({ message: 'raw private detail' }));
+    mock.fetch.mockResolvedValue({ ok: false, status: 403, json });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    expect(screen.getByRole('alert').innerHTML).not.toMatch(/mailto:|early access|raw|private|example.invalid/i);
+    fireEvent.click(screen.getByRole('button', { name: 'I already have a code' }));
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+    const { code } = fillCompleteForm({ code: '00123456' });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resend code' })); });
+    expect(screen.getByRole('alert').innerHTML).not.toMatch(/mailto:|early access|raw|private|example.invalid/i);
+    expect(screen.getByLabelText('Verification code')).toBe(code);
+    expect(code.value).toBe('00123456');
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it('offers a manual enquiry and normal login after public intake closes', () => {
+    vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');
+    render(createElement(TrialNotFound));
+    const section = screen.getByTestId('trial-unavailable');
+    expect(section.querySelector('form')).toBeNull();
+    expectEarlyAccess(section);
+    expect(mock.fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sign-in-only fallback for a private rehearsal', () => {
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', 'expired');
     render(createElement(TrialNotFound));
     const section = screen.getByTestId('trial-unavailable');
     expect(section.querySelector('form')).toBeNull();
@@ -261,17 +354,17 @@ describe('flag gating for /auth/trial and /auth', () => {
     expect(screen.queryByTestId('trial-signup')).toBeNull();
     cleanup();
 
-    render(createElement(TrialPage));
+    render(await TrialPage());
     expect(screen.getByTestId('trial-signup')).toBeTruthy();
     cleanup();
 
     now.mockReturnValue(untilMs);
-    expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+    await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
 
     now.mockReturnValue(untilMs - 60_000);
     for (const badCap of [undefined, '0', '2', '']) {
       vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', badCap);
-      expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+      await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
     }
     vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
     for (const badUntil of [
@@ -281,7 +374,7 @@ describe('flag gating for /auth/trial and /auth', () => {
       '2030-02-29T11:15:00Z',
     ]) {
       vi.stubEnv('OURS_TRIAL_TEST_UNTIL', badUntil);
-      expect(() => TrialPage()).toThrow('NEXT_NOT_FOUND');
+      await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
     }
     now.mockRestore();
   });
@@ -525,6 +618,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
       })
     ).toEqual({
       kind: 'disabled',
+      status: 404,
       message: TRIAL_START_ERROR_MESSAGES.disabled,
     });
 
@@ -719,6 +813,9 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
 
     const text = section.textContent || '';
     expect(text).toContain('14 days free. No card needed.');
+    expect(text).toContain('Plan your own posts');
+    expect(text).toContain('supported accounts you connect');
+    expect(text).toContain('Request an 8-digit code by email to get started.');
     expect(text).not.toMatch(FORBIDDEN_COPY_RE);
     expect(section.innerHTML).not.toMatch(/mailto:|postiz\.com|\/auth\/activate/i);
     expect(screen.queryByRole('button', { name: /resend/i })).toBeNull();
@@ -760,8 +857,10 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     const removeItem = vi.fn();
     vi.stubGlobal('localStorage', { getItem: () => target, removeItem });
     render(createElement(TrialRegistration));
-    expect(window.location.search).toBe('?returnUrl=' + encodeURIComponent(target));
-    expect(removeItem).not.toHaveBeenCalledWith('returnUrl');
+    expect(window.location.search).toMatch(/^\?resume=[a-f0-9-]{36}$/);
+    const link = screen.getByRole('link', { name: 'Sign in' });
+    expect(link.getAttribute('href')).toBe('/auth/login' + window.location.search);
+    expect(removeItem).toHaveBeenCalledWith('returnUrl');
     expect(removeItem).toHaveBeenCalledWith('utm');
     expect(mock.fetch).not.toHaveBeenCalled();
   });
@@ -835,6 +934,9 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     expect(step2Text).toContain('Owner@Example.Invalid');
     expect(step2Text).toContain('8-digit');
     expect(step2Text).toContain('10 minutes');
+    expect(step2Text).toContain('new scheduling and channel connections pause');
+    expect(step2Text).toContain('We’ll still try to publish scheduled posts, including repeats, unless you cancel them.');
+    expect(step2Text).toContain('You won’t be charged automatically.');
     expect(step2Text).not.toMatch(FORBIDDEN_COPY_RE);
     expect(completeSection.innerHTML).not.toMatch(
       /\/auth\/activate|mailto:|postiz\.com/i
@@ -944,7 +1046,9 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     });
     expect(document.activeElement).toBe(createdHeading);
     expect(createdSection.querySelector('form')).toBeNull();
-    expect(createdSection.textContent).toContain('set up your business profile without a website or social accounts');
+    expect(createdSection.textContent).toContain('Start in Calendar');
+    expect(createdSection.textContent).toContain('a supported account you can manage');
+    expect(createdSection.textContent).not.toContain('business profile');
     expect(createdSection.textContent).not.toContain(secretCode);
     expect(createdSection.textContent).not.toContain(secretPassword);
     expect(createdSection.innerHTML).not.toMatch(/\/auth\/activate/i);
@@ -1038,6 +1142,7 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     expect(status.getAttribute('role')).toBe('status');
     expect(status.textContent).toContain('8-digit code');
     expect(status.textContent).toContain('10 minutes');
+    expect(status.textContent).not.toMatch(/we.ve sent|we.ll send|will arrive/i);
 
     // Typed fields preserved across resend
     expect(code.value).toBe('00998877');
@@ -1268,6 +1373,83 @@ describe('Double-submit protection and stale async isolation', () => {
     expect(emailInput.value).toBe('second@example.invalid');
     expect(submitButton.disabled).toBe(false);
   });
+});
+
+function expectEarlyAccess(section: HTMLElement) {
+  expect(section.textContent).toContain('ask about early access');
+  const links = within(section).getAllByRole('link');
+  expect(links.map(link => link.getAttribute('href'))).toEqual([
+    'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena',
+    '/auth/login',
+  ]);
+  expect(links[0].textContent).toBe('support@kanosena.com');
+}
+
+describe('manual early-access enquiries', () => {
+  it('uses the configured public contact address and a fixed subject', async () => {
+    enablePublicTrials();
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_CONTACT_EMAIL', 'access@example.invalid');
+    await refuseTrial('start');
+    const link = within(screen.getByRole('alert')).getByRole('link', { name: 'access@example.invalid' });
+    expect(link.getAttribute('href')).toBe('mailto:access@example.invalid?subject=Early%20access%20to%20Kanosena');
+  });
+
+  it.each(['start', 'resend', 'complete'])('keeps %s refusals private', async step => {
+    enablePublicTrials();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
+    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', '2030-05-21T11:15:00Z');
+    await refuseTrial(step);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('isn’t available right now');
+    expect(alert.innerHTML).not.toMatch(/mailto:|early access|tester|private|full/i);
+    expect(within(alert).getByRole('link').getAttribute('href')).toBe('/auth/login');
+  });
+
+  it.each([
+    ['start', 403], ['resend', 403], ['complete', 403],
+    ['start', 404], ['resend', 404], ['complete', 404],
+  ] as const)('offers contact after public %s returns %i without sharing details', async (step, status) => {
+    enablePublicTrials();
+    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '6');
+    await refuseTrial(step, status);
+    const alert = screen.getByRole('alert');
+    expectEarlyAccess(alert);
+    if (step === 'start' && status === 404) {
+      expect(within(alert).queryByRole('button', { name: 'I already have a code' })).toBeNull();
+    }
+    expect(alert.innerHTML).not.toMatch(/example.invalid|00123456|Fictional|secret|reserved|guarantee|raw/i);
+    expect(mock.fetch).toHaveBeenCalledTimes(step === 'start' ? 1 : 2);
+  });
+
+  it('allows an existing code after a public refusal without another send or a reset promise', async () => {
+    enablePublicTrials();
+    await refuseTrial('start');
+    const alert = screen.getByRole('alert');
+    expectEarlyAccess(alert);
+    expect(alert.textContent).not.toMatch(/minute|hour|tomorrow|try again|we.ll email|we.ve sent/i);
+    fireEvent.click(within(alert).getByRole('button', { name: 'I already have a code' }));
+    expect(screen.getByTestId('trial-complete').textContent).toContain('owner@example.invalid');
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  async function refuseTrial(step: string, status = 403) {
+    if (step === 'start') {
+      render(createElement(TrialRegistration));
+      fireEvent.change(screen.getByLabelText('Email address'), {
+        target: { value: 'owner@example.invalid' },
+      });
+    } else {
+      await advanceToCompleteStep();
+      fillCompleteForm({ code: '00123456', company: 'Fictional Ltd', password: 'secret-password' });
+    }
+    const json = vi.fn(async () => ({ message: 'raw private detail' }));
+    mock.fetch.mockResolvedValueOnce({ ok: false, status, json });
+    await act(async () => {
+      if (step === 'resend') fireEvent.click(screen.getByRole('button', { name: 'Resend code' }));
+      else document.querySelector('form')!.requestSubmit();
+    });
+    expect(json).not.toHaveBeenCalled();
+  }
 });
 
 describe('Error handling, verified duplicates, typing preservation and retry recovery', () => {

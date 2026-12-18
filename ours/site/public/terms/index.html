@@ -25,6 +25,7 @@
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="stylesheet" href="/marketing.css">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -70,14 +71,62 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header>
+<header id="top">
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
-    <nav aria-label="Main">
-      <a class="hide-sm" href="/#how">How it works</a>
-      <a class="hide-sm" href="/#pricing">Pricing</a>
+    <nav class="wide" aria-label="Main">
+      <button class="nav-trigger" popovertarget="assistants-menu">AI assistants</button>
+      <div popover class="nav-panel" id="assistants-menu">
+        <a href="/ai-assistants/">AI assistants overview</a>
+        <a href="/ai-assistants/#request">Connection prompt</a>
+        <a href="/ai-assistants/claude/">Claude</a>
+        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
+        <a href="/ai-assistants/codex/">Codex CLI</a>
+        <a href="/ai-assistants/claude-code/">Claude Code</a>
+        <a href="/ai-assistants/mcp/">Other MCP apps</a>
+        <a href="/ai-assistants/#review">Review a draft</a>
+      </div>
+      <a href="/#how">How it works</a>
+      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
+      <div popover class="nav-panel" id="channels-menu">
+        <a href="/connected-accounts/">Channels overview</a>
+        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
+        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
+        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
+        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
+      </div>
+      <a href="/social-media-for/">Guides by trade</a>
+      <a href="/#questions">Questions</a>
+    </nav>
+    <nav aria-label="Access">
       <a href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+        <a href="/#how">How it works</a>
+        <details><summary>AI assistants</summary>
+          <a href="/ai-assistants/">AI assistants overview</a>
+          <a href="/ai-assistants/#request">Connection prompt</a>
+        <a href="/ai-assistants/claude/">Claude</a>
+        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
+        <a href="/ai-assistants/codex/">Codex CLI</a>
+        <a href="/ai-assistants/claude-code/">Claude Code</a>
+        <a href="/ai-assistants/mcp/">Other MCP apps</a>
+        <a href="/ai-assistants/#review">Review a draft</a>
+        </details>
+        <details><summary>Channels</summary>
+          <a href="/connected-accounts/">All accounts</a>
+          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
+        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
+        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
+        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
+        </details>
+        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+        <a href="/#questions">Questions</a>
+        <a href="/about/">About us</a>
     </nav>
   </div>
 </header>
@@ -103,18 +152,29 @@
 <footer>
   <div class="wrap">
     <div class="foot">
-      <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
-      <nav class="foot-links" aria-label="Footer">
+      <div>
+        <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#FFE15A" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>Kanosena</a>
+        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
+      </div>
+      <nav aria-label="Product"><strong>Product</strong>
+        <a href="/#how">How it works</a>
+        <a href="/ai-assistants/">AI assistants</a>
         <a href="/social-media-for/">Guides by trade</a>
+        <a href="/connected-accounts/">Account eligibility</a>
+        <a href="/sample-week/">Sample week</a>
+        <a href="/#pricing">Early access</a>
+      </nav>
+      <nav aria-label="Company"><strong>Company</strong>
         <a href="/about/">About us</a>
-        <a href="/connected-accounts/">Connected accounts</a>
         <a href="/updates/">Updates</a>
+        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
+        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
+      </nav>
+      <nav aria-label="Help"><strong>Help</strong>
+        <a href="/#questions">Questions</a>
         <a href="/privacy/">Privacy policy</a>
         <a href="/terms/">Terms of service</a>
         <a href="/data-deletion/">Data deletion</a>
-        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
-        <a href="https://www.linkedin.com/company/147004963/">LinkedIn</a>
-        <a href="https://github.com/calvin22580/postiz-app">Source code</a>
       </nav>
     </div>
     <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>. Registered office: 128 City Road, London, EC1V 2NX.</p>

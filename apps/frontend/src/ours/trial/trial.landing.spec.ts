@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Check Calendar landing and saved return precedence.
 // Exercise the real post-login handler and the same-origin return URL check.
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -23,7 +24,18 @@ async function land(headers: Record<string, string>, returnUrl?: string) {
     origin: 'https://app.example.invalid', protocol: 'https:',
     pathname: '/auth/login', href: 'https://app.example.invalid/auth/login', reload: vi.fn(),
   };
-  const storage = new Map(returnUrl ? [['returnUrl', returnUrl]] : []);
+  const storage = new Map([['returnUrl', location.origin + '/abandoned']]);
+  const tab = new Map<string, string>();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => tab.get(key) ?? null,
+    removeItem: (key: string) => tab.delete(key),
+  });
+  if (returnUrl) {
+    location.href += '?resume=active';
+    tab.set('kanosena.authReturn', JSON.stringify({
+      id: 'active', target: returnUrl, expires: Date.now() + 60_000,
+    }));
+  }
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
     removeItem: (key: string) => storage.delete(key),
@@ -32,6 +44,7 @@ async function land(headers: Record<string, string>, returnUrl?: string) {
   renderToStaticMarkup(createElement(LayoutContext, { children: 'Sign in' }));
   await afterRequest('/auth/login', { method: 'POST' }, new Response(null, { headers }));
   expect(storage.has('returnUrl')).toBe(false);
+  expect(tab.size).toBe(0);
   return location;
 }
 
@@ -40,17 +53,36 @@ afterEach(() => vi.unstubAllGlobals());
 describe('first sign-in after a free trial', () => {
   const first = { reload: 'true', onboarding: 'business-profile' };
 
-  it('goes directly to the profile without opening channel setup', async () => {
+  it('opens channel setup on Calendar for the existing one-use trial signal', async () => {
     const location = await land(first);
-    expect(location.href).toBe('/business-profile');
+    expect(location.href).toBe('/launches?onboarding=true');
     expect(location.reload).not.toHaveBeenCalled();
   });
 
-  it('keeps intentional same-site destinations and discards external ones', async () => {
-    const target = 'https://app.example.invalid/oauth/authorize?state=test';
-    expect((await land(first, target)).href).toBe(target);
-    expect((await land(first, 'https://other.example.invalid/')).href).toBe('/business-profile');
-  });
+  it.each([
+    '/oauth/authorize?state=test&scope=read',
+    '/oauth/authorize-connector?response_type=code&client_id=test&state=a%2Bb',
+    '/business-profile',
+    '/captions',
+    '/launches?view=week#today',
+  ])(
+    'honours and clears a saved destination %s before onboarding or reload',
+    async (path) => {
+      const target = 'https://app.example.invalid' + path;
+      for (const headers of [first, { reload: 'true' }]) {
+        const location = await land(headers, target);
+        expect(location.href).toBe(target);
+        expect(location.reload).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it.each(['https://other.example.invalid/', 'http://app.example.invalid/', 'invalid'])(
+    'discards an unsafe or invalid return %s and opens Calendar setup',
+    async (target) => {
+      expect((await land(first, target)).href).toBe('/launches?onboarding=true');
+    }
+  );
 
   it('keeps normal sign-in and upstream onboarding separate', async () => {
     expect((await land({ reload: 'true' })).reload).toHaveBeenCalledOnce();

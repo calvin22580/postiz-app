@@ -2,6 +2,7 @@
 // OURS: "Your graphics": the brand colour and logo every post graphic uses.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { WeekOption } from '@gitroom/frontend/ours/captions/week.option';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
@@ -17,7 +18,7 @@ const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(reader.error);
+    reader.onerror = reader.onabort = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
 
@@ -84,16 +85,32 @@ export const BrandKitPanel: FC = () => {
     );
   }
   if (!kit) {
-    return <div className="h-[132px] rounded-[18px] bg-newBgLineColor animate-pulse" />;
+    return <div className="h-[46px] flex-auto rounded-[10px] bg-newBgLineColor animate-pulse" />;
   }
 
-  const saved = async (res: Response, fallback: string) => {
-    if (!res.ok) {
-      setMessage((await readError(res)) || fallback);
-      return;
+  // OURS (2026-12-15): each write returns the entire kit. Keep writes
+  // sequential and allow an explicit retry even if no response arrives.
+  const save = async (
+    field: 'colour' | 'logo',
+    request: () => Promise<Response>,
+    fallback: string
+  ) => {
+    if (busy) return;
+    setBusy(field);
+    setMessage(null);
+    try {
+      const res = await request();
+      if (!res.ok) {
+        setMessage((await readError(res)) || fallback);
+        return;
+      }
+      // Previews redraw because their keys include the kit's version.
+      await mutate(await res.json(), { revalidate: false });
+    } catch {
+      setMessage('We couldn’t confirm the change. Check your graphics and try again.');
+    } finally {
+      setBusy(null);
     }
-    // previews redraw: their keys include the brand kit's version
-    await mutate(await res.json(), { revalidate: false });
   };
 
   const saveColour = async () => {
@@ -101,14 +118,14 @@ export const BrandKitPanel: FC = () => {
       setMessage('Choose a colour like #1F5F5B.');
       return;
     }
-    setBusy('colour');
-    setMessage(null);
-    const res = await fetch('/ours/brand-kit/colour', {
-      method: 'PUT',
-      body: JSON.stringify({ colour }),
-    });
-    await saved(res, 'We couldn’t save your colour. Please try again.');
-    setBusy(null);
+    await save(
+      'colour',
+      () => fetch('/ours/brand-kit/colour', {
+        method: 'PUT',
+        body: JSON.stringify({ colour }),
+      }),
+      'We couldn’t save your colour. Please try again.'
+    );
   };
 
   const uploadLogo = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -119,43 +136,37 @@ export const BrandKitPanel: FC = () => {
       setMessage(`Your logo is too big. Use an image under ${MAX_LOGO_MB} MB.`);
       return;
     }
-    setBusy('logo');
-    setMessage(null);
-    const res = await fetch('/ours/brand-kit/logo', {
-      method: 'PUT',
-      body: JSON.stringify({ dataUrl: await readAsDataUrl(file) }),
-    });
-    await saved(res, 'We couldn’t use that image. Please try a PNG or JPEG.');
-    setBusy(null);
+    await save(
+      'logo',
+      async () => fetch('/ours/brand-kit/logo', {
+        method: 'PUT',
+        body: JSON.stringify({ dataUrl: await readAsDataUrl(file) }),
+      }),
+      'We couldn’t use that image. Please try a PNG or JPEG.'
+    );
   };
 
   const removeLogo = async () => {
-    setBusy('logo');
-    setMessage(null);
-    const res = await fetch('/ours/brand-kit/logo', { method: 'DELETE' });
-    await saved(res, 'We couldn’t remove your logo. Please try again.');
-    setBusy(null);
+    await save(
+      'logo',
+      () => fetch('/ours/brand-kit/logo', { method: 'DELETE' }),
+      'We couldn’t remove your logo. Please try again.'
+    );
   };
 
   return (
-    <section
-      className="flex flex-col gap-[16px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
-      data-testid="brand-kit"
-    >
-      <div className="flex flex-col gap-[4px]">
-        <h2 className="text-[17px] font-[600]">Your graphics</h2>
-        <p className="text-[14px] leading-[1.6] text-textItemBlur">
-          Each post comes with a graphic in your colour, with your logo and
-          words taken only from your business profile.
-          {!kit.chosen && ' Pick your brand colour so they look like yours. Until then they use a neutral grey.'}
-        </p>
-      </div>
+    <WeekOption testId="brand-kit" title="Your graphics" message={message}>
+      <p className="text-[14px] leading-[1.6] text-textItemBlur">
+        Use your colour and logo on post graphics.
+        {!kit.chosen && ' Pick your brand colour to replace the neutral grey.'}
+      </p>
       <div className="flex flex-wrap items-end gap-x-[32px] gap-y-[16px]">
         <div className="flex flex-col gap-[8px]">
           <span className="text-[13px] text-textItemBlur">Brand colour</span>
-          <div className="flex items-center gap-[8px]">
+          <div className="flex flex-wrap items-center gap-[8px]">
             <input
               type="color"
+              disabled={!!busy}
               aria-label="Brand colour picker"
               value={HEX.test(colour) ? colour : kit.colour}
               onChange={(e) => setColour(e.target.value.toUpperCase())}
@@ -163,6 +174,7 @@ export const BrandKitPanel: FC = () => {
             />
             <input
               type="text"
+              disabled={!!busy}
               aria-label="Brand colour"
               value={colour}
               maxLength={7}
@@ -170,7 +182,7 @@ export const BrandKitPanel: FC = () => {
               className="h-[34px] w-[96px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px] uppercase"
             />
             {colour.toUpperCase() !== kit.colour.toUpperCase() && (
-              <SmallButton primary onClick={saveColour} disabled={busy === 'colour'}>
+              <SmallButton primary onClick={saveColour} disabled={!!busy}>
                 {busy === 'colour' ? 'Saving…' : 'Save colour'}
               </SmallButton>
             )}
@@ -178,33 +190,29 @@ export const BrandKitPanel: FC = () => {
         </div>
         <div className="flex flex-col gap-[8px]">
           <span className="text-[13px] text-textItemBlur">Logo</span>
-          <div className="flex items-center gap-[10px]">
+          <div className="flex flex-wrap items-center gap-[10px]">
             <LogoPreview kit={kit} />
             <input
               ref={fileInput}
               type="file"
+              disabled={!!busy}
               accept="image/png,image/jpeg,image/webp"
               className="hidden"
               aria-label="Upload logo"
               data-testid="brand-logo-input"
               onChange={uploadLogo}
             />
-            <SmallButton onClick={() => fileInput.current?.click()} disabled={busy === 'logo'}>
+            <SmallButton onClick={() => fileInput.current?.click()} disabled={!!busy}>
               {busy === 'logo' ? 'Saving…' : kit.hasLogo ? 'Change' : 'Upload logo'}
             </SmallButton>
             {kit.hasLogo && (
-              <SmallButton onClick={removeLogo} disabled={busy === 'logo'}>
+              <SmallButton onClick={removeLogo} disabled={!!busy}>
                 Remove
               </SmallButton>
             )}
           </div>
         </div>
       </div>
-      {message && (
-        <div role="alert" className="text-[14px]">
-          {message}
-        </div>
-      )}
-    </section>
+    </WeekOption>
   );
 };

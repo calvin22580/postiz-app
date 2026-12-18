@@ -1,3 +1,5 @@
+// OURS (2026-12-16): apply hosted controls to all queues.
+import { managedWorker } from '@gitroom/nestjs-libraries/ours/maintenance/workers';
 import { TemporalModule } from 'nestjs-temporal-core';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { emailQueues } from '@gitroom/nestjs-libraries/temporal/email.queues';
@@ -93,7 +95,7 @@ export const getTemporalModule = (
                   maxTaskQueueActivitiesPerSecond: perSecond,
                 },
               })),
-          ],
+          ].map(managedWorker), // OURS (2026-12-16): one-shot hosted pollers
         }
       : {}),
   });

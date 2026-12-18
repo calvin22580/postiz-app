@@ -1,6 +1,7 @@
 // OURS: honest unavailable screen shown for /auth/trial when public trials are off (HTTP 404).
 import Link from 'next/link';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { TrialEarlyAccess } from './trial.early.access';
 
 export function TrialUnavailable() {
   return (
@@ -21,6 +22,8 @@ export function TrialUnavailable() {
           {brand.name} account, you can sign in below.
         </p>
       </div>
+      {/* OURS (2026-12-14): keep the contact route after closing public intake. */}
+      {process.env.OURS_TRIAL_TEST_UNTIL === undefined && <TrialEarlyAccess />}
       <Link
         href="/auth/login"
         className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full px-5 py-3 text-base font-semibold text-white transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1A1919]"

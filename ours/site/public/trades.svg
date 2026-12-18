@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <g id="restaurants-and-cafes" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M63 41C96 28 93 65 62 61"/><path d="M17 34H70Q69 71 52 73H35Q19 69 17 34Z"/>
+      <path d="M12 74H79L67 82H24Z" fill="#FFE15A"/>
+      <path d="M31 25Q25 20 33 14M45 25Q39 19 46 11M59 25Q53 20 61 14" fill="none"/>
+    </g>
+    <g id="hair-and-beauty-salons" fill="#fff" stroke="#121212" stroke-width="4" stroke-linejoin="round">
+      <path d="M37 69 76 14Q78 35 56 53L42 74ZM59 74 24 15Q22 36 45 54Z"/>
+      <circle cx="32" cy="74" r="13"/><circle cx="68" cy="74" r="13"/><circle cx="50" cy="52" r="2"/>
+    </g>
+    <g id="tradespeople" fill="#fff" stroke="#121212" stroke-width="4" stroke-linejoin="round">
+      <path d="M60 13 46 30 29 13Q14 42 43 47L71 79Q85 88 89 71L56 37Q64 24 60 13Z"/>
+      <path d="M18 71 63 35 77 16 88 26 68 40 33 84Q16 92 18 71Z" fill="#FFE15A"/>
+      <path d="m41 52 9 10"/>
+    </g>
+    <g id="estate-agents" fill="#fff" stroke="#121212" stroke-width="4" stroke-linejoin="round">
+      <path d="M21 44 50 19 79 44V82H21Z"/><path d="M10 45 50 10 90 45 83 53 50 24 17 53Z" fill="#FF5C8A"/>
+      <path d="M39 82V55H59V82Z" fill="#2FD1E0"/><circle cx="51" cy="66" r="1"/>
+    </g>
+    <g id="accountants" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round">
+      <rect x="22" y="11" width="56" height="78" rx="9"/><rect x="31" y="20" width="38" height="18" rx="3" fill="#2FD1E0"/>
+      <path stroke-width="7" d="M34 50h1m14 0h1m14 0h1M34 63h1m14 0h1m14 0h1M34 76h1m14 0h1m14 0h1"/>
+    </g>
+    <g id="dental-practices" fill="#fff" stroke="#121212" stroke-width="4" stroke-linejoin="round">
+      <path d="M50 21C27 6 13 21 18 42S25 88 36 86C46 85 41 59 50 59S55 86 64 86C75 87 79 56 82 40S72 6 50 21Z"/>
+      <path d="M69 6Q69 24 50 25Q69 25 69 45Q69 25 89 25Q69 24 69 6Z" fill="#FFE15A"/>
+    </g>
+  </defs>
+</svg>

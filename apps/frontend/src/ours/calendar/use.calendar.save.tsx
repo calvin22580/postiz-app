@@ -1,0 +1,232 @@
+'use client';
+
+// OURS (2026-12-15): keep split-save recovery inside the open editor. No
+// content or version checks are persisted or shared with another edit.
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
+import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
+
+const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
+const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
+const uncertain = 'Some changes may already be saved. Check before retrying to avoid duplicates.';
+
+export function useCalendarSave(
+  opened: Loaded & { siblings?: Loaded[] },
+  integrations: { id: string; name: string }[],
+  setLoading: (value: boolean) => void,
+  mutate: () => void,
+  readValues: () => Promise<unknown>,
+  options: unknown[],
+  prefilled = false
+) {
+  const fetch = useFetch();
+  const toast = useToaster();
+  const decision = useDecisionModal();
+  const user = useUser();
+  // Chat prefills ExistingData with temporary IDs. Its mutate callback
+  // advances the chat on success, so never use it to refresh after a failure.
+  const temporary = prefilled && !!opened.integration && !opened.siblings?.length &&
+    !opened.calendarCheck && opened.posts.every(p => !p.updatedAt && !p.creationMethod);
+  const loaded = opened.integration && !temporary ? [opened, ...(opened.siblings || [])] : [];
+  const identity = JSON.stringify([user?.id, user?.orgId, temporary, version(opened), opened.siblings?.map(version)]);
+  const edit = useRef({
+    identity, active: false, busy: false, finished: false, invalid: false,
+    saveIds: new Map<string, string>(),
+    // A duplicate confirms an earlier commit, but not its action or content.
+    // Keep it out of pending writes and never match it to the current edits.
+    saved: new Map<string, { type: Action; fingerprint: string } | null>(),
+    uncertain: new Set<string>(), changed: new Set<string>(),
+  }).current;
+  const previous = useRef<{ type: Action; choices: Map<string, Action> } | null>(null);
+  const refresh = () => { if (edit.active && !temporary) mutate(); };
+  const [notice, setNotice] = useState('');
+  const snapshot = useRef('');
+  const controls = JSON.stringify(options);
+  const latest = useRef(controls);
+
+  useLayoutEffect(() => {
+    latest.current = controls;
+  }, [controls]);
+  useLayoutEffect(() => {
+    if (edit.identity !== identity) {
+      edit.invalid = true;
+      setLoading(false);
+    }
+    edit.active = !edit.invalid;
+    return () => { edit.active = false; };
+  }, [identity, edit, setLoading]);
+
+  const names = (ids: Iterable<string>) => Array.from(ids, id =>
+    integrations.find(item => item.id === id)?.name || 'Unknown channel'
+  ).join(', ');
+  const describe = (id: string, type: Action) => names([id]) + ' (' + actions[type] + ')';
+  const warn = (message: string, described: readonly string[] = []) => {
+    if (!edit.active) return;
+    const saved = [...edit.saved].filter(([id]) => !described.includes(id))
+      .map(([id, item]) => item ? describe(id, item.type) : names([id]) + ' (earlier save)');
+    setNotice([
+      saved.length ? 'Confirmed saves — ' + saved.join(', ') + '.' : '',
+      edit.uncertain.size ? 'Unconfirmed — ' + names(edit.uncertain) + '. ' + uncertain : '',
+      edit.changed.size ? 'Original version changed or unavailable — ' + names(edit.changed) + '. ' + review : '',
+      message,
+    ].filter(Boolean).join(' '));
+    toast.show(message || uncertain, 'warning');
+  };
+
+  // Lock synchronously, including the channel checklist and validation.
+  async function run(work: () => Promise<void>, checking = false) {
+    if (!edit.active || edit.busy || edit.finished) return;
+    if (edit.uncertain.size && !checking) {
+      toast.show(uncertain, 'warning');
+      return;
+    }
+    edit.busy = true;
+    try {
+      await work();
+    } catch {
+      edit.finished = false;
+      warn('Could not finish. Your edits are still here. Check Calendar before trying again.');
+    } finally {
+      edit.busy = false;
+      if (edit.active && !edit.finished) setLoading(false);
+    }
+  }
+
+  const pending = (id: string) => !edit.saved.has(id) && !edit.changed.has(id);
+  async function check() {
+    const last = previous.current;
+    if (!last || !edit.uncertain.size) return;
+    setLoading(true);
+    if (!loaded.length) {
+      // New posts have no server ID to read after a lost response.
+      if (!await decision.open({
+        title: 'Have you checked Calendar?',
+        description: 'Check ' + names(edit.uncertain) + ' in a separate tab. Only retry if none of these posts appeared. Otherwise copy your edits and reopen the saved posts.',
+        approveLabel: 'I checked and none were saved', cancelLabel: 'Keep editing',
+      }) || !edit.active) return;
+      edit.uncertain.clear();
+    } else {
+      for (const id of edit.uncertain) {
+        const original = loaded.find(p => p.integration === id);
+        if (!original?.group) continue;
+        const response = await fetch('/posts/group/' + encodeURIComponent(original.group), { cache: 'no-store' });
+        if (!edit.active) return;
+        if (!response.ok && response.status !== 404) continue;
+        const current = response.ok ? await response.json() : null;
+        if (!edit.active) return;
+        if (!current || !sameVersion(original, current)) edit.changed.add(id);
+        edit.uncertain.delete(id);
+      }
+    }
+    const remaining = [...last.choices.keys()].filter(pending);
+    if (edit.uncertain.size) warn('Could not verify every channel. Check again before retrying.');
+    else if (!remaining.length) warn('No channels left to save here.');
+    else if (edit.changed.size || [...edit.saved.values()].includes(null)) {
+      warn('Still to save — ' + names(remaining) + '. Choose an action again, then confirm “Save remaining only”.');
+    } else warn('Review your edits, then choose how to save again.');
+  }
+
+  async function save(data: Save, action: (id: string) => Action) {
+    if (!edit.active || edit.uncertain.size) return false;
+    const channels = channelSaves(data, loaded, action);
+    const ids = new Set(channels.map(c => c.id));
+    if (!ids.size || ids.size !== channels.length ||
+        (temporary && (ids.size !== 1 || !ids.has(opened.integration))) ||
+        [...edit.saved.keys(), ...edit.changed].some(id => !ids.has(id)) ||
+        (loaded.length && previous.current && [...previous.current.choices.keys()].some(id => !ids.has(id))) ||
+        (loaded.length && channels.some(c =>
+          !loaded.some(p => p.integration === c.id && p.group === c.post.group)
+        ))) {
+      warn('The channels have changed. ' + review);
+      return false;
+    }
+    const held = channels.filter(c => !pending(c.id) &&
+      edit.saved.get(c.id)?.fingerprint !== c.fingerprint).map(c => c.id);
+    const remaining = channels.filter(c => pending(c.id));
+    if (held.length) {
+      const message = 'Changes to ' + names(held) + ' won’t be saved here. ' + review;
+      warn(message);
+      if (!remaining.length || !await decision.open({
+        title: 'Save the remaining channels only?',
+        description: message + ' Continue with ' + remaining.map(c => describe(c.id, c.type)).join(', ') + ' only?',
+        approveLabel: 'Save remaining only', cancelLabel: 'Keep editing',
+      })) return false;
+    }
+
+    // Typing and date/settings controls can still change while awaiting the
+    // server. Do not send another stale batch or close over a newer edit.
+    const unchanged = async () => {
+      if (!edit.active) return false;
+      const values = await readValues();
+      return edit.active && latest.current === controls && snapshot.current === JSON.stringify(values);
+    };
+    previous.current = { type: data.type, choices: new Map(channels.map(c => [c.id, c.type])) };
+    const interrupted = 'Your edits changed during the save. Review them before continuing.';
+    for (const batch of saveBatches(remaining)) {
+      if (!await unchanged()) {
+        warn(interrupted);
+        if (edit.saved.size) refresh();
+        return false;
+      }
+      const result = await sendChannels(fetch, data, batch, loaded, edit.saveIds);
+      if (!edit.active) return false;
+      if (result.status !== 'saved') {
+        const earlier = result.status === 'earlier' ? result.ids : [];
+        for (const id of earlier) edit.saved.set(id, null);
+        // The conflict may follow a partial write. Absence from its receipt
+        // is not a refusal, and a competing write could still be in flight.
+        if (result.status !== 'refused') {
+          for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
+        }
+        const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
+        const message = result.status === 'earlier'
+          ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
+          : result.message;
+        warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
+          .filter(Boolean).join(' '), earlier);
+        if (edit.saved.size || edit.uncertain.size) refresh();
+        return false;
+      }
+      for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
+    }
+    if (held.length || !await unchanged()) {
+      const changed = held.filter(id => edit.saved.has(id));
+      warn(changed.length ? 'Unsaved changes remain for ' + names(changed) + '. ' + review :
+        held.length ? 'Check Calendar for ' + names(held) + ' before making further changes.' : interrupted);
+      refresh();
+      return false;
+    }
+    edit.finished = true;
+    return true;
+  }
+
+  return {
+    run, pending, save,
+    retryNote: edit.saved.size || edit.changed.size
+      ? 'Only outstanding channels will be saved. Check the choices below. Unticked channels keep their status.'
+      : '',
+    restoreChoices(type: Action, rows: { id: string; checked: boolean; locked: boolean }[]) {
+      const last = previous.current;
+      if (last?.type !== type) return;
+      for (const row of rows) {
+        // Never turn a new warning about immediate publication into an opt-in.
+        if (!row.locked && last.choices.get(row.id) !== type) row.checked = false;
+      }
+    },
+    capture: (values: unknown) => { snapshot.current = JSON.stringify(values); },
+    notice: identity !== edit.identity || edit.invalid ? (
+      <div role="alert" className="px-4 py-2">The account or post has changed. {review}</div>
+    ) : notice && (
+      <div role="alert" className="max-h-[25vh] overflow-y-auto px-4 py-2 text-sm bg-newBgColorInner text-textColor border-b border-newBorder break-words">
+        {notice}{' '}
+        {!!edit.uncertain.size && <div className="flex flex-wrap items-center gap-x-4 mt-1">
+          <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">Open Calendar in a new tab</a>{' '}
+          <button type="button" className="rounded-lg bg-btnPrimary px-3 py-2 text-white font-semibold" onClick={() => run(check, true)}>Check before retrying</button>
+        </div>}
+      </div>
+    ),
+  };
+}

@@ -2111,6 +2111,15 @@ model OursSeasonalSettings {
 // organisation is on, and how much of each monthly allowance it has used.
 // Separate from upstream's Subscription model, which stays untouched.
 model OursPlanSubscription {
+  // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
+  hostedScope     String?
+  hostedPilot     OursHostedPilot? @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  // OURS (2026-12-17): last verified Standard invoice, exclusive end.
+  // OURS (2026-12-17): false only for explicit four-plan test purchases.
+  // Preserve the distinction when an end replaces the plan key with trial.
+  standardPeriodRequired Boolean?
+  standardPaidFrom    DateTime?
+  standardPaidThrough DateTime?
   id              String    @id @default(uuid())
   organizationId  String    @unique
   // a key from plans.config.ts, or "trial"
@@ -2155,6 +2164,15 @@ model OursPlanSubscription {
 // it expired. Until then, account closure waits. Billing records with no
 // customer content.
 model OursCheckoutReservation {
+  reversals OursOwnerReversal[]
+  // Direct local Stripe binding. Legacy and fictional checkouts leave these null.
+  sandboxAccount  String?
+  sandboxPrice    String?
+  sandboxCustomer String?
+  ownerGrantId    String? @db.Uuid // OURS (2026-12-17): exact Page grant at offline reservation
+  // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
+  hostedScope     String?
+  hostedPilot     OursHostedPilot? @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
   id              String    @id @default(uuid())
   organizationId  String
   paymentProvider String
@@ -2164,8 +2182,8 @@ model OursCheckoutReservation {
   sessionDigest   String?
   // "completed" or "expired" (or what a person who checked wrote)
   outcome         String?
-  // the subscription a completed page started (Stripe: sub_...), from that
-  // page's own signed completion, kept before it settles: the decision about
+  // The subscription a completed page started (Stripe: sub_...), from its
+  // signed completion or verified direct owner lookup. The decision about
   // that subscription for the same organisation settles it
   externalId      String?
   // when the outcome was recorded: it no longer holds account closure
@@ -2427,6 +2445,9 @@ model OursTrackedSearch {
 // the provider says it is over. Billing records with no customer content,
 // kept like ours_plan_subscription.
 model OursBillingSubscription {
+  // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
+  hostedScope     String?
+  hostedPilot     OursHostedPilot? @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
   id              String    @id @default(uuid())
   organizationId  String
   paymentProvider String
@@ -2460,4 +2481,304 @@ model OursBillingSubscription {
   @@unique([paymentProvider, externalId])
   @@index([organizationId])
   @@map("ours_billing_subscription")
+}
+
+// OURS (2026-12-15): one committed Calendar editor save per channel.
+// No post content, session, result or reference to a mutable post/group.
+model OursCalendarSave {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String
+  integrationId  String
+  saveId         String @db.Uuid
+
+  @@unique([organizationId, integrationId, saveId])
+  @@map("ours_calendar_save")
+}
+
+// OURS (2026-12-17): one independently enrolled owner and Page per business.
+// Never remove the destination fence when pausing dispatch.
+model OursFacebookPilot {
+  organizationId String   @id
+  integrationId  String
+  pageId         String   @unique // OURS (2026-12-17): one pilot per numeric Page
+  ownerId        String
+  heldPostId     String?
+  createdAt      DateTime @default(now())
+
+  @@map("ours_facebook_pilot")
+}
+
+// Keep superseded approvals. A reopened editor cannot recreate a previous
+// occurrence under a new save ID, group and root.
+model OursFacebookIntent {
+  grantId        String?  @db.Uuid // OURS (2026-12-17): legacy approvals carry no grant
+  organizationId String
+  integrationId  String
+  pageId         String
+  ownerId        String
+  saveId         String   @db.Uuid
+  postId         String
+  postGroup      String
+  editorRootId   String?
+  editorGroup    String?
+  approvedHash   String
+  publishDate    DateTime
+  state          String   @default("QUEUED")
+  createdAt      DateTime @default(now())
+
+  @@id([organizationId, saveId])
+  @@unique([organizationId, postGroup])
+  @@unique([organizationId, editorRootId])
+  @@unique([organizationId, editorGroup])
+  @@unique([organizationId, pageId, approvedHash])
+  @@index([organizationId, postId])
+  @@index([pageId]) // OURS (2026-12-17): historical Page occupancy
+  @@map("ours_facebook_intent")
+}
+
+// One irreversible claim per root across edits, retries and workflow runs.
+model OursFacebookPublish {
+  organizationId String
+  postId         String
+  saveId         String   @db.Uuid
+  workflowId     String
+  runId          String
+  claimedAt      DateTime @default(now())
+  photoId        String?
+  releaseId      String?
+  releaseURL     String?
+  confirmedAt    DateTime?
+
+  @@id([organizationId, postId])
+  @@unique([organizationId, releaseId])
+  @@map("ours_facebook_publish")
+}
+
+// OURS (2026-12-17): only one slot, including across simultaneous enrolments.
+// The provider, environment and account form a single canonical scope.
+enum OursHostedSlot {
+  STANDARD
+}
+
+model OursHostedPilot {
+  disputes          OursOwnerDispute[]
+  payments          OursOwnerPayment[]
+  receipt           OursOwnerReceipt? // OURS (2026-12-17): scoped offline receipt
+  slot              OursHostedSlot @id @default(STANDARD)
+  organizationId    String @unique
+  ownerId           String
+  hostedScope       String
+  planId            String
+  trialStartedAt    DateTime
+  trialEndsAt       DateTime
+  revision          Int @default(0)
+  approvedUntil     DateTime?
+  reservationId     String? @unique
+  createdAt         DateTime @default(now())
+  plans             OursPlanSubscription[]
+  pages             OursCheckoutReservation[]
+  subscriptions     OursBillingSubscription[]
+  changes           OursHostedChange[]
+  admission         OursHostedAdmission?
+
+  @@unique([organizationId, ownerId, hostedScope])
+
+  @@unique([organizationId, hostedScope])
+  @@map("ours_hosted_pilot")
+}
+
+model OursHostedChange {
+  organizationId String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, hostedScope], references: [organizationId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  revision       Int
+  action         String
+  actor          String
+  reason         String
+  changedAt      DateTime
+  beforeUntil    DateTime?
+  afterUntil     DateTime?
+  reservationId  String?
+
+  @@id([organizationId, revision])
+  @@map("ours_hosted_change")
+}
+
+// OURS: single opening per installation. A missing row denies both steps.
+// openingId is the immutable opening revision, independent of billing revisions.
+model OursHostedAdmission {
+  slot                OursHostedSlot @id @default(STANDARD)
+  openingId           String @unique @default(uuid())
+  emailDigest         String
+  deadline            DateTime
+  codeCap             Int
+  openedAt            DateTime
+  mailState           String @default("unused")
+  workspaceReservedAt DateTime?
+  closedAt            DateTime?
+  outcome             String?
+  organizationId      String?
+  ownerId             String?
+  hostedScope         String?
+  pilot               OursHostedPilot? @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  events              OursAdmissionEvent[]
+
+  @@unique([organizationId, ownerId, hostedScope])
+  @@map("ours_hosted_admission")
+}
+
+model OursAdmissionEvent {
+  openingId String
+  admission OursHostedAdmission @relation(fields: [openingId], references: [openingId], onUpdate: Restrict, onDelete: Restrict)
+  action    String
+  actor     String
+  reason    String
+  changedAt DateTime
+
+  @@id([openingId, action])
+  @@map("ours_admission_event")
+}
+
+// OURS (2026-12-17): permanent workspace fence, independent of Page choice.
+// Rotate generation even when a login restores the same channel and token.
+model OursFacebookScope {
+  organizationId String   @id
+  ownerId        String
+  customer       Boolean
+  generation     String   @default(uuid()) @db.Uuid
+  actor          String
+  reason         String
+  createdAt      DateTime @default(now())
+
+  @@map("ours_facebook_scope")
+}
+
+// A single possible non-null value, enforced by PostgreSQL.
+enum OursFacebookSlot {
+  PILOT
+}
+
+model OursFacebookControl {
+  slot        OursFacebookSlot @id
+  revision    Int              @default(0)
+  lastGrantId String?          @db.Uuid
+  lastOrganizationId String?
+
+  @@map("ours_facebook_control")
+}
+
+model OursFacebookGrant {
+  id             String            @id @default(uuid()) @db.Uuid
+  active         OursFacebookSlot? @unique
+  boot           String
+  organizationId String
+  ownerId        String
+  membershipId   String
+  integrationId  String
+  pageId         String
+  generation     String            @db.Uuid
+  connectedAt    DateTime
+  actor          String
+  reason         String
+  approvedAt     DateTime          @default(now())
+  revokedAt      DateTime?
+  revokedBy      String?
+  revokedReason  String?
+
+  @@index([organizationId])
+  @@index([pageId])
+  @@map("ours_facebook_grant")
+}
+
+// Local direct Stripe snapshots. Keep only the digest and decision, including
+// unresolved deliveries that must fence a delayed first allocation.
+model OursOwnerReversal {
+  eventId       String @id
+  eventDigest   String
+  type          String
+  reservationId String
+  reservation   OursCheckoutReservation @relation(fields: [reservationId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  createdAt     DateTime @default(now())
+  appliedAt     DateTime?
+  holdVersion   Int?
+
+  @@index([reservationId])
+  @@map("ours_owner_reversal")
+}
+
+// OURS (2026-12-17): one immutable first-payment receipt per offline admission.
+model OursOwnerReceipt {
+  chargeId       String? @unique // Direct local Checkout only
+  eventDigest    String? // SHA-256 of the accepted direct snapshot bytes
+  organizationId String @id
+  ownerId        String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  reservationId  String @unique
+  sessionDigest  String @unique
+  externalId     String @unique
+  customerId     String @unique
+  invoiceId      String @unique
+  paymentId      String @unique
+  eventId        String @unique
+  priceId        String
+  paidFrom       DateTime
+  paidThrough    DateTime
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, ownerId, hostedScope])
+  @@map("ours_owner_receipt")
+}
+
+// OURS (2026-12-17): offline payments, including charges that never granted
+// access. A review outlives cancellation and must be resolved before closure.
+model OursOwnerPayment {
+  paymentId      String @id
+  organizationId String
+  ownerId        String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  reservationId  String
+  externalId     String
+  customerId     String
+  invoiceId      String
+  eventId        String
+  allocationEventId String? // OURS (2026-12-17): a reversal alone cannot prove the invoice allocation
+  revision       Int?
+  paidFrom       DateTime?
+  paidThrough    DateTime?
+  review         String?
+  holdVersion    Int @default(0)
+  refundRequestedAt DateTime?
+  refundUnconfirmed Boolean @default(false)
+  refundId       String? @unique
+  disputeId      String? @unique
+  disputeOutcome String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([organizationId, revision])
+  @@index([organizationId, invoiceId])
+  @@map("ours_owner_payment")
+}
+
+// OURS (2026-12-17): a signed dispute identifies the account and payment
+// before we can attribute it to an invoice or even a customer.
+model OursOwnerDispute {
+  amountCents    Int? // OURS (2026-12-17): older notices admitted only the full USD amount
+  organizationId String
+  ownerId        String
+  hostedScope    String
+  pilot          OursHostedPilot @relation(fields: [organizationId, ownerId, hostedScope], references: [organizationId, ownerId, hostedScope], onUpdate: Restrict, onDelete: Restrict)
+  reservationId  String
+  paymentId      String
+  disputeId      String
+  chargeId       String
+  eventId        String
+  closedEventId  String?
+  createdAt      DateTime @default(now())
+
+  @@id([hostedScope, paymentId])
+  @@unique([hostedScope, disputeId])
+  @@map("ours_owner_dispute")
 }

@@ -23,7 +23,9 @@ export type BillingUpdate =
   | { state: 'ignore' }
   // paid up: the organisation is on planKey
   // billingAnchor: when the subscription's billing month starts
-  | { state: 'live'; orgId: string; externalId: string; planKey: string; billingAnchor?: Date }
+  | { state: 'live'; orgId: string; externalId: string; planKey: string; billingAnchor?: Date;
+      // OURS (2026-12-17): only after verifying the entire paid Standard line.
+      standardPeriod?: { standardPaidFrom: Date; standardPaidThrough: Date } }
   // over: new work stops until the owner picks a plan again
   // terminal: over for good (cancelled, or never paid for and expired), so
   // nothing later about this subscription can give the plan back. Otherwise
@@ -45,9 +47,17 @@ export interface BillingWebhook {
   // the payment page the signed event says completed or expired, if any; its
   // record is settled only once the decision it needs has been applied
   checkout?: CheckoutOutcome;
-  // what the event means for the plan, from the provider's current state,
-  // read fresh on every call
-  read(): Promise<BillingUpdate>;
+  // OURS (2026-12-17): a paid trigger with an inconclusive read can
+  // request redelivery for a purchase or renewal, never a live sighting.
+  retryUntil?: number;
+  eventId?: string;
+  // An explicit cycle cannot be the missing link for a new purchase.
+  invoice?: 'cycle' | 'unspecified';
+  // Read fresh on every call. A missing customer tag requires prior local ownership.
+  read(): Promise<
+    | (BillingUpdate & { requireExisting?: boolean })
+    | { state: 'unverified'; orgId: string; externalId: string }
+  >;
 }
 
 export interface PlanPaymentProvider {

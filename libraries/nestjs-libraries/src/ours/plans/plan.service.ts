@@ -1,9 +1,16 @@
+// OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
+import type { PurchaseSession } from './owner.sandbox';
+import { OWNER_SCOPE, localStripeRequested } from './owner.access';
+import { sandboxKey, selected } from './autumn/scheduler.api';
+import { standardCounter, type SchedulerHold } from './autumn/scheduler';
+// OURS (2026-12-16): Use one checkout, trial and allowance path for isolated monthly tests.
 // OURS: plans and monthly usage (Milestone 7). Our own features ask this
 // service for one unit of an allowance before doing the work, and give it
 // back when the work didn't happen. Upstream's billing (Stripe, pricing.ts,
 // PermissionsService) is separate and stays off while STRIPE_PUBLISHABLE_KEY
 // is unset.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -12,7 +19,14 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
   AI_METRICS,
+  autumnSandboxMode,
   billingMode,
+  checkoutPlans,
+  KNOWN_PAID_PLANS,
+  schedulerMode,
+  schedulerTestMode,
+  standardMode,
+  TRIAL_PLAN,
   trialOnlyMode,
   findPlan,
   keepsBillingDate,
@@ -25,7 +39,10 @@ import {
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { needsStandardPeriod, paidNow, paymentNeeded, type StandardReservation, type StandardRow } from './standard.period';
+import { schedulerPlan, schedulerTrial } from './scheduler.plans';
 import { BillingUpdate, CheckoutOutcome, paymentProviderFor } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -34,6 +51,9 @@ dayjs.extend(timezone);
 // asking it to send the event again, while other decisions for the
 // organisation keep being saved as it reads
 export const WEBHOOK_READS = 3;
+
+// OURS (2026-12-17): log identifiers only, never free-form provider metadata.
+const logId = (id?: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,255}$/.test(id) ? id : 'unknown';
 
 // HTTP status for "your plan doesn't allow this". Not 402: upstream's screens
 // answer 402 by sending the owner to upstream's own billing page.
@@ -44,11 +64,74 @@ export const TRIAL_ONLY_CHECKOUT_MESSAGE = 'Upgrading or changing plan isn’t a
 // "ended": a paid plan was cancelled or stopped being paid for
 export type PlanStatus = 'trial' | 'trial-ended' | 'ended' | 'active';
 
+type CurrentPlan = {
+  row: NonNullable<Awaited<ReturnType<PlanRepository['getPlan']>>> & { autumn?: AutumnSnapshot };
+  plan: PlanDefinition;
+  status: PlanStatus;
+  verifiedPilot?: boolean;
+};
 
-// what claim() took, so the same unit can be given back
+// No local period for a provider hold. Symbols stay out of JSON and the
+// ticket never leaves the worker. Only a local period may go on a week.
+const reservation = Symbol('Autumn reservation');
 export interface UsageTicket {
   metric: MeteredKey;
-  period: string;
+  period: string | null;
+  // OURS (2026-12-17): local only, never include the subscription in receipts.
+  standardReservation?: StandardReservation;
+  schedulerHold?: SchedulerHold;
+  [reservation]?: {
+    orgId: string;
+    hold: AutumnHold;
+    sandbox: NonNullable<ReturnType<typeof autumnSandbox>>;
+    attempt?: string;
+  };
+}
+
+// A mixed configuration cannot fall through to live or old-catalogue
+// checkout. Do not gate management or receipt delivery on this check.
+function checkoutConfigured(orgId: string) {
+  if (!selected(orgId)) return true;
+  try {
+    sandboxKey(orgId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const sandboxUnavailable = () => new HttpException('The test plan is unavailable. Please try again later.', 503);
+
+// Never return or log provider errors, including configuration details.
+async function autumnCall<T>(work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof HttpException && error.getStatus() === PLAN_LIMIT_STATUS) {
+      throw new HttpException('This test plan doesn’t allow that action. Check Plan and usage.', PLAN_LIMIT_STATUS);
+    }
+    throw sandboxUnavailable();
+  }
+}
+
+function sandboxPlan(snapshot: AutumnSnapshot, now: Date): CurrentPlan {
+  if (!snapshot?.limits || !snapshot.usage || !snapshot.credits) throw sandboxUnavailable();
+  const { planKey, status, startedAt, trialEndsAt, limits } = snapshot;
+  const plan = findPlan(planKey);
+  if (
+    !plan ||
+    (planKey === TRIAL_PLAN_KEY ? !['trial', 'trial-ended', 'unstarted'].includes(status) : status !== 'active') ||
+    (status === 'trial' && !trialEndsAt) ||
+    (Object.keys(plan.limits) as (keyof typeof limits)[]).some((key) => !Number.isFinite(limits[key]) || limits[key] < 0)
+  ) throw sandboxUnavailable();
+  return {
+    row: {
+      plan: planKey, hostedScope: null, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, autumn: snapshot,
+      standardPeriodRequired: null, standardPaidFrom: null, standardPaidThrough: null,
+    },
+    plan: { ...plan, limits },
+    status: status === 'unstarted' || (status === 'trial' && !(trialEndsAt > now)) ? 'trial-ended' : status,
+  };
 }
 
 // The allowance month runs from the day the paid plan started, a month at a
@@ -79,9 +162,18 @@ export const usagePeriod = (startedAt: Date, now: Date = new Date(), tz = captio
 // The trial's allowance covers the whole trial and never resets; paid plans
 // reset each month on their billing date.
 export const allowancePeriod = (
-  row: { plan: string; startedAt: Date; trialEndsAt: Date | null },
+  row: StandardRow & { startedAt: Date; trialEndsAt: Date | null; autumn?: AutumnSnapshot },
   now: Date = new Date()
 ) => {
+  if (row.autumn) {
+    const { periodStart, periodEnd, status } = row.autumn;
+    const day = (at: Date) => dayjs(at).tz(captionTimezone()).format('YYYY-MM-DD');
+    return {
+      key: null, start: periodStart, end: periodEnd || row.trialEndsAt || now,
+      startDate: day(periodStart), resetsOn: status === 'active' && periodEnd ? day(periodEnd) : null,
+      spendFrom: periodStart,
+    };
+  }
   if (row.plan === TRIAL_PLAN_KEY) {
     return {
       key: TRIAL_PLAN_KEY,
@@ -92,10 +184,27 @@ export const allowancePeriod = (
       spendFrom: row.startedAt,
     };
   }
+  // OURS (2026-12-17): keep showing the last confirmed allowance in a
+  // payment gap. A delayed payment belongs to the invoiced start date.
+  if (needsStandardPeriod(row)) {
+    const start = row.standardPaidFrom ?? row.startedAt;
+    const end = row.standardPaidThrough ?? start;
+    const day = (at: Date) => dayjs(at).tz(captionTimezone()).format('YYYY-MM-DD');
+    return {
+      key: standardCounter(start, row.externalId ?? '', row.hostedScope),
+      start, end, startDate: day(start), resetsOn: paidNow(row, now) ? day(end) : null, spendFrom: start,
+    };
+  }
   const month = usagePeriod(row.startedAt, now);
   // AI spent during the trial doesn't count against the first paid month
   const spendFrom = row.startedAt > month.start ? row.startedAt : month.start;
-  return { ...month, spendFrom };
+  // OURS (2026-12-17): a new test subscription can start on the same
+  // day. Keep its counters and late ticket releases separate, even after
+  // disabling the test catalogue. Display dates stay unchanged.
+  const key = schedulerPlan(row.plan) && row.paymentProvider === 'stripe' && row.externalId
+    ? month.key + ':' + createHash('sha256').update(row.externalId).digest('hex')
+    : month.key;
+  return { ...month, key, spendFrom };
 };
 
 // in plans.config.ts so the plan repository can use it too
@@ -112,9 +221,10 @@ export const formatDay = (date: Date, tz = captionTimezone()) =>
   }).format(date);
 
 export const planStatus = (
-  row: { plan: string; trialEndsAt: Date | null; paymentProvider?: string },
+  row: StandardRow & { trialEndsAt: Date | null },
   now: Date = new Date()
 ): PlanStatus => {
+  if (needsStandardPeriod(row)) return paidNow(row, now) ? 'active' : 'ended';
   if (row.plan !== TRIAL_PLAN_KEY) {
     return 'active';
   }
@@ -127,7 +237,21 @@ export const planStatus = (
 
 // The next plan up that allows more of something, for the "move to …" hint.
 export const biggerPlan = (current: PlanDefinition, key: MeteredKey | 'channels' | 'trackedSearches') =>
-  PAID_PLANS.find((p) => p.limits[key] > current.limits[key]);
+  offersFor(current).find((p) => p.limits[key] > current.limits[key]);
+
+// OURS (2026-12-17): distinguish the resolved scheduler trial from the
+// ordinary trial without changing its persisted plan key or counters.
+const schedulingTrial = schedulerTrial(TRIAL_PLAN);
+
+// Do not convert an existing subscriber between the test and legacy families.
+// Scheduler Stripe tests allow a fresh purchase only after a permanent end.
+const offersFor = (plan: PlanDefinition, verifiedPilot = false) => {
+  if (plan === schedulingTrial && !schedulerMode()) return [];
+  if (standardMode() && (plan !== schedulingTrial || !verifiedPilot)) return [];
+  if (plan.key !== TRIAL_PLAN_KEY && !!schedulerPlan(plan.key) !== schedulerMode()) return [];
+  if (schedulerPlan(plan.key) && billingMode() === 'stripe') return [];
+  return checkoutPlans();
+};
 
 const metricLabel = (key: MeteredKey) => METRICS.find((m) => m.key === key)!.label;
 
@@ -216,48 +340,113 @@ export const trackedSearchLimitMessage = (
 @Injectable()
 export class PlanService {
   private _logger = new Logger(PlanService.name);
+  private changingSandbox = false;
+  private sandboxClaims = 0;
+  private readonly attempts = new Map<string, UsageTicket>();
 
   constructor(
     private _planRepository: PlanRepository,
     private _integrationService: IntegrationService
   ) {}
 
-  // The organisation's plan. The first time we see an organisation, its free
-  // trial starts.
-  async current(orgId: string, now: Date = new Date()) {
-    const row =
-      (await this._planRepository.getPlan(orgId)) ||
-      (await this._planRepository.startTrial(
-        orgId,
-        dayjs(now).add(trialDays(), 'day').toDate()
-      ));
-    let plan = findPlan(row.plan);
+  private async sandboxFor(orgId: string) {
+    if (selected(orgId) || !orgId || orgId !== process.env.OURS_AUTUMN_ORG_ID || trialOnlyMode()) {
+      throw new HttpException('This workspace cannot use the test plan.', PLAN_LIMIT_STATUS);
+    }
+    const sandbox = await autumnCall(() => autumnSandbox(orgId));
+    if (!sandbox) throw sandboxUnavailable();
+    if (!(await autumnCall(() => this._planRepository.canUseAutumnSandbox(orgId)))) {
+      throw new HttpException('This workspace cannot use the test plan.', PLAN_LIMIT_STATUS);
+    }
+    return sandbox;
+  }
+
+  // Only the normal plan starts a trial on first read.
+  async current(orgId: string, now: Date = new Date()): Promise<CurrentPlan> {
+    if (selected(orgId) && autumnSandboxMode()) throw sandboxUnavailable();
+    if (autumnSandboxMode()) {
+      const sandbox = await this.sandboxFor(orgId);
+      return sandboxPlan(await autumnCall(() => sandbox.read()), now);
+    }
+    const existing = await this._planRepository.getPlan(orgId);
+    // OURS (2026-12-17): the scheduler marker alone restricts the trial.
+    // Only the exact pair qualifies for new Standard sales.
+    const lifetime = !existing || existing.plan === TRIAL_PLAN_KEY
+      ? await this._planRepository.getUsage(orgId, 'lifetime') : null;
+    const pilot = lifetime && 'schedulerTrialSignups' in lifetime;
+    const verifiedPilot = lifetime?.schedulerTrialSignups === 1 && lifetime.publicTrialSignups === 1;
+    const row = existing || await this._planRepository.startTrial(
+      orgId,
+      dayjs(now).add(pilot ? 14 : trialDays(), 'day').toDate()
+    );
+    let plan = schedulerPlan(row.plan) ?? findPlan(row.plan);
+    if (plan === TRIAL_PLAN && (pilot || schedulerTestMode())) plan = schedulingTrial;
     if (!plan) {
       // a plan key was renamed in plans.config.ts: never lock the owner out
       this._logger.warn(`Unknown plan "${row.plan}" for org=${orgId}, using ${PAID_PLANS[0].key}`);
       plan = PAID_PLANS[0];
     }
-    return { row, plan, status: planStatus(row, now) };
+    return { row, plan, status: planStatus(row, now), verifiedPilot };
   }
 
   // Takes one unit of a monthly allowance, or explains in plain words why
   // not. Call it right before the work; give the ticket back if the work
   // didn't happen.
   async claim(orgId: string, metric: MeteredKey, now: Date = new Date()): Promise<UsageTicket> {
+    if (!autumnSandboxMode()) return this.claimUnit(orgId, metric, now);
+    if (this.changingSandbox) throw new HttpException('A test plan change is in progress. Try again shortly.', 409);
+    // One local server owns the nominated workspace. Keep its plan fixed
+    // from the first read until the last confirm or release has returned.
+    this.sandboxClaims++;
+    try {
+      const ticket = await this.claimUnit(orgId, metric, now);
+      if (!ticket[reservation]) throw sandboxUnavailable();
+      return ticket;
+    } catch (error) {
+      this.sandboxClaims--;
+      throw error;
+    }
+  }
+
+  private async claimUnit(orgId: string, metric: MeteredKey, now: Date): Promise<UsageTicket> {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
     const period = allowancePeriod(row, now);
+    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) {
+      if (metric !== 'postsScheduled' || row.autumn) throw new HttpException('Scheduling only.', PLAN_LIMIT_STATUS);
+      const schedulerHold = await this._planRepository.reserveScheduler(orgId, period.key);
+      return { metric, period: null, schedulerHold };
+    }
     if (AI_METRICS.includes(metric)) {
+      if (plan.limits[metric] === 0) {
+        throw new HttpException('This plan covers scheduling your own posts only.', PLAN_LIMIT_STATUS);
+      }
       const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
       if (spent >= plan.limits.aiSpendUsd) {
         this._logger.warn(`Fair-use AI limit reached for org=${orgId}: ${spent} USD`);
         throw new HttpException(fairUseMessage(plan, period.end), PLAN_LIMIT_STATUS);
       }
     }
-    if (!(await this._planRepository.claim(orgId, period.key, metric, plan.limits[metric]))) {
+    if (row.autumn) {
+      if ((row.autumn.usage[metric] || 0) >= plan.limits[metric]) {
+        throw new HttpException(limitMessage(plan, metric, period.end), PLAN_LIMIT_STATUS);
+      }
+      // Recheck eligibility after reading the provider and the cost log.
+      const sandbox = await this.sandboxFor(orgId);
+      const hold = await autumnCall(() => sandbox.reserve(metric));
+      if (!hold) throw sandboxUnavailable();
+      return { metric, period: null, [reservation]: { orgId, sandbox, hold } };
+    }
+    const standard = needsStandardPeriod(row) ? {
+      externalId: row.externalId, standardPaidFrom: row.standardPaidFrom, standardPaidThrough: row.standardPaidThrough,
+    } : undefined;
+    const claimed = standard
+      ? await this._planRepository.claimStandard(orgId, period.key, metric, plan.limits[metric], standard)
+      : await this._planRepository.claim(orgId, period.key, metric, plan.limits[metric]);
+    if (!claimed) {
       throw new HttpException(limitMessage(plan, metric, period.end), PLAN_LIMIT_STATUS);
     }
-    return { metric, period: period.key };
+    return { metric, period: period.key, ...(standard && { standardReservation: standard }) };
   }
 
   // How much of a monthly allowance is used, for a screen that shows it
@@ -265,8 +454,44 @@ export class PlanService {
   async allowance(orgId: string, metric: MeteredKey, now: Date = new Date()) {
     const { row, plan } = await this.current(orgId, now);
     const period = allowancePeriod(row, now);
-    const used = await this._planRepository.getUsage(orgId, period.key);
+    const used = row.autumn ? row.autumn.usage : await this._planRepository.getUsage(orgId, period.key);
     return { used: used[metric] || 0, limit: plan.limits[metric], resetsOn: period.resetsOn };
+  }
+
+  // A poll that wins a stale attempt can release a stalled worker's hold.
+  // On restart there is no in-memory ticket, so provider expiry takes over.
+  trackAttempt(orgId: string, ticket: UsageTicket, attempt: string) {
+    const pending = ticket[reservation];
+    if (!pending || pending.orgId !== orgId) return;
+    pending.attempt = JSON.stringify([orgId, ticket.metric, attempt]);
+    this.attempts.set(pending.attempt, ticket);
+  }
+
+  async releaseStale(orgId: string, metric: MeteredKey, attempt: string) {
+    const ticket = this.attempts.get(JSON.stringify([orgId, metric, attempt]));
+    if (!ticket) return false;
+    await this.giveBack(orgId, ticket);
+    return true;
+  }
+
+  private async settle(orgId: string, ticket: UsageTicket, action: 'confirm' | 'release') {
+    const pending = ticket[reservation];
+    if (!pending || pending.orgId !== orgId) return;
+    // Consume before awaiting. Neither a late worker nor a failed confirm
+    // can release a saved result. Never log the hold or provider response.
+    delete ticket[reservation];
+    if (pending.attempt && this.attempts.get(pending.attempt) === ticket) this.attempts.delete(pending.attempt);
+    try {
+      await pending.sandbox.settle(pending.hold, action);
+    } catch {
+      this._logger.error(`Could not ${action} Autumn test hold for ${ticket.metric}, org=${orgId}`);
+    } finally {
+      this.sandboxClaims--;
+    }
+  }
+
+  async confirm(orgId: string, ticket?: UsageTicket) {
+    if (ticket?.period === null) await this.settle(orgId, ticket, 'confirm');
   }
 
   // Never throws: the caller is usually already handling a failure.
@@ -275,6 +500,11 @@ export class PlanService {
       return;
     }
     try {
+      if (ticket.schedulerHold) {
+        await this._planRepository.releaseScheduler(orgId, ticket.schedulerHold);
+        return;
+      }
+      if (ticket.period === null) return this.settle(orgId, ticket, 'release');
       await this._planRepository.giveBack(orgId, ticket.period, ticket.metric);
     } catch (e) {
       this._logger.error(
@@ -299,12 +529,14 @@ export class PlanService {
     const { row, plan, status } = await this.current(orgId);
     // planLimit: 'channels' tells the app's connect buttons to show the
     // message instead of following a connection link (ours/plans/channel.limit.ts)
-    const stop = (message: string) =>
-      new HttpException({ statusCode: PLAN_LIMIT_STATUS, message, planLimit: 'channels' }, PLAN_LIMIT_STATUS);
+    const stop = (message: string, statusCode = PLAN_LIMIT_STATUS) =>
+      new HttpException({ statusCode, message, planLimit: 'channels' }, statusCode);
     try {
       this.assertUsable(row, status);
+      if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
     } catch (e) {
-      throw stop((e as HttpException).message);
+      if (!(e instanceof HttpException) || ![PLAN_LIMIT_STATUS, 503].includes(e.getStatus())) throw e;
+      throw stop(e.message, e.getStatus());
     }
     const used = await this.channelsUsed(orgId);
     if (used + newChannels > plan.limits.channels) {
@@ -321,6 +553,7 @@ export class PlanService {
   async assertActive(orgId: string, now: Date = new Date()) {
     const { row, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
+    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
   }
 
   // How many searches the plan watches ("How people find you", D1). Only
@@ -342,6 +575,9 @@ export class PlanService {
   async assertCanSpendOnSearchData(orgId: string, now: Date = new Date()) {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
+    if (selected(orgId) || plan.limits.aiSpendUsd === 0) {
+      throw new HttpException('Search data isn’t included in this plan.', PLAN_LIMIT_STATUS);
+    }
     const period = allowancePeriod(row, now);
     const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
     if (spent >= plan.limits.aiSpendUsd) {
@@ -350,33 +586,65 @@ export class PlanService {
     }
   }
 
-  async overview(orgId: string, canManage: boolean) {
+  async overview(orgId: string, canManage: boolean, viewer?: Pick<PurchaseSession, 'ownerId' | 'auth'>) {
     const now = new Date();
-    const { row, plan, status } = await this.current(orgId, now);
+    const current = await this.current(orgId, now);
+    const view = await this.presentOverview(orgId, canManage, current, now);
+    if (viewer && canManage && localStripeRequested() && current.row.hostedScope === OWNER_SCOPE &&
+        current.plan === schedulingTrial && current.verifiedPilot && view.billing.trialOnly) {
+      const ownerCheckout = await this._planRepository.hostedPilot()
+        .ownerCheckout(orgId, viewer.ownerId, viewer.auth).catch(() => false as const);
+      if (ownerCheckout) return { ...view, billing: { ...view.billing, ownerCheckout } };
+    }
+    return view;
+  }
+
+  private async presentOverview(orgId: string, canManage: boolean, { row, plan, status, verifiedPilot }: CurrentPlan, now: Date) {
+    const { autumn } = row;
     const period = allowancePeriod(row, now);
     const [used, channels, spent] = await Promise.all([
-      this._planRepository.getUsage(orgId, period.key),
+      autumn ? autumn.usage : this._planRepository.getUsage(orgId, period.key),
       this.channelsUsed(orgId),
       this._planRepository.aiSpendUsd(orgId, period.spendFrom, now),
     ]);
     const mode = billingMode();
-    const provider = paymentProviderFor(mode);
-    const trialOnly = trialOnlyMode();
-    const metrics = shownMetrics();
+    const provider = autumn ? null : paymentProviderFor(mode);
+    const offers = checkoutConfigured(orgId) ? offersFor(plan, verifiedPilot && canManage) : [];
+    const trialOnly = !autumn && trialOnlyMode();
+    const scheduler = !autumn && (!!schedulerPlan(plan.key) || plan === schedulingTrial);
+    const pending = canManage && provider?.manageUrl && row.paymentProvider === 'none'
+      ? await this._planRepository.billingForManagement(orgId, provider.name)
+      : null;
+    const checkout = scheduler && mode === 'stripe' && offers.length > 0 && !trialOnly && canManage
+      ? await this._planRepository.schedulerCheckoutState(orgId, row) : null;
+    const schedulerBlocked = checkout === 'pending' || checkout === 'blocked';
+    const metrics = shownMetrics().filter((m) => !scheduler || m.key === 'postsScheduled');
     let summary = plan.summary;
-    if (status === 'ended') {
-      summary = trialOnly
+    const paymentGap = status === 'ended' && plan.key !== TRIAL_PLAN_KEY && needsStandardPeriod(row);
+    if (paymentGap) {
+      summary = 'Payment for the current period hasn’t been confirmed. New scheduling and channel connections are paused. We’ll still try to publish scheduled posts, including repeats, unless you cancel them.';
+    } else if (checkout === 'pending') {
+      summary = 'Check your existing payment or subscription before starting another plan.';
+    } else if (status === 'ended') {
+      summary = trialOnly || schedulerBlocked || !offers.length
         ? 'Your plan has ended.'
         : 'Your plan has ended. Choose one below to keep going.';
-    } else if (trialOnly && plan.key === TRIAL_PLAN_KEY) {
+    } else if (trialOnly && !scheduler && plan.key === TRIAL_PLAN_KEY) {
       summary = status === 'trial-ended'
         ? 'You can still review your saved posts.'
         : 'Your drafts use the details in your business profile. The number of drafts can vary.';
     }
     return {
+      organizationId: orgId,
+      ...(autumn ? {
+        autumn: {
+          unstarted: autumn.status === 'unstarted',
+          credits: { used: autumn.credits.used, limit: autumn.credits.limit },
+        },
+      } : {}),
       plan: {
         key: plan.key,
-        name: status === 'ended' ? 'No plan' : plan.name,
+        name: status === 'ended' && !paymentGap ? 'No plan' : plan.name,
         summary,
         monthlyPence: plan.monthlyPence,
         status,
@@ -390,8 +658,8 @@ export class PlanService {
         limit: plan.limits[m.key],
       })),
       channels: { used: channels, limit: plan.limits.channels },
-      fairUseReached: spent >= plan.limits.aiSpendUsd,
-      plans: (trialOnly ? [] : PAID_PLANS).map((p) => ({
+      fairUseReached: !scheduler && spent >= plan.limits.aiSpendUsd,
+      plans: (trialOnly || schedulerBlocked ? [] : offers).map((p) => ({
         key: p.key,
         name: p.name,
         summary: p.summary,
@@ -402,32 +670,98 @@ export class PlanService {
         },
       })),
       metrics: metrics.map((m) => ({ key: m.key, title: m.title })),
-      pricing: pricingDisplay(),
-      billing: {
+      pricing: scheduler ? { ...pricingDisplay(), currency: 'USD' } : pricingDisplay(),
+      ...(scheduler && { scheduler: true }),
+      billing: autumn ? {
+        mode: 'autumn-sandbox' as const, canManage: false, canChange: canManage, testPayments: true, trialOnly: false,
+      } : {
         mode,
         trialOnly,
+        ...(scheduler && { checkoutPending: checkout === 'pending' }),
         // only admins change the plan, and only where the app can do it
-        canChange: !trialOnly && mode !== 'off' && canManage,
+        canChange: !trialOnly && offers.length > 0 && mode !== 'off' && canManage && !pending && !schedulerBlocked,
         // card details, invoices and cancelling, on the provider's own page
         canManage:
-          canManage && !!provider?.manageUrl && row.paymentProvider === provider.name && !!row.externalId,
+          canManage && !!provider?.manageUrl && (
+            (row.paymentProvider === provider.name && !!row.externalId) || (!!pending && pending !== 'conflict')
+          ),
         // the provider's test mode: no real money moves, and the screen says so
-        testPayments: !trialOnly && !!provider?.isTest?.(),
+        testPayments: !!provider?.isTest?.() && (
+          (!trialOnly && offers.length > 0) || (scheduler && (!!row.externalId || !!pending))
+        ),
       },
     };
   }
 
-  async changePlan(orgId: string, key: string, canManage: boolean, email?: string) {
-    if (trialOnlyMode()) {
+  async startAutumnTrial(orgId: string, canManage: boolean) {
+    if (!autumnSandboxMode()) throw new HttpException('Not found', 404);
+    if (!canManage) throw new HttpException('Only an admin of your team can start the test trial.', PLAN_LIMIT_STATUS);
+    return this.changeSandbox(orgId);
+  }
+
+  // The sandbox has one nominated workspace. Serialise its attachments in
+  // this process and use the provider's refreshed snapshot for the reply.
+  private async changeSandbox(orgId: string, paidKey?: string) {
+    if (this.changingSandbox) throw new HttpException('A test plan change is already in progress.', 409);
+    if (this.sandboxClaims) throw new HttpException('Wait for current work to finish before changing test plan.', 409);
+    this.changingSandbox = true;
+    try {
+      const sandbox = await this.sandboxFor(orgId);
+      const before = await autumnCall(() => sandbox.read());
+      sandboxPlan(before, new Date());
+      if (paidKey && before.status === 'unstarted') {
+        throw new HttpException('Start the test trial before choosing a plan.', 409);
+      }
+      if (!paidKey && before.status !== 'unstarted') {
+        throw new HttpException('This workspace has already started its test trial.', 409);
+      }
+      const eligible = await this.sandboxFor(orgId);
+      const after = await autumnCall(() => paidKey ? eligible.simulatePaid(paidKey) : eligible.startTrial());
+      const now = new Date();
+      const updated = sandboxPlan(after, now);
+      if (paidKey ? updated.plan.key !== paidKey : updated.status !== 'trial') throw sandboxUnavailable();
+      return this.presentOverview(orgId, true, updated, now);
+    } finally {
+      this.changingSandbox = false;
+    }
+  }
+
+  async recoverOwnerCheckout(orgId: string, key: string, canManage: boolean, session: PurchaseSession) {
+    if (!canManage || !localStripeRequested()) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
-    const plan = PAID_PLANS.find((p) => p.key === key);
+    const result = await this._planRepository.recoverOwnerCheckout(orgId, key, session).catch(() => null);
+    if (!result) throw new HttpException('This checkout is unavailable.', 409);
+    return result;
+  }
+
+  async changePlan(
+    orgId: string,
+    key: string,
+    canManage: boolean,
+    email?: string,
+    session?: PurchaseSession
+  ): Promise<Awaited<ReturnType<PlanService['overview']>> & { redirect?: string }> {
+    // A stale supervised request must never fall through to legacy checkout.
+    if (session || localStripeRequested()) {
+      if (!canManage || !session || !localStripeRequested()) {
+        throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
+      }
+      const redirect = await this._planRepository.startOwnerCheckout(orgId, key, session).catch(() => null);
+      if (!redirect) throw new HttpException('This checkout is unavailable.', 409);
+      return { ...(await this.overview(orgId, canManage)), redirect };
+    }
+    if (trialOnlyMode() || !checkoutConfigured(orgId)) {
+      throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
+    }
+    const plan = checkoutPlans().find((p) => p.key === key);
     if (!plan) {
       throw new HttpException('That plan doesn’t exist.', 400);
     }
     if (!canManage) {
       throw new HttpException('Only an admin of your team can change the plan.', PLAN_LIMIT_STATUS);
     }
+    if (autumnSandboxMode()) return this.changeSandbox(orgId, plan.key);
     const provider = paymentProviderFor(billingMode());
     if (!provider) {
       throw new HttpException(
@@ -435,13 +769,38 @@ export class PlanService {
         400
       );
     }
-    const { row } = await this.current(orgId);
+    const { row, plan: current, verifiedPilot } = await this.current(orgId);
+    if (!offersFor(current, verifiedPilot).includes(plan) ||
+        (schedulerMode() && row.paymentProvider !== 'none' && row.paymentProvider !== provider.name)) {
+      throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
+    }
+    // A completed first payment page can still be awaiting a decision.
+    // Never let a lagging customer search turn that into a second purchase.
+    if (provider.manageUrl && (row.paymentProvider === 'none' || row.externalId)) {
+      const link = await this._planRepository.billingForManagement(orgId, provider.name);
+      if (link === 'conflict' || (row.externalId && link?.externalId !== row.externalId)) {
+        throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
+      }
+      if (link && !row.externalId) {
+        const redirect = await provider.manageUrl(orgId, link);
+        if (!redirect) throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
+        return { ...(await this.overview(orgId, canManage)), redirect };
+      }
+    }
+    const schedulerCheckout = schedulerPlan(plan.key) && provider.name === 'stripe';
+    const unavailable = 'We can’t start another payment yet. Check your billing or get in touch.';
+    if (schedulerCheckout && (await this._planRepository.schedulerCheckoutState(orgId, row)) !== 'ready') {
+      throw new HttpException(unavailable, 409);
+    }
     // a payment page that can start a subscription is recorded before it
     // opens, so account closure waits for what comes of it; none opens once
     // closure has taken the organisation. The record is tied to the page's
     // own id as soon as it exists, so only that page's outcome settles it.
     const openCheckout = async () => {
-      const reservation = await this._planRepository.openCheckout(orgId, provider.name);
+      const reservation = schedulerCheckout
+        ? await this._planRepository.openCheckout(orgId, provider.name, row)
+        : await this._planRepository.openCheckout(orgId, provider.name);
+      if (!reservation && schedulerCheckout) throw new HttpException(unavailable, 409);
       if (!reservation) {
         throw new HttpException(
           'This business is being closed, so a plan can’t be started. If you want to keep it, please get in touch.',
@@ -475,9 +834,14 @@ export class PlanService {
     if (!canManage) {
       throw new HttpException('Only an admin of your team can manage billing.', PLAN_LIMIT_STATUS);
     }
+    if (autumnSandboxMode()) throw new HttpException('There’s no billing to manage in test mode.', 400);
     const provider = paymentProviderFor(billingMode());
-    const { row } = await this.current(orgId);
-    const url = provider?.manageUrl ? await provider.manageUrl(orgId, row) : null;
+    const link = provider?.manageUrl ? await this._planRepository.billingForManagement(orgId, provider.name) : null;
+    // OURS (2026-12-15): a conflicting record can still represent a subscription.
+    if (link === 'conflict') {
+      throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
+    }
+    const url = link ? await provider?.manageUrl?.(orgId, link) : null;
     if (!url) {
       throw new HttpException('There’s no billing to manage yet.', 400);
     }
@@ -492,6 +856,15 @@ export class PlanService {
     rawBody: Buffer | undefined,
     signature: string | undefined
   ): Promise<{ ok: boolean; retry: boolean }> {
+    if (localStripeRequested()) {
+      if (providerName !== 'stripe' || !rawBody || !signature) return { ok: false, retry: false };
+      try {
+        return { ok: await this._planRepository.ownerStripeWebhook(rawBody, signature), retry: false };
+      } catch {
+        return { ok: false, retry: true };
+      }
+    }
+    if (autumnSandboxMode()) return { ok: false, retry: false };
     const provider = paymentProviderFor(billingMode());
     if (!provider?.openWebhook || provider.name !== providerName) {
       this._logger.warn(`A ${providerName} webhook arrived, but ${providerName} billing isn't switched on`);
@@ -530,9 +903,31 @@ export class PlanService {
           // whose first payment hasn't gone through yet)
           return { ok: true, retry: false };
         }
+        // OURS (2026-12-17): a paid trigger can beat the signed page
+        // link or the first verified read. Neither race is a live sighting.
+        if (standardMode() || update.state === 'unverified') {
+          const { orgId, externalId } = update;
+          const link = await this._planRepository.stripeCheckoutState(
+            orgId, externalId, update.state === 'ended' ? (update.requireExisting ? 'deletion' : undefined) : webhook.invoice
+          );
+          const renewal = link === 'linked' && update.state === 'unverified' && !!webhook.invoice;
+          if (renewal || link === 'pending' || (link === 'bound' && update.state === 'unverified')) {
+            if (webhook.retryUntil && Date.now() < webhook.retryUntil) return { ok: false, retry: true };
+            this._logger.error(
+              `Reconcile ${renewal ? 'renewal' : 'pending'} Standard Stripe payment for org=${logId(orgId)} ` +
+              `subscription=${logId(externalId)} event=${logId(webhook.eventId)}. Check Checkout, invoice allocation and period before redelivery.`
+            );
+            return { ok: true, retry: false };
+          }
+          if (link === 'conflict' || link === 'unknown') {
+            this._logger.error(`Reconcile Standard Stripe Checkout link for org=${logId(orgId)} subscription=${logId(externalId)}`);
+            return { ok: true, retry: false };
+          }
+          if (update.state === 'unverified') return { ok: true, retry: false };
+        }
         if (readFrom === undefined || update.orgId !== orgId) {
           // read without knowing its organisation's billing: read again
-          if (update.state === 'live' && PAID_PLANS.some((p) => p.key === update.planKey)) {
+          if (update.state === 'live' && KNOWN_PAID_PLANS.some((p) => p.key === update.planKey)) {
             sighting = { paymentProvider: provider.name, update, observedAt };
           }
           orgId = update.orgId;
@@ -551,8 +946,9 @@ export class PlanService {
       }
       this._logger.warn(`${providerName} webhook for org=${orgId}: billing kept changing while it was read, asking for it again`);
       return { ok: false, retry: true };
-    } catch (e) {
-      this._logger.error(`${providerName} webhook failed: ${(e as Error).message}`);
+    } catch {
+      // Provider errors may include request identifiers or payloads.
+      this._logger.error(`${providerName} webhook failed, requesting redelivery`);
       return { ok: false, retry: true };
     }
   }
@@ -575,12 +971,15 @@ export class PlanService {
     readFrom?: number,
     coalesceLive = false
   ): Promise<BillingResult | null> {
-    if (update.state === 'ignore') {
+    if (autumnSandboxMode() || update.state === 'ignore') {
       return null;
     }
     const { orgId, externalId } = update;
     const planKey = update.state === 'live' ? update.planKey : null;
-    if (planKey !== null && !PAID_PLANS.some((p) => p.key === planKey)) {
+    if (update.state === 'live' && standardMode() && schedulerPlan(update.planKey) && !update.standardPeriod) return null;
+    if (planKey !== null && schedulerPlan(planKey) && (!checkoutPlans().some(p => p.key === planKey) ||
+        billingMode() !== 'stripe' || providerName !== 'stripe')) return null;
+    if (planKey !== null && !KNOWN_PAID_PLANS.some((p) => p.key === planKey)) {
       // paid for but not ours to map: needs a person, so it's an error
       this._logger.error(`org=${orgId}: ${providerName} ${externalId} has a plan we don't know (${planKey})`);
       return null;
@@ -590,6 +989,10 @@ export class PlanService {
       : await this._planRepository.applyBillingUpdate(providerName, update, observedAt, readFrom);
     const what = `${update.state} decision for ${providerName} ${externalId}`;
     switch (done.result) {
+      // OURS (2026-12-17): this adapter has no hosted provider evidence.
+      case 'scope-mismatch':
+        this._logger.error(`org=${orgId} rejected an unscoped billing decision`);
+        break;
       case 'closed':
         // account closure took the business first: someone may be paying for a
         // business that's gone, so a person needs to cancel and refund
@@ -665,9 +1068,10 @@ export class PlanService {
     }
   }
 
-  private assertUsable(row: { trialEndsAt: Date | null }, status: PlanStatus) {
+  private assertUsable(row: { trialEndsAt: Date | null; autumn?: AutumnSnapshot }, status: PlanStatus) {
     const trialOnly = trialOnlyMode();
     if (status === 'ended') {
+      if (!row.trialEndsAt) throw new HttpException(paymentNeeded, PLAN_LIMIT_STATUS);
       throw new HttpException(
         trialOnly
           ? `Your plan ended on ${formatDay(row.trialEndsAt!)}. New paid plans aren’t available right now, so new work is paused.`
@@ -676,6 +1080,12 @@ export class PlanService {
       );
     }
     if (status === 'trial-ended') {
+      if (!row.trialEndsAt) {
+        if (row.autumn?.status === 'trial-ended') {
+          throw new HttpException('No active test trial. Choose a test plan on Plan and usage.', PLAN_LIMIT_STATUS);
+        }
+        throw new HttpException('Start the test trial on Plan and usage before doing new work.', PLAN_LIMIT_STATUS);
+      }
       throw new HttpException(
         trialOnly
           ? `Your free trial ended on ${formatDay(row.trialEndsAt!)}. Paid plans aren’t available yet, so new work is paused.`

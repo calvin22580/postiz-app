@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Check scheduling and invitation guidance.
 // OURS: the sign-in screens keep their About and legal links on phones, and
 // say how to get in while sign-up is closed (QA pass 10/12/2026).
 import { describe, expect, it } from 'vitest';
@@ -27,7 +28,8 @@ describe('OursRegistrationClosed', () => {
     expect(html).toContain('href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena"');
     expect(html).toContain('Ask for early access');
     expect(html).toContain('>support@kanosena.com<');
-    expect(html).toContain('public website');
+    expect(html).toContain('request an invitation');
+    expect(html).not.toMatch(/sample|public website/);
     expect(html).toContain('Leave out customer details');
     expect(html).not.toMatch(/<form|[?&]body=|\/auth\/register|checkout/i);
   });
@@ -36,9 +38,8 @@ describe('OursRegistrationClosed', () => {
 describe('OursAuthPanel', () => {
   it('explains that the business chooses what to share and when', () => {
     const html = renderToStaticMarkup(createElement(OursAuthPanel));
-    expect(html).toContain('We draft.');
-    expect(html).toContain('You decide.');
-    expect(html).toContain('calendar');
+    expect(html).toContain('Your schedule.');
+    expect(html).toMatch(/Calendar.*Add Channel.*supported account you manage.*Create Post.*Schedule/);
     expect(html).not.toMatch(/we handle the rest|we post it for you/i);
   });
 });

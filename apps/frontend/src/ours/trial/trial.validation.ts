@@ -59,7 +59,8 @@ export type TrialCompleteErrorKind =
 
 export type TrialStartOutcome =
   | { kind: 'sent' }
-  | { kind: Exclude<TrialStartErrorKind, 'network'>; message: string };
+  | { kind: 'disabled'; status: 403 | 404; message: string }
+  | { kind: Exclude<TrialStartErrorKind, 'network' | 'disabled'>; message: string };
 
 export type TrialCompleteOutcome =
   | { kind: 'created' }
@@ -265,6 +266,7 @@ export async function classifyTrialStartResponse(
   if (response.status === 403 || response.status === 404) {
     return {
       kind: 'disabled',
+      status: response.status,
       message: TRIAL_START_ERROR_MESSAGES.disabled,
     };
   }

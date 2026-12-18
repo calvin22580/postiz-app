@@ -114,6 +114,8 @@ export const approvedState = (
 export interface CaptionWeekResponse {
   week: CaptionWeek | null;
   nextWeekStart: string;
+  // Older servers omit this. Never infer it from saved drafts or rewrites.
+  nextWeekUsesTemplates?: boolean;
   organizationId: string;
 }
 
@@ -226,7 +228,8 @@ const validChannel = (channel: CaptionChannel, sandbox: boolean, real: boolean) 
     ? sandbox && channel.platform === null
     : real && typeof channel.platform === 'string' && !!channel.platform) &&
   (channel.choose === null ||
-    (typeof channel.choose?.list === 'string' && typeof channel.choose?.label === 'string'));
+    (typeof channel.choose?.list === 'string' && !!channel.choose.list.trim() &&
+      typeof channel.choose.label === 'string' && !!channel.choose.label.trim()));
 
 export const useCaptionChannels = (enabled = true) => {
   const fetch = useFetch();
@@ -254,10 +257,13 @@ export const useCaptionChannels = (enabled = true) => {
 
 // The channel's own list for a choice (its Discord channels, its Pinterest
 // boards), from the same provider function upstream's post settings use.
-export const useChannelChoices = (channelId: string | null, list: string | null) => {
+export const useChannelChoices = (channelId: string, list: string, platform: Caption['platform']) => {
   const fetch = useFetch();
+  const orgId = useUser()?.orgId;
   return useSWR<{ id: string; name: string }[]>(
-    channelId && list ? `ours-channel-choices-${channelId}-${list}` : null,
+    typeof orgId === 'string' && orgId && channelId && list
+      ? ['ours-channel-choices', orgId, channelId, list, platform]
+      : null,
     async () => {
       const res = await fetch('/integrations/function', {
         method: 'POST',
@@ -266,7 +272,17 @@ export const useChannelChoices = (channelId: string | null, list: string | null)
       const data = res.ok ? await res.json() : null;
       // the channel answers false when it needs connecting again
       if (!Array.isArray(data)) throw new Error('load failed');
-      return data.map((d: { id: string | number; name: string }) => ({ id: String(d.id), name: d.name }));
+      const seen = new Set<string>();
+      return data.map((item) => {
+        const id = Number.isSafeInteger(item?.id) ? String(item.id) : item?.id;
+        if (
+          typeof id !== 'string' || !id || id.length > 100 || id !== id.trim() || seen.has(id) ||
+          (platform === 'pinterest' && !/^\d+$/.test(id)) ||
+          typeof item.name !== 'string' || !item.name.trim()
+        ) throw new Error('load failed');
+        seen.add(id);
+        return { id, name: item.name };
+      });
     },
     { revalidateOnFocus: false }
   );

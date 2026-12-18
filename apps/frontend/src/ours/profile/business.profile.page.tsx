@@ -1,4 +1,5 @@
 'use client';
+// OURS (2026-12-16): Keep profile setup optional and link back to Calendar.
 // OURS: "Your business profile". Enter a website, watch it being read, then
 // check and edit what we found. Every detail shows where it came from. No
 // website, or it couldn't be read: start from the owner's own details. Every
@@ -494,8 +495,13 @@ const SetupView: FC<{
         <p className="text-[16px] leading-[1.6] text-textItemBlur">
           {saved
             ? 'We couldn’t read your website this time. You can try again, or keep the details you saved before.'
-            : 'Start with your website, if you have one. We’ll put together a short profile of your business for you to check, so everything we write later sounds like you and gets the facts right.'}
+            : 'A business profile is optional. If you’d like help drafting weekly posts, add your website or enter your details below.'}
         </p>
+        {!saved && (
+          <Link href="/launches" className="w-fit text-[15px] underline">
+            Write your own post in Calendar without a profile
+          </Link>
+        )}
       </div>
       {saved && <KeepSaved opened={opened} writes={writes} />}
       <StartForm
@@ -657,10 +663,14 @@ const ReadyView: FC<{
         className="flex flex-col gap-[8px] rounded-[18px] border border-newBorder p-[24px]"
         data-testid="profile-next-step"
       >
-        <h2 className="text-[18px] font-[600]">Next: your weekly posts</h2>
+        <h2 className="text-[18px] font-[600]">Plan your next post</h2>
+        <Link href="/launches" className="text-[15px] font-[600] underline w-fit">
+          Write your own post in Calendar
+        </Link>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
-          We write your posts only from the details above, so check them
-          first. Nothing is posted until you approve it.
+          If you’d like weekly drafts, check your profile details first. You
+          can also use UK dates for ideas. Saving your profile doesn’t schedule
+          anything.
         </p>
         <Link href="/captions" className="text-[15px] underline w-fit">
           Go to your weekly posts

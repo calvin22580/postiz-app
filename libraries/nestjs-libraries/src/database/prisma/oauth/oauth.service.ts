@@ -11,6 +11,10 @@ import { OAuthApp } from '@prisma/client';
 import type { SelfHostedInstance } from '@gitroom/nestjs-libraries/chat/mcp.relay.service';
 import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
 
+import type { ConnectorRevision } from '@gitroom/nestjs-libraries/ours/connector/connector.revision'; // OURS (2026-12-15): stale approval guard
+import { bindConsent, currentMember } from '@gitroom/nestjs-libraries/ours/connector/connector.membership'; // OURS (2026-12-15): assistant membership
+import { connectorAccess, type ConnectorCatalogue, connectorCode, connectorExchange, consumeCloudCode, consumeConnectorGrant, isConnectorToken, type ConnectorAccess } from '@gitroom/nestjs-libraries/ours/connector/connector.grant'; // OURS (2026-12-15): scoped assistant tools and grants
+
 const openAiOAuthClientId = () =>
   process.env.OPENAI_OAUTH_CLIENT_ID?.trim();
 
@@ -85,6 +89,14 @@ const browserSchemes = [
 
 @Injectable()
 export class OAuthService {
+  // OURS (2026-12-15): actual assistant tools, only while the connector is running.
+  connectorCatalogue?: () => ConnectorCatalogue | undefined;
+
+  // OURS (2026-12-15): assistant consent for this membership and app only.
+  connectorRevision(clientId: string, userId: string, organizationId: string) {
+    return this._oauthRepository.connectorRevision(clientId, userId, organizationId);
+  }
+
   constructor(
     private _oauthRepository: OAuthRepository,
     private _mediaService: MediaService
@@ -467,9 +479,16 @@ export class OAuthService {
       codeChallenge?: string;
       codeChallengeMethod?: string;
       redirectUri?: string;
+      connectorAccess?: ConnectorAccess; // OURS (2026-12-15): exact assistant permissions
+      revision?: ConnectorRevision; // OURS (2026-12-15): stale approval guard
     }
   ) {
-    const code = makeSecureId(32);
+    // OURS (2026-12-15): bind scoped codes to the member giving consent.
+    if (pkce?.connectorAccess && !pkce.revision) throw new HttpException({ error: 'invalid_grant' }, HttpStatus.BAD_REQUEST);
+    const code = pkce?.connectorAccess
+      ? await bindConsent(this._oauthRepository, userId, organizationId,
+          connectorCode(pkce.connectorAccess, this.connectorCatalogue?.()), pkce.revision.membershipId)
+      : makeSecureId(32);
     const encryptedCode = AuthService.fixedEncryption(code);
     const codeExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
@@ -482,7 +501,7 @@ export class OAuthService {
       codeChallenge: pkce?.codeChallenge,
       codeChallengeMethod: pkce?.codeChallengeMethod,
       redirectUri: pkce?.redirectUri,
-    });
+    }, pkce?.revision); // OURS (2026-12-15): compare the reviewed grant atomically
 
     return code;
   }
@@ -526,7 +545,8 @@ export class OAuthService {
     clientId: string,
     clientSecret?: string,
     codeVerifier?: string,
-    redirectUri?: string
+    redirectUri?: string,
+    target?: { resource?: unknown; scope?: unknown } // OURS (2026-12-14): assistant resource
   ) {
     const app = await this._oauthRepository.getAppByClientId(clientId);
     if (!app) {
@@ -558,19 +578,29 @@ export class OAuthService {
 
     this.verifyCodeGrant(auth, codeVerifier, redirectUri);
 
+    // OURS (2026-12-14): only our connector codes carry an audience and scope.
+    const connector = connectorExchange(code, target, this.connectorCatalogue); // OURS (2026-12-15): check the approved tools
+    if (connector) return consumeConnectorGrant(this._oauthRepository, auth, code, connector); // OURS (2026-12-15): check membership binding
+
     const token = 'pos_' + makeSecureId(40);
     const encryptedToken = AuthService.fixedEncryption(token);
     const {
       organizationId,
       organization: { paymentId },
-    } = await this._oauthRepository.exchangeCodeForToken(
-      auth.id,
-      encryptedToken
-    );
+      user,
+    } = await consumeCloudCode(this._oauthRepository, auth, { // OURS (2026-12-16): retain conditional exchange and current billing role
+      encryptedCode, encryptedToken, membershipId: null,
+    });
+
+    const role = user.organizations.find(
+      (p) => p.organizationId === organizationId
+    )?.role;
+    const canSeeBilling =
+      user.isSuperAdmin || role === 'ADMIN' || role === 'SUPERADMIN';
 
     return {
       id: organizationId,
-      cus: paymentId,
+      ...(canSeeBilling ? { cus: paymentId } : {}),
       access_token: token,
       token_type: 'bearer',
       scope: this.grantedScope(app),
@@ -726,13 +756,15 @@ export class OAuthService {
       );
     }
 
+    if (isConnectorToken(refreshToken)) throw new HttpException({ error: 'invalid_grant' }, HttpStatus.BAD_REQUEST); // OURS (2026-12-14): no assistant refresh grant
+
     // a self-hosted connection only works while the relay is on
     const encryptedToken = AuthService.fixedEncryption(refreshToken);
     const authorization = refreshToken.startsWith('psh_')
       ? selfHostedRelayEnabled()
         ? await this._oauthRepository.findSelfHostedByAccessToken(encryptedToken)
         : null
-      : await this._oauthRepository.findByAccessToken(encryptedToken);
+      : await this.findActiveAuthorization(encryptedToken);
     if (!authorization || authorization.oauthAppId !== app.id) {
       throw new HttpException(
         { error: 'invalid_grant' },
@@ -818,9 +850,34 @@ export class OAuthService {
     return this._oauthRepository.deleteSelfHostedAuthorization(id);
   }
 
-  async getOrgByOAuthToken(token: string) {
+  private async findActiveAuthorization(encryptedToken: string) {
+    const authorization = await this._oauthRepository.findByAccessToken(
+      encryptedToken
+    );
+    if (!authorization) {
+      return null;
+    }
+
+    const membership = authorization.user.organizations.find(
+      (org) => org.organizationId === authorization.organizationId
+    );
+    if (!membership) {
+      return null;
+    }
+
+    return { ...authorization, role: membership.role };
+  }
+
+  async getOrgByOAuthToken(token: string, connector = false) {
+    if (!connector && isConnectorToken(token)) return null; // OURS (2026-12-14): no userinfo or upstream access
     const encrypted = AuthService.fixedEncryption(token);
-    return this._oauthRepository.findByAccessToken(encrypted);
+    const grant = await this.findActiveAuthorization(encrypted); // OURS (2026-12-16): active member for both grant types
+    // OURS (2026-12-15): require explicit consent and the original membership.
+    if (connector && grant) {
+      if (!connectorAccess(token, this.connectorCatalogue?.())) return null;
+      if (!(await currentMember(this._oauthRepository, grant, token))) return null;
+    }
+    return grant;
   }
 
   async getUserInfo(authorization?: string) {

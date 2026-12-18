@@ -150,11 +150,12 @@ export class BusinessProfileService {
       profile.buildStartedAt &&
       Date.now() - profile.buildStartedAt.getTime() > STALE_AFTER_MS
     ) {
-      await this._businessProfileRepository.failBuild(
+      const failed = await this._businessProfileRepository.failBuild(
         orgId,
         'Reading your website took too long. Please try again.',
         profile.buildStartedAt
       );
+      if (failed?.count) await this._planService.releaseStale?.(orgId, 'profileBuilds', profile.buildStartedAt.toISOString());
       return this._businessProfileRepository.getProfile(orgId);
     }
     return profile;
@@ -220,6 +221,7 @@ export class BusinessProfileService {
       if (!count) {
         throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
       }
+      await this._planService.releaseStale?.(orgId, 'profileBuilds', staleStartedAt.toISOString());
       const failed = await this._businessProfileRepository.getProfile(orgId);
       if (
         !failed ||
@@ -254,6 +256,7 @@ export class BusinessProfileService {
       await this._planService.giveBack(orgId, ticket);
       throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
     }
+    if (ticket.period === null) this._planService.trackAttempt(orgId, ticket, started.buildStartedAt.toISOString());
     // background: the request returns now, the screen polls for progress.
     // Owner edits are taken from the row as this read started.
     this.runBuild(
@@ -273,7 +276,7 @@ export class BusinessProfileService {
     orgId: string,
     url: URL,
     previous: ProfileFields | null,
-    extractor: ProfileExtractor = createProfileExtractor(),
+    extractor?: ProfileExtractor,
     ticket?: UsageTicket,
     // when this read started: only this read may write its progress and result
     startedAt?: Date | null
@@ -293,6 +296,7 @@ export class BusinessProfileService {
       }
     };
     try {
+      extractor ??= createProfileExtractor();
       const crawl = await this._websiteCrawler.crawl(url, {
         onProgress: (p) => progress(OursProfileStatus.CRAWLING, { ...p }),
       });
@@ -340,6 +344,7 @@ export class BusinessProfileService {
       if (!count) {
         throw new BuildReplacedError();
       }
+      if (ticket?.period === null) await this._planService.confirm(orgId, ticket);
     } catch (e) {
       // a profile that wasn't built doesn't count towards the plan
       await this._planService.giveBack(orgId, ticket);

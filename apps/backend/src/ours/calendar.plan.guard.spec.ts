@@ -7,6 +7,7 @@ import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-hos
 import { describe, expect, it, vi } from 'vitest';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { SchedulerUnavailable } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler';
 import { CalendarPlanGuard } from './calendar.plan.guard';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
@@ -30,7 +31,7 @@ const move = (id: string, action?: string) =>
 const ended = { plan: 'trial', paymentProvider: 'none', trialEndsAt: new Date(0) };
 function setup(plan = ended) {
   const getPlan = vi.fn().mockResolvedValue(plan);
-  const plans = new PlanService({ getPlan } as never, null as never);
+  const plans = new PlanService({ getPlan, getUsage: async () => ({}) } as never, null as never);
   const getPostsRecursively = vi.fn(async (id: string, _include: boolean, orgId: string) => {
     if (orgId !== org.id || !['DRAFT', 'ERROR', 'PUBLISHED', 'QUEUE', 'reply'].includes(id)) {
       return [];
@@ -39,8 +40,8 @@ function setup(plan = ended) {
     const reply = { ...root, id: 'reply', state: 'QUEUE', parentPostId: 'QUEUE' };
     return id === 'QUEUE' ? [root, reply] : id === 'reply' ? [reply] : [root];
   });
-  const guard = new CalendarPlanGuard(new Reflector(), plans, { getPostsRecursively } as never);
-  return { guard, getPlan, getPostsRecursively };
+  const guard = new CalendarPlanGuard(new Reflector(), plans, { getPostsRecursively } as never, null);
+  return { guard, getPlan, getPostsRecursively, plans };
 }
 
 describe('CalendarPlanGuard', () => {
@@ -109,6 +110,20 @@ describe('CalendarPlanGuard', () => {
     await expect(guard.canActivate(change(1))).rejects.toMatchObject({ status: 403 });
     await expect(guard.canActivate(change(7))).resolves.toBe(true);
     await expect(guard.canActivate(change())).resolves.toBe(true);
+  });
+
+  it('preserves verified moves and edits during a scheduler outage and refuses new work', async () => {
+    const { guard, plans } = setup();
+    const outage = new SchedulerUnavailable();
+    vi.spyOn(plans, 'assertActive').mockRejectedValue(outage);
+    for (const request of [move('DRAFT', 'schedule'), move('QUEUE', 'schedule'), save('schedule', post('QUEUE', 'reply'))]) {
+      await expect(guard.canActivate(request)).resolves.toBe(true);
+    }
+    for (const request of [
+      move('ERROR', 'schedule'), move('PUBLISHED', 'schedule'), move('reply', 'schedule'),
+      save('schedule', post('DRAFT')), save('schedule', post('QUEUE'), post('new')),
+      save('schedule', post('QUEUE', 'new')), save('now', post('QUEUE')),
+    ]) await expect(guard.canActivate(request)).rejects.toBe(outage);
   });
 
   it('keeps existing edits, including dragging drafts and queued posts', async () => {

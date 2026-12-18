@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// OURS (2026-12-16): Check Calendar access with and without a profile.
 // OURS: first-week promise, short-week notice and no-destination draft UI on the weekly posts screen.
 // Offline render checks only; no running app, AI calls or network requests.
 import { createElement, type ReactNode } from 'react';
@@ -142,16 +143,89 @@ describe('CaptionsPage copy', () => {
     expect(note.textContent).toContain('in a version for each channel your plan includes, starting with the ones you’ve connected');
     expect(note.textContent).toContain('edit and copy drafts without connecting an account');
     expect(note.textContent).toContain('doesn’t schedule or publish');
+    expect(note.textContent).toContain('what to approve');
+    expect(note.textContent).toContain('use UK dates for ideas');
     expect(note.textContent).toContain('just one day of drafts');
     expect(note.textContent).toContain('another service or the area you cover');
     expect(note.textContent).toContain('A shorter finished week still uses one week of your allowance.');
     expect(note.textContent).not.toContain('a post for each weekday');
 
+    expect(within(note).getByRole('link', { name: 'Write your own post in Calendar' }).getAttribute('href')).toBe('/launches');
     const profileLink = screen.getByTestId('captions-review-profile-link');
     const writeButton = screen.getByRole('button', { name: 'Write next week’s posts' });
     expect(profileLink.getAttribute('href')).toBe('/business-profile');
     expect(profileLink.compareDocumentPosition(writeButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false, undefined, 'true'])('only labels a confirmed template mode before spending a week (%s)', (hint) => {
+    mocks.week.mockReturnValue({
+      data: { week: null, nextWeekStart: NEXT_WEEK_START, nextWeekUsesTemplates: hint },
+    });
+    render(createElement(CaptionsPage));
+    const button = screen.getByRole('button', { name: 'Write next week’s posts' });
+    if (hint === true) {
+      const label = screen.getByTestId('captions-template-hint');
+      expect(label.textContent).toContain('currently use templates');
+      expect(label.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } else {
+      expect(screen.queryByTestId('captions-template-hint')).toBeNull();
+      expect(document.body.textContent).not.toMatch(/template|written by AI/i);
+    }
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('keeps the saved writer independent when the next writer changes (saved demo %s)', (demo) => {
+    const caption = makeCaption('c-1', 'facebook', '2026-12-07', {
+      facts: [{ field: 'seasonal', value: 'Christmas Day' }],
+    });
+    const week = makeWeek([caption], { weekStart: '2026-12-07', demo, demoRewrites: !demo });
+    mocks.week.mockReturnValue({
+      data: { week, nextWeekStart: NEXT_WEEK_START, nextWeekUsesTemplates: !demo },
+    });
+    render(createElement(CaptionsPage));
+    expect(!!screen.queryByTestId('captions-template-hint')).toBe(!demo);
+    expect(!!screen.queryByTestId('caption-written-by-ai')).toBe(!demo);
+    const notice = screen.queryByTestId('captions-demo-notice');
+    expect(!!notice).toBe(demo);
+    if (demo) expect(notice!.textContent).toContain('templates with your profile and UK dates');
+  });
+
+  it('keeps the saved template label without a writer hint or a UK date', () => {
+    const week = makeWeek([makeCaption('c-1', 'facebook', '2026-12-07')], {
+      weekStart: '2026-12-07', demo: true, demoRewrites: true,
+    });
+    mocks.week.mockReturnValue({ data: { week, nextWeekStart: NEXT_WEEK_START } });
+    render(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-demo-notice').textContent).toBe('Drafted from templates with your business profile.');
+    expect(screen.getByRole('button', { name: 'Write next week’s posts' })).toBeTruthy();
+    expect(screen.queryByTestId('captions-template-hint')).toBeNull();
+    expect(screen.queryByTestId('caption-written-by-ai')).toBeNull();
+  });
+
+  it('shows the template hint alongside a retry and keeps the failure visible', () => {
+    const week = makeWeek([], { status: 'FAILED', errorMessage: 'Writing took too long.' });
+    mocks.week.mockReturnValue({
+      data: { week, nextWeekStart: NEXT_WEEK_START, nextWeekUsesTemplates: true },
+    });
+    render(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-template-hint').textContent).toContain('currently use templates');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Writing took too long.');
+    expect(screen.queryByTestId('captions-demo-notice')).toBeNull();
+  });
+
+  it('omits empty draft instructions and destinations but keeps channel failures visible', () => {
+    mocks.week.mockReturnValue({
+      data: { week: makeWeek([], { demo: true }), nextWeekStart: NEXT_WEEK_START, nextWeekUsesTemplates: true },
+    });
+    mocks.channels.mockReturnValue({ error: new Error('unavailable') });
+    render(createElement(CaptionsPage));
+    expect(screen.getByTestId('captions-summary').textContent).toContain('No drafts saved');
+    expect(screen.getByRole('button', { name: 'Retry channels' })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/templates|0 of 5|edit and copy/);
+    expect(screen.queryByTestId('captions-review-bar')).toBeNull();
+    expect(screen.queryByTestId('captions-channel-note')).toBeNull();
   });
 
   it('explains a short week without blaming missing facts alone or promising to fill the next week', () => {
@@ -174,8 +248,8 @@ describe('CaptionsPage copy', () => {
 
     const notice = screen.getByTestId('captions-short-week-notice');
     expect(notice.textContent).toContain('This week covers 1 of 5 weekdays.');
-    expect(notice.textContent).toContain('your profile has fewer facts to draw on or when our checks remove posts');
-    expect(notice.textContent).toContain('may give us more to write about next time.');
+    expect(notice.textContent).toContain('Our checks can reduce the total');
+    expect(notice.textContent).toContain('For more ideas, add details');
     expect(notice.textContent).not.toContain('Your profile had enough');
     expect(notice.textContent).not.toContain('to fill the week next time');
     expect(within(notice).getByRole('link', { name: 'business profile' }).getAttribute('href')).toBe('/business-profile');
@@ -211,6 +285,7 @@ describe('CaptionsPage copy', () => {
 
     render(createElement(CaptionsPage));
 
+    expect(screen.getByRole('link', { name: 'Open Calendar' }).getAttribute('href')).toBe('/launches');
     expect(screen.getByTestId('captions-profile-link').getAttribute('href')).toBe('/business-profile');
     expect(screen.queryByTestId('captions-first-week-note')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
@@ -224,7 +299,7 @@ describe('CaptionsPage channel and manual draft states', () => {
     return render(createElement(CaptionsPage));
   };
   const calendarHref = (root: HTMLElement) => within(root).getByRole('link', { name: 'your calendar' }).getAttribute('href');
-  const tabs = () => screen.getAllByRole('tab').map((el) => el.textContent);
+  const tabs = () => screen.queryAllByRole('tab').map((el) => el.textContent);
   const absent = (root: HTMLElement | null, ...ids: string[]) =>
     ids.forEach((id) => expect((root ? within(root) : screen).queryByTestId(id)).toBeNull());
 
@@ -254,7 +329,7 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(within(note).queryByRole('link')).toBeNull();
     expect(tabs()).toEqual(['All 3', 'Saved drafts 3', 'Rejected 0']);
     absent(null, 'captions-progress', 'captions-approve-all', 'caption-approve', 'caption-no-channel');
-    expect(screen.getAllByTestId('caption-status').map((el) => el.textContent)).toEqual(['Ready to copy', 'Ready to copy', 'Ready to copy']);
+    expect(screen.getAllByTestId('caption-status').map((el) => el.textContent)).toEqual(['Saved draft', 'Saved draft', 'Saved draft']);
 
     await act(async () => {
       fireEvent.click(screen.getAllByTestId('caption-copy')[0]);
@@ -263,6 +338,33 @@ describe('CaptionsPage channel and manual draft states', () => {
     const copyStatus = screen.getAllByTestId('caption-copy-status')[0];
     expect(copyStatus.textContent).toContain('Copied');
     expect(copyStatus.textContent).not.toContain('calendar');
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('follows a focused Copy text across late channel reads without taking focus back from the owner', () => {
+    const { rerender } = renderWeek([makeCaption('c-1', 'facebook', '2026-12-14')], { isLoading: true });
+    const linked = { data: { sandboxEnabled: true, realEnabled: false, channels: [SANDBOX_CHANNEL] } };
+    const copy = () => screen.getByTestId('caption-copy');
+    fireEvent.click(screen.getByTestId('caption-edit'), { detail: 0 });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    fireEvent.click(cancel, { detail: 0 });
+    expect(document.activeElement).toBe(copy());
+
+    mocks.channels.mockReturnValue(linked);
+    rerender(createElement(CaptionsPage));
+    expect(screen.getByTestId('caption-approve')).toBeTruthy();
+    expect(document.activeElement).toBe(copy());
+    mocks.channels.mockReturnValue({ ...linked, error: new Error('refresh failed') });
+    rerender(createElement(CaptionsPage));
+    expect(screen.queryByTestId('caption-approve')).toBeNull();
+    expect(document.activeElement).toBe(copy());
+
+    const elsewhere = screen.getAllByRole('tab')[0];
+    elsewhere.focus();
+    mocks.channels.mockReturnValue(linked);
+    rerender(createElement(CaptionsPage));
+    expect(document.activeElement).toBe(elsewhere);
     expect(mocks.serverFetch).not.toHaveBeenCalled();
   });
 
@@ -503,7 +605,7 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(tabs()).toEqual(['All 3', 'Saved drafts 1', 'Approved 1', 'Rejected 1']);
 
     const [draftCard, approvedCard, rejectedCard] = screen.getAllByTestId('caption-card');
-    expect(within(draftCard).getByTestId('caption-status').textContent).toBe('Ready to copy');
+    expect(within(draftCard).getByTestId('caption-status').textContent).toBe('Saved draft');
     expect((within(draftCard).getByTestId('caption-copy') as HTMLButtonElement).disabled).toBe(false);
     expect((within(draftCard).getByTestId('caption-rewrite') as HTMLButtonElement).disabled).toBe(true);
     expect(within(draftCard).getByTestId('caption-check-note').textContent).toContain('Check before sharing');
@@ -526,7 +628,7 @@ describe('CaptionsPage channel and manual draft states', () => {
     { label: 'all approved', statuses: ['APPROVED', 'APPROVED'], summary: 'All 2 posts are approved', noteText: 'approved posts', progress: 'All 2 posts approved', expectedTabs: ['All 2', 'Saved drafts 0', 'Approved 2', 'Rejected 0'] },
     { label: 'approved and rejected', statuses: ['APPROVED', 'REJECTED'], summary: '1 of 2 posts is approved', noteText: 'approved post', progress: '1 post approved', expectedTabs: ['All 2', 'Saved drafts 0', 'Approved 1', 'Rejected 1'] },
     { label: 'all rejected', statuses: ['REJECTED', 'REJECTED'], summary: 'All 2 drafts are rejected', noteText: 'Bring back', progress: null, expectedTabs: ['All 2', 'Saved drafts 0', 'Rejected 2'] },
-    { label: 'empty week', statuses: [], summary: 'No drafts saved', noteText: '', progress: null, expectedTabs: ['All 0', 'Saved drafts 0', 'Rejected 0'] },
+    { label: 'empty week', statuses: [], summary: 'No drafts saved', noteText: '', progress: null, expectedTabs: [] },
   ])('keeps counts and guidance accurate for $label in manual mode', ({ statuses, summary, noteText, progress, expectedTabs }) => {
     const captions = statuses.map((status, i) => makeCaption(`c-${i}`, 'facebook', `2026-12-1${4 + i}`, { status }));
     renderWeek(captions, { data: { sandboxEnabled: false, realEnabled: false, channels: [] } });
