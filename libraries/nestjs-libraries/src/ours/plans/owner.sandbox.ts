@@ -3,8 +3,11 @@
 import { createHash } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import Stripe from 'stripe';
-import { HostedPilot, originalTrial } from './hosted.pilot';
+import { lock } from './owner.lock';
+import { HostedPilot } from './hosted.pilot';
 import { ownerAccess, ownerSession, readyForSale, OWNER_ACCOUNT, OWNER_SCOPE, type LocalStripe, type OwnerAccess } from './owner.access';
+import { single } from './owner.evidence';
+import { reverse } from './owner.reversals';
 import { trackPayment } from './owner.ledger';
 import { invoiceSubscriptionId, standardInvoice, standardPrice } from './plan.stripe';
 import { stripeLookupKey } from './plans.config';
@@ -18,12 +21,6 @@ const cancel = 'https://app.example.invalid/plan?checkout=cancelled';
 const digest = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 type Target = { organizationId: string; ownerId: string; reservationId: string };
 type Page = Stripe.Checkout.Session;
-type Tx = Prisma.TransactionClient;
-
-function single<T>(list: Stripe.ApiList<T>) {
-  return list?.object === 'list' && list.has_more === false && Array.isArray(list.data) &&
-    list.data.length === 1 ? list.data[0] : undefined;
-}
 
 function customerMatches(c: Stripe.Customer | Stripe.DeletedCustomer, target: Target) {
   return c.object === 'customer' && c.deleted !== true && 'livemode' in c && c.livemode === false && /^cus_[a-zA-Z0-9]+$/.test(c.id) &&
@@ -67,31 +64,6 @@ function client(config: LocalStripe) {
 async function pinned(sdk: Stripe, config: LocalStripe) {
   const account = await sdk.accounts.retrieve();
   return account.object === 'account' && account.id === config.account;
-}
-
-// Serialise with closure. Never trust a reservation from signed metadata alone.
-async function lock(tx: Tx, t: Target) {
-  const where = { organizationId: t.organizationId, hostedScope: OWNER_SCOPE };
-  // Replays and rejected deliveries must leave even the update timestamp alone.
-  const [locked] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM ours_plan_subscription
-    WHERE "organizationId" = ${t.organizationId} AND "hostedScope" = ${OWNER_SCOPE} FOR UPDATE`;
-  if (!locked) throw Error('Missing owner plan');
-  const row = await tx.oursPlanSubscription.findUniqueOrThrow({
-    where: { ...where, id: locked.id, closedAt: null, closingBy: null, closingUntil: null },
-  });
-  const pilot = await tx.oursHostedPilot.findUniqueOrThrow({ where: {
-    ...where, ...t, slot: 'STANDARD', planId: row.id, approvedUntil: null,
-  } });
-  await tx.oursHostedChange.findFirstOrThrow({ where: {
-    ...where, action: 'reserve', actor: t.ownerId, revision: pilot.revision, reservationId: t.reservationId, reason: plan,
-  } });
-  const link = { ...where, paymentProvider: 'stripe' };
-  const bound = await tx.oursCheckoutReservation.findUniqueOrThrow({ where: { ...link, id: t.reservationId } });
-  const fresh = !bound.externalId && !bound.outcome && !bound.settledAt &&
-    +row.startedAt === +pilot.trialStartedAt && +row.trialEndsAt === +pilot.trialEndsAt &&
-    await originalTrial(tx, row, t.ownerId, true, t.reservationId);
-  return { where, link, row, bound, fresh };
 }
 
 export type PurchaseSession = { ownerId: string; auth: string; revision: number };
@@ -153,7 +125,8 @@ function verify(raw: Buffer, signature: string, secret: string) {
     const event = Stripe.webhooks.constructEvent(raw, signature, secret, 300);
     if (event.object !== 'event' || event.api_version !== snapshotVersion || event.livemode !== false ||
         event.account !== undefined || event.context !== undefined || !/^evt_[a-zA-Z0-9]+$/.test(event.id) ||
-        event.type !== 'checkout.session.completed') return null;
+        (event.type !== 'checkout.session.completed' && event.type !== 'customer.subscription.deleted' &&
+          event.type !== 'charge.refunded')) return null;
     return event;
   } catch {
     return null;
@@ -195,14 +168,19 @@ async function paid(sdk: Stripe, config: LocalStripe, t: Target, signed: Page,
       charge.customer !== customerId || charge.payment_intent !== proof.paymentId || charge.currency !== 'usd' ||
       charge.amount !== amount || charge.paid !== true || charge.status !== 'succeeded' ||
       charge.disputed !== false || charge.refunded !== false || charge.amount_refunded !== 0) return null;
-  return proof;
+  return { ...proof, chargeId: charge.id };
 }
 
-export async function completeCheckout(db: OwnerAccess['db'], raw: Buffer, signature: string) {
+export async function ownerWebhook(db: OwnerAccess['db'], raw: Buffer, signature: string) {
   const access = ownerAccess(), config = access?.stripe;
   if (!config || access.db !== db || !Buffer.isBuffer(raw)) return false;
   const event = verify(raw, signature, config.signingSecret);
   if (!event) return false;
+  if (event.type !== 'checkout.session.completed') {
+    const sdk = client(config);
+    if (!await pinned(sdk, config)) return false;
+    return reverse(access, config, sdk, event, digest(raw));
+  }
   const page = event.data?.object;
   if (page?.object !== 'checkout.session') return false;
   const { organizationId, ownerId, account, priceId } = config;
@@ -222,11 +200,12 @@ export async function completeCheckout(db: OwnerAccess['db'], raw: Buffer, signa
   if (!proof) return false;
   const key = { ...target, hostedScope: OWNER_SCOPE, customerId, externalId, invoiceId, paymentId: proof.paymentId };
   const { paidFrom, paidThrough } = proof;
-  const purchase = { ...key, paidFrom, paidThrough, sessionDigest, priceId, eventId: event.id, eventDigest: digest(raw) };
+  const purchase = { ...key, chargeId: proof.chargeId, paidFrom, paidThrough, sessionDigest, priceId, eventId: event.id, eventDigest: digest(raw) };
 
   return db.$transaction(async tx => {
     const { row, where, link, fresh, bound } = await lock(tx, target);
     if (ownerAccess() !== access || !await tx.oursCheckoutReservation.count({ where: binding })) return false;
+    if (await tx.oursOwnerReversal.count({ where: { reservationId } })) return false;
     if (!fresh) return row.plan === plan && row.billingRevision === 1 && row.externalId === externalId &&
       bound.outcome === 'completed' && bound.externalId === externalId && !!bound.settledAt &&
       !!await tx.oursOwnerReceipt.count({ where: purchase }) &&

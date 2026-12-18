@@ -9,12 +9,13 @@ import { Module, ValidationPipe } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
 import Stripe from 'stripe';
-import { expect, it, vi } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import * as capability from '@gitroom/nestjs-libraries/ours/publishing/facebook.capability';
 import { enableScheduler } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.fixture';
+import { checkedDeletionOrgs } from '@gitroom/nestjs-libraries/ours/erasure/account.deletion';
 import { enrolAdmission } from '@gitroom/nestjs-libraries/ours/plans/hosted.pilot';
 import { OWNER_ACCOUNT, OWNER_SCOPE, withOwnerAccess } from '@gitroom/nestjs-libraries/ours/plans/owner.access';
 import { hostedLink } from '@gitroom/nestjs-libraries/ours/plans/owner.sandbox';
@@ -78,7 +79,14 @@ async function trial(db: PrismaClient, organizationId: string, ownerId: string, 
 
 function provider(organizationId: string, ownerId: string) {
   const price = { ...monthlyPrice(standard, 'usd'), object: 'price', id: priceId };
-  const control = { account, refunded: false, wrongInvoice: false, customers: 0, pages: 0 };
+  const control = { account, refunded: false, wrongInvoice: false, customers: 0, pages: 0,
+    stale: false, partial: false, ambiguous: false, wrongAllocation: false, missingRefund: false,
+    wait: undefined as undefined | (() => Promise<void>) };
+  const debit = () => ({ object: 'charge', id: charge, payment_intent: payment, customer, metadata: {},
+    livemode: false, currency: 'usd', paid: true, status: 'succeeded', amount: 2900, disputed: false,
+    refunded: control.refunded, amount_refunded: control.refunded ? 2900 : control.partial ? 100 : 0 });
+  const refund = { object: 'refund', id: 're_Direct01', charge, payment_intent: payment,
+    amount: 2900, currency: 'usd', status: 'succeeded' };
   let target: Record<string, string>, page: Stripe.Checkout.Session, sub: Stripe.Subscription;
   const list = (...data: object[]) => ({ object: 'list', data, has_more: false });
   const exchange = vi.fn(async (url: URL, init: RequestInit) => {
@@ -121,14 +129,27 @@ function provider(organizationId: string, ownerId: string) {
       case 'GET /v1/checkout/sessions/' + session + '/line_items':
         return list({ price, quantity: 1, amount_total: 2900, currency: 'usd' });
       case 'GET /v1/checkout/sessions/' + session: return control.wrongInvoice ? { ...page, invoice: 'in_Other' } : page;
+      case 'GET /v1/invoice_payments': {
+        expect(url.searchParams.get('payment[type]')).toBe('payment_intent');
+        expect(url.searchParams.get('payment[payment_intent]')).toBe(payment);
+        const allocation = (sub.latest_invoice as Stripe.Invoice).payments.data[0];
+        return { ...list(control.wrongAllocation ? { ...allocation, invoice: 'in_Other' } : allocation),
+          has_more: control.ambiguous };
+      }
+      case 'GET /v1/invoices/' + invoice:
+        expect(url.searchParams.get('expand[0]')).toBe('payments');
+        return sub.latest_invoice;
+      case 'GET /v1/refunds':
+        expect(url.searchParams.get('charge')).toBe(charge);
+        await control.wait?.();
+        return control.missingRefund ? list() : list(refund);
       case 'GET /v1/subscriptions/' + subscription:
+        if (!url.searchParams.has('expand[0]')) return { ...sub, latest_invoice: invoice };
         expect(url.searchParams.get('expand[0]')).toBe('latest_invoice.payments');
-        return sub;
+        return control.stale ? { ...sub, status: 'active', ended_at: null } : sub;
       case 'GET /v1/payment_intents/' + payment: return { object: 'payment_intent', id: payment, customer, livemode: false,
         currency: 'usd', amount: 2900, amount_received: 2900, latest_charge: charge, status: 'succeeded' };
-      case 'GET /v1/charges/' + charge: return { object: 'charge', id: charge, payment_intent: payment, customer,
-        livemode: false, currency: 'usd', paid: true, status: 'succeeded', amount: 2900,
-        refunded: control.refunded, disputed: false, amount_refunded: control.refunded ? 2900 : 0 };
+      case 'GET /v1/charges/' + charge: return debit();
       default: throw Error('Unexpected provider call');
     }
   });
@@ -148,15 +169,20 @@ function provider(organizationId: string, ownerId: string) {
       payment: { type: 'payment_intent', payment_intent: payment } });
     return { ...page, ui_mode: 'hosted_page' };
   }
-  return { control, exchange, pay, open: () => page, price };
+  function cancel() {
+    sub = { ...sub, status: 'canceled', ended_at: Math.floor(Date.now() / 1000) };
+    return { ...sub, latest_invoice: invoice };
+  }
+  return { control, exchange, pay, cancel, debit, open: () => page, price };
 }
 
-it.skipIf(!socket)('consumes one approval over HTTP and grants only a signed, paid Endive completion', async ({ onTestFinished }) => {
+it.skipIf(!socket).each(['purchase', 'deletion', 'refund', 'partial', 'uncertain', 'early'])(
+  'consumes one approval over HTTP and checks signed Endive events / %s', async scenario => {
   if (!/^\/private\/tmp\/kn-db\.\w{8}$/.test(socket) || !statSync(socket + '/.s.PGSQL.55737').isSocket()) {
     throw Error('Expected a private disposable PostgreSQL socket');
   }
   const db = new PrismaClient({
-    datasourceUrl: 'postgresql://localqa@localhost:55737/postgres?schema=owner_api_qa&host=' + socket,
+    datasourceUrl: 'postgresql://localqa@localhost:55737/postgres?schema=owner_api_qa_' + scenario + '&host=' + socket,
   });
   onTestFinished(async () => {
     vi.restoreAllMocks();
@@ -180,7 +206,7 @@ it.skipIf(!socket)('consumes one approval over HTTP and grants only a signed, pa
   const socketPath = socket + '/owner.sock';
   @Module({ controllers: [PlanController, StripeWebhookController], providers: [{ provide: PlanService, useValue: plans }] })
   class LocalPlanModule {}
-  const { exchange, control, open, pay, price } = provider(organizationId, ownerId);
+  const { exchange, control, open, pay, price, cancel, debit } = provider(organizationId, ownerId);
   const signingSecret = 'whsec_' + randomBytes(32).toString('hex');
   const stripe = { organizationId, ownerId, account, priceId, signingSecret, exchange };
   const { autumn } = enableScheduler(organizationId, true);
@@ -254,13 +280,28 @@ it.skipIf(!socket)('consumes one approval over HTTP and grants only a signed, pa
   }));
 
   const signed = pay();
-  const bytes = (object = signed, patch = {}) => JSON.stringify({ id: 'evt_Owner01', object: 'event',
+  const bytes = (object: object = signed, patch = {}) => JSON.stringify({ id: 'evt_Owner01', object: 'event',
     type: 'checkout.session.completed', api_version: '2026-11-18.endive', livemode: false, data: { object }, ...patch }, null, 2);
   const payload = bytes();
   const post = async (body = payload, tamper = false, delta = 0) => (await call('POST', '/ours/stripe/webhook',
     tamper ? body + ' ' : body, { 'stripe-signature': Stripe.webhooks.generateTestHeaderString({
       payload: body, secret: signingSecret, timestamp: Math.floor(Date.now() / 1000) + delta,
     }) })).status;
+  const close = () => checkedDeletionOrgs(ownerId, repo, async () => [{ id: organizationId }], { checked: [organizationId] });
+  const blocked = (deletionBlocked: string) => expect(close()).rejects.toMatchObject({ status: 409, response: { deletionBlocked } });
+  const refund = (id = 'evt_Refund') => bytes(debit(), { id, type: 'charge.refunded' });
+  const run = (fn: () => Promise<void>) => withOwnerAccess({ db, autumn, stripe }, () => serve(fn));
+  if (scenario === 'early') return run(async () => {
+    control.refunded = true;
+    const early = refund();
+    expect(await post(early)).toBe(400);
+    control.refunded = false; // delayed completion sees an apparently payable charge
+    expect(await post()).toBe(400);
+    expect(await plan()).toMatchObject({ plan: 'trial', billingRevision: 0 });
+    expect(await db.oursOwnerReceipt.count()).toBe(0);
+    expect(await db.oursOwnerReversal.findMany()).toMatchObject([{ eventDigest: hash(early), appliedAt: null }]);
+    await blocked('pending');
+  });
   await withOwnerAccess({ db, autumn, stripe }, () => serve(async () => {
     exchange.mockClear();
     vi.stubEnv('NODE_ENV', 'production');
@@ -308,9 +349,167 @@ it.skipIf(!socket)('consumes one approval over HTTP and grants only a signed, pa
     await withOwnerAccess({ db, autumn, stripe: { ...stripe, account: 'acct_Other' } }, async () => {
       await expect(repo.schedulerAccess(organizationId)).rejects.toMatchObject({ status: 403 });
     });
+    if (scenario !== 'purchase') return;
     await db.oursOwnerPayment.update({ where: { paymentId: payment }, data: { review: 'refund-pending' } });
     await expect(repo.schedulerAccess(organizationId)).rejects.toMatchObject({ status: 403 });
     expect(await post()).toBe(400);
     expect((await db.oursOwnerPayment.findUniqueOrThrow({ where: { paymentId: payment } })).review).toBe('refund-pending');
   }));
+  if (scenario === 'purchase') return;
+
+  const ledger = () => db.oursOwnerPayment.findFirstOrThrow({ where });
+  const billing = () => db.oursBillingSubscription.findFirstOrThrow({ where });
+  const receipt = await db.oursOwnerReceipt.findUniqueOrThrow({ where });
+  const reservation = await db.oursCheckoutReservation.findFirstOrThrow({ where });
+  const published = await db.oursFacebookPublish.findMany({ where });
+  const denied = async () => {
+    expect((await overview()).data.plan.status).toBe('ended');
+    await expect(plans.assertActive(organizationId)).rejects.toMatchObject({ status: 403 });
+    await expect(plans.claim(organizationId, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+    await expect(repo.schedulerAccess(organizationId)).rejects.toMatchObject({ status: 403 });
+    expect(await plan()).toMatchObject({ billingRevision: 2, plan: 'trial', externalId: subscription,
+      standardPaidFrom: receipt.paidFrom, standardPaidThrough: receipt.paidThrough });
+    expect((await buy()).status).toBe(409);
+  };
+  let deleted: string, returned: string;
+  const deletion = () => bytes(cancel(), { id: 'evt_Deleted', type: 'customer.subscription.deleted' });
+  const twice = async (body: string) => expect(await Promise.all([post(body), post(body)])).toEqual([200, 200]);
+  await run(async () => {
+    await blocked('subscription');
+    control.refunded = true;
+    returned = refund();
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(await post(returned)).toBe(400);
+    vi.stubEnv('NODE_ENV', 'test');
+    expect(await post(returned, true)).toBe(400);
+    for (const patch of [{ account }, { context: 'ctx_Test' }, { livemode: true }, { api_version: '2026-02-25.clover' }])
+      expect(await post(bytes(debit(), { id: 'evt_Bad', type: 'charge.refunded', ...patch }))).toBe(400);
+    for (const patch of [{ id: 'ch_Other' }, { payment_intent: 'pi_Other' }, { customer: 'cus_Other' },
+      { livemode: true }, { currency: 'gbp' }]) {
+      expect(await post(bytes({ ...debit(), ...patch }, { id: 'evt_Bad', type: 'charge.refunded' }))).toBe(400);
+    }
+    expect(await post(refund('evt_Owner01'))).toBe(400);
+    control.account = 'acct_Other';
+    expect(await post(returned)).toBe(400);
+    control.account = account;
+    control.wrongAllocation = true;
+    expect(await post(returned)).toBe(400);
+    control.wrongAllocation = false;
+    expect(await db.oursOwnerReversal.count()).toBe(0);
+    expect(await plan()).toMatchObject({ billingRevision: 1, plan: standard.key });
+
+    if (scenario === 'deletion') {
+      control.refunded = false;
+      deleted = deletion();
+      const bad = JSON.parse(deleted);
+      bad.data.object.metadata.ownerId = randomUUID();
+      expect(await post(JSON.stringify(bad))).toBe(400);
+      const wrong = JSON.parse(deleted);
+      wrong.data.object.latest_invoice = 'in_Other';
+      expect(await post(JSON.stringify(wrong))).toBe(400);
+      expect(await plan()).toMatchObject({ billingRevision: 1, plan: standard.key });
+      await twice(deleted);
+      expect(await ledger()).toMatchObject({ review: 'cancel-refund-review', refundId: null });
+      expect(await billing()).toMatchObject({ terminal: true, state: 'ended' });
+      await blocked('pending');
+    } else if (scenario === 'refund') {
+      await twice(returned);
+      expect(await ledger()).toMatchObject({ review: null, refundId: 're_Direct01' });
+      expect(await billing()).toMatchObject({ terminal: false, state: 'live' });
+      await blocked('subscription');
+    } else if (scenario === 'partial') {
+      control.refunded = false;
+      control.partial = true;
+      const part = refund('evt_Partial');
+      expect(await post(part)).toBe(400);
+      await denied();
+      expect(await ledger()).toMatchObject({ review: 'refund-unconfirmed', refundUnconfirmed: true, refundId: null });
+      await blocked('subscription');
+      deleted = deletion();
+      expect(await post(deleted)).toBe(200);
+      await blocked('pending');
+      control.partial = false;
+      control.refunded = true;
+      const incomplete = bytes({ ...debit(), refunds: { object: 'list', data: [], has_more: true } },
+        { type: 'charge.refunded', id: 'evt_Incomplete' });
+      expect(await post(incomplete)).toBe(400);
+      await blocked('pending');
+    } else {
+      let release: () => void, started: () => void;
+      const waiting = new Promise<void>(resolve => { started = resolve; });
+      control.wait = () => new Promise<void>(resolve => { release = resolve; started(); });
+      const pending = post(returned);
+      await waiting;
+      try {
+        await denied();
+        expect(await ledger()).toMatchObject({ refundUnconfirmed: true, review: 'refund-unconfirmed' });
+        control.refunded = false;
+        control.partial = true;
+        expect(await post(refund('evt_Partial'))).toBe(400);
+        deleted = deletion();
+        expect(await post(deleted)).toBe(200);
+        await blocked('pending');
+      } finally {
+        control.wait = undefined;
+        release();
+      }
+      expect(await pending).toBe(400);
+      control.partial = false;
+      control.refunded = true;
+      expect(await post(refund('evt_Partial'))).toBe(400);
+      control.ambiguous = true;
+      expect(await post(returned)).toBe(400);
+      control.ambiguous = false;
+      control.missingRefund = true;
+      expect(await post(returned)).toBe(400);
+      control.missingRefund = false;
+      expect(await ledger()).toMatchObject({ refundUnconfirmed: true, review: 'refund-unconfirmed', refundId: null });
+      await blocked('pending');
+    }
+    await denied();
+    control.stale = true;
+    control.refunded = false;
+    expect(await post()).toBe(400); // stale, fully active provider reads cannot restore a grant
+    await denied();
+  });
+  await run(async () => {
+    control.refunded = true;
+    control.stale = false;
+    if (scenario === 'refund') deleted = deletion();
+    if (scenario === 'partial' || scenario === 'uncertain') {
+      expect(await post(refund('evt_Partial'))).toBe(400);
+      await blocked('pending');
+    }
+    await twice(scenario === 'refund' ? deleted : returned);
+    await denied();
+    expect(await ledger()).toMatchObject({ revision: 1, allocationEventId: 'evt_Owner01',
+      refundId: 're_Direct01', review: null, refundUnconfirmed: false });
+    expect(await billing()).toMatchObject({ terminal: true, state: 'ended', endedRevision: 1 });
+  });
+  await run(async () => {
+    const before = await Promise.all([plan(), ledger(), billing()]);
+    for (const body of [deleted, returned]) {
+      expect(await post(body)).toBe(200);
+      expect(await post(body + ' ')).toBe(400);
+    }
+    expect(await post(refund('evt_Deleted'))).toBe(400);
+    control.wait = async () => { throw Error('Provider unavailable'); };
+    expect(await post(refund('evt_Second'))).toBe(500);
+    control.wait = undefined;
+    control.stale = true;
+    control.refunded = false;
+    expect(await post()).toBe(400);
+    expect(await post(bytes(signed, { id: 'evt_Late' }))).toBe(400);
+    expect(await Promise.all([plan(), ledger(), billing()])).toEqual(before);
+    const events = await db.oursOwnerReversal.findMany({ where: { appliedAt: { not: null } } });
+    expect(events.map(e => e.eventDigest).sort()).toEqual([hash(deleted), hash(returned)].sort());
+    await denied();
+    expect(await close()).toEqual([{ id: organizationId }]);
+    expect(await plan()).toMatchObject({ closedAt: expect.any(Date), billingRevision: 2 });
+    expect(await Promise.all([ledger(), billing()])).toEqual(before.slice(1));
+    expect(await db.oursOwnerReceipt.findMany()).toEqual([receipt]);
+    expect(await db.oursCheckoutReservation.findMany()).toEqual([reservation]);
+    expect(await db.oursFacebookPublish.findMany({ where })).toEqual(published);
+    expect(control).toMatchObject({ customers: 1, pages: 1 });
+  });
 }, 30000);

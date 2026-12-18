@@ -2164,6 +2164,7 @@ model OursPlanSubscription {
 // it expired. Until then, account closure waits. Billing records with no
 // customer content.
 model OursCheckoutReservation {
+  reversals OursOwnerReversal[]
   // Direct local Stripe binding. Legacy and fictional checkouts leave these null.
   sandboxAccount  String?
   sandboxPrice    String?
@@ -2689,8 +2690,25 @@ model OursFacebookGrant {
   @@map("ours_facebook_grant")
 }
 
+// Local direct Stripe snapshots. Keep only the digest and decision, including
+// unresolved deliveries that must fence a delayed first allocation.
+model OursOwnerReversal {
+  eventId       String @id
+  eventDigest   String
+  type          String
+  reservationId String
+  reservation   OursCheckoutReservation @relation(fields: [reservationId], references: [id], onUpdate: Restrict, onDelete: Restrict)
+  createdAt     DateTime @default(now())
+  appliedAt     DateTime?
+  holdVersion   Int?
+
+  @@index([reservationId])
+  @@map("ours_owner_reversal")
+}
+
 // OURS (2026-12-17): one immutable first-payment receipt per offline admission.
 model OursOwnerReceipt {
+  chargeId       String? @unique // Direct local Checkout only
   eventDigest    String? // SHA-256 of the accepted direct snapshot bytes
   organizationId String @id
   ownerId        String

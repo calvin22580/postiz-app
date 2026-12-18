@@ -842,7 +842,7 @@ export class PlanService {
     if (localStripeRequested()) {
       if (providerName !== 'stripe' || !rawBody || !signature) return { ok: false, retry: false };
       try {
-        return { ok: await this._planRepository.completeOwnerCheckout(rawBody, signature), retry: false };
+        return { ok: await this._planRepository.ownerStripeWebhook(rawBody, signature), retry: false };
       } catch {
         return { ok: false, retry: true };
       }
