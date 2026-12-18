@@ -119,7 +119,6 @@ class ReleaseTest(unittest.TestCase):
         (self.root / "bash").symlink_to("/bin/bash")
         (self.root / "node").symlink_to(shutil.which("node"))
         for name, script in {
-            "mkdir": '[[ "$*" = /run/kanosena-boot ]] && /bin/mkdir boot',
             "redis-server": "echo redis >> calls",
             "nginx": "echo nginx >> calls",
             "pm2": '[[ "$OURS_HOSTED_TRIAL_GUARD" = true ]] && echo "pm2 $*" >> calls',
@@ -141,11 +140,10 @@ class ReleaseTest(unittest.TestCase):
         schema = "./libraries/nestjs-libraries/src/database/prisma/schema.prisma"
         steps = ["redis", "nginx", f"generate --schema {schema}",
                  f"db push --skip-generate --schema {schema}"] + [
-            f"pm2 start pnpm --cwd /app/apps/{app} --name {app} --no-autorestart -- start"
+            f"pm2 start pnpm --cwd /app/apps/{app} --name {app} -- start"
             for app in ["frontend", "backend", "orchestrator"]
         ] + ["pm2 logs"]
         calls = self.root / "calls"
-        boot = self.root / "boot"
 
         def start(**env):
             return subprocess.run(
@@ -153,9 +151,8 @@ class ReleaseTest(unittest.TestCase):
                 text=True, env={"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false", **env},
             )
 
-        self.assertNotEqual(start().returncode, 0)
-        self.assertFalse(boot.exists())
-        self.assertFalse(calls.exists())
+        # OURS (2026-12-18): the production Worker supplies no boot ID. A
+        # restarted container runs the same start again.
         for fail, status, count in [("", 0, len(steps)), ("generate", 17, 3), ("db", 17, 4),
                                     ("prisma", 1, 2), ("@prisma/client", 1, 2)]:
             with self.subTest(fail=fail):
@@ -165,26 +162,42 @@ class ReleaseTest(unittest.TestCase):
                     package.parent.mkdir(parents=True, exist_ok=True)
                     version = "6.5.1" if name == fail else "6.5.0"
                     package.write_text(json.dumps({"name": name, "version": version}))
-                result = start(OURS_MANAGED_BOOT="fixture", FAIL=fail)
+                result = start(FAIL=fail)
                 self.assertEqual(result.returncode, status, result.stderr)
                 if fail in ("prisma", "@prisma/client"):
                     self.assertIn(f"Expected pinned and installed {fail}", result.stderr)
-                self.assertTrue(boot.is_dir())
                 self.assertEqual(calls.read_text().splitlines(), steps[:count])
-                self.assertNotEqual(start(OURS_MANAGED_BOOT="fixture").returncode, 0)
-                self.assertEqual(calls.read_text().splitlines(), steps[:count])
-                boot.rmdir()
 
     def test_unprovisioned_controller_blocks_deployment(self):
+        # OURS (2026-12-18): the prototype stays in the tree but out of the
+        # deploy path. Wiring any part of it back in must block all three routes.
         guard = "node check-maintenance.mjs"
         self.assertLess(WORKFLOW.index("run: " + guard), WORKFLOW.index("- name: Install pnpm"))
         self.assertEqual(CONFIG["build"]["command"], guard)
         deploy = json.loads((HERE / "package.json").read_text())["scripts"]["deploy"]
         self.assertTrue(deploy.startswith(guard + " && "))
-        result = subprocess.run([shutil.which("node"), "check-maintenance.mjs"], cwd=HERE,
-                                env={"SETTLEMENT": "fixture"}, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("Deployment blocked", result.stderr)
+        files = ["check-maintenance.mjs", "wrangler.jsonc", "start.sh", "src/index.ts"]
+        (self.root / "src").mkdir()
+        entry = (HERE / "src/maintenance.worker.ts").read_text()
+        for name, text in [
+            (None, None),
+            ("src/index.ts", entry),
+            ("src/index.ts", "const authority = env.SETTLEMENT;"),
+            ("wrangler.jsonc", SOURCE.replace('"src/index.ts"', '"src/maintenance.worker.ts"')),
+            ("wrangler.jsonc", SOURCE.replace('"vars": {', '"vars": {\n"OURS_MANAGED_BOOT": "1",', 1)),
+            ("start.sh", ': "${OURS_MANAGED_BOOT:?Requires controlled launch}"'),
+            ("start.sh", "pm2 start pnpm --no-autorestart -- start"),
+        ]:
+            with self.subTest(name=name, text=text and text[:40]):
+                for file in files:
+                    shutil.copy(HERE / file, self.root / file)
+                if name:
+                    (self.root / name).write_text(text)
+                result = subprocess.run([shutil.which("node"), "check-maintenance.mjs"], cwd=self.root,
+                                        env={"SETTLEMENT": "fixture"}, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1 if name else 0, result.stderr)
+                if name:
+                    self.assertIn("Deployment blocked", result.stderr)
 
     def test_code_cap_is_required_only_for_the_wave(self):
         key = "OURS_TRIAL_CODE_CAP"

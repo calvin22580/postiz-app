@@ -6,6 +6,7 @@
   "name": "tidepost-app",
   "main": "src/index.ts",
   // OURS (2026-12-16): also block direct Wrangler builds of the prototype.
+  // OURS (2026-12-18): passes only while the prototype stays unwired (maintenance.md).
   "build": { "command": "node check-maintenance.mjs" },
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },

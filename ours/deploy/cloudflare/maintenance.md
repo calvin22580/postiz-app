@@ -2,13 +2,25 @@
 
 <!-- OURS (2026-12-16): startup admission and failed-poller recovery. -->
 **Offline prototype. Do not deploy.** No independent fence or settlement
-service has been provisioned. A normal rollout would close app traffic
-on first contact, leave the old pollers running and have no authorised route
-back to service. The local deploy script, Wrangler custom build and GitHub
-workflow deliberately fail before deployment. There is no override.
-The workflow stops before installing tools or reading the secret inventory.
-Wrangler types may report the custom build error and still generate fallback
-types. Its exit code is never release clearance.
+service has been provisioned. A normal rollout of this controller would close
+app traffic on first contact, leave the old pollers running and have no
+authorised route back to service.
+
+<!-- OURS (2026-12-18): taken out of the deploy path. -->
+**Not wired in since 18/12/2026.** The live Worker is `src/index.ts` and the
+live container start is `start.sh`, both as described in [README.md](README.md).
+The controller stays in `src/maintenance.ts`, its Worker entry in
+`src/maintenance.worker.ts` and the offline tests in `maintenance.spec.ts`.
+The app-side hooks (`apps/orchestrator/src/ours/maintenance.ts`,
+`libraries/nestjs-libraries/src/ours/maintenance/workers.ts`) do nothing
+unless a launcher sets `OURS_MANAGED_BOOT`, and nothing does. The local deploy
+script, Wrangler custom build and GitHub workflow run `check-maintenance.mjs`,
+which fails if the Worker entry, `wrangler.jsonc` or `start.sh` uses any part
+of the controller. There is no override. Everything below describes the
+prototype only, including where it says "the controller" or "a managed boot".
+The live rollback steps are in [rollback.md](rollback.md).
+If the check fails, Wrangler types may report the custom build error and
+still generate fallback types. Its exit code is never release clearance.
 
 ## What works independently
 
