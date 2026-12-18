@@ -4,6 +4,7 @@
 // runs or calls any payment provider. Signed webhooks, billing management
 // URL/invoices, cancellation and plan grants stay open.
 import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
+import { ownerAccess } from '@gitroom/nestjs-libraries/ours/plans/owner.access';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
@@ -47,7 +48,7 @@ export class TrialOnlyCheckoutGuard implements CanActivate {
     const request: Request = context.switchToHttp().getRequest();
     const method = request.method?.toUpperCase();
 
-    if (trialOnlyMode() && controllerPath === '/ours/plan' && method === 'PUT' && handlerPath === '/') {
+    if (trialOnlyMode() && controllerPath === '/ours/plan' && method === 'PUT' && handlerPath === '/' && !ownerAccess()?.stripe) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
     if (

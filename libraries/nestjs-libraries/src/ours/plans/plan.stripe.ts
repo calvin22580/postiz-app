@@ -679,6 +679,12 @@ function checkedPrice(price: Stripe.Price | undefined, live: boolean, plan: Plan
   return plan;
 }
 
+export function standardPrice(price: Stripe.Price, pinned: string) {
+  return !!pinned && price?.object === 'price' && price.active === true &&
+    price.lookup_key === stripeLookupKey(SCHEDULER_STANDARD.key) && price.recurring?.trial_period_days == null &&
+    !!checkedPrice(price, false, SCHEDULER_STANDARD, pinned);
+}
+
 const planForItem = (sub: Stripe.Subscription, pinned?: string) => {
   const item = sub.items?.data?.[0];
   if (!item?.id || item.subscription !== sub.id || item.quantity !== 1 ||
@@ -763,7 +769,7 @@ const paidForItem = (
 
 // OURS (2026-12-17): explicit invoice reason. The offline caller separately
 // verifies the signature, account, bound page and customer identity.
-export function fixtureInvoice(sub: Stripe.Subscription, pinned: string, reason: 'subscription_create' | 'subscription_cycle' = 'subscription_create') {
+export function standardInvoice(sub: Stripe.Subscription, pinned: string, reason: 'subscription_create' | 'subscription_cycle' = 'subscription_create') {
   const invoice = sub.latest_invoice;
   if (!pinned || sub.object !== 'subscription' || sub.livemode !== false || sub.status !== 'active' ||
       sub.pause_collection || sub.pending_update || sub.metadata.plan !== SCHEDULER_STANDARD.key ||
@@ -774,9 +780,13 @@ export function fixtureInvoice(sub: Stripe.Subscription, pinned: string, reason:
   const payment = invoice.payments.data[0].payment;
   const paymentId = payment.type === 'payment_intent' && referenceId(payment.payment_intent);
   const { start, end } = invoice.lines.data[0].period;
-  if (!paymentId || !/^pi_fixture_/.test(paymentId) || !/^in_fixture_/.test(invoice.id) ||
-      end - start < 28 * 86400 || end - start > 31 * 86400) return null;
+  if (!paymentId || end - start < 28 * 86400 || end - start > 31 * 86400) return null;
   return { invoiceId: invoice.id, paymentId, paidFrom: new Date(start * 1000), paidThrough: new Date(end * 1000) };
+}
+
+export function fixtureInvoice(...args: Parameters<typeof standardInvoice>) {
+  const proof = standardInvoice(...args);
+  return proof && /^pi_fixture_/.test(proof.paymentId) && /^in_fixture_/.test(proof.invoiceId) ? proof : null;
 }
 
 // OURS (2026-12-17): only paid triggers for the pinned purchase can

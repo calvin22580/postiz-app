@@ -1,5 +1,6 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import { OWNER_SCOPE } from './owner.fixture';
+import type { PurchaseSession } from './owner.sandbox';
+import { OWNER_SCOPE, localStripeRequested } from './owner.access';
 import { sandboxKey, selected } from './autumn/scheduler.api';
 import { standardCounter, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Use one checkout, trial and allowance path for isolated monthly tests.
@@ -721,8 +722,18 @@ export class PlanService {
     orgId: string,
     key: string,
     canManage: boolean,
-    email?: string
+    email?: string,
+    session?: PurchaseSession
   ): Promise<Awaited<ReturnType<PlanService['overview']>> & { redirect?: string }> {
+    // A stale supervised request must never fall through to legacy checkout.
+    if (session || localStripeRequested()) {
+      if (!canManage || !session || !localStripeRequested()) {
+        throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
+      }
+      const redirect = await this._planRepository.startOwnerCheckout(orgId, key, session).catch(() => null);
+      if (!redirect) throw new HttpException('This checkout is unavailable.', 409);
+      return { ...(await this.overview(orgId, canManage)), redirect };
+    }
     if (trialOnlyMode() || !checkoutConfigured(orgId)) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
@@ -828,6 +839,14 @@ export class PlanService {
     rawBody: Buffer | undefined,
     signature: string | undefined
   ): Promise<{ ok: boolean; retry: boolean }> {
+    if (localStripeRequested()) {
+      if (providerName !== 'stripe' || !rawBody || !signature) return { ok: false, retry: false };
+      try {
+        return { ok: await this._planRepository.completeOwnerCheckout(rawBody, signature), retry: false };
+      } catch {
+        return { ok: false, retry: true };
+      }
+    }
     if (autumnSandboxMode()) return { ok: false, retry: false };
     const provider = paymentProviderFor(billingMode());
     if (!provider?.openWebhook || provider.name !== providerName) {

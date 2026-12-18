@@ -5,28 +5,9 @@ import { ownerFixture, OWNER_SCOPE } from './owner.fixture';
 import { customerFor } from './owner.checkout';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
-export type PaymentKey = Pick<OursOwnerPayment, 'organizationId' | 'ownerId' | 'hostedScope' |
-  'reservationId' | 'externalId' | 'customerId' | 'invoiceId' | 'paymentId'>;
-
+import { disputeKey, trackPayment, type PaymentKey } from './owner.ledger';
+export { trackPayment, type PaymentKey } from './owner.ledger';
 type Tx = Prisma.TransactionClient;
-type NoticeKey = Omit<PaymentKey, 'customerId' | 'invoiceId' | 'externalId'>;
-const disputeKey = ({ organizationId, ownerId, reservationId, hostedScope, paymentId }: NoticeKey) => ({
-  organizationId, ownerId, reservationId, hostedScope_paymentId: { hostedScope, paymentId },
-});
-
-// Called under the plan lock for both new allocations and early reversals.
-// Only attribute an account-level notice once the payment identity is known.
-export async function trackPayment(tx: Tx, key: PaymentKey, eventId: string) {
-  const { organizationId, hostedScope, ownerId, reservationId, customerId, paymentId } = key;
-  const prior = await tx.oursOwnerPayment.findUnique({
-    where: { organizationId, hostedScope, ownerId, reservationId, customerId, paymentId },
-  });
-  if (prior) return prior.invoiceId === key.invoiceId && prior.externalId === key.externalId ? prior : null;
-  const notice = await tx.oursOwnerDispute.findUnique({ where: disputeKey(key) });
-  return tx.oursOwnerPayment.create({ data: {
-    ...key, eventId, disputeId: notice?.disputeId, review: notice ? 'dispute-unverified' : 'unallocated',
-  } });
-}
 
 const amount = SCHEDULER_STANDARD.monthlyPence;
 function matchesCharge(charge: Stripe.Charge, key: PaymentKey) {
@@ -88,7 +69,9 @@ export async function holdDispute(dispute: Stripe.Dispute, eventId: string) {
       !Number.isSafeInteger(dispute.amount) || dispute.amount <= 0 || dispute.amount > 2147483647) return false;
   return offline.db.$transaction(async tx => {
     const pilot = await tx.oursHostedPilot.findUnique({ where: { slot: 'STANDARD', hostedScope: OWNER_SCOPE } });
-    if (!pilot?.reservationId) return false;
+    if (!pilot?.reservationId || !await tx.oursCheckoutReservation.count({ where: {
+      id: pilot.reservationId, organizationId: pilot.organizationId, hostedScope: OWNER_SCOPE, sandboxAccount: null,
+    } })) return false;
     const where = { organizationId: pilot.organizationId, hostedScope: OWNER_SCOPE };
     const row = await tx.oursPlanSubscription.update({ where, data: { updatedAt: new Date() } });
     if (row.id !== pilot.planId || ownerFixture() !== offline) return false;

@@ -164,7 +164,7 @@ export async function ownerPayment(raw: Buffer, signature: string) {
     async function lockReservation(tx: Tx) {
       const row = await tx.oursPlanSubscription.update({ where, data: { updatedAt: new Date() } });
       const bound = await tx.oursCheckoutReservation.findUnique({
-        where: { ...link, organizationId, id: reservationId, hostedPilot: {
+        where: { ...link, organizationId, id: reservationId, sandboxAccount: null, hostedPilot: {
           ownerId, reservationId, planId: row.id, revision: pilot.revision, approvedUntil: null,
         } },
       });

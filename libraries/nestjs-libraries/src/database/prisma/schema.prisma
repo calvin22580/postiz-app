@@ -2164,6 +2164,10 @@ model OursPlanSubscription {
 // it expired. Until then, account closure waits. Billing records with no
 // customer content.
 model OursCheckoutReservation {
+  // Direct local Stripe binding. Legacy and fictional checkouts leave these null.
+  sandboxAccount  String?
+  sandboxPrice    String?
+  sandboxCustomer String?
   ownerGrantId    String? @db.Uuid // OURS (2026-12-17): exact Page grant at offline reservation
   // OURS (2026-12-17): null for legacy evidence. Never infer scope from state.
   hostedScope     String?
@@ -2687,6 +2691,7 @@ model OursFacebookGrant {
 
 // OURS (2026-12-17): one immutable first-payment receipt per offline admission.
 model OursOwnerReceipt {
+  eventDigest    String? // SHA-256 of the accepted direct snapshot bytes
   organizationId String @id
   ownerId        String
   hostedScope    String

@@ -2,7 +2,7 @@
 // source, per address and for the whole service, and the emailed codes.
 // Redis only sees keyed digests and expiry times, never an address, an IP,
 // a code or a password. See ours/docs/trial-signup.md for tuning and reset.
-import { recordOwnerLogin } from '../plans/owner.fixture'; // OURS (2026-12-17): offline return evidence
+import { recordOwnerLogin } from '../plans/owner.access'; // OURS (2026-12-17): offline return evidence
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, randomInt } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';

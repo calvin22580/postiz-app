@@ -1,6 +1,6 @@
-// OURS (2026-12-17): local-only Standard rehearsal. No provider or HTTP entry point.
+// OURS: local-only Standard approval and reservation. No provider I/O.
 import type { OursHostedPilot, OursPlanSubscription, Prisma, PrismaClient } from '@prisma/client';
-import { openingScope, ownerFixture, OWNER_SCOPE, OWNER_ACCOUNT, ownerSession, readyForSale } from './owner.fixture';
+import { openingScope, ownerAccess, OWNER_SCOPE, OWNER_ACCOUNT, ownerSession, readyForSale } from './owner.access';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
 type Tx = Prisma.TransactionClient;
@@ -30,8 +30,10 @@ function contention(error: { code?: string; meta?: { code?: string } }) {
 // Only fictional accounts can be represented here. No flag selects a live mode.
 function scope(target: Target) {
   if (target.environment === 'owner-fixture') {
-    return ownerFixture() && valid(target.organizationId) && valid(target.ownerId) &&
-      target.account === OWNER_ACCOUNT ? OWNER_SCOPE : null;
+    const access = ownerAccess();
+    if (!access || (access.stripe && (access.stripe.organizationId !== target.organizationId ||
+        access.stripe.ownerId !== target.ownerId))) return null;
+    return valid(target.organizationId) && valid(target.ownerId) && target.account === OWNER_ACCOUNT ? OWNER_SCOPE : null;
   }
   if (process.env.NODE_ENV !== 'test' || process.env.OURS_HOSTED_TRIAL_GUARD !== undefined ||
       !valid(target.organizationId) || !valid(target.ownerId) || target.environment !== 'fixture' ||
@@ -39,7 +41,7 @@ function scope(target: Target) {
   return 'stripe:fixture:' + target.account;
 }
 
-async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string, write: boolean) {
+export async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string, write: boolean, reserved?: string) {
   const { organizationId } = plan;
   if (plan.plan !== 'trial' || plan.paymentProvider !== 'none' || plan.externalId !== null ||
       plan.billingRevision !== 0 || plan.standardPeriodRequired !== null || plan.standardPaidFrom ||
@@ -75,7 +77,7 @@ async function originalTrial(tx: Tx, plan: OursPlanSubscription, ownerId: string
   return await tx.oursUsageCounter.count({ where: {
     ...where, period: 'lifetime', used: 1, metric: { in: ['publicTrialSignups', 'schedulerTrialSignups'] },
   } }) === 2 && !await tx.oursBillingSubscription.count({ where }) &&
-    !await tx.oursCheckoutReservation.count({ where });
+    !await tx.oursCheckoutReservation.count({ where: { ...where, ...(reserved && { id: { not: reserved } }) } });
 }
 
 // The plan lock serialises our billing, checkout and closure writers. Upstream
@@ -224,8 +226,10 @@ export class HostedPilot {
       const now = new Date();
       if (pilot.approvedUntil <= now) return false;
       if (!reserve) return true;
+      const stripe = ownerAccess()?.stripe;
       const page = await tx.oursCheckoutReservation.create({
-        data: { organizationId: pilot.organizationId, hostedScope: pilot.hostedScope, paymentProvider: 'stripe', ...approval },
+        data: { organizationId: pilot.organizationId, hostedScope: pilot.hostedScope, paymentProvider: 'stripe', ...approval,
+          ...(stripe && { sandboxAccount: stripe.account, sandboxPrice: stripe.priceId }) },
         select: { id: true },
       });
       await change(tx, pilot, { actor: pilot.ownerId, reason: request.planKey },

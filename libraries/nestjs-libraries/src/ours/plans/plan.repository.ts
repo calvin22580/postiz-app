@@ -1,5 +1,6 @@
 // OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
-import { OWNER_SCOPE } from './owner.fixture';
+import { OWNER_SCOPE } from './owner.access';
+import { startCheckout, completeCheckout, type PurchaseSession } from './owner.sandbox';
 import { HostedPilot } from './hosted.pilot';
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
@@ -225,6 +226,14 @@ export class PlanRepository {
 
   hostedPilot() {
     return new HostedPilot(this._transaction.model, checkoutDigest);
+  }
+
+  startOwnerCheckout(orgId: string, key: string, session: PurchaseSession) {
+    return startCheckout(this._transaction.model, this.hostedPilot(), orgId, key, session);
+  }
+
+  completeOwnerCheckout(raw: Buffer, signature: string) {
+    return completeCheckout(this._transaction.model, raw, signature);
   }
 
   schedulerAccess(orgId: string) {

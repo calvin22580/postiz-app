@@ -1,6 +1,7 @@
 // OURS: plan and usage (Milestone 7), under /ours/plan.
 // The organisation always comes from the signed-in session.
-import { Body, Controller, Get, HttpException, Post, Put, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, HttpException, Post, Put, Req, UnauthorizedException } from '@nestjs/common';
+import type { Request } from 'express';
 import { ApiTags } from '@nestjs/swagger';
 import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
@@ -53,7 +54,8 @@ export class PlanController {
   async changePlan(
     @GetOrgFromRequest() org: Organization,
     @GetUserFromRequest() user: User,
-    @Body() body: ChangePlanDto
+    @Body() body: ChangePlanDto,
+    @Req() request?: Request
   ) {
     const orgId = signedInOrgId(org);
     if (autumnSandboxMode()) {
@@ -61,6 +63,10 @@ export class PlanController {
     }
     // the signed-in admin's email goes on the payment customer, so receipts
     // go to the account and not to whatever is typed at checkout
-    return this._planService.changePlan(orgId, body.plan, canManagePlan(org), user?.email);
+    const auth = request?.cookies?.auth || request?.headers.auth;
+    return this._planService.changePlan(orgId, body.plan, canManagePlan(org), user?.email,
+      body.approvalRevision === undefined ? undefined : {
+        ownerId: user?.id, auth: typeof auth === 'string' ? auth : '', revision: body.approvalRevision,
+      });
   }
 }

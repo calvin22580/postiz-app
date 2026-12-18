@@ -5,7 +5,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
 import { captionTimezone } from '../../captions/caption.plan';
-import { OWNER_SCOPE, OWNER_PRICE, ownerFixture } from '../owner.fixture';
+import { OWNER_SCOPE, OWNER_PRICE, ownerAccess } from '../owner.access';
 import { paidNow } from '../standard.period';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
 import { check, mirror, sandboxKey, selected, standard, trial, type Intents, type Window } from './scheduler.api';
@@ -31,7 +31,7 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
   const now = new Date();
   // OURS (2026-12-17): never send a hosted customer to the scheduler sandbox.
   const offline = row?.hostedScope === OWNER_SCOPE;
-  if (!row || (offline ? !ownerFixture() || row.closingUntil : row.hostedScope != null) || row.closedAt || row.closingBy ||
+  if (!row || (offline ? !ownerAccess() || row.closingUntil : row.hostedScope != null) || row.closedAt || row.closingBy ||
       !await tx.organization.count({ where: { id: organizationId, deletedAt: null, paymentId: null, subscription: null } }) ||
       await tx.oursUsageCounter.count({ where: {
         ...where, period: 'lifetime', used: 1, metric: { in: ['schedulerTrialSignups', 'publicTrialSignups'] },
@@ -45,9 +45,21 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
     if (pilot?.admission?.outcome !== 'consumed' || !pilot.admission.closedAt ||
         +pilot.trialStartedAt !== +row.startedAt) throw deny();
     const receipt = pilot.receipt;
+    const stripe = ownerAccess()?.stripe;
+    if (stripe && (stripe.organizationId !== organizationId || stripe.ownerId !== pilot.ownerId)) throw deny();
+    // Direct Checkout only supports the original allocation. A missing or
+    // held ledger row must not leave scheduling available on dates alone.
+    if (stripe && !free && (!receipt || row.billingRevision !== 1 || !await tx.oursOwnerPayment.count({ where: {
+      ...where, hostedScope: OWNER_SCOPE, ownerId: stripe.ownerId, reservationId: receipt.reservationId,
+      externalId: receipt.externalId, customerId: receipt.customerId, paymentId: receipt.paymentId,
+      invoiceId: receipt.invoiceId, allocationEventId: receipt.eventId, revision: 1,
+      paidFrom: receipt.paidFrom, paidThrough: receipt.paidThrough, review: null, disputeId: null,
+      refundRequestedAt: null, refundUnconfirmed: false, refundId: null,
+    } }))) throw deny();
     if (free) {
       if (receipt || row.billingRevision !== 0 || +pilot.trialEndsAt !== +row.trialEndsAt) throw deny();
-    } else if (!receipt || receipt.priceId !== OWNER_PRICE || receipt.reservationId !== pilot.reservationId ||
+    } else if (!receipt || receipt.priceId !== (stripe?.priceId ?? OWNER_PRICE) ||
+        (stripe ? !receipt.eventDigest : !!receipt.eventDigest) || receipt.reservationId !== pilot.reservationId ||
         receipt.externalId !== row.externalId || row.billingRevision < 1 ||
         (row.billingRevision === 1
           ? +receipt.paidFrom !== +row.standardPaidFrom || +receipt.paidThrough !== +row.standardPaidThrough
@@ -58,6 +70,8 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
             } })) ||
         !await tx.oursCheckoutReservation.count({ where: { ...where, hostedScope: OWNER_SCOPE, id: receipt.reservationId,
           sessionDigest: receipt.sessionDigest, externalId: receipt.externalId, paymentProvider: 'stripe',
+          sandboxAccount: stripe?.account ?? null, sandboxPrice: stripe?.priceId ?? null,
+          sandboxCustomer: stripe ? receipt.customerId : null,
           outcome: 'completed', settledAt: { not: null } } })) throw deny();
   }
   if (free) {
@@ -93,7 +107,7 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
 // together after readback. A restart reconstructs the target from the DB.
 export async function reconcile(db: Store, organizationId: string) {
   try {
-    if (!ownerFixture()) sandboxKey(organizationId);
+    if (!ownerAccess()) sandboxKey(organizationId);
     const result = await db.$transaction(async tx => {
       const key = { organizationId, period: 'ks_scheduler_sync', metric: 'lock' };
       await tx.oursUsageCounter.upsert({
@@ -173,7 +187,7 @@ export async function afterCommit(db: Store, orgId: string) {
 
 async function lock(tx: Tx, organizationId: string, window: Window) {
   if (window.offline) {
-    if (!ownerFixture()) throw new SchedulerUnavailable();
+    if (!ownerAccess()) throw new SchedulerUnavailable();
   } else {
     if (!selected(organizationId)) throw deny();
     try { sandboxKey(organizationId); } catch { throw new SchedulerUnavailable(); }

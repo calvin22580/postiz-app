@@ -37,7 +37,7 @@ async function bind(offline: Offline, target: Target, page: Stripe.Checkout.Sess
         !await ownerSession(tx, target, auth) || ownerFixture() !== offline) return null;
     const sessionDigest = digest(page.id);
     const bound = await tx.oursCheckoutReservation.updateMany({
-      where: { ...where, paymentProvider: 'stripe', id: reservationId, externalId: null,
+      where: { ...where, paymentProvider: 'stripe', id: reservationId, externalId: null, sandboxAccount: null,
         OR: [{ sessionDigest: null }, { sessionDigest }], outcome: null, settledAt: null,
         hostedPilot: { ownerId, reservationId, planId: row.id, approvedUntil: null } },
       data: { sessionDigest, ...(expired && { outcome: 'expired', settledAt: new Date() }) },
@@ -79,7 +79,7 @@ export async function recoverOwnerCheckout(organizationId: string, ownerId: stri
     if (!await ownerSession(tx, { organizationId, ownerId }, auth)) return null;
     return tx.oursHostedPilot.findUnique({
       where: { organizationId, ownerId, hostedScope: OWNER_SCOPE, approvedUntil: null,
-        pages: { some: { settledAt: null, externalId: null, paymentProvider: 'stripe' } } },
+        pages: { some: { sandboxAccount: null, settledAt: null, externalId: null, paymentProvider: 'stripe' } } },
     });
   });
   if (!pilot?.reservationId || ownerFixture() !== offline) return null;

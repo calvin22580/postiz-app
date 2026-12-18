@@ -1,7 +1,7 @@
 // OURS (2026-12-17): the scheduler has no Autumn payment or plan-change path.
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { ownerFixture } from '../owner.fixture';
+import { ownerAccess } from '../owner.access';
 import { standardMode, stripeTestKey } from '../plans.config';
 
 export const trial = 'ks_scheduler_trial_v1';
@@ -141,7 +141,7 @@ export async function mirror(
   orgId: string, w: Window, previous: Totals | null, intents: Intents,
   stillCurrent: () => Promise<void>, record: (metric: keyof Totals, from: number) => Promise<void>
 ) {
-  const offline = w.offline ? ownerFixture() : undefined;
+  const offline = w.offline ? ownerAccess() : undefined;
   if (w.offline) check(offline);
   const key = w.offline ? null : sandboxKey(orgId);
   const customer_id = w.customer;
@@ -150,7 +150,7 @@ export async function mirror(
       await stillCurrent();
     }
     check(Date.now() < w.through);
-    if (w.offline) check(offline && offline === ownerFixture());
+    if (w.offline) check(offline && offline === ownerAccess());
     else check(key === sandboxKey(orgId));
     const response = w.offline ? await offline.autumn(method, body) : await fetch('https://api.useautumn.com/v1/' + method, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(3500),

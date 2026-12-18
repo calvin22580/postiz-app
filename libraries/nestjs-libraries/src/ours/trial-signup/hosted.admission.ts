@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@prisma/client';
 // OURS (2026-12-17): pin the optional test installation at opening.
-import { consumed, openingScope, OWNER_SCOPE } from '../plans/owner.fixture';
+import { consumed, openingScope, OWNER_SCOPE } from '../plans/owner.access';
 import { enrolAdmission } from '../plans/hosted.pilot';
 
 type Tx = Prisma.TransactionClient;

@@ -1,5 +1,5 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import { OWNER_SCOPE } from './owner.fixture';
+import { OWNER_SCOPE } from './owner.access';
 import { guardedWrite } from './autumn/scheduler';
 import { selected } from './autumn/scheduler.api';
 // OURS (2026-12-17): a request can spend time in OAuth, validation or
