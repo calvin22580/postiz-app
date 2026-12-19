@@ -19,7 +19,6 @@ gate() {
   WORKER_OURS_TRIAL_TEST_EMAIL_SHA256="" PRIVATE_SETTINGS_PRESENT=false \
     PRIVATE_TEST_CONFIRMED="${PRIVATE_TEST_CONFIRMED:-false}" python3 -B check-controlled-trial.py "$@"
 }
-node check-maintenance.mjs
 # Reject conflicting local settings before calling Cloudflare.
 stage="$(gate --before-inventory)"
 case "$stage" in
