@@ -20,7 +20,7 @@ How to keep it true:
 
 ## Current patches
 
-Ranked footprint at 19/12/2026: 82 files, about 1,700 changed lines in all, 882 of them our schema block and 77 the lockfile. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
+Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,238 changed lines (+1,721 −517): 882 are our schema block, 77 the lockfile and 1,279 the other 80 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
 
 ### Repository root
 
