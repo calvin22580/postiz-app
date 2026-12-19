@@ -2,6 +2,8 @@
 
 <!-- OURS (2026-12-17): local scheduler entitlements with one Stripe checkout. -->
 
+Autumn ([useautumn.com](https://useautumn.com)) is part of our billing plans. Stripe is the checkout and payment processor today. Autumn handles scheduler entitlements ([`OURS_SCHEDULER_AUTUMN`](autumn-scheduler.md)) and the plans and AI-credits sandbox ([`OURS_BILLING_MODE=autumn-sandbox`](autumn-sandbox.md)), and pricing and credits are planned to move onto it later. For now both modes accept only an Autumn test key (`am_sk_test_…`) on a local test backend, and the code refuses any other setup (`libraries/nestjs-libraries/src/ours/plans/autumn/`).
+
 Use one disposable local database and one fictional private pilot organisation.
 Never copy live records into this database. The existing receipt rows do not
 store a separate Stripe environment identifier. Use the

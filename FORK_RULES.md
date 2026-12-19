@@ -6,7 +6,7 @@ Upstream's own `CLAUDE.md` describes their codebase, commands and conventions. F
 
 ## What this is
 
-A fork of [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0), run under our own brand as an AI social media marketing service for UK small businesses. Scheduling comes from upstream. Our own work is the AI content features and the customer experience, added one milestone at a time.
+A fork of [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0), run under our own brand as an AI social media marketing service for UK small businesses. Scheduling comes from upstream. Our own work is the AI content features, billing and the customer experience, added in small reviewed pull requests.
 
 Our fork stays open source. We merge upstream releases regularly, so every change must be cheap to carry forward.
 
@@ -18,10 +18,11 @@ This is the most important rule in the project.
 2. **Touch upstream files only when there is no other way.** When you must:
    - make the smallest possible change, ideally a single line that calls into our own code;
    - mark it, in the file's own comment syntax, with `OURS (YYYY-MM-DD): <reason>`;
-   - add a line to `UPSTREAM_PATCHES.md` (file, reason, date).
+   - keep that file's one row in `UPSTREAM_PATCHES.md` true (add it, or rewrite it to say what the patch does now). Our unit tests fail when the register and the upstream files disagree (`ours/scripts/upstream-patches.spec.ts`).
+   - when a patch grows past a line or two, move the logic into our own module and leave one call behind.
 3. **Never** reformat, rename, move, or restructure upstream files. Do not run a formatter or linter fix across the whole repo.
 4. **Never** upgrade or swap upstream dependencies. Adding a dependency for our own modules is fine when it has a clear purpose.
-5. **Database:** keep our models separate from upstream's. Use a separate schema file if the Prisma setup supports it. Otherwise use one clearly delimited block at the end of the schema. Never alter upstream models or columns. Extend with new tables that reference them.
+5. **Database:** keep our models in one clearly delimited `OURS` block at the end of upstream's `schema.prisma`, every model and enum named `Ours…`. Never alter upstream models or columns. Extend with new tables that reference them by plain id columns. Decided 19/12/2026 and checked by `upstream-patches.spec.ts`: upstream pins Prisma 6.5.0, where a multi-file schema needs the `prismaSchemaFolder` preview flag plus new `--schema` paths in upstream's scripts and start-up push, which costs more upstream edits than the single block. Revisit if upstream adopts a multi-file schema.
 6. **Branding:** prefer config, environment variables, theme tokens and asset swaps over code edits.
 7. **Upstream's `CLAUDE.md` and `.claude` folder are upstream files.** The only change to `CLAUDE.md` is the single line that imports this file.
 
@@ -31,7 +32,7 @@ If a task seems to need a large change to upstream code, stop and say so before 
 
 - `upstream` remote points at `gitroomhq/postiz-app`. Our work lives on `main`.
 - We track upstream **release tags**, not their main branch.
-- To sync: fetch the new tag, merge it into a branch, resolve conflicts using `UPSTREAM_PATCHES.md`, run the full test suite, then merge to `main`.
+- To sync: fetch the new tag, run the trial merge (`node ours/scripts/upstream-sync.mjs <tag>`), merge it into a fresh branch, resolve conflicts using `UPSTREAM_PATCHES.md`, update the register's baseline, run the full test suite, get an independent review, then merge to `main`. Step by step: `ours/README.md`, "Merging an upstream release".
 - Merge upstream, never rebase or squash it. Never force-push `main`.
 - A sync that produces conflicts outside the files listed in `UPSTREAM_PATCHES.md` means the additive-only rule was broken somewhere. Fix the cause, not just the conflict.
 
@@ -53,7 +54,7 @@ If a task seems to need a large change to upstream code, stop and say so before 
 
 ## UK defaults
 
-British English, DD/MM/YYYY, Europe/London, GBP. Do not hard-code these where a setting exists, so other regions can be added later.
+British English, DD/MM/YYYY, Europe/London. Each customer pays in their own currency: GBP for UK customers. Do not hard-code language, date format, time zone or currency where a setting exists, so other regions can be added later.
 
 ## Engineering rules
 
@@ -75,10 +76,14 @@ British English, DD/MM/YYYY, Europe/London, GBP. Do not hard-code these where a 
 
 ## How to work
 
-- One milestone at a time. Build only what the current milestone prompt asks for.
-- Make routine technical decisions yourself. Ask only when a decision is expensive to reverse.
+The app is live at app.kanosena.com with real customers' data. Work in small steps that can each be checked and undone.
+
+- One change per pull request, from a fresh branch off `origin/main`. Build only what the task asks for.
+- Every pull request follows `.github/PULL_REQUEST_TEMPLATE.md`, with real `# QA` steps, and gets an independent review (a fresh agent or a person who did not write it) before it is merged.
+- Merge and deploy only with the owner's go-ahead: their instruction for that change, or a standing authority they have given (for the coordinating agent, decisions to get Kanosena live and taking payments; live money, public posts and data deletion still need their word at the time). Deploys follow the release checklist in `ours/deploy/cloudflare/README.md`: a finished database backup first (`ours/deploy/cloudflare/rollback.md`), no post due, `pnpm run deploy`, then wait for the container change-over (up to about 10 minutes after the command finishes) and check the live site before calling the release done.
+- Make routine technical decisions yourself. Ask only when a decision is expensive to reverse, moves money, publishes to a real account or deletes data.
 - If a credential or external service is missing, build behind a clear adapter, document the blocker, and carry on.
-- Stop at the milestone's definition of done and write the final report.
+- Finish with a short report: what changed, the tests you ran and their real results, and anything the owner has to decide.
 
 ## Our commands
 
@@ -94,7 +99,8 @@ Run from the repo root unless stated. Details in `ours/README.md`.
 - Our browser tests (stack running, `SANDBOX_CHANNEL_ENABLED=true`, `OURS_BILLING_MODE=test`, `OURS_CRAWLER_ALLOW_PRIVATE=true`, no `ANTHROPIC_API_KEY`): `cd ours/e2e && pnpm install --ignore-workspace && pnpm exec playwright test`. To use an already-installed Chromium, set `E2E_CHROMIUM_PATH`.
 - Sandbox-off browser test: start the stack with `SANDBOX_CHANNEL_ENABLED=false` in front of the run command, then `cd ours/e2e && E2E_SANDBOX_EXPECTED=off pnpm exec playwright test sandbox-disabled`
 - Real-channel browser test (weekly posts onto the business's own channels): start the stack with `OURS_REAL_CHANNEL_POSTS=true` added to the usual browser-test settings, then `cd ours/e2e && E2E_REAL_CHANNELS=on pnpm exec playwright test real-channels`
-- Deploy the live site to Cloudflare (Docker running, Wrangler logged in): `cd ours/deploy/cloudflare && pnpm install --ignore-workspace && pnpm run deploy`. Secrets and details in `ours/deploy/cloudflare/README.md`.
+- Check the upstream patch register on its own: `node ours/scripts/upstream-sync.mjs --check`. Trial merge of an upstream release before syncing (after `git fetch upstream --tags`): `node ours/scripts/upstream-sync.mjs v2.31.0`
+- Deploy the live site to Cloudflare (Docker running, Wrangler logged in): `cd ours/deploy/cloudflare && pnpm install && pnpm run deploy`. This local deploy is the only working path: GitHub has refused to run this fork's workflows since 18/12/2026 ("Actions has been disabled for this repository"). Release checklist, secrets and details in `ours/deploy/cloudflare/README.md`.
 - Open hosted Standard sales (only on the owner's explicit instruction, after the steps in `ours/docs/stripe-rollout.md`): `STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy` for the rehearsal, `STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy` for live. Stages and locks: `ours/deploy/cloudflare/README.md` ("Hosted Standard stages").
-- Deploy the kanosena.com homepage: run the "Deploy homepage (ours)" workflow, or `cd ours/site && npx wrangler@4.162.0 deploy`. Details in `ours/site/README.md`.
+- Deploy the kanosena.com homepage: `cd ours/site && npx wrangler@4.162.0 deploy` (its GitHub workflow is unavailable while Actions is disabled). Details in `ours/site/README.md`.
 - Upstream's `pnpm test` currently fails before running anything (its jest config needs `@nx/jest`, which upstream does not install) and upstream ships no test files.

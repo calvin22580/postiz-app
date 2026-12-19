@@ -16,6 +16,67 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | Homepage at kanosena.com (static, own Worker) | `ours/site/` (see its README) |
 | The page GitHub shows for this repository, and our security contact | `.github/README.md`, `.github/SECURITY.md` (new files; GitHub shows `.github/README.md` before upstream's root `README.md`, which stays untouched, as does upstream's root `SECURITY.md`) |
 
+## Our documents
+
+| Document | What it is for |
+|---|---|
+| `FORK_RULES.md` | Our standing rules. Read it before every task. |
+| `UPSTREAM_PATCHES.md` | One row per upstream file we changed, and the upstream release we are based on. Checked by our unit tests. |
+| `ARCHITECTURE.md` | A map of upstream Postiz: providers, posts, workflows, permissions. |
+| `DEPLOYMENT.md` | What production needs: services and environment variables. |
+| `AGPL_COMPLIANCE.md` | How we meet the licence, and what is still open. |
+| `PLATFORM_APPROVALS.md` and `ours/docs/platform-review/` | Getting each social platform's developer app approved. |
+| `ours/deploy/cloudflare/README.md` and `rollback.md` | The live deploy: release checklist, secrets, backups, rolling back. |
+| `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `owner-invite.md` | Billing and sign-up runbooks. |
+| `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
+| `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
+
+## Merging an upstream release
+
+We follow upstream's release tags, never their main branch. A sync is one pull
+request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
+
+1. **Fetch and trial.** `git fetch upstream --tags`, then from an up-to-date
+   `main`: `node ours/scripts/upstream-sync.mjs --check` (the register must
+   match its current baseline first) and `node ours/scripts/upstream-sync.mjs
+   vX.Y.Z`. The trial merge changes nothing in the checkout. It lists the
+   conflicts, splits them into files the register expects and files it does
+   not, and lists new or changed Temporal workflows, `schema.prisma` models
+   and new build files. An unexpected conflict means the additive-only rule
+   was broken: fix the cause before syncing.
+2. **Merge, never rebase.** On a fresh branch from `origin/main`
+   (`t3/upstream-sync-vX.Y.Z`): `git merge vX.Y.Z`. Never rebase or squash
+   upstream's history, and never force-push `main`.
+3. **Resolve conflicts with the register.** For each conflicted file, keep
+   upstream's new code and reapply only what that file's row in
+   `UPSTREAM_PATCHES.md` says our patch does, with its `OURS` marker. For
+   `pnpm-lock.yaml`, take upstream's and run `pnpm install` to add our
+   dependencies back. `schema.prisma`: upstream's models stay above our
+   `OURS` block, which stays last and unchanged. Never edit a Temporal
+   workflow that is already on `main`: if upstream ships a new workflow
+   version, check our activities and callers against it.
+4. **Update the register.** Change the "Based on upstream release" line (tag,
+   commit, dates), rewrite any row whose patch changed, and add a History
+   line. `node ours/scripts/upstream-sync.mjs --check` must pass.
+5. **Run everything**, with logs in `~/Developer/QA/runs/kanosena/<run-id>/`:
+   - `pnpm install --frozen-lockfile`
+   - `pnpm exec vitest run --config ours/vitest.config.mts`, once without a
+     database and once with the test databases (see the specs' `*_TEST_DATABASE_URL` variables)
+   - `python3 -B ours/deploy/cloudflare/test_controlled_trial.py -v`
+   - `pnpm --filter ./apps/backend run build` and `pnpm --filter ./apps/orchestrator run build`
+   - `pnpm exec tsc --noEmit -p apps/frontend`
+   - the browser tests, if screens we patch changed
+6. **Review.** A fresh agent or a person who did not do the merge reviews
+   the conflict resolutions against the register and against upstream's
+   patterns. Fix what they find, then open the pull request with the
+   template's `# QA` steps.
+7. **Deploy** only after the owner merges, by the release checklist in
+   `ours/deploy/cloudflare/README.md` (backup first, then `pnpm run deploy`,
+   then wait up to about 10 minutes for the container change-over). Check
+   something that only the new version does, such as a route upstream
+   added, before calling the release live.
+
 ## Brand
 
 The brand is Kanosena (chosen 17/11/2026). It is driven by environment variables:

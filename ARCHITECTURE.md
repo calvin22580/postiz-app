@@ -1,6 +1,6 @@
 # ARCHITECTURE.md
 
-A map of upstream Postiz **v2.26.0** for planning our milestones. It is a map, not an audit. Paths are from the repo root. `libs/` below is short for `libraries/nestjs-libraries/src/`.
+A map of upstream Postiz, first written at **v2.26.0** for planning our milestones and still accurate in outline at the current baseline (see the first line of `UPSTREAM_PATCHES.md`). It is a map, not an audit. Where our own code lives and how to run it: `ours/README.md`. Paths are from the repo root. `libs/` below is short for `libraries/nestjs-libraries/src/`.
 
 ## The shape of the system
 
