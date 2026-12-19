@@ -200,11 +200,20 @@ In the Stripe account the key belongs to, in the same mode as the key:
    `OURS_STRIPE_WEBHOOK_SECRET`.
 3. The customer portal (default configuration) with cancelling on (at period
    end), plan changes (switching) off, and invoice history and payment method
-   updates on.
+   updates on. Save it on the Dashboard's portal settings page in that mode:
+   Standard uses the account's default configuration (`is_default`), which the
+   API can't create, and `/plan` refuses "Manage billing" without it.
+   `OURS_STRIPE_PORTAL_CONFIGURATION` isn't read for Standard.
 4. The key: a restricted key needs write access to Subscriptions as well as
    what checkout and the portal already use, because the app now cancels a
    subscription after a full refund or lost dispute. Confirm in the test-mode
    rehearsal that the cancel succeeds with the key you will use.
+   <!-- OURS (2026-12-19): the calls plan.stripe.ts makes for Standard. -->
+   The calls the app makes need: Checkout Sessions, Customers, Subscriptions
+   and Customer portal **write**; Prices, Invoices, Charges and Disputes
+   **read**; everything else none. Listing a paid invoice's payments
+   (`invoicePayments.list`) is taken to fall under Invoices read: after the
+   first live refund, check the key's request log shows no permission error.
 
 ### Standard in pounds and euros
 
@@ -442,6 +451,15 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
 1. In Stripe **live mode**, set up the product, price, webhook endpoint and
    portal as in "Stripe dashboard setup". Use a restricted live key with
    write access to Subscriptions.
+   <!-- OURS (2026-12-19): one Stripe account per business. -->
+   Use a Stripe account of Kanosena's own (same legal entity, Steady Lamp
+   Ltd, with Kanosena's public details and a statement descriptor such as
+   `KANOSENA`). Stripe requires
+   [separate accounts](https://docs.stripe.com/get-started/account/multiple-accounts)
+   for businesses that operate independently, and a charge under another
+   brand's name invites disputes. Give the live price the same tax behaviour
+   as the sandbox price and the same GBP and EUR currency options
+   ("Standard in pounds and euros").
 2. Swap the secrets. Nothing sells meanwhile: the deployed `vars` still say
    `OURS_TRIAL_ONLY=true`, and a live key without `OURS_STRIPE_ALLOW_LIVE`
    turns billing off. Test-mode recognition stops here, which is why no test
@@ -451,7 +469,7 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST
    pnpm exec wrangler secret put OURS_STRIPE_SECRET_KEY            # sk_live_ or rk_live_
    pnpm exec wrangler secret put OURS_STRIPE_WEBHOOK_SECRET        # the live endpoint's whsec_
-   pnpm exec wrangler secret put OURS_STRIPE_PORTAL_CONFIGURATION  # optional, live-mode bpc_
+   pnpm exec wrangler secret delete OURS_STRIPE_PORTAL_CONFIGURATION  # only if stored: Standard doesn't read it, and a test-mode bpc_ breaks the older portal path in live mode
    pnpm exec wrangler secret put OURS_STANDARD_LOCK_LIVE           # value: today's date
    ```
 

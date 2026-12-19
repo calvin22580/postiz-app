@@ -485,7 +485,7 @@ esac
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
     # OURS (2026-12-19): the committed file is what production runs:
-    # standard-recognise in test mode, sign-up and sales closed.
+    # standard-recognise in the committed mode, sign-up and sales closed.
     def test_committed_config(self):
         # OURS (2026-12-19): the rehearsal's first step commits admission
         # beside test recognition (stripe-rollout.md); otherwise it is closed.
@@ -504,6 +504,15 @@ esac
             self.check(COMMITTED_SOURCE, {**TEST_OK, "FIRST_FIVE_CONFIRMED": "true"}, "",
                        refused=re.compile(r"\A(Controlled trial configuration refused|Deployment blocked)"))
             self.locks(COMMITTED_SOURCE, TEST_OK, stored("test"))
+            return
+        # OURS (2026-12-19): "Live on" step 3, live recognition with no sales.
+        if COMMITTED["vars"].get("OURS_SCHEDULER_STANDARD_MODE") == "live":
+            self.assertEqual(COMMITTED["vars"], RECOGNISE_LIVE["vars"])
+            self.check(COMMITTED_SOURCE, CLOSED, "", "standard-recognise")
+            self.check(COMMITTED_SOURCE, {}, "", "standard-recognise", "--before-inventory")
+            self.locks(COMMITTED_SOURCE, CLOSED, stored("live"))
+            self.locks(COMMITTED_SOURCE, CLOSED, stored("test"), "does not match the lock")
+            self.locks(COMMITTED_SOURCE, CLOSED, INVENTORY + STRIPE, "does not match the lock")
             return
         self.assertEqual(COMMITTED["vars"], RECOGNISE_TEST["vars"])
         self.assertEqual(COMMITTED["vars"]["OURS_PUBLIC_TRIALS"], "false")
