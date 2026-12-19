@@ -825,6 +825,9 @@ esac
                 self.assertIn("Release gate passed: " + name, result.stdout)
                 self.assertEqual(done(), ["list", "deploy"])
                 self.assertEqual((self.root / "built").read_text(), name + "\n")
+                # OURS (2026-12-19): no git here, so no commit is recorded for the Source code link.
+                self.assertEqual((self.root / "source-commit.txt").read_text(), "\n")
+                self.assertIn("Not a clean git tree at a pushed commit", result.stderr)
         # Refused before Cloudflare is called.
         for index, (cfg, env, extra) in enumerate([
             (TEST_SALES, CLOSED, {}), (LIVE_SALES, TEST_OK, {}), (LIVE_SALES, {**LIVE_OK, **TEST_OK}, {}),
