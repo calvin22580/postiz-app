@@ -50,8 +50,8 @@ UK reach figures: Ofcom Online Nation 2025 (share of UK online adults each month
 ## What every new channel needs before it goes live
 
 1. **Legal pages:** a bullet in the privacy policy (what we receive from the platform and why), the platform named where we list them, and its removal steps on the data deletion page. YouTube adds YouTube's own wording (see [youtube.md](youtube.md)).
-2. **Deploy secrets:** GitHub repository secrets with the names in `ours/deploy/cloudflare/README.md`. The deploy workflow sends each one that is set.
-3. **Unhide:** remove the identifier from `HIDDEN_PROVIDERS` and deploy with the "Deploy to Cloudflare (ours)" workflow, with Calvin's go.
+2. **Deploy secrets:** put each on the Worker (`pnpm exec wrangler secret put <NAME>` in `ours/deploy/cloudflare`), and in the GitHub repository secret of the same name listed in `ours/deploy/cloudflare/README.md`, which the deploy workflow sends once GitHub Actions works again (disabled for this fork since 18/12/2026).
+3. **Unhide:** remove the identifier from `HIDDEN_PROVIDERS` and deploy (`pnpm run deploy`, see `ours/deploy/cloudflare/README.md`), with Calvin's go.
 4. **Check:** connect a channel on the live site with our own account and schedule one post that Calvin has approved. Never publish anything to a real account without his approval.
 
 Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Instagram and LinkedIn, and approving them schedules only to the Sandbox for now. New channels work from the calendar, where the owner writes or approves each post. Adding them to the weekly posts is a separate piece of work.
