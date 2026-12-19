@@ -16,9 +16,11 @@ SCRIPT = textwrap.dedent(WORKFLOW.split("      - name: Build, push and deploy\n"
 COMMITTED_SOURCE = (HERE / "wrangler.jsonc").read_text()
 COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # OURS (2026-12-19): the tests start from the committed file with no Standard
-# settings (the "closed" stage). test_committed_config checks the file itself.
-CONFIG = {**COMMITTED, "vars": {k: v for k, v in COMMITTED["vars"].items() if k not in {
-    "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE"}}}
+# settings and admission closed (the "closed" stage), whichever stage the file
+# is in today. test_committed_config checks the file itself.
+CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
+    "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
+    "OURS_TRIAL_CODE_CAP"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0", "OURS_TRIAL_ONLY": "true"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
 DIGEST = "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256"
@@ -517,6 +519,15 @@ esac
     # OURS (2026-12-19): the committed file is what production runs:
     # standard-recognise in test mode, sign-up and sales closed.
     def test_committed_config(self):
+        # OURS (2026-12-19): the rehearsal's first step commits admission
+        # beside test recognition (stripe-rollout.md); otherwise it is closed.
+        if COMMITTED["vars"].get("OURS_PUBLIC_TRIALS") == "true":
+            cap = COMMITTED["vars"]["OURS_TRIAL_CODE_CAP"]
+            self.assertEqual(COMMITTED["vars"], first_five(RECOGNISE_TEST, OURS_TRIAL_CODE_CAP=cap)["vars"])
+            self.check(COMMITTED_SOURCE, PUBLIC, stored("test"), "first-five+standard-recognise")
+            self.check(COMMITTED_SOURCE, PUBLIC, "", "inventory-required", "--before-inventory")
+            self.check(COMMITTED_SOURCE, CLOSED, stored("test"))
+            return
         self.assertEqual(COMMITTED["vars"], RECOGNISE_TEST["vars"])
         self.assertEqual(COMMITTED["vars"]["OURS_PUBLIC_TRIALS"], "false")
         self.check(COMMITTED_SOURCE, CLOSED, "", "standard-recognise")
