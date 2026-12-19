@@ -72,9 +72,12 @@ export const parseTrialTestUntil = (value: string | undefined): number | null =>
   return ms;
 };
 
+// OURS (2026-12-19): one hosted Standard sales switch stands in for
+// OURS_TRIAL_ONLY, as on the backend (publicTrialsOn), which decides.
 const hasPublicTrialTriple = (env: Env) =>
   env.OURS_PUBLIC_TRIALS === 'true' &&
-  env.OURS_TRIAL_ONLY === 'true' &&
+  (env.OURS_TRIAL_ONLY === 'true' ||
+    (env.OURS_STANDARD_TEST_SALES === 'true') !== (env.OURS_STANDARD_LIVE_SALES === 'true')) &&
   env.DISABLE_REGISTRATION === 'true';
 
 // OURS (2026-12-17): keep the private route out of the public sign-in

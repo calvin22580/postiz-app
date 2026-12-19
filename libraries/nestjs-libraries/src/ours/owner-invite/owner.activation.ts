@@ -7,6 +7,7 @@ import { isEmail } from 'class-validator';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import type { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import type { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import { hostedStandardSales } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 export const ownerInvitesOn = () =>
   process.env.OURS_OWNER_INVITE === 'true' &&
@@ -14,9 +15,12 @@ export const ownerInvitesOn = () =>
 
 // The public trial sign-up needs all three, exactly. DISABLE_REGISTRATION
 // keeps upstream's unrestricted registration closed.
+// OURS (2026-12-19): while the hosted app sells Standard, OURS_TRIAL_ONLY is
+// false so checkout can open. New owners still start on a free trial, and the
+// hosted app can only sell them Standard, so sign-up stays open then too.
 export const publicTrialsOn = () =>
   process.env.OURS_PUBLIC_TRIALS === 'true' &&
-  process.env.OURS_TRIAL_ONLY === 'true' &&
+  (process.env.OURS_TRIAL_ONLY === 'true' || hostedStandardSales()) &&
   process.env.DISABLE_REGISTRATION === 'true';
 
 // Never create a local owner that could not be verified by email, or on an

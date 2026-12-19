@@ -37,6 +37,10 @@ NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY"}
 # A stored Worker secret must never stand in for one of these vars.
 SHADOWED = STANDARD_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL"}
 TRIAL_STAGES = {("true", "1"): "controlled", ("true", "2"): "pilot", ("true", "6"): "first-five"}
+# OURS (2026-12-19): first-five admission can run beside one Standard stage
+# ("first-five+standard-test-sales"). It keeps every first-five rule and adds
+# that Standard stage's rules, lock and sales confirmation. Both deploy paths.
+LOCAL_TRIAL_STAGES = {"first-five"}
 MODES = ([], ["--before-inventory"], ["--locks"], ["--build"])
 GATE_SKIPPED = ("Deployment blocked. The release gate did not run for this configuration. "
                 "Deploy with pnpm run deploy or the GitHub workflow (README.md).")
@@ -127,10 +131,11 @@ def no_duplicates(entries):
     return result
 
 # OURS (2026-12-14): Wrangler preserves omitted secrets on the Worker.
-def check_budgeted_bindings(cfg, forbidden, pilot):
+def check_budgeted_bindings(cfg, forbidden, pilot, standard=frozenset()):
     settings = cfg["vars"]
     private = ("OURS_TRIAL_TEST_", "NEXT_PUBLIC_OURS_TRIAL")
-    allowed = {"OURS_TRIAL_TEST_UNTIL"} if pilot else set()
+    # OURS (2026-12-19): the Standard vars standard_stage() has already checked.
+    allowed = ({"OURS_TRIAL_TEST_UNTIL"} if pilot else set()) | set(standard)
     if any(k.startswith(private) or k in forbidden for k in settings.keys() - allowed):
         refuse()
     incoming = {k[len("WORKER_"):] for k in os.environ if k.startswith("WORKER_")}
@@ -161,8 +166,10 @@ def check_budgeted_bindings(cfg, forbidden, pilot):
         # Deliberately not a stage the deploy step can accept.
         finish("inventory-required")
     names = set(read_inventory())
+    # OURS (2026-12-19): the lock of the recognised mode; --locks checks it is there.
+    lock = LOCKS.get(settings.get(STANDARD))
     for name in names:
-        if name in settings or name in forbidden or name == PILOT or name.startswith(private):
+        if name != lock and (name in settings or name in forbidden or name == PILOT or name.startswith(private)):
             refuse()
     if not names.issuperset(required) or PAID_PROVIDER_BINDINGS.intersection(names):
         refuse()
@@ -215,23 +222,33 @@ try:
         refuse()
     pilot = mode == ("true", "2")
     private = pilot or mode == ("true", "1")
-    # OURS (2026-12-19): trial stages keep Standard off and trial-only on.
-    if mode == ("false", "0"):
+    # OURS (2026-12-19): the private trial stages keep Standard off and
+    # trial-only on. First-five may run beside one Standard stage.
+    if mode in (("false", "0"), ("true", "6")):
         stage = standard_stage(settings)
     elif STANDARD_SETTINGS.intersection(settings) or settings["OURS_TRIAL_ONLY"] != "true":
         refuse()
     else:
         stage = None
+    trial = TRIAL_STAGES.get(mode)
+    # OURS (2026-12-19): sign-up is never open while test payments are, or a
+    # stranger could take Standard with a test card.
+    if trial == "first-five" and stage == "standard-test-sales":
+        refuse()
+    if trial == "first-five" and stage != "closed":
+        trial += "+" + stage
     for name, variable in SALES_CONFIRMED.items():
         confirmed = os.environ.get(variable, "false")
         if confirmed not in {"true", "false"} or (confirmed == "true") != (stage == name):
             sys.exit(f"Deployment blocked. {variable}=true is needed exactly when the settings open "
                      f"{name}, and refused otherwise. See ours/docs/stripe-rollout.md.")
     # The workflow ran the full check, with the secret inventory, just before.
-    if MODE == ["--build"] and mode in TRIAL_STAGES:
-        if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("OURS_DEPLOY_STAGE") != TRIAL_STAGES[mode]:
+    # OURS (2026-12-19): pnpm run deploy runs the same full check for first-five.
+    if MODE == ["--build"] and trial:
+        local = TRIAL_STAGES[mode] in LOCAL_TRIAL_STAGES and os.environ.get("FIRST_FIVE_CONFIRMED") == "true"
+        if (os.environ.get("GITHUB_ACTIONS") != "true" and not local) or os.environ.get("OURS_DEPLOY_STAGE") != trial:
             sys.exit(GATE_SKIPPED)
-        print(TRIAL_STAGES[mode])
+        print(trial)
         sys.exit(0)
     if (pilot and settings.get(PILOT) != "true") or (not pilot and PILOT in settings):
         refuse()
@@ -278,8 +295,9 @@ try:
         check_budgeted_bindings(cfg, forbidden | {
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID", "NOT_SECURED",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
-        } | ({"OURS_SCHEDULER_TEST_ONLY"} if pilot else set()), pilot)
-        finish("pilot" if pilot else "first-five")
+        } | ({"OURS_SCHEDULER_TEST_ONLY"} if pilot else set()), pilot,
+            STANDARD_SETTINGS.intersection(settings) if stage else frozenset())
+        finish(trial)
     elif mode == ("false", "0") and "OURS_TRIAL_TEST_UNTIL" not in settings:
         if os.environ.get("PRIVATE_TEST_CONFIRMED", "false") != "false":
             refuse()

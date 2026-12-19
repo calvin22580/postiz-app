@@ -176,6 +176,26 @@ describe('publicTrialsEnabled', () => {
       ).toBe(false);
     }
   });
+
+  // OURS (2026-12-19): hosted Standard sales need OURS_TRIAL_ONLY=false.
+  it('stays on with exactly one hosted Standard sales switch in place of trial-only', () => {
+    const selling: Env = { OURS_PUBLIC_TRIALS: 'true', OURS_TRIAL_ONLY: 'false', DISABLE_REGISTRATION: 'true',
+      OURS_PUBLIC_TRIAL_CAP: '6' };
+    expect(publicTrialsEnabled(selling)).toBe(false);
+    for (const flag of ['OURS_STANDARD_TEST_SALES', 'OURS_STANDARD_LIVE_SALES']) {
+      expect(publicTrialsEnabled({ ...selling, [flag]: 'true' })).toBe(true);
+      expect(trialPageEnabled({ ...selling, [flag]: 'true' })).toBe(true);
+      for (const value of [undefined, '', 'false', 'TRUE', '1']) {
+        expect(publicTrialsEnabled({ ...selling, [flag]: value })).toBe(false);
+      }
+      for (const key of ['OURS_PUBLIC_TRIALS', 'DISABLE_REGISTRATION']) {
+        expect(publicTrialsEnabled({ ...selling, [flag]: 'true', [key]: 'false' })).toBe(false);
+      }
+    }
+    const both = { ...selling, OURS_STANDARD_TEST_SALES: 'true', OURS_STANDARD_LIVE_SALES: 'true' };
+    expect(publicTrialsEnabled(both)).toBe(false);
+    expect(trialPageEnabled(both)).toBe(false);
+  });
 });
 
 describe('trialPageEnabled', () => {
