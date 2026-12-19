@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { pilotBoot } from '../publishing/facebook.capability';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import type { JwtPayload } from 'jsonwebtoken';
 
 export const OWNER_ACCOUNT = 'acct_fixture_invited';
 export const OWNER_SCOPE = 'owner:fixture:' + OWNER_ACCOUNT;
@@ -45,7 +46,7 @@ export function ownerAccess() {
       [e.OURS_SCHEDULER_STANDARD_MODE, e.OURS_SCHEDULER_AUTUMN, e.OURS_SCHEDULER_AUTUMN_SECRET_KEY,
         e.OURS_SCHEDULER_AUTUMN_ORG_ID, e.OURS_AUTUMN_ORG_ID, e.AUTUMN_SECRET_KEY, e.OURS_BILLING_MODE,
         e.STRIPE_SECRET_KEY, e.STRIPE_PUBLISHABLE_KEY, e.OURS_STRIPE_SECRET_KEY, e.OURS_STRIPE_ALLOW_LIVE,
-        e.OURS_STRIPE_WEBHOOK_SECRET, e.OURS_STRIPE_STANDARD_PRICE_ID].some(value => value !== undefined)) return;
+        e.OURS_STRIPE_WEBHOOK_SECRET, e.OURS_STRIPE_STANDARD_PRICE_ID, e.OURS_STANDARD_LIVE_SALES, e.OURS_STANDARD_TEST_SALES].some(value => value !== undefined)) return;
   const access = installation.getStore();
   const stripe = access?.stripe;
   if ((stripe?.planOrigin !== undefined && stripe.planOrigin !== OWNER_LOOPBACK) ||
@@ -115,7 +116,8 @@ export async function ownerSession(tx: Tx, owner: Owner, token: string | undefin
     select: { sessionsValidAfter: true },
   });
   try {
-    const payload = AuthService.verifyJWT(token);
+    // A session token is signed from an object: its payload, never a complete Jwt.
+    const payload = AuthService.verifyJWT(token) as string | JwtPayload;
     return !!user && typeof payload === 'object' && payload.id === owner.ownerId && payload.activated === true &&
       payload.providerName === 'LOCAL' && Number.isInteger(payload.iat) && Number.isInteger(payload.exp) &&
       !AuthService.issuedBefore(payload, user.sessionsValidAfter);

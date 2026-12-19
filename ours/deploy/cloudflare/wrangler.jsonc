@@ -7,7 +7,8 @@
   "main": "src/index.ts",
   // OURS (2026-12-16): also block direct Wrangler builds of the prototype.
   // OURS (2026-12-18): passes only while the prototype stays unwired (maintenance.md).
-  "build": { "command": "node check-maintenance.mjs" },
+  // OURS (2026-12-19): a direct `wrangler deploy` also needs the release gate's stage.
+  "build": { "command": "node check-maintenance.mjs && python3 -B check-controlled-trial.py --build" },
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
   // app.kanosena.com is the live address. app.steadylamp.com (the address
@@ -110,6 +111,10 @@
     // UPSTREAM_PATCHES.md). x stays hidden until Calvin's go.
     "X_OAUTH_VERSION": "2",
     "OURS_BILLING_MODE": "stripe",
+    // OURS (2026-12-19): recognise hosted Standard subscribers (test mode, for the
+    // supervised rehearsal). Never remove while anyone subscribes: see
+    // ours/docs/stripe-rollout.md and the OURS_STANDARD_LOCK_* secrets.
+    "OURS_SCHEDULER_STANDARD_MODE": "test",
     // Meta no longer offers Instagram Login to new apps (17/11/2026), so the
     // Instagram (Standalone) channel can't work for us. Instagram goes through
     // a linked Facebook Page instead. See ours/docs/platform-review/meta.md.

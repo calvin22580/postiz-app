@@ -344,6 +344,66 @@ describe('public trial sign-up', () => {
     }
   });
 
+  // OURS (2026-12-19): the hosted Standard stages, as the deploy gate allows them.
+  const hostedStandard = (sales?: 'test' | 'live') => {
+    for (const [key, value] of Object.entries({
+      NODE_ENV: 'production', OURS_BILLING_MODE: 'stripe', OURS_STRIPE_WEBHOOK_SECRET: 'whsec_fixture',
+      OURS_STRIPE_SECRET_KEY: sales === 'live' ? 'sk_live_fixture' : 'sk_test_fixture',
+      OURS_SCHEDULER_STANDARD_MODE: sales === 'live' ? 'live' : 'test',
+      OURS_STRIPE_ALLOW_LIVE: sales === 'live' ? 'true' : undefined,
+      OURS_STANDARD_TEST_SALES: sales === 'test' ? 'true' : undefined,
+      OURS_STANDARD_LIVE_SALES: sales === 'live' ? 'true' : undefined,
+      OURS_TRIAL_ONLY: sales ? 'false' : 'true',
+    })) vi.stubEnv(key, value);
+  };
+
+  it('stays on while hosted Standard sales stand in for trial-only, and only then', () => {
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    expect(publicTrialsOn()).toBe(false);
+    for (const sales of ['test', 'live'] as const) {
+      hostedStandard(sales);
+      expect(publicTrialsOn()).toBe(true);
+    }
+    for (const [key, value] of [
+      ['OURS_STANDARD_LIVE_SALES', undefined], ['OURS_STANDARD_TEST_SALES', 'true'],
+      ['OURS_STRIPE_ALLOW_LIVE', undefined], ['OURS_STRIPE_SECRET_KEY', 'sk_test_fixture'],
+      ['OURS_STRIPE_WEBHOOK_SECRET', ''], ['NODE_ENV', 'test'], ['OURS_PUBLIC_TRIALS', 'false'],
+      ['DISABLE_REGISTRATION', 'false'],
+    ] as const) {
+      hostedStandard('live');
+      vi.stubEnv(key, value);
+      expect(publicTrialsOn()).toBe(false);
+    }
+    // Recognising Standard without sales never replaces trial-only.
+    hostedStandard();
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    expect(publicTrialsOn()).toBe(false);
+  });
+
+  it.each([undefined, 'test', 'live'] as const)(
+    'starts the Standard trial for a hosted sign-up while Standard is recognised (sales %s)',
+    async (sales) => {
+      hostedStandard(sales);
+      const f = setup();
+      await f.send();
+      await expect(f.complete()).resolves.toEqual({ created: true });
+      const organizationId = (await f.create.mock.results[0].value).id;
+      expect(f.recordSignup.mock.calls).toEqual(['publicTrialSignups', 'schedulerTrialSignups'].map(metric => [{
+        data: { organizationId, period: 'lifetime', metric, used: 1 }, select: { id: true },
+      }]));
+    }
+  );
+
+  it('keeps the ordinary trial when Standard is not recognised', async () => {
+    hostedStandard();
+    vi.stubEnv('OURS_STRIPE_WEBHOOK_SECRET', '');
+    const f = setup();
+    await f.send();
+    await expect(f.complete()).resolves.toEqual({ created: true });
+    expect(f.recordSignup.mock.calls.map(([call]) => (call as { data: { metric: string } }).data.metric))
+      .toEqual(['publicTrialSignups']);
+  });
+
   it.each([
     ['OURS_PUBLIC_TRIALS', undefined, NotFoundException], ['OURS_PUBLIC_TRIALS', 'True', NotFoundException],
     ['OURS_TRIAL_ONLY', undefined, NotFoundException], ['DISABLE_REGISTRATION', 'false', NotFoundException],

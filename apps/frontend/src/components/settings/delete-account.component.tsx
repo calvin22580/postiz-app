@@ -12,7 +12,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { TrashIcon } from '@gitroom/frontend/components/ui/icons';
 
 // OURS (2026-12-12): show billing help on either preflight or final refusal
-import { DeleteAccountInfo, DeletionBillingHelp, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
+import { DeleteAccountInfo, DeletionBillingHelp, deletionBlockedMessage, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
 
 export const useDeleteAccountInfo = () => {
   const fetch = useFetch();
@@ -31,18 +31,18 @@ export const useDeleteAccountInfo = () => {
   });
 };
 
-const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
+export const useConfirmDeleteAccount = () => {
   const t = useT();
-  const fetch = useFetch();
-  const toaster = useToaster();
-  const { isSecured } = useVariables();
-  const [loading, setLoading] = useState(false);
-  const { data, mutate } = useDeleteAccountInfo(); // OURS (2026-12-12): billing help
+  const toaster = useToaster(); // OURS (2026-12-19): explain a blocked deletion on the deletion-link page too
+  const { mutate } = useDeleteAccountInfo();
 
-  const deleteAccount = useCallback(async () => {
+  return useCallback(async () => {
     const info = await mutate();
     // OURS (2026-12-12): never promise cancellation or confirm an unchecked deletion
-    if (!info || 'deletionBlocked' in info) return;
+    if (!info || 'deletionBlocked' in info) {
+      toaster.show(deletionBlockedMessage(info && 'deletionBlocked' in info ? info.deletionBlocked : 'unverified'), 'warning'); // OURS (2026-12-19): say why
+      return;
+    }
     const message =
       info?.hasAdditionalMembers // OURS (2026-12-12): the two subscription messages promised a cancellation
         ? t(
@@ -54,12 +54,24 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
             'Your account, organizations, channels and posts will be deleted. This action cannot be undone, are you sure?'
           );
 
-    if (
-      !(await deleteDialog(
-        info.hasSubscription ? `This also requests cancellation of your subscription. ${message}` : message, // OURS (2026-12-12): upstream billing only
-        t('yes_delete_my_account', 'Yes, delete my account')
-      ))
-    ) {
+    return deleteDialog(
+      info.hasSubscription ? `This also requests cancellation of your subscription. ${message}` : message, // OURS (2026-12-12): upstream billing only
+      t('yes_delete_my_account', 'Yes, delete my account')
+    );
+  }, []);
+};
+
+const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
+  const t = useT();
+  const fetch = useFetch();
+  const toaster = useToaster();
+  const { isSecured } = useVariables();
+  const [loading, setLoading] = useState(false);
+  const { data, mutate } = useDeleteAccountInfo(); // OURS (2026-12-12): billing help
+  const confirmDelete = useConfirmDeleteAccount();
+
+  const deleteAccount = useCallback(async () => {
+    if (!(await confirmDelete())) {
       return;
     }
 

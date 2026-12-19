@@ -13,8 +13,9 @@ import { Organization } from '@prisma/client';
 import { Observable, tap } from 'rxjs';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 
-// Deleting the signed-in account (Settings > Delete account).
-const DELETE_ACCOUNT = { method: 'POST', path: /\/user\/delete-account\/?$/ };
+// Deleting the signed-in account (Settings > Delete account), and upstream's
+// admin-sent deletion link (v2.30.0), which closes the account the same way.
+const DELETE_ACCOUNT = { method: 'POST', path: /\/user\/delete-account(-link)?\/?$/ };
 // Disconnecting a channel: the app and the public API. Upstream's enterprise
 // route is left to the daily sweep: it needs no sign-in and answers 200 even
 // when it deletes nothing, so it must not be able to start sweeps.

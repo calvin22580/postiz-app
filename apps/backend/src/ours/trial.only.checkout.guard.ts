@@ -39,7 +39,8 @@ export class TrialOnlyCheckoutGuard implements CanActivate {
       if (
         ['/billing', '/payment', '/stripe', '/ours/stripe', '/auth/trial'].includes(controllerPath) ||
         (controllerPath === '/public' && handlerPath === '/modify-subscription') ||
-        (controllerPath === '/user' && ['/delete-account', '/switch'].includes(handlerPath))
+        // OURS (2026-12-19): upstream's deletion link closes accounts the same way.
+        (controllerPath === '/user' && ['/delete-account', '/delete-account-link', '/switch'].includes(handlerPath))
       ) {
         throw new HttpException('Billing is unavailable in the test workspace.', PLAN_LIMIT_STATUS);
       }

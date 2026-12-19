@@ -52,11 +52,14 @@ const pick = (row: Row | undefined, select?: Row) =>
 // back. Hooks pause the next transaction before it starts, or once it holds
 // the lock; failNext makes a later call to one method fail.
 const memoryDb = () => {
-  let tables: Record<string, Row[]> = { oursPlanSubscription: [], oursBillingSubscription: [], oursCheckoutReservation: [] };
+  let tables: Record<string, Row[]> = {
+    oursPlanSubscription: [], oursBillingSubscription: [], oursCheckoutReservation: [], oursBillingReview: [],
+  };
   const unique: Record<string, string[]> = {
     oursPlanSubscription: ['organizationId'],
     oursBillingSubscription: ['paymentProvider', 'externalId'],
     oursCheckoutReservation: ['id'],
+    oursBillingReview: ['paymentProvider', 'kind', 'reference'],
   };
   // the schema's defaults
   const defaults: Record<string, () => Row> = {
@@ -84,6 +87,7 @@ const memoryDb = () => {
       settledAt: null,
       outcome: null,
     }),
+    oursBillingReview: () => ({ resolvedAt: null, resolution: null }),
   };
   const failures: { call: string; skip: number }[] = [];
   const fail = (call: string) => {
@@ -142,7 +146,7 @@ const memoryDb = () => {
     },
   });
   type BillingTransaction = Record<
-    'oursPlanSubscription' | 'oursBillingSubscription' | 'oursCheckoutReservation',
+    'oursPlanSubscription' | 'oursBillingSubscription' | 'oursCheckoutReservation' | 'oursBillingReview',
     ReturnType<typeof table>
   >;
   const hooks = { beforeLock: [] as (() => Promise<void>)[], whileLocked: [] as (() => Promise<void>)[] };
@@ -151,6 +155,9 @@ const memoryDb = () => {
     oursPlanSubscription: table('oursPlanSubscription'),
     oursBillingSubscription: table('oursBillingSubscription'),
     oursCheckoutReservation: table('oursCheckoutReservation'),
+    oursBillingReview: table('oursBillingReview'),
+    // every business these tests name exists
+    organization: { count: async () => 1 },
     // the plan screen's usage and fair-use lookups
     oursUsageCounter: { findMany: async () => [] as Row[] },
     oursAiUsage: { aggregate: async (): Promise<{ _sum: { costUsd: null } }> => ({ _sum: { costUsd: null } }) },
@@ -180,6 +187,8 @@ const memoryDb = () => {
     failNext: (call: string, skip = 0) => failures.push({ call, skip }),
     plan: (orgId: string) => tables.oursPlanSubscription.find((r) => r.organizationId === orgId),
     billing: (externalId: string) => tables.oursBillingSubscription.filter((r) => r.externalId === externalId),
+    // what a person is asked to look at (ours_billing_review)
+    reviews: (orgId: string) => tables.oursBillingReview.filter((r) => r.organizationId === orgId),
     seed: (row: Row) => insert('oursPlanSubscription', row),
   };
 };
@@ -2673,6 +2682,12 @@ describe('legacy subscription ownership before billing history exists', () => {
         expect(logs.error).toHaveBeenCalledWith(
           expect.stringContaining('org=org-other: stripe sub_legacy belongs to another organisation')
         );
+        // OURS (2026-12-18): paid and refused, so a person is asked to look, once
+        expect(await deliver(plans, 'customer.subscription.updated', subEvent('sub_legacy', 'org-owner'))).toEqual(OK);
+        expect(store.reviews('org-other')).toEqual([expect.objectContaining({
+          paymentProvider: 'stripe', externalId: 'sub_legacy', kind: 'unapplied', reference: 'sub_legacy',
+          reason: 'other-organisation', resolvedAt: null,
+        })]);
       } else if (path === 'discovery-cancelled') {
         stripe.set({
           id: 'sub_legacy',
@@ -2956,6 +2971,10 @@ describe('legacy subscription ownership before billing history exists', () => {
         expect(logs.error).toHaveBeenCalledWith(
           expect.stringContaining('org=org-unopened: stripe sub_owned belongs to another organisation')
         );
+        // OURS (2026-12-18): kept for a person, and nothing else written
+        expect(store.reviews('org-unopened')).toEqual([expect.objectContaining({
+          externalId: 'sub_owned', kind: 'unapplied', reason: 'other-organisation',
+        })]);
       } else if (path === 'ended') {
         stripe.set({
           id: 'sub_owned',

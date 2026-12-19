@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ownerAccess } from '../owner.access';
-import { standardMode, stripeTestKey } from '../plans.config';
+import { localStandardMode, stripeTestKey } from '../plans.config';
 
 export const trial = 'ks_scheduler_trial_v1';
 export const standard = 'ks_scheduler_standard_v1';
@@ -37,7 +37,9 @@ export function sandboxKey(orgId: string) {
   check(orgId && orgId === env.OURS_SCHEDULER_AUTUMN_ORG_ID && orgId === orgId.trim() &&
     env.OURS_SCHEDULER_AUTUMN === 'sandbox' && key && /^am_sk_test_[A-Za-z0-9_-]+$/.test(key) &&
     !env.AUTUMN_SECRET_KEY && !env.OURS_AUTUMN_ORG_ID && !env.STRIPE_SECRET_KEY && !env.STRIPE_PUBLISHABLE_KEY &&
-    standardMode() && stripeTestKey() && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
+    // OURS (2026-12-19): this machine's Standard only. Hosted Standard is
+    // recognised whenever its mode is set, and must never reach Autumn.
+    localStandardMode() && stripeTestKey() && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
     env.OURS_REAL_CHANNEL_POSTS !== 'true' && env.OURS_ALLOW_DIRECT_POSTING !== 'true' &&
     !env.ANTHROPIC_API_KEY && !env.OURS_DATAFORSEO_LOGIN && !env.OURS_DATAFORSEO_PASSWORD &&
     env.OURS_CAPTION_WEEK_BUDGET === undefined && new URL(env.FRONTEND_URL!).port !== '0');

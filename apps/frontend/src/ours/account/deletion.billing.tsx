@@ -15,6 +15,10 @@ const HELP: Record<Block, string> = {
     'We couldn’t check your billing. If you’ve already cancelled, contact us to confirm that payments have stopped.',
 };
 
+// OURS (2026-12-19): the same reason as a short message, for the deletion-link
+// page (upstream v2.30.0), which has no room for the help panel.
+export const deletionBlockedMessage = (reason: Block) => HELP[reason] || HELP.unverified;
+
 // the reasons a refusal (409) can give; anything else is treated as unchecked
 const REFUSALS: Block[] = ['subscription', 'pending', 'owner'];
 

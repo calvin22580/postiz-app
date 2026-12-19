@@ -696,6 +696,10 @@ Settings (all optional):
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
 | `OURS_STRIPE_PORTAL_CONFIGURATION` | | Verify a separate `bpc_…` ID before offering plan switches. Management always checks the default portal separately. |
+| `OURS_SCHEDULER_STANDARD_MODE` | | `live` or `test`, matching the key. On hosted it makes the app recognise Standard subscriptions (renewals, refunds, disputes, cancellations). Keep it set while anyone subscribes. See [Hosted Standard sales](docs/stripe-rollout.md#hosted-standard-sales). |
+| `OURS_STANDARD_LIVE_SALES` | | `true` opens hosted Standard checkout, only with a live key. |
+| `OURS_STANDARD_TEST_SALES` | | `true` opens hosted Standard checkout, only with a test key (rehearsal, labelled "Test payments"). Both set to `true` closes checkout. |
+| `OURS_BILLING_REVIEW_EMAIL` | | Address that gets one email per new billing review entry (identifiers only). Empty: log line only. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
 | `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |
 | `OURS_VAT_REGISTERED` | `false` | `true` shows prices as "+ VAT" with the VAT-inclusive figure. |

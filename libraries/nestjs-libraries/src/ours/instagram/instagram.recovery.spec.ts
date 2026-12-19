@@ -4,6 +4,7 @@ import type { Integration } from '@prisma/client';
 import { InstagramProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.provider';
 import { InstagramStandaloneProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.standalone.provider';
 import { BadBody, SocialAbstract } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { publishedWithoutMediaIdNote } from './instagram.recovery';
 
 vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: vi.fn() }));
 
@@ -11,7 +12,7 @@ const account = { internalId: 'account', profile: 'owner' } as Integration;
 const single = { type: 'graph.facebook.com', postType: 'single' as const, containers: ['container'] };
 const carousel = { ...single, postType: 'carousel' as const, carouselId: 'parent' };
 const stories = { ...single, postType: 'stories' as const, containers: ['first', 'last'] };
-const unknown = { status: 'completed', postId: '', releaseURL: '' };
+const unknown = { status: 'completed', postId: '', releaseURL: '', note: publishedWithoutMediaIdNote };
 const published = { status_code: 'PUBLISHED', id: 'container' };
 const ready = { status_code: 'FINISHED' };
 const live = { id: 'media' };

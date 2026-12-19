@@ -84,6 +84,10 @@ function setup(identifier = 'x') {
     generateAuthUrl, authenticate, fetchPageInformation, findUnique };
 }
 
+// OURS (2026-12-19): upstream v2.30.0 binds a connection to the browser that asked for it.
+const browser = { cookies: { connect: 'tab' } } as never;
+const reply = () => ({ cookie: vi.fn() }) as never;
+
 beforeEach(() => {
   vi.stubEnv('OURS_PUBLIC_TRIAL_X', undefined);
 });
@@ -100,15 +104,15 @@ describe('public trial channel access', () => {
     expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual(approved);
     expect((await f.web.availableChannels(existing)).social.map(p => p.identifier)).toEqual([...approved, ...blocked]);
     for (const id of approved) {
-      await expect(f.web.getIntegrationUrl(id, '', '', '', '', trial)).resolves.toEqual({ url: 'fictional' });
+      await expect(f.web.getIntegrationUrl(id, '', '', '', '', trial, browser, reply())).resolves.toEqual({ url: 'fictional' });
     }
     await expect(f.api.getIntegrationUrl('x', '', existing)).resolves.toEqual({ url: 'fictional' });
-    await expect(f.web.getIntegrationUrl('threads', 'account', '', '', '', existing)).resolves.toEqual({ url: 'fictional' });
+    await expect(f.web.getIntegrationUrl('threads', 'account', '', '', '', existing, browser, reply())).resolves.toEqual({ url: 'fictional' });
   });
 
   it.each(blocked)('denies %s before dashboard, API or enterprise OAuth or Redis writes', async id => {
     const f = setup(id);
-    await expect(f.web.getIntegrationUrl(id, '', '', '', '', trial)).rejects.toThrow(ForbiddenException);
+    await expect(f.web.getIntegrationUrl(id, '', '', '', '', trial, browser, reply())).rejects.toThrow(ForbiddenException);
     await expect(f.api.getIntegrationUrl(id, 'account', trial)).rejects.toThrow(ForbiddenException);
     verifyJWT.mockReturnValue({ apiKey: 'fictional', redirectUrl: 'fictional', provider: id });
     await f.enterprise.redirectParams('fictional');
@@ -121,7 +125,7 @@ describe('public trial channel access', () => {
     f.getMigrationTarget.mockReturnValue('x');
     await expect(f.api.getIntegrationUrl('instagram', 'account', trial)).rejects.toThrow(ForbiddenException);
     f.getMigrationTarget.mockReturnValue('instagram');
-    await expect(f.web.getIntegrationUrl('x', 'account', '', '', '', trial)).rejects.toThrow(ForbiddenException);
+    await expect(f.web.getIntegrationUrl('x', 'account', '', '', '', trial, browser, reply())).rejects.toThrow(ForbiddenException);
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 
@@ -157,8 +161,9 @@ describe('public trial channel access', () => {
     expect(redis.set).toHaveBeenCalledWith('organization:state', trial.id, 'EX', 3600);
     f.state.set('organization:state', existing.id);
     f.state.set('provider:state', 'x');
+    f.state.set('browser:state', 'tab');
     f.authenticate.mockResolvedValue('fictional refusal');
-    await expect(f.callback.connectSocialMedia('x', { state: 'state', code: 'fake', timezone: '0' }))
+    await expect(f.callback.connectSocialMedia('x', { state: 'state', code: 'fake', timezone: '0' }, browser))
       .rejects.toMatchObject({ message: 'fictional refusal' });
     expect(f.authenticate).toHaveBeenCalledOnce();
   });
@@ -201,7 +206,7 @@ describe('public trial channel access', () => {
     const f = setup();
     f.findUnique.mockRejectedValue(new Error('offline'));
     await expect(f.web.availableChannels(trial)).rejects.toThrow('offline');
-    await expect(f.web.getIntegrationUrl('x', '', '', '', '', trial)).rejects.toThrow('offline');
+    await expect(f.web.getIntegrationUrl('x', '', '', '', '', trial, browser, reply())).rejects.toThrow('offline');
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 });

@@ -23,6 +23,17 @@ on:
         type: boolean
         required: false
         default: false
+      # OURS (2026-12-19): opening hosted Standard sales needs its own decision on every release.
+      confirm_standard_test_sales:
+        description: "Standard test sales (supervised rehearsal). I followed stripe-rollout.md: test key, test webhook and OURS_STANDARD_LOCK_TEST on the Worker."
+        type: boolean
+        required: false
+        default: false
+      confirm_standard_live_sales:
+        description: "Standard LIVE sales (real money). I followed stripe-rollout.md: rehearsal passed, live key, live webhook and OURS_STANDARD_LOCK_LIVE on the Worker."
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ours-deploy-cloudflare
@@ -49,7 +60,7 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22.23.4'
+          node-version: '22.24.0'
 
       # OURS (2026-12-16): fail before install, secret inventory and either deploy path.
       # OURS (2026-12-18): passes only while the maintenance prototype stays unwired.
@@ -85,6 +96,8 @@ jobs:
                 vars.OURS_TRIAL_TEST_UNTIL != '' || vars.OURS_TRIAL_TEST_EMAIL != '' ||
                 vars.OURS_TRIAL_TEST_EMAIL_SHA256 != '' }}
           PRIVATE_TEST_CONFIRMED: ${{ inputs.confirm_controlled_access }}
+          STANDARD_TEST_SALES_CONFIRMED: ${{ inputs.confirm_standard_test_sales }}
+          STANDARD_LIVE_SALES_CONFIRMED: ${{ inputs.confirm_standard_live_sales }}
           WORKER_OURS_TRIAL_TEST_EMAIL_SHA256: ${{ secrets.OURS_TRIAL_TEST_EMAIL_SHA256 }}
           WORKER_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           WORKER_EMAIL_PASS: ${{ secrets.EMAIL_SMTP_TOKEN }}
@@ -148,25 +161,30 @@ jobs:
         run: |
           set -euo pipefail
           # OURS (2026-12-17): a timed second place needs the same inventory as the wave.
-          if [ "$FIRST_FIVE_CONFIRMED" = true ] || [ "$PRIVATE_TEST_CONFIRMED" = true ]; then
+          # OURS (2026-12-19): every stage now checks the stored names (Standard
+          # recognition locks). pnpm run deploy (deploy.sh) runs the same checks.
+          if [ "$FIRST_FIVE_CONFIRMED" = true ] || [ "$PRIVATE_TEST_CONFIRMED" = true ] ||
+             [ "${STANDARD_TEST_SALES_CONFIRMED:-}" = true ] || [ "${STANDARD_LIVE_SALES_CONFIRMED:-}" = true ]; then
             # A rerun would reuse an old confirmation and checkout, even after closure.
             if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
               echo "Recheck the admission prerequisites and start a fresh dispatch."
               exit 1
             fi
-            # Reject conflicting local switches before calling Cloudflare.
-            stage="$(python3 -B check-controlled-trial.py --before-inventory)"
-            if [ "$stage" = inventory-required ]; then
-              # A Worker keeps omitted secrets. Verify names only, before building.
-              stage="$(pnpm exec wrangler secret list --format json | python3 -B check-controlled-trial.py)"
-            elif [ "$stage" != controlled ]; then
-              exit 1
-            fi
-          else
-            stage="$(python3 -B check-controlled-trial.py)"
+          fi
+          # Reject conflicting local switches before calling Cloudflare.
+          stage="$(python3 -B check-controlled-trial.py --before-inventory)"
+          # A Worker keeps omitted secrets. Verify names only, before building.
+          inventory="$(pnpm exec wrangler secret list --format json)"
+          printf '%s' "$inventory" | python3 -B check-controlled-trial.py --locks
+          if [ "$stage" = inventory-required ]; then
+            stage="$(printf '%s' "$inventory" | python3 -B check-controlled-trial.py)"
           fi
           case "$stage" in
-            closed|first-five) unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
+            closed|first-five|standard-recognise|standard-test-sales|standard-live-sales)
+              unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
+            # OURS (2026-12-19): first-five beside one Standard stage.
+            first-five+standard-recognise|first-five+standard-test-sales|first-five+standard-live-sales)
+              unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
             controlled|pilot) ;;
             *) exit 1 ;;
           esac
@@ -176,8 +194,10 @@ jobs:
           jq -n 'env | with_entries(select((.key | startswith("WORKER_")) and .value != "") | .key |= ltrimstr("WORKER_"))' > "$secrets_file"
           for name in $(jq -r 'keys[]' "$secrets_file"); do echo "Sending Worker secret $name"; done
           unset "${!WORKER_@}"
+          # Wrangler's build command checks this stage again (check-controlled-trial.py --build).
+          export OURS_DEPLOY_STAGE="$stage"
           if [ "$(jq 'length' "$secrets_file")" -gt 0 ]; then
             pnpm exec wrangler deploy --secrets-file "$secrets_file"
           else
-            pnpm run deploy
+            pnpm exec wrangler deploy
           fi

@@ -12,6 +12,7 @@ import { guardedPublish } from './guarded.publish';
 import { sendPageRequest } from './facebook.feed';
 import { PostActivity } from '../activities/post.activity';
 import { postWorkflowV112 } from '../workflows/post-workflows/post.workflow.v1.1.2';
+import { postWorkflowV113 } from '../workflows/post-workflows/post.workflow.v1.1.3';
 
 const queues = vi.hoisted(() => ({ activities: {} }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
@@ -313,10 +314,19 @@ pg('holds a claim with no intent instead of selecting the provider', async () =>
   expect(send).not.toHaveBeenCalled();
 });
 
-pg.each([true, false])(
-  'V112 loses the first activity ACK, durable receipt = %s',
-  async (confirmed) => {
-    const { db, integration, post } = await fixture();
+// OURS (2026-12-19): the current workflow (V113) and runs still in flight on V112.
+pg.each([
+  ['postWorkflowV112', true, postWorkflowV112],
+  ['postWorkflowV112', false, postWorkflowV112],
+  ['postWorkflowV113', true, postWorkflowV113],
+  ['postWorkflowV113', false, postWorkflowV113],
+] as const)(
+  '%s loses the first activity ACK, durable receipt = %s',
+  async (workflowType, confirmed, workflow) => {
+    const { db, integration, post, execution } = await fixture();
+    vi.mocked(Context.current).mockReturnValue({
+      info: { workflowType, workflowExecution: execution },
+    } as Context);
     const fallback = vi.fn();
     const worker = new PostActivity(
       { updateTags: (_org: string, p: Post[]) => p, updateMedia: (): never[] => [] } as any,
@@ -361,7 +371,7 @@ pg.each([true, false])(
       internalPlugs: (): never[] => [],
       globalPlugs: (): never[] => [],
     };
-    await postWorkflowV112({
+    await workflow({
       taskQueue: 'facebook',
       postId: post.id,
       organizationId: post.organizationId,

@@ -49,6 +49,8 @@ type Tables = {
   oursCheckoutReservation: Row[];
   // upstream's memberships, each with the parts of its user the check reads
   userOrganization: Row[];
+  // what a person is asked to look at
+  oursBillingReview: Row[];
 };
 
 // Made-up Checkout Session ids shaped like Stripe's test ones
@@ -101,6 +103,7 @@ const UNIQUE: Record<keyof Tables, string[]> = {
   oursBillingSubscription: ['paymentProvider', 'externalId'],
   oursCheckoutReservation: ['paymentProvider', 'sessionDigest'],
   userOrganization: ['userId', 'organizationId'],
+  oursBillingReview: ['paymentProvider', 'kind', 'reference'],
 };
 const DEFAULTS: Record<keyof Tables, () => Row> = {
   oursPlanSubscription: () => ({
@@ -123,6 +126,7 @@ const DEFAULTS: Record<keyof Tables, () => Row> = {
   }),
   oursCheckoutReservation: () => ({ sessionDigest: null, outcome: null, externalId: null, settledAt: null }),
   userOrganization: () => ({ role: 'USER', disabled: false, user: { activated: true, deletedAt: null } }),
+  oursBillingReview: () => ({ resolvedAt: null, resolution: null }),
 };
 // as in PostgreSQL, rows that leave part of a unique key empty never clash
 const clash = (name: keyof Tables, rows: Row[], row: Row) =>
@@ -142,6 +146,7 @@ const memoryDb = () => {
     oursBillingSubscription: [],
     oursCheckoutReservation: [],
     userOrganization: [],
+    oursBillingReview: [],
   };
   let queue: Promise<unknown> = Promise.resolve();
   const exclusive = <T>(run: () => Promise<T>): Promise<T> => {
@@ -225,6 +230,7 @@ const memoryDb = () => {
       oursBillingSubscription: model('oursBillingSubscription'),
       oursCheckoutReservation: model('oursCheckoutReservation'),
       userOrganization: model('userOrganization'),
+      oursBillingReview: model('oursBillingReview'),
     };
   };
   const db = {
@@ -247,6 +253,7 @@ const memoryDb = () => {
     failNext: (call: string) => failures.push(call),
     plan: (orgId: string) => committed.oursPlanSubscription.find((r) => r.organizationId === orgId),
     billing: (orgId: string) => committed.oursBillingSubscription.filter((r) => r.organizationId === orgId),
+    reviews: (orgId: string) => committed.oursBillingReview.filter((r) => r.organizationId === orgId),
     // the organisation's payment page records, and how many still hold closure
     checkouts: (orgId: string) => committed.oursCheckoutReservation.filter((r) => r.organizationId === orgId),
     open: (orgId: string) =>
@@ -1127,6 +1134,10 @@ describe('a subscription the plan moves off', () => {
     // the new one is on record for this business, and the other's record is untouched
     expect(store.billing('sole')).toEqual([expect.objectContaining({ externalId: 'sub_new', state: 'live', terminal: false })]);
     expect(store.billing('elsewhere')).toEqual([expect.objectContaining(elsewhere)]);
+    // OURS (2026-12-18): someone may be paying for sub_new, so it is kept for a person
+    expect(store.reviews('sole')).toEqual([expect.objectContaining({
+      externalId: 'sub_new', kind: 'unapplied', reference: 'sub_new', reason: 'held', resolvedAt: null,
+    })]);
     await expect(app.remove()).rejects.toMatchObject(blocked);
     app.unchanged();
   });
@@ -1694,6 +1705,8 @@ describe('a payment page and account closure for the same business', () => {
     }
     // the page support settled is left as they left it
     expect(store.checkouts('sole')).toEqual([expect.objectContaining({ outcome: 'checked', externalId: null })]);
+    // OURS (2026-12-18): each payment for the closed business is kept for a person, once
+    expect(store.reviews('sole')).toEqual([0, 1].map(() => expect.objectContaining({ kind: 'unapplied', reason: 'closed' })));
   });
 });
 
