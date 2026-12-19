@@ -1,5 +1,7 @@
 # Test plans and AI credits with Autumn
 
+Autumn ([useautumn.com](https://useautumn.com)) is part of our billing plans. Stripe is the checkout and payment processor today. Autumn handles scheduler entitlements ([`OURS_SCHEDULER_AUTUMN`](autumn-scheduler.md)) and the plans and AI-credits sandbox ([`OURS_BILLING_MODE=autumn-sandbox`](autumn-sandbox.md)), and pricing and credits are planned to move onto it later. For now both modes accept only an Autumn test key (`am_sk_test_…`) on a local test backend, and the code refuses any other setup (`libraries/nestjs-libraries/src/ours/plans/autumn/`).
+
 Use this mode with a disposable local database, a fictional business and the
 Kanosena **Sandbox** project in Autumn. The admin can start a 14-day trial and
 simulate a plan change at **Plan and usage** (`/plan`). The test never needs

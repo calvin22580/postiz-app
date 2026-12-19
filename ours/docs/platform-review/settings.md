@@ -46,4 +46,4 @@ Use the [reviewed deployment procedure](../../deploy/cloudflare/README.md) for t
 | `LINKEDIN_CLIENT_SECRET` | LinkedIn app → Auth → Primary Client Secret |
 | `THREADS_APP_ID` / `THREADS_APP_SECRET` | Meta app `Kanosena` → Access the Threads API → Settings → Threads app ID / Threads app secret. These go in the GitHub repository secrets of the same names, and the deploy sends them on (see `threads.md`) |
 
-Then re-run the GitHub workflow **Deploy to Cloudflare (ours)** on `main` so the container picks them up. The code reads these names directly; no code change is needed.
+Then put them on the Worker (`pnpm exec wrangler secret put <NAME>` in `ours/deploy/cloudflare`, which restarts the container) so the container picks them up. The GitHub workflow **Deploy to Cloudflare (ours)** would send the repository secrets, but GitHub Actions has been disabled for this fork since 18/12/2026. The code reads these names directly; no code change is needed.

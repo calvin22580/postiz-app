@@ -47,7 +47,7 @@ Plain settings are in `wrangler.jsonc` under `vars`. Secrets are set on the Work
 
 Every string var and secret on the Worker is passed to the container as an environment variable, so a new app setting only needs `vars` or a new secret. No code change is needed.
 
-This environment is a **demo for platform app reviews**: `SANDBOX_CHANNEL_ENABLED=true` (always labelled), `OURS_BILLING_MODE=stripe` with a Stripe sandbox key (test cards only, labelled "Test payments"), `DISABLE_REGISTRATION=true`. There are no Facebook, Instagram or LinkedIn keys until approvals land, and AI uses the `ANTHROPIC_API_KEY` sent by the GitHub deploy (see below). Without it, AI features use their demo fallbacks.
+The committed settings (`vars` in `wrangler.jsonc`) keep sign-up closed (`DISABLE_REGISTRATION=true`), keep the labelled Sandbox channel on for platform reviews (`SANDBOX_CHANNEL_ENABLED=true`) and use our own Stripe billing (`OURS_BILLING_MODE=stripe`). Which hosted Standard stage they make is printed by the gate (below). AI uses the `ANTHROPIC_API_KEY` stored on the Worker; without it, AI features use their demo fallbacks.
 
 ## One-time Temporal Cloud setup
 
@@ -72,7 +72,19 @@ pnpm exec wrangler secret put JWT_SECRET   # repeat for each secret above (first
 pnpm run deploy                             # builds the image (needs about 4 GB RAM for Docker), pushes, deploys
 ```
 
-Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (the Worker redirects the old one to `FRONTEND_URL`). After deploying, the cron replaces the running container within a minute or two, then the cold start runs.
+Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (the Worker redirects the old one to `FRONTEND_URL`). After deploying, the cron replaces the running container, then the cold start runs. Allow up to about 10 minutes after `pnpm run deploy` finishes (19/12/2026: about 9 minutes, then about 2 minutes of 503 while the new container started).
+
+<!-- OURS (2026-12-19): the local deploy is the one in use. -->
+**This local deploy is the only working path today.** Since 18/12/2026 GitHub refuses to start this fork's workflows ("Actions has been disabled for this repository"), so "Deploy from GitHub" below is unavailable until that is resolved. A local deploy sends no secrets: the Worker keeps the ones already stored.
+
+### Release checklist
+
+1. Merge the release to `main` through a reviewed pull request, and deploy from a clean checkout of `main` at that commit.
+2. Back up the database and wait for the backup to finish ([rollback.md](rollback.md), "Before every deploy").
+3. Check that no post is due in the next 15 minutes (`Post.state = 'QUEUE'`, `publishDate`), with a read-only query.
+4. `pnpm run deploy`. If an image layer push times out ("timeout awaiting response headers" or "Container application settings were not fully applied"), run it again: the rebuild is cached.
+5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live.
+6. Check the site: sign in, open the calendar, publish a Sandbox post, upload an image, and look at the first real posts after the release for duplicates or errors.
 
 <!-- OURS (2026-12-19): one release gate on both deploy paths. -->
 `pnpm run deploy` runs `deploy.sh`. It and the GitHub workflow run the same release gate on the same inputs, before anything is built:
@@ -86,12 +98,12 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 
 ### A closed deploy (no trial wave, no live payments)
 
-This is the ordinary release. In the workflow leave every confirmation unticked; locally run `pnpm run deploy` with no confirmation variable. `check-controlled-trial.py` must print `closed`, which needs `OURS_PUBLIC_TRIALS=false`, `OURS_PUBLIC_TRIAL_CAP=0`, `OURS_TRIAL_ONLY=true` and `DISABLE_REGISTRATION=true` in `wrangler.jsonc`, as committed.
+This is the ordinary release while nothing is sold. Locally run `pnpm run deploy` with no confirmation variable; in the workflow (when Actions works) leave every confirmation unticked. `python3 -B check-controlled-trial.py --before-inventory` prints the stage that the committed `wrangler.jsonc` deploys. `check-controlled-trial.py` must print `closed`, which needs `OURS_PUBLIC_TRIALS=false`, `OURS_PUBLIC_TRIAL_CAP=0`, `OURS_TRIAL_ONLY=true` and `DISABLE_REGISTRATION=true` in `wrangler.jsonc`, as committed.
 
 - Repository secrets the workflow needs: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Every other repository secret in the table below is optional and is sent only if set.
 - Worker secrets that must already exist (`secrets.required` in `wrangler.jsonc`; the deploy refuses without them): `JWT_SECRET`, `ENCRYPTION_KEY`, `DATABASE_URL`, `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ACCESS_KEY`, `CLOUDFLARE_SECRET_ACCESS_KEY`.
 - Checkout stays closed because `OURS_TRIAL_ONLY=true` refuses every plan change, whatever Stripe settings exist. With no `OURS_STRIPE_SECRET_KEY` or no `OURS_STRIPE_WEBHOOK_SECRET` billing is `off` as well. A live key is ignored unless `OURS_STRIPE_ALLOW_LIVE=true`.
-- The deploy replaces the running container within a minute or two, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first (the unprovisioned controls in [maintenance.md](maintenance.md) and `ours/instagram-worker-rollout.md` were meant to). Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
+- The deploy replaces the running container within about 10 minutes, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first (the unprovisioned controls in [maintenance.md](maintenance.md) and `ours/instagram-worker-rollout.md` were meant to). Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
 - A deploy leaves Worker secrets it does not send as they are. Every deploy now reads the stored names and refuses a stored `OURS_SCHEDULER_STANDARD_MODE`, `OURS_STANDARD_TEST_SALES`, `OURS_STANDARD_LIVE_SALES`, `OURS_STRIPE_ALLOW_LIVE`, `OURS_STRIPE_STANDARD_PRICE_ID`, `OURS_SCHEDULER_TEST_ONLY`, `OURS_TRIAL_ONLY`, `OURS_BILLING_MODE` or `FRONTEND_URL`, and any `OURS_STANDARD_LOCK_*` (see below). The gate does not check the rest of the list, so before the release still check the names once with `pnpm exec wrangler secret list` (names only, no values): none of `OURS_REAL_CHANNEL_POSTS`, `OURS_ALLOW_DIRECT_POSTING`, `OURS_OWNER_INVITE`, `OURS_MANAGED_BOOT` or any `OURS_TRIAL_*` name may be stored on the Worker.
 
 ### Hosted Standard stages
@@ -101,7 +113,7 @@ The order, the Stripe setup and the checks at each step are in `ours/docs/stripe
 
 | Stage | `vars` in `wrangler.jsonc` | Confirmation at deploy | Stored on the Worker (names) |
 |---|---|---|---|
-| `closed` (today) | none of the Standard settings; `OURS_TRIAL_ONLY=true` | none | no `OURS_STANDARD_LOCK_*` |
+| `closed` | none of the Standard settings; `OURS_TRIAL_ONLY=true` | none | no `OURS_STANDARD_LOCK_*` |
 | `standard-recognise` (no sales) | `OURS_SCHEDULER_STANDARD_MODE=test`; `OURS_TRIAL_ONLY=true` | none | `OURS_STANDARD_LOCK_TEST` only, Stripe secrets, review email |
 | `standard-recognise` (no sales) | `OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true`; `OURS_TRIAL_ONLY=true` | none | `OURS_STANDARD_LOCK_LIVE` only, Stripe secrets, review email |
 | `standard-test-sales` (rehearsal) | `OURS_SCHEDULER_STANDARD_MODE=test`, `OURS_STANDARD_TEST_SALES=true`; `OURS_TRIAL_ONLY=false` | `STANDARD_TEST_SALES_CONFIRMED=true` | `OURS_STANDARD_LOCK_TEST` only, Stripe secrets, review email |
@@ -162,6 +174,9 @@ About $26–29 a month for the container on 24/7 (memory is most of it), plus ab
 
 ## Deploy from GitHub (no local Docker)
 
+<!-- OURS (2026-12-19): unavailable since 18/12/2026. -->
+**Unavailable since 18/12/2026:** GitHub answers "Actions has been disabled for this repository" (HTTP 422) when the workflow is started, so use the local deploy above. The private trial stages (`controlled`, `pilot`) deploy only through this workflow, so they cannot be deployed until Actions works again. The rest of this section describes the workflow for when it does.
+
 `.github/workflows/ours-deploy-cloudflare.yml` runs the same deploy on GitHub's machines. Start it from the repo's **Actions** tab ("Deploy to Cloudflare (ours)", Run workflow). It is manual only.
 
 It needs two repository secrets (Settings → Secrets and variables → Actions):
@@ -204,8 +219,8 @@ To send another Worker secret this way, add a `WORKER_<Worker name>` line to the
 ### Rotating a key
 
 1. Create the new key while the old one still works: a new PlanetScale role, Temporal API key or R2 token, a second LinkedIn client secret, or a Stripe roll with a delayed expiry. A database role that the app uses needs the `postgres` permission, because the app pushes the schema when it starts.
-2. Put it in the repository secret without showing it, for example `pbpaste | gh secret set TEMPORAL_API_KEY -R calvin22580/postiz-app`, and in the Mac `.env` (`DEPLOY_*` lines).
-3. Run "Deploy to Cloudflare (ours)" on `main`, wait for the cold start, and check that you can sign in, a Sandbox post publishes and an image uploads.
+2. Put it on the Worker without showing it: `pnpm exec wrangler secret put TEMPORAL_API_KEY` from this folder (it prompts for the value; the container restarts, so do it when no post is due). Also update the repository secret (`pbpaste | gh secret set TEMPORAL_API_KEY -R calvin22580/postiz-app`), because a workflow deploy sends the repository's value again once Actions works, and the Mac `.env` (`DEPLOY_*` lines).
+3. Wait for the cold start, and check that you can sign in, a Sandbox post publishes and an image uploads. (With Actions working, step 2 can instead be the repository secret plus a "Deploy to Cloudflare (ours)" run on `main`.)
 4. Only then switch off the old key.
 
 `ENCRYPTION_KEY` and `JWT_SECRET` are not rotated this way: the app uses them to decrypt stored data, so changing either would break existing channels.

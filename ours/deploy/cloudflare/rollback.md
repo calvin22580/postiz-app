@@ -91,11 +91,13 @@ on `main`).
 
 2. Merge that branch into `main` with an ordinary pull request. Do not
    force-push `main`.
-3. Run "Deploy to Cloudflare (ours)" on `main` with every confirmation
-   unticked. The workflow file is the previous release's again, so its inputs
-   may differ from today's. Without GitHub, deploy the same tree from a Mac
-   with Docker and a Wrangler login: `cd ours/deploy/cloudflare && pnpm install && pnpm run deploy`.
-4. Within a minute or two the cron replaces the container. Wait for the cold
+3. Deploy `main` from a Mac with Docker and a Wrangler login, with no
+   confirmation variable: `cd ours/deploy/cloudflare && pnpm install && pnpm run deploy`.
+   (GitHub Actions has been disabled for this fork since 18/12/2026. When it
+   works, "Deploy to Cloudflare (ours)" on `main` with every confirmation
+   unticked does the same; the workflow file is the previous release's again,
+   so its inputs may differ from today's.)
+4. Within about 10 minutes the cron replaces the container. Wait for the cold
    start (2 to 5 minutes), then check that you can sign in, the calendar opens,
    a Sandbox post publishes and an image uploads. In the container logs the
    schema push must say "The database is already in sync with the Prisma schema".

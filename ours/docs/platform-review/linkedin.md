@@ -29,7 +29,7 @@ Before the new application:
 - LinkedIn Page "Kanosena": website https://kanosena.com, About text naming Steady Lamp Ltd with company number and address, logo, cover, a few posts.
 - New app (a name without "LinkedIn"/"Microsoft", e.g. "Kanosena Publisher"), on the same Page, verified by the Page super admin, same four redirect URLs, logo, privacy policy.
 - Form: legal name Steady Lamp Ltd, address as above, email support@kanosena.com, **website https://kanosena.com**, privacy https://app.kanosena.com/privacy.html, Page Management and Page Analytics, the full use case description above.
-- After approval: new LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET on the Worker, then the "Deploy to Cloudflare (ours)" workflow.
+- After approval: new LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET on the Worker, then a deploy (`pnpm run deploy`, see `ours/deploy/cloudflare/README.md`).
 
 ## Products and scopes (settled 19/11/2026)
 

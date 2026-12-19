@@ -1,6 +1,6 @@
 # Kanosena design language: Story Mode
 
-Chosen by Calvin on 20/11/2026 after six rounds of persona testing (see `ours/design-lab/`).
+Chosen by Calvin on 20/11/2026 after six rounds of persona testing. The rounds' boards, prompts and results were removed from the tree on 19/12/2026 and stay in git history: `git show c61c6dd4:ours/design-lab/round-6/README.md`, or `git checkout c61c6dd4 -- ours/design-lab` for all of them.
 
 - `story-mode.html`: the full design language (principles, sticker K, colour, type, components, motion, voice, rollout). Open it in a browser.
 - `tokens.css`: the design tokens. The homepage, the app theme and emails read from these values.

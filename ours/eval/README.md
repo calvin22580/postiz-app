@@ -7,6 +7,11 @@ committed).
 
 ## Running a test set on GitHub
 
+<!-- OURS (2026-12-19) -->
+Unavailable while GitHub Actions is disabled for this fork (since 18/12/2026).
+Until then, run a suite locally as described below, with the key in your shell
+environment only.
+
 Paid runs need an API key. Rather than putting one on a laptop, start the
 **"Run AI tests (ours)"** workflow (`.github/workflows/ours-ai-tests.yml`)
 from the repo's Actions tab, or with
