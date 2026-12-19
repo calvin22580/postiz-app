@@ -22,7 +22,8 @@ export default defineConfig({
   },
   test: {
     include: ['**/ours/**/*.spec.ts'],
-    exclude: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'ours/e2e/**'],
+    // .claude/** keeps agent worktrees (.claude/worktrees/) out of a run from the main checkout.
+    exclude: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'ours/e2e/**', '.claude/**'],
     environment: 'node',
   },
 });

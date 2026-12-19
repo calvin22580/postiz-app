@@ -4,7 +4,8 @@
 # wrangler.jsonc, the *_CONFIRMED variables given on the command line, and the
 # names of the secrets stored on the Worker. It sends no secrets: they stay on
 # the Worker (README.md). The controlled and pilot trial stages deploy only
-# through the workflow, which sends the tester's digest.
+# through the workflow, which sends the tester's digest, so they can't be
+# deployed while GitHub refuses this fork's workflows (since 18/12/2026).
 set -euo pipefail
 cd "$(dirname "$0")"
 
