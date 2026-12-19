@@ -129,11 +129,14 @@ it('never runs while a staff member views a customer\'s account', async () => {
 
 it('asks again when someone else signs in on the same browser', async () => {
   localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted', user: 'user-1' }));
+  localStorage.setItem('ph_analytics', '{"distinct_id":"user-1"}');
   state.user = { id: 'user-2', orgId: 'org-2', impersonate: false };
   await show(KEY);
   await settle();
   expect(screen.getByTestId('analytics-consent')).toBeTruthy();
   expect(posthog.init).not.toHaveBeenCalled();
+  // The first user's PostHog storage doesn't wait for the second one's answer.
+  expect(localStorage.getItem('ph_analytics')).toBeNull();
 });
 
 it('"No thanks" straight after "Allow" stops PostHog before it starts', async () => {

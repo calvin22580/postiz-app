@@ -57,10 +57,12 @@ export const OursAnalyticsConsent: FC = () => {
   // A staff member viewing a customer's account is never counted as them.
   const active = !!key && !!userId && !user?.impersonate;
 
+  // Without this user's own yes nothing runs, and PostHog storage left from
+  // someone else's or an older yes is removed.
   useEffect(() => {
     if (!active) return;
     if (consent === 'granted') startAnalytics(key, { userId, orgId });
-    else if (consent === 'denied') stopAnalytics();
+    else stopAnalytics();
   }, [active, consent, key, userId, orgId]);
 
   const choose = useCallback(
