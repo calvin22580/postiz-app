@@ -1,3 +1,8 @@
+<!-- OURS (2026-12-19): modified-version notice (AGPL-3.0 section 5(a)). -->
+> **Kanosena is a modified version of [Postiz](https://github.com/gitroomhq/postiz-app) by Gitroom, licensed under the [GNU Affero General Public License v3.0](LICENSE).**
+> The Kanosena team has modified it since 15/11/2026 (this notice last updated 19/12/2026). The changes are ours, not Gitroom's, and Gitroom does not endorse or support this version.
+> Every upstream file we changed is listed with its date and reason in [UPSTREAM_PATCHES.md](UPSTREAM_PATCHES.md) and, where its format allows, carries a dated `OURS (YYYY-MM-DD)` comment. Our own code lives in the `ours/` directories: [`ours/`](ours/), `apps/*/src/ours/` and `libraries/*/src/ours/`. The rest of this README is upstream's.
+
 <p align="center">
   <a href="https://postiz.com/" target="_blank">
   <picture>

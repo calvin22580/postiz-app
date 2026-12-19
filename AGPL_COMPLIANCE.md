@@ -19,12 +19,12 @@ Status key: ✅ in place · ⬜ to do before launch. Items marked "(1a)" were de
 - ✅ Keep `"license": "AGPL-3.0"` in `package.json` and `apps/sdk/package.json`.
 - ✅ Keep upstream's copyright and licence notices. Upstream source files carry no per-file headers (checked 15/11/2026), so the notices to keep are `LICENSE`, the README licence section and any notice shown in the app.
 - ✅ (1a) The rebrand keeps any legal, copyright or licence notice the app already displays, even where it names Postiz (`FORK_RULES.md`, "Licence and branding").
-- ⬜ Add a short "Based on Postiz, © Gitroom, AGPL-3.0" credit and a link to `LICENSE` in our repo `README.md` and on an About or Legal page in the app. Not strictly required beyond the kept notices, but it is the clearest way to give "appropriate legal notices".
+- ✅ (19/12/2026) Our repo `README.md` opens with a credit: Kanosena is a modified version of Postiz by Gitroom under AGPL-3.0, with a link to `LICENSE`. The app itself carries no Postiz credit: `FORK_RULES.md` allows the Postiz name on customer-visible screens only in notices the app already displayed, and upstream's screens displayed none. The app's "Source code" link (below) opens the repository, where the credit is the first thing shown. A lawyer should confirm this is enough (list below, items 2 and 6).
 
 ### Offering the source (section 13)
 - ✅ The fork is a public GitHub repository.
 - ✅ (1a) A **"Source code" link in the app footer** (`apps/frontend/src/ours/brand/footer.tsx`), pointing at `sourceCodeUrl` in `brand.defaults.json` (https://github.com/calvin22580/postiz-app). It is visible on every logged-in page.
-- ⬜ Make the link point at the **exact version running**: a tag or commit for each deployed release (for example `.../tree/<git-sha>`, or a `NEXT_PUBLIC_VERSION`-style variable filled in at build time). A link to `main` is weaker if production lags behind.
+- ✅ (19/12/2026) The link points at the **exact version running**: `deploy.sh` records the deployed commit, the image build bakes it in as `NEXT_PUBLIC_SOURCE_COMMIT`, and every "Source code" link (app footer, sign-in panel, legal pages, terms) opens `.../tree/<commit>`. With no recorded commit (local dev, a dirty tree, the GitHub workflow path) it falls back to the repository. Details: `ours/deploy/cloudflare/README.md`.
 - ⬜ Deploy only from commits that are pushed to the public repo. Never run production from unpushed local changes or a private branch.
 - ⬜ Nothing needed to build and run our version may be kept private, except secrets and config values (API keys, `.env`). Our own modules, Docker files and build scripts all go in the public repo.
 
@@ -34,7 +34,7 @@ AGPL section 5(a) requires modified files to "carry prominent notices stating th
 - ✅ `UPSTREAM_PATCHES.md` lists every modified upstream file, with the date and reason. `ours/scripts/upstream-patches.spec.ts` fails our unit tests when a changed upstream file has no row or no dated marker.
 - ✅ (1a) The rebrand and sandbox edits are listed in `UPSTREAM_PATCHES.md`, each with an `OURS` marker.
 - ✅ Our new files are clearly ours by location (our own directories), and are released under AGPL-3.0 with the rest of the work.
-- ⬜ Add a line to our `README.md` stating that this is a modified version of Postiz and pointing at `UPSTREAM_PATCHES.md`.
+- ✅ (19/12/2026) Our `README.md` opens with a dated notice that this is a modified version of Postiz, pointing at `UPSTREAM_PATCHES.md` and our `ours/` directories (an upstream file, so it has its own register row).
 
 ### Trademarks and third parties
 - ✅ (1a) No Postiz name, logo or trademark where customers can see it (AGPL grants no trademark rights).

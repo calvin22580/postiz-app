@@ -83,7 +83,7 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 2. Back up the database and wait for the backup to finish ([rollback.md](rollback.md), "Before every deploy").
 3. Check that no post is due in the next 15 minutes (`Post.state = 'QUEUE'`, `publishDate`), with a read-only query.
 4. `pnpm run deploy`. If an image layer push times out ("timeout awaiting response headers" or "Container application settings were not fully applied"), run it again: the rebuild is cached.
-5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live.
+5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live. The footer's "Source code" link is one: it opens `https://github.com/calvin22580/postiz-app/tree/<commit>`, where `<commit>` is the `git rev-parse HEAD` the deploy ran from.
 6. Check the site: sign in, open the calendar, publish a Sandbox post, upload an image, and look at the first real posts after the release for duplicates or errors.
 
 <!-- OURS (2026-12-19): one release gate on both deploy paths. -->
@@ -93,6 +93,9 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 2. `check-controlled-trial.py --before-inventory`: the `vars` in `wrangler.jsonc` and the confirmation variables must form exactly one stage (below). Nothing has called Cloudflare yet.
 3. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
 4. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-maintenance.mjs` and `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
+
+<!-- OURS (2026-12-19): the Source code link names the deployed commit. -->
+After the gate passes, `deploy.sh` also writes the commit it deploys (`git rev-parse HEAD`) to `source-commit.txt` (gitignored), only when `git status --porcelain` is empty; otherwise it warns and leaves the file empty. The Dockerfile copies the file if present and builds the frontend with `NEXT_PUBLIC_SOURCE_COMMIT`, so the app's "Source code" link opens that exact commit (AGPL section 13). With the file empty or absent (a dirty tree, or the GitHub workflow, which does not write it yet) the link opens the repository. The commit must be on the public repository for the link to work: deploy only merged `main`.
 
 `deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that nothing from the repository is read or sent (no tester digest, no private settings), which is true on this path. The private trial stages (`controlled`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
 

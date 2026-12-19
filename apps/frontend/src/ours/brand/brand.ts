@@ -9,6 +9,14 @@ type Mode = 'light' | 'dark';
 const isMode = (value?: string): value is Mode =>
   value === 'light' || value === 'dark';
 
+// The AGPL asks us to offer the source of the version that is running. A
+// deploy records its commit (ours/deploy/cloudflare/deploy.sh), so the link
+// opens that exact tree; without one (local dev) it opens the repository.
+export const sourceAt = (repository: string, commit?: string) =>
+  /^[0-9a-f]{7,64}$/.test(commit || '')
+    ? `${repository.replace(/\/+$/, '')}/tree/${commit}`
+    : repository;
+
 export const brand = {
   name: process.env.NEXT_PUBLIC_BRAND_NAME || defaults.name,
   colour: hex.test(process.env.NEXT_PUBLIC_BRAND_COLOUR || '')
@@ -20,8 +28,10 @@ export const brand = {
     : defaults.mode) as Mode,
   // Optional image logo. Without it we show a text wordmark.
   logoUrl: process.env.NEXT_PUBLIC_BRAND_LOGO_URL || defaults.logoUrl,
-  sourceCodeUrl:
+  sourceCodeUrl: sourceAt(
     process.env.NEXT_PUBLIC_SOURCE_CODE_URL || defaults.sourceCodeUrl,
+    process.env.NEXT_PUBLIC_SOURCE_COMMIT
+  ),
 };
 
 // Upstream keeps the owner's choice in a "mode" cookie and reads it with

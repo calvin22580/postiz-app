@@ -20,13 +20,14 @@ How to keep it true:
 
 ## Current patches
 
-Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,238 changed lines (+1,721 −517): 882 are our schema block, 77 the lockfile and 1,279 the other 80 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
+Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,243 changed lines (+1,726 −517): 882 are our schema block, 77 the lockfile and 1,284 the other 81 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
 
 ### Repository root
 
 | File | Since | Last changed | What our patch does |
 |------|-------|--------------|---------------------|
 | `CLAUDE.md` | 15/11/2026 | 15/11/2026 | `@FORK_RULES.md` as the last line, with a dated OURS comment above it, so our rules load in every session. Upstream's own text is untouched. |
+| `README.md` | 19/12/2026 | 19/12/2026 | A marked notice at the top: Kanosena is a modified version of Postiz by Gitroom under AGPL-3.0, modified by us since 15/11/2026, with pointers to this register and the `ours/` directories (AGPL section 5(a), see `AGPL_COMPLIANCE.md`). Upstream's text below it is untouched. On a conflict, keep upstream's README and put the block back at the top. |
 | `.gitignore` | 09/12/2026 | 09/12/2026 | One marked line: `node-compile-cache/` (Node's compile cache, which the dev tools write in the repo root). |
 | `package.json` | 15/11/2026 | 15/11/2026 | Adds `@anthropic-ai/sdk` 1.8.0 for our AI calls. |
 | `pnpm-lock.yaml` | 15/11/2026 | 19/12/2026 | Follows `package.json`. Side effect: upstream's `@copilotkit/runtime` has an optional peer on `@anthropic-ai/sdk`, which resolves to 1.8.0 instead of 0.57.0. No upstream code imports the Anthropic SDK. On a conflict, take upstream's lockfile and run `pnpm install` rather than hand-merging. |

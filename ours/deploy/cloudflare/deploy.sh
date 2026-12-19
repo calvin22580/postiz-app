@@ -41,5 +41,15 @@ case "$stage" in
     exit 1 ;;
 esac
 echo "Release gate passed: $stage"
+# OURS (2026-12-19): record the deployed commit for the app's "Source code"
+# link (AGPL section 13; the Dockerfile reads it). Only from a clean tree,
+# where that commit is exactly what the image is built from.
+commit=""
+if [ -z "$(git status --porcelain 2>/dev/null || echo unknown)" ]; then
+  commit="$(git rev-parse HEAD)"
+else
+  echo "Not a clean git tree: the Source code link will open the repository, not a commit." >&2
+fi
+printf '%s\n' "$commit" > source-commit.txt
 # Wrangler's build command checks this stage again (check-controlled-trial.py --build).
 OURS_DEPLOY_STAGE="$stage" pnpm exec wrangler deploy
