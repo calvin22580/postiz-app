@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { pilotBoot } from '../publishing/facebook.capability';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import type { JwtPayload } from 'jsonwebtoken';
 
 export const OWNER_ACCOUNT = 'acct_fixture_invited';
 export const OWNER_SCOPE = 'owner:fixture:' + OWNER_ACCOUNT;
@@ -115,7 +116,8 @@ export async function ownerSession(tx: Tx, owner: Owner, token: string | undefin
     select: { sessionsValidAfter: true },
   });
   try {
-    const payload = AuthService.verifyJWT(token);
+    // A session token is signed from an object: its payload, never a complete Jwt.
+    const payload = AuthService.verifyJWT(token) as string | JwtPayload;
     return !!user && typeof payload === 'object' && payload.id === owner.ownerId && payload.activated === true &&
       payload.providerName === 'LOCAL' && Number.isInteger(payload.iat) && Number.isInteger(payload.exp) &&
       !AuthService.issuedBefore(payload, user.sessionsValidAfter);

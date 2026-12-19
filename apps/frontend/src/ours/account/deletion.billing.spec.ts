@@ -4,15 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { SWRConfig } from 'swr';
-import DeleteAccount from '@gitroom/frontend/components/settings/delete-account.component';
+import DeleteAccount, { useConfirmDeleteAccount } from '@gitroom/frontend/components/settings/delete-account.component';
 import { DeletionBillingHelp, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
 
-const { request, confirm } = vi.hoisted(() => ({ request: vi.fn(), confirm: vi.fn() }));
+const { request, confirm, toast } = vi.hoisted(() => ({ request: vi.fn(), confirm: vi.fn(), toast: vi.fn() }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: confirm }));
 vi.mock('@gitroom/react/helpers/variable.context', () => ({ useVariables: () => ({ isSecured: true }) }));
 vi.mock('@gitroom/frontend/components/layout/layout.context', () => ({ setCookie: vi.fn() }));
-vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: vi.fn() }) }));
+vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_: string, fallback: string) => fallback,
 }));
@@ -134,6 +134,39 @@ describe('account deletion billing help', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('couldn’t check your billing');
     expect(confirm).not.toHaveBeenCalled();
     expect(request.mock.calls).toEqual([['/user/delete-account-info'], ['/user/delete-account-info']]);
+  });
+});
+
+// OURS (2026-12-19): upstream v2.30.0's deletion-link page calls the shared confirmation directly.
+describe('confirmation shared with the deletion-link page', () => {
+  const Confirm = () => {
+    const confirmDelete = useConfirmDeleteAccount();
+    return createElement('button', { onClick: () => confirmDelete() }, 'Confirm');
+  };
+  const mountConfirm = () => render(createElement(
+    SWRConfig, { value: { provider: () => new Map() } }, createElement(Confirm)
+  ));
+
+  it.each([
+    ['a refusal', blocked, 'still has a subscription'],
+    ['an unreadable answer', () => Response.json({}, { status: 500 }), 'couldn’t check your billing'],
+  ])('explains %s and never asks to confirm', async (_, answer, text) => {
+    request.mockImplementation(async () => answer());
+    mountConfirm();
+    fireEvent.click(screen.getByText('Confirm'));
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledOnce());
+    expect(toast.mock.calls[0][0]).toContain(text);
+    expect(toast.mock.calls[0][1]).toBe('warning');
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('asks to confirm without a warning when deletion is allowed', async () => {
+    request.mockImplementation(async () => allowed());
+    confirm.mockResolvedValue(false);
+    mountConfirm();
+    fireEvent.click(screen.getByText('Confirm'));
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(toast).not.toHaveBeenCalled();
   });
 });
 

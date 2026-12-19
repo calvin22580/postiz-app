@@ -1,4 +1,4 @@
-// OURS (2026-12-17): existing V112 input and result, one claim per Calendar root.
+// OURS (2026-12-17): existing V112 and V113 input and result, one claim per Calendar root.
 import { Context } from '@temporalio/activity';
 import type { Integration, Post, Prisma, PrismaClient } from '@prisma/client';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -16,6 +16,11 @@ import { sendPageRequest } from './facebook.feed';
 
 // Allow a full transport timeout for each request, including after upload.
 const dispatchMarginMs = 30_000;
+
+// Post workflows whose single-post input and result this guard was reviewed
+// against. V113 (upstream v2.30.0) adds post notes and stops comments on a
+// post with no platform ID. V112 stays for runs already in flight.
+const reviewedWorkflows = ['postWorkflowV112', 'postWorkflowV113'];
 
 function hold(): never {
   throw new BadBody(
@@ -88,7 +93,7 @@ export async function publishPage(
     if (!pilot || !intent || !intent.grantId || !token ||
         pilot.integrationId !== integrationId || pilot.pageId !== pageId ||
         intent.ownerId !== pilot.ownerId || intent.integrationId !== integrationId || intent.pageId !== pageId ||
-        workflowType !== 'postWorkflowV112' || workflowId !== 'post_' + postId || !runId ||
+        !reviewedWorkflows.includes(workflowType) || workflowId !== 'post_' + postId || !runId ||
         posts.length !== 1 || mapped.length !== 1 || item.id !== postId ||
         post.creationMethod !== 'WEB' || post.intervalInDays !== null ||
         !post.group || post.group !== intent.postGroup ||

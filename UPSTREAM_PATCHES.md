@@ -3,9 +3,9 @@
 Every change we make to a file that comes from upstream Postiz. Keep this list short.
 See FORK_RULES.md for the rules.
 
-Based on upstream release: **v2.26.4** (commit 2174aebd, merged 16/12/2026).
+Based on upstream release: **v2.30.0** (commit 9b382b32, tagged 18/12/2026, merged 19/12/2026).
 
-Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstream `main` **820a02f0** (09/12/2026, after v2.26.2) for the 07-08/12/2026 security fixes, a one-off exception to tracking tags only (agreed by Calvin 09/12/2026).
+Previous baselines: **v2.26.4** (commit 2174aebd, merged 16/12/2026); **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstream `main` **820a02f0** (09/12/2026, after v2.26.2) for the 07-08/12/2026 security fixes, a one-off exception to tracking tags only (agreed by Calvin 09/12/2026).
 
 | Date | File | Reason |
 |------|------|--------|
@@ -162,3 +162,12 @@ Previous baseline: **v2.26.0** (commit 132859f3, 13/11/2026), merged up to upstr
 | 17/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Distinguish observed offline invoice allocations from charges known only through a reversal. |
 | 18/12/2026 | `apps/frontend/src/proxy.ts` | Send signed-out Checkout returns to login with only the fixed success or cancellation plan path. Leave other routes and signed-in visits unchanged. |
 | 18/12/2026 | `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | Add `OursBillingReview` at the end of our block: Standard payments that couldn't be confirmed, refunds and disputes, kept for a person to check. No upstream model is changed. |
+| 19/12/2026 | `CLAUDE.md` | Merged v2.30.0. Took upstream’s rewritten GAdvisory and scanner guidance; the dated fork rules import stays last. |
+| 19/12/2026 | `apps/backend/src/api/routes/no.auth.integrations.controller.ts` | Merged v2.30.0. Our 14/12 workspace recheck (`trialChannels.assertAllowed`) stays right after the state’s organisation is loaded, before upstream’s new other-browser confirmation (428). The 14/12 extension reconnect line is unchanged. |
+| 19/12/2026 | `apps/backend/src/api/routes/users.controller.ts` | Merged v2.30.0. Upstream moved cancellation and deletion into `cancelBillingAndDeleteAccount(userId)`, now shared with the admin-sent deletion link. Our four 12/12 lines (hold, recheck, release, final check) moved into it unchanged, so the deletion link gets the same checks. |
+| 19/12/2026 | `apps/backend/src/main.ts` | Merged v2.30.0. Our `startConnector` import now sits after upstream’s new `trustedOrigins` import; the 09/12 call is unchanged. |
+| 19/12/2026 | `apps/backend/src/services/auth/auth.service.ts` | Merged v2.30.0. Our imports follow upstream’s disposable-email imports. `activate()` keeps our 12/12 private-activation lookup and gains upstream’s type checks on the decoded link. |
+| 19/12/2026 | `apps/frontend/src/components/settings/delete-account.component.tsx` | Merged v2.30.0. Upstream moved the confirmation into `useConfirmDeleteAccount()`, shared with the deletion-link page. Our 12/12 checks (no confirmation on a blocked or unchecked deletion, no cancellation promise) moved into that hook; the billing help, 409/503 handling and retry stay in the Settings component. The hook also shows the blocked reason as a warning (`deletionBlockedMessage`, `useToaster` added to the hook), because the deletion-link page has no billing help panel. |
+| 19/12/2026 | `libraries/nestjs-libraries/src/chat/tools/integration.schedule.post.ts` | Merged v2.30.0. Our signed-in review `previewUrl` (15/12) stays beside upstream’s new widget fields. Our connector maps its own output, so those fields don’t reach it. |
+| 19/12/2026 | `libraries/nestjs-libraries/src/integrations/social/instagram.provider.ts` | Merged v2.30.0. Our 16/12 container-only recovery stays. Upstream’s `igLogRecentMediaMatch` (a caption log called only from the newest-media guess we removed) is left out. Upstream’s paid partnership option merged unchanged. |
+| 19/12/2026 | `libraries/nestjs-libraries/src/integrations/social/x.provider.ts` | Merged v2.30.0, which contains the 11/12 cherry-pick (`fe070b0af`). The file now matches upstream except our 11/12 `like.read` line, kept. `continue.integration.tsx`, `.env.example` and `docker-compose.yaml` match upstream. |

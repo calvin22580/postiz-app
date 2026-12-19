@@ -45,8 +45,9 @@ const origin = 'https://app.example.invalid';
 const address = () => randomUUID() + '@example.invalid';
 const admin = { isSuperAdmin: true } as User;
 const pipe = new ValidationPipe({ transform: true });
+// A same-site POST, as upstream's session middleware (v2.30.0) checks the method, path and origin.
 const request = (body: object, extra = {}) => ({
-  body, is: () => true, headers: { origin }, cookies: {}, query: {}, ...extra,
+  body, is: () => true, headers: { origin }, cookies: {}, query: {}, method: 'POST', originalUrl: '/ours/owner-invites', ...extra,
 }) as unknown as Request;
 
 function setup() {

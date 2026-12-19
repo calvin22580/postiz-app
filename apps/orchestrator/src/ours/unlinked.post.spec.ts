@@ -5,6 +5,8 @@ import type { Integration, Post } from '@prisma/client';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { PostActivity } from '../activities/post.activity';
 import { postWorkflowV112 } from '../workflows/post-workflows/post.workflow.v1.1.2';
+import { postWorkflowV113 } from '../workflows/post-workflows/post.workflow.v1.1.3';
+import { publishedWithoutMediaIdNote } from '@gitroom/nestjs-libraries/ours/instagram/instagram.recovery';
 
 const queues = vi.hoisted(() => ({ main: {}, provider: {} }));
 vi.mock('@temporalio/workflow', async () => ({
@@ -88,6 +90,25 @@ it('V112 records the unsent thread once, retaining the live parent', async () =>
     }),
     data: { state: 'ERROR', error: expect.stringContaining('comment') },
   });
+});
+
+// OURS (2026-12-19): V113 skips the comments itself; the provider's note tells the owner.
+it('V113 keeps the live parent, sends no comment and passes the note to the owner', async () => {
+  publish.mockResolvedValue([{ postId: '', releaseURL: '', status: 'success', note: publishedWithoutMediaIdNote }]);
+  const setPostNote = vi.fn().mockResolvedValue(true);
+  const sendWebhooks = vi.fn();
+  Object.assign(queues.main, { getPostsList: () => [{ ...parent, settings: '{}', integration: { ...parent.integration, id: 'channel' } }, ...comments], setPostNote, sendWebhooks });
+  Object.assign(queues.provider, { internalPlugs: () => [], globalPlugs: () => [] });
+  await postWorkflowV113({ taskQueue: 'provider', organizationId: 'org', postId: 'parent' });
+  expect(publish).toHaveBeenCalledTimes(1);
+  expect(comment).not.toHaveBeenCalled();
+  expect(db.update).toHaveBeenCalledTimes(1);
+  expect(db.update.mock.calls[0][0].data).toMatchObject({ state: 'PUBLISHED', releaseId: '' });
+  expect(setPostNote).toHaveBeenCalledExactlyOnceWith('parent', publishedWithoutMediaIdNote);
+  expect(vi.mocked(queues.main as any).inAppNotification).toHaveBeenCalledWith(
+    'org', expect.stringContaining('A note about your post'), publishedWithoutMediaIdNote, true, false, 'info'
+  );
+  expect(sendWebhooks).toHaveBeenCalledWith('parent', 'org', 'channel');
 });
 
 it('surfaces exhausted comment storage errors without a parent ERROR or republication', async () => {

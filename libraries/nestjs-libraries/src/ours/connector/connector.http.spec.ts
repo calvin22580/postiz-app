@@ -193,8 +193,9 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
   // repository. The fixture channel holds no encrypted provider credentials.
   const prisma = { model } as never;
   const integrations = model ? Object.assign(new IntegrationRepository(prisma, null, null, null, null, null,
-    { decryptFields: (row: unknown) => row } as never), { needsPageSelection: () => false }) : {
+    { decryptFields: (row: unknown) => row } as never), { needsPageSelection: () => false, reconnectSuggested: () => true }) : {
     needsPageSelection: () => false,
+    reconnectSuggested: () => true, // OURS (2026-12-19): upstream v2.30.0 asks; the connector hides the answer
     getIntegrationsList: vi.fn(async (_org: string) => connected ? [account] : []),
     getIntegrationById: vi.fn(async (_org: string, id: string) => connected && id === channel.id && _org === business.id ? account : null),
   };
@@ -816,6 +817,7 @@ it.each([
     await checkCatalogue(client, mode, 'read');
     const accounts = await client.callTool({ name: 'integrationList', arguments: {} });
     expect(accounts.structuredContent).toMatchObject({ output: [{ id: channel.id, platform }] });
+    expect((accounts.structuredContent as any).output[0]).not.toHaveProperty('reconnectSuggested');
     const media = await client.callTool({ name: 'mediaListTool', arguments: {} });
     expect(media.structuredContent).toMatchObject({ output: [{ id: 'photo' }] });
     const status = await client.callTool({ name: 'mediaStatusTool', arguments: { id: 'photo' } });
@@ -1200,6 +1202,7 @@ it('reads calendar previews and routes a confirmed removal only through the wait
   const draft = {
     id: 'draft', state: 'DRAFT', group: 'draft-group', content: 'Example',
     publishDate: new Date('2027-06-08T10:00:00Z'), integration: channel,
+    note: 'Fictional note', settings: '{"note":"kept"}',
   };
   const read = vi.spyOn(fixture.posts, 'getPosts').mockResolvedValue([draft] as never);
   vi.spyOn(fixture.posts, 'getPostsRecursively').mockResolvedValue([draft] as never);
@@ -1209,7 +1212,11 @@ it('reads calendar previews and routes a confirmed removal only through the wait
   await client.connect(transport);
   const range = { startDate: '2027-06-08T00:00:00', endDate: '2027-06-09T00:00:00' };
   const calendar = await client.callTool({ name: 'postsListTool', arguments: range });
-  expect(calendar.structuredContent).toMatchObject({ output: { posts: [{ id: draft.id, state: 'DRAFT' }] } });
+  expect(calendar.structuredContent).toMatchObject({ output: { posts: [{ id: draft.id, state: 'DRAFT', settings: { note: 'kept' } }] } });
+  // OURS (2026-12-19): upstream v2.30.0's post note and channel picture stay out of the connector.
+  const [listed] = (calendar.structuredContent as any).output.posts;
+  expect(listed).not.toHaveProperty('note');
+  expect(listed).not.toHaveProperty('integrationPicture');
   expect(read).toHaveBeenCalledWith(business.id, range);
   expect(remove).not.toHaveBeenCalled();
   const deleted = await client.callTool({ name: 'deleteWaitingAssistantDraft', arguments: { id: draft.id } });
