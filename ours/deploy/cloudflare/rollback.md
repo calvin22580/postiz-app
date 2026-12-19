@@ -54,6 +54,24 @@ restore.
 
 ## Rolling back the code
 
+<!-- OURS (2026-12-19): Standard recognition survives a rollback. -->
+**Once Standard is recognised** (an `OURS_STANDARD_LOCK_*` secret is stored
+on the Worker), a rollback must not drop it, or paying subscribers stop being
+applied. Then:
+
+- keep today's `ours/deploy/cloudflare/wrangler.jsonc` `vars`, the gate files
+  (`check-controlled-trial.py`, `check-maintenance.mjs`, `deploy.sh`,
+  `package.json` there) and the schema file, as well as restoring the rest of
+  `<PREVIOUS>`: add them to the second `git restore` below with
+  `--source=<RELEASE>`;
+- never roll back past the first commit that recognised Standard while a lock
+  is held. If that is the only good version, fix forward instead;
+- never use `wrangler rollback`, `wrangler versions deploy` or the
+  dashboard's Rollback: they skip the gate.
+
+The gate refuses a rollback deploy whose `vars` don't match the lock, which is
+the intended stop.
+
 `<PREVIOUS>` is the commit production ran before (6872fc14 for this release).
 `<RELEASE>` is the commit being backed out (84f61255, or the merge that put it
 on `main`).

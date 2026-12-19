@@ -163,8 +163,9 @@ existing subscribers:
   A switch is on only when it is exactly `true`; any other value counts as
   off. A switch with the other mode's key, or both switches set to `true`,
   closes checkout.
-- `OURS_TRIAL_ONLY` is not `true` (an independent stop: setting it back to
-  `true` closes checkout at once).
+- `OURS_TRIAL_ONLY` is not `true` (the deploy gate wants exactly `false`).
+  It is an independent stop: setting it back to `true` closes checkout at
+  once.
 - `OURS_STRIPE_STANDARD_PRICE_ID` is not set. The price is found by its lookup
   key, never by a pinned id.
 - `FRONTEND_URL` is a public `https://` address.
@@ -260,18 +261,142 @@ screen.
 
 ### Before the first real sale
 
-- [ ] Change the deploy gate first. `ours/deploy/cloudflare/check-controlled-trial.py`
-  refuses `OURS_SCHEDULER_STANDARD_MODE` and requires `OURS_TRIAL_ONLY=true`,
-  so neither the rehearsal nor live sales can go through the controlled
-  deploy until it allows them. That change needs its own review.
-- [ ] Set the recognition settings, the Stripe items above and
-  `OURS_BILLING_REVIEW_EMAIL` on hosted, then rehearse with
-  `OURS_STANDARD_TEST_SALES=true` and a test key: buy, renew (test clock),
-  fail a renewal, fully refund, lose a dispute. Check access, the cancel in
-  Stripe, the review list and the email each time.
-- [ ] Only then switch to a live key with `OURS_STRIPE_ALLOW_LIVE=true`,
-  `OURS_SCHEDULER_STANDARD_MODE=live` and `OURS_STANDARD_LIVE_SALES=true`,
-  with `OURS_STANDARD_TEST_SALES` removed.
+<!-- OURS (2026-12-19): the deploy gate now has Standard stages. -->
+The deploy gate (`ours/deploy/cloudflare/check-controlled-trial.py`, run by
+`pnpm run deploy` and by the workflow) allows Standard only through four
+exact stages: `closed` (today), `standard-recognise`, `standard-test-sales`
+and `standard-live-sales`. The rules, the recognition locks and the limits are
+in `ours/deploy/cloudflare/README.md` ("Hosted Standard stages"). The steps
+below use the local path (`pnpm run deploy`), because GitHub Actions is
+disabled for the repository. With Actions back, run "Deploy to Cloudflare
+(ours)" on `main` instead, ticking the matching sales box; first delete the
+`OURS_STRIPE_SECRET_KEY` repository secret or make it hold the key for that
+mode, because the workflow sends it on every deploy.
+
+Every deploy below: take a database backup first (`rollback.md`), have Docker
+running and Wrangler logged in, run from a clean checkout of `main` at the
+reviewed commit, `cd ours/deploy/cloudflare && pnpm install`, deploy when no
+post is due for 15 minutes, and wait for the cold start before checking.
+Every `vars` change goes through a pull request into `main` first. Each
+`wrangler secret put` or `delete` changes the running Worker at once and
+restarts the container (2 to 5 minutes, publishing interrupted), so do the
+secret steps back to back in one quiet window. The gate checks settings, not
+results: always do the check on the site that each step gives.
+
+Never roll back the Worker with `wrangler rollback`, `wrangler versions
+deploy` or the dashboard's Rollback: they skip the gate and can reopen sales
+or drop recognition. Roll back only as `ours/deploy/cloudflare/rollback.md`
+says.
+
+**Rehearsal on (`closed` → `standard-recognise` test → `standard-test-sales`)**
+
+1. In Stripe **test mode**, set up the product, price, webhook endpoint and
+   portal as in "Stripe dashboard setup".
+2. Store the test-mode secrets and the test lock. Sales stay closed, because
+   the deployed `vars` still say `OURS_TRIAL_ONLY=true` with no Standard
+   settings:
+
+   ```bash
+   pnpm exec wrangler secret put OURS_STRIPE_SECRET_KEY            # sk_test_ or rk_test_
+   pnpm exec wrangler secret put OURS_STRIPE_WEBHOOK_SECRET        # the test endpoint's whsec_
+   pnpm exec wrangler secret put OURS_STRIPE_PORTAL_CONFIGURATION  # optional, test-mode bpc_
+   pnpm exec wrangler secret put OURS_BILLING_REVIEW_EMAIL         # unless set as a var
+   pnpm exec wrangler secret put OURS_STANDARD_LOCK_TEST           # value: today's date
+   ```
+
+   From here a `closed` deploy is refused until the lock is deleted.
+3. Recognise first, no sales: add `"OURS_SCHEDULER_STANDARD_MODE": "test"`
+   to `vars` (keep `"OURS_TRIAL_ONLY": "true"`), merge, then
+   `pnpm run deploy`. It must print `Release gate passed: standard-recognise`.
+   Check the app starts and `/plan` offers no Standard checkout.
+4. Open test sales: in `vars` add `"OURS_STANDARD_TEST_SALES": "true"` and
+   change `"OURS_TRIAL_ONLY"` to `"false"`, merge, then
+
+   ```bash
+   STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy
+   ```
+
+   It must print `Release gate passed: standard-test-sales`. Then sign in as
+   a pilot business and open `/plan`: it must offer Standard at $29 with the
+   "Test payments" notice. If it doesn't, the stored key isn't in test mode
+   (the app then neither sells nor recognises): close sales as in the
+   emergency steps and fix the key before going on.
+5. Rehearse with a pilot business and a test card: buy, renew (test clock),
+   fail a renewal, fully refund, lose a dispute. Check access, the cancel in
+   Stripe, the review list and the email each time. Confirm with a test clock
+   what cancelling does to a draft renewal invoice in its first hour.
+
+**Rehearsal off (`standard-test-sales` → `standard-recognise` test)**
+
+1. In `vars` remove `OURS_STANDARD_TEST_SALES` and set `"OURS_TRIAL_ONLY":
+   "true"`; keep `OURS_SCHEDULER_STANDARD_MODE=test`. Merge, then
+   `pnpm run deploy` (no confirmation). It must print `standard-recognise`.
+   Rehearsal subscriptions are still applied.
+2. In Stripe test mode, cancel every rehearsal Standard subscription
+   immediately. Check each business loses Standard in the app, and that
+   Stripe lists no Standard subscription in test mode other than `canceled`
+   or `incomplete_expired`.
+3. Then either go live (below), or go back to `closed`:
+   `pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST`, remove
+   `OURS_SCHEDULER_STANDARD_MODE` from `vars`, merge, `pnpm run deploy`
+   (prints `closed`).
+
+**Live on (`standard-recognise` test → `standard-recognise` live → `standard-live-sales`)**
+
+Start from "Rehearsal off" step 2 done, with the review item above fixed.
+
+1. In Stripe **live mode**, set up the product, price, webhook endpoint and
+   portal as in "Stripe dashboard setup". Use a restricted live key with
+   write access to Subscriptions.
+2. Swap the secrets. Nothing sells meanwhile: the deployed `vars` still say
+   `OURS_TRIAL_ONLY=true`, and a live key without `OURS_STRIPE_ALLOW_LIVE`
+   turns billing off. Test-mode recognition stops here, which is why no test
+   subscription may be left.
+
+   ```bash
+   pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST
+   pnpm exec wrangler secret put OURS_STRIPE_SECRET_KEY            # sk_live_ or rk_live_
+   pnpm exec wrangler secret put OURS_STRIPE_WEBHOOK_SECRET        # the live endpoint's whsec_
+   pnpm exec wrangler secret put OURS_STRIPE_PORTAL_CONFIGURATION  # optional, live-mode bpc_
+   pnpm exec wrangler secret put OURS_STANDARD_LOCK_LIVE           # value: today's date
+   ```
+
+3. Recognise live, no sales: in `vars` set
+   `"OURS_SCHEDULER_STANDARD_MODE": "live"` and add
+   `"OURS_STRIPE_ALLOW_LIVE": "true"` (keep `"OURS_TRIAL_ONLY": "true"`),
+   merge, `pnpm run deploy`. It must print `standard-recognise`. Check the
+   app starts and `/plan` offers no Standard checkout.
+4. Open live sales: in `vars` add `"OURS_STANDARD_LIVE_SALES": "true"` and
+   change `"OURS_TRIAL_ONLY"` to `"false"`, merge, then
+
+   ```bash
+   STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
+   ```
+
+   It must print `Release gate passed: standard-live-sales`. Then sign in as
+   a pilot business and open `/plan`: it must offer Standard at $29 with no
+   "Test payments" notice. If it shows the notice or no offer, close sales at
+   once as in the emergency steps and check the key before anyone pays.
+
+From the first live subscription on, `OURS_STANDARD_LOCK_LIVE`,
+`OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true` and the
+live key stay for as long as anyone subscribes.
+
+**Emergency: sales off (either sales stage → `standard-recognise`)**
+
+1. In `vars` remove `OURS_STANDARD_TEST_SALES` or `OURS_STANDARD_LIVE_SALES`
+   and set `"OURS_TRIAL_ONLY": "true"`. Keep `OURS_SCHEDULER_STANDARD_MODE`,
+   `OURS_STRIPE_ALLOW_LIVE`, the key and the lock. Merge (or, if it can't
+   wait, deploy the commit from a branch and merge right after).
+2. `pnpm run deploy` with no confirmation. It must print
+   `standard-recognise`. Checkout closes once the new container is up (the
+   image build, then a minute or two). Existing subscribers keep being
+   applied.
+3. Never stop sales by removing `OURS_SCHEDULER_STANDARD_MODE`, deleting the
+   lock, rotating the key to the other mode, rolling back the Worker version,
+   or editing settings in the Cloudflare dashboard: each of those strands
+   subscribers, can reopen sales or, for the dashboard, has taken the site
+   down before.
 
 Known limits:
 
