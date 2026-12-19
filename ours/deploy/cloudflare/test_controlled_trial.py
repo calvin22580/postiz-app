@@ -296,6 +296,7 @@ class ReleaseTest(unittest.TestCase):
             "SANDBOX_CHANNEL_ENABLED", "OURS_TRIAL_HOURLY_LIMIT", "NOT_SECURED",
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
+            "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -478,6 +479,19 @@ esac
         self.locks(SOURCE, CLOSED, INVENTORY)
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
+
+    # OURS (2026-12-19): upstream's AI helper must not report usage to
+    # CopilotKit, Segment or Mastra's PostHog.
+    def test_ai_helper_telemetry_stays_off(self):
+        self.check(SOURCE, CLOSED, "", "closed")
+        for name in ["COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED"]:
+            with self.subTest(name=name):
+                self.assertEqual(COMMITTED["vars"][name], "true")
+                missing = json.loads(SOURCE)
+                del missing["vars"][name]
+                self.check(missing, CLOSED, "")
+                for value in ["false", "1", "", "TRUE", " true"]:
+                    self.check({**CONFIG, "vars": {**CONFIG["vars"], name: value}}, CLOSED, "")
 
     # OURS (2026-12-19): the committed file is what production runs:
     # standard-recognise in test mode, sign-up and sales closed.

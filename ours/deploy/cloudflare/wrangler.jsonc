@@ -105,6 +105,14 @@
     // a post reaches N likes), which read likes every 6 hours at our cost.
     // Analytics is hidden for customers anyway. Posting is unaffected.
     "DISABLE_X_ANALYTICS": "true",
+    // Upstream's AI helper (CopilotKit, with Mastra behind it) sends usage
+    // events to CopilotKit (telemetry.copilotkit.ai) and Segment
+    // (api.segment.io) from the server whenever its chat endpoint runs, and
+    // Mastra has its own opt-out event reporting to PostHog US. Neither is in
+    // our privacy policy, so both stay off. check-controlled-trial.py refuses
+    // a deploy without them (19/12/2026). See ours/README.md.
+    "COPILOTKIT_TELEMETRY_DISABLED": "true",
+    "MASTRA_TELEMETRY_DISABLED": "true",
     // Our Telegram bot's username (without @). The add-channel screen tells
     // the owner to add this bot to their channel. The bot token is the
     // TELEGRAM_TOKEN secret.

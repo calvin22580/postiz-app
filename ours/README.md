@@ -752,6 +752,19 @@ automations, and Facebook and Instagram connections then ask for extra Meta
 permissions (`pages_manage_metadata`, `pages_messaging`,
 `instagram_manage_messages`) that our Meta app hasn't been approved for.
 
+Set `COPILOTKIT_TELEMETRY_DISABLED=true` and `MASTRA_TELEMETRY_DISABLED=true`
+everywhere the backend runs, your local `.env` included. Upstream's AI helper
+(CopilotKit, at `/copilot/chat` and `/copilot/agent`) otherwise sends about
+one in twenty of its usage events from the server to `telemetry.copilotkit.ai`
+(some also to `api.segment.io`) whenever its chat runs, which needs
+`OPENAI_API_KEY`: event names, package versions, counts, the model name and,
+when a chat fails, the error message.
+Mastra, behind the helper, has its own opt-out reporting to PostHog's US
+servers. Neither is in our privacy policy. The live site sets both in
+`deploy/cloudflare/wrangler.jsonc`, and `check-controlled-trial.py` refuses a
+deploy without them. The helper's browser code makes no such calls on our
+domain: its developer console and inspector run only on `localhost`.
+
 ### Payments with Stripe (`OURS_BILLING_MODE=stripe`)
 
 The [Stripe adapter](../libraries/nestjs-libraries/src/ours/plans/plan.stripe.ts)
