@@ -20,7 +20,7 @@ How to keep it true:
 
 ## Current patches
 
-Footprint at 19/12/2026: 83 files (81 text files and the two favicons), 2,241 changed lines (+1,725 −516): 888 are our schema block, 77 the lockfile and 1,276 the other 79 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
+Footprint at 19/12/2026: 83 files (81 text files and the two favicons), 2,337 changed lines (+1,821 −516): 888 are our schema block, 170 the lockfile and 1,279 the other 79 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
 
 ### Repository root
 
@@ -29,8 +29,8 @@ Footprint at 19/12/2026: 83 files (81 text files and the two favicons), 2,241 ch
 | `CLAUDE.md` | 15/11/2026 | 15/11/2026 | `@FORK_RULES.md` as the last line, with a dated OURS comment above it, so our rules load in every session. Upstream's own text is untouched. |
 | `README.md` | 19/12/2026 | 19/12/2026 | A marked notice at the top: Kanosena is a modified version of Postiz by Gitroom under AGPL-3.0, modified by us since 15/11/2026, with pointers to this register and the `ours/` directories (AGPL section 5(a), see `AGPL_COMPLIANCE.md`). Upstream's text below it is untouched. On a conflict, keep upstream's README and put the block back at the top. |
 | `.gitignore` | 09/12/2026 | 09/12/2026 | One marked line: `node-compile-cache/` (Node's compile cache, which the dev tools write in the repo root). |
-| `package.json` | 15/11/2026 | 15/11/2026 | Adds `@anthropic-ai/sdk` 1.8.0 for our AI calls. |
-| `pnpm-lock.yaml` | 15/11/2026 | 19/12/2026 | Follows `package.json`. Side effect: upstream's `@copilotkit/runtime` has an optional peer on `@anthropic-ai/sdk`, which resolves to 1.8.0 instead of 0.57.0. No upstream code imports the Anthropic SDK. On a conflict, take upstream's lockfile and run `pnpm install` rather than hand-merging. |
+| `package.json` | 15/11/2026 | 19/12/2026 | Adds `@anthropic-ai/sdk` 1.8.0 for our AI calls, and `posthog-js` 1.458.10 (pinned) for our usage analytics (`apps/frontend/src/ours/analytics/`). |
+| `pnpm-lock.yaml` | 15/11/2026 | 19/12/2026 | Follows `package.json` (`posthog-js` adds only new entries). Side effect: upstream's `@copilotkit/runtime` has an optional peer on `@anthropic-ai/sdk`, which resolves to 1.8.0 instead of 0.57.0. No upstream code imports the Anthropic SDK. On a conflict, take upstream's lockfile and run `pnpm install` rather than hand-merging. |
 
 ### Backend (`apps/backend/src`)
 
@@ -101,7 +101,7 @@ Footprint at 19/12/2026: 83 files (81 text files and the two favicons), 2,241 ch
 | `apps/frontend/public/favicon.png` | 15/11/2026 | 11/12/2026 | Asset swap: our brand mark (same name and size). |
 | `apps/frontend/public/postiz.svg` | 15/11/2026 | 11/12/2026 | Asset swap: our brand mark, with an OURS comment inside the SVG. |
 | `apps/frontend/src/proxy.ts` | 16/11/2026 | 19/12/2026 | `keepMode` writes the light/dark choice to upstream's `mode` cookie. Signed-out Checkout and AI assistant returns go through login with only a fixed return path (`checkoutLogin`, `assistantsLogin`). Typed addresses of hidden upstream screens redirect to ours (`hiddenScreenRedirect`). |
-| `apps/frontend/src/app/(app)/layout.tsx` | 15/11/2026 | 12/12/2026 | `<BrandStyle />` in `<head>`, the body's mode from the `mode` cookie (light by default) instead of a fixed `dark`, and three yes/no props on `<VariableContextComponent>` from `ours/sign-in/sign.in.config.ts`. |
+| `apps/frontend/src/app/(app)/layout.tsx` | 15/11/2026 | 19/12/2026 | `<BrandStyle />` in `<head>`, the body's mode from the `mode` cookie (light by default) instead of a fixed `dark`, three yes/no props on `<VariableContextComponent>` from `ours/sign-in/sign.in.config.ts`, and `<OursAnalytics />` beside `<UtmSaver />` (`ours/analytics/`: hands the `OURS_POSTHOG_KEY` project key to our analytics question; renders nothing). |
 | `apps/frontend/src/app/(app)/(preview)/p/[id]/page.tsx` | 20/11/2026 | 21/11/2026 | `<LogoTextComponent />` (our wordmark) in place of the Postiz logo and inline wordmark, and `<SandboxPreviewMarker />` above the post. The unused `SafeImage` import is left in place. |
 | `apps/frontend/src/app/(app)/auth/layout.tsx` | 15/11/2026 | 10/12/2026 | `<OursAuthPanel />` in place of upstream's user-count claim and testimonials, `<OursAuthLinks />` on phones, and a `dark contents` wrapper so the dark-only sign-in screens stay dark. |
 | `apps/frontend/src/app/(app)/auth/page.tsx` | 10/12/2026 | 12/12/2026 | `<OursRegistrationClosed />` under "Registration is disabled", and `<TrialRegistration />` when public trials are on. |

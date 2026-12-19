@@ -399,6 +399,19 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             requests made for your account, including their size and cost.
           </li>
           <li>
+            <strong>Usage analytics, only if you allow them:</strong> which
+            pages of the app you open and when, the type of buttons and links
+            you click (but not their words), your browser, device and screen
+            size, and your IP address, which our analytics provider uses to
+            estimate your country and town. We remove codes and ids from page
+            addresses first. These records carry your account and organisation
+            ids, never your name or email. We never record your screen or what
+            you type, and they contain no post text and no names of your
+            Pages or other accounts. You choose in the app, and can change
+            your mind at any time with &quot;Cookie settings&quot; at the
+            bottom of the page.
+          </li>
+          <li>
             <strong>Cookies and similar storage:</strong> see section 11.
           </li>
         </List>
@@ -467,6 +480,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Understand which marketing brought you to us, and measure AI costs per account',
               'Legitimate interests: running our business sensibly',
+            ],
+            [
+              'Measure how the app is used (usage analytics), so we can make it easier to use',
+              'Consent. We only do this if you allow it, and you can withdraw at any time with "Cookie settings"',
             ],
             [
               'Send news and offers',
@@ -921,6 +938,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Sends service emails, such as account activation, password resets and notices about your account',
               "Cloudflare's network",
             ],
+            [
+              'PostHog, Inc. (PostHog Cloud EU)',
+              'Usage analytics, only if you allow them (see section 2)',
+              'European Union (Frankfurt, Germany). PostHog, Inc. is a United States company',
+            ],
           ]}
         />
         <p>We also share personal data:</p>
@@ -981,6 +1003,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Sign-in and security data (IP address, browser type)',
               'While your account is open',
+            ],
+            [
+              'Usage analytics',
+              '1 year at PostHog, then deleted. If you withdraw your consent, nothing more is collected; ask us and we will delete what was collected before',
             ],
             [
               'Records of AI use and cost',
@@ -1056,10 +1082,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="cookies" title="11. Cookies and similar storage">
         <p>
-          We use only the cookies and browser storage the service needs to
-          work, and to remember your choices. We do not use advertising
-          cookies or third-party analytics. If that changes, we will ask for
-          your consent first.
+          We use the cookies and browser storage the service needs to work,
+          and to remember your choices. We do not use advertising cookies.
+          Usage analytics (PostHog) only start if you allow them. Until then
+          nothing is stored for them and nothing is sent. To change your
+          choice, use &quot;Cookie settings&quot; at the bottom of the app.
         </p>
         <Table
           head={['Name', 'What it is for', 'How long']}
@@ -1080,6 +1107,16 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Browser local storage',
               'Remembers your time zone, display preferences and where to return after signing in, and the sign-up source described in section 2',
               'Until you clear your browser data',
+            ],
+            [
+              'ours_analytics_consent (browser local storage)',
+              'Remembers whether you allowed usage analytics',
+              'Until you clear your browser data or change your choice',
+            ],
+            [
+              'ph_analytics and other names starting ph_ or __ph_ (browser local and session storage), set by PostHog only if you allow usage analytics',
+              'A random ID for this browser, your current visit, and the account and organisation ids the analytics belong to. After "No thanks", only a marker that analytics are off is kept',
+              'Until you clear your browser data. Everything except the "off" marker is removed as soon as you choose "No thanks"',
             ],
           ]}
         />

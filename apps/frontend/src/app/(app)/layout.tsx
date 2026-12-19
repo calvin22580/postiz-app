@@ -29,6 +29,7 @@ import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.
 import { BrandStyle } from '@gitroom/frontend/ours/brand/brand.style'; // OURS (2026-11-15): brand colour tokens
 import { bodyMode, MODE_COOKIE } from '@gitroom/frontend/ours/brand/brand'; // OURS (2026-12-09): light by default
 import { googleSignInHidden, publicTrialsEnabled, registrationClosed } from '@gitroom/frontend/ours/sign-in/sign.in.config'; // OURS (2026-12-12): what the sign-in screens may offer
+import { OursAnalytics } from '@gitroom/frontend/ours/analytics/analytics'; // OURS (2026-12-19): PostHog, only after the owner allows it
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
@@ -119,6 +120,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             >
               <LayoutContext>
                 <UtmSaver />
+                <OursAnalytics /* OURS (2026-12-19): off while OURS_POSTHOG_KEY is unset */ />
                 {children}
               </LayoutContext>
             </Plausible>
