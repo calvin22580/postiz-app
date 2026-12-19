@@ -69,8 +69,9 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
      `OURS_TEST_REDIS_URL` (a disposable Redis), and
      `OURS_CALENDAR_TEST_SOCKET`, `OURS_CHECKOUT_TEST_SOCKET`,
      `OURS_CONNECTOR_TEST_SOCKET`, `OURS_FACEBOOK_TEST_SOCKET` and
-     `OURS_OWNER_API_TEST_SOCKET` (a private PostgreSQL socket directory; the
-     set-up is at the top of each spec and in `ours/docs/stripe-rollout.md`)
+     `OURS_OWNER_API_TEST_SOCKET` (a private PostgreSQL socket directory; each
+     spec's header says what it needs, and `ours/docs/stripe-rollout.md` shows
+     a worked set-up for `OURS_CHECKOUT_TEST_SOCKET`)
    - `python3 -B ours/deploy/cloudflare/test_controlled_trial.py -v`
    - `pnpm --filter ./apps/backend run build` and `pnpm --filter ./apps/orchestrator run build`
    - `pnpm exec tsc --noEmit -p apps/frontend`
@@ -1285,4 +1286,4 @@ node ours/scripts/ai-cost-summary.mjs --days 30 --org <organisationId>
 | `OURS_BRAND_MEMORY` | off | `true` turns brand memory on. |
 | `OURS_AI_MEMORY_MODEL` | `claude-haiku-5-5` | The Memory keeper's model. Change it only after a test-set comparison. |
 | `OURS_MEMORY_KEEPER` | single call | `memory-tool` uses the memory tool keeper instead (for test comparisons). |
-| `OURS_MEMORY_AGENT_ID`, `OURS_MEMORY_ENVIRONMENT_ID` | unset | Memory eval only (`ours/eval/memory`, keeper `managed-agents`): reuse an agent and environment made earlier; unset, the first run makes them. The live app never uses this keeper. |
+| `OURS_MEMORY_AGENT_ID`, `OURS_MEMORY_ENVIRONMENT_ID` | unset | Memory eval only (`ours/eval/memory`, keeper `managed-agents`): reuse an agent and environment made earlier; unset, each eval run makes new ones. The live app never uses this keeper. |

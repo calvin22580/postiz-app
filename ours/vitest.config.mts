@@ -22,8 +22,9 @@ export default defineConfig({
   },
   test: {
     include: ['**/ours/**/*.spec.ts'],
-    // .claude/** keeps agent worktrees (.claude/worktrees/) out of a run from the main checkout.
-    exclude: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'ours/e2e/**', '.claude/**'],
+    // .claude/** (agent worktrees) and persona-lab/** (local experiment copies)
+    // keep stray checkouts out of a run from the main folder.
+    exclude: ['**/node_modules/**', '**/.next/**', '**/dist/**', 'ours/e2e/**', '.claude/**', 'persona-lab/**'],
     environment: 'node',
   },
 });
