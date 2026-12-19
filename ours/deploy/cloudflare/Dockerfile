@@ -3,7 +3,7 @@
 # start), plus a local Redis. Only the folders the build needs are copied, so
 # a developer's .env (API keys) can never end up in an image layer.
 # Build context is the repo root (see wrangler.jsonc). Details: README.md here.
-FROM node:22.23.4-bookworm-slim
+FROM node:22.24.0-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ \
