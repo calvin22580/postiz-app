@@ -1,6 +1,6 @@
 // OURS: our terms of service, for business customers in the UK. Covers what
-// LinkedIn's API Terms (section 5.1 and 8.1) and Meta's Platform Terms expect
-// an app's own user terms to say. Sources are listed in SOURCES.md (this folder).
+// LinkedIn's API Terms (section 5.1 and 8.1), Meta's Platform Terms and
+// TikTok's app review guidelines expect an app's own user terms to say. Sources are listed in SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { LegalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -38,9 +38,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           {name} reads your business&apos;s public website, builds a business
           profile from it, drafts social media posts from that profile, and
-          publishes the posts you approve to the Facebook, Instagram, LinkedIn
-          and Google Business Profile accounts you connect, at the times you
-          choose.
+          publishes the posts you approve to the social media accounts you
+          connect, at the times you choose. Facebook and Instagram are
+          available now; LinkedIn, Google Business Profile and other platforms
+          become available once each platform has approved {name}.
         </p>
         <p>
           Any test or sandbox channel in {name} is labelled as such. Posts to a
@@ -84,7 +85,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
       </Section>
 
-      <Section id="ai" title="4. AI drafts">
+      <Section id="ai" title="4. AI drafts and other AI features">
         <List>
           <li>
             Drafts are written with the help of AI and are labelled as such.
@@ -99,6 +100,26 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             before it is published.
           </li>
           <li>
+            We learn from the changes you make to drafts so that new drafts
+            suit you better. You can see, change, switch off or delete what we
+            have learned at any time.
+          </li>
+          <li>
+            Blog posts are drafts for your own website. You publish them there
+            yourself, and you are responsible for what appears on your site.
+          </li>
+          <li>
+            Only touch up photos you took or have the right to use and edit.
+            A touch-up improves a real photo: do not use it to show something
+            that is not true, such as work you did not do or a product that
+            looks different in real life.
+          </li>
+          <li>
+            Search figures in &quot;Searches that matter&quot; are estimates
+            from a third-party data provider. They can be wrong, and we do not
+            promise any position in search results.
+          </li>
+          <li>
             You must not use {name} to make claims you cannot back up, to post
             fake reviews or testimonials, or to mislead people. UK advertising
             and consumer protection rules apply to your posts.
@@ -110,7 +131,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </List>
       </Section>
 
-      <Section id="platforms" title="5. Facebook, Instagram, LinkedIn and Google">
+      <Section
+        id="platforms"
+        title="5. Facebook, Instagram, LinkedIn, Google and TikTok"
+      >
         <List>
           <li>
             When you connect an account, you allow {name} to publish to it and
@@ -124,7 +148,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             {name} is not affiliated with, endorsed by or supported by Meta,
-            LinkedIn or Google. We, not they, are responsible for supporting
+            LinkedIn, Google or TikTok. We, not they, are responsible for supporting
             you with{' '}
             {name}.
           </li>
@@ -132,6 +156,41 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             The platforms decide what they accept and can change or withdraw
             their services. We are not responsible for a platform rejecting,
             removing or limiting a post, or for a platform being unavailable.
+          </li>
+          <li>
+            All of this applies equally to Threads, YouTube, Pinterest and
+            Bluesky accounts you connect. {name} is not affiliated with,
+            endorsed by or supported by Pinterest or Bluesky.
+          </li>
+          <li>
+            It also applies to X, Telegram, Discord and Mastodon accounts,
+            channels, groups and servers you connect. {name} is not affiliated
+            with, endorsed by or supported by X, Telegram, Discord or Mastodon.
+          </li>
+          <li>
+            It also applies to Tumblr blogs, Reddit communities, Slack
+            workspaces, Twitch and Kick channels, and Dribbble, MeWe, Whop and
+            DEV accounts you connect, and to your own WordPress site or
+            Listmonk server. {name} is not affiliated with, endorsed by or
+            supported by any of them. {name} uses the Tumblr API, but was not
+            built or endorsed by Tumblr. You must have the right to post where
+            you connect, and you must follow each community&apos;s own rules,
+            such as a subreddit&apos;s rules on self-promotion. If you send
+            email campaigns through Listmonk, you are responsible for having
+            your subscribers&apos; consent.
+          </li>
+          <li>
+            <strong>YouTube:</strong> {name} uses YouTube API Services. By
+            connecting a YouTube channel to {name}, you agree to be bound by
+            the{' '}
+            {link('https://www.youtube.com/t/terms', 'YouTube Terms of Service')}
+            . By approving a video for YouTube, you confirm that it follows
+            YouTube&apos;s{' '}
+            {link(
+              'https://www.youtube.com/about/policies/#community-guidelines',
+              'Community Guidelines'
+            )}
+            .
           </li>
         </List>
       </Section>
@@ -160,6 +219,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>You must not use {name} to:</p>
         <List>
           <li>post anything unlawful, defamatory, hateful or harassing;</li>
+          <li>
+            make, change or share sexual or intimate images of any person,
+            including images made or altered with AI;
+          </li>
           <li>infringe anyone&apos;s copyright, trade marks or privacy;</li>
           <li>send spam, or post on accounts you are not authorised to manage;</li>
           <li>
@@ -178,12 +241,20 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
       </Section>
 
       <Section id="fees" title="8. Fees">
+        {/* keep the trial length in step with OURS_TRIAL_DAYS and the
+            kanosena.com homepage */}
         <p>
-          {name} is currently free to use while we test it. We will not
-          charge you anything without telling you the price and getting your
-          agreement first. Any payment screen you see while we test uses
-          Stripe&apos;s test mode and takes no real money. Paid plans will come
-          with updated terms.
+          Every business starts with a 14-day free trial of {name}. You do not
+          need a payment card to start it. When the trial ends, we will not
+          charge you automatically or move you to a paid plan. At that point,
+          writing and scheduling new posts pause. Any posts you have already
+          scheduled still go out unless you cancel them.
+        </p>
+        <p>
+          Paid plans are not currently available to new customers. Prices
+          shown for new plans are provisional. We will not charge you for a
+          new plan without first showing you the price and terms and getting
+          your separate agreement.
         </p>
       </Section>
 
@@ -205,16 +276,44 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <p>
           Where you put other people&apos;s personal data into {name}, such as
           a customer in a photo, you are the controller of that data and we
-          process it for you. When we do, we will:
+          process it for you. The details of that processing are:
         </p>
+        <List>
+          <li>
+            <strong>What and how long:</strong> providing {name} to you, for as
+            long as your account is open, then deleting the data as our{' '}
+            {link(legalPaths.privacy, 'privacy policy')} describes;
+          </li>
+          <li>
+            <strong>What we do with it:</strong> storing it, drafting and
+            checking posts with AI, learning from your changes how you like
+            posts written, touching up photos you choose, and publishing what
+            you approve to the accounts you connect;
+          </li>
+          <li>
+            <strong>Kinds of personal data:</strong> names, photos, contact
+            details and anything else about a person that you put in your
+            business profile, drafts, posts, blog posts, photos or messages to
+            us;
+          </li>
+          <li>
+            <strong>Whose data:</strong> your customers, your staff and anyone
+            else who appears in your content.
+          </li>
+        </List>
+        <p>When we process it, we will:</p>
         <List>
           <li>use it only to provide {name}, on your documented instructions;</li>
           <li>make sure our staff are bound to keep it confidential;</li>
           <li>keep it secure with appropriate technical and organisational measures;</li>
           <li>
             use only the providers listed in our privacy policy, under
-            contracts with the same protections, and tell you before we add or
-            replace one so you can object;
+            contracts with the same protections, and tell you by email before
+            we add or replace one so you can object;
+          </li>
+          <li>
+            transfer it outside the UK only with the safeguards our privacy
+            policy describes;
           </li>
           <li>
             help you respond to requests from people exercising their rights,

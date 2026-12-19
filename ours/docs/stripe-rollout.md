@@ -1,0 +1,591 @@
+# Stripe rollout checklist
+
+Keep checkout closed until all applicable checks pass. Get separate approval
+for provider changes, hosted tests, spending and release. Record the mode,
+API version and redacted results. Keep keys, signed payloads and customer
+details out of the evidence.
+
+## Before an authorised sandbox run
+
+- [ ] Confirm the selected account, mode, application and endpoint. Match the
+  endpoint version to the installed Stripe Node SDK (20.4.0 targets
+  [2026-02-25.clover](https://docs.stripe.com/changelog/clover)).
+  [Webhook versioning](https://docs.stripe.com/api/versioning?lang=node)
+  is independent of the local package. Verify the actual event version.
+- [ ] Check signature verification on the raw body at
+  `POST /api/ours/stripe/webhook` on the app host. Require
+  `checkout.session.completed`, `invoice.paid`, `customer.subscription.created`,
+  `customer.subscription.updated` and `customer.subscription.deleted`. Verify
+  `checkout.session.expired` for automatic closure of abandoned pages or keep
+  manual expiry checks in place. A bad signature must cause no provider read
+  or plan change.
+- [ ] Confirm read access to the current subscription with
+  `latest_invoice.payments` expanded and to credited invoices with `payments`
+  expanded. Verify customer and subscription ownership, including
+  `metadata.organizationId`. A lookup failure must request redelivery.
+- [ ] Check the three [prices](https://docs.stripe.com/api/prices/object?api-version=2026-02-25.clover)
+  against the offer and `plans.config.ts`. Each needs its own product and
+  active price in the right mode and currency (`OURS_CURRENCY`, default GBP).
+  Current monthly amounts before VAT are £79, £149 and £299 for
+  `ours_plan_starter_monthly`, `ours_plan_growth_monthly` and
+  `ours_plan_pro_monthly`. Require recurring `month`, interval count 1,
+  `licensed`, `per_unit`, fixed amount, no quantity transform and quantity 1.
+  Verify tax behaviour and the actual Checkout currency. Reject a two-month
+  price before any page or reservation opens.
+
+## Hosted portal acceptance
+
+- [ ] Inspect the switch configuration in `OURS_STRIPE_PORTAL_CONFIGURATION`.
+  [Stripe's portal](https://docs.stripe.com/customer-management) cannot offer
+  two prices for the same product and interval together. Confirm it accepts
+  the three distinct products and only their intended prices. Disable quantity
+  changes, discounts and unsupported transitions. Verify the
+  [switch confirmation](https://docs.stripe.com/customer-management/portal-deep-links)
+  shows the expected immediate invoice and amount for each permitted switch.
+- [ ] Verify read access to portal configurations. Check that the active
+  default allows cancellation and disables subscription updates. Test
+  invoices, card changes and cancellation through the ordinary management
+  link with an invalid switch price, an unverified first payment and
+  `OURS_TRIAL_ONLY=true`. Check that the hosted page offers no switch.
+  If hosted settings cannot enforce this, hold the rollout.
+- [ ] Verify the first paid month, both full-period upgrades (£70 then £150
+  at the GBP amounts above, before VAT) and a real mid-period proration.
+  Inspect the latest invoice and each credit's exact prior paid debit.
+  Require one matching subscription item, complete lines, the same service
+  period end and one successful Stripe allocation covering each bill.
+  Hold unsupported cases for reconciliation, including unlinked credits,
+  split payments without a full allocation, credit-only downgrades, extra
+  lines and chains longer than two earlier invoices.
+
+## Delayed payment and recovery
+
+- [ ] At Starter 25/25, deliver an active Growth update with £70 outstanding.
+  Schedule 26 must fail. Request Pro and check that only management opens.
+  Repeat with an unpaid earlier credit. After payment, deliver only signed
+  [`invoice.paid`](https://docs.stripe.com/billing/subscriptions/webhooks).
+  Expect Growth 25/50, then 26/50 after one schedule. Repeat the same event
+  and confirm usage and billing date stay unchanged. Replay after cancellation
+  and confirm access stays ended.
+- [ ] Exercise the [nested invoice reference and legacy equivalent](https://docs.stripe.com/changelog/basil/2025-03-31/adds-new-parent-field-to-invoicing-objects)
+  with signed offline fixtures. Both only trigger fresh reads. Conflicting
+  references, wrong mode, missing payment and mismatched prior debits must
+  give no upgrade. Check declined, unpaid, paused and terminal states.
+- [ ] Reconcile outstanding pages and pre-existing test and live records as
+  described in [Payments with Stripe](../README.md#payments-with-stripe-ours_billing_modestripe).
+  Verify rollback can close checkout while leaving management, cancellation
+  and signed payment updates available. Obtain release approval separately.
+
+## Local Standard subscription rehearsal
+
+<!-- OURS (2026-12-17): optional isolated entitlement checks. -->
+For a named test pilot, see the [Autumn scheduler rehearsal](autumn-scheduler.md).
+Stripe still owns the only checkout and receipt.
+
+<!-- OURS (2026-12-17): local only. No hosted sales approval. -->
+
+Use an isolated database. Leave `OURS_SCHEDULER_STANDARD_MODE` unset for
+normal operation. The local offer requires development or test, a loopback
+`FRONTEND_URL`, no hosted guard, no four-plan test switch, configured Stripe
+billing and `OURS_STRIPE_STANDARD_PRICE_ID` matching the Standard lookup
+below. The explicit mode must match the key. Use `test` for sandbox rehearsal.
+The `live` branch also requires the existing live interlock. Exercise it only
+with fictional SDK responses in the offline tests. Never mix catalogues or
+modes in this database. No deployment settings change.
+
+Only admins of a [private pilot workspace](trial-signup.md) can start a
+new Standard purchase at USD 29 monthly for five connections. Both lifetime
+counters, `publicTrialSignups` and `schedulerTrialSignups`, must equal one.
+The scheduler marker alone selects the restricted trial. Reviewers retain
+their ordinary trial limits. The markers do not gate existing subscriptions
+or billing management. Subscription grants require a signed
+Checkout completion linked to this workspace, a fresh matching customer,
+subscription, current period, pinned monthly price and paid invoice. Keep
+the configuration and set `OURS_TRIAL_ONLY=true` to close new sales while
+retaining management, cancellations and verified renewals. Removing the
+selection stops new Standard grants and restores the default catalogue.
+
+<!-- OURS (2026-12-17): retain Standard identity through mode changes and end. -->
+Apply all three nullable columns to the disposable plan table and regenerate
+Prisma before starting any consumer. Only a verified Standard invoice supplies
+`standardPaidFrom` and `standardPaidThrough`. A partial interval needs a fresh
+decision matching the surviving boundary. Never backfill from the billing
+anchor. An unmarked Stripe Standard row requires proof in every mode.
+`standardPeriodRequired` survives cancellation. Only an explicit four-plan
+Stripe test purchase sets it to false and only that sandbox accepts the
+exemption. Keep the databases separate and recreate old sandbox fixtures.
+Reconcile any already-ended, undated Stripe trial rows before upgrade because
+the old plan key is no longer available.
+
+The end instant is exclusive. A missing or failed renewal pauses new
+scheduling and added connections at that instant. It does not cancel the
+subscription, restart the trial or move usage into a new month. A signed
+delivery with fresh proof restores the invoiced interval. Existing queued
+posts and repeats retain their normal behaviour. A schedule is checked
+when saved, even if publication falls in a later month.
+
+Hold sales pending review of the provisional scheduling limit, tax setup
+and invoice totals, real renewal and delivery behaviour, queued posts,
+refunds and disputes.
+
+## Hosted Standard sales
+
+<!-- OURS (2026-12-19): selling and recognising are separate switches. -->
+Off by default. Today's hosted settings sell nothing new and recognise no
+Standard subscription. The older Starter, Growth and Pro plans can never be
+bought on the hosted deployment, with or without these switches.
+
+### Recognising Standard (keep set while anyone subscribes)
+
+The hosted app reads Standard renewals, refunds, disputes and cancellations
+when all of these hold:
+
+- `OURS_SCHEDULER_STANDARD_MODE` is `live` or `test` and matches the mode of
+  `OURS_STRIPE_SECRET_KEY`. A live key also needs `OURS_STRIPE_ALLOW_LIVE=true`.
+- `OURS_BILLING_MODE=stripe` and `OURS_STRIPE_WEBHOOK_SECRET` set.
+
+Closing sales, pinning a price id or changing `FRONTEND_URL` doesn't stop
+this. Never unset `OURS_SCHEDULER_STANDARD_MODE` or change the key's mode
+while anyone subscribes: renewals then go to the review list
+(`standard-not-recognised`) instead of being applied, and refunds and
+disputes aren't read at all, so access isn't taken back.
+
+### Selling Standard (new payment pages)
+
+Standard ($29.00 a month) is sold on hosted only when it is recognised (above)
+and all of these hold. Any one missing closes checkout and changes nothing for
+existing subscribers:
+
+- Exactly one sales switch, matching the key:
+  - `OURS_STANDARD_LIVE_SALES=true` with a live key (real payments), or
+  - `OURS_STANDARD_TEST_SALES=true` with a test key (the supervised rehearsal;
+    `/plan` keeps its "Test payments" notice).
+
+  A switch is on only when it is exactly `true`; any other value counts as
+  off. A switch with the other mode's key, or both switches set to `true`,
+  closes checkout.
+- `OURS_TRIAL_ONLY` is not `true` (the deploy gate wants exactly `false`).
+  It is an independent stop: setting it back to `true` closes checkout at
+  once.
+- `OURS_STRIPE_STANDARD_PRICE_ID` is not set. The price is found by its lookup
+  key, never by a pinned id.
+- `FRONTEND_URL` is a public `https://` address.
+- `OURS_SCHEDULER_TEST_ONLY` is not set.
+
+Only pilot businesses (the ones allowed to buy today) are offered the plan.
+
+### Stripe dashboard setup
+
+In the Stripe account the key belongs to, in the same mode as the key:
+
+1. Product "Standard" with one active recurring price: USD 29.00, monthly
+   (interval count 1), licensed, per unit, fixed amount, lookup key
+   `ours_plan_scheduler_standard_monthly`. Don't move the lookup key to
+   another price while anyone subscribes; a renewal on an unknown price goes
+   to the review list (`price-not-recognised`).
+2. A webhook endpoint for `POST /api/ours/stripe/webhook` on the app host,
+   API version 2026-02-25.clover, with exactly these events:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`, `checkout.session.expired`,
+   `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted`, `invoice.paid`, `charge.refunded`,
+   `charge.dispute.created`, `charge.dispute.funds_withdrawn`,
+   `charge.dispute.closed`. Its signing secret is
+   `OURS_STRIPE_WEBHOOK_SECRET`.
+3. The customer portal (default configuration) with cancelling on (at period
+   end), plan changes (switching) off, and invoice history and payment method
+   updates on.
+4. The key: a restricted key needs write access to Subscriptions as well as
+   what checkout and the portal already use, because the app now cancels a
+   subscription after a full refund or lost dispute. Confirm in the test-mode
+   rehearsal that the cancel succeeds with the key you will use.
+
+### What the app then does
+
+- One payment page per business. A second click, tab or visit goes back to the
+  page already open. A page that ran out is replaced. If Stripe refuses to
+  make the page (a bad request, a refused key, too many requests), the owner
+  can try again at once. If the answer was lost (a timeout), the app waits up
+  to an hour for that page to show up in Stripe before offering a new one.
+- A paid invoice gives the plan for the period it paid for, also with a
+  coupon, credit from the customer's balance, several payments or an
+  adjustment line on a renewal.
+- Renewal grace: access continues for `STANDARD_RENEWAL_GRACE_MS` (3 hours,
+  `standard.period.ts`) after the paid-through time, while the last thing
+  Stripe told us was a paid, active subscription. Stripe makes the renewal
+  invoice at the period end, holds it as a draft for about an hour, then
+  charges it, and the paid event can take a little longer to arrive. Three
+  hours covers that with room for a few webhook retries. As soon as a renewal
+  is seen unpaid (`past_due` or `unpaid`), a refund, a dispute or a
+  cancellation, the grace is gone and access ends at the paid-through time
+  (immediately, if that has passed). It comes back only with the next
+  verified paid period, which also gives the next renewal its grace again. A
+  failed renewal can never extend access past paid-through plus 3 hours.
+- A full refund or a lost dispute ends access at once and cancels the
+  subscription in Stripe straight away (no proration, no final invoice, a
+  fixed idempotency key per subscription), after a fresh read confirms it is
+  this business's Standard subscription and still on the refunded period. An
+  opened dispute ends access but doesn't cancel; a won dispute lets the next
+  verified payment event restore the rest of the period. A partial refund or
+  an inquiry keeps access and is recorded. A business ended this way can buy
+  again.
+- If that cancel fails, or the money was for an earlier month, the
+  subscription isn't touched and a `renewal-not-stopped` entry is written:
+  cancel it in Stripe by hand if it shouldn't renew.
+- Anything paid that the app can't apply is never silently dropped: it gets a
+  review entry (below).
+
+### Billing review entries
+
+Every outcome that needs a person goes once into `ours_billing_review`, keyed
+by provider, kind and reference (a redelivered event never adds a second
+entry). Each new entry is logged at error level as `Billing review needed for
+org=… stripe sub_…: <kind> <reference> (<reason>)`. When
+`OURS_BILLING_REVIEW_EMAIL` is set, one email per new entry goes to that
+address through the app's normal email sender. It holds identifiers only, no
+customer details. If the email fails or the address is empty, the entry and
+the log line are still there.
+
+| Kind | Means | What to do |
+|---|---|---|
+| `invoice` | Stripe says paid but the app couldn't confirm it: `standard-not-recognised` (Standard mode not set), `price-not-recognised`, `pending-update`, `collection-paused`, or the payment chain didn't add up. No access was given. | Check the invoice in Stripe. If it should count, fix the cause (mode, price) and resend the event from Stripe, or grant by hand. |
+| `payment-unconfirmed` | A paid invoice that couldn't be matched for 24 hours (`purchase-unconfirmed`, `renewal-unconfirmed`). Written when redelivery runs out. | Usually closes itself (`resolution = 'paid'`) once the matching completion or a later paid event arrives. Otherwise check in Stripe and grant or refund. |
+| `unapplied` | Paid, but not applied: `checkout-link-unknown`/`checkout-link-conflict` (no or a clashing payment page on record), `held`, `other-organisation`, `closed` (business deleted), `scope-mismatch`, `plan-not-applied`, or `reversal-not-on-record` (a refund or dispute for a subscription not on record). | Decide by hand: refund the customer in Stripe, or apply the plan. |
+| `refund`, `partial-refund`, `dispute`, `dispute-inquiry`, `dispute-won` | Money going back, as recorded. | For information; a won dispute closes itself (`dispute-won`). |
+| `renewal-not-stopped` | After a full refund or lost dispute the subscription couldn't be cancelled (`cancel-failed`) or the money was for an earlier month (`earlier-period`). | Cancel the subscription in Stripe if it shouldn't renew. |
+
+To close an entry once handled, set `resolvedAt` to now and `resolution` to a
+short code saying what you did (for example `refunded`, `granted`,
+`cancelled-by-hand`, `no-action`), with Prisma Studio or a one-off Prisma
+script. Open entries are those with `resolvedAt` empty. There is no admin
+screen.
+
+### Before the first real sale
+
+<!-- OURS (2026-12-19): the deploy gate now has Standard stages. -->
+The deploy gate (`ours/deploy/cloudflare/check-controlled-trial.py`, run by
+`pnpm run deploy` and by the workflow) allows Standard only through four
+exact stages: `closed` (today), `standard-recognise`, `standard-test-sales`
+and `standard-live-sales`. The rules, the recognition locks and the limits are
+in `ours/deploy/cloudflare/README.md` ("Hosted Standard stages"). The steps
+below use the local path (`pnpm run deploy`), because GitHub Actions is
+disabled for the repository. With Actions back, run "Deploy to Cloudflare
+(ours)" on `main` instead, ticking the matching sales box; first delete the
+`OURS_STRIPE_SECRET_KEY` repository secret or make it hold the key for that
+mode, because the workflow sends it on every deploy.
+
+Every deploy below: take a database backup first (`rollback.md`), have Docker
+running and Wrangler logged in, run from a clean checkout of `main` at the
+reviewed commit, `cd ours/deploy/cloudflare && pnpm install`, deploy when no
+post is due for 15 minutes, and wait for the cold start before checking.
+Every `vars` change goes through a pull request into `main` first. Each
+`wrangler secret put` or `delete` changes the running Worker at once and
+restarts the container (2 to 5 minutes, publishing interrupted), so do the
+secret steps back to back in one quiet window. The gate checks settings, not
+results: always do the check on the site that each step gives.
+
+Never roll back the Worker with `wrangler rollback`, `wrangler versions
+deploy` or the dashboard's Rollback: they skip the gate and can reopen sales
+or drop recognition. Roll back only as `ours/deploy/cloudflare/rollback.md`
+says.
+
+**Rehearsal on (`closed` → `standard-recognise` test → `standard-test-sales`)**
+
+1. In Stripe **test mode**, set up the product, price, webhook endpoint and
+   portal as in "Stripe dashboard setup".
+2. Store the test-mode secrets and the test lock. Sales stay closed, because
+   the deployed `vars` still say `OURS_TRIAL_ONLY=true` with no Standard
+   settings:
+
+   ```bash
+   pnpm exec wrangler secret put OURS_STRIPE_SECRET_KEY            # sk_test_ or rk_test_
+   pnpm exec wrangler secret put OURS_STRIPE_WEBHOOK_SECRET        # the test endpoint's whsec_
+   pnpm exec wrangler secret put OURS_STRIPE_PORTAL_CONFIGURATION  # optional, test-mode bpc_
+   pnpm exec wrangler secret put OURS_BILLING_REVIEW_EMAIL         # unless set as a var
+   pnpm exec wrangler secret put OURS_STANDARD_LOCK_TEST           # value: today's date
+   ```
+
+   From here a `closed` deploy is refused until the lock is deleted.
+3. Recognise first, no sales: add `"OURS_SCHEDULER_STANDARD_MODE": "test"`
+   to `vars` (keep `"OURS_TRIAL_ONLY": "true"`), merge, then
+   `pnpm run deploy`. It must print `Release gate passed: standard-recognise`.
+   Check the app starts and `/plan` offers no Standard checkout.
+4. Open test sales: in `vars` add `"OURS_STANDARD_TEST_SALES": "true"` and
+   change `"OURS_TRIAL_ONLY"` to `"false"`, merge, then
+
+   ```bash
+   STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy
+   ```
+
+   It must print `Release gate passed: standard-test-sales`. Then sign in as
+   a pilot business and open `/plan`: it must offer Standard at $29 with the
+   "Test payments" notice. If it doesn't, the stored key isn't in test mode
+   (the app then neither sells nor recognises): close sales as in the
+   emergency steps and fix the key before going on.
+5. Rehearse with a pilot business and a test card: buy, renew (test clock),
+   fail a renewal, fully refund, lose a dispute. Check access, the cancel in
+   Stripe, the review list and the email each time. Confirm with a test clock
+   what cancelling does to a draft renewal invoice in its first hour.
+
+**Rehearsal off (`standard-test-sales` → `standard-recognise` test)**
+
+1. In `vars` remove `OURS_STANDARD_TEST_SALES` and set `"OURS_TRIAL_ONLY":
+   "true"`; keep `OURS_SCHEDULER_STANDARD_MODE=test`. Merge, then
+   `pnpm run deploy` (no confirmation). It must print `standard-recognise`.
+   Rehearsal subscriptions are still applied.
+2. In Stripe test mode, cancel every rehearsal Standard subscription
+   immediately. Check each business loses Standard in the app, and that
+   Stripe lists no Standard subscription in test mode other than `canceled`
+   or `incomplete_expired`.
+3. Then either go live (below), or go back to `closed`:
+   `pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST`, remove
+   `OURS_SCHEDULER_STANDARD_MODE` from `vars`, merge, `pnpm run deploy`
+   (prints `closed`).
+
+**Live on (`standard-recognise` test → `standard-recognise` live → `standard-live-sales`)**
+
+Start from "Rehearsal off" step 2 done, with the review item above fixed.
+
+1. In Stripe **live mode**, set up the product, price, webhook endpoint and
+   portal as in "Stripe dashboard setup". Use a restricted live key with
+   write access to Subscriptions.
+2. Swap the secrets. Nothing sells meanwhile: the deployed `vars` still say
+   `OURS_TRIAL_ONLY=true`, and a live key without `OURS_STRIPE_ALLOW_LIVE`
+   turns billing off. Test-mode recognition stops here, which is why no test
+   subscription may be left.
+
+   ```bash
+   pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST
+   pnpm exec wrangler secret put OURS_STRIPE_SECRET_KEY            # sk_live_ or rk_live_
+   pnpm exec wrangler secret put OURS_STRIPE_WEBHOOK_SECRET        # the live endpoint's whsec_
+   pnpm exec wrangler secret put OURS_STRIPE_PORTAL_CONFIGURATION  # optional, live-mode bpc_
+   pnpm exec wrangler secret put OURS_STANDARD_LOCK_LIVE           # value: today's date
+   ```
+
+3. Recognise live, no sales: in `vars` set
+   `"OURS_SCHEDULER_STANDARD_MODE": "live"` and add
+   `"OURS_STRIPE_ALLOW_LIVE": "true"` (keep `"OURS_TRIAL_ONLY": "true"`),
+   merge, `pnpm run deploy`. It must print `standard-recognise`. Check the
+   app starts and `/plan` offers no Standard checkout.
+4. Open live sales: in `vars` add `"OURS_STANDARD_LIVE_SALES": "true"` and
+   change `"OURS_TRIAL_ONLY"` to `"false"`, merge, then
+
+   ```bash
+   STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
+   ```
+
+   It must print `Release gate passed: standard-live-sales`. Then sign in as
+   a pilot business and open `/plan`: it must offer Standard at $29 with no
+   "Test payments" notice. If it shows the notice or no offer, close sales at
+   once as in the emergency steps and check the key before anyone pays.
+
+From the first live subscription on, `OURS_STANDARD_LOCK_LIVE`,
+`OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true` and the
+live key stay for as long as anyone subscribes.
+
+**Emergency: sales off (either sales stage → `standard-recognise`)**
+
+1. In `vars` remove `OURS_STANDARD_TEST_SALES` or `OURS_STANDARD_LIVE_SALES`
+   and set `"OURS_TRIAL_ONLY": "true"`. Keep `OURS_SCHEDULER_STANDARD_MODE`,
+   `OURS_STRIPE_ALLOW_LIVE`, the key and the lock. Merge (or, if it can't
+   wait, deploy the commit from a branch and merge right after).
+2. `pnpm run deploy` with no confirmation. It must print
+   `standard-recognise`. Checkout closes once the new container is up (the
+   image build, then a minute or two). Existing subscribers keep being
+   applied.
+3. Never stop sales by removing `OURS_SCHEDULER_STANDARD_MODE`, deleting the
+   lock, rotating the key to the other mode, rolling back the Worker version,
+   or editing settings in the Cloudflare dashboard: each of those strands
+   subscribers, can reopen sales or, for the dashboard, has taken the site
+   down before.
+
+Known limits:
+
+- Test mode retries webhooks for only a few hours, so the 24-hour
+  `payment-unconfirmed` entries never appear in a sandbox rehearsal.
+- If `invoice.created` deliveries fail, Stripe can hold a renewal invoice for
+  up to 72 hours before charging it. Access pauses after the 3-hour grace and
+  comes back when the renewal is paid.
+- A customer who cancelled at period end can keep access for up to 3 hours
+  more if Stripe's `customer.subscription.deleted` arrives late.
+- If a refund of a month lands after Stripe has moved the subscription on to
+  the next month, nothing is cancelled: a `renewal-not-stopped` entry with
+  reason `earlier-period` asks a person to decide (OURS 2026-12-19).
+- Roll forward only once any billing review entry or `standardNoGraceAt`
+  value exists. An older image's start-up `db push` refuses to drop a table or
+  column holding data, and `start.sh` stops on that error, so the app would
+  not start. See `ours/deploy/cloudflare/rollback.md`.
+
+## Isolated scheduler tests
+
+<!-- OURS (2026-12-16): test-only monthly catalogue, separate from legacy Pro. -->
+
+Use a disposable local database with fictional businesses, no production
+bindings and no AI, search or publishing credentials. The default catalogue
+is unchanged. Set `OURS_SCHEDULER_TEST_ONLY=true` only in this isolated
+environment. `OURS_BILLING_MODE=test` simulates changes immediately without
+a card. The existing `stripe` mode requires a test key and webhook secret.
+The automated tests stub Stripe and sign fictional events locally. Do not
+use a live account. A live key, even with live payments allowed, or missing
+configuration closes new checkout with this flag. Autumn retains its own
+catalogue. Registration, trial admission and deployment settings do not change.
+
+The same Plan and usage screen and `PUT /ours/plan` serve both catalogues.
+The API's existing `monthlyPence` field holds cents when currency is USD.
+Use one fixed, licensed monthly price per product, quantity one. Never
+reuse the legacy Pro price or switch portal.
+
+| Test plan | USD per month | Channels | Monthly lookup key |
+| --- | ---: | ---: | --- |
+| Standard | 29 | 5 | `ours_plan_scheduler_standard_monthly` |
+| Team | 39 | 10 | `ours_plan_scheduler_team_monthly` |
+| Pro | 49 | 30 | `ours_plan_scheduler_pro_monthly` |
+| Ultimate | 99 | 100 | `ours_plan_scheduler_ultimate_monthly` |
+
+Prices and channels match the [official catalogue](https://postiz.com/pricing)
+and [upstream configuration](../../libraries/nestjs-libraries/src/database/prisma/subscriptions/pricing.ts)
+checked 16/12/2026. The public annual equivalents are rounded. The code lists
+annual totals of $278, $374, $470 and $950. Annual checkout stays disabled
+pending verification of actual invoices and the full renewal lifecycle.
+
+The existing local trial defaults to 14 days, three channels and 15 new
+channel schedules total. Switching on tests reuses the trial clock and usage.
+The paid test ceiling of 1,000,000 new channel schedules per billing month
+matches the upstream counter and is provisional. Keep the Calendar checks
+and provider restrictions. The scheduler trial and plans grant no generation,
+AI spend or paid search allowance. No other upstream benefits are implied.
+
+For a separately authorised Stripe sandbox, require the signed events above
+plus `checkout.session.async_payment_succeeded` and
+`checkout.session.async_payment_failed`. An unpaid completion binds the
+reservation. Only a fresh matching subscription and verified paid invoice
+can activate a plan. Test first purchase, monthly renewal, management and
+cancellation followed by a new purchase. Stripe plan switching and proration
+are excluded from this test.
+
+<!-- OURS (2026-12-17): exercise the Nest routes without the hosted stack. -->
+### Offline loopback rehearsal
+
+Use an empty environment with installed dependencies, a matching generated
+Prisma client and external networking denied. Allow only loopback and the
+private database socket. With PostgreSQL tools on PATH, run from the root
+in Bash. This creates a fresh cluster and removes it on exit.
+
+```bash
+(
+set -eu
+socket=$(mktemp -d /tmp/kn-db.XXXXXXXX)
+cleanup_checkout() {
+  if [ -f "$socket/pg/postmaster.pid" ]; then
+    pg_ctl -D "$socket/pg" -m fast -w stop
+  fi
+  if [ ! -f "$socket/pg/postmaster.pid" ]; then rm -rf -- "$socket"; fi
+}
+trap cleanup_checkout EXIT
+initdb -U localqa -A trust --no-locale -E UTF8 -D "$socket/pg"
+pg_ctl -D "$socket/pg" -l "$socket/server.log" -o "-h '' -k '$socket' -p 55737" -w start
+export DATABASE_URL="postgresql://localqa@localhost:55737/postgres?schema=checkout_test&host=$socket"
+node node_modules/prisma/build/index.js db push --skip-generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
+OURS_CHECKOUT_TEST_SOCKET="$socket" node node_modules/vitest/vitest.mjs run \
+  --config ours/vitest.config.mts --maxWorkers=1 apps/backend/src/ours/plan.http.spec.ts
+)
+```
+
+Require one passing test, zero skipped. The fixture mounts the real plan and
+webhook controllers, checkout guard and billing service on a random IPv4
+loopback port. It seeds a fictional admin, simulates their session and an
+empty channel list, and stubs Stripe API calls. No signup routes are mounted.
+It checks the trial-only block, one open page, signed expiry, unpaid return,
+raw-body signature rejection, paid activation and one debit after replay.
+It cannot be switched to hosted Stripe by supplying keys.
+
+<!-- OURS (2026-12-17): hosted scheduler return checks, pending separate approval. -->
+### Manual scheduler sandbox checks
+
+Use a fresh disposable database. Scheduler Stripe usage now includes a
+subscription digest in the monthly counter key. Old date-only test counters
+are not migrated. Keep signup and live checkout closed throughout.
+
+After separate approval, use Stripe-hosted **test** Checkout from an isolated
+copy of the normal app. Leave the controlled Cloudflare deployment untouched.
+
+1. Start with a separate local PostgreSQL database, Redis and Temporal.
+   Apply the same Prisma schema. **Before starting the app**, seed one
+   organisation and an activated LOCAL user with ADMIN membership as in
+   [the fixture](../../apps/backend/src/ours/plan.http.spec.ts). For normal
+   login use a controlled test address and a disposable password hashed with
+   the app’s `AuthService.hashPassword`. An empty installation allows its
+   first registration even with `DISABLE_REGISTRATION=true`.
+2. Use the [app setup](../../DEPLOYMENT.md) with fresh local bindings and
+   private session and encryption keys. Expose only loopback, for example
+   a trusted local HTTPS proxy at `https://localhost:8443` for frontend and
+   `/api` to Nest on port 3000 with the prefix stripped. Set `MAIN_URL`
+   and `FRONTEND_URL` to that origin and `NEXT_PUBLIC_BACKEND_URL` to its
+   `/api`. Keep other providers, publishing and public tunnels off.
+   Set `DISABLE_REGISTRATION=true`, `OURS_PUBLIC_TRIALS=false`,
+   `OURS_OWNER_INVITE=false`, `OURS_TRIAL_ONLY=true`,
+   `OURS_SCHEDULER_TEST_ONLY=true`, `OURS_BILLING_MODE=stripe` and
+   `OURS_STRIPE_ALLOW_LIVE=false`. Leave generic OAuth off.
+3. In a private terminal with the CLI authenticated to the **same isolated
+   sandbox** as the backend, start signed forwarding directly to Nest.
+   Keep the listener running. Do not capture its output.
+
+   ```bash
+   stripe listen --events-from @self \
+     --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,invoice.paid,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted \
+     --forward-to http://127.0.0.1:3000/ours/stripe/webhook
+   ```
+
+4. Inject only into the backend process the sandbox test key as
+   `OURS_STRIPE_SECRET_KEY` and that listener’s signing secret as
+   `OURS_STRIPE_WEBHOOK_SECRET`. Recheck both after a restart. Start the
+   app. Verify `GET /api/auth/can-register` returns `register: false`,
+   trial signup is closed and the seeded admin’s `PUT /api/ours/plan`
+   with `{"plan":"scheduler_standard"}` returns 403. After the catalogue
+   and tax checks below, restart this backend with `OURS_TRIAL_ONLY=false`.
+   Recheck signup. Require the test banner and four USD offers on `/plan`.
+   Choose Standard and check the returned Checkout link in the browser.
+   Expect signed deliveries to receive HTTP 200 and the app state to agree.
+5. For same-day repurchase, cancel immediately in the sandbox and wait for
+   the signed terminal update. For abandonment, return via Cancel, check the
+   guidance and blocked second attempt, then wait for expiry or run
+   `stripe checkout sessions expire "$TEST_SESSION_ID"` for precisely that
+   open test session. Require signed `checkout.session.expired`, refresh
+   and check the offers return. A successful CLI response alone is insufficient.
+6. Run renewal and period-end cancellation separately. Keep Stripe, app,
+   database and signing wall clocks aligned. Prefer real elapsed time.
+   Advancing only a Stripe test clock can put the end in the app’s future
+   or leave usage in the previous month. Never change the Mac clock or relax
+   signature validation. If clocks diverge, record these checks as pending.
+
+- [ ] Verify all four sandbox lookup keys, one USD monthly item and the
+  cancellation-only default portal. Confirm the approved tax settings
+  before paying. Compare `OURS_VAT_REGISTERED`, the displayed
+  `OURS_VAT_RATE`, price tax behaviour, product tax code and sandbox Tax
+  registrations. When enabled, check automatic tax, address collection,
+  tax added to the listed amount and the resulting invoice total. When
+  disabled, confirm no unexpected tax. Stop on any discrepancy.
+- [ ] Pay with a test card. Confirm the signed events, paid invoice,
+  correct channel cap and one Calendar allowance debit. Schedule
+  cancellation at period end. Check access continues without a second
+  purchase option. Confirm actual cancellation by webhook. Scheduling
+  must stop, billing management must remain available and the admin
+  must see the four offers again. Check a paused or unpaid subscription
+  cannot start a new purchase.
+- [ ] Open two tabs and request another plan. Confirm one Checkout for
+  the same customer. Abandon it and confirm only its signed expiry
+  releases the reservation. A browser return alone cannot do this.
+  Reconcile any unbound reservation manually before retrying.
+- [ ] Repeat with a decline and delayed payment. Check no access or new
+  Checkout while pending. Confirm payment, a distinct subscription,
+  one active bill, a fresh allowance even on the same day and a reset
+  on its next billing date. Replay the old invoice and cancellation,
+  then the new invoice. Usage and access must stay with the new plan.
+  Record only redacted results, including event delivery and totals.
+
+Set `OURS_TRIAL_ONLY=true` first to stop new purchases while keeping the test
+catalogue, webhook processing and management available. Resolve open sessions
+and cancel sandbox subscriptions before removing the scheduler flag. Stop
+forwarding and discard the isolated app, keys and database after reconciliation.
+Removing the flag stops new scheduler grants. Stored scheduler plans retain
+scheduling-only limits and their USD display, and terminal updates still apply.
+Do not mix legacy Stripe subscriptions into the disposable test database.

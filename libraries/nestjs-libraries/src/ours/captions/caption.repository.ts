@@ -101,8 +101,11 @@ export class CaptionRepository {
   // One week per organisation and start date. A failed week is reused for a
   // retry; two requests at once can only start one week (the unique index).
   // Returns null when the week is already being written or written.
-  async claimWeek(orgId: string, weekStart: string, timezone: string) {
-    const retry = await this._week.model.oursCaptionWeek.updateMany({
+  // Return the retry in the write itself. Losing a second read mustn't
+  // leave a WRITING row whose allowance the caller has already returned.
+  // null for a provider hold: failWeek must never decrement a local counter.
+  async claimWeek(orgId: string, weekStart: string, timezone: string, claimedPeriod: string | null) {
+    const [retry] = await this._week.model.oursCaptionWeek.updateManyAndReturn({
       where: {
         organizationId: orgId,
         weekStart,
@@ -110,17 +113,16 @@ export class CaptionRepository {
       },
       data: {
         status: OursCaptionWeekStatus.WRITING,
+        claimedPeriod,
         timezone,
         errorMessage: null,
         droppedCount: 0,
         startedAt: new Date(),
       },
+      select: WEEK_SELECT,
     });
-    if (retry.count === 1) {
-      return this._week.model.oursCaptionWeek.findFirst({
-        where: { organizationId: orgId, weekStart },
-        select: WEEK_SELECT,
-      });
+    if (retry) {
+      return retry;
     }
     try {
       return await this._week.model.oursCaptionWeek.create({
@@ -129,6 +131,7 @@ export class CaptionRepository {
           weekStart,
           timezone,
           status: OursCaptionWeekStatus.WRITING,
+          claimedPeriod,
         },
         select: WEEK_SELECT,
       });
@@ -158,19 +161,22 @@ export class CaptionRepository {
         text: string;
         facts: Prisma.InputJsonValue;
       }[];
-    }
+    },
+    startedAt: Date
   ) {
-    // all or nothing, and only while the week is still being written (a week
-    // that timed out stays failed)
+    // A retry reuses the week ID. Only the attempt that claimed it may
+    // finish or fail it, even when an older worker eventually returns.
     return this._transaction.model.$transaction(async (tx) => {
       const { count } = await tx.oursCaptionWeek.updateMany({
         where: {
           organizationId: orgId,
           id: weekId,
+          startedAt,
           status: OursCaptionWeekStatus.WRITING,
         },
         data: {
           status: OursCaptionWeekStatus.READY,
+          claimedPeriod: null,
           errorMessage: null,
           writer: body.writer,
           droppedCount: body.droppedCount,
@@ -192,14 +198,42 @@ export class CaptionRepository {
     });
   }
 
-  failWeek(orgId: string, weekId: string, errorMessage: string) {
-    return this._week.model.oursCaptionWeek.updateMany({
-      where: {
+  failWeek(orgId: string, weekId: string, errorMessage: string, startedAt: Date) {
+    // The poller and the writer can both see a failure. Only the one that
+    // changes this attempt to FAILED can return its week. A counter error
+    // rolls back both changes so a later poll can still recover the week.
+    return this._transaction.model.$transaction(async (tx) => {
+      const where = {
         organizationId: orgId,
         id: weekId,
+        startedAt,
         status: OursCaptionWeekStatus.WRITING,
-      },
-      data: { status: OursCaptionWeekStatus.FAILED, errorMessage },
+      };
+      const attempt = await tx.oursCaptionWeek.findFirst({
+        where,
+        select: { claimedPeriod: true },
+      });
+      if (!attempt) {
+        return { count: 0 };
+      }
+      const failed = await tx.oursCaptionWeek.updateMany({
+        where,
+        data: { status: OursCaptionWeekStatus.FAILED, errorMessage, claimedPeriod: null },
+      });
+      // Older rows have no proof of a claim. Never infer a period from
+      // today's plan, which may have renewed or replaced a trial.
+      if (failed.count === 1 && attempt.claimedPeriod) {
+        await tx.oursUsageCounter.updateMany({
+          where: {
+            organizationId: orgId,
+            period: attempt.claimedPeriod,
+            metric: 'captionWeeks',
+            used: { gt: 0 },
+          },
+          data: { used: { decrement: 1 } },
+        });
+      }
+      return failed;
     });
   }
 
@@ -307,11 +341,29 @@ export class CaptionRepository {
     });
   }
 
-  // Content engine E1: why the owner rejected it (optional, while rejected)
-  setRejectReason(orgId: string, id: string, reason: string) {
-    return this.whileStatus(orgId, id, OursCaptionStatus.REJECTED, {
-      rejectReason: reason,
+  // Content engine E1: why the owner rejected it (optional, while rejected).
+  // Only a changed reason adds evidence, even on simultaneous taps.
+  // Include empty reasons explicitly because Prisma excludes null from 'not'.
+  async setRejectReason(orgId: string, id: string, reason: string) {
+    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
+      where: {
+        organizationId: orgId,
+        id,
+        status: OursCaptionStatus.REJECTED,
+        OR: [{ rejectReason: null }, { rejectReason: { not: reason } }],
+      },
+      data: { rejectReason: reason },
     });
+    if (count === 1) {
+      return 'changed' as const;
+    }
+    // A retry that changed nothing may now see a newer answer from another
+    // tab. Refresh the week without overwriting it. Restored posts still fail.
+    const rejected = await this._draft.model.oursCaptionDraft.findFirst({
+      where: { organizationId: orgId, id, status: OursCaptionStatus.REJECTED },
+      select: { id: true },
+    });
+    return rejected ? ('unchanged' as const) : null;
   }
 
   // Takes one of the caption's AI rewrites before the (billed) call is made,

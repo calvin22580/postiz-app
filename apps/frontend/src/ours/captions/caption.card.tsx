@@ -1,22 +1,47 @@
 'use client';
 // OURS: one post on the review screen. While it waits for the owner it can be
-// approved, edited, rewritten or rejected; a rejected post can be brought
-// back; an approved post is scheduled and no longer changes here.
-import { FC, useEffect, useRef, useState } from 'react';
+// approved, edited, rewritten, rejected or copied; a rejected post can be
+// brought back; an approved post is scheduled and no longer changes here, but
+// its card follows what happens to it in the calendar (moved, sent, deleted).
+import { FC, type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import type { Caption, CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { approvedState, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { CaptionGraphic } from '@gitroom/frontend/ours/graphics/caption.graphic';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 
+// The sticker on an approved post's card, by where it stands.
+const APPROVED_STICKER: Record<ApprovedState, string> = {
+  scheduled: 'Approved and scheduled',
+  sent: 'Gone out',
+  failed: 'Didn’t go out',
+  draft: 'Back in drafts',
+  deleted: 'Deleted in your calendar',
+};
+
 export const PLATFORMS: Record<Caption['platform'], { label: string }> = {
   facebook: { label: 'Facebook' },
   instagram: { label: 'Instagram' },
   linkedin: { label: 'LinkedIn' },
+  x: { label: 'X' },
+  threads: { label: 'Threads' },
+  bluesky: { label: 'Bluesky' },
+  gmb: { label: 'Google Business Profile' },
+  pinterest: { label: 'Pinterest' },
+  tumblr: { label: 'Tumblr' },
+  mastodon: { label: 'Mastodon' },
+  telegram: { label: 'Telegram' },
+  discord: { label: 'Discord' },
 };
+
+// "a Facebook channel", "an Instagram channel", "an X channel"
+export const aPlatform = (platform: Caption['platform']) =>
+  `${/^[aeiou]|^x$/i.test(PLATFORMS[platform].label) ? 'an' : 'a'} ${PLATFORMS[platform].label}`;
 
 const NOTE_MAX = 300;
 
@@ -24,15 +49,17 @@ export const SecondaryButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  ref?: Ref<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children }) => (
+}> = ({ onClick, disabled, testId, children, ref }) => (
   <button
+    ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'h-[38px] px-[16px] rounded-full border-[2px] border-newBorder text-[14px] font-[600] whitespace-nowrap hover:bg-newBgColorInner',
+      'min-h-[38px] py-[6px] px-[16px] rounded-full border-[2px] border-newBorder text-[14px] font-[600] leading-[1.4] [overflow-wrap:anywhere] hover:bg-newBgColorInner',
       disabled && 'opacity-60'
     )}
   >
@@ -44,15 +71,17 @@ export const PrimarySmallButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  ref?: Ref<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children }) => (
+}> = ({ onClick, disabled, testId, children, ref }) => (
   <button
+    ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
     data-testid={testId}
     className={clsx(
-      'h-[38px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[600]',
+      'min-h-[38px] py-[6px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px] font-[600] [overflow-wrap:anywhere]',
       disabled && 'opacity-60'
     )}
   >
@@ -67,27 +96,64 @@ const describeDetails = (details: string[]) => {
 
 type Mode = 'view' | 'edit' | 'rewrite';
 
+// "Copy text": the words that were copied, and whether the browser copied
+// them or the owner has to (no clipboard, or permission refused)
+type Copied = { text: string; outcome: 'copied' | 'manual' };
+
+// Only one card can describe what the owner last copied in this week.
+export type CaptionCopy = { id: string; clear: () => void };
+
+// Where a post goes when the owner approves it
+export interface Destination {
+  channelId: string;
+  channelName: string;
+  // the owner's own account, not a Sandbox channel
+  real: boolean;
+  // what has to be picked from the channel's own list first ("Discord
+  // channel", "board"), and what was picked
+  chooseLabel?: string;
+  choice?: string;
+}
+
 export const CaptionCard: FC<{
   caption: Caption;
-  week: Pick<CaptionWeek, 'demoRewrites'>;
-  channelId: string | null;
-  channelName: string | null;
+  week: Pick<CaptionWeek, 'demoRewrites' | 'demo'>;
+  destination: Destination | null;
+  // real channels are on, so a post with no channel can say how to get one
+  canConnect: boolean;
+  // no approval destination is available, so drafts are copied manually
+  manualOnly?: boolean;
+  approvingAll?: boolean;
   brandVersion: string;
-  onChanged: () => void;
-}> = ({ caption, week, channelId, channelName, brandVersion, onChanged }) => {
+  latestCopy: { current: CaptionCopy | null };
+  onChanged: () => void | Promise<unknown>;
+}> = ({
+  caption, week, destination, canConnect, manualOnly = false, approvingAll = false,
+  brandVersion, latestCopy, onChanged,
+}) => {
   const fetch = useFetch();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState(caption.text);
   const [note, setNote] = useState('');
+  // counted the platform's way (on X an emoji counts as two)
+  const draftLength = countLength(caption.platform, draft.trim());
   const approved = caption.status === 'APPROVED';
   const rejected = caption.status === 'REJECTED';
+  // A refreshed allowance can run out while the rewrite panel is open.
+  const canRewrite = caption.rewritesLeft > 0;
   // the Approved sticker slaps on only when the owner approves it here, not
   // every time the page loads
   const firstStatus = useRef(caption.status);
   const justApproved = approved && firstStatus.current !== 'APPROVED';
-  const goesOut = newDayjs(caption.scheduledFor).format('ddd L [at] LT');
+  // an approved post's time and state come from the calendar
+  const standing = approvedState(caption);
+  const shownAt = approved ? standing.at : caption.scheduledFor;
+  const when = newDayjs(shownAt).format('ddd L [at] LT');
+  // Sandbox wording only when the calendar says so; otherwise words that
+  // are true for any channel
+  const sandbox = !!caption.calendar?.sandbox;
   const platform = PLATFORMS[caption.platform];
   // Milestone 6: UK dates are shown apart from profile facts, with their source
   const ukDates = caption.facts.filter((f) => f.field === 'seasonal');
@@ -99,6 +165,126 @@ export const CaptionCard: FC<{
     if (caption.status !== 'PENDING_APPROVAL') setMode('view');
   }, [caption.status]);
 
+  // OURS (2026-12-15): Edit and Rewrite replace the activated button.
+  // Keep keyboard users on this draft, unless they moved on during a save.
+  const keyboardAction = useRef(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const copyControl = useRef<HTMLButtonElement>(null);
+  // A late channel response can move Copy text between the header and
+  // the action row. Follow it only when the displaced button had focus.
+  const copyHadFocus = useRef(false);
+  const attachCopy = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) copyHadFocus.current = copyControl.current === document.activeElement;
+    copyControl.current = button;
+  }, []);
+  useLayoutEffect(() => {
+    if (copyHadFocus.current && document.activeElement === document.body) copyControl.current?.focus();
+    copyHadFocus.current = false;
+  });
+  useLayoutEffect(() => {
+    if (keyboardAction.current && document.activeElement === document.body) {
+      const target = mode === 'view'
+        ? copyControl.current
+        : panel.current?.querySelector<HTMLElement>('textarea, input:enabled, button:enabled');
+      target?.focus();
+    }
+    keyboardAction.current = false;
+  }, [mode]);
+
+  // "Copy text" puts the saved words, exactly as shown, on the clipboard for
+  // the owner to paste into a social app or the calendar. It only touches the
+  // clipboard: nothing is sent, saved, approved or scheduled.
+  const textRef = useRef<HTMLParagraphElement>(null);
+  const [copied, setCopied] = useState<Copied | null>(null);
+  // a new version, an edit or rewrite, or a new status: an earlier copy says
+  // nothing about the words now on screen, even if it is still on its way
+  useEffect(() => {
+    setCopied(null);
+    return () => {
+      if (latestCopy.current?.id === caption.id) latestCopy.current = null;
+    };
+  }, [latestCopy, caption.id, caption.text, caption.status, mode]);
+  const copyShown = copied?.text === caption.text ? copied : null;
+  // on a real account, approving schedules the post; otherwise the owner
+  // schedules it in the calendar themselves
+  const inCalendar = !destination?.real;
+
+  // the browser wouldn't copy: select the words for the owner to copy
+  const selectText = () => {
+    const selection = window.getSelection?.();
+    if (!textRef.current || !selection) return;
+    const range = document.createRange();
+    range.selectNodeContents(textRef.current);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  };
+
+  const copyText = async () => {
+    const text = caption.text;
+    latestCopy.current?.clear();
+    const attempt = { id: caption.id, clear: () => setCopied(null) };
+    latestCopy.current = attempt;
+    let outcome: Copied['outcome'] = 'copied';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      outcome = 'manual';
+    }
+    if (latestCopy.current !== attempt) return;
+    if (outcome === 'manual') selectText();
+    setCopied({ text, outcome });
+  };
+
+  // Put the real next step first. A Sandbox approval only tests scheduling.
+  const CopyButton = inCalendar ? PrimarySmallButton : SecondaryButton;
+  const ApproveButton = inCalendar ? SecondaryButton : PrimarySmallButton;
+  const copyButton = (
+    <CopyButton ref={attachCopy} testId="caption-copy" disabled={!!busy} onClick={copyText}>
+      Copy text
+    </CopyButton>
+  );
+  // OURS (2026-12-15): keep one live region beside the action. In the
+  // compact grid it sits below the platform. When the card has less room
+  // in text units, wrap the action below the labels and reserve space for
+  // “Copied.” even while empty. Refusal instructions get their own row.
+  const manualDraft = manualOnly && caption.status === 'PENDING_APPROVAL';
+  const headerCopy = manualDraft && mode === 'view' && caption.notInProfile.length === 0;
+  const manualFallback = copyShown?.outcome === 'manual';
+  const copyStatus = (
+    <p
+      role="status"
+      data-testid="caption-copy-status"
+      data-outcome={copyShown?.outcome}
+      className={clsx(
+        'text-[13px] leading-[1.5]',
+        !manualDraft && (copyShown ? 'basis-full' : 'sr-only'),
+        manualDraft && (manualFallback ? 'basis-full' : 'min-h-[1.5em] flex-[1_1_4em]'),
+        headerCopy && (manualFallback ? 'col-span-full row-start-3 mt-[12px]' : 'col-start-1 row-start-2')
+      )}
+    >
+      {copyShown && (
+        <CopyNote outcome={copyShown.outcome} inCalendar={inCalendar && !manualOnly} manualOnly={manualOnly} />
+      )}
+    </p>
+  );
+  // OURS (2026-12-15): offer the saved words before the graphic, but
+  // always let the owner see any details to check before copying.
+  const manualCopy = manualDraft && mode === 'view' && (
+    <>
+      <button
+        type="button"
+        ref={attachCopy}
+        data-testid="caption-copy"
+        onClick={copyText}
+        disabled={!!busy}
+        className="row-start-1 row-span-2 col-start-2 min-h-[44px] rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white disabled:opacity-60"
+      >
+        Copy text
+      </button>
+      {copyStatus}
+    </>
+  );
+
   const act = async (
     kind: NonNullable<typeof busy>,
     path: string,
@@ -107,21 +293,31 @@ export const CaptionCard: FC<{
   ) => {
     setBusy(kind);
     setError(null);
-    const res = await fetch(`/ours/captions/${caption.id}/${path}`, init);
-    setBusy(null);
-    if (!res.ok) {
-      setError((await readError(res)) || fallback);
+    try {
+      const res = await fetch(`/ours/captions/${caption.id}/${path}`, init);
+      if (!res.ok) {
+        setError((await readError(res)) || fallback);
+        return false;
+      }
+      // Keep the old words unavailable while the week reloads after a save.
+      await onChanged();
+      return true;
+    } catch {
+      setError('We couldn’t confirm the change. Reload this page to check your post.');
       return false;
+    } finally {
+      setBusy(null);
     }
-    onChanged();
-    return true;
   };
 
   const approve = () =>
     act(
       'approve',
       'approve',
-      { method: 'POST', body: JSON.stringify({ integrationId: channelId }) },
+      {
+        method: 'POST',
+        body: JSON.stringify({ integrationId: destination?.channelId, choice: destination?.choice }),
+      },
       'We couldn’t approve this post. Please try again.'
     );
 
@@ -161,33 +357,56 @@ export const CaptionCard: FC<{
     );
 
   const header = (
-    <div className="flex items-center justify-between gap-[12px] flex-wrap">
-      <div className="flex items-center gap-[10px]">
+    <div className={headerCopy
+      ? 'flex flex-wrap items-center gap-x-[12px] gap-y-[8px] [@container(min-width:14em)]:grid [@container(min-width:14em)]:gap-y-0 grid-cols-[minmax(min-content,1fr)_auto]'
+      : 'flex items-center justify-between gap-[12px] flex-wrap'}>
+      <div className={clsx('flex flex-wrap items-center gap-x-[10px]', manualDraft ? 'basis-full gap-y-[4px]' : 'gap-y-[10px]')}>
         <img
           src={`/icons/platforms/${caption.platform}.png`}
           alt=""
           className={clsx('h-[24px] w-[24px] rounded-full', rejected && 'grayscale')}
         />
         <span className="text-[15px] font-[600]">{platform.label}</span>
-        <span className="text-[14px] text-textItemBlur">
-          {newDayjs(caption.scheduledFor).format('HH:mm')}
-        </span>
+        {manualDraft && (
+          <span data-testid="caption-status" className="text-[13px] text-textItemBlur">
+            {mode === 'view' ? 'Saved draft' : 'Draft'}
+          </span>
+        )}
+        {(!manualOnly || approved) && (
+          <span className="text-[14px] text-textItemBlur">
+            {newDayjs(shownAt).format('HH:mm')}
+          </span>
+        )}
+        {/* the privacy policy and terms promise AI drafts are labelled */}
+        {!week.demo && (
+          <span className="text-[13px] text-textItemBlur" data-testid="caption-written-by-ai">
+            · Written by AI
+          </span>
+        )}
         {caption.editedAt && !rejected && (
           <span className="text-[13px] text-textItemBlur" data-testid="caption-edited">
             · Edited by you
           </span>
         )}
       </div>
-      <span
-        data-testid="caption-status"
-        className={clsx(
-          'k-sticker',
-          approved ? 'k-sticker-ok' : rejected ? 'k-sticker-off' : 'k-sticker-wait',
-          justApproved && 'k-sticker-slap'
-        )}
-      >
-        {approved ? 'Approved and scheduled' : rejected ? 'Rejected' : 'Waiting for your approval'}
-      </span>
+      {manualDraft ? (
+        caption.notInProfile.length === 0 && manualCopy
+      ) : (
+        <span
+          data-testid="caption-status"
+          className={clsx(
+            'k-sticker',
+            approved ? 'k-sticker-ok' : rejected ? 'k-sticker-off' : 'k-sticker-wait',
+            justApproved && 'k-sticker-slap'
+          )}
+        >
+          {approved
+            ? APPROVED_STICKER[standing.state]
+            : rejected
+              ? 'Rejected'
+              : 'Waiting for your approval'}
+        </span>
+      )}
     </div>
   );
 
@@ -240,7 +459,9 @@ export const CaptionCard: FC<{
           </div>
         </div>
         <div className="flex items-center justify-between gap-[12px] flex-wrap">
-          <span className="text-[13px] text-textItemBlur">This post won’t be scheduled.</span>
+          <span className="text-[13px] text-textItemBlur">
+            {manualOnly ? 'Set aside until you bring it back.' : 'This post won’t be scheduled.'}
+          </span>
           <SecondaryButton
             testId="caption-restore"
             disabled={!!busy}
@@ -262,17 +483,20 @@ export const CaptionCard: FC<{
 
   return (
     <article
-      className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]"
+      onClickCapture={(event) => { keyboardAction.current = event.detail === 0; }}
+      className={clsx(
+        'flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]',
+        manualDraft && '[container-type:inline-size] break-words [&_select]:min-h-[1.5em] [&_label:has(>select)]:min-w-min'
+      )}
       data-testid="caption-card"
       data-platform={caption.platform}
       data-status={caption.status}
     >
       {header}
-      <div className="flex gap-[20px] mobile:flex-col">
-        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
+      <div className="flex flex-row-reverse gap-[20px] mobile:flex-col">
         <div className="flex flex-1 flex-col gap-[14px] min-w-0">
           {mode === 'edit' ? (
-            <div className="flex flex-col gap-[8px]">
+            <div ref={panel} className="flex flex-col gap-[8px]">
               <label className="sr-only" htmlFor={`caption-edit-${caption.id}`}>
                 Post text
               </label>
@@ -287,14 +511,14 @@ export const CaptionCard: FC<{
               <span
                 className={clsx(
                   'self-end text-[12px]',
-                  draft.trim().length > caption.maxLength ? 'text-red-500' : 'text-textItemBlur'
+                  draftLength > caption.maxLength ? 'text-red-500' : 'text-textItemBlur'
                 )}
               >
-                {draft.trim().length.toLocaleString('en-GB')} / {caption.maxLength.toLocaleString('en-GB')}
+                {draftLength.toLocaleString('en-GB')} / {caption.maxLength.toLocaleString('en-GB')}
               </span>
             </div>
           ) : (
-            <p className="whitespace-pre-wrap text-[15px] leading-[1.6]" data-testid="caption-text">
+            <p ref={textRef} className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-[1.6]" data-testid="caption-text">
               {caption.text}
             </p>
           )}
@@ -325,9 +549,9 @@ export const CaptionCard: FC<{
               className="flex flex-col gap-[8px] rounded-[10px] border border-newBorder p-[12px]"
             >
               <span className="text-[13px] text-textItemBlur">
-                This is a new version. Approve it as usual, or go back to the earlier one:
+                This is a new version. {manualOnly ? 'Copy it when you’re ready' : 'Approve it as usual'}, or go back to the earlier one:
               </span>
-              <p className="whitespace-pre-wrap text-[14px] leading-[1.5] text-textItemBlur" data-testid="caption-previous-text">
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px] leading-[1.5] text-textItemBlur" data-testid="caption-previous-text">
                 {caption.previousText}
               </p>
               <div>
@@ -342,17 +566,23 @@ export const CaptionCard: FC<{
               data-testid="caption-check-note"
               className="rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
             >
-              Check before approving: {describeDetails(caption.notInProfile)}{' '}
+              {manualOnly ? 'Check before sharing:' : 'Check before approving:'}{' '}
+              {describeDetails(caption.notInProfile)}{' '}
               {caption.notInProfile.length === 1 ? 'isn’t' : 'aren’t'} in your business profile.
               That’s fine if it’s true.
             </div>
           )}
+          {caption.notInProfile.length > 0 && manualCopy && (
+            <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
+          )}
         </div>
+        <CaptionGraphic caption={caption} brandVersion={brandVersion} onChanged={onChanged} />
       </div>
 
       {mode === 'rewrite' && (
         <div
           className="flex flex-col gap-[10px] rounded-[10px] border border-newBorder bg-newBgColorInner p-[14px]"
+          ref={panel}
           data-testid="caption-rewrite-panel"
         >
           <label className="flex flex-col gap-[6px]">
@@ -363,20 +593,20 @@ export const CaptionCard: FC<{
               onChange={(e) => setNote(e.target.value)}
               placeholder="For example: shorter, more relaxed, mention it’s family-run"
               data-testid="caption-rewrite-note"
-              disabled={week.demoRewrites}
-              className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px] outline-none focus:border-btnPrimary"
+              disabled={week.demoRewrites || !canRewrite}
+              className="min-h-[38px] min-w-0 rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px] outline-none focus:border-btnPrimary"
             />
           </label>
           <p className="text-[13px] leading-[1.5] text-textItemBlur">
             {week.demoRewrites
               ? 'Demo mode: no AI service is connected, so you’ll get another prepared version of this post, and notes can’t be used.'
-              : 'We only use details from your business profile. To mention something new, add it to your profile first.'}{' '}
+              : 'Add new business details to your profile before asking for a rewrite.'}{' '}
             {caption.rewritesLeft === 1
               ? '1 new version left for this post.'
               : `${caption.rewritesLeft} new versions left for this post.`}
           </p>
           <div className="flex gap-[10px] flex-wrap">
-            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy}>
+            <PrimarySmallButton testId="caption-rewrite-go" onClick={rewrite} disabled={!!busy || !canRewrite}>
               {busy === 'rewrite' ? 'Writing a new version…' : 'Write a new version'}
             </PrimarySmallButton>
             <SecondaryButton onClick={() => setMode('view')} disabled={busy === 'rewrite'}>
@@ -393,20 +623,14 @@ export const CaptionCard: FC<{
       )}
 
       {approved ? (
-        <div className="flex flex-col gap-[2px]">
-          <p className="text-[15px] font-[600]" data-testid="caption-goes-out">
-            Goes out {goesOut}
-          </p>
-          <p className="text-[13px] text-textItemBlur">
-            Scheduled on a Sandbox channel (test only). It will not be published to any real account.
-          </p>
-        </div>
+        <ApprovedLine state={standing.state} when={when} sandbox={sandbox} />
       ) : mode === 'edit' ? (
-        <div className="flex gap-[10px] flex-wrap">
+        // Keep a focused Cancel from becoming Approve when the panel closes.
+        <div key="edit-actions" className="flex gap-[10px] flex-wrap">
           <PrimarySmallButton
             testId="caption-edit-save"
             onClick={save}
-            disabled={!!busy || !draft.trim() || draft.trim().length > caption.maxLength}
+            disabled={!!busy || !draft.trim() || draftLength > caption.maxLength}
           >
             {busy === 'save' ? 'Saving…' : 'Save changes'}
           </PrimarySmallButton>
@@ -417,11 +641,17 @@ export const CaptionCard: FC<{
       ) : (
         mode === 'view' && (
           <div className="flex gap-[10px] flex-wrap">
-            {channelId && (
-              <PrimarySmallButton testId="caption-approve" onClick={approve} disabled={!!busy}>
-                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${channelName}`}
-              </PrimarySmallButton>
+            {!manualDraft && inCalendar && copyButton}
+            {destination && (
+              <ApproveButton
+                testId="caption-approve"
+                onClick={approve}
+                disabled={approvingAll || !!busy || (!!destination.chooseLabel && !destination.choice)}
+              >
+                {busy === 'approve' ? 'Scheduling…' : `Approve and schedule on ${destination.channelName}`}
+              </ApproveButton>
             )}
+            {!manualDraft && !inCalendar && copyButton}
             <SecondaryButton
               testId="caption-edit"
               disabled={!!busy}
@@ -435,13 +665,13 @@ export const CaptionCard: FC<{
             </SecondaryButton>
             <SecondaryButton
               testId="caption-rewrite"
-              disabled={!!busy || caption.rewritesLeft < 1}
+              disabled={!!busy || !canRewrite}
               onClick={() => {
                 setError(null);
                 setMode('rewrite');
               }}
             >
-              {caption.rewritesLeft < 1 ? 'No rewrites left' : 'Rewrite'}
+              {canRewrite ? 'Rewrite' : 'No rewrites left'}
             </SecondaryButton>
             <SecondaryButton
               testId="caption-reject"
@@ -452,9 +682,83 @@ export const CaptionCard: FC<{
             >
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </SecondaryButton>
+            {destination?.chooseLabel && !destination.choice && (
+              <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-choose-first">
+                Choose a {destination.chooseLabel} under “Where posts go” to approve this post.
+              </span>
+            )}
+            {!destination && canConnect && (
+              <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-no-channel">
+                Connect {aPlatform(caption.platform)} channel from your calendar to approve this post.
+              </span>
+            )}
+            {!manualDraft && copyStatus}
           </div>
         )
       )}
     </article>
+  );
+};
+
+// What "Copy text" did. When approving won't schedule the post on the owner's
+// own account, it says how to schedule it in the calendar.
+const CopyNote: FC<{
+  outcome: Copied['outcome'];
+  inCalendar: boolean;
+  manualOnly: boolean;
+}> = ({ outcome, inCalendar, manualOnly }) => {
+  const calendar = (
+    <Link href="/launches" prefetch={false} className="underline">
+      your calendar
+    </Link>
+  );
+  if (outcome === 'copied') {
+    return inCalendar ? (
+      <>Copied. To share it, paste it into a new post in {calendar}, then choose an account and a time.</>
+    ) : (
+      <>Copied.</>
+    );
+  }
+  if (manualOnly) {
+    return <>Your browser didn’t let us copy it. Select the words in this draft and copy them yourself.</>;
+  }
+  return inCalendar ? (
+    <>
+      Your browser didn’t let us copy it. Select the words above and copy them yourself, then paste them into a new
+      post in {calendar}.
+    </>
+  ) : (
+    <>Your browser didn’t let us copy it. Select the words above and copy them yourself.</>
+  );
+};
+
+// What happened to an approved post, in the owner's words. Changes to it are
+// made in the calendar.
+const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }> = ({ state, when, sandbox }) => {
+  const line = {
+    scheduled: `Goes out ${when}`,
+    sent: `Went out ${when}`,
+    failed: `Didn’t go out on ${when}`,
+    draft: 'Moved back to drafts in your calendar',
+    deleted: 'Deleted in your calendar',
+  }[state];
+  const detail = {
+    scheduled: sandbox
+      ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
+      : 'You can still change or cancel it in your calendar before then.',
+    sent: sandbox
+      ? 'Recorded on a Sandbox channel (test only). Nothing was published to any real account.'
+      : 'You’ll see how it did on What worked.',
+    failed: 'Something went wrong when it was due. Open it in your calendar to see what happened and try again.',
+    draft: 'It won’t go out unless you schedule it again in your calendar.',
+    deleted: 'It won’t go out.',
+  }[state];
+  return (
+    <div className="flex flex-col gap-[2px]" data-testid="caption-approved" data-state={state}>
+      <p className="text-[15px] font-[600]" data-testid="caption-goes-out">
+        {line}
+      </p>
+      <p className="text-[13px] text-textItemBlur">{detail}</p>
+    </div>
   );
 };

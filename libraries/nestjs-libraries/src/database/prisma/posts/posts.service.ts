@@ -49,6 +49,8 @@ import {
 } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting'; // OURS (2026-11-16): approval gate, see UPSTREAM_PATCHES.md
+import type { CalendarWrite } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository'; // OURS (2026-12-12): calendar write boundary
+import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): calendar write boundary
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -552,12 +554,18 @@ export class PostsService {
     });
   }
 
+  // OURS (2026-12-15): public previews are separate from signed-in reads.
+  getPublicPreview(id: string) {
+    return this._postRepository.getPublicPreview(id);
+  }
+
   async getPostsRecursively(
     id: string,
     includeIntegration = false,
-    orgId?: string,
+    orgId: string,
     isFirst?: boolean
   ): Promise<PostWithConditionals[]> {
+    if (!orgId) return []; // OURS (2026-12-15): no unscoped recursion
     const post = await this._postRepository.getPost(
       id,
       includeIntegration,
@@ -602,7 +610,7 @@ export class PostsService {
     return this._postRepository.searchPosts(orgId, query);
   }
 
-  async updateMedia(id: string, imagesList: any[], convertToJPEG = false) {
+  async updateMedia(id: string, imagesList: any[], convertToJPEG = false, persist = true, orgId?: string) { // OURS (2026-12-17): scope automatic media refresh
     try {
       let imageUpdateNeeded = false;
       const getImageList = await Promise.all(
@@ -703,10 +711,10 @@ export class PostsService {
           })
       );
 
-      if (imageUpdateNeeded) {
+      if (imageUpdateNeeded && persist) { // OURS (2026-12-15): keep the version read by the editor
         await this._postRepository.updateImages(
           id,
-          JSON.stringify(getImageList)
+          JSON.stringify(getImageList), orgId // OURS (2026-12-17): protect an approved photo
         );
       }
 
@@ -844,7 +852,9 @@ export class PostsService {
           image: await this.updateMedia(
             post.id,
             JSON.parse(post.image || '[]'),
-            convertToJPEG
+            convertToJPEG,
+            posts[0].creationMethod !== 'MCP' && post.creationMethod !== 'MCP', // OURS (2026-12-15): no write on assistant reads, including replies
+            post.organizationId // OURS (2026-12-17): protect approved media on editor reads
           ),
         }))
       ),
@@ -1226,7 +1236,8 @@ export class PostsService {
     orgId: string,
     body: CreatePostDto,
     creationMethod: CreationMethod,
-    keepGroup = false
+    keepGroup = false,
+    calendar?: CalendarWrite<CreatePostDto['posts'][number]> // OURS (2026-12-12): calendar only
   ): Promise<any[]> {
     assertDirectPostingAllowed(creationMethod, body.type); // OURS (2026-11-16): posts from the API, CLI and MCP need the owner's approval (drafts only)
     const postList = [];
@@ -1282,7 +1293,7 @@ export class PostsService {
         content: removeLinks ? stripLinks(updateContent[i]) : updateContent[i],
       }));
 
-      const { posts } = await this._postRepository.createOrUpdatePost(
+      const write = (tx?: Prisma.TransactionClient) => this._postRepository.createOrUpdatePost( // OURS (2026-12-12): commit one channel
         body.type,
         orgId,
         body.type === 'now'
@@ -1293,8 +1304,10 @@ export class PostsService {
         creationMethod,
         body.inter,
         keepGroup,
-        batchId
+        batchId,
+        tx // OURS (2026-12-12): commit one channel
       );
+      const { posts } = calendar ? await calendar(post, write) : await write(); // OURS (2026-12-12): before any follow-up work
 
       if (!posts?.length) {
         return [] as any[];
@@ -1528,7 +1541,7 @@ export class PostsService {
     }
 
     const state: State = status === 'draft' ? 'DRAFT' : 'QUEUE';
-    await this._postRepository.changeState(id, state);
+    await this._postRepository.changeState(id, state, undefined, undefined, orgId); // OURS (2026-12-17): check public scheduling for this workspace
 
     try {
       await this.startWorkflow(
@@ -1546,9 +1559,11 @@ export class PostsService {
     orgId: string,
     id: string,
     date: string,
-    action: 'schedule' | 'update' = 'schedule'
+    action: 'schedule' | 'update' = 'schedule',
+    calendar?: CalendarWrite<Post> // OURS (2026-12-12): signed-in reschedules
   ) {
     const getPostById = await this._postRepository.getPostById(id, orgId);
+    if (calendar && !getPostById) throw new NotFoundException('Post not found'); // OURS (2026-12-12): no retry outside this organisation
     const queued = getPostById.state === 'QUEUE';
 
     if (queued && action !== 'schedule' && dayjs(date).isBefore(dayjs())) {
@@ -1559,13 +1574,15 @@ export class PostsService {
 
     // schedule: Set status to QUEUE and change date (reschedule the post)
     // update: Just change the date without changing the status
-    const newDate = await this._postRepository.changeDate(
+    const write = (tx?: Prisma.TransactionClient) => this._postRepository.changeDate( // OURS (2026-12-12): use the same state as the retry check
       orgId,
       id,
       date,
       getPostById.state === 'DRAFT',
-      action
+      action,
+      tx // OURS (2026-12-12): signed-in reschedules
     );
+    const newDate = calendar ? await calendar(getPostById, write) : await write(); // OURS (2026-12-12): before starting a workflow
 
     // A scheduled post always waits for its new date
     if (action === 'schedule' || queued) {
@@ -1743,10 +1760,7 @@ export class PostsService {
   }
 
   async getComments(previewId: string) {
-    const posts = await this.getPostsRecursively(previewId, false);
-    const comments = await this._postRepository.getCommentsForPosts(
-      posts.map((p) => p.id)
-    );
+    const comments = await this._postRepository.getPreviewComments(previewId); // OURS (2026-12-15): scope to visible posts
 
     return comments.map((comment) => ({
       id: comment.id,
@@ -1771,9 +1785,12 @@ export class PostsService {
     previewId: string,
     body: CreatePublicCommentDto,
     userId: string | null,
-    ip: string
+    ip: string,
+    orgId?: string
   ) {
-    const posts = await this.getPostsRecursively(previewId, false);
+    // OURS (2026-12-16): signed-in comments need both team scope and public visibility.
+    if (userId && !orgId) throw new NotFoundException('Post not found');
+    const posts = await this._postRepository.getPublicPreview(previewId, orgId);
     if (!posts.length) {
       throw new NotFoundException('Post not found');
     }
@@ -1797,7 +1814,10 @@ export class PostsService {
     }
 
     if (body.parentId) {
-      const parent = await this._postRepository.getCommentById(body.parentId);
+      // OURS (2026-12-15): visible parents only
+      const parent = await this._postRepository.getCommentById(
+        body.parentId, post.organizationId, posts.map(p => p.id)
+      );
       if (!parent || !posts.some((p) => p.id === parent.postId)) {
         throw new BadRequestException('Parent comment not found');
       }
@@ -1829,6 +1849,7 @@ export class PostsService {
     }
 
     return this._postRepository.createComment(
+      previewId, // OURS (2026-12-15): recheck before saving
       post.organizationId,
       userId,
       post.id,
@@ -1870,7 +1891,7 @@ export class PostsService {
   }
 
   async resolveComment(orgId: string, commentId: string, resolved: boolean) {
-    const comment = await this._postRepository.getCommentById(commentId);
+    const comment = await this._postRepository.getCommentById(commentId, orgId); // OURS (2026-12-15): scoped lookup
     if (!comment || comment.post.organizationId !== orgId) {
       throw new NotFoundException('Comment not found');
     }

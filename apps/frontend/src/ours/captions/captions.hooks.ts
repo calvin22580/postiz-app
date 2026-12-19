@@ -1,14 +1,30 @@
 'use client';
 // OURS: data for the weekly captions screen.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 
 export type CaptionWeekStatus = 'WRITING' | 'READY' | 'FAILED';
 export type CaptionStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
 
 export interface Caption {
   id: string;
-  platform: 'facebook' | 'instagram' | 'linkedin';
+  // a platform key from the server's platform list (CAPTION_PLATFORMS)
+  platform:
+    | 'facebook'
+    | 'instagram'
+    | 'linkedin'
+    | 'x'
+    | 'threads'
+    | 'bluesky'
+    | 'gmb'
+    | 'pinterest'
+    | 'tumblr'
+    | 'mastodon'
+    | 'telegram'
+    | 'discord';
   scheduledFor: string;
   theme: string;
   text: string;
@@ -17,6 +33,14 @@ export interface Caption {
   status: CaptionStatus;
   channelId: string | null;
   postId: string | null;
+  // what became of the approved post in the calendar, when it's known: the
+  // owner can move it, send it back to drafts or delete it there
+  calendar: {
+    publishDate: string;
+    state: 'QUEUE' | 'PUBLISHED' | 'ERROR' | 'DRAFT';
+    deleted: boolean;
+    sandbox: boolean;
+  } | null;
   approvedAt: string | null;
   // set when the owner rewrote the text themselves
   editedAt: string | null;
@@ -66,35 +90,199 @@ export interface CaptionWeek {
   captions: Caption[];
 }
 
+// Where an approved post stands, from its calendar post (the calendar has the
+// last word: the owner may have moved, sent back or deleted it there) or, if
+// that can't be read, the time it was planned for.
+export type ApprovedState = 'scheduled' | 'sent' | 'failed' | 'draft' | 'deleted';
+
+export const approvedState = (
+  caption: Pick<Caption, 'scheduledFor' | 'calendar'>
+): { state: ApprovedState; at: string } => {
+  const calendar = caption.calendar;
+  if (!calendar) return { state: 'scheduled', at: caption.scheduledFor };
+  const at = calendar.publishDate;
+  if (calendar.deleted) return { state: 'deleted', at };
+  if (calendar.state === 'PUBLISHED') return { state: 'sent', at };
+  if (calendar.state === 'ERROR') return { state: 'failed', at };
+  if (calendar.state === 'DRAFT') return { state: 'draft', at };
+  return { state: 'scheduled', at };
+};
+
+// The week, and which business it belongs to (the signed-in session's). The
+// screen sends organizationId back when it starts a week, so nothing starts
+// for a business it wasn't showing.
 export interface CaptionWeekResponse {
   week: CaptionWeek | null;
   nextWeekStart: string;
+  // Older servers omit this. Never infer it from saved drafts or rewrites.
+  nextWeekUsesTemplates?: boolean;
+  organizationId: string;
 }
 
-export const useCaptionWeek = () => {
-  const fetch = useFetch();
-  return useSWR<CaptionWeekResponse>(
-    'ours-caption-week',
-    async () => {
-      const res = await fetch('/ours/captions');
-      if (!res.ok) throw new Error('load failed');
-      return res.json();
-    },
-    {
-      refreshInterval: (data) => (data?.week?.status === 'WRITING' ? 1500 : 0),
-      revalidateOnFocus: false,
-    }
+// One cache entry per business, so one business's week (or a late answer
+// for it) never shows as another's.
+export const captionWeekKey = (orgId: string) => `ours-caption-week:${orgId}`;
+
+export const isCaptionWeekResponse = (body: unknown): body is CaptionWeekResponse => {
+  if (!body || typeof body !== 'object') return false;
+  const candidate = body as Record<string, unknown>;
+  return (
+    typeof candidate.organizationId === 'string' &&
+    !!candidate.organizationId &&
+    typeof candidate.nextWeekStart === 'string' &&
+    (candidate.week === null || (!!candidate.week && typeof candidate.week === 'object'))
   );
 };
 
-export const useCaptionChannels = () => {
+// A refusal to start a week because the session is on another business
+// than the screen showed (switched in another tab or window).
+export const isBusinessSwitchedRefusal = async (res: Response) => {
+  if (res.status !== 409) return false;
+  try {
+    const body = await res.clone().json();
+    return body?.businessSwitched === true;
+  } catch {
+    return false;
+  }
+};
+
+const SWITCHED_ERROR = new BusinessSwitchedError();
+
+// The week of the business this page is on (the user's orgId). An answer for
+// another business is never shown or kept as this one's: the page asks for
+// a reload instead, as the profile screen does.
+export const useCaptionWeek = (enabled = true) => {
   const fetch = useFetch();
-  return useSWR<{ sandboxEnabled: boolean; channels: { id: string; name: string }[] }>(
-    'ours-caption-channels',
+  const user = useUser();
+  const orgId =
+    typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
+  const currentOrg = useRef(orgId);
+  useEffect(() => {
+    currentOrg.current = orgId;
+  }, [orgId]);
+  const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
+  const switched = !!orgId && switchedOrg === orgId;
+  const load = useCallback(async (): Promise<CaptionWeekResponse> => {
+    const res = await fetch('/ours/captions');
+    if (!res.ok) throw new Error('load failed');
+    const body = await res.json();
+    if (!isCaptionWeekResponse(body)) throw new Error('load failed');
+    if (body.organizationId !== orgId) throw new BusinessSwitchedError();
+    return body;
+  }, [fetch, orgId]);
+  const swr = useSWR<CaptionWeekResponse>(
+    enabled && orgId && !switched ? captionWeekKey(orgId) : null,
+    load,
+    {
+      onError: (error) => {
+        if (
+          orgId &&
+          currentOrg.current === orgId &&
+          error instanceof BusinessSwitchedError
+        ) {
+          setSwitchedOrg(orgId);
+        }
+      },
+      refreshInterval:
+        enabled && !switched
+          ? (data?: CaptionWeekResponse) =>
+              data?.week?.status === 'WRITING' && data.organizationId === orgId
+                ? 1500
+                : 0
+          : 0,
+      revalidateOnFocus: false,
+    }
+  );
+  // a write's answer showed the session is on another business than `org`;
+  // ignored once this page has moved on to another business itself
+  const markSwitched = useCallback((org: string) => {
+    if (currentOrg.current === org) setSwitchedOrg(org);
+  }, []);
+  return {
+    ...swr,
+    error: switched ? SWITCHED_ERROR : swr.error,
+    markSwitched,
+  };
+};
+
+// A channel a post can be approved onto
+export interface CaptionChannel {
+  id: string;
+  name: string;
+  picture?: string | null;
+  identifier: string;
+  // the platform it posts to, or null for a Sandbox channel, which takes
+  // posts for any platform
+  platform: Caption['platform'] | null;
+  // something the owner picks before approving (a Discord channel, a
+  // Pinterest board), from the channel's own list
+  choose: { list: string; label: string } | null;
+}
+
+const validChannel = (channel: CaptionChannel, sandbox: boolean, real: boolean) =>
+  typeof channel?.id === 'string' &&
+  !!channel.id &&
+  typeof channel.name === 'string' &&
+  typeof channel.identifier === 'string' &&
+  (channel.identifier === 'sandbox'
+    ? sandbox && channel.platform === null
+    : real && typeof channel.platform === 'string' && !!channel.platform) &&
+  (channel.choose === null ||
+    (typeof channel.choose?.list === 'string' && !!channel.choose.list.trim() &&
+      typeof channel.choose.label === 'string' && !!channel.choose.label.trim()));
+
+export const useCaptionChannels = (enabled = true) => {
+  const fetch = useFetch();
+  const orgId = useUser()?.orgId;
+  return useSWR<{ sandboxEnabled: boolean; realEnabled: boolean; channels: CaptionChannel[] }>(
+    enabled && typeof orgId === 'string' && orgId ? `ours-caption-channels:${orgId}` : null,
     async () => {
       const res = await fetch('/ours/captions/channels');
       if (!res.ok) throw new Error('load failed');
-      return res.json();
+      const body = await res.json();
+      if (typeof body?.organizationId !== 'string' || !body.organizationId) throw new Error('load failed');
+      if (body.organizationId !== orgId) throw new BusinessSwitchedError();
+      const { sandboxEnabled, realEnabled, channels } = body;
+      if (
+        typeof sandboxEnabled !== 'boolean' ||
+        typeof realEnabled !== 'boolean' ||
+        !Array.isArray(channels) ||
+        !channels.every((c: CaptionChannel) => validChannel(c, sandboxEnabled, realEnabled))
+      ) throw new Error('load failed');
+      return body;
+    },
+    { revalidateOnFocus: false, shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError) }
+  );
+};
+
+// The channel's own list for a choice (its Discord channels, its Pinterest
+// boards), from the same provider function upstream's post settings use.
+export const useChannelChoices = (channelId: string, list: string, platform: Caption['platform']) => {
+  const fetch = useFetch();
+  const orgId = useUser()?.orgId;
+  return useSWR<{ id: string; name: string }[]>(
+    typeof orgId === 'string' && orgId && channelId && list
+      ? ['ours-channel-choices', orgId, channelId, list, platform]
+      : null,
+    async () => {
+      const res = await fetch('/integrations/function', {
+        method: 'POST',
+        body: JSON.stringify({ id: channelId, name: list }),
+      });
+      const data = res.ok ? await res.json() : null;
+      // the channel answers false when it needs connecting again
+      if (!Array.isArray(data)) throw new Error('load failed');
+      const seen = new Set<string>();
+      return data.map((item) => {
+        const id = Number.isSafeInteger(item?.id) ? String(item.id) : item?.id;
+        if (
+          typeof id !== 'string' || !id || id.length > 100 || id !== id.trim() || seen.has(id) ||
+          (platform === 'pinterest' && !/^\d+$/.test(id)) ||
+          typeof item.name !== 'string' || !item.name.trim()
+        ) throw new Error('load failed');
+        seen.add(id);
+        return { id, name: item.name };
+      });
     },
     { revalidateOnFocus: false }
   );

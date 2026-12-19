@@ -24,7 +24,7 @@ import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 const useAnalyticsProviders = (enabled: boolean) => {
   const fetch = useFetch();
   const load = useCallback(async () => {
-    return (await (await fetch('/integrations')).json()).social.filter(
+    return (await (await fetch('/integrations/available')).json()).social.filter( // OURS (2026-12-14): workspace channel choices
       (p: any) => p.analyticsDays?.length
     );
   }, []);

@@ -18,9 +18,10 @@ import { lookup } from 'mime-types';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
 import dayjs from 'dayjs';
+import { appUserAgent } from '@gitroom/nestjs-libraries/ours/brand/brand'; // OURS (2026-12-11): our name in requests to Tumblr
 
 const TUMBLR_API_URL = 'https://api.tumblr.com/v2';
-const TUMBLR_USER_AGENT = 'Postiz/1.0 (+https://postiz.com)';
+const TUMBLR_USER_AGENT = appUserAgent(); // OURS (2026-12-11): was 'Postiz/1.0 (+https://postiz.com)'; our name, not Postiz's, in requests to Tumblr
 const TUMBLR_TEXT_BLOCK_LIMIT = 4096;
 const TUMBLR_DEFAULT_VIDEO_WIDTH = 540;
 const TUMBLR_DEFAULT_VIDEO_HEIGHT = 405;

@@ -14,6 +14,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | Frontend routes | `apps/frontend/src/app/(app)/(site)/{sandbox,business-profile,captions}/` (new files only) |
 | Browser tests | `ours/e2e/` (standalone package, outside the pnpm workspace) |
 | Homepage at kanosena.com (static, own Worker) | `ours/site/` (see its README) |
+| The page GitHub shows for this repository, and our security contact | `.github/README.md`, `.github/SECURITY.md` (new files; GitHub shows `.github/README.md` before upstream's root `README.md`, which stays untouched, as does upstream's root `SECURITY.md`) |
 
 ## Brand
 
@@ -43,8 +44,12 @@ How it works, without editing upstream screens one by one:
   (`resolveAlias` in `with-ours.mjs`).
 - **Colour.** `brand.style.tsx` overrides upstream's CSS colour variables.
 - **Static assets.** `favicon.ico`, `favicon.png` and `postiz.svg` in
-  `apps/frontend/public` are replaced with the brand mark (asset swaps,
-  listed in `UPSTREAM_PATCHES.md`). Regenerate them if the brand changes.
+  `apps/frontend/public` are replaced with the brand mark, and
+  `apple-touch-icon.png` is added beside them (asset swaps, listed in
+  `UPSTREAM_PATCHES.md`). They are the plain butter K from
+  `ours/site/public/favicon.svg`; the touch icon is kanosena.com's. Regenerate
+  them if the brand changes. Where the logo lives on each platform:
+  `ours/docs/platform-review/README.md`, "The logo".
 
 - **Legal links.** Upstream's sign-up page links to upstream's own terms and
   privacy pages. The loader points them at `NEXT_PUBLIC_TERMS_URL` and
@@ -119,7 +124,7 @@ connectors, so customers do not see them:
 - Settings > Apps: the developer "Apps" sub-tab for creating OAuth apps. The tab
   itself stays and shows only "Approved Apps", so customers can still see and
   revoke apps they have authorised.
-- Onboarding: the "Connect Agents" step (onboarding goes Connect Channels, then Watch Tutorial)
+- Onboarding: the "Connect Agents" step (onboarding goes Connect Channels, then What happens next). The last step is always ours (`ours/onboarding/next.steps.tsx`): upstream's "Watch Tutorial" is a video from Postiz's own YouTube channel.
 - Billing page header: the "Developers" link
 - Settings: the "Webhooks" tab (sends post data to any address; a developer feature)
 - Left menu and typed addresses: upstream's "Agent" (`/agents`, needs an OpenAI
@@ -130,7 +135,135 @@ connectors, so customers do not see them:
 
 Set `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true` to show them again. Nothing is
 deleted, and the backend public API, MCP server and OAuth apps are unchanged
-(hiding the screens does not switch those off).
+(hiding the screens does not switch those off; our own assistant connector,
+below, switches upstream's MCP routes off while it is on).
+
+## Assistant connector (Claude, ChatGPT), off by default
+
+<!-- OURS (2026-12-15): private connector 2 and plugin migration. -->
+
+[Private packages 0.1.5](assistant-distribution/README.md) require connector 2.0.0
+for connected use. A package version or installed name does not establish access.
+Check the server, skill and fresh tool list together. If the save tool is missing,
+use supplied facts to leave a complete post in chat. Never try an older tool or
+a scheduling tool instead. No installation, listing or release is implied.
+
+Owners can ask Claude, ChatGPT or another connected assistant to save drafts.
+“AI assistants” (`/connect-claude`) shows partial previews. The words may be
+shortened or formatted differently, and the preview can omit replies and media.
+Choose **Open in calendar** to see the saved day in your time zone. Select the
+draft at the suggested time on the right channel. If the time has passed,
+choose a future time in the editor. Check every word, all replies, links and
+media, the destination account and the time before choosing **Schedule** there.
+Only a verified match is highlighted. **View day** alone cannot identify the
+draft. Stop if the match is unclear. Opening Calendar never schedules a post.
+
+The connector lives in
+`libraries/nestjs-libraries/src/ours/connector`,
+`apps/backend/src/ours/connector.controller.ts` and `apps/frontend/src/ours/connector`.
+
+- **Settings.** `OURS_MCP_CONNECTOR=true` turns it on (unset: nothing changes,
+  upstream's MCP starts as before). `OURS_MCP_CONNECTOR_PROFILE=false` stops
+  the assistant reading the business profile (read-only, on by default, as
+  chosen on 09/12/2026). `OURS_UPSTREAM_MCP=true` keeps upstream's MCP
+  routes (`/mcp`, `/mcp/:apiKey`, `/mcp-oauth*`) running beside ours; they are off
+  while ours is on. Upstream offers tools we don't (AI images and video,
+  connecting channels, changing scheduled posts). Assistant tokens are
+  confined to the connector.
+- **Address.** `NEXT_PUBLIC_BACKEND_URL` + `/connector`, so
+  `https://app.kanosena.com/api/connector` on the live site.
+- **Public installation guide.** Link owners to [AI assistant setup](https://app.kanosena.com/ai-assistants.html)
+  after deploying these routes. [Plain text](https://app.kanosena.com/ai-assistants.txt)
+  is the generic MCP prompt. Both use the public page group's top-level file
+  convention and read only connector configuration. Make the feature and
+  profile flags and public backend URL available to the frontend server too.
+  When disabled or missing a secure address, the guide withholds setup and
+  the text request returns 404. The signed-in page uses the existing overview.
+- **Setup and review.** Choose a client and copy one prompt. The assistant
+  shows one post in chat first using public facts the owner supplies. The prompt asks
+  before saving and leaves sign-in, consent and scheduling to the owner.
+  This is guidance to the client. The server still enforces the draft-only
+  boundary. See [installation sources, directory copy and review cases](docs/assistant-directories.md)
+  for client permissions, OAuth limitations and evidence still needed.
+- **Sign-in.** Upstream's OAuth server (dynamic client registration and
+  PKCE), with our discovery documents and our consent screen at
+  `/oauth/authorize-connector`. Upstream builds its discovery URLs with
+  `new URL('/path', backend)`, which drops `/api`, so ours computes them
+  itself. The documents live at the site root
+  (`/.well-known/oauth-protected-resource/api/connector`,
+  `/.well-known/oauth-authorization-server`); the Worker
+  (`ours/deploy/cloudflare/src/index.ts`) sends those paths to the backend
+  under `/api`. The consent screen adds `iss` (RFC 9207) to the answer it sends
+  back, allowed or cancelled, and the metadata says so
+  (`authorization_response_iss_parameter_supported`); ChatGPT's newer fixed
+  callback needs that. Client ID metadata documents (CIMD) are not supported;
+  every app above falls back to dynamic registration.
+  Only dedicated assistant consent grants access. Ordinary OAuth tokens,
+  organisation API keys and legacy grants without tool binding cannot access
+  the connector. Earlier draft access needs fresh sign-in and explicit consent.
+  Old permissions are never remapped. Sign-in precedes tool discovery.
+  Existing tool-bound read access stays valid for the same resource, membership
+  and read tools. The one-use code and bearer bind the exact approved tools.
+  A change to those tools requires reconnection while the set differs.
+  Reload any open consent page after the upgrade or a competing approval.
+  The consent screen shows the checked return address of a self-registered
+  app or the address saved on any other app.
+- **Tools.** The assistant can list channels, check their rules, read calendar
+  posts and media and check media status. The assistant may request read
+  and write together. Choose **Allow access** with no ticks for read-only.
+  Even this can share unpublished team data with the app and its provider.
+  With both scopes requested, **Allow draft saves** adds saves and enabled Discord
+  channel and Pinterest board lookups. Two further choices, initially off,
+  allow permanent draft deletion and public media import independently
+  where available. Neither is needed for saving. Import contacts the source
+  and creates a copy anyone with the link can see. Adjustment can replace it.
+  Even without import, saving can fetch media URLs during validation and
+  send eligible links and the business ID to a shortening service when enabled.
+  Redirects may persist even if a save fails. The starter uses `shortLink: false`.
+  The writer can stop a running workflow with the saved post ID. It starts
+  no publishing workflow.
+  “Read business profile” returns checked facts with sources and style notes
+  when shared. It excludes demo facts.
+- **Save drafts for calendar review.** `saveDraftsForReview` accepts
+  several independent `socialPost` items. Each `postsAndComments` array must
+  contain exactly one post. A reply anywhere rejects the entire request before
+  any draft is written. The underlying writer saves replies separately, so
+  the owner could otherwise open an incomplete draft. Add replies in the editor.
+  The starter asks for separate confirmation, then saves one item. Report
+  only matching `waiting_for_review` results. Preserve the exact `reviewAt`
+  including its fragment (top level for one result, per item for several).
+  Explain errors and warnings. A save can persist after failure. Check Calendar
+  before any new request and never retry automatically.
+- **Scheduling.** Saving needs a running plan or trial and uses no scheduling
+  allowance. The connector forces draft saves, and the existing direct posting
+  gate in `PostsService.createPost` still applies. The old signed-in
+  `POST /ours/connector/posts/:group/approve` always returns 410. Only the
+  calendar editor handles scheduling and its normal checks.
+- **Delete an assistant draft.** The separately authorised
+  `deleteWaitingAssistantDraft` and the signed-in screen can permanently
+  remove a waiting draft saved by any assistant in this business, including
+  past connections and replies. Media and shortened links remain. The
+  transaction checks that each row is still an unchanged draft at the write.
+  It never cancels a workflow. Avoid deleting while someone has the editor
+  open. A stale editor can still submit a save after a deletion.
+- **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
+  disconnect under **AI assistants → Connected apps** in the right business.
+  Reconnect and start a fresh session to choose different permissions.
+  Approval replaces the grant for the same client registration, member and business.
+  A new client registration can leave a separate connection in place.
+  Compare **Ref** and recorded permissions for entries with the same name.
+  These do not confirm a working connection. Disconnect unwanted entries
+  before reconnecting, including all indistinguishable ones for that app.
+- **Hosted configuration.** The existing connector flag predates v2.
+  `ours/deploy/cloudflare/wrangler.jsonc` sets `"OURS_MCP_CONNECTOR": "true"`
+  and `"DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai"`.
+  Desktop apps can also register local callbacks. This does not confirm live v2 support.
+- **Tests.** Run `pnpm exec vitest run --config ours/vitest.config.mts connector`
+  for the controller, tool, repository, calendar link and consent tests. An
+  earlier sign-in flow was also run in a browser against a local stack behind a proxy
+  that copies the Worker's routing, once each the way Claude, ChatGPT (both
+  callback styles), Le Chat and a desktop tool do it: register, consent, `iss`
+  and `state` on the way back, token, tools, cancel.
 
 ## Sandbox channel
 
@@ -143,6 +276,25 @@ A pretend channel for testing and demos without platform approvals.
   records the post (log line `[SANDBOX - NOT PUBLISHED]`) and returns a release
   link to `/sandbox/<postId>`, our own page that says plainly nothing was
   published. No network call is made.
+- Labelled everywhere a Sandbox post shows (`ours/sandbox/sandbox.markers.tsx`):
+  the post editor's shared preview, calendar rows ("Test only, never
+  publishes" in the day and list views, a "Sandbox" badge in the week and month
+  cells), the post preview and its shared view, and the Sandbox post page.
+
+## More platforms (hidden until approved)
+
+Upstream's YouTube, Pinterest and Bluesky channels are ready to switch on,
+each still in `HIDDEN_PROVIDERS`. Two are swapped for ours by one marked line
+each in `integration.manager.ts`:
+
+- `ours/youtube/youtube.provider.ts`: asks Google for three scopes only
+  (`userinfo.profile`, `youtube.readonly`, `youtube.upload`), the set we put
+  through Google's verification.
+- `ours/bluesky/bluesky.provider.ts`: the connect form asks for a Bluesky app
+  password, with hints, instead of the main password.
+
+Pinterest is upstream's, unchanged. Which platforms to offer, in what order,
+and the steps for each: `ours/docs/platform-review/more-platforms.md`.
 
 ## Business profile
 
@@ -174,6 +326,46 @@ The build runs in the background in the backend process and the screen polls
 it. A build stuck for more than 10 minutes (for example after a restart) is
 marked as failed so the owner can try again.
 
+**No website.** An owner with no profile yet, or whose first website read failed
+with nothing saved yet, can choose "Enter my details instead" and type their
+business name and one thing they do or sell (`POST /ours/business-profile/manual`).
+Nothing is fetched, no AI is used and no website read is counted, but the plan
+or trial must still be running. Both details are saved as "Added by you", which
+is enough for a first week of posts, and a later website read keeps them. Such a
+profile starts clean with no website address (stored empty) and no pages, so a
+failed initial address is never kept as a source or next target and the screen
+never calls it read or a demo. When earlier saved details already exist on a
+failed profile, manual replacement is refused so prior facts are never mixed or
+lost. A read the owner has moved on from (it timed out, another started, or they
+entered their details) saves nothing and gives its read back. Browser test:
+`ours/e2e/tests/owner-profile.spec.ts`.
+
+**Saving onto the right profile.** `GET /ours/business-profile` and profile
+write responses also return `organizationId` and `context` (one opaque value for
+which business it is and which version of its profile, or that it has none yet).
+The screen sends `context` back on every write. If the backend sees a different
+business or version when it checks the request, it returns 409 before checking
+the plan or timing out a website read. The context is required on `/manual` and
+`/keep` and optional on `/build` and `PUT /fields/:key` for older screens.
+A later conflict during a first plan check can still start the trial clock.
+The website read itself is refunded if the conditional write loses that race.
+`POST /ours/business-profile/build` checks the stored version before and after
+DNS validation and starts the build conditionally (unique create when empty, or
+matching status and `updatedAt`), returning any claimed allowance ticket once on
+conflict with no crawl or AI work. A field edit is also saved only onto the
+version it was based on. The screen fetches fresh state on mount, keys its SWR
+cache by the signed-in organisation with reconnect revalidation off, and fails
+closed (requiring a page reload) if another tab switched business on mount,
+polling or "Show the latest version". Forms (including "Read my website again")
+pin the context they opened on; at 409, retries on the stale form (including
+Enter submission) stay disabled until the owner explicitly chooses "Show the
+latest version", keeping typed input on screen if that refresh fails transiently.
+When reading the website again fails and any earlier details exist (even partial
+ones), "Keep my saved details" (`POST /ours/business-profile/keep`) returns to
+them unchanged — restoring the earlier source website address (or empty for a
+manual profile) so the failed address is never kept as the next target — with no
+allowance, AI or trial, and every field editable on the profile afterwards.
+
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `ANTHROPIC_API_KEY` | backend: AI extraction | empty (demo extractor) |
@@ -191,8 +383,12 @@ approves each one. Screen: `/captions` (menu: "Weekly posts"). Code:
 How it works:
 
 1. **Plan** (`caption.plan.ts`): the week starting next Monday, one post a
-   weekday, each written for Facebook (12:30), Instagram (18:30) and LinkedIn
-   (08:30), in the organisation's time zone (`OURS_DEFAULT_TIMEZONE`, default
+   weekday, each written for as many platforms as the plan includes
+   (connected ones first) from the platform list `CAPTION_PLATFORMS`:
+   Facebook, Instagram, LinkedIn, X, Threads, Bluesky, Google Business
+   Profile, Pinterest, Tumblr, Mastodon, Telegram and Discord. Each has its
+   own posting time, style, character limit and hashtag, link and contact
+   rules, in the organisation's time zone (`OURS_DEFAULT_TIMEZONE`, default
    `Europe/London`). The facts are the profile's claims (website or owner),
    each with an id. Tone of voice comes from the profile, or "friendly, clear
    and professional" when it was not found.
@@ -206,17 +402,44 @@ How it works:
    in the profile. Anything else is dropped, and the screen says how many.
 4. **Approve**: each caption shows "Waiting for your approval". "Approve and
    schedule" creates one upstream post (`PostsService.createPost`, type
-   `schedule`) at the planned time. For now only Sandbox channels are
-   accepted, so nothing reaches a real platform. Captions that are not
-   approved are never scheduled.
+   `schedule`) at the planned time, after upstream's own checks
+   (`PostsService.validatePosts`). Only Sandbox channels are accepted unless
+   `OURS_REAL_CHANNEL_POSTS=true`. With it on, the screen shows "Where posts
+   go": one channel per platform in the week, the business's own first, and
+   a post is accepted only on a channel of its own platform (or a Sandbox
+   one). The platform list fills in the post settings upstream needs (for
+   example X's "who can reply"), Discord asks which Discord channel and
+   Pinterest which board (upstream's own lists, `POST
+   /integrations/function`), and Instagram and Pinterest posts need their
+   graphic. "Approve all" names the accounts and says real ones publish for
+   real. Captions that are not approved are never scheduled.
 
 Writing runs in the background in the backend process (like the profile
 build) and the screen polls it; a week stuck for 10 minutes is marked as
 failed. Each AI call's cost is logged under the feature `captions`.
 
+**Starting a week for the right business.** `GET /ours/captions` and
+`POST /ours/captions/write` also return `organizationId`, the signed-in
+session's business. "Write next week's posts" sends the business the screen
+showed as `organizationId` (required); the session still decides the
+business. When the two differ (switched in another tab or window, even as the
+request is sent) the backend refuses with a 409 carrying
+`businessSwitched: true` before anything else happens: no profile read, no
+week of allowance used, no week claimed. A page from before this check sends
+no business and gets a 400 asking for a reload, so it starts nothing. The
+screen keys its SWR cache by the signed-in organisation, accepts a week only
+when its `organizationId` matches, keeps a write's answer only under the
+business it was sent for (however late it arrives, even after the tab moved
+on to another business), sends one write at a time, and on a mismatch shows
+"Reload this page" as the profile screen does. Other refusals (plan limits,
+a week already written) show as before. A start whose answer never arrives is
+not retried for the owner: the screen says it couldn't confirm, looks again,
+and shows the week if it started.
+
 | Variable | Used by | Default |
 |----------|---------|---------|
 | `OURS_DEFAULT_TIMEZONE` | backend: caption posting times | `Europe/London` |
+| `OURS_REAL_CHANNEL_POSTS` | backend: approving onto the business's own channels, not only Sandbox ones | off (`true` turns it on) |
 
 ### Reviewing the week (Milestone 5)
 
@@ -245,7 +468,12 @@ true, too salesy, something else). It is optional, can be changed, and is
 cleared when the post is brought back.
 
 Filters show all, waiting, approved or rejected posts. An approved post no
-longer changes here (it is an upstream post by then). Approval is still
+longer changes here (it is an upstream post by then), but its card follows the
+calendar: its time is the calendar post's, and it says when the post has gone
+out, didn't go out, was moved back to drafts or was deleted there
+(`PerformanceService.calendarPosts`, upstream keeps a post's id when it is
+edited). Every card says "Written by AI" (not in demo mode), as the privacy
+policy and terms promise. Approval is still
 Sandbox-only: see ARCHITECTURE.md "Approval before scheduling".
 
 ## Blog posts (B1, off by default)
@@ -375,31 +603,48 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
 - **What's counted each month** (the billing month: from the day the paid plan
   started, so it resets on the customer's billing date, as upstream does; a
   change between paid plans keeps the date):
-  weeks of posts written, posts scheduled (approvals), AI rewrites, website
-  reads for the profile. Connected channels (including disabled ones) are
-  counted as they stand. A week, website read or post that fails is given
-  back; an AI rewrite counts once it is written, even if it isn't kept. Graphics are drawn locally at no cost and come
-  with each scheduled post, so they have no separate limit.
+  weeks of posts written, posts scheduled, AI rewrites and website reads
+  for the profile. Each new schedule counts once per channel, including
+  its replies. Weekly approval uses its own single place. Editing or
+  moving a queued post on the same channel is free. So are drafts and
+  cancellations. Cancelling does not restore the original place.
+  Scheduling again or retrying a failed publication takes another place.
+  A calendar save reserves all new places before writing. Each channel
+  commits separately. A failed save returns its unused places, while
+  channels already saved keep theirs. Connected channels (including
+  disabled ones) count as they stand. Failed writing and website reads
+  give their places back. A rewrite counts once written, even if the
+  owner discards it. Graphics are drawn locally at no cost and have no
+  separate limit.
 - **Platforms**: a week of posts is written for as many platforms as the plan
   includes (`platforms`: Starter 1, Growth 2, Pro 3, trial 3), taking the ones
   the business has connected first, then Facebook, Instagram, LinkedIn.
 - **Fair use**: AI cost logged in `ours_ai_usage` is capped per plan
   (`aiSpendUsd`). The owner sees a fair-use message, never the amount.
 - **Trial**: starts the first time an organisation is seen, `OURS_TRIAL_DAYS`
-  long (14). Its allowance covers the whole trial. When it ends, new AI work,
-  approvals and new channels stop until a plan is chosen; scheduled posts still go out.
+  long (14). Its allowance covers the whole trial. When a trial or paid plan
+  ends, new AI work, approvals and new channels stop. The signed-in calendar
+  also stops new schedules, immediate publication, retries and republishing.
+  Existing scheduled posts still go out. Owners can save drafts, cancel, move
+  or edit existing scheduled posts on the same channel. Adding a reply or
+  changing to a new repeat interval needs an active plan, even after the
+  first publication. A reschedule shows the date the calendar reads back.
 
 Settings (all optional):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OURS_BILLING_MODE` | `off` | `test`: admins switch plan on `/plan`, no payment, labelled "Test mode". `stripe`: admins pay through Stripe (below). `off`: the screen asks the owner to email us (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`). |
+| `OURS_BILLING_MODE` | `off` | `test` lets admins try plans locally. [`autumn-sandbox`](docs/autumn-sandbox.md) connects a single fictional local business to Autumn for trial, plan and shared credit tests. `stripe` uses Stripe (below). `off` directs the owner to email us (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`). |
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
-| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Optional `bpc_…` id of a customer portal set up for our plans. Stripe's default portal settings are used otherwise. |
+| `OURS_STRIPE_PORTAL_CONFIGURATION` | | Verify a separate `bpc_…` ID before offering plan switches. Management always checks the default portal separately. |
+| `OURS_SCHEDULER_STANDARD_MODE` | | `live` or `test`, matching the key. On hosted it makes the app recognise Standard subscriptions (renewals, refunds, disputes, cancellations). Keep it set while anyone subscribes. See [Hosted Standard sales](docs/stripe-rollout.md#hosted-standard-sales). |
+| `OURS_STANDARD_LIVE_SALES` | | `true` opens hosted Standard checkout, only with a live key. |
+| `OURS_STANDARD_TEST_SALES` | | `true` opens hosted Standard checkout, only with a test key (rehearsal, labelled "Test payments"). Both set to `true` closes checkout. |
+| `OURS_BILLING_REVIEW_EMAIL` | | Address that gets one email per new billing review entry (identifiers only). Empty: log line only. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
-| `OURS_CURRENCY` | `GBP` | Currency the prices are shown in. |
+| `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |
 | `OURS_VAT_REGISTERED` | `false` | `true` shows prices as "+ VAT" with the VAT-inclusive figure. |
 | `OURS_VAT_RATE` | `0.2` | VAT rate used when registered. |
 
@@ -415,47 +660,402 @@ permissions (`pages_manage_metadata`, `pages_messaging`,
 
 ### Payments with Stripe (`OURS_BILLING_MODE=stripe`)
 
-Code: `libs/ours/plans/plan.stripe.ts` (Checkout, portal, webhook checks) and
-`PlanService.stripeWebhook` / `syncStripeSubscription`.
+The [Stripe adapter](../libraries/nestjs-libraries/src/ours/plans/plan.stripe.ts)
+handles Checkout, the portal and payment checks. `PlanService.paymentWebhook`
+applies each decision through `applyBillingUpdate`. Keep checkout closed until
+the [Stripe rollout checklist](docs/stripe-rollout.md) passes.
 
-- **First plan:** Stripe Checkout, a monthly subscription. The plan changes
-  only when Stripe's webhook says the subscription is active, never on the
-  redirect back. `/plan?checkout=success` waits for it (up to a minute).
-- **Changing plan while paying:** Stripe's customer portal shows the prorated
-  amount and confirms. **Card, invoices and cancelling:** the same portal
-  (`GET /ours/plan/billing`).
-- **Cancelled or unpaid:** at the end of the paid period the plan ends. New
-  work stops with "Your plan ended on DD/MM/YYYY…", and posts already
-  scheduled still go out (same as an ended trial).
-- **Prices** are found by lookup key `ours_plan_<key>_monthly` (`starter`,
-  `growth`, `pro`). Checkout refuses if Stripe's amount, currency or interval
-  differs from `plans.config.ts`, so a customer is never charged a price we
-  don't show. Changing a price means a new Stripe price with the same lookup
-  key (`transfer_lookup_key`) and the new amount in `plans.config.ts`.
-- **Webhook:** `POST <backend>/ours/stripe/webhook` (on the live site
-  `https://app.kanosena.com/api/ours/stripe/webhook`). Events:
-  `checkout.session.completed`, `customer.subscription.created`,
-  `customer.subscription.updated`, `customer.subscription.deleted`.
-  Each is checked against `OURS_STRIPE_WEBHOOK_SECRET`, and the
-  subscription is read fresh from Stripe, so order and repeats don't matter.
-  It never throws; a failure answers 500 and Stripe retries. A second live
-  subscription for one organisation, or a price we don't know, is logged as
-  an error for a person to check.
+- **First payment and upgrades** require a fresh, active subscription with
+  `metadata.organizationId`, one eligible item and a fully paid latest invoice.
+  One paid allocation to a PaymentIntent or charge must cover the bill.
+  Customer, subscription, item, price, period, currency and mode must agree.
+  A prorated upgrade needs one new debit and one linked credit. Each credit
+  must identify the exact debit on a previous paid invoice, back to the
+  original monthly charge (up to two prior invoices).
+  The redirect to `/plan?checkout=success` only waits for confirmation.
+- **Pending or unverifiable payments** give no new allowance. This includes
+  `trialing`, `past_due`, collection on hold, a pending update, a zero bill
+  and a payment marked paid outside Stripe. The last allowance, usage and
+  billing date stay in place. Payment can arrive later through `invoice.paid`
+  without another subscription update. A paid switch keeps that month's use.
+  Unsupported changes such as credit-only downgrades need reconciliation or
+  a later qualifying paid cycle.
+- **Ends** apply without checking a price or payment. `unpaid` and `paused`
+  can recover after a verified payment. `canceled` and `incomplete_expired`
+  are permanent. Existing scheduled posts still go out.
+- **Prices** use `ours_plan_<key>_monthly` for `starter`, `growth` and `pro`.
+  Checkout, app-initiated switches and grants require the configured amount
+  and currency, matching test or live mode, one licensed unit billed per unit
+  every month, and no quantity transformation or custom amount. A purchase
+  needs an active price. Archiving alone leaves an existing paid subscription
+  valid. Moving a lookup key can break recognition of the old price. Reconcile
+  existing subscribers before replacing any price.
+- **Switches** require a fresh subscription read and the same payment
+  evidence as a grant, including earlier credited invoices. An unresolved
+  payment leads to management only. Use a distinct product for each plan.
+- **Management** at `GET /ours/plan/billing` is available to admins with a
+  linked subscription or a first subscription bound by a signed Checkout
+  completion. The latter leaves the trial, usage and closure hold unchanged
+  while payment is unresolved. Opening the page checks the subscription
+  and customer against the business and billing mode. The default portal
+  must be readable, active, allow cancellation and disable subscription
+  updates. The app pins that configuration for management, including during
+  trial-only rollback. Without a separate ID, Stripe [uses the default
+  configuration](https://docs.stripe.com/api/customer_portal/sessions/create)
+  for switch confirmations too. Keep switches closed until a separate
+  configuration has passed a [hosted confirmation](https://docs.stripe.com/customer-management/portal-deep-links)
+  in the intended sandbox. Check the offered products, monthly prices,
+  quantity of one and treatment of prorations. Verify a declined switch
+  leaves access unchanged and cancellation remains available.
+- **Webhook** at `POST <backend>/ours/stripe/webhook` (public app path
+  `https://app.kanosena.com/api/ours/stripe/webhook`) needs
+  `checkout.session.completed`, `invoice.paid`, `customer.subscription.created`,
+  `customer.subscription.updated` and `customer.subscription.deleted`.
+  Verify `checkout.session.expired` separately for automatic expiry handling.
+  Match the endpoint to the installed Stripe SDK's `2026-02-25.clover` API
+  version. Verify delivery and version before rollout. Each event must pass
+  the raw-body signature check against `OURS_STRIPE_WEBHOOK_SECRET`.
+  A signed paid invoice supplies only a subscription reference from
+  `parent.subscription_details.subscription` or the older top-level
+  `subscription`. Conflicting or malformed references are ignored. All grant
+  evidence comes from fresh reads, including on duplicate deliveries.
+  Deliveries handled at the same time, by any number of processes, are
+  applied one at a time per organisation, in the order Stripe was read. Each
+  notes the organisation's `billingRevision` before reading Stripe, and is
+  applied only if no other decision was saved in the meantime. Otherwise it
+  reads Stripe again, at most three times, then answers 500 so Stripe sends
+  it again. So one read earlier never overrides one read later, whatever the
+  servers' clocks say. `ours_billing_subscription` keeps the latest decision
+  for each subscription, so a cancellation that finishes before the first
+  confirmation is saved still ends the plan. An older subscription read
+  before its replacement ended can't reopen the plan. A paid-up read that
+  can't be applied (the event names no organisation, or another one, or a
+  decision was saved meanwhile) is never applied as live. It is kept once,
+  on that subscription's record for the organisation the subscription
+  names, before Stripe is read again, so a later conflict, a failed read or
+  a retry can't lose it. Recording new live evidence advances the
+  subscription's `liveRevision` and the plan's `billingRevision` together
+  in the same transaction (without granting access), even when another
+  renewal already left `liveRevision` equal to `billingRevision`, so earlier
+  unpaid reads retry instead of slipping through if the follow-up read fails,
+  and overlapping reads started after the sighting keep the earliest end
+  date. On a still-live record holding tentative end evidence (`endedAt`,
+  `endedRevision`), a stale or organisation-discovery (`from === undefined`)
+  live snapshot that cannot prove recovery (`from === undefined` or
+  `from <= endedRevision`) preserves that tentative date while still
+  advancing `liveRevision` and `billingRevision` together; only a fresh
+  consistent live decision or a stale live read started strictly after the
+  tentative end committed (`from > endedRevision`) clears it.
+  After a delivery has already retried once, a fresh live read that matches
+  the organisation's already-active plan at the latest revision with no
+  tentative end coalesces into an applied unchanged decision (still
+  advancing both revisions together), so concurrent live deliveries don't
+  invalidate each other into 500s. Only a repeat of a decision already
+  applied (`decided`) coalesces, and never for a closed business, so a
+  paid-up read kept without being applied can't settle a payment page by
+  coalescing. Any end of that subscription saved for
+  that organisation, by this delivery or another, then ends the free trial
+  it replaced. Nothing is kept and `billingRevision` does not advance for a
+  pending checkout, a price we don't know, a subscription on record for
+  another organisation, a duplicate stale live sighting already recorded on
+  a non-terminal ended record at the current revision, or an organisation
+  with no plan row. A stale end read started after the subscription was
+  last seen live (`from >= liveRevision`) keeps its earlier date as
+  tentative evidence (`endedAt`, `endedRevision`) on a still-live record —
+  including a legacy currently paid plan matching the exact non-local
+  provider and subscription with no billing record yet, seeded via
+  `skipDuplicates` with `decided: false` — without revoking access,
+  confirming a waiting payment page, touching another business's record, or
+  advancing `billingRevision`, so a following cancellation keeps that
+  earlier date even if another subscription expired in between, while a real
+  recovery clears it. Once a subscription has ended for good (`terminal`),
+  a stale live read only restarts its end date when it started after the
+  first end was saved (`from > endedRevision`), so an old active read
+  delayed past both an unpaid/paused end and cancellation keeps the earlier
+  date (while still ending a replaced free trial when never seen live
+  before). One read is counted once when an end is dated.
+  Residual ordering trade-offs without wall-clock ordering or extra schema:
+  if a stale live sighting commits before a concurrent stale end read
+  started at the same earlier revision, the end read (`from < liveRevision`)
+  cannot be ordered after it and retries from the fresh read; because
+  tentative end evidence does not advance `billingRevision`, a live read
+  started at that same revision concurrently with the tentative end still
+  applies as fresh and clears the tentative date; on a non-terminal ended
+  record (`unpaid`/`paused`), an earlier stale live sighting still clears
+  `endedRevision` so an interrupted recovery forces in-flight unpaid reads
+  to retry; and Stripe keeps no `unpaid_at` timestamp, so an unpaid end is
+  dated only when observed before cancellation.
+  Read or storage failures return 500 for redelivery. Unverified active
+  payments (including unknown prices) are acknowledged with a warning and
+  require investigation. Check duplicate subscriptions and ownership errors
+  separately.
 - **One Stripe customer per organisation**, tagged
-  `metadata.organizationId`. A new checkout first looks for it and its live
-  subscription, so a second click or tab opens the portal instead of a
-  second subscription. Paused, cancelled and unpaid subscriptions end the
-  plan on the date Stripe ended them.
+  `metadata.organizationId`. When the app finds a live subscription, it
+  checks the proposed switch before opening the portal. A failed check
+  stops the change without creating a second subscription.
+  Paused, cancelled and unpaid subscriptions end the plan on the date
+  Stripe ended them, using `ended_at`, or `canceled_at` once
+  cancelled, or `trial_end` once paused. Stripe keeps no date for unpaid, so
+  that end dates from the first read that saw it, and the date stays the
+  same whichever delivery is saved first. Later reads of the same end, a
+  cancellation after an unpaid month included, keep its first date until
+  a fresh read verifies an active, paid subscription. A plan that ended before
+  `ours_billing_subscription` existed (12/12/2026) keeps its end date the
+  same way.
+- **Legacy subscription ownership (plans from before 12/12/2026):** before
+  claiming a first `ours_billing_subscription` row for any business — on an
+  applied live or ended decision, a stale or discovery live sighting, a stale
+  tentative legacy end, or a subscription the plan moves off — the repository
+  checks inside the transaction, under the caller's plan-row lock, whether
+  another business's `ours_plan_subscription` row already names that exact
+  `(paymentProvider, externalId)` (including legacy active, ended or closed
+  plans). Only a boolean conflict check runs: no other business's id or plan
+  data is read, returned or logged. A misdirected delivery naming another
+  business is refused (`other-organisation`, `held`, or an ignored sighting),
+  grants no access, leaves `billingRevision` unchanged, binds no history row,
+  settles no waiting payment page, and never stops the legacy owner from
+  renewing, replacing or cancelling its subscription. Missing
+  `ours_plan_subscription` rows are created lazily inside `applyBillingUpdate`'s
+  own transaction (using `trialDays()`) and rolled back on ownership failure or
+  a stale read before any plan row existed, so a misdirected notification
+  (against a legacy plan row, an existing billing record, or replacement
+  history) or a losing first-notification race never creates a plan row or
+  starts an unopened business's free trial early. Subscriptions that share
+  an `externalId` under distinct `paymentProvider` values do not conflict.
+- **A subscription the plan moves off** (a second subscription for the same
+  business, or a plan from before 12/12/2026 naming one nothing else knows
+  about) goes on record in `ours_billing_subscription` as not over for good,
+  unless a record of it is already there, which is left as it is. It can
+  still renew, or be unpaid or paused, so deleting the account waits until
+  Stripe says it is cancelled or expired. If that subscription is on record
+  (or named on a legacy plan row) for another business instead, the plan stays
+  on it and an error is logged ("on record for another organisation") for a
+  person to work out which business it belongs to.
+- **Deleting an account** (Settings, Delete account) is refused while a
+  business that goes with it has a payment page whose own outcome hasn't
+  come back, a subscription that is live, unpaid or paused (one the plan
+  moved off included), or an ended plan not on record as cancelled for good
+  (including plans that ended before 12/12/2026). Each Checkout page gets a
+  row in `ours_checkout_reservation` just before it opens, tied to a SHA-256
+  digest of its Checkout Session id before the owner gets the link (the id
+  itself is never stored or logged). A signed `checkout.session.expired` for
+  that session settles the row. A signed `checkout.session.completed` for it,
+  naming the same business, ties the row to the subscription it started
+  (`externalId`, once), and the row settles when a decision about that
+  subscription, read fresh from Stripe, has been applied for the same
+  business (`decided` on its `ours_billing_subscription` row): at once if
+  one already was, or with that decision, in whichever order they arrive,
+  across restarts. An unverified payment or unknown price leaves the row
+  waiting for a later decision. A subscription event or `invoice.paid`
+  can settle only a row that completion tied to that subscription.
+  A paid-up read kept without being applied, or a subscription the plan
+  moved off, settles none. The last check marks the businesses closed
+  (`closedAt`) in the same step, and no payment page opens for them after
+  that. A subscription confirmed for a closed business gives it no plan and
+  is logged as an error: cancel it and refund.
+- **Which businesses go with an account:** each one the owner owns, unless
+  another owner can still look after it: their membership isn't disabled and
+  their account is activated and not deleted. Ordinary members don't count,
+  and the owner's own membership counts even if it is disabled. The last
+  check takes the plan row of every business the owner owns, then reads the
+  owners and billing, and in one step closes the ones that go and takes the
+  owner out of the ones that stay, or does neither. So two owners deleting
+  their accounts at once can't each leave the business to the other. If the
+  businesses that would go aren't the ones upstream cancelled its own
+  billing for a moment earlier (another owner left meanwhile), deletion is
+  refused with "We couldn't check billing" and the owner tries again; the
+  retry checks the business as theirs alone. A deletion that failed after
+  the last check counts the closed businesses as going, so trying again
+  finishes it.
+- **Before upstream's cancellation** (its inherited billing, called once per
+  business that goes) the same check runs again under the same locks, and
+  refuses before any cancellation unless the businesses that go are exactly
+  the ones the preview found and nothing about their billing stops them. It
+  then holds them for this closure attempt alone (`closingBy` on
+  `ours_plan_subscription` is the attempt's own random token, not the
+  account's id, so two tabs of one account are two attempts): while held, no
+  payment page opens, test mode sets no plan, and any other attempt, the
+  same account's included, is refused ("We couldn't check billing"), from
+  the preview on. Before each of upstream's cancellation calls the check
+  runs again and the hold must still be this attempt's, so nothing more is
+  cancelled once anything changed. An attempt lets go of, or closes with,
+  only its own hold: the last check, a refusal or a failed cancellation lets
+  go. A hold lapses after 10 minutes (`closingUntil`) only if no cancellation
+  call has started; from the first call it has no `closingUntil` and never
+  lapses by itself, since a call that is slow or never answers may still be
+  running (see "A business stuck as being closed" below). A business that
+  would go but has another owner who isn't activated yet (membership not
+  disabled, account not deleted) is refused here and by the preview ("hasn't
+  activated their account yet"), so checking again tells the owner the same,
+  because activating during upstream's cancellation would leave a business
+  with a co-owner and a cancellation. Disabled owner memberships and deleted
+  accounts can't come back in the app, so they don't stop it, and a business
+  already closed by an earlier attempt goes either way.
+- **A business stuck as being closed** (its owner can't pay, and deleting
+  the account says "We couldn't check billing"): its plan row has
+  `closingBy` set and no `closingUntil`. (One with a `closingUntil` lapses
+  by itself then.) That attempt stopped part-way, and one of upstream's
+  cancellation calls may still have been running, so nothing lets go of it
+  by itself. Before letting go, make sure no request from before is still
+  running: every backend instance has restarted or been redeployed since the
+  row's `updatedAt` (which is at or after when the hold was taken);
+  otherwise wait for that. Check that business's customer in Stripe (and in
+  upstream's own billing, if it is ever switched on) in the right mode, and
+  reconcile anything left open as below. Then let go of that one hold only,
+  in one conditional update: set `closingBy` and `closingUntil` to null on
+  that row where `closingBy` is still the token you read, so a newer
+  attempt's hold is never cleared. Leave `closedAt` as it is (a closed
+  business goes with the next deletion). The owner can then delete their
+  account again, or pay. Write down what was checked.
+- **Manual expiry checks** remain necessary until delivery of
+  `checkout.session.expired` is verified. Changing the endpoint needs separate
+  approval. Without delivery a page left unpaid holds deletion until a person checks.
+  Nothing here assumes a page has expired after any set time: Stripe decides
+  how long each one stays open, and it can be paid until it closes. Pages
+  opened before this release, a page Stripe failed to open or whose row
+  couldn't be tied to it (no `sessionDigest`), and one completed with a
+  subscription that never gets a decision for that business (named by
+  another business, or a price we don't know that never changes; logged)
+  also wait for a person. So does a subscription the plan moved off that
+  Stripe already shows as cancelled or expired: Stripe sends no new event
+  for it.
+- **Before switching this on (operator prerequisite):** payment pages opened
+  before this release have no row in `ours_checkout_reservation`, and plans
+  from before 12/12/2026 can name subscriptions nothing is on record about,
+  so deletion can't see either of them yet. Nothing in the code pauses
+  payments or deletion, so during the cutover stop both on every running
+  instance (for example by taking the backend out of service, or refusing
+  `PUT /ours/plan` and `POST /user/delete-account` in front of it). Then, in
+  Stripe test mode and in live mode, go through every Checkout session that
+  is still open or has completed, and every subscription that isn't
+  cancelled, and match each to its business: a completed session's
+  subscription and every subscription that isn't cancelled must be on record
+  for that business (`decided` true once confirmed against Stripe), and a
+  session still open must be closed or wait until it is. Also check
+  `ours_plan_subscription` for any preexisting duplicate rows naming the same
+  non-local `(paymentProvider, externalId)` across more than one business and
+  reconcile them (see "Preexisting duplicate legacy subscriptions" below),
+  since unconfirmed duplicates fail closed for all affected businesses. Check
+  any business left over by hand (below) before its owner can delete their
+  account. Only then let payment pages and deletion run again.
+- **Closing an account by hand** (the owner emails us): prefer the normal
+  path. Confirm the business, its Stripe customer and whether the objects
+  are in test or live mode (the key the app runs with decides which one it
+  reads; ids from the other mode read as missing). If the owner wants to
+  stop paying, cancel the subscription in Stripe (or have them do it in the
+  portal), then let the webhook apply it: Stripe's `customer.subscription`
+  event is read fresh and, in one step, ends the plan, records the end date
+  and the end for good, and settles a payment page that completed with that
+  subscription. If the event was missed, have Stripe deliver that
+  subscription's latest event to the endpoint again rather than editing
+  rows. Never edit only `ours_billing_subscription`: marking a subscription
+  `terminal` alone leaves the plan row on the paid plan, so the business
+  still has its plan and deletion stays refused, and leaves the end
+  undated. If a row must be changed by hand (a subscription the plan moved
+  off that Stripe already ended, an existing `ours_billing_subscription` row
+  recorded with `decided` false from a sighting or replacement, or one from
+  the other mode), reconcile all four against Stripe for that one business,
+  together, in one transaction that updates that business's plan row first
+  (adding one to `billingRevision` so any in-flight webhook re-reads), and only
+  after Stripe shows the subscription cancelled or expired: the
+  `ours_billing_subscription` row (`state` `ended`, `terminal` true, `decided`
+  true once confirmed against Stripe so any completed payment page settles,
+  `observedAt` now, and `endedAt` and `latestEndedAt` set to Stripe's
+  `ended_at`); the plan row,
+  if it is on that subscription (`plan` `trial`, `trialEndsAt` the same end
+  date, `paymentProvider` and `externalId` unchanged); every
+  `ours_checkout_reservation` row with no `settledAt`, each matched to a
+  Checkout session Stripe shows as expired, or completed with that
+  subscription (`settledAt` now, `outcome` `checked`); and nothing open
+  left in Stripe for that customer. Write down what was checked. Delete no
+  rows. A row whose session can't be found stays as it is and the
+  deletion waits, with one exception: a row with no `sessionDigest` (Stripe
+  failed to open the page, or the row couldn't be tied to it) can't be
+  matched to a session by id. Settle it only after confirming in Stripe, in
+  the right mode, that no Checkout session for that business (its
+  `client_reference_id` or `metadata.organizationId` is the organisation's
+  id) was created from a few minutes before the row's `createdAt` onwards
+  that isn't already matched to another row (compare the SHA-256 of each
+  session id with `sessionDigest`, for example `printf %s cs_... | shasum -a
+  256`), and that no subscription for that business exists that isn't on
+  record for it. If any such session or subscription exists, it may be this
+  page's: reconcile it first. Only then set `settledAt` now and `outcome`
+  `checked`. During the cutover (above), do this only after payments and
+  deletion are paused. If a deletion failed part-way, the business stays
+  closed to new payments: deleting again finishes it, or clear `closedAt` to
+  keep the business.
+- **A plan that ended before 12/12/2026** names a subscription with no
+  `ours_billing_subscription` row, so deletion is refused ("We couldn't
+  check billing") and there is no row to edit. Once Stripe shows that
+  subscription cancelled or expired, add its record in one atomic upsert on
+  its unique key (`paymentProvider` `stripe`, `externalId` the subscription
+  id), never a read followed by an insert, since a webhook for the same
+  subscription can write it at the same moment, and with its update half
+  limited to a row for the same organisation (in SQL, `INSERT … ON CONFLICT
+  ("paymentProvider", "externalId") DO UPDATE … WHERE` the existing row's
+  `organizationId` is that business): `organizationId` that business,
+  `state` `ended`, `terminal` true, `decided` true (a decision for that
+  business, so a payment page that completed with it settles), `observedAt`
+  now, and `endedAt` and `latestEndedAt` Stripe's `ended_at`. The plan row
+  stays on that subscription as an ended trial. If a row already exists for
+  another organisation, change nothing and work out which business it
+  belongs to. Do it in one transaction that updates that business's plan row
+  first (adding one to `billingRevision`), which takes the same lock
+  webhooks wait on and makes a webhook that read Stripe before it read
+  again. During the cutover, do this only while payments and deletion are
+  paused.
+- **Preexisting duplicate legacy subscriptions (manual support response):** if
+  two or more legacy `ours_plan_subscription` rows already name the same
+  `(paymentProvider, externalId)` with no `ours_billing_subscription` row yet,
+  no business can claim the subscription automatically. The existing plan
+  can still give access until the records are reconciled. Payment pages
+  stay pending and closure is refused. The service logs an ownership error
+  for a refused decision or replacement without naming the other business.
+  A stale or discovery read can be refused silently.
+  1. Confirm in Stripe (in the right mode: test or live) which single business
+     owns the subscription (`metadata.organizationId`, customer
+     `metadata.organizationId`, Checkout session `client_reference_id`,
+     invoices and email).
+  2. For the confirmed owner, in one transaction that updates its
+     `ours_plan_subscription` row first (adding one to `billingRevision`),
+     atomically upsert its `ours_billing_subscription` row on
+     `("paymentProvider", "externalId")` (with the update half limited to
+     `organizationId` equal to that confirmed owner). Use a fresh confirmed
+     decision from `billingUpdateFor` in `plan.stripe.ts`. Record `observedAt`
+     at the time of the check and `decided` true only for a confirmed decision.
+     If the owner or status is uncertain, a live price is unrecognised,
+     or the result is `ignore`, leave the records unchanged and keep
+     closure on hold.
+     - For a live decision, set `state` to `live`, `terminal` to false and
+       `liveRevision` to the new `billingRevision`. Never reopen a record
+       already confirmed as terminal.
+     - For `paused` or `unpaid`, set `state` to `ended` and `terminal` to
+       false. The subscription can recover. Keep account closure blocked.
+     - Only `canceled` and `incomplete_expired` are permanent. Set `state`
+       to `ended` and `terminal` to true only for those two statuses.
+
+     For an end, use the date returned by the provider adapter. Preserve
+     earlier confirmed end evidence as in `endWith` in `plan.repository.ts`.
+     Align the confirmed owner's plan and settle only matching, confirmed
+     `ours_checkout_reservation` rows. Request a fresh subscription event
+     after reconciliation and check that the plan and history agree.
+  3. For every non-owner business whose legacy `ours_plan_subscription` row
+     wrongly named that subscription, in a transaction locking its plan row
+     (adding one to `billingRevision`), remove the wrong subscription link
+     (`paymentProvider` `none`, `externalId` null, and the appropriate trial or
+     ended state), and check Stripe for any separate customer, subscription or
+     open `ours_checkout_reservation` that belongs to that business.
+  4. Write down what was checked and delete no billing or checkout history
+     rows. During cutover, do this while payments and deletion are paused.
 - **VAT:** with `OURS_VAT_REGISTERED=true`, Checkout adds VAT with Stripe Tax
   (`automatic_tax`), so Stripe Tax must be set up with the UK registration
   first. Prices in Stripe stay before VAT ("exclusive").
-- **Going live:** rows still hold test subscription ids; they're treated as
-  "none" when Stripe says they don't exist, so nothing needs clearing.
-- **Setup for a new Stripe account or sandbox:** one product per plan with a
-  monthly GBP price at the plan's amount and its lookup key; a webhook
-  endpoint with the events above; the customer portal switched on, with
-  "switch plans" listing the three prices. Then set the secrets above and
-  `OURS_BILLING_MODE=stripe`.
+- **Before any new account, sandbox or live rollout**, follow the
+  [Stripe checklist](docs/stripe-rollout.md), including signed `invoice.paid`
+  delivery and hosted portal acceptance. Check test and live records in their
+  own mode. A missing subscription in one mode can still exist in the other.
+  Test rows can block account deletion and have no separate mode marker.
+  Reconcile them individually and preserve their history.
 
 To move a customer to a plan by hand while `OURS_BILLING_MODE=off`, set
 `plan` on their row in `ours_plan_subscription` (Prisma Studio) to `starter`,
@@ -474,6 +1074,10 @@ Screen: `/results` ("What worked" in the menu). Code:
 - Each approved post's results are read through upstream's post analytics when
   the owner opens the screen. Sandbox posts report **simulated** results
   (labelled everywhere, repeatable per post).
+- A post's day comes from its calendar post, so a post the owner moved counts
+  on the day it really went out. Before the first results, the screen says
+  when the approved posts are all on the Sandbox (their results will be
+  simulated) and that posts made in the calendar aren't counted.
 - Until 20 posts have results the screen says there isn't enough to go on and
   nothing changes. After that it says which kinds of post, days and graphics
   did clearly better or worse than the rest (at least 5 posts each, 99% range one side).
@@ -546,9 +1150,19 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   renamed "Deleted organisation" and its API key cleared; tags, customer
   names, video clippings and OAuth app secrets are emptied too. Upstream already
   hashes the user's details and the channels' tokens.
-- **Channel disconnected**: its tokens, profile and picture are hashed or
-  cleared. Its name and internal id stay, so connecting the same page again
-  revives it cleanly; disconnecting it again erases it again.
+- **Channel disconnected**: everything the platform told us about it goes.
+  Its tokens and handle are hashed or cleared, its name becomes "Disconnected
+  channel", its platform account id is replaced with a random `erased_…` one,
+  its stored picture is removed from storage (unless another channel or the
+  media library still uses the same file), its provider settings are emptied, and its posts
+  (upstream deletes them with the channel) lose their links on the platform
+  and their results. Connecting the same account again makes a fresh channel.
+  Only the login id is kept, as the md5 hash upstream itself keeps for deleted
+  accounts, so upstream's free-trial check still recognises it. Channels
+  erased before 11/12/2026 (which kept the name and account id) are erased
+  again by the next sweep. Their stored pictures, and those of channels of
+  deleted accounts (upstream clears the link first), can't be found any more:
+  the files stay in storage under random names that nothing links to.
 - Kept: our AI cost log, plan and usage counters (billing records, no customer
   content), and the emptied upstream rows other rows point at.
 - When: straight after upstream's delete route answers (a global interceptor,

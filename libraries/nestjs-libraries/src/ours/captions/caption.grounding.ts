@@ -12,6 +12,7 @@ import {
   isSeasonalFact,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { RawCaptionPlan } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
+import { countLength } from '@gitroom/helpers/utils/count.length';
 import dayjs from 'dayjs';
 
 export interface CheckedCaption {
@@ -26,6 +27,10 @@ const NUMBER = /\d+(?:[.,:]\d+)*/g;
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const LINK = /\b(?:https?:\/\/|www\.)[^\s]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:co\.uk|org\.uk|com|uk|net|org|io)\b[^\s]*/gi;
 const HANDLE = /(?:^|\s)@[A-Za-z0-9_.]{2,}/g;
+const HASHTAG = /(?:^|[^\p{L}\p{N}_])#[\p{L}\p{N}_]+/gu;
+// a phone number: seven or more digits, perhaps split by spaces, dots,
+// dashes or brackets
+const PHONE = /\+?\d[\d\s().-]{5,}\d/g;
 // Words that make a claim about prices, offers, quality or credentials.
 const CLAIM_WORDS = [
   'free',
@@ -137,6 +142,32 @@ export const withoutCitedDates = (text: string, dates: CaptionFact[]) => {
   return out;
 };
 
+// The platform's own rules: its length, counted its way (an emoji counts as
+// two on X), its hashtag limit, and whether it takes links or contact details.
+export const platformProblem = (platform: CaptionPlatform, text: string) => {
+  const rules = CAPTION_PLATFORMS.find((p) => p.key === platform);
+  if (!rules) {
+    return 'bad platform';
+  }
+  const length = countLength(platform, text);
+  if (text.length < 20 || length > rules.maxLength) {
+    return 'length';
+  }
+  if (rules.maxHashtags !== undefined && (text.match(HASHTAG) || []).length > rules.maxHashtags) {
+    return 'too many hashtags';
+  }
+  if (rules.noLinks && text.replace(EMAIL, ' ').match(LINK)) {
+    return 'links not allowed';
+  }
+  if (
+    rules.noContactDetails &&
+    (text.match(EMAIL) || (text.match(PHONE) || []).some((n) => digitsOf(n).length >= 7))
+  ) {
+    return 'contact details not allowed';
+  }
+  return '';
+};
+
 // platforms: the ones the plan includes this week (all when not given); a
 // caption for any other platform is dropped
 export const groundCaptions = (
@@ -160,8 +191,6 @@ export const groundCaptions = (
         .map((id) => byId.get(String(id)))
         .filter((f): f is CaptionFact => !!f);
       const key = `${day}:${platform}`;
-      const maxLength =
-        CAPTION_PLATFORMS.find((p) => p.key === platform)?.maxLength || 0;
 
       // a UK date's name and date are allowed only where the caption cites
       // it; everything else is checked against the profile alone
@@ -169,6 +198,7 @@ export const groundCaptions = (
         withoutCitedDates(text, used.filter(isSeasonalFact)),
         facts.filter((f) => !isSeasonalFact(f))
       );
+      const broken = isCaptionPlatform(platform) ? platformProblem(platform, text) : '';
       const reason = !(Number.isInteger(day) && day >= 0 && day < dayCount)
         ? 'bad day'
         : !isCaptionPlatform(platform)
@@ -177,8 +207,8 @@ export const groundCaptions = (
         ? 'platform not on plan'
         : seen.has(key)
         ? 'duplicate'
-        : text.length < 20 || text.length > maxLength
-        ? 'length'
+        : broken
+        ? broken
         : !used.some((f) => !isSeasonalFact(f))
         ? 'no profile facts'
         : problems.length

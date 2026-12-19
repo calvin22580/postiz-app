@@ -25,6 +25,7 @@ Copied from the code (`{FRONTEND_URL}/integrations/social/{identifier}`).
 | App | Where in the dashboard | Add exactly |
 |---|---|---|
 | Meta app `Kanosena` (Facebook and Instagram via Facebook Login) | Facebook Login for Business → Settings → Valid OAuth Redirect URIs | `https://app.kanosena.com/integrations/social/facebook` and `https://app.kanosena.com/integrations/social/instagram`, plus the same two on `https://app.steadylamp.com` (kept for the old address; all four saved 18/11/2026) |
+| Meta app `Kanosena`, Threads use case | Access the Threads API → Settings → Redirect Callback URLs | `https://app.kanosena.com/integrations/social/threads`. Uninstall and Delete callback URLs: `https://app.kanosena.com/data-deletion.html`. See `threads.md` |
 | LinkedIn app | Auth → OAuth 2.0 settings → Authorized redirect URLs for your app | `https://app.kanosena.com/integrations/social/linkedin-page` and `https://app.kanosena.com/integrations/social/linkedin` (plus the same two on `https://app.steadylamp.com` while the old address redirects) |
 
 On Meta app 1, also set (Facebook Login for Business → Settings): Client OAuth login **on**, Web OAuth login **on**, Enforce HTTPS **on**, Use Strict Mode for redirect URIs **on**, Login from devices **off**, Login with the JavaScript SDK **off**.
@@ -35,7 +36,7 @@ Instagram (Standalone) is not used: Meta no longer offers Instagram Login to new
 
 ## Secrets for the live site
 
-Put these on the Cloudflare Worker that serves app.kanosena.com (Workers & Pages → the app's Worker → Settings → Variables and Secrets → Add → type **Secret**). Never in chat, never in the repo.
+Use the [reviewed deployment procedure](../../deploy/cloudflare/README.md) for the Worker serving app.kanosena.com. Never edit Worker variables or secrets in the dashboard or via the settings API. This can detach the container and take the app offline. Keep values out of chat, logs and the repository.
 
 | Secret | Comes from |
 |---|---|
@@ -43,5 +44,6 @@ Put these on the Cloudflare Worker that serves app.kanosena.com (Workers & Pages
 | `FACEBOOK_APP_SECRET` | Meta app `Kanosena` → App settings → Basic → App secret |
 | `LINKEDIN_CLIENT_ID` | LinkedIn app → Auth → Client ID |
 | `LINKEDIN_CLIENT_SECRET` | LinkedIn app → Auth → Primary Client Secret |
+| `THREADS_APP_ID` / `THREADS_APP_SECRET` | Meta app `Kanosena` → Access the Threads API → Settings → Threads app ID / Threads app secret. These go in the GitHub repository secrets of the same names, and the deploy sends them on (see `threads.md`) |
 
 Then re-run the GitHub workflow **Deploy to Cloudflare (ours)** on `main` so the container picks them up. The code reads these names directly; no code change is needed.

@@ -1,0 +1,72 @@
+'use client';
+// OURS: use a persistent explanation in both Settings and the billing FAQ.
+import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
+
+type Block = 'subscription' | 'pending' | 'owner' | 'unverified';
+
+const HELP: Record<Block, string> = {
+  subscription:
+    'An organisation you own still has a subscription. Deleting your account could leave you paying without access.',
+  pending:
+    'A payment for an organisation you own hasn’t finished yet. If you’ve just paid, check again in a few minutes. If you left the payment page, contact us and we’ll check it with you.',
+  owner:
+    'Another owner of an organisation you own hasn’t activated their account yet, so we can’t tell whether it should close with yours. Ask them to finish signing up, then check again.',
+  unverified:
+    'We couldn’t check your billing. If you’ve already cancelled, contact us to confirm that payments have stopped.',
+};
+
+// the reasons a refusal (409) can give; anything else is treated as unchecked
+const REFUSALS: Block[] = ['subscription', 'pending', 'owner'];
+
+export type DeleteAccountInfo =
+  | { hasSubscription: boolean; hasAdditionalMembers: boolean }
+  | { deletionBlocked: Block };
+
+// A failed refresh must replace any earlier "safe to delete" result in SWR.
+export const readDeletionInfo = async (request: Response | Promise<Response>): Promise<DeleteAccountInfo> => {
+  try {
+    const response = await request;
+    const info = await response.json();
+    if (response.status === 409 && REFUSALS.includes(info?.deletionBlocked)) {
+      return { deletionBlocked: info.deletionBlocked };
+    }
+    // a success names no refusal at all, not even an empty one
+    if (
+      response.status === 200 &&
+      info &&
+      typeof info === 'object' &&
+      !('deletionBlocked' in info) &&
+      typeof info.hasSubscription === 'boolean' &&
+      typeof info.hasAdditionalMembers === 'boolean'
+    ) {
+      return { hasSubscription: info.hasSubscription, hasAdditionalMembers: info.hasAdditionalMembers };
+    }
+  } catch {
+    // Network errors and unreadable replies need the same safe way out.
+  }
+  return { deletionBlocked: 'unverified' };
+};
+
+export const DeletionBillingHelp = ({ reason, retry }: { reason: Block; retry: () => void }) => {
+  // read directly, so the configured address reaches the browser bundle
+  const email = process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || legalFacts().contactEmail;
+  return (
+    <div className="my-[16px] flex flex-col items-start gap-[12px] rounded-[10px] border border-newBorder p-[16px] text-[14px] leading-[1.5]">
+      <div role="alert">
+        <p className="font-semibold">Delete account</p>
+        {HELP[reason] || HELP.unverified}
+      </div>
+      <p>
+        To manage a subscription, select the relevant organisation and open{' '}
+        <a className="underline" href="/plan">Plan and usage</a>. If available, choose “Card, invoices and cancelling”.
+      </p>
+      <p>
+        To request immediate account closure or get help with billing, email{' '}
+        <a className="break-all underline" href={`mailto:${email}`}>{email}</a>.
+      </p>
+      <button type="button" className="rounded-[8px] border border-newBorder px-[12px] py-[8px]" onClick={retry}>
+        Check again
+      </button>
+    </div>
+  );
+};

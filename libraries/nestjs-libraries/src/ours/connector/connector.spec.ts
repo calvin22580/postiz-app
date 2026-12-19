@@ -1,0 +1,509 @@
+// OURS (2026-12-12): the assistant connector offers draft-only saves and
+// a link to review drafts. Scheduling is confined to the calendar editor.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createTool } from '@mastra/core/tools';
+import { z } from 'zod';
+import { HttpException } from '@nestjs/common';
+import { runWithContext } from '@gitroom/nestjs-libraries/chat/async.storage';
+import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
+import {
+  authorizationServerMetadata,
+  claudeInstallLink,
+  connectorOn,
+  connectorOnlyToken,
+  connectorProfileOn,
+  connectorUrl,
+  issuer,
+  protectedResourceMetadata,
+  resourceMetadataPath,
+  upstreamMcpOn,
+  issuerIfSet,
+  openAiChallenge,
+} from '@gitroom/nestjs-libraries/ours/connector/connector.config';
+import {
+  connectorInstructions,
+  connectorTools,
+  type ConnectorToolDeps,
+} from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
+import {
+  ConnectorService,
+  NOT_WAITING,
+  presentFacts,
+  previewText,
+} from '@gitroom/nestjs-libraries/ours/connector/connector.service';
+
+// OURS (2026-12-15): isolate the calendar loader here. The HTTP suite runs it.
+vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/oauth/oauth.service', () => ({ OAuthService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/plans/plan.service', () => ({ PlanService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/profile/business.profile.repository', () => ({ BusinessProfileRepository: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/memory/brand.memory.service', () => ({ BrandMemoryService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/connector/connector.repository', () => ({ ConnectorRepository: class {} }));
+
+const LIVE_ENV = {
+  OURS_MCP_CONNECTOR: 'true',
+  NEXT_PUBLIC_BACKEND_URL: 'https://app.kanosena.com/api/',
+  FRONTEND_URL: 'https://app.kanosena.com',
+  NEXT_PUBLIC_BRAND_NAME: 'Kanosena',
+} as NodeJS.ProcessEnv;
+
+describe('connector settings', () => {
+  it('is off unless switched on, and leaves upstream MCP alone while off', () => {
+    expect(connectorOn({})).toBe(false);
+    expect(upstreamMcpOn({})).toBe(true);
+    expect(connectorOn(LIVE_ENV)).toBe(true);
+    expect(upstreamMcpOn(LIVE_ENV)).toBe(false);
+    expect(upstreamMcpOn({ ...LIVE_ENV, OURS_UPSTREAM_MCP: 'true' })).toBe(true);
+  });
+
+  it('gives no issuer for a missing or partial backend address, instead of failing', () => {
+    expect(issuerIfSet(LIVE_ENV)).toBe('https://app.kanosena.com');
+    expect(issuerIfSet({})).toBeUndefined();
+    expect(issuerIfSet({ NEXT_PUBLIC_BACKEND_URL: '/api' })).toBeUndefined();
+  });
+
+  it('reads ChatGPT’s domain check text only when set', () => {
+    expect(openAiChallenge({})).toBe('');
+    expect(openAiChallenge({ OPENAI_APP_CHALLANGE: ' abc123 \n' })).toBe('abc123');
+  });
+
+  it('shares the profile with the connector unless that is switched off', () => {
+    expect(connectorProfileOn({})).toBe(false);
+    expect(connectorProfileOn(LIVE_ENV)).toBe(true);
+    expect(connectorProfileOn({ ...LIVE_ENV, OURS_MCP_CONNECTOR_PROFILE: 'false' })).toBe(false);
+  });
+
+  it('keeps the backend path in every address', () => {
+    expect(connectorUrl(LIVE_ENV)).toBe('https://app.kanosena.com/api/connector');
+    expect(issuer(LIVE_ENV)).toBe('https://app.kanosena.com');
+    expect(resourceMetadataPath(LIVE_ENV)).toBe('/.well-known/oauth-protected-resource/api/connector');
+    const as = authorizationServerMetadata(LIVE_ENV);
+    expect(as.issuer).toBe('https://app.kanosena.com');
+    expect(as.authorization_endpoint).toBe('https://app.kanosena.com/oauth/authorize-connector');
+    expect(as.token_endpoint).toBe('https://app.kanosena.com/api/oauth/token');
+    expect(as.registration_endpoint).toBe('https://app.kanosena.com/api/oauth/register');
+    expect(as.code_challenge_methods_supported).toEqual(['S256']);
+    // RFC 9207: ChatGPT then uses its stable callback address
+    expect(as.authorization_response_iss_parameter_supported).toBe(true);
+    expect(as.token_endpoint_auth_methods_supported).toContain('none');
+    const pr = protectedResourceMetadata(LIVE_ENV);
+    // Claude requires the resource to equal the address the customer enters
+    expect(pr.resource).toBe(connectorUrl(LIVE_ENV));
+    expect(pr.authorization_servers).toEqual(['https://app.kanosena.com']);
+    expect(pr.resource_name).toBe('Kanosena');
+  });
+
+  it('keeps a self-registered app’s token to the connector while it is on', () => {
+    expect(connectorOnlyToken({ oauthApp: { dynamic: true } }, LIVE_ENV)).toBe(true);
+    expect(connectorOnlyToken({ oauthApp: { dynamic: false } }, LIVE_ENV)).toBe(false);
+    expect(connectorOnlyToken({ oauthApp: { dynamic: true } }, { ...LIVE_ENV, OURS_MCP_CONNECTOR: '' })).toBe(false);
+  });
+
+  it('builds a Claude install link with the name and address filled in', () => {
+    const link = new URL(claudeInstallLink(LIVE_ENV));
+    expect(link.origin + link.pathname).toBe('https://claude.ai/customize/connectors');
+    expect(link.searchParams.get('modal')).toBe('add-custom-connector');
+    expect(link.searchParams.get('connectorName')).toBe('Kanosena');
+    expect(link.searchParams.get('connectorUrl')).toBe('https://app.kanosena.com/api/connector');
+  });
+});
+
+// Upstream-shaped tools, as LoadToolsService.loadTools() returns them.
+const upstreamSchedule = vi.fn(async (input: any) => ({
+  output: (input?.socialPost || []).map((p: any, i: number) => ({
+    postId: `post-${i}`,
+    integration: p.integrationId,
+    previewUrl: `https://app.kanosena.com/p/post-${i}?share=true`,
+  })),
+}));
+const fakeTool = (id: string) =>
+  createTool({ id, description: id, inputSchema: z.object({}), execute: async () => ({ ok: id }) });
+const upstreamTools = () => ({
+  integrationList: fakeTool('integrationList'),
+  integrationSchema: fakeTool('integrationSchema'),
+  triggerTool: fakeTool('triggerTool'),
+  postsListTool: fakeTool('postsListTool'),
+  mediaListTool: fakeTool('mediaListTool'),
+  mediaStatusTool: createTool({
+    id: 'mediaStatusTool',
+    description: 'using the media id returned by uploadFromUrlTool or the Postiz CLI (postiz upload)',
+    inputSchema: z.object({}),
+    execute: async () => ({ error: 'Media status lookup failed: not found' }),
+  }),
+  groupList: fakeTool('groupList'),
+  integrationConnectTool: fakeTool('integrationConnectTool'),
+  postSettingsTool: fakeTool('postSettingsTool'),
+  generateImageTool: fakeTool('generateImageTool'),
+  generateVideoTool: fakeTool('generateVideoTool'),
+  clippingTool: fakeTool('clippingTool'),
+  uploadFromUrlTool: createTool({
+    id: 'uploadFromUrlTool',
+    description: 'upload it with the Postiz CLI (postiz upload)',
+    inputSchema: z.object({ url: z.string().url().describe('use the Postiz CLI'), adjust: z.boolean().optional() }),
+    execute: async (input: any) =>
+      input.url.includes('private')
+        ? {
+            error:
+              'Failed to upload media from URL: blocked. Only public http(s) URLs work: upload local or private files with the Postiz CLI (postiz upload, https://docs.postiz.com/cli/introduction) or the public API',
+          }
+        : { id: 'm1', path: input.url, status: 'ready' },
+  }),
+  deletePostTool: fakeTool('deletePostTool'),
+  integrationSchedulePostTool: createTool({
+    id: 'schedulePostTool',
+    description: 'upstream',
+    inputSchema: z.object({
+      socialPost: z.array(
+        z.object({
+          integrationId: z.string(),
+          date: z.string(),
+          type: z.enum(['draft', 'schedule', 'now']),
+          settings: z.array(z.object({ key: z.string(), value: z.any() })),
+          postsAndComments: z.array(z.object({ content: z.string(), attachments: z.array(z.any()) })),
+        })
+      ),
+    }),
+    execute: async (input: any) => upstreamSchedule(input),
+  }),
+});
+
+const toolDeps = (over: Record<string, any> = {}) => ({
+  upstream: upstreamTools() as any,
+  connectorService: {
+    channelRules: vi.fn(),
+    supportsLookup: (platform: string) => platform === 'discord',
+    discordChannels: vi.fn(),
+    pinterestBoards: vi.fn(),
+    assertCanSave: vi.fn(async () => undefined),
+    deleteWaiting: vi.fn(async (_org: string, _group: string) => ({ postId: 'p1' })),
+    businessFacts: vi.fn(async () => ({ facts: { businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }] }, styleNotes: null })),
+  },
+  postsService: {
+    validatePosts: vi.fn(async () => [{
+      id: 'int-1', identifier: 'instagram', name: 'Instagram', valid: true, errors: true as const,
+      settingsError: '', tooLong: false, maximumCharacters: 2200, emptyContent: false,
+    }]),
+    getPostsRecursively: vi.fn(async () => [
+      { id: 'p1', group: 'g1', parentPostId: null },
+    ]) as unknown as ConnectorToolDeps['postsService']['getPostsRecursively'],
+  },
+  profileOn: true,
+  access: 'draft' as const, allowDelete: true, allowImport: true,
+  env: LIVE_ENV,
+  ...over,
+});
+
+const asOrg = <T>(fn: () => T) => runWithContext<T>({ requestId: 'pos_x', auth: { id: 'org-1' } }, fn);
+// what Mastra hands a tool: upstream's checkAuth puts the organisation in it
+const ctx = () => ({ requestContext: new Map<string, string>() });
+
+const post = (type: string) => ({
+  integrationId: 'int-1',
+  isPremium: false,
+  date: '2026-12-20T10:00:00',
+  shortLink: false,
+  type,
+  settings: [] as const,
+  postsAndComments: [{ content: '<p>Hello</p>', attachments: [] as const }],
+});
+
+describe('connector tools', () => {
+  beforeEach(() => upstreamSchedule.mockClear());
+
+  it('offers only the tools we picked', () => {
+    const tools = connectorTools(toolDeps());
+    expect(Object.keys(tools).sort()).toEqual(
+      [
+        'businessProfileTool',
+        'deleteWaitingAssistantDraft',
+        'integrationList',
+        'saveDraftsForReview',
+        'integrationSchema',
+        'mediaListTool',
+        'mediaStatusTool',
+        'postsListTool',
+        'listDiscordChannels',
+        'uploadFromUrlTool',
+      ].sort()
+    );
+    expect(Object.keys(connectorTools(toolDeps({ profileOn: false })))).not.toContain('businessProfileTool');
+  });
+
+  it('keeps drafts in chat when the upstream writer is unavailable, even with both extras requested', () => {
+    const { integrationSchedulePostTool, ...upstream } = upstreamTools();
+    const tools = connectorTools(toolDeps({ upstream }));
+    expect(Object.keys(tools)).toEqual(Object.keys(connectorTools(toolDeps({ access: 'read' }))));
+    const instructions = connectorInstructions(tools);
+    expect(instructions).toContain('keep the draft in chat');
+    expect(instructions).toContain('Never use a scheduling tool');
+    expect(tools.mediaStatusTool.description).not.toContain('uploadFromUrlTool');
+    expect(tools.mediaListTool.description).not.toContain('draft attachment');
+  });
+
+  it('preserves the inline picture rules without requesting an unnecessary public import', async () => {
+    const deps = toolDeps();
+    deps.connectorService.channelRules.mockReturnValue({
+      rules: 'Use inline images (from the media library, upload it with uploadFromUrlTool first) for articles.',
+      maxLength: 280, settings: {},
+    });
+    const tool = connectorTools(deps).integrationSchema;
+    const response = await asOrg(() => tool.execute!({ platform: 'x', isPremium: false }, ctx() as never));
+    expect(response).toEqual({
+      output: { rules: 'Use inline images (from the media library) for articles.', maxLength: 280, settings: {} },
+    });
+  });
+
+  it('gives every tool a title and the right hints', () => {
+    const tools = connectorTools(toolDeps()) as Record<string, any>;
+    expect(tools.saveDraftsForReview.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false, destructiveHint: true });
+    expect(tools.deleteWaitingAssistantDraft.mcp.annotations).toMatchObject({ destructiveHint: true });
+    expect(tools.businessProfileTool.mcp.annotations).toMatchObject({ readOnlyHint: true });
+    expect(tools.uploadFromUrlTool.description).not.toMatch(/postiz/i);
+    expect(JSON.stringify(tools.uploadFromUrlTool.inputSchema.shape.url.description)).not.toMatch(/postiz/i);
+  });
+
+  it('never names upstream in what the assistant reads', async () => {
+    const tools = connectorTools(toolDeps()) as Record<string, any>;
+    for (const tool of Object.values(tools)) {
+      expect(tool.description).not.toMatch(/postiz/i);
+    }
+    expect(tools.mediaStatusTool.description).toMatch(/uploadFromUrlTool/);
+    expect(tools).not.toHaveProperty('triggerTool');
+    const upload = await tools.uploadFromUrlTool.execute({ url: 'https://private.example/a.png' }, {});
+    expect(upload.error).toBe(
+      'Failed to upload media from URL: blocked. Only public http(s) URLs work: the owner can upload local or private files to the media library in Kanosena'
+    );
+    expect(await tools.uploadFromUrlTool.execute({ url: 'https://example.com/a.png' }, {})).toEqual({
+      id: 'm1',
+      path: 'https://example.com/a.png',
+      status: 'ready',
+    });
+    expect(await tools.mediaStatusTool.execute({}, {})).toEqual({ error: 'Media status lookup failed: not found' });
+  });
+
+  it('does not offer a choice of post type', () => {
+    const tool = connectorTools(toolDeps()).saveDraftsForReview as any;
+    expect(Object.keys(tool.inputSchema.shape.socialPost.element.shape)).not.toContain('type');
+  });
+
+  it('saves every post as a draft waiting for review, even when asked to post now', async () => {
+    const deps = toolDeps();
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const { type: _t, ...now } = post('now');
+    const result = await asOrg(() => tool.execute({ socialPost: [{ ...now, type: 'now' }, post('schedule')] }, ctx()));
+    expect(upstreamSchedule).toHaveBeenCalledTimes(1);
+    const sent = upstreamSchedule.mock.calls[0][0] as any;
+    expect(sent.socialPost.map((p: any) => p.type)).toEqual(['draft', 'draft']);
+    expect(result.output).toEqual([0, 1].map((i) => ({
+      postId: `post-${i}`, integration: 'int-1', status: 'waiting_for_review',
+      reviewAt: expect.stringMatching(/^https:\/\/app\.kanosena\.com\/connect-claude#draft=[0-9a-f]{32}$/),
+    })));
+    expect(result.output[0].reviewAt).not.toBe(result.output[1].reviewAt);
+    expect(result.reviewAt).toBe('https://app.kanosena.com/connect-claude');
+    expect(result).not.toHaveProperty('approveAt');
+    expect(deps.connectorService.assertCanSave).toHaveBeenCalledWith('org-1');
+  });
+
+  it('says what the owner must fix before scheduling', async () => {
+    const deps = toolDeps();
+    deps.postsService.validatePosts = vi.fn(async () => [
+      { name: 'X', valid: true, errors: true, tooLong: true, maximumCharacters: 280, emptyContent: false },
+    ]) as any;
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
+    expect(result.warnings).toEqual(['X: The maximum characters is 280']);
+  });
+
+  it('saves nothing when the plan has ended', async () => {
+    const deps = toolDeps();
+    deps.connectorService.assertCanSave = vi.fn(async () => {
+      throw new HttpException('Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going.', 402);
+    });
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
+    expect(result.output.errors).toMatch(/free trial ended/);
+    expect(upstreamSchedule).not.toHaveBeenCalled();
+  });
+
+  it('deletes only through the waiting check, by group', async () => {
+    const deps = toolDeps();
+    const tool = connectorTools(deps).deleteWaitingAssistantDraft as any;
+    const result = await asOrg(() => tool.execute({ id: 'p1' }, ctx()));
+    expect(deps.connectorService.deleteWaiting).toHaveBeenCalledWith('org-1', 'g1');
+    expect(result.output).toEqual({ postId: 'p1' });
+
+    deps.connectorService.deleteWaiting = vi.fn(async () => {
+      throw new HttpException(NOT_WAITING, 409);
+    });
+    const refused = await asOrg(() => (connectorTools(deps).deleteWaitingAssistantDraft as any).execute({ id: 'p1' }, ctx()));
+    expect(refused.output.errors).toBe(NOT_WAITING);
+  });
+
+  it('refuses a comment id', async () => {
+    const deps = toolDeps();
+    deps.postsService.getPostsRecursively = vi.fn(async () => [{ id: 'c1', group: 'g1', parentPostId: 'p1' }]) as any;
+    const result = await asOrg(() => (connectorTools(deps).deleteWaitingAssistantDraft as any).execute({ id: 'c1' }, ctx()));
+    expect(result.output.errors).toMatch(/comment/);
+    expect(deps.connectorService.deleteWaiting).not.toHaveBeenCalled();
+  });
+
+  it('reads the profile of the connected business only', async () => {
+    const deps = toolDeps();
+    const result = await asOrg(() => (connectorTools(deps).businessProfileTool as any).execute({}, ctx()));
+    expect(deps.connectorService.businessFacts).toHaveBeenCalledWith('org-1');
+    expect(result.facts.businessName[0].value).toBe('Kett Plumbing');
+  });
+
+  it('directs the assistant to the calendar for owner review', () => {
+    expect(connectorInstructions(connectorTools(toolDeps()), LIVE_ENV)).toMatch(/cannot approve, schedule or publish/);
+    expect(connectorInstructions(connectorTools(toolDeps({ profileOn: false })), LIVE_ENV)).not.toMatch(/businessProfileTool/);
+  });
+});
+
+describe('ConnectorService', () => {
+  const NOW = new Date('2026-12-09T12:00:00Z');
+
+  const setup = () => {
+    const repo = {
+      deleteDraft: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'p1' })),
+      connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, name: 'Claude', choice: null as 'draft' | null }]),
+      connection: vi.fn(async (_org: string, _user: string, id: string) => (id === 'auth-1' ? { id } : null)),
+      waitingPosts: vi.fn(async () => []),
+      countWaiting: vi.fn(async () => 0),
+    };
+    const oauth = {
+      connectorCatalogue: vi.fn(() => ({ read: ['integrationList'], draft: ['listDiscordChannels'] })),
+      revokeApp: vi.fn(async () => ({ success: true })),
+    };
+    const plans = { assertActive: vi.fn(async () => undefined) };
+    const profiles = { getProfile: vi.fn(async () => null) };
+    const memory = { brief: vi.fn(async () => '') };
+    const integrations = { getIntegrationById: vi.fn() };
+    const providers = { isHiddenProvider: vi.fn(() => false), getSocialIntegration: vi.fn() };
+    const service = new ConnectorService(
+      repo as never, oauth as never, plans as never, profiles as never, memory as never,
+      integrations as never, providers as never
+    );
+    return { service, repo, oauth, plans, profiles, memory, integrations, providers };
+  };
+
+  const savedBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
+  beforeEach(() => {
+    process.env.OURS_MCP_CONNECTOR = 'true';
+  });
+  afterEach(() => {
+    delete process.env.OURS_MCP_CONNECTOR;
+    if (savedBackendUrl === undefined) {
+      delete process.env.NEXT_PUBLIC_BACKEND_URL;
+    } else {
+      process.env.NEXT_PUBLIC_BACKEND_URL = savedBackendUrl;
+    }
+  });
+
+  it('says it is off when switched off, and does nothing', async () => {
+    delete process.env.OURS_MCP_CONNECTOR;
+    const { service, repo } = setup();
+    expect(await service.overview('org-1', 'user-1')).toEqual({ on: false });
+    expect(repo.connections).not.toHaveBeenCalled();
+    await expect(service.deleteWaiting('org-1', 'g1')).rejects.toMatchObject({ status: 404 });
+    expect(repo.deleteDraft).not.toHaveBeenCalled();
+  });
+
+  it('only reports deletion when the scoped draft was removed', async () => {
+    const { service, repo } = setup();
+    expect(await service.deleteWaiting('org-1', 'g1')).toEqual({ postId: 'p1' });
+    expect(repo.deleteDraft).toHaveBeenCalledExactlyOnceWith('org-1', 'g1', undefined);
+    repo.deleteDraft.mockResolvedValue(null);
+    await expect(service.deleteWaiting('org-1', 'g1')).rejects.toMatchObject({ status: 409, message: NOT_WAITING });
+  });
+
+  it('disconnects only this person’s connection to this business', async () => {
+    const { service, oauth, repo } = setup();
+    await service.disconnect('org-1', 'user-1', 'auth-1');
+    expect(oauth.revokeApp).toHaveBeenCalledWith('user-1', 'auth-1');
+    expect(repo.connection).toHaveBeenCalledWith('org-1', 'user-1', 'auth-1');
+    await expect(service.disconnect('org-1', 'user-1', 'auth-2')).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('says whether it is on, with the issuer the consent screen adds', () => {
+    const { service } = setup();
+    process.env.NEXT_PUBLIC_BACKEND_URL = 'https://app.kanosena.com/api';
+    expect(service.status()).toEqual({ on: true, profileShared: true, lookups: { discord: true, pinterest: true }, issuer: 'https://app.kanosena.com' });
+    process.env.NEXT_PUBLIC_BACKEND_URL = '';
+    expect(service.status()).toEqual({ on: true, profileShared: true, lookups: { discord: true, pinterest: true }, issuer: undefined });
+    delete process.env.OURS_MCP_CONNECTOR;
+    expect(service.status()).toEqual({ on: false, profileShared: false });
+  });
+
+  it('lists the connections without tokens', async () => {
+    const { service } = setup();
+    const overview: any = await service.overview('org-1', 'user-1');
+    expect(overview.on).toBe(true);
+    expect(overview.connections).toEqual([{
+      id: 'auth-1', name: 'Claude', connectedAt: NOW.toISOString(), choice: null, destinationLookups: false,
+    }]);
+  });
+
+  // OURS (2026-12-15): no client name or generic write scope determines the receipt.
+  it('labels destination lookups only when included in the matched catalogue', async () => {
+    const { repo, service, oauth } = setup();
+    repo.connections.mockResolvedValue([{ id: 'one', name: 'App', createdAt: NOW, choice: 'draft' }]);
+    for (const enabled of [true, false]) {
+      const catalogue = { read: ['integrationList'], draft: enabled ? ['listDiscordChannels'] : [] };
+      oauth.connectorCatalogue.mockReturnValue(catalogue);
+      const result = await service.overview('org', 'owner');
+      expect(repo.connections).toHaveBeenCalledWith('org', 'owner', catalogue);
+      expect(result.on && result.connections[0]).toEqual({
+        id: 'one', name: 'App', connectedAt: NOW.toISOString(), choice: 'draft', destinationLookups: enabled,
+      });
+    }
+  });
+
+  it('avoids lookups on hidden, inactive and unrelated connections', async () => {
+    const { service, integrations, providers } = setup();
+    providers.isHiddenProvider.mockReturnValueOnce(true);
+    expect(await service.pinterestBoards('org-1', 'channel')).toBeNull();
+    expect(integrations.getIntegrationById).not.toHaveBeenCalled();
+    for (const inactive of [
+      { disabled: true }, { refreshNeeded: true }, { inBetweenSteps: true },
+      { deletedAt: new Date() }, { providerIdentifier: 'slack' },
+    ]) {
+      integrations.getIntegrationById.mockResolvedValueOnce({
+        providerIdentifier: 'discord', internalId: 'server', ...inactive,
+      });
+      expect(await service.discordChannels('org-1', 'channel')).toBeNull();
+      expect(integrations.getIntegrationById).toHaveBeenLastCalledWith('org-1', 'channel');
+    }
+    expect(providers.getSocialIntegration).not.toHaveBeenCalled();
+  });
+
+  it('gives the assistant only checked facts, never a demo profile', async () => {
+    const { service, profiles } = setup();
+    const fields = emptyFields();
+    fields.businessName = { claims: [{ value: 'Kett Plumbing', origin: 'website', sources: [{ url: 'https://example.test/', quote: 'Kett Plumbing' }] }] };
+    fields.openingHours = { claims: [{ value: 'Mon to Fri, 8am to 5pm', origin: 'owner', sources: [] }] };
+    profiles.getProfile.mockResolvedValue({ fields, extractor: 'owner' } as any);
+    const real = await service.businessFacts('org-1');
+    expect(real.facts).toEqual({
+      businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }],
+      openingHours: [{ value: 'Mon to Fri, 8am to 5pm', source: 'entered by the owner' }],
+    });
+    profiles.getProfile.mockResolvedValue({ fields, extractor: 'demo' } as any);
+    const demo = await service.businessFacts('org-1');
+    expect(demo.facts).toEqual({});
+    expect(demo.note).toMatch(/profile is empty/);
+  });
+});
+
+describe('screen helpers', () => {
+  it('shows a short plain-text preview', () => {
+    expect(previewText('<p>Hello <strong>there</strong></p><p>Second line</p>')).toMatch(/^Hello there\s+Second line$/);
+    expect(previewText(`<p>${'a'.repeat(400)}</p>`).length).toBeLessThanOrEqual(280);
+  });
+
+  it('leaves out empty profile fields', () => {
+    expect(presentFacts(emptyFields())).toEqual({});
+  });
+});

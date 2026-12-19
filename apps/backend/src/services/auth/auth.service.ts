@@ -15,6 +15,9 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
+import { connectorOn } from '@gitroom/nestjs-libraries/ours/connector/connector.config'; // OURS (2026-12-15): distinguish connector logins
+import { takeTrialProfile } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository'; // OURS (2026-12-14): first trial sign-in
+import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
 @Injectable()
 export class AuthService {
@@ -118,7 +121,10 @@ export class AuthService {
         throw new Error('User is not activated');
       }
 
-      return { addedOrg, jwt: await this.jwt(user) };
+      // OURS (2026-12-14): only joining a team takes priority over the new owner's profile.
+      const jwt = await this.jwt(user);
+      const trialProfile = await takeTrialProfile(user);
+      return { addedOrg, jwt, trialProfile: trialProfile && !addedOrg };
     }
 
     const user = await this.loginOrRegisterProvider(
@@ -354,20 +360,21 @@ export class AuthService {
   }
 
   async activate(code: string, tracking: string) {
-    const user = AuthChecker.verifyJWT(code) as {
-      id: string;
-      activated: boolean;
-      email: string;
-    };
-    if (user.id && !user.activated) {
+    // OURS (2026-12-12): recognise expired links and resolve private invitations.
+    const link = verifiedActivation(code);
+    if (!link) return false;
+    const user = link.ownerActivation ? await activationOwner(link, this._userService) : link;
+    if (user?.id && user.email && !user.activated) {
       const getUserAgain = await this._userService.getUserByEmail(user.email);
-      if (getUserAgain.activated) {
+      if (!getUserAgain || getUserAgain.id !== user.id || getUserAgain.activated) { // OURS (2026-12-12): match the same inactive account
         return false;
       }
       await this._userService.activateUser(user.id);
       user.activated = true;
-      this._track('register', user.email, tracking).catch((err) => {});
-      await NewsletterService.register(user.email);
+      if (!link.ownerActivation) { // OURS (2026-12-12): a private verification is not a marketing opt-in
+        this._track('register', user.email, tracking).catch((err) => {});
+        await NewsletterService.register(user.email);
+      }
       return this.jwt(user as any);
     }
 
@@ -385,12 +392,15 @@ export class AuthService {
       throw new Error('Account is already activated');
     }
 
-    const jwt = await this.jwt(user);
+    // OURS (2026-12-12): invitations and resends use the existing activation flow.
+    const privateActivation = ownerInvitesOn();
+    const jwt = privateActivation ? ownerActivation(user) : await this.jwt(user);
 
     await this._emailService.sendEmailSync(
       user.email,
       'Activate your account',
-      `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">here</a> to activate your account`
+      `Click <a href="${process.env.FRONTEND_URL}/auth/activate/${jwt}">here</a> to activate your account`,
+      undefined, privateActivation // OURS (2026-12-12): suppress raw delivery logs
     );
 
     return true;
@@ -459,6 +469,9 @@ export class AuthService {
       iat?: number;
       exp?: number;
     };
+
+    // OURS (2026-12-15): distinguish repeat sign-ins within one second for connector consent.
+    if (user.activated && connectorOn()) Object.assign(payload, { jti: makeSecureId(24) });
 
     // as long as the auth cookie lives
     return AuthChecker.signJWT(payload, { expiresIn: '365d' });

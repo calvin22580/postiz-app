@@ -38,7 +38,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('09/12/2026');
+    expect(facts.lastUpdated).toBe('11/12/2026');
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -104,7 +104,7 @@ describe('legal pages', () => {
     expect(html).toContain(`href="${legalPaths.dataDeletion}"`);
     expect(html).toContain('mailto:support@kanosena.com');
     // what we process from the platforms, and the limits on it
-    expect(html).toContain('Data from Facebook, Instagram, LinkedIn and Google');
+    expect(html).toContain('Data from Facebook, Instagram, LinkedIn, Google and TikTok');
     expect(html).toContain('We do not sell, license or buy platform data.');
     // LinkedIn covered by name, with what we receive and how we use it
     expect(html).toContain('<strong>LinkedIn:</strong>');
@@ -119,6 +119,24 @@ describe('legal pages', () => {
     );
     expect(html).toContain('including the Limited Use requirements');
     expect(html).toContain('https://policies.google.com/privacy');
+    // one "Google user data" block with Google's own headings (brand check)
+    expect(html).toContain('id="google-user-data"');
+    for (const heading of [
+      'What we access:',
+      'How we use it:',
+      'Who we share it with:',
+      'How we store and protect it:',
+      'How long we keep it:',
+      'Removing our access:',
+      'Limited Use:',
+    ]) {
+      expect(html).toContain(`<strong>${heading}</strong>`);
+    }
+    expect(html).toContain('AI-generated non-consensual intimate imagery');
+    expect(html).toContain('href="#google-user-data"');
+    // TikTok covered by name (TikTok app review guidelines)
+    expect(html).toContain('<strong>TikTok:</strong>');
+    expect(html).toContain('https://www.tiktok.com/legal/page/eea/privacy-policy/en');
     // payments go through Stripe, which is listed as a provider
     expect(html).toContain('Stripe Payments UK, Ltd.');
     // service emails go through Cloudflare Email Sending, listed as a provider
@@ -128,6 +146,180 @@ describe('legal pages', () => {
     expect(html).toContain('AI can still make mistakes');
     // the right to complain to the ICO
     expect(html).toContain('ico.org.uk/make-a-complaint');
+  });
+
+  it('terms ban sexual or intimate images, as Google asks of apps', () => {
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain(
+      'make, change or share sexual or intimate images of any person'
+    );
+    expect(terms).toContain('including images made or altered with AI');
+  });
+
+  it('covers YouTube, Pinterest and Bluesky before they are offered', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    expect(privacy).toContain('<strong>YouTube:</strong>');
+    expect(privacy).toContain('<strong>Pinterest:</strong>');
+    expect(privacy).toContain('<strong>Bluesky:</strong>');
+    // YouTube API Services Developer Policies, section III.A
+    expect(privacy).toContain('uses YouTube API Services');
+    expect(privacy).toContain('https://policies.google.com/privacy');
+    expect(privacy).toContain(
+      'https://security.google.com/settings/security/permissions'
+    );
+    expect(privacy).toContain('within 7 days');
+    // the limits in section 5 apply to them too
+    expect(privacy).toContain(
+      'Everything in this section applies equally to what we receive from Threads, YouTube, Pinterest, Bluesky, X, Telegram, Discord, Mastodon, Tumblr, Reddit, Slack, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress and Listmonk.'
+    );
+    expect(privacy).toContain('We never ask for your main Bluesky password.');
+    expect(privacy).toContain(
+      'https://policy.pinterest.com/en-gb/privacy-policy'
+    );
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('href="https://www.youtube.com/t/terms"');
+    expect(terms).toContain('you agree to be bound by');
+    expect(terms).toContain('Community Guidelines');
+
+    const deletion = render(DataDeletion, legalFacts({}));
+    expect(deletion).toContain('<strong>YouTube:</strong>');
+    expect(deletion).toContain('<strong>Pinterest:</strong>');
+    expect(deletion).toContain('<strong>Bluesky:</strong>');
+    expect(deletion).toContain(
+      'Data we received from YouTube is deleted within 7 days'
+    );
+  });
+
+  it('covers X, Telegram, Discord and Mastodon before they are offered', () => {
+    const platforms = ['X', 'Telegram', 'Discord', 'Mastodon'];
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    const deletion = render(DataDeletion, legalFacts({}));
+    for (const platform of platforms) {
+      // what we receive and what we do with it, then how to remove access
+      expect(privacy).toContain(`<strong>${platform}:</strong>`);
+      expect(deletion).toContain(`<strong>${platform}:</strong>`);
+    }
+    expect(privacy).toContain('Information from X, Telegram, Discord and Mastodon');
+    // X statistics are switched off (DISABLE_X_ANALYTICS), so we say we don't read them
+    expect(privacy).toContain('We do not read your timeline, your followers, the posts you have liked or statistics about your posts.');
+    expect(privacy).toContain('We do not keep other messages from your chat.');
+    expect(privacy).toContain('It does not read the messages in your server.');
+    for (const url of [
+      'https://x.com/en/privacy',
+      'https://telegram.org/privacy',
+      'https://discord.com/privacy',
+      'https://mastodon.social/privacy-policy',
+    ]) {
+      expect(privacy).toContain(`href="${url}"`);
+    }
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain(
+      'not affiliated with, endorsed by or supported by X, Telegram, Discord or Mastodon'
+    );
+    expect(deletion).toContain('X, Telegram, Discord and Mastodon');
+  });
+
+  it('covers every other platform we may offer before it is offered', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    const deletion = render(DataDeletion, legalFacts({}));
+    const terms = render(TermsOfService, legalFacts({}));
+    for (const platform of [
+      'Tumblr',
+      'Reddit',
+      'Slack',
+      'Twitch',
+      'Kick',
+      'Dribbble',
+      'MeWe',
+      'Whop',
+      'DEV (dev.to)',
+      'WordPress',
+      'Listmonk',
+    ]) {
+      // what we receive and what we do with it
+      expect(privacy).toContain(`<strong>${platform}:</strong>`);
+    }
+    for (const platform of [
+      'Tumblr',
+      'Reddit',
+      'Slack',
+      'Twitch',
+      'DEV',
+      'WordPress',
+      'Listmonk',
+      'Kick, Dribbble, MeWe and Whop',
+    ]) {
+      // how to remove our access on the platform
+      expect(deletion).toContain(`<strong>${platform}:</strong>`);
+    }
+    // Tumblr's API agreement: say we use Tumblr and that Tumblr did not build or endorse us
+    expect(privacy).toContain('uses the Tumblr API, but was not built or endorsed');
+    expect(terms).toContain('uses the Tumblr API, but was not built or endorsed');
+    // keys and passwords are never the main password, and are stored encrypted
+    expect(privacy).toContain('application password (never your main');
+    expect(privacy).toContain('We store it encrypted');
+    expect(privacy).toContain('We do not read your subscribers&#x27;');
+    expect(terms).toContain('such as a subreddit&#x27;s rules on self-promotion');
+    expect(deletion).toContain('WordPress application password or Listmonk API token');
+    for (const url of [
+      'https://www.tumblr.com/privacy',
+      'https://www.reddit.com/policies/privacy-policy',
+      'https://slack.com/trust/privacy/privacy-policy',
+      'https://legal.twitch.com/legal/privacy-notice/',
+      'https://kick.com/privacy-policy',
+      'https://dribbble.com/privacy',
+      'https://whop.com/privacy',
+      'https://dev.to/privacy',
+    ]) {
+      expect(privacy).toContain(`href="${url}"`);
+    }
+  });
+
+  it('covers Threads, with how to remove access in Threads', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    expect(privacy).toContain('<strong>Threads:</strong>');
+    expect(privacy).toContain('Threads is part of Meta');
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('applies equally to Threads');
+
+    const deletion = render(DataDeletion, legalFacts({}));
+    expect(deletion).toContain('<strong>Threads:</strong>');
+    expect(deletion).toContain('Website permissions');
+
+    const about = render(About, legalFacts({}));
+    expect(about).toContain('Threads profile');
+  });
+
+  it('covers the AI features and their providers before they are switched on', () => {
+    const privacy = render(PrivacyPolicy, legalFacts({}));
+    // brand memory: what we keep, what for, and the owner's controls
+    expect(privacy).toContain('Learning how you like posts written.');
+    expect(privacy).toContain('never facts about');
+    expect(privacy).toContain('change, switch off or delete any');
+    expect(privacy).toContain(
+      'Lessons you switch off or delete are kept out of sight'
+    );
+    // photo touch-ups go to Google, search figures to DataForSEO
+    expect(privacy).toContain('<strong>Photo touch-ups.</strong>');
+    expect(privacy).toContain('SynthID');
+    expect(privacy).toContain('Google (Gemini API, a paid Google Cloud service)');
+    expect(privacy).toContain('DataForSEO OÜ');
+    expect(privacy).toContain('<strong>Searches you watch:</strong>');
+    expect(privacy).toContain('blog posts');
+
+    const terms = render(TermsOfService, legalFacts({}));
+    expect(terms).toContain('4. AI drafts and other AI features');
+    expect(terms).toContain('Blog posts are drafts for your own website.');
+    expect(terms).toContain('Only touch up photos you took');
+    expect(terms).toContain('promise any position in search results');
+    // UK GDPR Article 28(3): the details a processor contract must set out
+    expect(terms).toContain('<strong>What and how long:</strong>');
+    expect(terms).toContain('<strong>Kinds of personal data:</strong>');
+    expect(terms).toContain('<strong>Whose data:</strong>');
+    expect(terms).toContain('tell you by email before');
   });
 
   it('every page links to every public page and never names upstream', () => {
@@ -162,5 +354,70 @@ describe('about page', () => {
       expect(html).toContain(platform);
     }
     expect(html).toContain('Nothing is published until the business owner has');
+    expect(html).toContain('Approving a weekly draft doesn’t schedule it');
+    expect(html).toContain('calendar');
+    expect(html).not.toMatch(/we handle the rest|approved posts go out|only approved posts are scheduled/i);
   });
 });
+
+// QA pass 10/12/2026: the app's About page listed Threads and LinkedIn as
+// connectable while kanosena.com said they are on the way.
+describe('platforms on the About page and in the terms', () => {
+  const facts = legalFacts(complete);
+  it('separates the platforms customers can connect from those waiting for approval', () => {
+    const html = render(About, facts);
+    const available = html.indexOf('Available now');
+    const waiting = html.indexOf('Waiting for the platform');
+    expect(available).toBeGreaterThan(-1);
+    expect(waiting).toBeGreaterThan(available);
+    for (const platform of [
+      'Facebook Page',
+      'Instagram professional account',
+      'X account',
+      'Tumblr blog',
+      'Discord server',
+    ]) {
+      const at = html.indexOf(platform);
+      expect(at).toBeGreaterThan(available);
+      expect(at).toBeLessThan(waiting);
+    }
+    for (const platform of ['Threads profile', 'LinkedIn Page']) {
+      expect(html.indexOf(platform)).toBeGreaterThan(waiting);
+    }
+  });
+
+  it('says in the terms which platforms are available now', () => {
+    const html = render(TermsOfService, facts);
+    expect(html).toContain('Facebook and Instagram are available now');
+    expect(html).not.toContain('Facebook, Instagram, LinkedIn and Google Business Profile accounts you connect');
+  });
+
+  // the app gives every business a 14-day trial (OURS_TRIAL_DAYS); the terms
+  // must explain the no-card trial, expiry pause, and unavailable paid plans
+  // without test-payment placeholder text, upgrading or plan-page pricing claims
+  it('explains the no-card free trial and what happens when it ends', () => {
+    const html = render(TermsOfService, facts);
+    const fees = html.match(/<section id="fees"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(fees).toContain('14-day free trial');
+    expect(fees).toContain('do not need a payment card');
+    expect(fees).toContain('will not charge you automatically or move you to a paid plan');
+    expect(fees).toContain('writing and scheduling new posts pause');
+    expect(fees).toContain('posts you have already scheduled still go out unless you cancel them');
+    expect(fees).toContain('Paid plans are not currently available to new customers');
+    expect(fees).toContain('Prices shown for new plans are provisional');
+    expect(fees).toContain('will not charge you for a new plan without first');
+    expect(fees).toContain('showing you the price and terms and getting your separate agreement');
+    expect(fees).not.toMatch(/£\d+/);
+    expect(html).not.toMatch(/while we test|test mode/i);
+    expect(html).not.toMatch(
+      /payment screen|takes no real money|not taking payments yet|early access|test payment|contact you before you can pay/i
+    );
+    expect(html).not.toMatch(
+      /until you choose a paid plan|choose a paid plan|choose a plan|upgrade|upgrading|buy a plan|pay for a plan/i
+    );
+    expect(html).not.toMatch(
+      /Plan and usage|monthly prices are shown|plans and monthly prices/i
+    );
+  });
+});
+

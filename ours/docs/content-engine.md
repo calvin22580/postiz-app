@@ -8,7 +8,7 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 
 1. **Our code runs the steps; models do one job each.** The engine is a fixed workflow, not an open-ended agent loop. Anthropic's guidance is to start with the simplest tier that works, and to use autonomous agents only for open-ended work. Our steps are known in advance, and the fact check and approval must sit between them.
 2. **Facts come only from the sourced business profile** (and our checked UK dates). Brand memory, results and owner signals change how we choose and phrase. They never add claims.
-3. **Nothing is published without the owner's approval.** No AI step can reach the scheduler. Approval stays in `CaptionService.approve` (and `BlogPostService.approve` for blog posts, which only marks the post approved for the owner to copy).
+3. **Nothing is published without the owner's approval.** No AI step can reach the scheduler. Approval stays in `CaptionService.approve` (and `BlogPostService.approve` for blog posts, which only marks the post approved for the owner to copy). It schedules on a Sandbox channel, or with `OURS_REAL_CHANNEL_POSTS=true` on the owner's own channel for the post's platform.
 4. **Every step follows the same shape:**
    - an adapter interface with an Anthropic version and a labelled demo version (like `CaptionWriter`), so the app and tests run with no key;
    - structured JSON output (`output_config.format`);
@@ -23,9 +23,9 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 | Step | Status | Model | Reads | Writes | Cost feature |
 | --- | --- | --- | --- | --- | --- |
 | Profile reader | Live (M2) | `OURS_AI_MODEL` (Opus 5.5) | Website pages | Business profile, every claim with a source | `business_profile` |
-| Week writer | Live (M3) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, UK dates, results preferences, brand brief (E4, when on) | Draft captions | `captions` |
-| Rewriter | Live (M5) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, current caption, owner note, brand brief (E4, when on; the note wins) | One draft caption | `caption-rewrite` |
-| Hard rules | Live (M3) | none (code) | Caption, facts | Keep or drop | none |
+| Week writer | Live (M3) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, UK dates, results preferences, brand brief (E4, when on), the style and limits of the week's platforms | Draft captions | `captions` |
+| Rewriter | Live (M5) | `OURS_AI_MODEL` (Opus 5.5) | Profile facts, current caption, owner note, brand brief (E4, when on; the note wins), the platform's style and limits | One draft caption | `caption-rewrite` |
+| Hard rules | Live (M3) | none (code) | Caption, facts, the platform's limits | Keep or drop | none |
 | Owner signals | Live (E1) | none (code) | Owner actions | `ours_brand_signal` | none |
 | Checker | Built, off (E2) | `OURS_AI_CHECKER_MODEL` (Sonnet 5.5 until the test set decides) | Captions, profile facts, brand memory `avoid` and `phrases` lessons (E4, when on) | Pass, fix or drop per caption, before the hard rules | `caption-check` |
 | Strategist | Planned (E3) | Opus 5.5 | Profile, brand brief, UK dates, results, recent themes | Week plan (ideas and facts) | `captions.plan` |
@@ -35,9 +35,20 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 | Blog Checker | Built, off (B1) | `OURS_AI_CHECKER_MODEL` (Sonnet 5.5 until the long-post test set decides) | The post, profile facts, the owner's news, brand memory `avoid` and `phrases` lessons (E4, when on) | Pass, small exact edits, or drop, before the blog hard rules | `blog-check` |
 | Blog hard rules | Built, off (B1) | none (code) | Title, search description and body, facts | Keep or drop: the caption hard rules over the whole post, a profile fact must be used, and length and placeholder checks | none |
 
+## Platforms
+
+`CAPTION_PLATFORMS` (`caption.plan.ts`) is the one list of platforms a week can be written for: Facebook, Instagram, LinkedIn, X, Threads, Bluesky, Google Business Profile, Pinterest, Tumblr, Mastodon, Telegram and Discord. Each entry holds:
+
+- the posting time and the channel types (provider identifiers) that post to it;
+- the character limit, counted with upstream's `countLength`, so an X caption is counted the way X counts it;
+- the style line the writer and the rewriter follow;
+- the limits `groundCaptions` enforces: the hashtag maximum (Instagram allows five), no links (X, where a post with a link costs US$0.20 to send instead of US$0.015; Google Business Profile; Pinterest) and no phone numbers or email addresses (Google Business Profile, which may remove posts with them).
+
+The styles go in the user message, only for the week's platforms, so the system prompt is the same for every call and stays cached. The order is the fallback order when a plan allows more platforms than the business has connected (`weekPlatforms`), with Facebook, Instagram and LinkedIn first. Adding a platform means one entry here, a graphic size (`GRAPHIC_SIZES`), a demo voice (`DEMO_VOICE`) and a label on the screen; it is never a new step. Video-only channels (YouTube, TikTok), blogs and email lists are not on the list. The test-set runners stay on Facebook, Instagram and LinkedIn so their results stay comparable.
+
 ## Entry points
 
-Every way a post can start goes through the same steps above and ends waiting for the owner's approval in the app.
+Each entry point requires the owner's decision in the app. The steps before review depend on where the draft came from.
 
 | Entry point | Status | Goes through | Notes |
 | --- | --- | --- | --- |
@@ -45,7 +56,7 @@ Every way a post can start goes through the same steps above and ends waiting fo
 | Rewrite on the review screen | Live (M5) | Rewriter, Checker (when on), hard rules | |
 | Blog post card on the weekly posts screen | Built, off (B1) | Blog writer, Blog Checker (when on), blog hard rules | Only with `OURS_BLOG_POSTS=true`. One post waits for approval at a time. Approved posts are copied to the website by the owner (HTML or plain text); publishing is B2 |
 | Upstream public API, MCP and CLI | Live, limited | None of ours | `assertDirectPostingAllowed` keeps these to upstream drafts; they never reach our review screen |
-| Claude or ChatGPT connector | Planned (E8) | Checker, hard rules; lands as a post waiting for approval | Our own small tool set: read the profile and this week's posts, add a post or idea. No tool can approve, schedule or publish. Exposing profile data through a connector needs a decision first |
+| Claude or ChatGPT connector | Drafts only | Connector input checks and calendar draft save | Each draft contains one post. The AI assistants page shows partial previews. The owner checks the words, replies, media, destination and time in the calendar editor and schedules there. No assistant tool can approve, schedule or publish. |
 
 ## Data
 

@@ -30,6 +30,7 @@ import {
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 import { useRefreshOnChannelAdded } from '@gitroom/frontend/ours/onboarding/refresh.on.added'; // OURS (2026-11-21): reload channels after connecting
 import { showDeveloperTools } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-15): hide the Connect Agents step
+import { NEXT_STEPS_LABEL, OursOnboardingNextSteps } from '@gitroom/frontend/ours/onboarding/next.steps'; // OURS (2026-12-10): our last step replaces upstream's tutorial video
 
 interface OnboardingModalProps {
   onClose: () => void;
@@ -44,13 +45,19 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
     () => [
       t('connect_channels', 'Connect Channels'),
       ...(showDeveloperTools() ? [t('connect_agents', 'Connect Agents')] : []), // OURS (2026-11-15): hide the Connect Agents step
-      t('watch_tutorial', 'Watch Tutorial'),
+      NEXT_STEPS_LABEL, // OURS (2026-12-10): replaces t('watch_tutorial', 'Watch Tutorial')
     ],
     [t]
   );
 
+  // OURS (2026-12-16): keep the close button in view on narrow phones, including after scrolling through channels.
+  const frame = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    frame.current?.scrollIntoView?.({ block: 'start' });
+  }, [step]);
+
   return (
-    <div className="w-full min-h-full flex-1 p-[24px] flex relative">
+    <div ref={frame} className="w-full min-h-full flex-1 p-[24px] xs:px-[12px] flex relative">
       <style>{`#support-discord {display: none}`}</style>
       <div className="flex flex-1 bg-newBgColorInner rounded-[20px] flex-col relative">
         <button
@@ -73,7 +80,7 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
             ></path>
           </svg>
         </button>
-        <div className="flex-1 flex p-[32px]">
+        <div className="flex-1 flex p-[32px] xs:px-[12px] xs:pt-[44px]">
           <div className="flex flex-col gap-[24px] flex-1">
             {/* Step indicators */}
             <div className="flex items-center justify-center gap-[16px]">
@@ -120,7 +127,7 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
               />
             )}
             {step === (showDeveloperTools() ? 3 : 2) && ( // OURS (2026-11-15): tutorial becomes step 2
-              <OnboardingStep3 onBack={() => setStep(showDeveloperTools() ? 2 : 1)} onFinish={onClose} />
+              <OursOnboardingNextSteps onBack={() => setStep(showDeveloperTools() ? 2 : 1)} onFinish={onClose} /> // OURS (2026-12-10): replaces upstream's OnboardingStep3 (a Postiz tutorial video)
             )}
           </div>
         </div>
@@ -137,7 +144,7 @@ const OnboardingStep1: FC<{ onNext: () => void; onSkip: () => void }> = ({
   const t = useT();
 
   const getIntegrations = useCallback(async () => {
-    return (await fetch('/integrations')).json();
+    return (await fetch('/integrations/available')).json(); // OURS (2026-12-14): workspace channel choices
   }, []);
 
   const load = useCallback(async (path: string) => {

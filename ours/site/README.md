@@ -1,6 +1,6 @@
 # kanosena.com homepage
 
-The public marketing page at `https://kanosena.com` (and `www.kanosena.com`).
+The public marketing site at `https://kanosena.com` (and `www.kanosena.com`).
 The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 - **What it is:** plain static files in `public/`, served by a Cloudflare
@@ -9,20 +9,131 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   requests.
 - **Design:** the page follows the Story Mode design language in
   `ours/design-language` (colours, type, stickers and the rules on what may
-  touch a customer's post). The colour tokens are copied into the page's
+  touch a customer's post). The colour tokens are copied into the shared stylesheet’s
   `:root` block as `--k-*`, matching `ours/design-language/tokens.css`.
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
   headings, Instrument Sans for everything else, and Caveat for the short
   handwritten notes.
-- **Prices and allowances** on the page are copied from
-  `libraries/nestjs-libraries/src/ours/plans/plans.config.ts`. When those
-  change, change the pricing section of `public/index.html` too. The page says
-  the service is free while we test, matching the terms ("8. Fees"). Change
-  that line when paid plans start.
-- **Links:** sign-up goes to `https://app.kanosena.com/auth`, log in to
-  `/auth/login`, and the footer links the app's public pages (about, privacy,
-  terms, data deletion), the support address and the source code.
+- **Early access** is by invitation. Keep the existing `#pricing` link for
+  visitors with bookmarks. It explains what happens during and after the
+  invited trial. Leave paid prices and self-service trial links out. Keep
+  these terms aligned with the guides, About and section 8 of the terms.
+- While public sign-up is closed, lead with the sample week and offer
+  **Request early access** by email. Keep the subject fixed, with no visitor
+  data or tracking. Switch to trial links only after verifying admission is
+  open on the running app. Log in goes to `https://app.kanosena.com/auth/login`,
+  and the footer links our About us, Connected accounts and Updates pages, our
+  copies of the legal pages (`/privacy/`, `/terms/`, `/data-deletion/`), the
+  support address, our LinkedIn Page and the source code.
+- **Google section** (`#google`): what Kanosena will do with a Google Business
+  Profile, the "no sexual or intimate images" line and the Limited Use
+  sentence. Google's brand check (10/12/2026) asked for exactly this on the
+  homepage. Keep it true to `gmb.provider.ts` and the privacy policy; when
+  Google Business Profile goes live, change "on the way" here too.
+
+## Editing and building
+
+Edit `pages/home.html` and `pages/sample-week.html`. Run
+`node ours/site/build-pages.mjs` from the repository root and commit the
+generated output in `public/` with the sources. The builder fills the shared
+navigation, footer, email links, guide cards and supported account list.
+Use the existing `public/site.css` as the base. Marketing styles live in
+`public/marketing.css` to keep the reviewed app page unchanged.
+
+The homepage's `public/demo.js` switches between prewritten drafts and a
+sample chat. Edits, rewrites and calendar previews are local to the page.
+Keep both examples readable without JavaScript. The homepage’s simple
+request works in chat without connecting an account.
+
+## AI assistant guides
+
+Edit `pages/assistants.mjs` for the public connection prompt at
+`/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
+other MCP guides. Each page includes its full prompt plus a static
+`prompt.txt` alongside it. Each page offers a chat-only prompt
+and explains permissions before copying connection instructions.
+Match the consent screen the visitor actually sees. A single Allow access
+can bundle draft saves with public imports and permanent deletion. If
+separate choices appear, read-only can stand alone and a first save needs
+neither extra. Cancel if the grant is too broad. A new connection need
+not replace an old one. Each member manages their own entries in
+AI assistants → Connected apps for that business.
+Keep the owner in charge of sign-in, consent and a separate confirmation
+for one exact draft. The CLI prompts can offer one missing scoped setting
+with permission. Codex add is manual only as it can start sign-in. Gemini
+CLI is untested. VS Code and Cursor desktop registration is blocked by
+the current callback rules. Keep their installation steps out. No live
+discovery, sign-in or configuration change happens on this site. Keep
+availability and client instructions under review before release.
+
+`public/assistants.css` only styles these pages. `public/marketing.js`
+copies the chosen prompt or server address on request and selects it
+for manual copying if clipboard access fails. The existing signed-in
+`/connect-claude` page on the app host is for reviewing saved drafts.
+
+## First post guides
+
+The homepage icons, Channels menus and current account cards lead to
+`/channels/<icon>/`. The existing `/connected-accounts/#<icon>` links still
+point to the privacy and permissions cards. Each guide has a fictional
+example, an original local illustration, a short walkthrough and a request
+for drafting in chat without saving. Keep the setup prompts separate.
+
+For newly available channels, set the `icon` in `pages/company.mjs` and
+copy the matching PNG from `apps/frontend/public/icons/platforms/` into
+`public/platforms/`. Add the guide in `pages/channels.mjs` and the artwork in
+`public/channels/<icon>/example.svg`. Check the public workspace guard,
+provider and current platform requirements before adding a guide. The build
+requires an example for every current channel open to new connections.
+
+## Sample week (`/sample-week/`)
+
+Keep the sample week’s five fictional drafts readable without JavaScript.
+The shorter alternatives
+live in `data-short`. The script keeps choices in memory only. The email link
+must never include edits or tracking parameters. All pages use the K logo for link previews.
+Weekly drafts and calendar scheduling are separate steps.
+
+Update the pages’ dates in `lastModified()` in `build-pages.mjs` when
+their content changes. Run `pnpm exec vitest run --config ours/vitest.config.mts ours/site/pages`
+from the repo root to check the sample, brand and legal pages.
+
+## The app page (`/app/`)
+
+`public/app/` is one plain page about the app itself: what it does, which
+accounts it connects, exactly what it does with a Google Business Profile, and
+who runs it. Built by `build-pages.mjs` (`appPage()`). Google's OAuth consent
+screen names it as the **App home page** (from 10/12/2026): Google's brand
+check wants a page that says what the app is for and how it uses Google data,
+and a page it had never judged before passed for other developers when the
+site's front page kept failing. Keep it true to the privacy policy's "Google
+user data" block.
+
+The name "Kanosena" must stay in the main heading of both the homepage and
+this page, and in the `application-name` tag: Google compares the consent
+screen's app name with the page. While Google's OAuth branding human review
+(submitted 10/12/2026) is open, `appPage()` keeps its frozen header and closing
+so `public/app/index.html` stays byte-for-byte unchanged. Its original list includes X. The connected accounts page explains how to check availability in a workspace.
+
+## Legal pages (privacy, terms, data deletion)
+
+`public/privacy/`, `public/terms/` and `public/data-deletion/` are the app's
+own legal pages (`apps/frontend/src/ours/legal`), rendered by
+`pages/legal.mjs` (Vite's module runner + React) inside the site's header and
+footer. The words are written once, in the app; these are copies, so:
+
+- After editing any legal page in the app, run
+  `node ours/site/build-pages.mjs` and commit the output. The unit test
+  `ours/site/pages/legal.spec.ts` fails while the copies are out of date.
+- Then deploy both: the app ("Deploy to Cloudflare (ours)") and this site,
+  so the two addresses say the same thing.
+- Why two addresses: Google's brand verification wants the homepage and its
+  privacy policy on the same static site, away from any sign-in screen. The
+  Google consent screen names `https://kanosena.com/privacy/` and
+  `https://kanosena.com/terms/`. Meta, LinkedIn and the other platforms still
+  have the app's `https://app.kanosena.com/*.html` addresses, which keep
+  working.
 
 ## Guide pages ("Social media for your trade")
 
@@ -33,18 +144,82 @@ no build step:
 
 - Words live in `pages/trades.mjs`. Edit there, then run
   `node ours/site/build-pages.mjs` from the repo root and commit the output.
+- The roofing examples at `/social-media-for/roofers/` use
+  `pages/roofers.mjs`. Link this page from the hub, the tradespeople guide
+  and the sample week. All five examples should work without JavaScript.
 - The build also writes `public/sitemap.xml`. `public/robots.txt` points at it.
-- Shared styles for these pages are in `public/site.css` (same tokens as the
-  homepage, which keeps its own inline copy).
+- The six trade illustrations live in `public/trades.svg`. Their IDs match the guide slugs.
 - Rules for the content: example posts are always for made-up businesses and
   say so; nothing is claimed about Kanosena customers or results; every rule
   that comes from a law or a regulator links to its source (unlinked rules are
   general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
-  updated when the facts are re-checked, and `LASTMOD` in build-pages.mjs when
-  a page changes.
+  updated when the facts are re-checked. Record significant changes for
+  individual pages in `lastModified()` in `build-pages.mjs`.
 - Trades were picked from UK keyword data (OpenSEO / DataForSEO, 27/11/2026).
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
+
+## Company pages (About us, Connected accounts, Updates)
+
+`public/about/`, `public/connected-accounts/` and `public/updates/` are built
+by the same `build-pages.mjs` from `pages/company.mjs`, with the same header
+and footer as the guides.
+
+- **About us** shows the company facts (they must match Companies House and
+  `apps/frontend/src/ours/legal/legal.defaults.json`). `COMPANY.founder` names
+  Calvin Holloway (agreed 10/12/2026); leave it empty for anyone who hasn't
+  agreed to be shown.
+- **Connected accounts** says, for each platform, what we see and what we do
+  with it. It must match the privacy policy
+  (`apps/frontend/src/ours/legal/privacy.policy.tsx`) and the review packs in
+  `ours/docs/platform-review/`. Google's verification asks the homepage to
+  explain why we ask for Google data, which is why the page carries the
+  Limited Use sentence. Move a platform from `next` to `now` only once
+  customers can connect it on the live app. The homepage omits accounts
+  marked `limitedAccess`. Update the FAQ and About text in the same commit.
+- **Updates** is a short dated log of real changes (newest first). Add an
+  entry when something changes that a customer would care about: a new
+  platform, a new feature switched on, a price change. Never backdate, never
+  announce something before it is live.
+
+## Trust and search files
+
+- Keep `logo-512.png` for search and as the default share image. The Apple
+  touch icon is for phone home screens. Leave the old `og-image.png`
+  unreferenced because it promises automatic posting.
+- `.well-known/security.txt` tells people how to report a security problem
+  (RFC 9116). **Renew `Expires` before 09/12/2027.**
+- `a0940c10b256476da72cb234a1832db6.txt` is the IndexNow key (public by
+  design). It lets us tell Bing and other IndexNow search engines when pages
+  change, through the OpenSEO project "Kanosena" (`submit_indexnow_urls`).
+  Google doesn't use IndexNow; it reads the sitemap in Search Console.
+- `_headers` adds HSTS (one year, kanosena.com only, no subdomains) on top of
+  Cloudflare's "Always Use HTTPS".
+
+## Link previews
+
+The homepage, AI assistant hub and setup guides, and the two roofing pages
+use three committed 1200 × 630 PNGs in `public/share-*.png`. Only Open Graph
+and X metadata refer to them. No browser or image build is needed to deploy.
+
+To change the artwork, edit the two headline lines and caption in
+`share-cards.mjs` and the layout in `render-share-cards.mjs`. The same words
+form the image descriptions in `build-pages.mjs`. From the repo root, with
+the existing `ours/e2e` Playwright tools and a local Chromium available, run
+
+```sh
+node ours/site/render-share-cards.mjs
+node ours/site/build-pages.mjs
+```
+
+The exporter embeds the site's fonts, favicon and illustrations as data URLs
+in an offline Chromium page. To select an existing headless shell, set
+`E2E_CHROMIUM_PATH` to its executable path. Use the same browser and OS for
+byte comparisons (original export on macOS with Chromium 159.0.8154.6).
+Check the full images and a 320 × 168 thumbnail. Keep the wordmark and all
+copy inside the central 630 × 600 area so square and 2:1 centre crops work.
+The side illustrations can fall outside a square. Commit the PNGs and the
+generated HTML together and update the expected descriptions in the site tests.
 
 ## Look at it locally
 

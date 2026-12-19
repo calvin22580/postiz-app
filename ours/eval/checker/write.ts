@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import dayjs from 'dayjs';
 import Anthropic from '@anthropic-ai/sdk';
-import { CAPTION_PLATFORMS, CaptionFact, longDate, POSTING_DAYS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { CAPTION_PLATFORMS, CaptionFact, CaptionPlatform, longDate, POSTING_DAYS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionWriter, CaptionWriterWithUsageError } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { AnthropicCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
@@ -40,7 +40,8 @@ const { profiles }: { profiles: Record<string, Profile> } = JSON.parse(readFileS
 
 const writer: CaptionWriter =
   writerName === 'anthropic' ? new AnthropicCaptionWriter(new Anthropic(), model) : new DemoCaptionWriter();
-const platforms = CAPTION_PLATFORMS.map((p) => p.key);
+// the platforms the test set was built for, so results stay comparable
+const platforms: CaptionPlatform[] = ['facebook', 'instagram', 'linkedin'];
 const time = (platform: string) => CAPTION_PLATFORMS.find((p) => p.key === platform)!.time;
 
 (async () => {

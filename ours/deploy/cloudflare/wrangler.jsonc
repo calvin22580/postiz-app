@@ -5,6 +5,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tidepost-app",
   "main": "src/index.ts",
+  // OURS (2026-12-16): also block direct Wrangler builds of the prototype.
+  // OURS (2026-12-18): passes only while the prototype stays unwired (maintenance.md).
+  // OURS (2026-12-19): a direct `wrangler deploy` also needs the release gate's stage.
+  "build": { "command": "node check-maintenance.mjs && python3 -B check-controlled-trial.py --build" },
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
   // app.kanosena.com is the live address. app.steadylamp.com (the address
@@ -53,7 +57,25 @@
     "CLOUDFLARE_BUCKET_URL": "https://media.kanosena.com",
     "ENCRYPTION_PROVIDER": "local",
     "DISABLE_REGISTRATION": "true",
+    // Protect the no-card cutover. Opening a test requires a separate review.
+    "OURS_TRIAL_ONLY": "true",
+    "OURS_PUBLIC_TRIALS": "false",
+    "OURS_PUBLIC_TRIAL_CAP": "0",
     "API_LIMIT": "30",
+    // Assistant connector: owners connect Claude, ChatGPT and other MCP apps at
+    // /api/connector, and everything those apps save waits for the owner's
+    // approval. Upstream's own MCP routes are off while it is on. Only these
+    // web apps may register a sign-in callback; apps on the owner's computer
+    // (Claude Code and the like) still can. On since 10/12/2026. See
+    // ours/README.md "Assistant connector".
+    "OURS_MCP_CONNECTOR": "true",
+    "DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai",
+    // Brand memory and "What we've learned": the Memory keeper learns from the
+    // owner's changes how they like posts written, and /learned shows every
+    // lesson so they can change, switch off or delete it. On from 11/12/2026
+    // (Calvin's go), with the privacy wording from PR 73. See ours/README.md
+    // "Brand memory (E4)".
+    "OURS_BRAND_MEMORY": "true",
     // App emails (password resets, activation, notifications) go through
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
@@ -74,7 +96,25 @@
     // OURS_STRIPE_* secrets; without them the plan screen falls back to "email
     // us". A live Stripe key would also need OURS_STRIPE_ALLOW_LIVE=true.
     "SANDBOX_CHANNEL_ENABLED": "true",
+    // X charges per API call (pay-per-use, 11/12/2026). This switches off X
+    // statistics and upstream's two X "plugs" (auto repost / auto reply when
+    // a post reaches N likes), which read likes every 6 hours at our cost.
+    // Analytics is hidden for customers anyway. Posting is unaffected.
+    "DISABLE_X_ANALYTICS": "true",
+    // Our Telegram bot's username (without @). The add-channel screen tells
+    // the owner to add this bot to their channel. The bot token is the
+    // TELEGRAM_TOKEN secret.
+    "TELEGRAM_BOT_NAME": "KanosenaBot",
+    // X gives apps made from 01/12/2026 OAuth 2.0 only. Upstream's X channel
+    // uses OAuth 2.0 (X_CLIENT_ID / X_CLIENT_SECRET) when this is "2"; that
+    // code is upstream commit fe070b0af, taken ahead of a release (see
+    // UPSTREAM_PATCHES.md). x stays hidden until Calvin's go.
+    "X_OAUTH_VERSION": "2",
     "OURS_BILLING_MODE": "stripe",
+    // OURS (2026-12-19): recognise hosted Standard subscribers (test mode, for the
+    // supervised rehearsal). Never remove while anyone subscribes: see
+    // ours/docs/stripe-rollout.md and the OURS_STANDARD_LOCK_* secrets.
+    "OURS_SCHEDULER_STANDARD_MODE": "test",
     // Meta no longer offers Instagram Login to new apps (17/11/2026), so the
     // Instagram (Standalone) channel can't work for us. Instagram goes through
     // a linked Facebook Page instead. See ours/docs/platform-review/meta.md.
@@ -85,7 +125,40 @@
     // Everything else we don't offer (and have no developer app for) is hidden
     // too, so the add-channel list shows only Facebook Page, Instagram,
     // LinkedIn Page and the labelled Sandbox (20/11/2026).
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,x,reddit,threads,youtube,gmb,tiktok,tiktok-business,pinterest,dribbble,discord,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,telegram,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe,tumblr"
+    // youtube, pinterest and bluesky are ready in code and wired for deploy
+    // (09/12/2026). Take each out of this list only with Calvin's go, after
+    // its review passes and its legal page wording is live. Order and steps:
+    // ours/docs/platform-review/more-platforms.md.
+    // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
+    // off, so only our test accounts see it; until approval only the Threads
+    // Tester can connect). See ours/docs/platform-review/threads.md.
+    // tiktok is shown from its first deploy for the TikTok app review demo:
+    // the keys are the Sandbox "Kanosena demo" ones, so only its target user
+    // (@kanosena.app) can connect, and every post is "Only me" until
+    // OURS_TIKTOK_AUDITED=true. See ours/docs/platform-review/tiktok.md.
+    // x is shown from 11/12/2026 (Calvin's go): no platform review, OAuth 2.0
+    // app "Kanosena", pay per post. See ours/docs/platform-review/x.md.
+    // discord is shown from 11/12/2026 (Calvin's go): app "Kanosena" with a
+    // bot (four posting permissions, no privileged intents), owned by the
+    // Kanosena Discord account; our OursDiscordProvider names each channel
+    // after the owner's server.
+    // telegram is shown from 11/12/2026 (Calvin's go): bot @KanosenaBot,
+    // made by Calvin with @BotFather, privacy policy set to ours; the owner
+    // adds the bot to their channel as an admin. Its username is
+    // TELEGRAM_BOT_NAME above.
+    // mastodon is ready in code and wired for deploy (11/12/2026), with legal
+    // wording. It needs no platform review and stays hidden until its app
+    // exists and Calvin says go. Steps:
+    // ours/docs/platform-review/more-platforms.md.
+    // tumblr is shown from 11/12/2026 (Calvin's go): no platform review, app
+    // "Kanosena" on the Kanosena Tumblr account (blog kanosenaapp).
+    // twitch, kick, dribbble, whop, mewe (MeWe by application),
+    // devto, wordpress and listmonk got the same treatment the same day;
+    // reddit and slack have legal wording and wiring but need Reddit's
+    // approval / the Slack Marketplace first. medium, skool, nostr, lemmy,
+    // wrapcast, vk, moltbook and hashnode stay hidden: they can't work or
+    // aren't safe for customers (reasons in more-platforms.md).
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe"
   },
   "secrets": {
     "required": [

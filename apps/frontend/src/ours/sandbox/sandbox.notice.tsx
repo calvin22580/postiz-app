@@ -1,10 +1,18 @@
 // OURS: the label every sandbox surface carries.
 import { FC } from 'react';
 
-// compact: a small badge, with optional short text after the label
-export const SandboxNotice: FC<{ compact?: boolean; text?: string }> = ({ compact, text }) => (
+// compact: a small badge, with optional short text after the label.
+// text on the full notice replaces its standard sentence; title is read out
+// and shown on hover (for the badge without text).
+export const SandboxNotice: FC<{ compact?: boolean; text?: string; title?: string }> = ({
+  compact,
+  text,
+  title,
+}) => (
   <div
     role="note"
+    title={title}
+    aria-label={title}
     className={
       compact
         ? 'inline-flex items-center gap-[6px] rounded-[6px] px-[8px] py-[2px] text-[12px] font-[600] bg-[#FFF4D6] text-[#7A5200]'
@@ -15,8 +23,8 @@ export const SandboxNotice: FC<{ compact?: boolean; text?: string }> = ({ compac
     {compact && text && <span className="font-[500]">{text}</span>}
     {!compact && (
       <span>
-        Test channel only. This post is recorded here and is never sent to any
-        real social media platform.
+        {text ||
+          'Test channel only. This post is recorded here and is never sent to any real social media platform.'}
       </span>
     )}
   </div>

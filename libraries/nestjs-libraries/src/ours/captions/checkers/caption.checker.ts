@@ -3,6 +3,7 @@
 // profile and passes it, fixes it once, or drops it. It runs after the writer
 // and before groundCaptions(), which still checks every caption last. It is
 // off unless OURS_CAPTION_CHECKER=true (ours/docs/content-engine.md).
+import type { CaptionWeekBudget } from '../caption.week.budget';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { CaptionFact } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { RawCaptionPlan } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
@@ -21,6 +22,8 @@ export interface CaptionToCheck {
 }
 
 export interface CaptionCheckInput {
+  // OURS (2026-12-14): server-only dispatch guard, never part of the prompt.
+  budget?: CaptionWeekBudget;
   facts: CaptionFact[];
   captions: CaptionToCheck[];
   // Content engine E4: brand memory's "avoid" and "phrases" lessons

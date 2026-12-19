@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 210" fill="#fff" stroke="#292034" stroke-width="2.4" stroke-linejoin="round">
+  <defs>
+    <path id="tile" d="M1 0h30l1 16q-16 8-32 0z"/>
+    <g id="row">
+      <use href="#tile"/><use href="#tile" x="32"/><use href="#tile" x="64"/>
+      <use href="#tile" x="96"/><use href="#tile" x="128"/><use href="#tile" x="160"/><use href="#tile" x="192"/>
+    </g>
+    <g id="window">
+      <rect width="48" height="76" rx="2"/>
+      <path fill="#b5e9f9" d="M6 6h36v70H6z"/>
+      <path d="M24 6v70M6 28h36"/>
+    </g>
+  </defs>
+  <path fill="#b5e9f9" stroke="none" d="M0 0h360v210H0z"/>
+  <circle cx="40" cy="40" r="22" fill="#ffe15a"/>
+  <path d="M-10 76q5-20 25-16c4-19 31-20 38-3q22-5 29 19ZM280 55q4-18 21-13c4-21 34-22 41-3q21-6 27 16Z"/>
+  <path fill="#85c590" d="M-10 114q25-11 35 16q28-9 34 22q24 0 24 50h205q-7-48 15-46q-4-33 24-32q6-28 43-26v120H-10z"/>
+  <path fill="#ffebcc" d="M65 25L180-32l115 57v195H65z"/>
+  <path d="M52 24L180-38 308 24l-4 9-124-60L56 33z"/>
+  <use href="#window" x="77" y="153"/><use href="#window" x="235" y="153"/>
+  <path d="M139 218v-61a4 4 0 0 1 4-4h74a4 4 0 0 1 4 4v61"/>
+  <path fill="#6b3bff" d="M146 218v-58h68v58"/>
+  <path fill="#fff8d8" d="M155 189a25 22 0 0 1 50 0z"/>
+  <path d="M180 168v21m-17-15 17 15 17-15M155 214v-16h50v16" fill="none"/>
+  <path d="M49 135h16v83H49zm246 0h16v83h-16z"/>
+  <rect x="36" y="118" width="288" height="25" rx="5"/>
+  <!-- Seven tiles per course, with the six matching replacements picked out. -->
+  <g fill="#ed8968" stroke-width="2">
+    <g transform="translate(40 113) scale(1.25 1)"><use href="#row"/><use href="#tile" x="32" fill="#ffe15a"/></g>
+    <g transform="translate(45.6 99) scale(1.2 1)"><use href="#row"/></g>
+    <g transform="translate(51.2 85) scale(1.15 1)"><use href="#row"/><use href="#tile" x="128" fill="#ffe15a"/><use href="#tile" x="160" fill="#ffe15a"/></g>
+    <g transform="translate(56.8 71) scale(1.1 1)"><use href="#row"/><use href="#tile" x="128" fill="#ffe15a"/></g>
+    <g transform="translate(62.4 57) scale(1.05 1)"><use href="#row"/><use href="#tile" x="64" fill="#ffe15a"/></g>
+    <g transform="translate(68 43)"><use href="#row"/><use href="#tile" x="192" fill="#ffe15a"/></g>
+    <rect x="65" y="35" width="230" height="12" rx="5" fill="#bb5440"/>
+  </g>
+</svg>

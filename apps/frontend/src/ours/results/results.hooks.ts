@@ -17,6 +17,8 @@ export interface PostResults {
   source: 'real' | 'simulated' | null;
   timezone: string;
   approvedPosts: number;
+  // approved posts on a Sandbox channel, whose results will be simulated
+  sandboxPosts: number;
   measuredPosts: number;
   simulatedLeftOut: number;
   minPosts: number;

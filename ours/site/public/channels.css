@@ -1,0 +1,50 @@
+/* OURS (2026-12-14): first post guides, on top of the shared marketing frame. */
+.channel-intro {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, .91fr);
+  gap: 28px clamp(36px, 6vw, 84px);
+  align-items: end;
+}
+.channel-intro .hl { display: inline-block }
+.channel-intro .ctas { align-self: start; gap: 12px 24px }
+.channel-intro .ctas a:not(.btn) {
+  display: inline-flex; min-height: 44px; align-items: center; color: white; font-weight: 700;
+}
+.post-example {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  margin: 0 8px 8px 0;
+  background: white;
+  color: var(--k-ink);
+  border: var(--edge);
+  border-radius: 24px;
+  box-shadow: 7px 8px var(--k-ink);
+}
+.post-example figcaption {
+  display: flex; align-items: center; gap: 12px; padding: 14px 22px;
+  font-size: 14px; line-height: 1.3; color: var(--k-muted);
+}
+.post-example b { display: block; color: var(--k-ink); font-size: 18px }
+.post-art { display: block; width: 100%; height: auto; border-block: var(--edge) }
+.post-example blockquote { margin: 0; padding: 18px 22px 22px; font-size: 18px; line-height: 1.45 }
+.post-example strong { display: block; margin-bottom: 4px }
+.post-example small { display: block; margin-top: 8px; color: var(--k-muted) }
+#steps, #draft { margin-top: clamp(44px, 6vw, 76px) }
+#steps .section-head { grid-template-columns: 1.2fr 1fr }
+
+@media (max-width: 800px) {
+  .hero { padding-block: 18px 32px }
+  .hero .wrap { max-width: 560px }
+  .crumbs ol { margin-bottom: 16px }
+  .channel-intro { grid-template-columns: minmax(0, 1fr); gap: 20px }
+  .channel-intro .lede { margin-top: 12px; line-height: 1.4 }
+  .post-example { grid-area: auto; margin-right: 5px; box-shadow: 4px 5px var(--k-ink) }
+  .post-example figcaption { padding: 10px 16px; line-height: 1.2 }
+  .post-example b { font-size: 16px }
+  .post-example blockquote { padding: 12px 16px 16px; font-size: 16px; line-height: 1.4 }
+  #steps .section-head { grid-template-columns: 1fr; gap: 14px }
+}
+@media (max-width: 399px) {
+  .channel-intro .ctas { justify-content: center; gap: 6px }
+  .crumbs ol { font-size: 13px; gap: 4px }
+}

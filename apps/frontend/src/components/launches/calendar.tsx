@@ -1,5 +1,6 @@
 'use client';
 
+import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
 import React, {
   FC,
   Fragment,
@@ -67,6 +68,8 @@ import {
 import { Button } from '@gitroom/react/form/button';
 import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-11-21): Sandbox label on calendar rows
+import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
+import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -291,16 +294,13 @@ export const usePostActions = (
         return;
       }
 
-      await fetch(`/posts/${post.group}`, {
-        method: 'DELETE',
-      });
+      // OURS (2026-12-17): refresh even when cancellation is uncertain.
+      if (!await deleteCalendarPosts(fetch, [post], message => toaster.show(message, 'warning'), mutate)) return;
 
       toaster.show(
         t('post_deleted_successfully', 'Post deleted successfully'),
         'success'
       );
-
-      mutate();
     },
     [toaster, t, fetch, mutate]
   );
@@ -499,6 +499,8 @@ export const DayView = () => {
   return (
     <div className="flex flex-col gap-[10px] flex-1 relative">
       <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
+        {/* OURS (2026-12-15): verify after loading the ordinary day. */}
+        <CalendarReview>
         {options.map((option, index) => (
           <Fragment key={option[0].time}>
             {/* sits in the 20px gap under the previous slot */}
@@ -521,6 +523,7 @@ export const DayView = () => {
             </div>
           </Fragment>
         ))}
+        </CalendarReview>
         {nowIndex === options.length && (
           <DayNowLine now={now} className="-mt-[20px]" />
         )}
@@ -826,12 +829,14 @@ export const CalendarColumn: FC<{
   const showLessFunc = useCallback(() => {
     setShowAll(false);
   }, []);
+  // OURS (2026-12-15): keep the exact draft visible in a crowded slot.
+  const reviewed = useReviewedPost(postList);
   const list = useMemo(() => {
-    if (showAll) {
+    if (showAll || (reviewed && postList.indexOf(reviewed) >= 3)) {
       return postList;
     }
     return postList.slice(0, 3);
-  }, [postList, showAll]);
+  }, [postList, showAll, reviewed]);
 
   // currentHour comes from one shared clock, so passed hours get blocked
   // while the calendar stays open
@@ -847,6 +852,7 @@ export const CalendarColumn: FC<{
 
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
+      if (post?.creationMethod === 'MCP') return; // OURS (2026-12-15): only the editor checks the opened version
       let action: 'schedule' | 'update' = 'schedule';
 
       // Check if post is already published or queued in the past
@@ -916,7 +922,7 @@ export const CalendarColumn: FC<{
         action = whatToDo;
       }
 
-      if (!item.interval) {
+      if (!item.interval && action === 'update') { // OURS (2026-12-12): wait for the saved date before showing a reschedule
         changeDate(item.id, getDate);
       }
       const { status } = await fetch(`/posts/${item.id}/date`, {
@@ -1069,9 +1075,11 @@ export const CalendarColumn: FC<{
             <div
               key={post.id}
               className={clsx(
-                'text-textColor p-[2.5px] relative flex flex-col justify-center items-center'
+                'text-textColor p-[2.5px] relative flex flex-col justify-center items-center',
+                post === reviewed && 'ring-2 ring-inset ring-btnPrimary rounded-[10px]' // OURS (2026-12-15): highlight only
               )}
             >
+              {post === reviewed && <DraftMarker />}
               <div
                 className={clsx(
                   'relative w-full flex flex-col items-center p-[2.5px]',
@@ -1096,7 +1104,7 @@ export const CalendarColumn: FC<{
               </div>
             </div>
           ))}
-          {!showAll && postList.length > 3 && (
+          {!showAll && list.length < postList.length && (
             <div
               className="text-center hover:underline py-[5px] text-textColor"
               onClick={showAllFunc}
@@ -1251,6 +1259,7 @@ export const CalendarItem: FC<{
   const preview = useCallback(() => {
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
+  const assistant = post.creationMethod === 'MCP'; // OURS (2026-12-15): assistant dates require the editor
   const [{ opacity }, dragRef] = useDrag(
     () => ({
       type: 'post',
@@ -1263,12 +1272,14 @@ export const CalendarItem: FC<{
         opacity: monitor.isDragging() ? 0 : 1,
       }),
     }),
-    []
+    [post.id, post.intervalInDays, date] // OURS (2026-12-15): drag only the current card
   );
   return (
     <div
       // @ts-ignore
-      ref={dragRef}
+      ref={assistant ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source
+      // OURS (2026-12-15): distinguish public previews from platform links.
+      title={assistant ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : undefined}
       className={clsx(
         'w-full flex h-full flex-1 flex-col group',
         'relative',
@@ -1376,15 +1387,18 @@ export const CalendarItem: FC<{
         ) : (
           <></>
         )}{' '}
-        <div
-          className={clsx(
-            'hidden group-hover:block hover:underline cursor-pointer',
-            post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
-          )}
-          onClick={preview}
-        >
-          <Preview />
-        </div>
+        {/* OURS (2026-12-15): the eye opens an anonymous share link. */}
+        {canSharePreview(post) && (
+          <div
+            className={clsx(
+              'hidden group-hover:block hover:underline cursor-pointer',
+              post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
+            )}
+            onClick={preview}
+          >
+            <Preview />
+          </div>
+        )}
         <div
           className={clsx(
             'hidden group-hover:block hover:underline cursor-pointer',
@@ -1457,8 +1471,11 @@ export const CalendarItem: FC<{
           <SandboxCalendarMarker identifier={post.integration?.providerIdentifier} display={display} />
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
+            {/* OURS (2026-12-15): explain where to move assistant posts, including on touch screens */}
+            {assistant && <span className="text-[12px]">Open editor to move</span>}
           </div>
-            <div className="w-full relative">
+            {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. */}
+            <div className={clsx('w-full relative', assistant && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
                 {stripHtmlValidation('none', post.content, false, true, false) ||
                   t('no_content', 'no content')}

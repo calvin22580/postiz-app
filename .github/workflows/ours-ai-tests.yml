@@ -1,0 +1,155 @@
+# OURS: run one of our AI test sets (ours/eval) on GitHub's machines, with
+# the keys already stored as repository secrets, so paid test runs need
+# nobody's computer. Manual trigger only. Each run spends real money from the
+# provider's account, roughly:
+#   blog-checker     about $0.40 a run on Sonnet 5.5 (26 calls)
+#   caption-checker  about $0.30 a run on Sonnet 5.5
+#   memory           well under $1 for 3 runs on Haiku 5.5
+#   search           a few cents (DataForSEO; free with a new account's $1)
+#   photos           about $0.25 (four Gemini touch-ups), once photo
+#                    touch-ups are on main
+#   platforms        about $1 on Opus 5.5 (nine weeks of weekly posts, for
+#                    the platforms added after Facebook, Instagram, LinkedIn)
+# Results are in the job summary and in the "ai-test-results" artifact.
+# Details: ours/eval/README.md
+name: "Run AI tests (ours)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Which test set to run
+        type: choice
+        options:
+          - blog-checker
+          - caption-checker
+          - memory
+          - search
+          - photos
+          - platforms
+      models:
+        description: "Model ids, comma-separated (memory: keepers, e.g. plain). Empty = the app's default"
+        type: string
+        default: ''
+      reps:
+        description: Runs per model
+        type: string
+        default: '1'
+      limit:
+        description: "Blog and caption Checkers only: the first N cases (0 = all), for a pilot"
+        type: string
+        default: '0'
+      set:
+        description: Test set name. Empty = the suite's main set
+        type: string
+        default: ''
+
+concurrency:
+  group: ours-ai-tests
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    if: github.repository == 'calvin22580/postiz-app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUITE: ${{ inputs.suite }}
+      MODELS: ${{ inputs.models }}
+      REPS: ${{ inputs.reps }}
+      LIMIT: ${{ inputs.limit }}
+      SET: ${{ inputs.set }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.4'
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: 10.6.1
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check the inputs
+        run: |
+          [[ "$REPS" =~ ^[1-5]$ ]] || { echo "reps must be 1 to 5"; exit 1; }
+          [[ "$LIMIT" =~ ^[0-9]+$ ]] || { echo "limit must be a number"; exit 1; }
+          [[ "$MODELS" =~ ^[a-z0-9.,-]*$ ]] || { echo "models must be ids separated by commas"; exit 1; }
+          [[ "$SET" =~ ^[a-z0-9-]*$ ]] || { echo "set must be a set name"; exit 1; }
+
+      - name: Blog Checker
+        if: inputs.suite == 'blog-checker'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/blog/run.sh --set "${SET:-long}" --models "${MODELS:-claude-sonnet-5-5}" --reps "$REPS" --limit "$LIMIT"
+
+      - name: Caption Checker
+        if: inputs.suite == 'caption-checker'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/checker/run.sh --set "${SET:-personas}" --models "${MODELS:-claude-sonnet-5-5}" --reps "$REPS" --limit "$LIMIT"
+
+      - name: Memory keeper
+        if: inputs.suite == 'memory'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/memory/run.sh --set "${SET:-hard}" --keepers "${MODELS:-plain}" --reps "$REPS"
+
+      - name: Search data
+        if: inputs.suite == 'search'
+        env:
+          OURS_DATAFORSEO_LOGIN: ${{ secrets.OURS_DATAFORSEO_LOGIN }}
+          OURS_DATAFORSEO_PASSWORD: ${{ secrets.OURS_DATAFORSEO_PASSWORD }}
+        run: |
+          [ -n "$OURS_DATAFORSEO_LOGIN" ] && [ -n "$OURS_DATAFORSEO_PASSWORD" ] || { echo "The OURS_DATAFORSEO_LOGIN and OURS_DATAFORSEO_PASSWORD repository secrets must both be set"; exit 1; }
+          ours/eval/search/run.sh --set "${SET:-sample}"
+
+      - name: Photo touch-ups
+        if: inputs.suite == 'photos'
+        env:
+          OURS_GEMINI_API_KEY: ${{ secrets.OURS_GEMINI_API_KEY }}
+        run: |
+          [ -x ours/eval/photos/run.sh ] || { echo "Photo touch-ups are not on this branch yet"; exit 1; }
+          [ -n "$OURS_GEMINI_API_KEY" ] || { echo "The OURS_GEMINI_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/photos/run.sh --set "${SET:-sample}"
+
+      - name: Weekly posts for every channel
+        if: inputs.suite == 'platforms'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          [ -x ours/eval/platforms/run.sh ] || { echo "The platform test is not on this branch yet"; exit 1; }
+          [ -n "$ANTHROPIC_API_KEY" ] || { echo "The ANTHROPIC_API_KEY repository secret is not set"; exit 1; }
+          ours/eval/platforms/run.sh --writer anthropic --model "${MODELS:-claude-opus-5-5}"
+
+      - name: Show the summary
+        if: always()
+        run: |
+          for f in ours/eval/*/runs/*/summary.md; do
+            [ -f "$f" ] && { cat "$f"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          done
+          true
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-test-results
+          path: ours/eval/*/runs/
+          if-no-files-found: ignore
+          retention-days: 30

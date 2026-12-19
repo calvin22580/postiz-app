@@ -1,9 +1,12 @@
+import { TrialChannelService } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service'; // OURS (2026-12-14): self-service channel access
+import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository'; // OURS (2026-12-14): self-service channel access
 import { Global, Module } from '@nestjs/common';
 import { PrismaRepository, PrismaService, PrismaTransaction } from './prisma.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
 import { UsersRepository } from '@gitroom/nestjs-libraries/database/prisma/users/users.repository';
+import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository'; // OURS (2026-12-12): account deletion preflight
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
 import { SubscriptionRepository } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.repository';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
@@ -71,6 +74,7 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     PrismaTransaction,
     UsersService,
     UsersRepository,
+    PlanRepository, // OURS (2026-12-12): shared with UsersService for account closure
     OrganizationService,
     OrganizationRepository,
     SubscriptionService,
@@ -79,6 +83,7 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     NotificationsRepository,
     WebhooksRepository,
     WebhooksService,
+    TrialChannelRepository, TrialChannelService, // OURS (2026-12-14): self-service channel access
     IntegrationService,
     IntegrationRepository,
     PostsService,

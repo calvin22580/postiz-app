@@ -6,7 +6,8 @@
 // - A cron trigger runs every minute and calls keepAlive(), so the container
 //   stays on 24/7 (the background worker and cron jobs live inside it), is
 //   restarted if it crashed, and is replaced when a new image is deployed or
-//   a var or secret changes (for example after rotating a key).
+//   a var, secret or the instance size changes (for example after rotating a
+//   key).
 // - All string vars and secrets on this Worker are passed to the container as
 //   environment variables. Secrets are set with `wrangler secret put`, never in
 //   the repo. See README.md in this folder.
@@ -24,7 +25,12 @@ const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const REQUEST_WAIT_MS = 20 * 1000;
 // Install, schema push and three Node apps can take a few minutes on first boot.
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
-const INSTANCE = { vcpu: 1, memoryMib: 4096, diskMb: 16000 };
+// Memory is most of the bill. The app uses about 2 GiB (2.5 GiB at most, at
+// start-up), so 3 GiB leaves room (cut from 4 GiB on 11/12/2026). The disk
+// stays at 16 GB because Cloudflare needs it to be at least the image size
+// (about 8 GB). CPU is billed only when used, so fewer vCPUs would save nothing.
+// The size is part of the fingerprint, so changing it replaces the container.
+const INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 16000 };
 
 type Env = {
   APP: DurableObjectNamespace<AppContainer>;
@@ -66,7 +72,7 @@ export class AppContainer extends DurableObject<Env> {
     headers.set('Host', incoming.host);
     headers.set('X-Forwarded-Proto', 'https');
     headers.set('X-Forwarded-Host', incoming.host);
-    const target = new URL(incoming.pathname + incoming.search, `http://${incoming.host}`);
+    const target = new URL(containerPath(incoming.pathname) + incoming.search, `http://${incoming.host}`);
     try {
       return await this.ctx.container!
         .getTcpPort(PORT)
@@ -188,11 +194,12 @@ function containerEnv(env: Env): Record<string, string> {
   return out;
 }
 
-// A hash of the image and every value passed to the container, so a changed
-// secret restarts the container without the secret itself being stored.
+// A hash of the image, the instance size and every value passed to the
+// container, so a changed secret or size restarts the container without the
+// secret itself being stored.
 async function fingerprint(image: string, env: Record<string, string>): Promise<string> {
   const sorted = Object.keys(env).sort().map((key) => [key, env[key]]);
-  const data = new TextEncoder().encode(JSON.stringify([image, sorted]));
+  const data = new TextEncoder().encode(JSON.stringify([image, sorted, INSTANCE]));
   const digest = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -211,6 +218,18 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
     status: 503,
     headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '15', 'cache-control': 'no-store' },
   });
+}
+
+// OAuth discovery documents live at the root of the site (RFC 8414, RFC 9728),
+// and so does ChatGPT's domain check file, but the backend that serves them is
+// under /api. The assistant connector
+// (libraries/nestjs-libraries/src/ours/connector) answers them there.
+function containerPath(pathname: string): string {
+  return pathname.startsWith('/.well-known/oauth-authorization-server') ||
+    pathname.startsWith('/.well-known/oauth-protected-resource') ||
+    pathname === '/.well-known/openai-apps-challenge'
+    ? `/api${pathname}`
+    : pathname;
 }
 
 // Any other host on this Worker (the old app.steadylamp.com address) gets a

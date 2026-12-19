@@ -1,5 +1,13 @@
 # Cloudflare deployment (OURS)
 
+<!-- OURS (2026-12-18): the maintenance prototype is out of the deploy path. -->
+The Worker, container start and deploy commands below are the live ones. The
+[maintenance controller](maintenance.md) is an offline prototype kept in
+`src/maintenance.ts` and `src/maintenance.worker.ts`. It is not deployed, and
+`check-maintenance.mjs` refuses any deploy that wires it back in. Before a
+release read [rollback.md](rollback.md): back up the database first, and never
+roll back by redeploying an older commit as it is.
+
 Runs the app on Cloudflare Containers at `https://app.kanosena.com`. The plan and costs are in `deployment-plan.md` in the project files.
 
 ```
@@ -14,8 +22,9 @@ container ─▶ R2 bucket tidepost-media-eu (media.kanosena.com for new uploads
 
 - **One container, on 24/7.** A cron trigger calls the Durable Object every minute. It starts the container if it isn't running (first deploy, crash, Cloudflare host restart). After a deploy, it replaces the container when the image or any var or secret has changed, so a rotated key takes effect within a minute or two.
 - **Nothing important lives on the container's disk.** The disk is wiped on every restart. Data lives in Postgres, scheduled posts in Temporal Cloud, and media in R2.
+- **Start-up:** `start.sh` runs the pinned schema push (`prisma-push.sh`, Prisma 6.5.0 from the image, no download), then starts the three apps under PM2, which restarts one that crashes. If the push fails, no app starts and visitors keep seeing the holding page.
 - **Cold start:** about 2 to 5 minutes, covering the schema push and three Node apps. Until it's ready, visitors see a "Just a moment" page that refreshes itself.
-- **Size:** 1 vCPU, 4 GiB memory, 16 GB disk (`INSTANCE` in `src/index.ts`).
+- **Size:** 1 vCPU, 3 GiB memory, 16 GB disk (`INSTANCE` in `src/index.ts`). The app uses about 2 GiB of memory. The disk must be at least the image size (about 8 GB). Changing the size replaces the running container within a minute or two of the deploy, like a changed secret.
 - **Redis** holds a cache and short-lived upload sessions in memory. A restart only interrupts uploads that are in progress.
 - **Upstream sync:** the Dockerfile copies a fixed list of root files rather than everything, so a stray `.env` can never reach the image. When an upstream release changes `Dockerfile.dev` or adds a root file its build needs, update `Dockerfile` here to match.
 - **Upstream files:** none changed. `Dockerfile` here is our own copy of upstream's `Dockerfile.dev` steps. It adds Redis, copies only the folders the build needs, and rewrites one header in the copied `nginx.conf` at build time.
@@ -65,12 +74,75 @@ pnpm run deploy                             # builds the image (needs about 4 GB
 
 Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (the Worker redirects the old one to `FRONTEND_URL`). After deploying, the cron replaces the running container within a minute or two, then the cold start runs.
 
+<!-- OURS (2026-12-19): one release gate on both deploy paths. -->
+`pnpm run deploy` runs `deploy.sh`. It and the GitHub workflow run the same release gate on the same inputs, before anything is built:
+
+1. `check-maintenance.mjs`.
+2. `check-controlled-trial.py --before-inventory`: the `vars` in `wrangler.jsonc` and the confirmation variables must form exactly one stage (below). Nothing has called Cloudflare yet.
+3. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
+4. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-maintenance.mjs` and `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
+
+`deploy.sh` deploys only `closed` and the Standard stages, and sends no secrets. The trial stages (`controlled`, `first-five`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
+
+### A closed deploy (no trial wave, no live payments)
+
+This is the ordinary release. In the workflow leave every confirmation unticked; locally run `pnpm run deploy` with no confirmation variable. `check-controlled-trial.py` must print `closed`, which needs `OURS_PUBLIC_TRIALS=false`, `OURS_PUBLIC_TRIAL_CAP=0`, `OURS_TRIAL_ONLY=true` and `DISABLE_REGISTRATION=true` in `wrangler.jsonc`, as committed.
+
+- Repository secrets the workflow needs: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Every other repository secret in the table below is optional and is sent only if set.
+- Worker secrets that must already exist (`secrets.required` in `wrangler.jsonc`; the deploy refuses without them): `JWT_SECRET`, `ENCRYPTION_KEY`, `DATABASE_URL`, `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ACCESS_KEY`, `CLOUDFLARE_SECRET_ACCESS_KEY`.
+- Checkout stays closed because `OURS_TRIAL_ONLY=true` refuses every plan change, whatever Stripe settings exist. With no `OURS_STRIPE_SECRET_KEY` or no `OURS_STRIPE_WEBHOOK_SECRET` billing is `off` as well. A live key is ignored unless `OURS_STRIPE_ALLOW_LIVE=true`.
+- The deploy replaces the running container within a minute or two, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first (the unprovisioned controls in [maintenance.md](maintenance.md) and `ours/instagram-worker-rollout.md` were meant to). Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
+- A deploy leaves Worker secrets it does not send as they are. Every deploy now reads the stored names and refuses a stored `OURS_SCHEDULER_STANDARD_MODE`, `OURS_STANDARD_TEST_SALES`, `OURS_STANDARD_LIVE_SALES`, `OURS_STRIPE_ALLOW_LIVE`, `OURS_STRIPE_STANDARD_PRICE_ID`, `OURS_SCHEDULER_TEST_ONLY`, `OURS_TRIAL_ONLY`, `OURS_BILLING_MODE` or `FRONTEND_URL`, and any `OURS_STANDARD_LOCK_*` (see below). The gate does not check the rest of the list, so before the release still check the names once with `pnpm exec wrangler secret list` (names only, no values): none of `OURS_REAL_CHANNEL_POSTS`, `OURS_ALLOW_DIRECT_POSTING`, `OURS_OWNER_INVITE`, `OURS_MANAGED_BOOT` or any `OURS_TRIAL_*` name may be stored on the Worker.
+
+### Hosted Standard stages
+
+<!-- OURS (2026-12-19): selling hosted Standard goes through these stages only. -->
+The order, the Stripe setup and the checks at each step are in `ours/docs/stripe-rollout.md` ("Before the first real sale"). This is what the gate enforces. Every stage below also needs what `closed` needs (`OURS_PUBLIC_TRIALS=false`, `OURS_PUBLIC_TRIAL_CAP=0`, `DISABLE_REGISTRATION=true`, `OURS_BILLING_MODE=stripe`, `FRONTEND_URL=https://app.kanosena.com`, no trial settings), and the `vars` must hold exactly the settings shown, as exact strings. A setting not shown must be absent: `OURS_STANDARD_TEST_SALES=false` is refused, not read as off.
+
+| Stage | `vars` in `wrangler.jsonc` | Confirmation at deploy | Stored on the Worker (names) |
+|---|---|---|---|
+| `closed` (today) | none of the Standard settings; `OURS_TRIAL_ONLY=true` | none | no `OURS_STANDARD_LOCK_*` |
+| `standard-recognise` (no sales) | `OURS_SCHEDULER_STANDARD_MODE=test`; `OURS_TRIAL_ONLY=true` | none | `OURS_STANDARD_LOCK_TEST` only, Stripe secrets, review email |
+| `standard-recognise` (no sales) | `OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true`; `OURS_TRIAL_ONLY=true` | none | `OURS_STANDARD_LOCK_LIVE` only, Stripe secrets, review email |
+| `standard-test-sales` (rehearsal) | `OURS_SCHEDULER_STANDARD_MODE=test`, `OURS_STANDARD_TEST_SALES=true`; `OURS_TRIAL_ONLY=false` | `STANDARD_TEST_SALES_CONFIRMED=true` | `OURS_STANDARD_LOCK_TEST` only, Stripe secrets, review email |
+| `standard-live-sales` (real money) | `OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true`, `OURS_STANDARD_LIVE_SALES=true`; `OURS_TRIAL_ONLY=false` | `STANDARD_LIVE_SALES_CONFIRMED=true` | `OURS_STANDARD_LOCK_LIVE` only, Stripe secrets, review email |
+
+- "Stripe secrets" means `OURS_STRIPE_SECRET_KEY` and `OURS_STRIPE_WEBHOOK_SECRET` stored (`OURS_STRIPE_PORTAL_CONFIGURATION` is optional). "Review email" means `OURS_BILLING_REVIEW_EMAIL` set exactly once: stored as a secret (keeps the address out of this public repository) or as a var.
+- Confirmations are environment variables on the deploy command, `true` or `false`; absent means `false`. Locally: `STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy`. In the workflow: the boxes "Standard test sales" and "Standard LIVE sales". A confirmation that does not match the stage is refused, so each sales deploy needs its own deliberate one, and a settings change alone never opens sales. Test and live sales can never be open together.
+- `OURS_STRIPE_STANDARD_PRICE_ID` and `OURS_SCHEDULER_TEST_ONLY` are refused in every stage, from every source. The Stripe secrets are refused as `vars`. None of the Standard settings may come from a `WORKER_*` input, the deploy shell's own environment or `secrets.required`.
+- If the workflow sends `OURS_STRIPE_SECRET_KEY` (the repository secret is set), its prefix must match the stage's mode (`sk_test_`/`rk_test_` or `sk_live_`/`rk_live_`). Otherwise the gate cannot see the key's mode: see the limits below.
+
+**Recognition locks.** `OURS_STANDARD_LOCK_TEST` and `OURS_STANDARD_LOCK_LIVE` are Worker secrets the gate reads by name only (the value is not used; the date is a good one). Put the lock for a mode just before the first deploy that recognises Standard in that mode. While a lock is stored, every deploy on either path must recognise exactly that mode: going back to `closed`, starting a trial stage or switching mode is refused with "Standard recognition does not match the lock on the Worker". That is what stops a later deploy silently dropping recognition and stranding subscribers. Delete a lock only once Stripe shows no Standard subscription left in that mode (see `stripe-rollout.md`).
+
+Operator commands for these secrets (run from this folder; each prompts for the value, and each `put` or `delete` makes a new Worker version at once with the settings already deployed):
+
+```bash
+pnpm exec wrangler secret put OURS_STRIPE_SECRET_KEY            # key in the stage's mode
+pnpm exec wrangler secret put OURS_STRIPE_WEBHOOK_SECRET        # whsec_ of the endpoint in that mode
+pnpm exec wrangler secret put OURS_STRIPE_PORTAL_CONFIGURATION  # optional, bpc_ in that mode
+pnpm exec wrangler secret put OURS_BILLING_REVIEW_EMAIL         # or a var, not both
+pnpm exec wrangler secret put OURS_STANDARD_LOCK_TEST           # or _LIVE
+pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST        # only when no subscription is left in that mode
+pnpm exec wrangler secret list                                  # names only
+```
+
+Limits of the gate:
+
+- It sees secret names, never values. It cannot tell whether the stored `OURS_STRIPE_SECRET_KEY` is a test or a live key, or whether the webhook secret belongs to the right endpoint. A key in the wrong mode fails safe for sales (the app closes checkout) but also stops recognition, so put the key in the order `stripe-rollout.md` gives.
+- A lock says recognition was deployed in that mode. It cannot count subscribers. Deleting it is the operator's statement that Stripe shows none.
+- Changes made outside a deploy (`wrangler secret put`, the dashboard) are only checked at the next deploy. Never change Worker settings in the dashboard (see the end of this file).
+- Rolling back a Worker version skips every check: `wrangler rollback`, `wrangler versions deploy <id>` and the dashboard's Rollback run no build command and restore that version's settings, which can reopen sales after an emergency close or drop recognition. Never use them; roll back only as in `rollback.md`.
+- The gate checks settings, not results. After every Standard deploy, check the outcome on the site (the steps in `stripe-rollout.md` say what to look for).
+- Each `wrangler secret put` or `delete` restarts the container (a 2 to 5 minute cold start that interrupts publishing). Do them back to back in one window with no post due.
+- Setting `OURS_DEPLOY_STAGE` by hand on a bare `wrangler deploy` passes the build-command check while skipping the stored-name check. The `vars` and confirmation checks still run. The workflow's trial stages are accepted at build time only when `GITHUB_ACTIONS=true`.
+- On the workflow path, a set `OURS_STRIPE_SECRET_KEY` repository secret replaces the Worker's key on every deploy. Delete that repository secret before deploying a Standard stage from the workflow, or keep it holding the key for that stage.
+
 - Logs: `pnpm run logs` for the Worker. Container logs are in the Cloudflare dashboard under Workers → Containers.
 - Type check after changing `wrangler.jsonc`: `pnpm run types && pnpm run check`
 
 ## Costs (estimate)
 
-About $34 a month for the container on 24/7, plus about $5–7 for PlanetScale and a few dollars for Temporal Cloud. See `deployment-plan.md`.
+About $26–29 a month for the container on 24/7 (memory is most of it), plus about $5–7 for PlanetScale and a few dollars for Temporal Cloud. See `deployment-plan.md`.
 
 ## Deploy from GitHub (no local Docker)
 
@@ -91,7 +163,24 @@ The app's secrets stay on the Worker. Apart from its own two Cloudflare secrets 
 | `R2_ACCESS_KEY` / `R2_SECRET_KEY` | `CLOUDFLARE_ACCESS_KEY` / `CLOUDFLARE_SECRET_ACCESS_KEY` |
 | `LINKEDIN_CLIENT_SECRET` | `LINKEDIN_CLIENT_SECRET` |
 | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` | `GOOGLE_GMB_CLIENT_ID` / `GOOGLE_GMB_CLIENT_SECRET` |
+| `THREADS_APP_ID` / `THREADS_APP_SECRET` | `THREADS_APP_ID` / `THREADS_APP_SECRET` (the Threads app ID and secret from the Meta app's Threads use case, not the Facebook ones; see `ours/docs/platform-review/threads.md`) |
+| `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET` | `TIKTOK_CLIENT_ID` / `TIKTOK_CLIENT_SECRET` (TikTok app or its Sandbox, see `ours/docs/platform-review/tiktok.md`) |
 | `OURS_STRIPE_SECRET_KEY` | `OURS_STRIPE_SECRET_KEY` |
+| `OURS_DATAFORSEO_LOGIN` / `OURS_DATAFORSEO_PASSWORD` | the same names (DataForSEO API login and password, for "Searches that matter"; see `ours/README.md`) |
+| `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` | `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET` (OAuth client in the separate `kanosena-youtube` Google Cloud project, see `ours/docs/platform-review/youtube.md`) |
+| `PINTEREST_CLIENT_ID` / `PINTEREST_CLIENT_SECRET` | `PINTEREST_CLIENT_ID` / `PINTEREST_CLIENT_SECRET` (Pinterest app ID and secret, see `ours/docs/platform-review/pinterest.md`) |
+| `TELEGRAM_TOKEN` | `TELEGRAM_TOKEN` (bot token from @BotFather; once the bot exists, also add its username as a `TELEGRAM_BOT_NAME` var in `wrangler.jsonc`, see `ours/docs/platform-review/more-platforms.md`) |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` / `DISCORD_BOT_TOKEN_ID` | the same names (Discord application and its bot token) |
+| `MASTODON_CLIENT_ID` / `MASTODON_CLIENT_SECRET` | the same names (app registered on mastodon.social, upstream's default `MASTODON_URL`) |
+| `X_CLIENT_ID` / `X_CLIENT_SECRET` | the same names (the X app's OAuth 2.0 client ID and secret; X gives new apps OAuth 2.0 only, used with `X_OAUTH_VERSION=2`; see `ours/docs/platform-review/x.md`) |
+| `TUMBLR_CLIENT_ID` / `TUMBLR_CLIENT_SECRET` | the same names (OAuth consumer key and secret of the Kanosena app at tumblr.com/oauth/apps) |
+| `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | the same names (app in the Twitch developer console) |
+| `KICK_CLIENT_ID` / `KICK_SECRET` | the same names (app in Kick's developer settings) |
+| `DRIBBBLE_CLIENT_ID` / `DRIBBBLE_CLIENT_SECRET` | the same names (app in Dribbble's developer settings) |
+| `MEWE_APP_ID` / `MEWE_API_KEY` | the same names (MeWe developer programme, application only) |
+| `WHOP_CLIENT_ID` | the same name (Whop app; upstream uses no client secret) |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | the same names, only if Reddit approves the app |
+| `SLACK_ID` / `SLACK_SECRET` | the same names (Slack app client ID and secret), only if we decide to offer Slack |
 
 To send another Worker secret this way, add a `WORKER_<Worker name>` line to the workflow's `env`.
 

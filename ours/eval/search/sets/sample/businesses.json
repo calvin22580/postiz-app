@@ -1,0 +1,15 @@
+{
+  "about": "Made-up businesses for checking the search data provider end to end. Fields are shaped like a business profile's (services and location claims). Not real businesses.",
+  "businesses": [
+    {
+      "id": "plumber",
+      "services": ["Boiler repair", "Emergency plumber", "Bathroom fitting (supply and fit)"],
+      "location": "Cambridge, Cambridgeshire CB1 2AB"
+    },
+    {
+      "id": "bakery",
+      "services": ["Sourdough bread", "Celebration cakes, made to order"],
+      "location": "Norwich, Norfolk"
+    }
+  ]
+}

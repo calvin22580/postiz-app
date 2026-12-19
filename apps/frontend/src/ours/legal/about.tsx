@@ -22,14 +22,14 @@ export const About: FC<{ facts: LegalFacts }> = ({ facts }) => {
   );
   return (
     <LegalPage
-      title={`${name}: you approve, we handle the rest`}
+      title={`How ${name} helps small businesses`}
       current={legalPaths.about}
       facts={facts}
       plain
     >
       <p>
-        {name} plans, writes and schedules social media posts for small
-        businesses. Nothing is published until the business owner has
+        {name} drafts social media posts for small businesses. You choose
+        which posts to schedule. Nothing is published until the business owner has
         approved it.
       </p>
 
@@ -50,18 +50,18 @@ export const About: FC<{ facts: LegalFacts }> = ({ facts }) => {
             came from, and you can edit it.
           </li>
           <li>
-            <strong>A week of posts.</strong> We draft a week of captions and
-            simple branded graphics from your profile only, so nothing is made
-            up about your business.
+            <strong>A week of posts.</strong> We use your profile to draft
+            captions and simple branded graphics for the week.
           </li>
           <li>
-            <strong>You review.</strong> Approve, edit, reject or ask for a
-            rewrite of each post. Only approved posts are scheduled.
+            <strong>You review.</strong> Check the facts, edit the words or ask
+            for a rewrite. Approving a weekly draft doesn’t schedule it on your
+            business accounts.
           </li>
           <li>
-            <strong>We publish and report back.</strong> Approved posts go out
-            at the planned time to the accounts you connected, and we show you
-            how they did.
+            <strong>You choose what to share.</strong> Copy the words you want
+            into the calendar, choose an account and a time, then schedule
+            the post there.
           </li>
         </List>
       </Section>
@@ -72,20 +72,49 @@ export const About: FC<{ facts: LegalFacts }> = ({ facts }) => {
           platform&apos;s own login screen. You can disconnect them at any
           time.
         </p>
+        {/* Which platforms are open to customers: keep in step with
+            ours/site/pages/company.mjs ('now' and 'next'). */}
+        <h3 className="font-[600]">Available now</h3>
         <Table
           head={['Platform', 'What we do with it']}
           rows={[
             [
               'Facebook Page',
-              'List the Pages you manage so you can choose one, publish the posts you approved to it, add a first comment if you wrote one, and show you reach and engagement for those posts.',
+              'List the Pages you manage so you can choose one, publish the posts you schedule there, add a first comment if you wrote one, and show you reach and engagement for those posts.',
             ],
             [
               'Instagram professional account (linked to a Facebook Page)',
-              'Publish the posts you approved, add a first comment if you wrote one, and show you reach and engagement for those posts.',
+              'Publish the posts you schedule, add a first comment if you wrote one, and show you reach and engagement for those posts.',
+            ],
+            [
+              'X account',
+              'Publish the posts you schedule and any replies you write under them. Suggest public accounts when you type @ to mention someone.',
+            ],
+            [
+              'Tumblr blog',
+              'Publish the posts you schedule to the blog you choose and show you their likes, reblogs and notes.',
+            ],
+            [
+              'Discord server',
+              'Publish the posts you schedule to the text channel you choose. Our bot doesn’t read messages in your server.',
+            ],
+          ]}
+        />
+        <h3 className="font-[600]">Waiting for the platform&apos;s approval</h3>
+        <p>
+          These appear in the app while the platform reviews {name}. Customers
+          can connect them once the platform has approved us.
+        </p>
+        <Table
+          head={['Platform', 'What we will do with it']}
+          rows={[
+            [
+              'Threads profile',
+              'Publish the posts you schedule, add any follow-up replies you wrote, and show you views and engagement for those posts.',
             ],
             [
               'LinkedIn Page',
-              'List the LinkedIn Pages you administer so you can choose one, publish the posts you approved to it, and show you how those posts performed.',
+              'List the LinkedIn Pages you administer so you can choose one, publish the posts you schedule there, and show you how those posts performed.',
             ],
           ]}
         />

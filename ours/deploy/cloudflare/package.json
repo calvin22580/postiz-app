@@ -5,7 +5,7 @@
   "scripts": {
     "types": "wrangler types",
     "check": "wrangler types && tsc --noEmit",
-    "deploy": "wrangler deploy",
+    "deploy": "bash deploy.sh",
     "logs": "wrangler tail"
   },
   "devDependencies": {

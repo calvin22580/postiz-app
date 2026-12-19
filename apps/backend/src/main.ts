@@ -19,6 +19,7 @@ import { PostValidationExceptionFilter } from '@gitroom/backend/api/routes/posts
 import { HttpExceptionFilter } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { ConfigurationChecker } from '@gitroom/helpers/configuration/configuration.checker';
 import { startMcp } from '@gitroom/nestjs-libraries/chat/start.mcp';
+import { startConnector } from '@gitroom/nestjs-libraries/ours/connector/start.connector'; // OURS (2026-12-09): assistant connector
 
 async function start() {
   const app = await NestFactory.create(AppModule, {
@@ -59,7 +60,7 @@ async function start() {
     },
   });
 
-  await startMcp(app);
+  await startConnector(app, startMcp); // OURS (2026-12-09): our assistant connector (MCP); upstream's MCP routes still start unless it is on
 
   app.useGlobalPipes(
     new ValidationPipe({

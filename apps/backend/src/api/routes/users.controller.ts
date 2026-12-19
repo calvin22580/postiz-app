@@ -58,11 +58,16 @@ export class UsersController {
       throw new HttpException('Chatbase SSO is not configured', 400);
     }
 
+    // @ts-ignore
+    const role = organization?.users?.[0]?.role;
+    const canSeeBilling =
+      !!user.isSuperAdmin || role === 'ADMIN' || role === 'SUPERADMIN';
+
     const token = sign(
       {
         user_id: organization.id,
         email: user.email,
-        ...(organization.paymentId
+        ...(canSeeBilling && organization.paymentId
           ? {
               stripe_accounts: [
                 {
@@ -363,12 +368,15 @@ export class UsersController {
     const ownedOrgs = await this._userService.getOrgsToDeleteForAccount(
       user.id
     );
+    const closureHold = await this._userService.holdOrgsToDeleteForAccount(user.id, ownedOrgs); // OURS (2026-12-12): checked and held again right before any cancellation, for this attempt alone
 
     for (const org of ownedOrgs) {
+      await this._userService.recheckOrgsToDeleteForAccount(user.id, closureHold); // OURS (2026-12-12): still this attempt's hold and still the same check, else refused; held while the call runs
       try {
         await this._paymentService.cancelAllSubscriptions(org.id);
       } catch (err) {
         console.log(err);
+        await this._userService.releaseOrgsToDeleteForAccount(closureHold); // OURS (2026-12-12): let go of this attempt's hold only
         throw new HttpException(
           'Could not cancel your subscription, please try again or contact support',
           400
@@ -376,7 +384,7 @@ export class UsersController {
       }
     }
 
-    await this._userService.deleteAccount(user.id);
+    await this._userService.deleteAccount(user.id, ownedOrgs, closureHold); // OURS (2026-12-12): refused if ownership changed since the cancellation above, or this attempt no longer holds them
 
     return this.logout(response);
   }

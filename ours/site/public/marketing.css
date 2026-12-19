@@ -1,0 +1,200 @@
+/* OURS (2026-12-14): shared frame outside the frozen /app/ page. */
+:root {
+  --max: 1200px;
+  --k-shadow-card: 0 2px 0 var(--k-line);
+  --edge: 2px solid var(--k-ink);
+}
+html { scroll-padding-top: 92px }
+body { overflow-wrap: anywhere }
+[hidden] { display: none !important }
+button, textarea, select { color: inherit; font: inherit }
+button { cursor: pointer }
+:focus-visible { outline: 3px solid var(--k-butter); outline-offset: 2px; box-shadow: 0 0 0 6px var(--k-ink) }
+a { text-underline-offset: .17em }
+.btn { min-height: 46px; text-align: center; white-space: normal }
+.btn-butter { border: var(--edge); box-shadow: 0 3px 0 var(--k-ink) }
+.btn-butter:active { transform: translateY(2px) }
+.btn-sm { min-height: 40px }
+.skip:focus { position: fixed }
+header { background: var(--k-violet); border-bottom: 1px solid #ffffff36 }
+.bar { height: 76px; max-width: 1200px }
+.brand { gap: 6px }
+.brand svg { width: 44px; height: 44px }
+header nav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; font-size: 16px }
+.nav-trigger {
+  display: inline-flex; gap: 9px; align-items: center; min-height: 44px;
+  font-size: 16px; font-weight: 650; padding: 0 4px 0 0; background: none; border: 0;
+}
+.nav-trigger::after {
+  content: ""; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.nav-trigger:has(+ :popover-open)::after { transform: translateY(2px) rotate(225deg) }
+.nav-trigger:hover { text-decoration: underline; text-underline-offset: 4px }
+.menu-toggle, header [popover] { display: none }
+.menu-toggle { background: none; border: none; color: white; width: 44px; height: 44px; place-content: center }
+header [popover]:popover-open {
+  position: fixed; inset: 70px 12px auto auto; margin: 0; padding: 10px;
+  max-height: calc(100dvh - 85px); width: min(320px, 92vw); overflow: auto;
+  display: grid; gap: 0; background: white; color: var(--k-ink);
+  border: var(--edge); border-radius: 18px; box-shadow: 4px 5px var(--k-ink);
+}
+header .nav-panel:popover-open { left: calc(50% - 170px); right: auto; width: 340px }
+@supports (left: anchor(left)) {
+  [popovertarget="assistants-menu"] { anchor-name: --assistants }
+  [popovertarget="channels-menu"] { anchor-name: --channels }
+  header #assistants-menu:popover-open { left: anchor(--assistants center, 35%) }
+  header #channels-menu:popover-open { left: anchor(--channels center, 50%) }
+  header .nav-panel:popover-open { transform: translateX(-50%) }
+}
+header [popover] a, #menu summary {
+  color: var(--k-ink); padding: 9px 14px; border-radius: 10px; white-space: normal;
+  gap: 10px; line-height: 1.35; cursor: pointer; font-weight: 650;
+}
+header [popover] img { width: 24px; height: 24px; border-radius: 6px }
+header [popover] a:hover, #menu summary:hover { background: var(--k-cloud); text-decoration: none }
+#menu summary { padding-block: 12px; font-size: 16px }
+#menu details[open] { background: var(--k-cloud); border-radius: 10px }
+#menu details a { display: flex; padding-left: 26px }
+#menu details a:hover { text-decoration: underline }
+#menu a, #menu summary { scroll-margin-block: 8px }
+.nav-panel a:first-child { color: var(--k-violet-deep) }
+#now li:target { outline: 3px solid var(--k-violet) }
+.first-request {
+  background: white; color: var(--k-ink); border: var(--edge); box-shadow: 4px 5px var(--k-ink);
+  padding: clamp(20px, 3vw, 36px); border-radius: 24px 24px 24px 5px;
+}
+#first-request { font-size: clamp(17px, 1.6vw, 21px); font-weight: 550; line-height: 1.48; user-select: all; -webkit-user-select: all }
+#copy-request { margin-top: 20px }
+#copy-status:not(:empty) { font-size: 15px; margin-top: 12px; color: var(--k-violet-deep) }
+.hero { padding: 32px 0 68px }
+.crumbs ol { margin-bottom: 32px }
+.hero h1, .section-head h2, .closing h2, .copy h2, .copy h3, .split > h2 {
+  font: 400 clamp(27px, 3.1vw, 39px)/1.26 var(--k-font-display);
+  letter-spacing: -.012em;
+}
+.hero h1 { font-size: clamp(28px, 4.1vw, 50px); line-height: 1.3 }
+.hero .lede { margin: 22px 0 28px; line-height: 1.52; text-wrap: pretty }
+.hero .lede:last-child { margin-bottom: 0 }
+.hero .eyebrow, .crumbs [aria-current], .small { opacity: 1 }
+.eyebrow { font-size: 14px; letter-spacing: .09em; margin-bottom: 12px }
+.hl { padding: 0 .14em; border-radius: .16em }
+.jump { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 30px; border-top: 1px solid #ffffff55; padding-top: 14px }
+.jump a { display: inline-flex; align-items: center; color: white; font-size: 16px; min-height: 44px; font-weight: 650 }
+.trade-intro { display: grid; grid-template-columns: 2fr 1fr; gap: 48px; align-items: center }
+.trade-art {
+  display: block; width: 66px; padding: 6px; background: var(--k-pool); border: var(--edge);
+  border-radius: 32%; transform: rotate(-6deg); margin-bottom: 14px; box-shadow: 2px 3px var(--k-ink);
+}
+.trade-intro .trade-art { width: 72%; justify-self: center; padding: 7%; border-width: 4px; box-shadow: 8px 10px var(--k-ink) }
+.trades li:nth-child(3n + 2) .trade-art { background: var(--k-bubble); transform: rotate(6deg) }
+.trades li:nth-child(3n + 3) .trade-art { background: var(--k-butter) }
+.trades a { padding: 28px; border: 2px solid transparent }
+.trades a:hover { border-color: var(--k-ink); box-shadow: 3px 4px var(--k-ink) }
+.trades .go::after, .route::after { content: " →" }
+.trades .go { padding-top: 18px }
+.trades h3 { letter-spacing: -.02em }
+.trades p, .rules p, .ideas p, .accts dd { font-size: 16px }
+.trades h3, .rules h3, .ideas h3, .accts h3 { line-height: 1.38 }
+.history { margin-bottom: 24px }
+.updates time { color: var(--k-violet-deep) }
+.updates li { border-left: 5px solid var(--k-violet) }
+.ideas { counter-reset: idea }
+.ideas li { counter-increment: idea }
+.ideas li::before {
+  content: counter(idea, decimal-leading-zero); font: 700 28px/1 var(--k-font-hand);
+  display: block; color: var(--k-violet-deep); margin-bottom: 12px;
+}
+.section-head { align-items: center; gap: 36px }
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(36px, 7vw, 108px); align-items: center }
+.copy { font-size: 18px; line-height: 1.58 }
+.copy p { margin-top: 18px; max-width: 50ch }
+.copy p:first-child { margin: 0 }
+.copy .btn, .route { margin-top: 24px }
+.route { display: inline-block; font-weight: 700 }
+.setup { background: white; padding: clamp(22px, 3vw, 40px); border-radius: 26px; box-shadow: var(--k-shadow-card) }
+.setup p { margin-top: 6px; color: var(--k-muted) }
+.setup p + h3 { margin-top: 24px }
+.prompt {
+  margin: 0 8px 8px 0; font-size: clamp(20px, 2vw, 26px); line-height: 1.46; font-weight: 600;
+  background: white; border: var(--edge); box-shadow: 6px 7px var(--k-ink); border-radius: 30px 30px 30px 4px;
+  color: var(--k-ink); padding: clamp(24px, 3.5vw, 44px);
+}
+#questions .wrap { display: grid; grid-template-columns: 1fr 2fr; gap: 32px; align-items: start }
+.faq summary { font-size: 18px; min-height: 30px; align-items: center }
+.faq details[open] { box-shadow: inset 0 0 0 2px var(--k-violet) }
+.closing { padding: 70px 0 }
+.closing h2 { font-size: clamp(30px, 4vw, 48px); line-height: 1.35 }
+.foot { display: grid; grid-template-columns: 2fr repeat(3, 1fr); align-items: start; gap: 24px }
+.foot nav { display: grid; gap: 6px; font-size: 16px }
+.foot strong { margin-bottom: 4px; color: var(--k-butter) }
+.foot a { color: white; text-decoration: none; width: fit-content }
+.foot .brand { margin-bottom: 14px }
+.foot a:hover { text-decoration: underline }
+.legal { padding-top: 22px; border-top: 1px solid #ffffff44; font-size: 14px }
+#promises nav { display: flex; flex-wrap: wrap; gap: 10px 20px; font-weight: 650 }
+#questions .section-head { display: block }
+/* Let the existing horizontal scroll area handle wide policy tables. */
+.legal-page table { overflow-wrap: normal }
+.legal-page .table-wrap:focus-visible { outline: 3px solid var(--k-violet-deep); outline-offset: 3px }
+@media (max-width: 1160px) {
+  .bar nav { gap: 16px }
+  .bar .wide > a, .nav-trigger { font-size: 15px }
+}
+@media (max-width: 1040px) {
+  header .wide { display: none }
+  .menu-toggle { display: grid }
+  .bar { height: 68px }
+  .section-head { gap: 16px }
+}
+@media (min-width: 681px) and (max-width: 980px) {
+  .cards { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .cards .card:nth-child(3) { display: flex }
+  .week { padding: 18px }
+  .cards { gap: 10px }
+}
+@media (max-width: 800px) {
+  .split, #questions .wrap { grid-template-columns: 1fr; gap: 26px }
+  .trade-intro { grid-template-columns: 1fr; gap: 0 }
+  .trade-intro .trade-art { display: none }
+  .foot { grid-template-columns: repeat(3, 1fr) }
+  .foot > div { grid-column: 1/-1 }
+  #questions .section-head { margin: 0 }
+  .bar nav { gap: 12px }
+  .hero { padding-bottom: 48px }
+  .trades a { padding: 22px }
+  .copy { font-size: 17px }
+  .legal-page .prose { grid-template-columns: minmax(0, 1fr) }
+}
+@media (max-width: 600px) {
+  .bar { padding: 0 10px 0 14px; gap: 6px; height: 64px }
+  .bar nav { gap: 8px }
+  .bar nav a { font-size: 14px }
+  .bar .brand { gap: 4px; font-size: 15px }
+  .bar .brand svg { width: 32px; height: 32px }
+  .bar .btn-sm { padding: 8px 10px }
+  .bar .hide-xs { display: none }
+  .bar .show-xs { display: inline }
+  .menu-toggle { width: 36px }
+  .hero .lede { font-size: 17px }
+  .hero h1 { font-size: clamp(24px, 7.2vw, 34px) }
+  .crumbs ol { margin-bottom: 22px }
+  .ctas .btn { padding: 12px 16px }
+  .foot { grid-template-columns: repeat(2, 1fr); gap: 28px 16px }
+  .foot nav { font-size: 15px }
+  .legal-page .prose { font-size: 16px }
+  .legal-page .table-wrap { max-width: 100% }
+}
+@media (max-width: 399px) {
+  .ctas .btn { width: 100% }
+  .faq details, .rules li, .accts li { padding: 16px }
+}
+
+@media (min-width: 360px) and (max-width: 379px) {
+  .bar .brand { font-size: 14px }
+  .bar .btn-sm { padding-inline: 8px }
+  .bar nav { gap: 6px }
+}
+@media (max-width: 359px) {
+  .bar .brand span { display: none }
+}

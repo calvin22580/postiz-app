@@ -6,6 +6,9 @@ import {
   ProfileFields,
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
+  CAPTION_PLATFORMS,
+  CaptionPlatform,
+  captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
   nextWeekStart,
@@ -43,6 +46,8 @@ import {
   captionToHtml,
   MAX_REWRITES,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/caption.repository';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 // A made-up business, as it would come out of a finished profile.
 const profileFields = (): ProfileFields => {
@@ -67,6 +72,8 @@ vi.mock('@gitroom/nestjs-libraries/ours/graphics/graphic.service', () => ({ Grap
 
 const FACTS = factsFromProfile(profileFields());
 const id = (field: string, i = 0) => `${field}.${i}`;
+// the platforms weeks were written for before every channel was added
+const FIRST_THREE: CaptionPlatform[] = ['facebook', 'instagram', 'linkedin'];
 
 describe('caption plan', () => {
   it('plans the Monday after today in UK time', () => {
@@ -189,11 +196,12 @@ describe('groundCaptions', () => {
 });
 
 describe('DemoCaptionWriter', () => {
-  it('writes a week for every platform using only profile facts', async () => {
+  it('writes a week for each platform using only profile facts', async () => {
     const { raw, usages } = await new DemoCaptionWriter().write({
       facts: FACTS,
       tone: 'warm',
       days: [...POSTING_DAYS],
+      platforms: FIRST_THREE,
     });
     const { captions, dropped } = groundCaptions(raw, FACTS, POSTING_DAYS.length);
     expect(dropped).toBe(0);
@@ -214,7 +222,7 @@ describe('DemoCaptionWriter', () => {
 
   it('writes fewer days for a thin profile rather than padding', async () => {
     const thin = FACTS.filter((f) => f.field === 'businessName' || f.field === 'whatTheyDo');
-    const { raw } = await new DemoCaptionWriter().write({ facts: thin, tone: 'warm', days: [...POSTING_DAYS] });
+    const { raw } = await new DemoCaptionWriter().write({ facts: thin, tone: 'warm', days: [...POSTING_DAYS], platforms: FIRST_THREE });
     const { captions, dropped } = groundCaptions(raw, thin, POSTING_DAYS.length);
     expect(dropped).toBe(0);
     expect(captions).toHaveLength(3);
@@ -327,7 +335,10 @@ describe('AnthropicCaptionWriter.rewrite (fake client)', () => {
     const user = req.messages[0].content as string;
     expect(user).toBe(buildRewriteMessage(input));
     expect(user).toContain('for linkedin only');
-    expect(user).toContain('exactly one caption, for linkedin');
+    expect(user).toContain('exactly one caption, for "linkedin"');
+    // the platform's own style and limit, and no other platform's
+    expect(user).toContain('- LinkedIn ("linkedin", 08:30, at most 3000 characters): professional and helpful');
+    expect(user).not.toContain('Instagram');
     expect(user).toContain('Spotlight: Sourdough loaves');
     expect(user).toContain('It is not a source of facts');
     expect(user).toContain('<untrusted_business_profile>');
@@ -367,7 +378,7 @@ const makeService = () => {
     editText: vi.fn(async () => true),
     reject: vi.fn(async () => true),
     restore: vi.fn(async () => true),
-    setRejectReason: vi.fn(async () => true),
+    setRejectReason: vi.fn(async (): Promise<'changed' | 'unchanged' | null> => 'changed'),
     claimRewrite: vi.fn(async () => true),
     saveRewrite: vi.fn(async () => true),
     keepPrevious: vi.fn(async () => true),
@@ -387,10 +398,16 @@ const makeService = () => {
   };
   const posts = {
     // upstream sets __type from the stored channel and validates the DTO
-    mapTypeToPost: vi.fn(async (body: any) => ({
-      ...body,
-      posts: body.posts.map((p: any) => ({ ...p, settings: { ...p.settings, __type: 'sandbox' } })),
-    })),
+    mapTypeToPost: vi.fn(async (body: any) => {
+      const channels: any[] = await integrations.getIntegrationsList();
+      return {
+        ...body,
+        posts: body.posts.map((p: any) => ({
+          ...p,
+          settings: { ...p.settings, __type: channels.find((c) => c.id === p.integration.id)?.providerIdentifier },
+        })),
+      };
+    }),
     validatePosts: vi.fn(async () => [{ valid: true, errors: true, tooLong: false, emptyContent: false }]),
     createPost: vi.fn(async () => [{ postId: 'post-1', integration: 'sbx' }]),
   };
@@ -409,21 +426,26 @@ const makeService = () => {
     current: vi.fn(async () => ({ plan: { limits: { platforms: 3 } } })),
   };
   // Milestone 8: no past results unless a test adds some
-  const performance = { writerPreferences: vi.fn(async (): Promise<any> => null) };
+  const performance = {
+    writerPreferences: vi.fn(async (): Promise<any> => null),
+    // QA pass 10/12: approved posts as they are in the calendar now
+    calendarPosts: vi.fn(async (): Promise<Map<string, any>> => new Map()),
+  };
   // Content engine E1: owner signals are recorded, never block an action
   const signals = { record: vi.fn(async () => ({ id: 'sig-1' })) };
   // Content engine E4: brand memory is off unless a test says otherwise
-  const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (): Promise<string> => '') };
+  const memory = { learn: vi.fn(async (): Promise<any> => null), brief: vi.fn(async (_org: string, _only?: string[]): Promise<string> => '') };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never);
-  return { service, repo, usage, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
+  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory };
 };
 
 describe('CaptionService.runWriting', () => {
-  const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London' };
+  const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
 
   it('saves only checked captions as drafts waiting for approval and logs the cost', async () => {
     const { service, repo, usage } = makeService();
     const writer = {
+      rewrite: vi.fn(),
       name: 'anthropic' as const,
       write: async () => ({
         raw: {
@@ -469,7 +491,7 @@ describe('CaptionService.runWriting', () => {
       };
     });
     const check = vi.fn(async () => ({ results: [], usages: [] }));
-    await service.runWriting('org-1', week, FACTS, 'warm', { name: 'anthropic', write } as never, undefined, null, undefined, { name: 'anthropic', check } as never);
+    await service.runWriting('org-1', week, FACTS, 'warm', { name: 'anthropic', write } as never, null, undefined, { name: 'anthropic', check } as never);
     expect(order).toEqual(['learn', 'write']);
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ brief: 'How posts should sound:\n- No exclamation marks.' }));
     expect(memory.brief).toHaveBeenCalledWith('org-1', ['avoid', 'phrases']);
@@ -478,15 +500,16 @@ describe('CaptionService.runWriting', () => {
 
   it('fails the week with a readable message when nothing survives the checks', async () => {
     const { service, repo } = makeService();
-    const writer = { name: 'anthropic' as const, write: async () => ({ raw: { posts: [] }, usages: [] }) };
+    const writer = { rewrite: vi.fn(), name: 'anthropic' as const, write: async () => ({ raw: { posts: [] }, usages: [] }) };
     await service.runWriting('org-1', week, FACTS, 'warm', writer);
     expect(repo.finishWeek).not.toHaveBeenCalled();
-    expect(repo.failWeek).toHaveBeenCalledWith('org-1', 'w1', expect.stringContaining('Add more detail to your profile'));
+    expect(repo.failWeek).toHaveBeenCalledWith('org-1', 'w1', expect.stringContaining('Add more detail to your profile'), week.startedAt);
   });
 
   it('logs the cost of a billed call that failed', async () => {
     const { service, repo, usage } = makeService();
     const writer = {
+      rewrite: vi.fn(),
       name: 'anthropic' as const,
       write: async () => {
         throw new CaptionWriterWithUsageError('The AI declined to write these captions. Please try again.', [
@@ -496,7 +519,7 @@ describe('CaptionService.runWriting', () => {
     };
     await service.runWriting('org-1', week, FACTS, 'warm', writer);
     expect(usage.logCall).toHaveBeenCalledTimes(1);
-    expect(repo.failWeek).toHaveBeenCalledWith('org-1', 'w1', 'The AI declined to write these captions. Please try again.');
+    expect(repo.failWeek).toHaveBeenCalledWith('org-1', 'w1', 'The AI declined to write these captions. Please try again.', week.startedAt);
   });
 });
 
@@ -580,7 +603,8 @@ describe('CaptionService.approve', () => {
     const { service, repo, posts } = makeService();
     repo.getDraft.mockResolvedValue(draft());
     posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: 'too many hashtags', tooLong: false, emptyContent: false }] as never);
-    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('couldn’t schedule');
+    // the owner is told what the channel's rules said
+    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('Sandbox · Cafe can’t take this post: too many hashtags');
     expect(posts.createPost).not.toHaveBeenCalled();
     expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1');
   });
@@ -597,7 +621,8 @@ describe('CaptionService.approve', () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({
       sandboxEnabled: true,
-      channels: [{ id: 'sbx', name: 'Sandbox · Cafe' }],
+      realEnabled: false,
+      channels: [{ id: 'sbx', name: 'Sandbox · Cafe', identifier: 'sandbox', platform: null, choose: null }],
     });
   });
 });
@@ -767,6 +792,20 @@ describe('CaptionService review', () => {
     expect(edited.rewritesLeft).toBe(MAX_REWRITES);
   });
 
+  it('shows no rewrites whenever a supervised budget blocks the action', async () => {
+    const { service, repo } = makeService();
+    repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY' } as never);
+    repo.getDrafts.mockResolvedValue([draft(), draft({ id: 'd2', rewriteCount: 1 })] as never);
+    try {
+      vi.stubEnv('OURS_CAPTION_WEEK_BUDGET', 'org-1@2030-01-07');
+      const { week } = await service.getWeekForScreen('org-1');
+      expect(week?.maxRewrites).toBe(0);
+      expect(week?.captions.map((item) => item.rewritesLeft)).toEqual([0, 0]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('rejects a waiting caption and can bring it back', async () => {
     const { service, repo } = makeService();
     repo.getDraft.mockResolvedValue(draft());
@@ -797,6 +836,7 @@ describe('CaptionService review', () => {
     await service.rewrite('org-1', 'd1', 'Shorter', writer);
 
     expect(repo.claimRewrite).toHaveBeenCalledWith('org-1', 'd1', MAX_REWRITES);
+    expect(writer.rewrite).not.toHaveBeenCalledWith(expect.objectContaining({ savedService: expect.anything() }));
     expect(writer.rewrite).toHaveBeenCalledWith(expect.objectContaining({
       platform: 'facebook',
       day: 'Tuesday',
@@ -907,6 +947,31 @@ describe('CaptionService review', () => {
     expect(busy.rewrite).toHaveBeenCalledTimes(1);
   });
 
+  it('distinguishes truncated services after a reorder and refuses a removed one', async () => {
+    const { service, repo, profiles, usage } = makeService();
+    const fields = profileFields();
+    const serviceName = 'Handmade sourdough loaves for independent cafés and local restaurants with a choice of flour and a regular collection day';
+    const original = { field: 'services', id: 'services.0', value: serviceName };
+    const reordered = { ...original, id: 'services.1' };
+    const [first, second] = fields.services.claims;
+    fields.services.claims = [{ ...first, value: serviceName + '.' }, { ...second, value: serviceName }];
+    profiles.getProfile.mockResolvedValue({ profile: { status: 'READY', fields, updatedAt: new Date() } });
+    repo.getDraft.mockResolvedValue(draft({
+      theme: ('Spotlight: ' + serviceName).slice(0, 120),
+      text: serviceName + '.\n\nWhat’s included? Message Harbour Lane Bakery for the details.',
+      facts: [original],
+    }));
+    await service.rewrite('org-1', 'd1', undefined, new DemoCaptionWriter());
+    expect(repo.saveRewrite).toHaveBeenCalledWith('org-1', 'd1', expect.objectContaining({
+      facts: expect.arrayContaining([reordered]),
+    }));
+    fields.services.claims.pop();
+    await expect(service.rewrite('org-1', 'd1', undefined, new DemoCaptionWriter()))
+      .rejects.toThrow('Demo mode has no other version');
+    expect(repo.saveRewrite).toHaveBeenCalledTimes(1);
+    expect(usage.logCall).not.toHaveBeenCalled();
+  });
+
   it('rewrites in demo mode without any AI cost', async () => {
     const { service, repo, usage } = makeService();
     repo.getDraft.mockResolvedValue(draft());
@@ -979,8 +1044,16 @@ describe('owner signals (content engine E1)', () => {
     repo.getDraft.mockResolvedValueOnce(null);
     await expect(service.setRejectReason('org-1', 'd1', 'tone')).rejects.toThrow('Caption not found');
     repo.getDraft.mockResolvedValueOnce(draft());
-    repo.setRejectReason.mockResolvedValueOnce(false);
+    repo.setRejectReason.mockResolvedValueOnce(null);
     await expect(service.setRejectReason('org-1', 'd1', 'tone')).rejects.toThrow('only say why for a post you rejected');
+    expect(signals.record).not.toHaveBeenCalled();
+  });
+
+  it('accepts the same reason again for a post still rejected, without keeping it twice', async () => {
+    const { service, repo, signals } = makeService();
+    repo.getDraft.mockResolvedValue(draft({ status: 'REJECTED', rejectReason: 'salesy' }));
+    repo.setRejectReason.mockResolvedValueOnce('unchanged');
+    await expect(service.setRejectReason('org-1', 'd1', 'salesy')).resolves.toEqual(expect.objectContaining({ week: null }));
     expect(signals.record).not.toHaveBeenCalled();
   });
 
@@ -1075,25 +1148,77 @@ describe('platforms in a week (Milestone 7)', () => {
 
   it('tells the AI which platforms to write for', () => {
     const message = buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS], platforms: ['instagram'] });
-    expect(message).toContain('Platforms (posting time): Instagram (18:30)\n');
-    expect(buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] })).toContain('Platforms (posting time): Facebook (12:30), Instagram (18:30), LinkedIn (08:30)\n');
+    expect(message).toContain(
+      'Platforms (name, posting time, character limit: style):\n- Instagram ("instagram", 18:30, at most 2200 characters): a strong first line, short paragraphs, then three to five relevant hashtags on the last line.\n'
+    );
+    const all = buildCaptionMessage({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] });
+    for (const p of CAPTION_PLATFORMS) {
+      expect(all).toContain(`- ${p.label} ("${p.key}", ${p.time}, at most ${p.maxLength} characters): ${p.style}\n`);
+    }
   });
 
   it('writes a one-platform plan’s week on its connected platform only', async () => {
     const { service, repo, plans } = makeService();
     plans.current.mockResolvedValue({ plan: { limits: { platforms: 1 } } });
-    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London' };
+    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
     Object.assign(repo, { claimWeek: vi.fn(async () => week) });
     const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
     await service.startWriting('org-1');
     // the test org has a Sandbox channel and a Facebook Page
-    expect(run.mock.calls[0][7]).toEqual(['facebook']);
+    expect(run.mock.calls[0][6]).toEqual(['facebook']);
 
     run.mockRestore();
-    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), undefined, null, ['facebook']);
+    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), null, ['facebook']);
     const saved = (repo.finishWeek.mock.calls[0] as any[])[2].drafts;
     expect(saved.length).toBeGreaterThan(0);
     expect(saved.every((d: { platform: string }) => d.platform === 'facebook')).toBe(true);
+  });
+});
+
+// QA pass 10/12/2026: a post moved and sent from the calendar still said
+// "Goes out Mon 14/12/2026 at 08:30" on Weekly posts.
+describe('CaptionService current week and the calendar', () => {
+  const week = {
+    id: 'w1',
+    weekStart: '2030-01-07',
+    timezone: 'Europe/London',
+    status: 'READY',
+    errorMessage: null,
+    writer: 'anthropic',
+    droppedCount: 0,
+    preferences: null,
+    startedAt: new Date(),
+  };
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    weekId: 'w1',
+    status: 'APPROVED',
+    platform: 'facebook',
+    scheduledFor: new Date('2030-01-08T12:30:00Z'),
+    theme: 'Spotlight: Sourdough loaves',
+    text: 'Fresh sourdough at Harbour Lane Bakery.',
+    facts: [{ id: 'services.0', field: 'services', value: 'Sourdough loaves' }],
+    integrationId: 'sbx',
+    postId: 'post-1',
+    rewriteCount: 0,
+    editedAt: null,
+    graphicLayout: null,
+    graphicPath: null,
+    ...over,
+  });
+
+  it('gives each approved post what became of it in the calendar', async () => {
+    const { service, repo, performance } = makeService();
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    repo.getDrafts.mockResolvedValueOnce([draft(), draft({ id: 'd2', status: 'PENDING_APPROVAL', postId: null })] as never);
+    const sent = { publishDate: new Date('2030-01-03T14:44:00Z'), state: 'PUBLISHED', deleted: false, sandbox: true };
+    performance.calendarPosts.mockResolvedValueOnce(new Map([['post-1', sent]]));
+    const { week: shown } = await service.getWeek('org-1');
+    expect(performance.calendarPosts).toHaveBeenCalledWith('org-1', ['post-1']);
+    expect(shown!.captions[0].calendar).toEqual(sent);
+    // the planned time is kept as it was; the screen shows the calendar's
+    expect(shown!.captions[0].scheduledFor).toEqual(new Date('2030-01-08T12:30:00Z'));
+    expect(shown!.captions[1].calendar).toBeNull();
   });
 });
 
@@ -1162,16 +1287,204 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     expect(plans.claim).toHaveBeenCalledWith('org-1', 'rewrites');
   });
 
-  it('gives a week back when writing it failed, never when it worked', async () => {
-    const { service, plans } = makeService();
-    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London' };
-    const ticket = { metric: 'captionWeeks' as const, period: '2026-11' };
-    const failing = { name: 'anthropic' as const, write: vi.fn(async () => { throw new Error('boom'); }), rewrite: vi.fn() };
-    await service.runWriting('org-1', week, FACTS, 'warm', failing, ticket);
-    expect(plans.giveBack).toHaveBeenCalledWith('org-1', ticket);
-    plans.giveBack.mockClear();
-    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), ticket);
+  // Exercise the real claim and failure queries. Both timeout readers may
+  // see the same WRITING attempt, but only one conditional update can win.
+  const writing = (claimedPeriod: string | null = 'trial') => {
+    const context = makeService();
+    context.plans.claim.mockResolvedValue({ metric: 'captionWeeks', period: 'trial' });
+    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', status: 'WRITING', startedAt: new Date(0) };
+    const create = vi.fn().mockResolvedValue(week);
+    const updateManyAndReturn = vi.fn().mockResolvedValue([]);
+    const findFirst = vi.fn().mockResolvedValue({ claimedPeriod });
+    const updateMany = vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
+    const decrement = vi.fn();
+    const tx = { oursCaptionWeek: { findFirst, updateMany }, oursUsageCounter: { updateMany: decrement } };
+    const transaction = { model: { $transaction: (run: (client: typeof tx) => unknown) => run(tx) } };
+    const repository = new CaptionRepository(
+      { model: { oursCaptionWeek: { create, updateManyAndReturn } } } as never,
+      {} as never,
+      transaction as never
+    );
+    Object.assign(context.repo, {
+      claimWeek: repository.claimWeek.bind(repository),
+      failWeek: repository.failWeek.bind(repository),
+    });
+    return { ...context, week, create, updateManyAndReturn, findFirst, updateMany, decrement };
+  };
+
+  it('lets an owner at the two-week cap retry after a dead writer, even when two polls time out together', async () => {
+    const { service, repo, plans, week, create, updateManyAndReturn, updateMany, decrement, usage } = writing();
+    let used = 1;
+    const planService = new PlanService({
+      getUsage: async () => ({}),
+      getPlan: async () => ({ plan: 'trial', startedAt: new Date(0), trialEndsAt: null }),
+      aiSpendUsd: async () => 0,
+      claim: async (_org: string, _period: string, _metric: string, limit: number) => {
+        if (used >= limit) return false;
+        used++;
+        return true;
+      },
+    } as never, {} as never);
+    plans.claim.mockImplementation((orgId) => planService.claim(orgId, 'captionWeeks'));
+    decrement.mockImplementation(async () => { used--; });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    await service.startWriting('org-1');
+    expect(used).toBe(2);
+    await expect(planService.claim('org-1', 'captionWeeks')).rejects.toMatchObject({ status: 403 });
+    expect(create.mock.calls[0][0].data).toMatchObject({ organizationId: 'org-1', status: 'WRITING', claimedPeriod: 'trial' });
+    expect(create.mock.calls[0][0].select).not.toHaveProperty('claimedPeriod');
+
+    repo.latestWeek.mockResolvedValueOnce(week as never).mockResolvedValueOnce(week as never);
+    await Promise.all([service.getWeek('org-1'), service.getWeek('org-1')]);
+    expect(updateMany).toHaveBeenCalledTimes(2);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', id: week.id, status: 'WRITING', startedAt: week.startedAt },
+      data: { status: 'FAILED', errorMessage: expect.stringContaining('too long'), claimedPeriod: null },
+    });
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(decrement).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', period: 'trial', metric: 'captionWeeks', used: { gt: 0 } },
+      data: { used: { decrement: 1 } },
+    });
+    expect(used).toBe(1);
+
+    const retry = { ...week, startedAt: new Date() };
+    updateManyAndReturn.mockResolvedValueOnce([retry]);
+    await service.startWriting('org-1');
+    expect(run.mock.calls[1][1]).toEqual(retry);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(used).toBe(2);
+
+    // The old writer eventually reports a billed failure. Its attempt
+    // can no longer fail the retry or return the retry's allowance.
+    run.mockRestore();
+    const cost = { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 5, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    await service.runWriting('org-1', week, FACTS, 'warm', {
+      name: 'anthropic', rewrite: vi.fn(),
+      write: async () => { throw new CaptionWriterWithUsageError('refused', [cost]); },
+    });
+    expect(usage.logCall).toHaveBeenCalledWith('org-1', 'captions', cost);
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(used).toBe(2);
     expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it.each(['trial', '2026-11-14'])('returns only the original %s allowance after an upgrade or renewal', async (period) => {
+    const { service, repo, plans, week, updateManyAndReturn, decrement } = writing(period);
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    plans.claim.mockResolvedValueOnce({ metric: 'captionWeeks', period: '2026-12-14' });
+    updateManyAndReturn.mockResolvedValueOnce([{ ...week, startedAt: new Date() }]);
+    vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    await service.startWriting('org-1');
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(decrement.mock.calls[0][0].where.period).toBe(period);
+    expect(updateManyAndReturn.mock.calls[0][0]).toMatchObject({
+      where: { organizationId: 'org-1', status: 'FAILED' },
+      data: { status: 'WRITING', claimedPeriod: '2026-12-14', startedAt: expect.any(Date) },
+    });
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('fails an old week with no recorded claim and skips an erased week without crediting either', async () => {
+    const { service, repo, week, findFirst, updateMany, decrement } = writing(null);
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    expect((await service.getWeek('org-1')).week?.status).toBe('FAILED');
+    findFirst.mockResolvedValueOnce(null);
+    repo.latestWeek.mockResolvedValueOnce(week as never);
+    expect((await service.getWeek('org-1')).week).toBeNull();
+    expect(updateMany).toHaveBeenCalledTimes(1);
+    expect(decrement).not.toHaveBeenCalled();
+  });
+
+  it('returns a claimed week through the attempt alone when preparation fails', async () => {
+    const { service, plans, performance, decrement } = writing();
+    performance.writerPreferences.mockRejectedValueOnce(new Error('preparation failed'));
+    await expect(service.startWriting('org-1')).rejects.toThrow('preparation failed');
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('propagates a counter error out of the transaction without trying a second return', async () => {
+    const { service, plans, week, decrement } = writing();
+    decrement.mockRejectedValueOnce(new Error('counter unavailable'));
+    await expect(service.runWriting('org-1', week, FACTS, 'warm', {
+      name: 'demo', write: async () => { throw new Error('boom'); }, rewrite: vi.fn(),
+    })).rejects.toThrow('counter unavailable');
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('gives a week back when writing it failed, never when it worked', async () => {
+    const { service, plans, week, decrement } = writing();
+    const failing = { name: 'anthropic' as const, write: vi.fn(async () => { throw new Error('boom'); }), rewrite: vi.fn() };
+    await service.runWriting('org-1', week, FACTS, 'warm', failing);
+    expect(decrement).toHaveBeenCalledTimes(1);
+    await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter());
+    expect(decrement).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('logs late captions without returning a week that the timeout already returned', async () => {
+    const { service, repo, plans, usage } = makeService();
+    const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
+    // the screen failed the week after 10 minutes ("Please try again"), so
+    // the late captions are thrown away and the owner's retry takes a week
+    repo.finishWeek.mockResolvedValueOnce(false);
+    const writer = {
+      rewrite: vi.fn(),
+      name: 'anthropic' as const,
+      write: async () => ({
+        raw: { posts: [{ day: 0, theme: 'Hello', captions: [{ platform: 'facebook', text: 'Hello from Harbour Lane Bakery', factIds: ['businessName.0'] }] }] },
+        usages: [{ provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 }],
+      }),
+    };
+    await service.runWriting('org-1', week, FACTS, 'warm', writer);
+    expect(repo.finishWeek).toHaveBeenCalledTimes(1);
+    expect(repo.finishWeek).toHaveBeenCalledWith('org-1', 'w1', expect.anything(), week.startedAt);
+    expect(plans.giveBack).not.toHaveBeenCalled();
+    // the AI cost still counts towards fair use, and the week stays as the
+    // screen left it
+    expect(usage.logCall).toHaveBeenCalledWith('org-1', 'captions', expect.objectContaining({ inputTokens: 10 }));
+    expect(repo.failWeek).not.toHaveBeenCalled();
+  });
+
+  it('never lets a late result or an error from the old attempt change a retry', async () => {
+    const old = new Date('2026-11-14T08:00:00Z');
+    const retry = new Date('2026-11-14T08:15:00Z');
+    const createMany = vi.fn();
+    const updateMany = vi.fn(async ({ where }) => ({
+      // The same row is writing again. An update without the attempt would win.
+      count: !where.startedAt || where.startedAt.getTime() === retry.getTime() ? 1 : 0,
+    }));
+    const model = { oursCaptionWeek: { updateMany, findFirst: async () => ({ claimedPeriod: 'trial' }) }, oursCaptionDraft: { createMany } };
+    const transaction = { model: { $transaction: (run: (tx: typeof model) => unknown) => run(model) } };
+    const repository = new CaptionRepository({ model } as never, {} as never, transaction as never);
+    const body = { writer: 'demo', droppedCount: 0, drafts: [] };
+
+    expect(await repository.finishWeek('org-1', 'w1', body, old)).toBe(false);
+    expect((await repository.failWeek('org-1', 'w1', 'late', old)).count).toBe(0);
+    expect(createMany).not.toHaveBeenCalled();
+    for (const [{ where }] of updateMany.mock.calls) {
+      expect(where).toMatchObject({ organizationId: 'org-1', id: 'w1', status: 'WRITING', startedAt: old });
+    }
+    expect(await repository.finishWeek('org-1', 'w1', body, retry)).toBe(true);
+    expect(updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'READY', claimedPeriod: null }),
+    }));
+    expect(createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the new attempt when an old timeout loses the race to a retry', async () => {
+    const { service, repo } = makeService();
+    const stale = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', status: 'WRITING', startedAt: new Date(0) };
+    const retry = { ...stale, startedAt: new Date() };
+    repo.latestWeek.mockResolvedValueOnce(stale as never).mockResolvedValueOnce(retry as never);
+    repo.failWeek.mockResolvedValueOnce({ count: 0 });
+    const { week } = await service.getWeek('org-1');
+    expect(repo.failWeek).toHaveBeenCalledWith('org-1', 'w1', expect.any(String), stale.startedAt);
+    expect(repo.latestWeek).toHaveBeenCalledTimes(2);
+    expect(repo.latestWeek).toHaveBeenLastCalledWith('org-1');
+    expect(week?.status).toBe('WRITING');
   });
 
   it('starts no week when the plan has none left, and gives one back if another request won', async () => {
@@ -1192,6 +1505,79 @@ describe('CaptionService plan allowances (Milestone 7)', () => {
     claimWeek.mockRejectedValueOnce(new Error('db down'));
     await expect(service.startWriting('org-1')).rejects.toThrow('db down');
     expect(plans.giveBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+// OURS (2026-12-12): the weekly screen says which business it was showing
+// when it starts a week; the session decides the business.
+describe('CaptionService on the weekly screen (business switches)', () => {
+  it.each([true, false])('reports the current template setting without starting a week (templates %s)', async (templates) => {
+    const { service, plans, repo } = makeService();
+    try {
+      vi.stubEnv('ANTHROPIC_API_KEY', templates ? undefined : 'offline-fixture');
+      expect(await service.getWeekForScreen('org-1')).toEqual({
+        week: null,
+        nextWeekStart: expect.any(String),
+        organizationId: 'org-1',
+        nextWeekUsesTemplates: templates,
+      });
+      repo.latestWeek.mockResolvedValue({ id: 'w1', status: 'READY', writer: templates ? 'anthropic' : 'demo' } as never);
+      expect(await service.getWeekForScreen('org-1')).toMatchObject({
+        week: { demo: !templates },
+        nextWeekUsesTemplates: templates,
+      });
+      expect(plans.claim).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('starts nothing, and uses no allowance, for a business the screen was not showing', async () => {
+    const { service, repo, profiles, plans, performance } = makeService();
+    const claimWeek = vi.fn();
+    Object.assign(repo, { claimWeek });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    for (const shown of ['org-1', '']) {
+      await expect(service.startWritingFromScreen('org-2', shown)).rejects.toMatchObject({
+        status: 409,
+        response: { businessSwitched: true, message: expect.stringContaining('Reload this page') },
+      });
+    }
+    expect(profiles.getProfile).not.toHaveBeenCalled();
+    expect(repo.latestWeek).not.toHaveBeenCalled();
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(claimWeek).not.toHaveBeenCalled();
+    expect(performance.writerPreferences).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('starts the session business’s week and says which business it is', async () => {
+    const { service, repo, plans } = makeService();
+    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'WRITING', startedAt: new Date() };
+    const claimWeek = vi.fn(async () => week);
+    Object.assign(repo, { claimWeek });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    const answer = await service.startWritingFromScreen('org-1', 'org-1');
+    expect(plans.claim).toHaveBeenCalledExactlyOnceWith('org-1', 'captionWeeks');
+    expect(claimWeek).toHaveBeenCalledWith('org-1', expect.any(String), expect.any(String), '2026-11');
+    expect(run.mock.calls[0][0]).toBe('org-1');
+    expect(answer).toMatchObject({ organizationId: 'org-1', nextWeekStart: expect.any(String), nextWeekUsesTemplates: expect.any(Boolean) });
+  });
+
+  it('keeps the usual refusals for the right business', async () => {
+    const { service, repo, plans } = makeService();
+    Object.assign(repo, { claimWeek: vi.fn() });
+    plans.claim.mockRejectedValueOnce(
+      Object.assign(new Error('You’ve used all the weeks of posts in your plan this month.'), { status: 403 })
+    );
+    await expect(service.startWritingFromScreen('org-1', 'org-1')).rejects.toMatchObject({ status: 403 });
+    repo.latestWeek.mockResolvedValueOnce({
+      id: 'w1', weekStart: nextWeekStart(captionTimezone()), timezone: 'Europe/London', status: 'READY', startedAt: new Date(),
+    } as never);
+    await expect(service.startWritingFromScreen('org-1', 'org-1')).rejects.toMatchObject({
+      status: 400,
+      message: 'Next week’s captions are already written.',
+    });
   });
 });
 
@@ -1285,7 +1671,7 @@ describe('UK dates in captions', () => {
   });
 
   it('demo writer adds one post for the nearest date, which passes the checks', async () => {
-    const out = await new DemoCaptionWriter().write({ facts: WITH_DATE, tone: 'warm', days: [...POSTING_DAYS] });
+    const out = await new DemoCaptionWriter().write({ facts: WITH_DATE, tone: 'warm', days: [...POSTING_DAYS], platforms: FIRST_THREE });
     const { captions, dropped } = groundCaptions(out.raw, WITH_DATE, POSTING_DAYS.length);
     expect(dropped).toBe(0);
     const dated = captions.filter((c) => c.facts.some((f) => f.field === 'seasonal'));
@@ -1303,7 +1689,7 @@ describe('UK dates in captions', () => {
       write: vi.fn(async (input: any) => new DemoCaptionWriter().write(input)),
       rewrite: vi.fn(),
     };
-    await service.runWriting('org-1', { id: 'w1', weekStart: '2026-11-23', timezone: 'Europe/London' }, WITH_DATE, 'warm', writer);
+    await service.runWriting('org-1', { id: 'w1', weekStart: '2026-11-23', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') }, WITH_DATE, 'warm', writer);
     expect(writer.write).toHaveBeenCalledWith(expect.objectContaining({ dates: ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'] }));
     const [, , body] = repo.finishWeek.mock.calls[0] as unknown as [string, string, any];
     const saved = body.drafts.flatMap((d: any) => d.facts).find((f: any) => f.field === 'seasonal');
@@ -1345,7 +1731,7 @@ describe('UK dates in captions', () => {
 });
 
 describe('the Checker (content engine E2)', () => {
-  const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London' };
+  const week = { id: 'w1', weekStart: '2026-11-16', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
   const draft = () => ({
     id: 'd1',
     weekId: 'w1',
@@ -1415,7 +1801,7 @@ describe('the Checker (content engine E2)', () => {
       { key: '0:instagram', verdict: 'fix', claims: [{ claim: 'since 1985', factId: null }], text: 'Harbour Lane Bakery, a family bakery in Exampletown.' },
       { key: '0:linkedin', verdict: 'drop', claims: [{ claim: 'delivers vegan cakes', factId: null }] },
     ]);
-    await service.runWriting('org-1', week, FACTS, 'warm', writer(), undefined, null, undefined, check);
+    await service.runWriting('org-1', week, FACTS, 'warm', writer(), null, undefined, check);
     // each caption carries its posting day and time, for "tomorrow" or "open now"
     expect(check.check).toHaveBeenCalledWith({
       facts: FACTS,
@@ -1435,7 +1821,7 @@ describe('the Checker (content engine E2)', () => {
   it('still runs the hard rules on a fix', async () => {
     const { service, repo } = makeService();
     const check = checker([{ key: '0:facebook', verdict: 'fix', claims: [], text: 'Harbour Lane Bakery: 20% off this week!' }]);
-    await service.runWriting('org-1', week, FACTS, 'warm', writer(), undefined, null, undefined, check);
+    await service.runWriting('org-1', week, FACTS, 'warm', writer(), null, undefined, check);
     const [, , body] = repo.finishWeek.mock.calls[0] as unknown as [string, string, any];
     expect(body.drafts.map((d: any) => d.platform)).toEqual(['linkedin']);
   });
@@ -1448,7 +1834,7 @@ describe('the Checker (content engine E2)', () => {
         throw new CaptionCheckerError('The caption check stopped early (refusal).', [CHECK_USAGE]);
       }),
     };
-    await service.runWriting('org-1', week, FACTS, 'warm', writer(), undefined, null, undefined, failing);
+    await service.runWriting('org-1', week, FACTS, 'warm', writer(), null, undefined, failing);
     const [, , body] = repo.finishWeek.mock.calls[0] as unknown as [string, string, any];
     expect(body.drafts.map((d: any) => d.platform)).toEqual(['facebook', 'linkedin']);
     expect(usage.logCall).toHaveBeenCalledWith('org-1', 'caption-check', CHECK_USAGE);
@@ -1510,5 +1896,275 @@ describe('the Checker (content engine E2)', () => {
     const [params] = stream.mock.calls[0] as unknown as [any];
     expect(params.fallbacks).toBeUndefined();
     expect(params.betas).toBeUndefined();
+  });
+});
+
+describe('every channel', () => {
+  const one = (platform: string, text: string, factIds = ['businessName.0', 'services.0']) =>
+    groundCaptions({ posts: [{ day: 0, theme: 'Spotlight', captions: [{ platform, text, factIds }] }] }, FACTS, 5);
+  const keeps = (platform: string, text: string) => expect(one(platform, text).captions).toHaveLength(1);
+  const drops = (platform: string, text: string, reason: string) =>
+    expect(one(platform, text).reasons).toEqual([`day 0 ${platform}: ${reason}`]);
+  const loaves = 'Sourdough loaves from Harbour Lane Bakery, baked every morning in Exampletown.';
+
+  it('takes connected channels first, in the list’s order, then Facebook, Instagram and LinkedIn', () => {
+    expect(weekPlatforms(1, ['x'])).toEqual(['x']);
+    expect(weekPlatforms(3, ['discord', 'facebook'])).toEqual(['facebook', 'discord', 'instagram']);
+    expect(weekPlatforms(2, ['mastodon-custom', 'telegram', 'gmb'])).toEqual(['gmb', 'mastodon']);
+    expect(weekPlatforms(3, ['sandbox'])).toEqual(FIRST_THREE);
+  });
+
+  it('keeps X captions short, without links and with at most one hashtag', () => {
+    keeps('x', `${loaves} #HarbourLane`);
+    drops('x', `${loaves} ${'Fresh every day. '.repeat(13)}`, 'length');
+    drops('x', `${loaves} #Bread #Sourdough`, 'too many hashtags');
+    // a link costs extra on X, even the business's own website
+    const site = { ...FACTS[0], id: 'website.0', value: 'harbourlane.co.uk' };
+    expect(
+      groundCaptions(
+        { posts: [{ day: 0, theme: 'Spotlight', captions: [{ platform: 'x', text: `${loaves} harbourlane.co.uk`, factIds: ['businessName.0'] }] }] },
+        [...FACTS, site],
+        5
+      ).reasons
+    ).toEqual(['day 0 x: links not allowed']);
+  });
+
+  it('counts an X caption the way X does', () => {
+    // 140 family emoji are 1,120 characters to JavaScript but 280 to X
+    keeps('x', `${loaves} ${'👨‍👩‍👧'.repeat(50)}`);
+  });
+
+  it('keeps phone numbers and email addresses out of Google Business Profile posts', () => {
+    keeps('gmb', `${loaves} Pop in Tuesday to Saturday, 7am to 3pm.`);
+    drops('gmb', `${loaves} Call 01632 960123.`, 'contact details not allowed');
+    drops('gmb', `${loaves} Email hello@harbourlane.example.`, 'contact details not allowed');
+    drops('gmb', `${loaves} #Bakery`, 'too many hashtags');
+  });
+
+  it('holds each channel to its own hashtag limit', () => {
+    keeps('instagram', `${loaves}\n\n#Bread #Sourdough #Bakery #Local #Exampletown`);
+    drops('instagram', `${loaves}\n\n#Bread #Sourdough #Bakery #Local #Exampletown #Fresh`, 'too many hashtags');
+    drops('tumblr', `${loaves} #Bread`, 'too many hashtags');
+    keeps('mastodon', `${loaves}\n\n#LocalBakery #Sourdough`);
+  });
+
+  it('keeps Telegram captions within a picture caption and Bluesky within its limit', () => {
+    drops('telegram', `${loaves} ${'Baked fresh. '.repeat(80)}`, 'length');
+    drops('bluesky', `${loaves} ${'Baked fresh. '.repeat(20)}`, 'length');
+  });
+
+  it('writes a demo week for every channel that passes each channel’s rules', async () => {
+    const { raw } = await new DemoCaptionWriter().write({ facts: FACTS, tone: 'warm', days: [...POSTING_DAYS] });
+    const { captions, reasons } = groundCaptions(raw, FACTS, POSTING_DAYS.length);
+    // the only drop: the contact-details post can't go on Google
+    expect(reasons).toEqual(['day 4 gmb: contact details not allowed']);
+    for (const p of CAPTION_PLATFORMS) {
+      expect(captions.filter((c) => c.platform === p.key).length).toBe(p.key === 'gmb' ? 4 : 5);
+    }
+    // platforms without hashtags lose the template's hashtags
+    expect(captions.filter((c) => c.platform === 'tumblr').every((c) => !c.text.includes('#'))).toBe(true);
+  });
+
+  it('keeps every platform’s style out of the fixed system prompt, so it stays cached', () => {
+    for (const p of CAPTION_PLATFORMS) {
+      expect(CAPTION_SYSTEM_PROMPT).not.toContain(p.style);
+    }
+    expect(CAPTION_SYSTEM_PROMPT).not.toContain('Instagram');
+  });
+});
+
+describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
+  const draft = (over: Record<string, unknown> = {}) => ({
+    id: 'd1',
+    status: 'PENDING_APPROVAL',
+    platform: 'facebook',
+    scheduledFor: new Date('2030-01-07T12:30:00Z'),
+    text: 'Fresh bread every morning at Harbour Lane Bakery',
+    facts: [],
+    graphicLayout: 'none',
+    ...over,
+  });
+  const channel = (id: string, providerIdentifier: string, over: Record<string, unknown> = {}) => ({
+    id,
+    name: `${id} channel`,
+    picture: `https://example.com/${id}.png`,
+    providerIdentifier,
+    disabled: false,
+    inBetweenSteps: false,
+    refreshNeeded: false,
+    token: 'secret',
+    refreshToken: 'secret',
+    ...over,
+  });
+  const CHANNELS = [
+    channel('sbx', 'sandbox'),
+    channel('fb', 'facebook'),
+    channel('ig', 'instagram-standalone'),
+    channel('x', 'x'),
+    channel('dc', 'discord'),
+    channel('pin', 'pinterest'),
+    channel('yt', 'youtube'),
+    channel('li', 'linkedin-page', { refreshNeeded: true }),
+    channel('th', 'threads', { disabled: true }),
+    channel('bs', 'bluesky', { inBetweenSteps: true }),
+  ];
+  const setup = () => {
+    const made = makeService();
+    made.repo.getDraft.mockResolvedValue(draft());
+    made.integrations.getIntegrationsList.mockResolvedValue(CHANNELS as never);
+    return made;
+  };
+  beforeEach(() => {
+    process.env.OURS_REAL_CHANNEL_POSTS = 'true';
+    process.env.SANDBOX_CHANNEL_ENABLED = 'true';
+  });
+  afterEach(() => {
+    delete process.env.OURS_REAL_CHANNEL_POSTS;
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+  });
+
+  it('lists working channels on the platforms we write for, with Sandbox, and never tokens', async () => {
+    const { service } = setup();
+    const { sandboxEnabled, realEnabled, channels } = await service.getChannels('org-1');
+    expect([sandboxEnabled, realEnabled]).toEqual([true, true]);
+    expect(channels.map((c) => [c.id, c.platform])).toEqual([
+      ['sbx', null],
+      ['fb', 'facebook'],
+      ['ig', 'instagram'],
+      ['x', 'x'],
+      ['dc', 'discord'],
+      ['pin', 'pinterest'],
+    ]);
+    expect(channels[1]).toEqual({ id: 'fb', name: 'fb channel', picture: 'https://example.com/fb.png', identifier: 'facebook', platform: 'facebook', choose: null });
+    expect(channels[4].choose).toEqual({ setting: 'channel', list: 'channels', label: 'Discord channel' });
+    expect(JSON.stringify(channels)).not.toContain('secret');
+  });
+
+  it('lists only real channels when the Sandbox is off, and none when both are off', async () => {
+    delete process.env.SANDBOX_CHANNEL_ENABLED;
+    const { service } = setup();
+    expect((await service.getChannels('org-1')).channels.map((c) => c.id)).toEqual(['fb', 'ig', 'x', 'dc', 'pin']);
+    delete process.env.OURS_REAL_CHANNEL_POSTS;
+    expect(await service.getChannels('org-1')).toEqual({ sandboxEnabled: false, realEnabled: false, channels: [] });
+  });
+
+  it('schedules a Facebook post on the Facebook Page with upstream’s post settings', async () => {
+    const { service, posts, repo } = setup();
+    await service.approve('org-1', 'd1', 'fb');
+    const [, body, method] = posts.createPost.mock.calls[0] as unknown as [string, any, string];
+    expect(method).toBe('WEB');
+    expect(body.type).toBe('schedule');
+    expect(body.posts[0].integration).toEqual({ id: 'fb' });
+    expect(body.posts[0].settings).toEqual({ __type: 'facebook', post_type: 'post' });
+    expect(repo.claimForApproval).toHaveBeenCalledWith('org-1', 'd1', 'fb', expect.any(String));
+  });
+
+  it('fills in each platform’s required settings', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'x' }));
+    await service.approve('org-1', 'd1', 'x');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'x', who_can_reply_post: 'everyone' });
+  });
+
+  it('still takes any platform’s post on a Sandbox channel', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram' }));
+    await service.approve('org-1', 'd1', 'sbx');
+    const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'sandbox' });
+  });
+
+  it('refuses a channel on another platform, or one that isn’t working', async () => {
+    const { service, posts, repo } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: null }));
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow(
+      'This post was written for Instagram. Choose one of your Instagram channels for it.'
+    );
+    await expect(service.approve('org-1', 'd1', 'yt')).rejects.toThrow('Choose one of your channels for this post.');
+    repo.getDraft.mockResolvedValue(draft({ platform: 'linkedin' }));
+    await expect(service.approve('org-1', 'd1', 'li')).rejects.toThrow('Choose one of your channels for this post.');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+  });
+
+  it('asks for a Discord channel or Pinterest board first, and sends the choice', async () => {
+    const { service, posts, repo, graphics } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'discord' }));
+    await expect(service.approve('org-1', 'd1', 'dc')).rejects.toThrow('Choose a Discord channel for this post first.');
+    await expect(service.approve('org-1', 'd1', 'dc', '  ')).rejects.toThrow('Choose a Discord channel for this post first.');
+    await service.approve('org-1', 'd1', 'dc', '1234567890');
+    let [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'discord', channel: '1234567890' });
+
+    repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'card' }));
+    graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'card' });
+    await expect(service.approve('org-1', 'd1', 'pin')).rejects.toThrow('Choose a board for this post first.');
+    await service.approve('org-1', 'd1', 'pin', '987654');
+    [, body] = posts.createPost.mock.calls[1] as unknown as [string, any];
+    expect(body.posts[0].settings).toEqual({ __type: 'pinterest', board: '987654' });
+    expect(body.posts[0].value[0].image).toHaveLength(1);
+  });
+
+  it('refuses an Instagram or Pinterest post without a picture, before anything is claimed', async () => {
+    const { service, posts, repo, plans } = setup();
+    repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'ig')).rejects.toThrow(
+      'Instagram posts need a picture. Choose a graphic for this post first.'
+    );
+    repo.getDraft.mockResolvedValue(draft({ platform: 'pinterest', graphicLayout: 'none' }));
+    await expect(service.approve('org-1', 'd1', 'pin', '987654')).rejects.toThrow('Pinterest posts need a picture.');
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it('schedules nothing on a real channel once the free trial or a paid plan has ended', async () => {
+    const endedAt = new Date('2026-12-01T12:00:00Z');
+    const ended = [
+      {
+        row: { plan: 'trial', trialEndsAt: endedAt, paymentProvider: 'none', externalId: null, startedAt: new Date('2026-11-17T12:00:00Z') },
+        message: 'Your free trial ended on 01/12/2026. Choose a plan on Plan and usage to keep going.',
+      },
+      // a cancelled or unpaid subscription goes back to an ended trial (endPlan)
+      {
+        row: { plan: 'trial', trialEndsAt: endedAt, paymentProvider: 'stripe', externalId: 'sub_1', startedAt: new Date('2026-11-01T12:00:00Z') },
+        message: 'Your plan ended on 01/12/2026. Choose a plan on Plan and usage to keep going.',
+      },
+    ];
+    for (const { row, message } of ended) {
+      const { service, posts, repo, plans } = setup();
+      // the real plan rules over a stored plan row
+      const planRepo = {
+        getUsage: async () => ({}),
+        getPlan: vi.fn(async () => row),
+        startTrial: vi.fn(),
+        claim: vi.fn(async () => true),
+        giveBack: vi.fn(),
+        aiSpendUsd: vi.fn(async () => 0),
+      };
+      const planService = new PlanService(planRepo as never, {} as never);
+      plans.claim.mockImplementation((orgId: string, metric: string) => planService.claim(orgId, metric as never, new Date('2026-12-02T12:00:00Z')));
+      const error = await service.approve('org-1', 'd1', 'fb').catch((e) => e);
+      expect(error.message).toBe(message);
+      expect(error.getStatus()).toBe(403);
+      expect(plans.claim).toHaveBeenCalledWith('org-1', 'postsScheduled');
+      expect(plans.giveBack).not.toHaveBeenCalled();
+      expect(planRepo.claim).not.toHaveBeenCalled();
+      expect(repo.claimForApproval).not.toHaveBeenCalled();
+      expect(posts.createPost).not.toHaveBeenCalled();
+    }
+  });
+
+  it('tells the owner what the channel’s own rules refused, and schedules nothing', async () => {
+    const { service, posts, repo, plans } = setup();
+    posts.validatePosts.mockResolvedValueOnce([
+      { valid: false, settingsError: 'Board is required', errors: true, tooLong: false, emptyContent: false },
+    ] as never);
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow('fb channel can’t take this post: Board is required');
+    posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: true, tooLong: true, emptyContent: false }] as never);
+    await expect(service.approve('org-1', 'd1', 'fb')).rejects.toThrow('it is too long for this channel');
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.releaseApproval).toHaveBeenCalledTimes(2);
+    expect(plans.giveBack).toHaveBeenCalledTimes(2);
   });
 });

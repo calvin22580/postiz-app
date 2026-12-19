@@ -13,12 +13,9 @@ import {
   usePostResults,
 } from '@gitroom/frontend/ours/results/results.hooks';
 import { SearchSection } from '@gitroom/frontend/ours/search/search.section';
+import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
+import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 
-const PLATFORM_LABELS: Record<string, string> = {
-  facebook: 'Facebook',
-  instagram: 'Instagram',
-  linkedin: 'LinkedIn',
-};
 
 const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
 const count = (n: number) => new Intl.NumberFormat('en-GB').format(n);
@@ -212,7 +209,7 @@ const Recent: FC<{ data: PostResults }> = ({ data }) => (
         <li key={p.draftId} className="flex flex-col gap-[4px] py-[10px]" data-testid="results-post">
           <div className="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] text-[13px] text-textItemBlur">
             <span>{formatDate(p.scheduledFor)}</span>
-            <span>{PLATFORM_LABELS[p.platform] || p.platform}</span>
+            <span>{PLATFORMS[p.platform as Caption['platform']]?.label || p.platform}</span>
             <span>{p.kind}</span>
             {p.simulated && (
               <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-[8px] text-amber-700">
@@ -272,12 +269,23 @@ const Results: FC<{ data: PostResults }> = ({ data }) => {
     );
   }
   if (!data.measuredPosts) {
+    const allSandbox = data.sandboxPosts === data.approvedPosts;
     return (
       <Card testId="results-waiting">
         <h2 className="text-[17px] font-[600]">Waiting for the first results</h2>
         <p className="text-[15px] leading-[1.6]">
-          You’ve approved {data.approvedPosts} {data.approvedPosts === 1 ? 'post' : 'posts'}. Platforms usually
-          report how a post did within a day of it going out. We check again each time you open this page.
+          You’ve approved {data.approvedPosts} weekly {data.approvedPosts === 1 ? 'post' : 'posts'}
+          {allSandbox ? ', all on the Sandbox channel' : ''}.{' '}
+          {allSandbox
+            ? 'Sandbox posts get simulated results once their time has come, so you can see how this page works. They’re made up for testing and clearly labelled: no real people see Sandbox posts.'
+            : 'Platforms usually report how a post did within a day of it going out.'}{' '}
+          {!allSandbox && data.sandboxPosts > 0
+            ? 'Posts on the Sandbox channel get simulated results, labelled as such. '
+            : ''}
+          We check again each time you open this page.
+        </p>
+        <p className="text-[13px] text-textItemBlur">
+          Only posts you approved on Weekly posts are counted here, not posts you made yourself in the calendar.
         </p>
       </Card>
     );

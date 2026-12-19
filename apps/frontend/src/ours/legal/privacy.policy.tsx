@@ -1,7 +1,7 @@
 // OURS: our privacy policy. Written for UK GDPR and the Data Protection Act
 // 2018, and for what Meta's Platform Terms (section 4), LinkedIn's API Terms
-// (section 5) and Google's API Services User Data Policy ask a privacy policy
-// to cover. Sources are listed in SOURCES.md (this folder).
+// (section 5), Google's API Services User Data Policy and TikTok's app review
+// guidelines ask a privacy policy to cover. Sources are listed in SOURCES.md (this folder).
 import { FC } from 'react';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { LegalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -38,7 +38,17 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             We do not use your data, or anything we receive from Facebook,
-            Instagram, LinkedIn or Google, to train AI models.
+            Instagram, LinkedIn, Google or TikTok, to train AI models.
+          </li>
+          <li>
+            If you connect a Google Business Profile, see{' '}
+            <a
+              href="#google-user-data"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              how we handle Google user data
+            </a>
+            .
           </li>
           <li>
             You can ask us to delete your data at any time.{' '}
@@ -94,9 +104,20 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             format, language and other settings.
           </li>
           <li>
-            <strong>Your content:</strong> drafts, captions, images and other
-            media you upload, your posting schedule, and your approvals, edits
-            and rejections.
+            <strong>Your content:</strong> drafts, captions, blog posts, images
+            and other media you upload, your posting schedule, your approvals,
+            edits and rejections, the reasons you give for rejecting a draft,
+            and what you ask an AI rewrite to change.
+          </li>
+          <li>
+            <strong>Photos you touch up:</strong> if you use photo touch-ups,
+            the photos you upload for them and the touched-up copies. We remove
+            location and camera details from a photo when you upload it.
+          </li>
+          <li>
+            <strong>Searches you watch:</strong> if you use &quot;Searches that
+            matter&quot;, the search phrases we suggest and you choose to
+            watch, and their monthly search figures where we have them.
           </li>
           <li>
             <strong>Business details you add or correct</strong> in your
@@ -120,7 +141,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </p>
 
         <p className="font-[600]">
-          Information from Facebook, Instagram, LinkedIn and Google
+          Information from Facebook, Instagram, LinkedIn, Google and TikTok
         </p>
         <p>
           When you connect a social media account, you sign in on that
@@ -167,6 +188,194 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             your permission to publish the posts you approve to the profiles
             you connect, and to read how those profiles performed, such as
             website clicks, calls, direction requests and map views.
+          </li>
+          <li>
+            <strong>TikTok:</strong> your TikTok user ID, display name, profile
+            picture and username, and, each time you prepare a TikTok post, the
+            account&apos;s posting settings (who can see your posts, whether
+            comments, Duet and Stitch are allowed, and the longest video you
+            can post). We use your permission to publish the posts you approve
+            to that account and to check that they were published.
+          </li>
+        </List>
+        <p className="font-[600]">
+          Information from Threads, YouTube, Pinterest and Bluesky
+        </p>
+        <p>
+          If you connect one of these accounts, we receive the same kinds of
+          information as above (an access token or sign-in, post IDs and links,
+          and statistics), and:
+        </p>
+        <List>
+          <li>
+            <strong>Threads:</strong> your Threads user ID, username and
+            profile picture. We use your permission to publish the posts you
+            approve to that profile, with any follow-up replies you wrote for
+            them, and to read how your profile and those posts performed, such
+            as views, likes, replies, reposts and quotes.
+          </li>
+          <li>
+            <strong>YouTube:</strong> your Google account ID, name and profile
+            picture, and the name, ID, picture, web address and subscriber
+            count of the YouTube channels on that account, so you can choose
+            one. {name} uses YouTube API Services: with your permission we
+            upload the videos you approve to that channel, with the title,
+            description, privacy setting and thumbnail you set, check that
+            YouTube has finished processing them, and read their view, like
+            and comment counts. We do not edit or delete your other videos.
+          </li>
+          <li>
+            <strong>Pinterest:</strong> your Pinterest username, ID and profile
+            picture, and the names and IDs of your boards, so you can choose
+            one. We use your permission to publish the pins you approve to that
+            board, and to read how your account and those pins performed, such
+            as impressions, saves and clicks.
+          </li>
+          <li>
+            <strong>Bluesky:</strong> your Bluesky handle, display name, profile
+            picture and account ID, and the app password you create for us,
+            which we store encrypted and use only to sign in to Bluesky to
+            publish the posts you approve and read their like, repost, reply
+            and quote counts. We never ask for your main Bluesky password. You
+            can delete the app password in Bluesky at any time.
+          </li>
+        </List>
+        <p className="font-[600]">
+          Information from X, Telegram, Discord and Mastodon
+        </p>
+        <p>
+          If you connect one of these, we receive an access token (for
+          Telegram, the ID of your channel or group instead), the ID of and
+          link to each post we publish for you, and:
+        </p>
+        <List>
+          <li>
+            <strong>X:</strong> your X user ID, name, username and profile
+            picture, and whether your account is verified, which sets how long
+            your posts can be. We use your permission to publish the posts you
+            approve, with any replies you wrote under them. When you type @ and
+            a name while writing a post, we look up matching public X accounts
+            so you can mention one. We do not read your timeline, your
+            followers, the posts you have liked or statistics about your
+            posts.
+          </li>
+          <li>
+            <strong>Telegram:</strong> the name, ID, public username and
+            picture of the Telegram channel or group you add our bot to. Our
+            bot publishes the posts you approve there. While you connect, it
+            looks for the code you post in the chat, and deletes that message
+            if it is allowed to. We do not keep other messages from your chat.
+          </li>
+          <li>
+            <strong>Discord:</strong> your Discord user ID and username, the
+            ID, name and icon of the server you add our bot to, and the names of
+            its text channels, so you can choose where each post goes. Our bot
+            publishes the posts you approve to the channel you choose. It does
+            not read the messages in your server.
+          </li>
+          <li>
+            <strong>Mastodon:</strong> your account ID, display name, username
+            and profile picture on mastodon.social. We use your permission to
+            publish the posts you approve, with their pictures, and read the
+            public favourite, boost, reply and quote counts of those posts.
+          </li>
+        </List>
+        <p className="font-[600]">
+          Information from Tumblr, Reddit, Slack, Twitch, Kick, Dribbble, MeWe
+          and Whop
+        </p>
+        <p>
+          If you connect one of these, we receive an access token, the ID of
+          and link to each post we publish for you, and:
+        </p>
+        <List>
+          <li>
+            <strong>Tumblr:</strong> your Tumblr username, and the name, title,
+            web address and picture of your blogs, so you can choose one. We
+            use your permission to publish the posts you approve to that blog,
+            and read the like, reblog and note counts of those posts.
+          </li>
+          <li>
+            <strong>Reddit:</strong> your Reddit username, ID and picture. We
+            use your permission to search communities (subreddits) by name and
+            read their rules and post flairs, so you can choose where to post,
+            to publish the posts and comments you approve, to find the link to
+            each post in your recent posts, and to read the score, comment
+            count and upvote ratio of those posts.
+          </li>
+          <li>
+            <strong>Slack:</strong> the name and picture of our app in your
+            workspace, and the names of your workspace&apos;s public channels,
+            so you can choose one. Our app joins the channel you choose and
+            publishes the posts you approve there. It does not read the
+            messages in your workspace.
+          </li>
+          <li>
+            <strong>Twitch:</strong> your Twitch user ID, display name, login
+            name and profile picture. We use your permission to publish the
+            messages you approve to your own channel&apos;s chat, as a chat
+            message or an announcement. We do not read or keep your chat.
+          </li>
+          <li>
+            <strong>Kick:</strong> your Kick user ID, name and profile picture,
+            and your channel&apos;s details. We use your permission to publish
+            the messages you approve to your own channel&apos;s chat. We do not
+            read or keep your chat.
+          </li>
+          <li>
+            <strong>Dribbble:</strong> your Dribbble user ID, name, username
+            and picture, and the teams you belong to. We use your permission to
+            publish the shots (images) you approve.
+          </li>
+          <li>
+            <strong>MeWe:</strong> your MeWe user ID, name and handle, and the
+            names of your groups, so you can choose where to post. We use your
+            permission to publish the posts you approve to your timeline or
+            the group you choose.
+          </li>
+          <li>
+            <strong>Whop:</strong> your Whop user ID, name, username and
+            picture, and the names of the companies you run on Whop and their
+            forums, so you can choose one. We use your permission to publish
+            the posts you approve, with any replies you wrote, to that forum.
+            Whop also shares your email address when you sign in; we do not
+            store it.
+          </li>
+        </List>
+        <p className="font-[600]">
+          Information from DEV, WordPress and Listmonk
+        </p>
+        <p>
+          These connect with a key or password that you create for us on that
+          service, not by signing in on its page. We store it encrypted and use
+          it only for the things below. You can delete the key or password on
+          that service at any time.
+        </p>
+        <List>
+          <li>
+            <strong>DEV (dev.to):</strong> your API key, your DEV user ID,
+            name, username and picture, the organisations you have published
+            under, and the list of tags, so you can choose them. We use the key
+            to publish the articles you approve and read their view, reaction
+            and comment counts.
+          </li>
+          <li>
+            <strong>WordPress:</strong> your site&apos;s address, your
+            WordPress username and an application password (never your main
+            password), your user ID, name and picture on that site, and its
+            post types, categories and tags, so you can choose them. We use
+            them to upload the pictures and publish the posts you approve on
+            your site.
+          </li>
+          <li>
+            <strong>Listmonk:</strong> the address of your Listmonk server and
+            the API user name and token you create for us, your Listmonk
+            site&apos;s name and logo, and the names of your mailing lists and
+            templates, so you can choose them. We use them to create and send
+            the email campaigns you approve, and to read how many were sent,
+            viewed, clicked and bounced. We do not read your subscribers&apos;
+            details. You are the controller of your subscriber list (see
+            section 9).
           </li>
         </List>
         <p>
@@ -228,7 +437,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing your business accurately',
             ],
             [
-              'Draft posts with AI from your business profile',
+              'Draft posts and blog posts with AI from your business profile, and check drafts against it',
+              'Contract',
+            ],
+            [
+              'Learn from the changes you make to drafts how you like posts written, and show you what we learned',
+              'Contract',
+            ],
+            [
+              'Touch up the photos you choose, and look up how often people search for phrases built from your services and town, when you use those features',
               'Contract',
             ],
             [
@@ -270,9 +487,30 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="ai" title="4. How we use AI">
         <List>
           <li>
-            {name} uses an AI model, provided by Anthropic (see section 6), to
-            read your website text and build your business profile, and to
-            draft posts. Drafts written by AI are labelled as such in the app.
+            {name} uses AI models provided by Anthropic (see section 6) to read
+            your website text and build your business profile, to draft posts
+            and blog posts, and to check drafts against your business profile.
+            Drafts written by AI are labelled as such in the app.
+          </li>
+          <li>
+            <strong>Learning how you like posts written.</strong> The AI reads
+            the changes you make to drafts (your edits, the drafts you reject
+            and why, and what you ask a rewrite to change) and keeps short
+            lessons about your style, such as &quot;no exclamation marks&quot;.
+            Lessons are about wording and choice of topics, never facts about
+            your business. You can see every lesson on the &quot;What
+            we&apos;ve learned&quot; page, and change, switch off or delete any
+            of them.
+          </li>
+          <li>
+            <strong>Photo touch-ups.</strong> If you ask for a touch-up, the
+            photo, the touch-up you chose and your description of what to
+            remove, if any, are sent to Google&apos;s Gemini API (see section
+            6), which returns an edited copy. Touch-ups are
+            told never to add people, objects or text. Google adds an invisible
+            SynthID watermark to every image it edits, and posts that use a
+            touched-up photo are marked as made with AI where the platform
+            allows it.
           </li>
           <li>
             Drafts use facts from your business profile only: things your
@@ -289,7 +527,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             We do not use your data to train AI models, and we do not allow our
-            AI provider to do so.
+            AI providers to do so.
           </li>
           <li>
             We do not make decisions about you by automated means that have
@@ -304,12 +542,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section
         id="platform-data"
-        title="5. Data from Facebook, Instagram, LinkedIn and Google"
+        title="5. Data from Facebook, Instagram, LinkedIn, Google and TikTok"
       >
         <p>
           We use information we receive from Meta (Facebook and Instagram),
-          LinkedIn and Google only to provide the features you use: publishing
-          the posts you approve, showing your connected accounts, and reporting
+          LinkedIn, Google and TikTok only to provide the features you use:
+          publishing the posts you approve, showing your connected accounts, and reporting
           how your posts performed. In particular:
         </p>
         <List>
@@ -333,8 +571,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             members.
           </li>
           <li>
-            We use Google data only to manage the Business Profiles you
-            connect. Our use and transfer to any other app of information
+            We use Google data only to manage the Business Profiles and
+            YouTube channels you connect. Our use and transfer to any other app of information
             received from Google APIs will adhere to the{' '}
             <a
               href="https://developers.google.com/terms/api-services-user-data-policy"
@@ -345,14 +583,124 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             , including the Limited Use requirements.
           </li>
           <li>
+            For YouTube, {name} uses YouTube API Services, and the{' '}
+            <a
+              href="https://policies.google.com/privacy"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              Google Privacy Policy
+            </a>{' '}
+            applies to the data YouTube holds. We delete the data we received
+            from YouTube within 7 days of you asking us to or disconnecting the
+            channel in {name}. You can also remove our access at any time on{' '}
+            <a
+              href="https://security.google.com/settings/security/permissions"
+              className="text-btnPrimary underline underline-offset-2"
+            >
+              Google&apos;s security settings page
+            </a>
+            ; we then delete the data we received from YouTube within 30 days.
+          </li>
+          <li>
             We delete it when you ask us to, when you close your account, when
             we no longer need it to provide the service, or when the platform
             asks us to.
           </li>
+          <li>
+            Everything in this section applies equally to what we receive from
+            Threads, YouTube, Pinterest, Bluesky, X, Telegram, Discord,
+            Mastodon, Tumblr, Reddit, Slack, Twitch, Kick, Dribbble, MeWe, Whop,
+            DEV, WordPress and Listmonk.
+          </li>
         </List>
+        <div id="google-user-data" className="flex flex-col gap-[8px]">
+          <p className="font-[600]">Google user data</p>
+          <p>
+            This is how {name} handles the data it receives from Google APIs
+            when you connect a Google Business Profile.
+          </p>
+          <List>
+            <li>
+              <strong>What we access:</strong> your Google account ID, name,
+              email address and profile picture; the Business Profile accounts
+              you manage and the name, address, ID and photos of their
+              locations; the posts we publish for you; and how your profile
+              performed, such as website clicks, calls, direction requests and
+              map views.
+            </li>
+            <li>
+              <strong>How we use it:</strong> only to let you choose which
+              profile to connect, publish the posts you approve to it, and show
+              you how it performed. Nothing is posted without your approval. We
+              do not read or reply to reviews, change your business details or
+              verify locations.
+            </li>
+            <li>
+              <strong>Who we share it with:</strong> no one except the service
+              providers in section 6 that run {name} for us, under contract.
+              We never sell it, use it for advertising or use it to train AI
+              models.
+            </li>
+            <li>
+              <strong>Images:</strong> we never use Google APIs or Google user
+              data to create or edit images or video. {name} must never be used
+              to make sexual or intimate images of anyone, including
+              AI-generated non-consensual intimate imagery; our{' '}
+              <a
+                href={legalPaths.terms}
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                terms
+              </a>{' '}
+              forbid it.
+            </li>
+            <li>
+              <strong>How we store and protect it:</strong> in our database in
+              London, encrypted at rest, with access tokens stored encrypted.
+              It travels only over encrypted connections (HTTPS).
+            </li>
+            <li>
+              <strong>How long we keep it:</strong> only while the profile is
+              connected and your account is open. When you disconnect the
+              profile in {name}, we delete its access tokens and profile
+              details straight away. Ask us to delete your data, or close your
+              account, and we delete the rest within 30 days.
+            </li>
+            <li>
+              <strong>Removing our access:</strong> disconnect the profile in{' '}
+              {name}, or remove {name} on{' '}
+              <a
+                href="https://security.google.com/settings/security/permissions"
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                Google&apos;s third-party access page
+              </a>
+              . Our{' '}
+              <a
+                href={legalPaths.dataDeletion}
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                data deletion instructions
+              </a>{' '}
+              explain both.
+            </li>
+            <li>
+              <strong>Limited Use:</strong> {name}&apos;s use and transfer to
+              any other app of information received from Google APIs will
+              adhere to the{' '}
+              <a
+                href="https://developers.google.com/terms/api-services-user-data-policy"
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                Google API Services User Data Policy
+              </a>
+              , including the Limited Use requirements.
+            </li>
+          </List>
+        </div>
         <p>
           You can remove {name}&apos;s access at any time in the settings of
-          your Facebook, Instagram, LinkedIn or Google account (look for apps,
+          your Facebook, Instagram, LinkedIn, Google or TikTok account (look for apps,
           business integrations, permitted services or third-party
           connections). This stops us acting for you. To have the data we
           already hold deleted as well, follow{' '}
@@ -366,7 +714,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         </p>
         <p>
           {name} is not affiliated with, endorsed by or supported by Meta,
-          LinkedIn or Google. Their own privacy policies cover what they do
+          LinkedIn, Google or TikTok. Their own privacy policies cover what they do
           with your posts once they are published: see{' '}
           <a
             href="https://www.facebook.com/privacy/policy/"
@@ -380,15 +728,142 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             className="text-btnPrimary underline underline-offset-2"
           >
             LinkedIn&apos;s privacy policy
-          </a>{' '}
-          and{' '}
+          </a>
+          ,{' '}
           <a
             href="https://policies.google.com/privacy"
             className="text-btnPrimary underline underline-offset-2"
           >
             Google&apos;s privacy policy
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://www.tiktok.com/legal/page/eea/privacy-policy/en"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            TikTok&apos;s privacy policy
           </a>
           .
+        </p>
+        <p>
+          Nor are we affiliated with, endorsed by or supported by Pinterest or
+          Bluesky. See{' '}
+          <a
+            href="https://policy.pinterest.com/en-gb/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Pinterest&apos;s privacy policy
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://bsky.social/about/support/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Bluesky&apos;s privacy policy
+          </a>
+          . Threads is part of Meta, and YouTube is part of Google.
+        </p>
+        <p>
+          We are not affiliated with, endorsed by or supported by X, Telegram,
+          Discord or Mastodon either. See{' '}
+          <a
+            href="https://x.com/en/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            X&apos;s privacy policy
+          </a>
+          ,{' '}
+          <a
+            href="https://telegram.org/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Telegram&apos;s privacy policy
+          </a>
+          ,{' '}
+          <a
+            href="https://discord.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Discord&apos;s privacy policy
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://mastodon.social/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            the privacy policy of mastodon.social
+          </a>
+          .
+        </p>
+        <p>
+          Nor are we affiliated with, endorsed by or supported by Tumblr,
+          Reddit, Slack, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress or
+          Listmonk. {name} uses the Tumblr API, but was not built or endorsed
+          by Tumblr. Each service&apos;s own privacy policy covers what it does
+          with your posts once they are published: see{' '}
+          <a
+            href="https://www.tumblr.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Tumblr
+          </a>
+          ,{' '}
+          <a
+            href="https://www.reddit.com/policies/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Reddit
+          </a>
+          ,{' '}
+          <a
+            href="https://slack.com/trust/privacy/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Slack
+          </a>
+          ,{' '}
+          <a
+            href="https://legal.twitch.com/legal/privacy-notice/"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Twitch
+          </a>
+          ,{' '}
+          <a
+            href="https://kick.com/privacy-policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Kick
+          </a>
+          ,{' '}
+          <a
+            href="https://dribbble.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Dribbble
+          </a>
+          ,{' '}
+          <a
+            href="https://support.mewe.com/hc/en-us/articles/360052731074-mewe-s-Privacy-Policy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            MeWe
+          </a>
+          ,{' '}
+          <a
+            href="https://whop.com/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            Whop
+          </a>{' '}
+          and{' '}
+          <a
+            href="https://dev.to/privacy"
+            className="text-btnPrimary underline underline-offset-2"
+          >
+            DEV
+          </a>
+          . Your WordPress site and Listmonk server are run by you or your host.
         </p>
       </Section>
 
@@ -418,8 +893,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Anthropic, PBC',
-              'AI model that reads website text and drafts posts',
+              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style',
               'United States',
+            ],
+            [
+              'Google (Gemini API, a paid Google Cloud service)',
+              'AI model that makes the photo touch-ups you ask for. Google does not use what we send to improve its products',
+              'United States and other countries where Google has facilities',
+            ],
+            [
+              'DataForSEO OÜ',
+              'Provides the monthly search figures for "Searches that matter". We send it search phrases made from the services and town in your business profile, and the country and language, never your name, contact or account details',
+              'European Union (Estonia)',
             ],
             [
               'Cloudflare, Inc. (R2 storage)',
@@ -482,11 +967,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           head={['Data', 'How long']}
           rows={[
             [
-              'Account details, business profile, drafts, posts and media',
+              'Account details, business profile, drafts, posts, blog posts, photos, media and the searches you watch',
               'While your account is open. Deleted within 30 days after you close it or ask us to delete it',
             ],
             [
-              'Access tokens and other data from Facebook, Instagram, LinkedIn and Google',
+              'Lessons we learned about how you like posts written, and the changes they came from',
+              "While your account is open. Lessons you switch off or delete are kept out of sight, so we don't learn them again, until you close your account",
+            ],
+            [
+              'Access tokens, keys and other data from Facebook, Instagram, LinkedIn, Google, TikTok and the other platforms you connect',
               'Only while we need them to provide the service. Deleted promptly when you close your account, ask us to, or the platform asks us to',
             ],
             [
@@ -516,7 +1005,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
       <Section id="your-customers" title="9. Personal data you put into the service">
         <p>
           If you put other people&apos;s personal data into {name}, for example
-          a customer&apos;s name or photo in a post, you decide what is shared
+          a customer&apos;s name or photo in a post, or people in a photo you
+          touch up, you decide what is shared
           and are the controller of that data. We process it on your behalf,
           as set out in our{' '}
           <a

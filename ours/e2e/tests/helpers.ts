@@ -1,6 +1,23 @@
 import { APIRequestContext, Page, expect } from '@playwright/test';
+import { Client } from 'pg';
 
 export const BACKEND = process.env.E2E_BACKEND_URL || 'http://localhost:3000';
+
+// Reads and changes the local test database directly, for set-up and checks
+// the app doesn't show (E2E_DATABASE_URL, default: the local dev database).
+const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ||
+  'postgresql://postiz-local:postiz-local-pwd@localhost:5432/postiz-db-local';
+
+export const query = async <T = any>(sql: string, params: unknown[]) => {
+  const client = new Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    return (await client.query(sql, params)).rows as T[];
+  } finally {
+    await client.end();
+  }
+};
 
 // Fresh test account per run (local dev only, never a real person).
 export const signUp = async (page: Page) => {

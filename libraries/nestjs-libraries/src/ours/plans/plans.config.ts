@@ -1,3 +1,4 @@
+// OURS (2026-12-16): Separate recognised plan keys from the isolated test catalogue.
 // OURS: our plans (Milestone 7). Prices and allowances live here, in code,
 // beside upstream's pricing.ts (USD, Stripe-only, left untouched).
 //
@@ -6,6 +7,8 @@
 //
 // Allowances reset each month on the customer's billing date: the day their
 // paid plan started (plan.service.ts usagePeriod).
+
+import { SCHEDULER_PLANS, SCHEDULER_STANDARD } from './scheduler.plans';
 
 // What we count each month. Labels are written to finish the sentence
 // "You've used all 5 …" and to sit under a meter on the plan screen.
@@ -52,7 +55,7 @@ export const shownMetrics = (env: NodeJS.ProcessEnv = process.env) =>
 export interface PlanLimits extends Record<MeteredKey, number> {
   // connected channels at any one time (not monthly)
   channels: number;
-  // platforms a week of posts is written for (Facebook, Instagram, LinkedIn)
+  // how many platforms a week of posts is written for (CAPTION_PLATFORMS)
   platforms: number;
   // Google searches we watch for the business at any one time ("How people
   // find you", D1), not monthly
@@ -67,7 +70,7 @@ export interface PlanDefinition {
   name: string;
   // one plain line for the plan card
   summary: string;
-  // price per month in pence, before VAT (null for the trial)
+  // price per month in minor currency units, before VAT (null for the trial)
   monthlyPence: number | null;
   limits: PlanLimits;
 }
@@ -118,7 +121,7 @@ export const PAID_PLANS: PlanDefinition[] = [
   {
     key: 'pro',
     name: 'Pro',
-    summary: 'A post every weekday on all three platforms, with room to spare.',
+    summary: 'A post every weekday on three platforms, with room to spare.',
     monthlyPence: 29900, // PLACEHOLDER price
     limits: {
       // PLACEHOLDER limits
@@ -134,6 +137,10 @@ export const PAID_PLANS: PlanDefinition[] = [
     },
   },
 ];
+
+// Recognition is independent of sale. A stored scheduler key must never
+// fall back to Starter (and unlock generation) when the test ends.
+export const KNOWN_PAID_PLANS = [...PAID_PLANS, ...SCHEDULER_PLANS];
 
 // New organisations start here. Enough to see one full week on every
 // platform.
@@ -167,6 +174,23 @@ export const trialDays = (env: NodeJS.ProcessEnv = process.env) =>
 export const findPlan = (key: string | null | undefined) =>
   key === TRIAL_PLAN_KEY ? TRIAL_PLAN : PAID_PLANS.find((p) => p.key === key);
 
+// Moving between paid plans on the same subscription keeps the billing date
+// (Stripe keeps it when the price changes), so the allowance month carries on
+// from the same day. A first paid plan, or a new subscription, starts afresh.
+export const keepsBillingDate = (
+  row: { plan: string; paymentProvider?: string; externalId?: string | null } | null,
+  providerName: string,
+  externalId?: string | null
+) =>
+  !!row &&
+  row.plan !== TRIAL_PLAN_KEY &&
+  row.paymentProvider === providerName &&
+  (row.externalId || null) === (externalId || null);
+
+// Payment providers that keep no subscription of their own: no plan yet
+// (none), plans set by hand (manual) and simulated payments (test)
+export const LOCAL_PAYMENT_PROVIDERS = ['none', 'manual', 'test'];
+
 // How prices are shown. Steady Lamp Ltd may not be VAT registered yet, so VAT
 // is only added when OURS_VAT_REGISTERED=true.
 export const pricingDisplay = (env: NodeJS.ProcessEnv = process.env) => {
@@ -185,6 +209,9 @@ export const pricingDisplay = (env: NodeJS.ProcessEnv = process.env) => {
 // through (plan.stripe.ts). "off" (the default): plans and usage are shown,
 // and changing plan means getting in touch.
 export type BillingMode = 'test' | 'stripe' | 'off';
+
+// This isolated local mode must never select a payment provider.
+export const autumnSandboxMode = () => process.env.OURS_BILLING_MODE === 'autumn-sandbox';
 
 // A live Stripe key takes real money, so it only counts when
 // OURS_STRIPE_ALLOW_LIVE=true says so on purpose. Anything else falls back to
@@ -212,9 +239,117 @@ export const billingMode = (env: NodeJS.ProcessEnv = process.env): BillingMode =
   return 'off';
 };
 
-// The Stripe price for a plan is found by this lookup key, so price ids never
-// need copying into settings. ours/README.md has the setup.
+// Opt-in switch (default off) independent from billingMode(): stops all new
+// in-app upgrades and checkouts while keeping existing subscribers' management
+// portal, cancellation and signed webhooks working.
+export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.OURS_TRIAL_ONLY === 'true';
+
+// A mistaken opt-in on a live or unconfigured server must close checkout,
+// never offer a different catalogue. Autumn has its own fixed sandbox.
+// OURS (2026-12-17): separate local Standard selection from the four-plan
+// sandbox. Refuse ambiguous settings, including a key in the wrong mode.
+// Trial-only stops sales independently so signed renewals still work.
+// OURS (2026-12-18): a hosted sales switch also selects Standard, so a
+// half-set hosted configuration closes checkout instead of changing catalogue.
+export const standardRequested = () =>
+  process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined || process.env.OURS_STANDARD_LIVE_SALES !== undefined ||
+  process.env.OURS_STANDARD_TEST_SALES !== undefined;
+const schedulerTestRequested = () => process.env.OURS_SCHEDULER_TEST_ONLY === 'true';
+export const schedulerRequested = () => schedulerTestRequested() || standardRequested();
+
+const standardKeyMode = () =>
+  process.env.OURS_SCHEDULER_STANDARD_MODE === (stripeTestKey() ? 'test' : 'live');
+
+export const localStandardMode = () => {
+  const env = process.env;
+  return env.OURS_SCHEDULER_STANDARD_MODE !== undefined && env.OURS_STANDARD_LIVE_SALES === undefined &&
+    env.OURS_STANDARD_TEST_SALES === undefined &&
+    !schedulerTestRequested() &&
+    (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
+    env.OURS_HOSTED_TRIAL_GUARD === undefined &&
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?\/?$/i.test(env.FRONTEND_URL ?? '') &&
+    billingMode() === 'stripe' && !!env.OURS_STRIPE_WEBHOOK_SECRET?.trim() &&
+    standardKeyMode() &&
+    /^price_[a-zA-Z0-9_]+$/.test(env.OURS_STRIPE_STANDARD_PRICE_ID ?? '');
+};
+
+// OURS (2026-12-18): the hosted deployment. Its start script always sets the
+// trial guard (ours/deploy/cloudflare/start.sh); a production build counts
+// too, so a missing guard can't reopen the local catalogue.
+export const hostedDeployment = (env: NodeJS.ProcessEnv = process.env) =>
+  env.OURS_HOSTED_TRIAL_GUARD !== undefined || env.NODE_ENV === 'production';
+
+// OURS (2026-12-18): Standard subscriptions on the hosted deployment are
+// recognised (renewals, cancellations, refunds and disputes applied) whenever
+// Stripe billing works and OURS_SCHEDULER_STANDARD_MODE names the mode of
+// the key. Nothing about selling is asked here: closing sales, a pinned price
+// id or another FRONTEND_URL must never stop an existing subscriber's
+// payments being honoured.
+export const hostedStandardMode = () => {
+  const env = process.env;
+  return hostedDeployment(env) && !autumnSandboxMode() &&
+    env.OURS_SCHEDULER_STANDARD_MODE !== undefined && standardKeyMode() &&
+    billingMode() === 'stripe' && !!env.OURS_STRIPE_WEBHOOK_SECRET?.trim();
+};
+
+// OURS (2026-12-18): whether the hosted deployment may open a new Standard
+// payment page. Off by default. OURS_STANDARD_LIVE_SALES=true means live:
+// it only counts with a live key (which also needs OURS_STRIPE_ALLOW_LIVE=true)
+// and OURS_SCHEDULER_STANDARD_MODE=live. A supervised rehearsal on the hosted
+// site uses OURS_STANDARD_TEST_SALES=true instead, which only counts with a
+// test key and OURS_SCHEDULER_STANDARD_MODE=test. Both switches on closes
+// checkout. Either also needs a public https address for the return links
+// and no pinned price id (the price is found by its lookup key alone; a
+// pinned id is a leftover local setting). OURS_TRIAL_ONLY=true still stops
+// new sales by itself.
+export const hostedStandardSales = () => {
+  const env = process.env;
+  const live = env.OURS_STANDARD_LIVE_SALES === 'true';
+  const test = env.OURS_STANDARD_TEST_SALES === 'true';
+  return hostedStandardMode() && live !== test && test === stripeTestKey() &&
+    !schedulerTestRequested() &&
+    /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?\/?$/i.test(env.FRONTEND_URL ?? '') &&
+    env.OURS_STRIPE_STANDARD_PRICE_ID === undefined;
+};
+
+// Standard's rules apply to what the payment provider says.
+export const standardMode = () => localStandardMode() || hostedStandardMode();
+// A new Standard payment page may open.
+export const standardSales = () => localStandardMode() || hostedStandardSales();
+
+export const schedulerTestMode = () => {
+  if (!schedulerTestRequested() || standardRequested()) return false;
+  const mode = billingMode();
+  return mode === 'test' || (mode === 'stripe' && stripeTestKey());
+};
+
+export const schedulerMode = () => schedulerTestMode() || standardMode();
+
+// OURS (2026-12-18): Starter, Growth and Pro still carry placeholder prices,
+// so the hosted deployment never opens a Stripe payment page for them.
+// Existing subscriptions on them are still recognised (planForStripeLookupKey).
+const legacyCheckoutClosed = () => hostedDeployment() && process.env.OURS_BILLING_MODE === 'stripe';
+
+export const checkoutPlans = () => {
+  if (autumnSandboxMode()) return PAID_PLANS;
+  if (!schedulerRequested()) return legacyCheckoutClosed() ? [] : PAID_PLANS;
+  if (standardSales()) return [SCHEDULER_STANDARD];
+  return schedulerTestMode() ? SCHEDULER_PLANS : [];
+};
+
+// OURS (2026-12-18): the plans a subscription's price may be read as. Not
+// what is on sale: an existing Standard subscriber stays recognised while
+// sales are closed.
+const recognisedPlans = () => {
+  if (standardMode()) return [SCHEDULER_STANDARD];
+  return schedulerMode() && billingMode() === 'stripe' ? checkoutPlans() : PAID_PLANS;
+};
+export const planRecognised = (planKey: string) => recognisedPlans().some((p) => p.key === planKey);
+
+// Standard additionally pins the exact price ID found by lookup key.
 export const stripeLookupKey = (planKey: string) => `ours_plan_${planKey}_monthly`;
 
 export const planForStripeLookupKey = (lookupKey: string | null | undefined) =>
-  PAID_PLANS.find((p) => stripeLookupKey(p.key) === lookupKey);
+  recognisedPlans()
+    .find((p) => stripeLookupKey(p.key) === lookupKey);

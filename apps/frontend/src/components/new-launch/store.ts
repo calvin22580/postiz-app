@@ -144,6 +144,7 @@ interface StoreState {
 }
 
 const initialState = {
+  repeater: undefined as number | undefined, // OURS (2026-12-15): discard the previous editor’s repeat interval on reset.
   editor: undefined as undefined,
   inlineImages: false,
   loaded: true,

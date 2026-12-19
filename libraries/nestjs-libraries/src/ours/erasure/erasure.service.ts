@@ -14,7 +14,10 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
-import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
+import {
+  ErasureRepository,
+  isErasedChannel,
+} from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -113,16 +116,19 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
         'channel',
         page.map((channel) => channel.id)
       );
-      // a channel connected again and disconnected again needs erasing again
+      // a channel connected again and disconnected again needs erasing again,
+      // and so does one erased before its name and account id were
       const pending = page.filter((item) => {
         const erasedAt = done.get(item.id);
-        return !erasedAt || (!!item.deletedAt && item.deletedAt > erasedAt);
+        return (
+          !erasedAt ||
+          (!!item.deletedAt && item.deletedAt > erasedAt) ||
+          !isErasedChannel(item.internalId)
+        );
       });
       for (const channel of pending) {
         try {
-          if (
-            await this._repository.eraseChannel(channel.organizationId, channel.id)
-          ) {
+          if (await this.eraseChannel(channel.organizationId, channel.id)) {
             await this._repository.recordErasure(
               'channel',
               channel.organizationId,
@@ -144,6 +150,22 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     return erased;
   }
 
+  // The stored picture is removed before the row is scrubbed, so if the scrub
+  // fails the next sweep still knows where it was. A channel that is already
+  // erased is only recorded.
+  private async eraseChannel(orgId: string, channelId: string) {
+    const channel = await this._repository.disconnectedChannel(orgId, channelId);
+    if (!channel) {
+      return false;
+    }
+    if (isErasedChannel(channel.internalId)) {
+      return true;
+    }
+    await this.removeChannelPicture(orgId, channelId, channel.picture);
+    await this._repository.eraseChannel(orgId, channelId, channel);
+    return true;
+  }
+
   private async eraseOrganisation(orgId: string) {
     try {
       // never touch an organisation that is still in use
@@ -159,6 +181,34 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
         `Could not erase organisation=${orgId}: ${(e as Error)?.message}`
       );
       return false;
+    }
+  }
+
+  // The copy of the channel's picture we stored when it was connected. Only a
+  // file of our storage is removed, never one something else in the
+  // organisation still uses, and one that is already gone, or can't be
+  // removed, doesn't stop the erasure.
+  private async removeChannelPicture(
+    orgId: string,
+    channelId: string,
+    picture: string | null
+  ) {
+    if (!picture) {
+      return;
+    }
+    const storage = UploadFactory.createStorage();
+    if (
+      !storage.isStoredUrl(picture) ||
+      (await this._repository.pictureInUse(orgId, channelId, picture))
+    ) {
+      return;
+    }
+    try {
+      await storage.removeFile(picture);
+    } catch {
+      this._logger.warn(
+        `channel=${channelId} org=${orgId}: its stored picture could not be removed (already gone or outside storage)`
+      );
     }
   }
 

@@ -1,4 +1,9 @@
+import { pageHoldMessage, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
+import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
+import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
+import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
 import { Injectable } from '@nestjs/common';
 import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import {
@@ -33,9 +38,9 @@ dayjs.extend(utc);
 @Injectable()
 export class PostsRepository {
   constructor(
-    private _post: PrismaRepository<'post'>,
+    private _post: PrismaRepository<'post' | 'oursPlanSubscription' | '$transaction' | keyof import('@gitroom/nestjs-libraries/ours/publishing/facebook.authority').PageStore>, // OURS (2026-12-17): resolve stored destinations
     private _popularPosts: PrismaRepository<'popularPosts'>,
-    private _comments: PrismaRepository<'comments'>,
+    private _comments: PrismaRepository<'comments' | '$transaction'>, // OURS (2026-12-15): recheck preview on write
     private _tags: PrismaRepository<'tags'>,
     private _tagsPosts: PrismaRepository<'tagsPosts'>,
     private _errors: PrismaRepository<'errors'>,
@@ -96,6 +101,9 @@ export class PostsRepository {
         deletedAt: null,
       },
       select: {
+        // OURS (2026-12-17): scope frozen ID-only activity callbacks internally.
+        organizationId: true,
+        integration: { select: { providerIdentifier: true } },
         state: true,
       },
     });
@@ -138,10 +146,11 @@ export class PostsRepository {
     });
   }
 
-  updateImages(id: string, images: string) {
+  async updateImages(id: string, images: string, orgId?: string) {
+    if (orgId) await assertEditable(this._post.model, orgId, id); // OURS (2026-12-17): never rewrite an approved photo
     return this._post.model.post.update({
       where: {
-        id,
+        id, organizationId: orgId, // OURS (2026-12-17): match the requesting organisation
       },
       data: {
         image: images,
@@ -179,6 +188,8 @@ export class PostsRepository {
     if (!error) {
       return null;
     }
+    // OURS (2026-12-17): allow only our fixed hold guidance through this filter.
+    if (error === pageHoldMessage) return pageHoldMessage;
     // the post may be live, but the platform never gave a final status
     if (
       error === 'Could not confirm the post status' ||
@@ -620,6 +631,8 @@ export class PostsRepository {
   }
 
   async deletePost(orgId: string, group: string) {
+    const cancelled = await cancelIntent(this._post.model, orgId, group); // OURS (2026-12-17): cancel only before claim
+    if (cancelled) return cancelled;
     await this._post.model.post.updateMany({
       where: {
         organizationId: orgId,
@@ -773,11 +786,16 @@ export class PostsRepository {
     });
   }
 
-  async changeState(id: string, state: State, err?: any, body?: any) {
-    const update = await this._post.model.post.update({
-      where: {
-        id,
-      },
+  async changeState(id: string, state: State, err?: any, body?: any, orgId?: string) {
+    if (orgId) await assertEditable(this._post.model, orgId, id); // OURS (2026-12-17): no status bypass
+    // OURS (2026-12-16): workflows target the root even for failed comment writes.
+    if (state === 'ERROR') {
+      const published = await recordSkippedComments(this._post.model, id, err, body);
+      if (published) return published;
+    }
+    // OURS (2026-12-17): public draft promotion also schedules a post.
+    const write = (tx?: Prisma.TransactionClient) => (tx ?? this._post.model).post.update({
+      where: { id, organizationId: orgId },
       data: {
         state,
         ...(err
@@ -792,6 +810,10 @@ export class PostsRepository {
         },
       },
     });
+
+    const update = orgId && state === 'QUEUE'
+      ? await standardSchedule(this._post.model, undefined, orgId, { id }, write)
+      : await write();
 
     if (state === 'ERROR' && err && body) {
       try {
@@ -824,9 +846,11 @@ export class PostsRepository {
     id: string,
     date: string,
     isDraft: boolean,
-    action: 'schedule' | 'update' = 'schedule'
+    action: 'schedule' | 'update' = 'schedule',
+    tx?: Prisma.TransactionClient // OURS (2026-12-12): check and retry together
   ) {
-    return this._post.model.post.update({
+    await assertEditable(tx ?? this._post.model, orgId, id); // OURS (2026-12-17): retry only via an approved edit
+    const write = (client?: Prisma.TransactionClient) => (client ?? this._post.model).post.update({ // OURS (2026-12-17): retry in the calendar transaction
       where: {
         organizationId: orgId,
         id,
@@ -844,6 +868,9 @@ export class PostsRepository {
           : {}),
       },
     });
+    return action === 'schedule' && !isDraft
+      ? standardSchedule(this._post.model, tx, orgId, { id }, write)
+      : write(tx);
   }
 
   countPostsFromDay(orgId: string, date: Date) {
@@ -895,8 +922,14 @@ export class PostsRepository {
     keepGroup = false,
     // Shared by the posts saved together for several channels, so opening one
     // of them in the editor brings the others.
-    batchId?: string
+    batchId?: string,
+    tx?: Prisma.TransactionClient // OURS (2026-12-12): commit or roll back this channel as a unit
   ) {
+    // OURS (2026-12-17): share the calendar transaction or protect a direct write.
+    const save = async (tx?: Prisma.TransactionClient) => {
+    // OURS (2026-12-17): include replacement IDs and group sweeps in the fence.
+    const bind = await prepareCalendarWrite(this._post.model, tx, orgId, body, creationMethod, keepGroup, state);
+    const postModel = (tx ?? this._post.model).post; // OURS (2026-12-12): all post reads and writes below use this transaction
     const posts: Post[] = [];
     const uuid = uuidv4();
     const group = keepGroup && body.group ? body.group : uuid;
@@ -907,7 +940,7 @@ export class PostsRepository {
     const existingBatchId =
       body.group || ids.length
         ? (
-            await this._post.model.post.findFirst({
+            await postModel.findFirst({
               where: {
                 organizationId: orgId,
                 deletedAt: null,
@@ -980,7 +1013,7 @@ export class PostsRepository {
       });
 
       posts.push(
-        await this._post.model.post.upsert({
+        await postModel.upsert({
           where: {
             id: value.id || uuidv4(),
           },
@@ -998,7 +1031,7 @@ export class PostsRepository {
       );
 
       if (posts.length === 1) {
-        await this._tagsPosts.model.tagsPosts.deleteMany({
+        await (tx ?? this._tagsPosts.model).tagsPosts.deleteMany({ // OURS (2026-12-12): include tag changes
           where: {
             post: {
               id: posts[0].id,
@@ -1007,7 +1040,7 @@ export class PostsRepository {
         });
 
         if (tags.length) {
-          const tagsList = await this._tags.model.tags.findMany({
+          const tagsList = await (tx ?? this._tags.model).tags.findMany({ // OURS (2026-12-12): include tag changes
             where: {
               orgId: orgId,
               deletedAt: null,
@@ -1018,7 +1051,7 @@ export class PostsRepository {
           });
 
           if (tagsList.length) {
-            await this._post.model.post.update({
+            await postModel.update({
               where: {
                 id: posts[posts.length - 1].id,
               },
@@ -1037,24 +1070,25 @@ export class PostsRepository {
       }
     }
 
-    const previousPost = body.group
-      ? (
-          await this._post.model.post.findFirst({
-            where: {
-              organizationId: orgId,
-              group: body.group,
-              deletedAt: null,
-              parentPostId: null,
-            },
-            select: {
-              id: true,
-            },
-          })
-        )?.id!
+    // OURS (2026-12-12): a request can reuse another channel's group
+    // for batching. If its root still exists after the save, leave its
+    // thread alone. A moved root must still lose any omitted replies.
+    const remainingRoot = body.group
+      ? await postModel.findFirst({
+          where: {
+            organizationId: orgId,
+            group: body.group,
+            deletedAt: null,
+            parentPostId: null,
+          },
+          select: { id: true, integrationId: true },
+        })
       : undefined;
+    const otherChannel = creationMethod === 'WEB' && remainingRoot && remainingRoot.integrationId !== body.integration.id;
+    const previousPost = otherChannel ? undefined : remainingRoot?.id;
 
-    if (body.group && !keepGroup) {
-      await this._post.model.post.updateMany({
+    if (body.group && !keepGroup && !otherChannel) {
+      await postModel.updateMany({
         where: {
           organizationId: orgId,
           group: body.group,
@@ -1070,7 +1104,7 @@ export class PostsRepository {
     // keepGroup: the updated rows still carry the old group, so sweep only the
     // rows dropped from it (removed comments) by id instead of by group.
     if (body.group && keepGroup) {
-      await this._post.model.post.updateMany({
+      await postModel.updateMany({
         where: {
           organizationId: orgId,
           group: body.group,
@@ -1086,7 +1120,11 @@ export class PostsRepository {
       });
     }
 
+    await bind?.(posts[0]); // OURS (2026-12-17): commit approval before dispatch
     return { previousPost, posts };
+    };
+    return state === 'draft' ? save(tx)
+      : standardSchedule(this._post.model, tx, orgId, { state, body, inter }, save);
   }
 
   async submit(id: string, order: string, buyerOrganizationId: string) {
@@ -1285,9 +1323,24 @@ export class PostsRepository {
     );
   }
 
-  getCommentsForPosts(postIds: string[]) {
-    return this._comments.model.comments.findMany({
+  // OURS (2026-12-15): one preview policy for public links and comments.
+  getPublicPreview(id: string, orgId?: string) { // OURS (2026-12-16): scope member comments at lookup
+    return publicPreview(this._post.model, id, orgId);
+  }
+
+  // OURS (2026-12-15): read comments in the same snapshot as visibility.
+  getPreviewComments(id: string) {
+    return this._comments.model.$transaction(async tx => {
+      const posts = await publicPreview(tx, id);
+      if (!posts.length) return [];
+      return this.getCommentsForPosts(tx, posts[0].organizationId, posts.map(p => p.id));
+    }, { isolationLevel: 'RepeatableRead' });
+  }
+
+  private getCommentsForPosts(tx: Prisma.TransactionClient, organizationId: string, postIds: string[]) {
+    return tx.comments.findMany({
       where: {
+        organizationId, // OURS (2026-12-15): match the preview team
         postId: {
           in: postIds,
         },
@@ -1307,10 +1360,12 @@ export class PostsRepository {
     });
   }
 
-  getCommentById(id: string) {
+  getCommentById(id: string, organizationId: string, postIds?: string[]) { // OURS (2026-12-15): scope parent comments
     return this._comments.model.comments.findFirst({
       where: {
         id,
+        organizationId, // OURS (2026-12-15): restrict replies to visible posts
+        ...(postIds ? { postId: { in: postIds } } : {}),
         deletedAt: null,
       },
       include: {
@@ -1415,6 +1470,7 @@ export class PostsRepository {
   }
 
   createComment(
+    previewId: string, // OURS (2026-12-15): recheck the original preview after validation
     orgId: string,
     userId: string | null,
     postId: string,
@@ -1427,7 +1483,7 @@ export class PostsRepository {
       anchorQuote?: string;
     } = {}
   ) {
-    return this._comments.model.comments.create({
+    return savePreviewComment(this._comments.model, previewId, { // OURS (2026-12-15): refuse a changed preview
       data: {
         organizationId: orgId,
         userId,

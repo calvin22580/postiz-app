@@ -1,21 +1,61 @@
-// OURS: builds the kanosena.com guide pages ("Social media for your trade")
-// and the sitemap from pages/trades.mjs. The output is plain static HTML that
-// is committed under public/, so deploying needs no build step.
+// OURS (2026-12-15): assembles the home and sample templates with the shared site frame.
+// Builds the kanosena.com guide pages ("Social media for your trade")
+// from pages/trades.mjs and pages/roofers.mjs, the company pages (About us, Connected accounts,
+// Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
+// deletion) from the app's own legal components via pages/legal.mjs, and the
+// sitemap. The output is plain static
+// HTML that is committed under public/, so deploying needs no build step.
 //
 //   node ours/site/build-pages.mjs
 //
-// Run it after editing pages/trades.mjs, then commit the changed files.
-// Bump LASTMOD below when a page's content changes (sitemap + dateModified).
+// Run it after editing a guide, pages/company.mjs or the app's
+// legal pages (apps/frontend/src/ours/legal), then commit the changed files.
+// Update lastModified() when a page changes (sitemap + dateModified).
 // Details: ours/site/README.md
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
+import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
+import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
+import { CHANNELS_PATH, channelPage, channelPath } from './pages/channels.mjs';
+import { cards } from './share-cards.mjs';
+import { roofers } from './pages/roofers.mjs';
+import { renderLegalPages } from './pages/legal.mjs';
 
 const ORIGIN = 'https://kanosena.com';
 const HUB_PATH = '/social-media-for/';
-const LASTMOD = '2026-11-27';
-const EARLY_ACCESS = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+const ABOUT_PATH = '/about/';
+const ACCOUNTS_PATH = '/connected-accounts/';
+const UPDATES_PATH = '/updates/';
+const APP_PATH = '/app/';
+const PRIVACY_PATH = '/privacy/';
+const TERMS_PATH = '/terms/';
+const DELETION_PATH = '/data-deletion/';
+const ROOFERS_PATH = HUB_PATH + 'roofers/';
+const available = platforms.filter(p => p.status === 'now' && !p.limitedAccess);
+const channelPaths = available.map(channelPath);
+const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+// Only significant page edits change the date. Shared navigation can change separately.
+const lastModified = (path) => ({
+  '/': '2026-12-15',
+  '/sample-week/': '2026-12-15',
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-15'])),
+  [ACCOUNTS_PATH]: '2026-12-15',
+  [UPDATES_PATH]: '2026-12-15',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-15'])),
+  [AI_PATH]: '2026-12-15',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-15'])),
+  [HUB_PATH]: '2026-12-14',
+  [ROOFERS_PATH]: '2026-12-14',
+  [ABOUT_PATH]: '2026-12-15',
+}[path] ?? '2026-12-12');
+
+// Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
+// identical while Google's OAuth branding human review (submitted 10/12/2026) is open.
+const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+const CLOSING_LINE =
+  `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 
 const esc = (s) =>
@@ -28,33 +68,71 @@ const LOGO = (stroke) =>
 const MARK = (deg) =>
   `<svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(${deg} 20 20)"/><path d="M20 11 v11" fill="none" stroke="#121212" stroke-width="3.6" stroke-linecap="round"/><circle cx="20" cy="28.5" r="2.4" fill="#121212"/></svg>`;
 
+// The ticked sticker used for our promises (as on the homepage).
+const CHECK = (deg) =>
+  `<svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(${deg} 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 const ORG_ID = `${ORIGIN}/#organization`;
 
-function head({ title, description, path }) {
+// OURS (2026-12-15): only the featured pages use wide artwork.
+function shareImage(path) {
+  const name = path === '/' ? 'home'
+    : path.startsWith(AI_PATH) ? 'assistants'
+    : path === ROOFERS_PATH || path === '/sample-week/' ? 'roofers'
+    : null;
+  if (!name) return `<meta property="og:image" content="${ORIGIN}/logo-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:image:alt" content="Kanosena">
+<meta name="twitter:card" content="summary">`;
+
+  const image = `${ORIGIN}/share-${name}.png`;
+  const [first, second, caption] = cards[name];
+  const title = `${first} ${second}`.replace(/\.$/, '');
+  const alt = esc(`Kanosena. ${title}. ${caption}.`);
+  return `<meta property="og:image" content="${image}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${alt}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${image}">
+<meta name="twitter:image:alt" content="${alt}">`;
+}
+
+function head({ title, description, path, type = 'article' }) {
   const url = ORIGIN + path;
+  const styles = path === APP_PATH ? '' : '\n<link rel="stylesheet" href="/marketing.css">';
+  const guide = path.startsWith(AI_PATH) ? '\n<link rel="stylesheet" href="/assistants.css">\n<link rel="alternate" type="text/plain" title="Connection prompt" href="' + path + 'prompt.txt">' : '';
+  const channel = path.startsWith(CHANNELS_PATH) ? '\n<link rel="stylesheet" href="/channels.css">' : '';
+  const script = guide || channel || path === ACCOUNTS_PATH ? '\n<script defer src="/marketing.js"></script>' : '';
   return `<!doctype html>
-<!-- OURS: generated by ours/site/build-pages.mjs from ours/site/pages/trades.mjs. Edit those, not this file. -->
+<!-- OURS: generated by ours/site/build-pages.mjs from ours/site/pages/*.mjs. Edit those, not this file. -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="application-name" content="Kanosena">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${url}">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<meta property="og:type" content="article">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:type" content="${type}">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="${esc(title.replace(/ \| Kanosena$/, ''))}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:url" content="${url}">
+${shareImage(path)}
 <meta name="theme-color" content="#6B3BFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">`;
+<link rel="stylesheet" href="/site.css">${styles}${guide}${channel}${script}`;
 }
 
-const header = `<a class="skip" href="#main">Skip to content</a>
+// Keep the complete app review frame and its stylesheet frozen.
+const renderHeader = (ctaHref, desktopLabel, mobileLabel) => `<a class="skip" href="#main">Skip to content</a>
 <header>
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
@@ -62,26 +140,105 @@ const header = `<a class="skip" href="#main">Skip to content</a>
       <a class="hide-sm" href="/#how">How it works</a>
       <a class="hide-sm" href="/#pricing">Pricing</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="${EARLY_ACCESS}"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <a class="btn btn-butter btn-sm" href="${ctaHref}"><span class="hide-xs">${desktopLabel}</span><span class="show-xs">${mobileLabel}</span></a>
     </nav>
   </div>
 </header>`;
 
-const footer = `<footer>
+const reviewFooter = `<footer>
   <div class="wrap">
     <div class="foot">
       <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#FFE15A')}Kanosena</a>
       <nav class="foot-links" aria-label="Footer">
         <a href="${HUB_PATH}">Guides by trade</a>
-        <a href="https://app.kanosena.com/about.html">About</a>
-        <a href="https://app.kanosena.com/privacy.html">Privacy policy</a>
-        <a href="https://app.kanosena.com/terms.html">Terms of service</a>
-        <a href="https://app.kanosena.com/data-deletion.html">Data deletion</a>
-        <a href="mailto:support@kanosena.com">support@kanosena.com</a>
+        <a href="${ABOUT_PATH}">About us</a>
+        <a href="${ACCOUNTS_PATH}">Connected accounts</a>
+        <a href="${UPDATES_PATH}">Updates</a>
+        <a href="${PRIVACY_PATH}">Privacy policy</a>
+        <a href="${TERMS_PATH}">Terms of service</a>
+        <a href="${DELETION_PATH}">Data deletion</a>
+        <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>
+        <a href="${COMPANY.linkedin}">LinkedIn</a>
         <a href="https://github.com/calvin22580/postiz-app">Source code</a>
       </nav>
     </div>
-    <p class="legal">© 2026 Steady Lamp Ltd. Registered in England and Wales, company number 17533499. Registered office: 128 City Road, London, EC1V 2NX.</p>
+    <p class="legal">© 2026 ${esc(COMPANY.legalName)}. Registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>. Registered office: ${esc(COMPANY.office)}.</p>
+  </div>
+</footer>
+</body>
+</html>
+`;
+
+const destinations = [
+  ['How it works', '/#how'], ['AI assistants', AI_PATH], ['Guides by trade', HUB_PATH],
+  ['Account eligibility', ACCOUNTS_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'],
+];
+const links = (items) => items.map(([label, href]) => `<a href="${href}">${esc(label)}</a>`).join('\n        ');
+const channelLink = (p, compact = false) => {
+  const label = esc(p.name);
+  return `<a href="${channelPath(p)}" title="${label}"><img src="/platforms/${p.icon}.png" width="36" height="36" alt="${compact ? label : ''}">${compact ? '' : label}</a>`;
+};
+const assistantLinks = links([
+  ['Connection prompt', AI_PATH + '#request'],
+  ...guides.map(g => [g.name, AI_PATH + g.slug + '/']),
+  ['Review a draft', AI_PATH + '#review'],
+]);
+const channelLinks = available.map(p => channelLink(p)).join('\n        ');
+const dropdown = (id, label, url, content) => `<button class="nav-trigger" popovertarget="${id}">${label}</button>
+      <div popover class="nav-panel" id="${id}">
+        <a href="${url}">${label} overview</a>
+        ${content}
+      </div>`;
+const marketingHeader = (target, label) => `<a class="skip" href="#${target}">${label}</a>
+<header id="top">
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
+    <nav class="wide" aria-label="Main">
+      ${dropdown('assistants-menu', 'AI assistants', AI_PATH, assistantLinks)}
+      <a href="/#how">How it works</a>
+      ${dropdown('channels-menu', 'Channels', ACCOUNTS_PATH, channelLinks)}
+      <a href="${HUB_PATH}">Guides by trade</a>
+      <a href="/#questions">Questions</a>
+    </nav>
+    <nav aria-label="Access">
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter btn-sm" href="${ACCESS_URL}"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+        <a href="/#how">How it works</a>
+        <details><summary>AI assistants</summary>
+          <a href="${AI_PATH}">AI assistants overview</a>
+          ${assistantLinks}
+        </details>
+        <details><summary>Channels</summary>
+          <a href="${ACCOUNTS_PATH}">All accounts</a>
+          ${channelLinks}
+        </details>
+        ${links([['Guides by trade', HUB_PATH], ['Sample week', '/sample-week/'], ['Early access', '/#pricing'], ['Questions', '/#questions'], ['About us', ABOUT_PATH]])}
+    </nav>
+  </div>
+</header>`;
+const header = marketingHeader('main', 'Skip to content');
+
+const footer = `<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div>
+        <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#FFE15A')}Kanosena</a>
+        <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>
+      </div>
+      <nav aria-label="Product"><strong>Product</strong>
+        ${links(destinations)}
+      </nav>
+      <nav aria-label="Company"><strong>Company</strong>
+        ${links([['About us', ABOUT_PATH], ['Updates', UPDATES_PATH], ['LinkedIn', COMPANY.linkedin], ['Source code', 'https://github.com/calvin22580/postiz-app']])}
+      </nav>
+      <nav aria-label="Help"><strong>Help</strong>
+        ${links([['Questions', '/#questions'], ['Privacy policy', PRIVACY_PATH], ['Terms of service', TERMS_PATH], ['Data deletion', DELETION_PATH]])}
+      </nav>
+    </div>
+    <p class="legal">© 2026 ${esc(COMPANY.legalName)}. Registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>. Registered office: ${esc(COMPANY.office)}.</p>
   </div>
 </footer>
 </body>
@@ -108,12 +265,20 @@ function crumbs(items) {
   return { html: `<nav class="crumbs" aria-label="Breadcrumb"><ol>${html}</ol></nav>`, data };
 }
 
-const closing = (line, how) => `<section class="closing">
+const closing = (
+  line,
+  how,
+  {
+    heading = '<span class="hl">Your business.</span><br><span class="hl w">Your drafts.</span>',
+    ctaHref = ACCESS_URL,
+    ctaLabel = 'Request early access',
+  } = {},
+) => `<section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Get your first week</span><br><span class="hl w">of posts</span></h2>
+      <h2>${heading}</h2>
       <p>${esc(line)}</p>
       <div class="ctas">
-        <a class="btn btn-butter" href="${EARLY_ACCESS}">Request early access</a>
+        <a class="btn btn-butter" href="${ctaHref}">${esc(ctaLabel)}</a>
         <a class="btn btn-ghost" href="${how}">See how it works</a>
       </div>
     </div>
@@ -140,6 +305,9 @@ function card(c) {
         </article>`;
 }
 
+const roofersLink = `
+      <p class="guide-link"><a href="${ROOFERS_PATH}">5 Facebook posts for roofers</a> to invite quote requests, with a reply you can adapt for private messages.</p>`;
+
 function tradePage(t) {
   const path = `${HUB_PATH}${t.slug}/`;
   const bc = crumbs([
@@ -161,7 +329,7 @@ function tradePage(t) {
         inLanguage: 'en-GB',
         isPartOf: { '@id': `${ORIGIN}/#website` },
         publisher: { '@id': ORG_ID },
-        dateModified: LASTMOD,
+        dateModified: lastModified(path),
         breadcrumb: { '@id': `${ORIGIN}${path}#breadcrumb` },
       },
       { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
@@ -193,14 +361,20 @@ ${header}
   <div class="hero">
     <div class="wrap">
       ${bc.html}
-      <span class="eyebrow">${esc(t.eyebrow)}</span>
-      <h1>${t.h1Html}</h1>
-      <p class="lede">${esc(t.lede)}</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="${EARLY_ACCESS}">Request early access</a>
-        <a class="btn btn-ghost" href="#example">See an example week</a>
+      <div class="trade-intro">
+        <div>
+          <span class="eyebrow">UK trade guide</span>
+          <h1>${t.h1Html}</h1>
+          <p class="lede">${esc(t.lede)}</p>
+          <div class="ctas">
+            <a class="btn btn-butter" href="${ACCESS_URL}">Request early access</a>
+            <a class="btn btn-ghost" href="${t.slug === 'tradespeople' ? '/sample-week/' : '#example'}">${t.slug === 'tradespeople' ? 'Try a sample week' : 'See example drafts'}</a>
+          </div>
+          <p class="small">Access is by invitation. If offered, the 14-day free trial needs no card and has no automatic charge.</p>
+        </div>
+        ${tradeArt(t)}
       </div>
-      <p class="small">Free while we test with our first businesses. Nothing is posted until you approve it.</p>
+      <nav class="jump" aria-label="In this guide">${links([['Post ideas', '#ideas'], ['Key dates', '#year'], ['Rules', '#rules'], ['Drafts', '#example'], ['Questions', '#questions']])}</nav>
     </div>
   </div>
 
@@ -212,7 +386,7 @@ ${header}
       </div>
       <ul class="ideas">
         ${t.ideas.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ')}
-      </ul>
+      </ul>${t.slug === 'tradespeople' ? roofersLink : ''}
     </div>
   </section>
 
@@ -252,18 +426,19 @@ ${header}
   <section id="example">
     <div class="wrap">
       <div class="section-head">
-        <h2>A week of posts, <span class="hl">ready to approve</span></h2>
-        <p>Kanosena reads your website and writes a week of posts with branded graphics in your colours. This is what a week could look like for a made-up business.</p>
+        <h2>Weekly drafts, <span class="hl">ready to review</span></h2>
+        <p>Kanosena drafts posts from your business profile. Pair them with graphic templates in your colours. Here’s an example for a fictional business.</p>
       </div>
       <div class="week" aria-label="Example of the weekly approval screen for a made-up business">
         <div class="week-top">
           <h3>This week’s posts</h3>
-          <small>${esc(t.example.label)} (made up) · 1 of 3 approved</small>
+          <small>${esc(t.example.label)} (made up) · 1 of 3 approved · Nothing scheduled</small>
         </div>
         <div class="cards">
         ${t.example.cards.map(card).join('\n        ')}
         </div>
-        <p class="week-note">Every post shows where its facts came from on your own website. Edit any word before you approve it, or ask for a new version.</p>
+        <p class="week-note">This is an illustration. <a href="/sample-week/">Try editing a sample week</a>.</p>
+        <p class="week-note">Drafts are built from your business profile — and show the source page when pulled from your website. Edit any word before you approve it.</p>
       </div>
     </div>
   </section>
@@ -272,13 +447,13 @@ ${header}
     <div class="wrap">
       <div class="section-head">
         <h2>How Kanosena <span class="hl">helps</span></h2>
-        <p>You approve. We handle the rest.</p>
+        <p>We draft. You decide.</p>
       </div>
       <ul class="helps">
-        <li><b>We read your website</b><span>We build a short profile of your business, and every fact shows where it came from. You can edit any of it.</span></li>
-        <li><b>We write your week</b><span>Posts and simple branded graphics in your colours, written only from your profile, with UK dates and seasons in mind.</span></li>
-        <li><b>You approve every post</b><span>Approve, edit, reject or ask for a new version. Only the posts you approve are scheduled.</span></li>
-        <li><b>We post and report back</b><span>Approved posts go out to your Facebook Page, Instagram business account or LinkedIn Page, and we show you how they did.</span></li>
+        <li><b>Share your business details</b><span>Once you have access, verify your email and add your business name and a service. A website is optional. You can check and edit the details before we write.</span></li>
+        <li><b>We draft your posts</b><span>When AI writing is off, we use templates to turn your details into posts. A short profile can mean fewer drafts covering fewer days.</span></li>
+        <li><b>You review and edit</b><span>Keep the words you like, edit any draft, reject it or ask for a new version where available.</span></li>
+        <li><b>You choose what to share</b><span>Approving a weekly draft doesn’t schedule it on a real account during the trial. Copy the text you want, or separately schedule posts in your calendar on supported connected channels where available. <a href="${ACCOUNTS_PATH}">See which accounts you can connect</a>.</span></li>
       </ul>
     </div>
   </section>
@@ -301,14 +476,18 @@ ${header}
     </div>
   </section>
 
-  ${closing('Tell us your web address and we’ll draft a week of posts for you to review. Nothing is published until you approve it.', '#how')}
+  ${closing(CLOSING_LINE, '#how')}
 </main>
 
 ${footer}`;
 }
 
+function tradeArt(t) {
+  return `<svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#${t.slug}"/></svg>`;
+}
+
 function tradeCard(t) {
-  return `<li><a href="${HUB_PATH}${t.slug}/"><h3>${esc(t.name)}</h3><p>${esc(t.short)}</p><span class="go">Read the guide</span></a></li>`;
+  return `<li><a href="${HUB_PATH}${t.slug}/">${tradeArt(t)}<h3>${esc(t.name)}</h3><p>${esc(t.short)}</p><span class="go">Read the guide</span></a></li>`;
 }
 
 function hubPage() {
@@ -328,9 +507,10 @@ function hubPage() {
         inLanguage: 'en-GB',
         isPartOf: { '@id': `${ORIGIN}/#website` },
         publisher: { '@id': ORG_ID },
-        dateModified: LASTMOD,
+        dateModified: lastModified(HUB_PATH),
         breadcrumb: { '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
-        hasPart: trades.map((t) => ({ '@id': `${ORIGIN}${HUB_PATH}${t.slug}/#webpage` })),
+        hasPart: [...trades.map((t) => `${HUB_PATH}${t.slug}/`), ROOFERS_PATH]
+          .map((path) => ({ '@id': `${ORIGIN}${path}#webpage` })),
       },
       { ...bc.data, '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
     ],
@@ -350,6 +530,11 @@ ${header}
       <span class="eyebrow">${esc(hub.eyebrow)}</span>
       <h1>${hub.h1Html}</h1>
       <p class="lede">${esc(hub.lede)}</p>
+      <div class="ctas">
+        <a class="btn btn-butter" href="${ACCESS_URL}">Request early access</a>
+        <a class="btn btn-ghost" href="/sample-week/">Try a sample week</a>
+      </div>
+      <p class="small">Try five sample posts without an account, or email us about early access.</p>
     </div>
   </div>
 
@@ -361,30 +546,461 @@ ${header}
       </div>
       <ul class="trades">
         ${trades.map(tradeCard).join('\n        ')}
-      </ul>
+      </ul>${roofersLink}
     </div>
   </section>
 
   <section id="not-listed">
     <div class="wrap narrow prose">
       <h2>Don’t see your trade?</h2>
-      <p>Kanosena writes from your own website, so it isn’t limited to these trades. It is made for UK businesses with 1 to 20 staff that want to post regularly on Facebook, Instagram or LinkedIn without writing the posts themselves.</p>
-      <p>Ask for early access and tell us what you do. We’ll tell you honestly whether it’s a good fit.</p>
+      <p>Kanosena drafts from your business details — and your website if you have one — so it isn’t limited to these trades. It is made for UK businesses with 1 to 20 staff that want weekly social drafts to review, edit and copy or schedule on <a href="${ACCOUNTS_PATH}">supported connected channels</a>.</p>
+      <p>Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> with a short description of your business to request early access.</p>
     </div>
   </section>
 
-  ${closing('Tell us your web address and we’ll draft a week of posts for you to review. Nothing is published until you approve it.', '/#how')}
+  ${closing(CLOSING_LINE, '/#how')}
 </main>
 
 ${footer}`;
 }
 
+// Company pages: About us, Connected accounts, Updates (pages/company.mjs).
+function companyPage({
+  path,
+  name,
+  title,
+  description,
+  eyebrow,
+  h1Html,
+  lede,
+  body,
+  parents = [],
+  heroContent,
+  pageType = 'WebPage',
+  pageHeader = header,
+  pageClosing = closing(CLOSING_LINE, '/#how'),
+}) {
+  const bc = crumbs([
+    ['Home', '/'],
+    ...parents,
+    [name, path],
+  ]);
+  const graph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': pageType,
+        '@id': `${ORIGIN}${path}#webpage`,
+        url: ORIGIN + path,
+        name: title.replace(/ \| Kanosena$/, ''),
+        description,
+        inLanguage: 'en-GB',
+        isPartOf: { '@id': `${ORIGIN}/#website` },
+        publisher: { '@id': ORG_ID },
+        dateModified: lastModified(path),
+        breadcrumb: { '@id': `${ORIGIN}${path}#breadcrumb` },
+      },
+      { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
+    ],
+  };
+  return `${head({ title, description, path, type: 'website' })}
+<script type="application/ld+json">
+${ld(graph)}
+</script>
+</head>
+<body>
+${pageHeader}
+
+<main id="main">
+  <div class="hero">
+    <div class="wrap">
+      ${bc.html}
+      ${heroContent ?? `<span class="eyebrow">${esc(eyebrow)}</span>
+      <h1>${h1Html}</h1>
+      <p class="lede">${esc(lede)}${path.startsWith(AI_PATH) ? ' <a href="#connect">Setup and permissions</a>' : ''}</p>`}
+    </div>
+  </div>
+
+  ${body}
+
+  ${pageClosing}
+</main>
+
+${path === APP_PATH ? reviewFooter : footer}`;
+}
+
+
+const promiseList = () =>
+  promises.map(([h, p], i) => `<li>${CHECK([-5, 4, -3, 5][i % 4])}<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div></li>`).join('\n        ');
+
+function aboutPage() {
+  const facts = [
+    ['Trading name', 'Kanosena'],
+    ['Company', `${esc(COMPANY.legalName)}, a private limited company registered in England and Wales`],
+    ['Company number', `<a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a> (Companies House)`],
+    ['Incorporated', `<time datetime="${COMPANY.incorporatedIso}">${esc(COMPANY.incorporated)}</time>`],
+    ['Registered office', esc(COMPANY.office)],
+    ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
+  ];
+  if (COMPANY.founder) facts.splice(1, 0, ['Founder and director', esc(COMPANY.founder)]);
+  const body = `<section id="who">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Who <span class="hl">we are</span></h2>
+        <p>Kanosena is a trading name of ${esc(COMPANY.legalName)}, a UK software company. These details match our entry at Companies House.</p>
+      </div>
+      <div class="year facts"><dl>
+        ${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('\n        ')}
+      </dl></div>
+    </div>
+  </section>
+
+  <section id="what">
+    <div class="wrap narrow prose">
+      <h2>What we do</h2>
+      <p>Kanosena turns your business details into weekly social posts. Graphics use templates in your brand colours. When AI writing is off, the words come from templates too. Approving a weekly draft doesn’t schedule it on a real account during the trial. You can copy the text or separately schedule posts in your calendar on supported connected channels where available.</p>
+      <p>Access is by invitation for now. If we offer you a 14-day free trial, you won’t need a card or be charged automatically. You can connect Facebook Pages, linked Instagram professional accounts, Tumblr blogs and Discord servers, and we add each <a href="${ACCOUNTS_PATH}">new platform</a> once it has approved our app and we have tested it. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+    </div>
+  </section>
+
+  <section id="promises">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>What we <span class="hl">promise</span></h2>
+        <p>It’s your business and your name. We built Kanosena around that.</p>
+      </div>
+      <ul class="rules">
+        ${promiseList()}
+      </ul>
+    </div>
+  </section>
+
+  <section id="open">
+    <div class="wrap narrow prose">
+      <h2>Open about how it works</h2>
+      <p>Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public, so anyone can see how it handles your posts and your data.</p>
+      <p>Read our <a href="https://app.kanosena.com/privacy.html">privacy policy</a>, our <a href="https://app.kanosena.com/terms.html">terms of service</a> and <a href="https://app.kanosena.com/data-deletion.html">how to delete your data</a>. Questions about any of it: email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+    </div>
+  </section>`;
+  return companyPage({
+    path: ABOUT_PATH,
+    pageType: 'AboutPage',
+    name: 'About us',
+    title: 'About Kanosena | Kanosena',
+    description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
+    eyebrow: 'About us',
+    h1Html: '<span class="hl">About</span> Kanosena',
+    lede: 'Kanosena turns your business details — and your website if you have one — into weekly social media drafts. You choose what to copy or share.',
+    body,
+  });
+}
+
+function platformCard(p) {
+  const sticker = p.limitedAccess
+    ? '<span class="stk wait">Check access</span>'
+    : p.status === 'now'
+      ? '<span class="stk ok">Available now</span>'
+      : '<span class="stk wait">On the way</span>';
+  const when = p.status === 'now' ? ['What we see', 'What we do with it'] : ['What we will see', 'What we will do with it'];
+  return `<li${p.icon ? ` id="${p.icon}"` : ''}>
+          <div class="acct-top"><h3>${esc(p.name)}</h3>${sticker}</div>
+          ${p.note ? `<p class="acct-note">${esc(p.note)}</p>` : ''}
+          <dl><dt>${when[0]}</dt><dd>${esc(p.sees)}</dd><dt>${when[1]}</dt><dd>${esc(p.does)}</dd></dl>${available.includes(p) ? `
+          <a class="route" href="${channelPath(p)}">First post guide for ${esc(p.name)}</a>` : ''}
+        </li>`;
+}
+
+function accountsPage() {
+  const earlier = platforms.filter((p) => p.limitedAccess);
+  const next = platforms.filter((p) => p.status === 'next');
+  const body = `<section id="promises">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Before you connect</h2>
+        <nav aria-label="Account information">${links([['Current accounts', '#now'], ['On the way', '#next'], ['Disconnecting', '#disconnect']])}</nav>
+      </div>
+      <ul class="rules">
+        ${promiseList()}
+      </ul>
+    </div>
+  </section>
+
+  <section id="now">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Available <span class="hl">now</span></h2>
+        <p>You sign in on the platform’s own page and choose what to allow. We keep an access token, the ID and link of each post we publish for you, and statistics where the platform provides them. Approving a weekly draft doesn’t schedule it on a real account during the trial. Use the calendar to choose what to share and when.</p>
+      </div>
+      <ul class="accts">
+        ${available.map(platformCard).join('\n        ')}
+      </ul>
+    </div>
+  </section>
+
+  <section id="earlier">
+    <div class="wrap">
+      <div class="section-head"><h2>Available in some workspaces</h2></div>
+      <ul class="accts">
+        ${earlier.map(platformCard).join('\n        ')}
+      </ul>
+    </div>
+  </section>
+
+  <section id="next">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>On <span class="hl">the way</span></h2>
+        <p>We switch each of these on once the platform has approved our app and we have tested it. Before we do, we update our privacy policy to cover it.</p>
+      </div>
+      <ul class="accts">
+        ${next.map(platformCard).join('\n        ')}
+      </ul>
+    </div>
+  </section>
+
+  <section id="google">
+    <div class="wrap narrow prose">
+      <h2>Google and YouTube</h2>
+      <p>We use Google data only to manage the Business Profiles and YouTube channels you connect. Kanosena’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+      <p>Kanosena uses YouTube API Services. By connecting a YouTube channel you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> applies to the data YouTube holds.</p>
+    </div>
+  </section>
+
+  <section id="disconnect">
+    <div class="wrap narrow prose">
+      <h2>Disconnecting and deleting</h2>
+      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
+      <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
+    </div>
+  </section>`;
+  return companyPage({
+    path: ACCOUNTS_PATH,
+    name: 'Connected accounts',
+    title: 'What we do with the accounts you connect | Kanosena',
+    description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, Tumblr and Discord now. LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.',
+    eyebrow: 'Connected accounts',
+    h1Html: 'What we do with <span class="hl">your accounts</span>',
+    lede: 'Kanosena publishes to the social media accounts you connect. Here is what each one lets us see, what we do with it, and how to take that access away.',
+    body,
+  });
+}
+
+// The app page: one plain page about the app itself, for platform reviewers
+// as much as for customers. Google's OAuth consent screen names it as the
+// "App home page" (Google asks for a page that says what the app is for and
+// how it uses Google data). Keep it true to the privacy policy.
+function appPage() {
+  const list = (status) =>
+    platforms
+      .filter((p) => p.status === status)
+      .map((p) => esc(p.name))
+      .join(', ')
+      .replace(/, ([^,]*)$/, ' and $1');
+  const body = `<section id="what">
+    <div class="wrap narrow prose">
+      <h2>What Kanosena does</h2>
+      <p>Kanosena is a web app for UK businesses with 1 to 20 staff. Here’s how it helps you write and plan your posts.</p>
+      <ol>
+        <li><strong>We read your website.</strong> You give us your web address and we build a short profile of your business. Every fact shows where it came from, and you can edit any of it.</li>
+        <li><strong>We write your week.</strong> A week of posts with simple branded graphics in your colours, written only from your profile.</li>
+        <li><strong>You review each draft.</strong> Approve, edit, reject or ask for a new version.</li>
+        <li><strong>You choose when to share.</strong> Approving a weekly draft doesn’t schedule it. Copy its words into your calendar, choose a connected account and set a time.</li>
+      </ol>
+      <p>You can connect ${list('now')} today. ${list('next')} are on the way: we switch each one on once the platform has approved our app and we have tested it.</p>
+    </div>
+  </section>
+
+  <section id="google">
+    <div class="wrap narrow prose">
+      <h2>Kanosena and your Google Business Profile</h2>
+      <p>Once Google Business Profile is switched on, you will connect it with Google’s own sign-in. This is exactly what Kanosena does with it:</p>
+      <ul>
+        <li><strong>What we ask Google for:</strong> your name, email address and profile picture, and permission to manage your Business Profiles. You choose which profile to connect.</li>
+        <li><strong>What we do with it:</strong> list your profiles so you can pick one, publish the updates you approve, and show how the profile is doing: website clicks, calls, direction requests and map views. Nothing is posted without your approval.</li>
+        <li><strong>What we never do:</strong> read or reply to reviews, change your business details, verify locations, sell your data, use it for advertising or use it to train AI models.</li>
+        <li><strong>Images:</strong> we never use Google APIs or Google data to create or edit images or video. Kanosena must never be used to make sexual or intimate images of anyone, including AI-generated ones, and our <a href="${TERMS_PATH}#acceptable-use">terms</a> forbid it.</li>
+        <li><strong>Taking it back:</strong> disconnect the profile in Kanosena and we delete its access tokens and profile details straight away. You can also remove our access in your Google Account. <a href="${DELETION_PATH}">How to delete your data</a>.</li>
+      </ul>
+      <p>Kanosena’s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. The full detail is in our <a href="${PRIVACY_PATH}#google-user-data">privacy policy</a>.</p>
+    </div>
+  </section>
+
+  <section id="who">
+    <div class="wrap narrow prose">
+      <h2>Who runs it</h2>
+      <p>Kanosena is run by ${esc(COMPANY.legalName)}, a company registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>, registered office ${esc(COMPANY.office)}. Questions go to <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>. Read our <a href="${PRIVACY_PATH}">privacy policy</a>, <a href="${TERMS_PATH}">terms of service</a> and <a href="${ACCOUNTS_PATH}">what we do with each account you connect</a>.</p>
+    </div>
+  </section>`;
+  return companyPage({
+    path: APP_PATH,
+    name: 'The Kanosena app',
+    title: 'Kanosena: what the app does and how it uses your data | Kanosena',
+    description: 'How Kanosena drafts posts from your website, how you schedule them and how the app uses Google Business Profile data.',
+    eyebrow: 'The app',
+    h1Html: '<span class="hl">Kanosena</span>',
+    lede: 'Kanosena is a social media service for UK small businesses. It drafts posts from your website. You can schedule posts separately in the calendar.',
+    body,
+    pageHeader: renderHeader(APP_REVIEW_CTA, 'Request early access', 'Early access'),
+    pageClosing: closing(
+      'Tell us your web address and we’ll draft a week of posts for you to review. Nothing is published until you approve it.',
+      '/#how',
+      {
+        heading: '<span class="hl">Get your first week</span><br><span class="hl w">of posts</span>',
+        ctaHref: APP_REVIEW_CTA,
+        ctaLabel: 'Request early access',
+      },
+    ),
+  });
+}
+
+function updatesPage() {
+  const body = `<section id="updates">
+    <div class="wrap narrow">
+      <p class="history">These are dated announcements. Access to X depends on your workspace. <a href="/connected-accounts/#now">Check current availability</a>.</p>
+      <ol class="updates">
+        ${updates
+          .map(
+            (u) => `<li id="u-${u.iso}${u.anchor ? '-' + u.anchor : ''}">
+          <time datetime="${u.iso}">${esc(u.date)}</time>
+          <h2>${esc(u.title)}</h2>
+          <p>${u.bodyHtml}</p>
+        </li>`,
+          )
+          .join('\n        ')}
+      </ol>
+    </div>
+  </section>
+
+  <section id="coming">
+    <div class="wrap narrow prose">
+      <h2>Coming next</h2>
+      <p>${platforms
+        .filter((p) => p.status === 'next')
+        .map((p) => esc(p.name))
+        .join(', ')
+        .replace(/, ([^,]*)$/, ' and $1')}. There are no dates yet: each one goes live once the platform has approved our app and we have tested it. <a href="${ACCOUNTS_PATH}">What we will do with each one</a>.</p>
+    </div>
+  </section>`;
+  return companyPage({
+    path: UPDATES_PATH,
+    name: 'Updates',
+    title: 'Updates | Kanosena',
+    description: 'What’s new at Kanosena: new platforms, new guides and other changes that matter to the businesses we work with.',
+    eyebrow: 'Updates',
+    h1Html: 'What’s <span class="hl">new</span>',
+    lede: 'We add a note here whenever something changes that matters to the businesses we work with.',
+    body,
+  });
+}
+
+// Legal pages: the app's own words (pages/legal.mjs), in kanosena.com's frame.
+// The same pages stay in the app at app.kanosena.com/*.html.
+const legal = await renderLegalPages();
+
+function legalPage({ path, name, description, html, appPath }) {
+  const bc = crumbs([
+    ['Home', '/'],
+    [name, path],
+  ]);
+  const title = `${name} | Kanosena`;
+  const graph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebPage',
+        '@id': `${ORIGIN}${path}#webpage`,
+        url: ORIGIN + path,
+        name,
+        description,
+        inLanguage: 'en-GB',
+        isPartOf: { '@id': `${ORIGIN}/#website` },
+        publisher: { '@id': ORG_ID },
+        breadcrumb: { '@id': `${ORIGIN}${path}#breadcrumb` },
+      },
+      { ...bc.data, '@id': `${ORIGIN}${path}#breadcrumb` },
+    ],
+  };
+  return `${head({ title, description, path, type: 'website' })}
+<script type="application/ld+json">
+${ld(graph)}
+</script>
+</head>
+<body>
+${header}
+
+<main id="main">
+  <div class="hero">
+    <div class="wrap">
+      ${bc.html}
+      <span class="eyebrow">Legal</span>
+      <h1>${esc(name)}</h1>
+      <p class="lede">Effective from ${esc(legal.facts.effectiveDate)}. Last updated ${esc(legal.facts.lastUpdated)}.</p>
+    </div>
+  </div>
+
+  <section class="legal-page">
+    <div class="wrap narrow prose">
+      ${html}
+      <p class="fine">This page is also in the Kanosena app, at <a href="https://app.kanosena.com${appPath}">app.kanosena.com${appPath}</a>.</p>
+    </div>
+  </section>
+</main>
+
+${footer}`;
+}
+
+// Reuse the shared guide layout so every example works without scripts.
+function roofersPage() {
+  const examples = roofers.examples.map(({ id, title, post, note }, i) => `<section id="${id}">
+    <div class="wrap narrow prose">
+      <h2>${i + 1}. ${esc(title)}</h2>
+      <blockquote class="example-post"><p>${esc(post)}</p></blockquote>
+      <p>${esc(note)}</p>
+    </div>
+  </section>`).join('\n\n  ');
+
+  return companyPage({
+    path: ROOFERS_PATH,
+    name: 'Roofers',
+    parents: [['Social media for your trade', HUB_PATH]],
+    title: roofers.title,
+    description: roofers.description,
+    eyebrow: 'UK trade guide',
+    h1Html: '5 Facebook posts for <span class="hl">roofers</span>',
+    lede: 'Make it easy to ask for a quote. Name the job, the area and one detail to send privately. These posts are for a fictional roofer. Swap in your own facts before sharing.',
+    body: `${examples}
+
+  <section id="reply">
+    <div class="wrap narrow prose">
+      <h2>What to send back in a private message</h2>
+      <p>Say a customer comments “How much?” on your garage roof post. Keep their address and phone number out of the public replies. Ask if they’d like to carry on privately, then try this.</p>
+      <blockquote class="example-post"><p>Thanks for asking about the garage roof. Which part of town are you in, and is the garage attached to the house or separate? Once I know that, I can suggest a time to come and have a look.</p></blockquote>
+      <p>Use what they’ve already told you. If they’ve given you a location, skip that question and ask about the job.</p>
+    </div>
+  </section>
+
+  <section id="next">
+    <div class="wrap narrow prose">
+      <h2>Turn one roofing job into a week of posts</h2>
+      <p>Take a porch with six cracked tiles. What did you keep? What did you replace? How did you find a match? <a href="/sample-week/">Edit five sample drafts for this job</a> without signing up. Nothing gets posted.</p>
+      <p>For other jobs, see our <a href="${HUB_PATH}tradespeople/">social media guide for tradespeople</a>.</p>
+    </div>
+  </section>`,
+  });
+}
+
+const request = `<div class="first-request">
+          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
+          <button class="btn btn-violet" id="copy-request" hidden>Copy chat prompt</button>
+          <p role="status" id="copy-status"></p>
+        </div>`;
+
 function sitemap() {
-  const urls = ['/', HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
+  const urls = ['/', AI_PATH, ...guides.map(g => AI_PATH + g.slug + '/'), '/sample-week/', ROOFERS_PATH, APP_PATH, ABOUT_PATH, ACCOUNTS_PATH, ...channelPaths, UPDATES_PATH, PRIVACY_PATH, TERMS_PATH, DELETION_PATH, HUB_PATH, ...trades.map((t) => `${HUB_PATH}${t.slug}/`)];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- OURS: generated by ours/site/build-pages.mjs -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${LASTMOD}</lastmod></url>`).join('\n')}
+${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</lastmod></url>`).join('\n')}
 </urlset>
 `;
 }
@@ -396,6 +1012,38 @@ function write(rel, content) {
   console.log('wrote', rel);
 }
 
+function template(file, path) {
+  return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
+    .replace('<!-- share image -->', () => shareImage(path))
+    .replace('<!-- header -->', () => file === 'sample-week.html' ? marketingHeader('review', 'Skip to drafts') : header)
+    .replaceAll('<!-- access -->', ACCESS_URL)
+    .replace('<!-- promises -->', promiseList)
+    .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p, true)}</li>`).join(''))
+    .replace('<!-- request -->', () => request)
+    .replace('<!-- trades -->', () => trades.map(tradeCard).join('\n        '))
+    .replace('<!-- footer -->', () => footer);
+}
+
+write('index.html', template('home.html', '/'));
+write('sample-week/index.html', template('sample-week.html', '/sample-week/'));
+for (const guide of [null, ...guides]) {
+  const page = assistantPage(guide, esc);
+  const dir = page.path.slice(1);
+  write(dir + 'index.html', companyPage(page));
+  write(dir + 'prompt.txt', connectionPrompt(guide) + '\n');
+}
 write('social-media-for/index.html', hubPage());
+write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
+write('about/index.html', aboutPage());
+write('connected-accounts/index.html', accountsPage());
+for (const platform of available) {
+  const page = channelPage(platform, esc, ACCOUNTS_PATH, AI_PATH, ACCESS_URL);
+  write(page.path.slice(1) + 'index.html', companyPage(page));
+}
+write('updates/index.html', updatesPage());
+write('app/index.html', appPage());
+write('privacy/index.html', legalPage({ path: PRIVACY_PATH, name: 'Privacy policy', description: 'What personal data Kanosena collects, why, how long we keep it, who we share it with, how we use data from Google and other platforms, and your rights.', html: legal.privacy, appPath: '/privacy.html' }));
+write('terms/index.html', legalPage({ path: TERMS_PATH, name: 'Terms of service', description: 'The terms for using Kanosena, the AI social media service for UK small businesses run by Steady Lamp Ltd.', html: legal.terms, appPath: '/terms.html' }));
+write('data-deletion/index.html', legalPage({ path: DELETION_PATH, name: 'How to delete your data', description: 'How to disconnect your accounts from Kanosena, remove our access on each platform, and ask us to delete your data.', html: legal.dataDeletion, appPath: '/data-deletion.html' }));
 write('sitemap.xml', sitemap());
