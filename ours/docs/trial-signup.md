@@ -100,7 +100,7 @@ Set non-secret switches only through `ours/deploy/cloudflare/wrangler.jsonc` and
 <!-- OURS (2026-12-14): reviewed hosted release modes and exact closure. -->
 ## Hosted release checklist
 
-The checked-in app stays **closed**. The manual **Deploy to Cloudflare (ours)** workflow on `main` checks the following string values in `ours/deploy/cloudflare/wrangler.jsonc`. Leave `DISABLE_REGISTRATION="true"` and `OURS_TRIAL_ONLY="true"` in every mode. <!-- OURS (2026-12-19) --> First five can also run beside a hosted Standard stage, and then `OURS_TRIAL_ONLY` is `"false"` while sales are open; see "First-five beside Standard" in `ours/deploy/cloudflare/README.md`. Both deploy paths (`pnpm run deploy` and the workflow) now take first five. Direct Wrangler deploys bypass the guard.
+The checked-in app stays **closed**. The release gate (`pnpm run deploy`, and the **Deploy to Cloudflare (ours)** workflow when GitHub Actions works for this fork) checks the following string values in `ours/deploy/cloudflare/wrangler.jsonc`. Leave `DISABLE_REGISTRATION="true"` and `OURS_TRIAL_ONLY="true"` in every mode. <!-- OURS (2026-12-19) --> First five can also run beside a hosted Standard stage, and then `OURS_TRIAL_ONLY` is `"false"` while sales are open; see "First-five beside Standard" in `ours/deploy/cloudflare/README.md`. Both deploy paths (`pnpm run deploy` and the workflow) now take first five. Direct Wrangler deploys bypass the guard.
 
 | Mode | `OURS_PUBLIC_TRIALS` | `OURS_PUBLIC_TRIAL_CAP` | Additional requirements |
 |---|---|---|---|
