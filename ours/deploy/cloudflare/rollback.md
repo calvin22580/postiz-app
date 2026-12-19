@@ -60,8 +60,8 @@ on the Worker), a rollback must not drop it, or paying subscribers stop being
 applied. Then:
 
 - keep today's `ours/deploy/cloudflare/wrangler.jsonc` `vars`, the gate files
-  (`check-controlled-trial.py`, `check-maintenance.mjs`, `deploy.sh`,
-  `package.json` there) and the schema file, as well as restoring the rest of
+  (`check-controlled-trial.py`, `deploy.sh`, `package.json` there) and the
+  schema file, as well as restoring the rest of
   `<PREVIOUS>`: add them to the second `git restore` below with
   `--source=<RELEASE>`;
 - never roll back past the first commit that recognised Standard while a lock
