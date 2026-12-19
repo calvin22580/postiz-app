@@ -35,6 +35,7 @@ import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
+import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import {
   aPlatform,
   CaptionCard,
@@ -797,6 +798,7 @@ const WeekList: FC<{
           </button>
         </Notice>
       )}
+      {hasDrafts && <PhotosPanel />}
       {!hasDrafts ? null : realMode && channels ? (
         <RealChannelBar
           platforms={platforms}

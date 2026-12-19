@@ -121,6 +121,8 @@ export interface MeasuredPost {
   // whether a graphic was attached when it was approved
   graphicLayout: string | null;
   hadGraphic: boolean;
+  // the attached image was one of the owner's own photos (photo touch-ups)
+  hadPhoto?: boolean;
   reach: number | null;
   interactions: number;
   simulated: boolean;
@@ -163,7 +165,11 @@ const tValue = (df: number) =>
 const weekdayIndex = (date: Date, tz: string) => (dayjs(date).tz(tz).day() + 6) % 7;
 
 const layoutKey = (p: MeasuredPost, tz: string) =>
-  p.hadGraphic ? layoutForDay(p.graphicLayout, weekdayIndex(p.scheduledFor, tz)) || 'none' : 'none';
+  p.hadPhoto
+    ? 'photo'
+    : p.hadGraphic
+      ? layoutForDay(p.graphicLayout, weekdayIndex(p.scheduledFor, tz)) || 'none'
+      : 'none';
 
 // How a group compares with the rest of the business's posts. Each post is
 // first compared with the typical post on its own platform (platforms differ
@@ -244,7 +250,11 @@ export const summarise = (posts: MeasuredPost[], tz: string) => {
     dimension(
       'layout',
       'Graphics',
-      [...GRAPHIC_LAYOUTS.map((l) => ({ key: l.key as string, label: l.label as string })), { key: 'none', label: 'No graphic' }],
+      [
+        ...GRAPHIC_LAYOUTS.map((l) => ({ key: l.key as string, label: l.label as string })),
+        { key: 'photo', label: 'Your photo' },
+        { key: 'none', label: 'No graphic' },
+      ],
       (p) => layoutKey(p, tz)
     ),
   ];

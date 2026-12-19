@@ -314,7 +314,9 @@ function features() {
   const captions = new CaptionService(
     store as never, profiles as never, null, channels as never, posts as never, { render: vi.fn() } as never,
     { factsForWeek: async (): Promise<never[]> => [] } as never, plans, performance as never,
-    signals as never, memory as never, calendar as never
+    signals as never, memory as never,
+    { summary: async (): Promise<null> => null, summaries: async (): Promise<never[]> => [], photoForPost: async (): Promise<null> => null } as never,
+    calendar as never
   );
   const blog = new BlogPostService(store as never, profiles as never, null, plans, signals as never, memory as never);
   const settled = () => provider.settle.mock.calls.map(([hold, action]) => [(hold as { serial: number }).serial, action]);
@@ -444,7 +446,7 @@ describe('Autumn holds at feature commit boundaries', () => {
     store.setPostId.mockRejectedValueOnce(new Error('link failed'));
     await captions.approve(org, 'draft', 'sbx');
     expect(store.releaseApproval).toHaveBeenCalledTimes(1);
-    expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null);
+    expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null, false);
     expect(settled()).toEqual([[1, 'release'], [2, 'confirm']]);
   });
 

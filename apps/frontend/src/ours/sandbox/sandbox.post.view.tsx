@@ -12,6 +12,8 @@ type Recorded = {
   publishDate: string;
   image?: string | { path?: string }[] | null;
   integration?: { name: string; providerIdentifier: string };
+  // photo touch-ups: the post asked for the platform's "made with AI" label
+  madeWithAi?: boolean;
 };
 
 const toText = (html: string) => {
@@ -46,7 +48,7 @@ const useSandboxPost = (id: string) => {
     const first = data?.posts?.[0];
     // only ever show posts that went to a sandbox channel
     return first?.integration?.providerIdentifier === 'sandbox'
-      ? (first as Recorded)
+      ? ({ ...first, madeWithAi: !!data?.settings?.made_with_ai } as Recorded)
       : null;
   });
 };
@@ -94,6 +96,11 @@ export const SandboxPostView: FC<{ id: string }> = ({ id }) => {
                 data-testid="sandbox-post-image"
               />
             ))}
+            {post.madeWithAi && (
+              <div className="text-[14px] text-textItemBlur" data-testid="sandbox-post-ai-label">
+                The image was edited with AI, so on Facebook and Instagram this post would carry their “AI info” label.
+              </div>
+            )}
           </div>
         )}
       </div>

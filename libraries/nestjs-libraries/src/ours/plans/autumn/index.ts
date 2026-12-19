@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { METRICS, MeteredKey, PAID_PLANS, pricingDisplay, TRIAL_PLAN, trialDays } from '../plans.config';
 import {
-  AutumnSnapshot, balance, check, features, inactive, parse, snapshot, snapshotForSwitch, validateCatalogue,
+  AUTUMN_METRICS, AutumnSnapshot, balance, check, features, hasFeature, inactive, parse, snapshot, snapshotForSwitch, validateCatalogue,
 } from './validation';
 
 export type { AutumnSnapshot, AutumnSandbox };
@@ -154,7 +154,7 @@ class AutumnSandbox {
     const updated = await this.#attach(params);
     if (switching) {
       check(updated.credits.used >= current.credits.used &&
-        METRICS.every(({ key }) => updated.usage[key]! >= current.usage[key]!));
+        AUTUMN_METRICS.every((key) => updated.usage[key]! >= current.usage[key]!));
     }
     return updated;
   }
@@ -169,6 +169,8 @@ class AutumnSandbox {
 
   async reserve(metric: MeteredKey): Promise<AutumnHold> {
     check(METRICS.some(({ key }) => key === metric));
+    // a metric the sandbox catalogue has no feature for is never allowed
+    if (!hasFeature(metric)) throw new HttpException('Sandbox billing is unavailable.', 503);
     await this.#recover();
     const state = await this.read();
     const weighted = ai[metric];

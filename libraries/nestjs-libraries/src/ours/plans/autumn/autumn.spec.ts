@@ -580,6 +580,13 @@ describe('strict reservations', () => {
     expect(finals().map((f) => f.action)).toEqual(['release', 'release']);
   });
 
+  it('never allows a metric the sandbox catalogue has no feature for (photo touch-ups)', async () => {
+    balances();
+    await expect(sandbox().reserve('photoEdits')).rejects.toMatchObject({ status: 503 });
+    expect(checks()).toHaveLength(0);
+    expect((await sandbox().read()).usage.photoEdits).toBeUndefined();
+  });
+
   it.each(['confirm', 'release'] as const)('retries only the unresolved lock with the original %s action', async (action) => {
     const finalize = vi.fn().mockReturnValueOnce(ok()).mockReturnValueOnce(reply({ success: false })).mockImplementation(ok);
     balances(undefined, finalize);

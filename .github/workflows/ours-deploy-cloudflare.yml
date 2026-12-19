@@ -156,6 +156,8 @@ jobs:
           WORKER_REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
           WORKER_SLACK_ID: ${{ secrets.SLACK_ID }}
           WORKER_SLACK_SECRET: ${{ secrets.SLACK_SECRET }}
+          # Photo touch-ups: only used once OURS_PHOTO_EDITS=true.
+          WORKER_OURS_GEMINI_API_KEY: ${{ secrets.OURS_GEMINI_API_KEY }}
         run: |
           set -euo pipefail
           # OURS (2026-12-17): a timed second place needs the same inventory as the wave.
