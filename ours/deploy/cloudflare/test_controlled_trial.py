@@ -483,10 +483,10 @@ esac
     # OURS (2026-12-19): upstream's AI helper must not report usage to
     # CopilotKit, Segment or Mastra's PostHog.
     def test_ai_helper_telemetry_stays_off(self):
+        self.check(SOURCE, CLOSED, "", "closed")
         for name in ["COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED"]:
             with self.subTest(name=name):
                 self.assertEqual(COMMITTED["vars"][name], "true")
-                self.check(SOURCE, CLOSED, "", "closed")
                 missing = json.loads(SOURCE)
                 del missing["vars"][name]
                 self.check(missing, CLOSED, "")
