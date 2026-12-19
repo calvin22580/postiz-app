@@ -58,11 +58,7 @@
     "ENCRYPTION_PROVIDER": "local",
     "DISABLE_REGISTRATION": "true",
     // Protect the no-card cutover. Opening a test requires a separate review.
-    // OURS (2026-12-19): supervised rehearsal, step 3 of "The first-customer
-    // journey" in ours/docs/stripe-rollout.md: sign-up closed, test payments
-    // open for the rehearsal business only. "true" again in step 6.
-    "OURS_TRIAL_ONLY": "false",
-    "OURS_STANDARD_TEST_SALES": "true",
+    "OURS_TRIAL_ONLY": "true",
     "OURS_PUBLIC_TRIALS": "false",
     "OURS_PUBLIC_TRIAL_CAP": "0",
     // OURS (2026-12-19): Standard in each customer's currency (29 GBP, EUR or
