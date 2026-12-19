@@ -41,7 +41,15 @@ COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/prisma-push.sh /app/
 RUN pnpm install --package-import-method=copy \
  && rm -rf "$(pnpm store path)" /root/.cache/pnpm \
  && echo "hard-linked files after install: $(find /app /usr/local -xdev -type f -links +1 | wc -l)"
-RUN NODE_OPTIONS="--max-old-space-size=4096" pnpm run build \
+# OURS (2026-12-19): deploy.sh records the commit it deploys in source-commit.txt
+# (gitignored). The frontend build bakes it into the "Source code" link, so the
+# link opens the exact source that is running (AGPL section 13). The [t] makes
+# the file optional (start.sh, unchanged, keeps the COPY valid without it):
+# without it the link opens the repository. Copied after the install, so a new
+# commit does not invalidate the cached install layer.
+COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/source-commit.tx[t] /app/ours/deploy/cloudflare/
+RUN NEXT_PUBLIC_SOURCE_COMMIT="$(cat ours/deploy/cloudflare/source-commit.txt 2>/dev/null)" \
+    NODE_OPTIONS="--max-old-space-size=4096" pnpm run build \
  && find /app -xdev -type f -links +1 -exec sh -c 'for f; do cp -p "$f" "$f.unlink" && mv -f "$f.unlink" "$f"; done' sh {} + \
  && echo "hard-linked files after build: $(find /app /usr/local -xdev -type f -links +1 | wc -l)"
 

@@ -2,3 +2,5 @@ node_modules
 .wrangler
 .dev.vars*
 worker-configuration.d.ts
+# Written by deploy.sh for the image (the commit being deployed).
+source-commit.txt

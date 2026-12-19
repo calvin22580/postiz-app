@@ -88,6 +88,7 @@ The brand is Kanosena (chosen 17/11/2026). It is driven by environment variables
 | `NEXT_PUBLIC_BRAND_MODE` | frontend: `light` or `dark` for anyone who hasn't used the sun/moon switch (their choice is kept in upstream's `mode` cookie) | `light` |
 | `NEXT_PUBLIC_BRAND_LOGO_URL` | optional image logo; without it the app shows the Kanosena sticker K and the name in Dela Gothic One | empty |
 | `NEXT_PUBLIC_SOURCE_CODE_URL` | "Source code" link | our GitHub fork |
+| `NEXT_PUBLIC_SOURCE_COMMIT` | frontend (build time): the commit the link opens, as `<repository>/tree/<commit>`. The Cloudflare image sets it from `source-commit.txt`, which `deploy.sh` writes from a clean tree at a pushed commit (`ours/deploy/cloudflare/README.md`). Without it the link opens the repository | empty |
 | `EMAIL_FROM_NAME` | upstream's email sender name | set to the brand name |
 | `OURS_EMAIL_LAYOUT` | backend: `upstream` puts upstream's email frame back instead of ours (`libraries/nestjs-libraries/src/ours/email/email.layout.ts`) | ours |
 
