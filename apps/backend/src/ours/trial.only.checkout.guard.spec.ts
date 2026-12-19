@@ -88,6 +88,20 @@ describe('TrialOnlyCheckoutGuard', () => {
       [PaymentController, PaymentController.prototype.webhook, 'POST'],
     ];
     for (const route of blocked) expect(() => guard.canActivate(ctx(...route))).toThrow('test workspace');
+    // OURS (2026-12-19): account closure calls the upstream payment provider,
+    // from Settings and from upstream's admin-sent deletion link alike.
+    @Controller('/user')
+    class UserRoutes {
+      @Post('/delete-account')
+      remove() {}
+      @Post('/delete-account-link')
+      removeFromLink() {}
+      @Post('/delete-account-link/check')
+      checkLink() {}
+    }
+    expect(() => guard.canActivate(ctx(UserRoutes, UserRoutes.prototype.remove, 'POST'))).toThrow('test workspace');
+    expect(() => guard.canActivate(ctx(UserRoutes, UserRoutes.prototype.removeFromLink, 'POST'))).toThrow('test workspace');
+    expect(guard.canActivate(ctx(UserRoutes, UserRoutes.prototype.checkLink, 'POST'))).toBe(true);
     expect(guard.canActivate(ctx(PlanController, PlanController.prototype.startAutumnTrial, 'POST'))).toBe(true);
     expect(guard.canActivate(ctx(PlanController, PlanController.prototype.changePlan, 'PUT'))).toBe(true);
   });
