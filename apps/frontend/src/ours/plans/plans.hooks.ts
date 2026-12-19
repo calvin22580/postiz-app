@@ -25,6 +25,8 @@ export type OwnerCheckout =
 export interface PlanOverview {
   organizationId: string;
   // OURS (2026-12-16): scheduling-only test offers use USD minor units.
+  // OURS (2026-12-19): Standard is priced in the organisation's currency,
+  // which pricing.currency names (amounts are its minor units).
   scheduler?: boolean;
   autumn?: {
     unstarted: boolean;
