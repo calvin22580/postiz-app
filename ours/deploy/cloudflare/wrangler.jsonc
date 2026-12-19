@@ -140,10 +140,11 @@
     // off, so only our test accounts see it; until approval only the Threads
     // Tester can connect). See ours/docs/platform-review/threads.md.
     // tiktok is shown: the app "Kanosena" is live in production (11/12/2026)
-    // and the Worker has used its production keys since 19/12/2026, so any
-    // TikTok account can connect. Every post stays "Only me" until the
-    // Content Posting API audit passes and OURS_TIKTOK_AUDITED=true.
-    // See ours/docs/platform-review/tiktok.md.
+    // and the Worker has used its production keys since 19/12/2026, so the
+    // connect works for any TikTok account, not only Sandbox target users.
+    // Every post stays "Only me" until the Content Posting API audit passes
+    // and OURS_TIKTOK_AUDITED=true, and no customer connects TikTok before
+    // then (new trial workspaces can't). See ours/docs/platform-review/tiktok.md.
     // x is shown from 11/12/2026 (Calvin's go): no platform review, OAuth 2.0
     // app "Kanosena", pay per post. See ours/docs/platform-review/x.md.
     // discord is shown from 11/12/2026 (Calvin's go): app "Kanosena" with a
