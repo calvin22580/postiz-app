@@ -260,6 +260,9 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         currency,
         customer,
         line_items: [{ price: price.id, quantity: 1 }],
+        // OURS (2026-12-19): Checkout charges exactly the currency and amount
+        // shown on /plan, never a converted one.
+        adaptive_pricing: { enabled: false },
         client_reference_id: orgId,
         // OURS (2026-12-18): our record's id, so openCheckouts can find a
         // page that was made but never tied to its record.

@@ -148,11 +148,10 @@ describe('billing currency', () => {
       .toEqual({ currency: 'gbp', monthlyPence: 2900 });
   });
 
-  it('falls back to the price’s own currency when the wanted one isn’t priced, but never for a bound customer', () => {
+  it('falls back to the price’s own currency when the wanted one isn’t priced, but never for a bound or stored one', () => {
     const usdOnly = { currency: 'usd', amounts: { usd: 2900, gbp: 0 } };
     expect(chooseBillingCurrency(usdOnly, {}, 'GB', configured)).toEqual({ currency: 'usd', monthlyPence: 2900, fallback: 'gbp' });
-    expect(chooseBillingCurrency(usdOnly, { stored: 'eur' }, 'GB', configured))
-      .toEqual({ currency: 'usd', monthlyPence: 2900, fallback: 'eur' });
+    expect(chooseBillingCurrency(usdOnly, { stored: 'eur' }, 'GB', configured)).toBeNull();
     expect(chooseBillingCurrency(usdOnly, { bound: 'gbp' }, 'GB', configured)).toBeNull();
     expect(chooseBillingCurrency({ currency: 'usd', amounts: {} }, {}, 'US', configured)).toBeNull();
   });

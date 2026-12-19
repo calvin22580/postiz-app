@@ -264,7 +264,8 @@ export const chooseBillingCurrency = (
   const exact = amount(wanted);
   if (exact !== null) return { currency: wanted, monthlyPence: exact };
   const own = amount(prices.currency);
-  return org.bound || own === null ? null : { currency: prices.currency, monthlyPence: own, fallback: wanted };
+  // a business already held to a currency is never shown another one
+  return org.bound || org.stored || own === null ? null : { currency: prices.currency, monthlyPence: own, fallback: wanted };
 };
 
 // "test": the owner can switch plans in the app and no payment is taken (for

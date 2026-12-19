@@ -263,6 +263,24 @@ amount, and any other currency or amount goes to the review list
 (`price-not-recognised`, `period-line`, `invoice-identity`) instead of
 giving access.
 
+**Stopping or changing currencies once anyone has paid in one.** Treat GBP
+and EUR like the recognition locks: roll forward only.
+
+- To stop offering GBP or EUR to new businesses, set
+  `OURS_STANDARD_CURRENCIES=usd`. Never unset it: with it unset, existing
+  GBP and EUR subscribers are shown "$29 in US dollars" and a returning GBP
+  customer can't open a payment page.
+- Never remove a currency option, change its amount or change its tax
+  behaviour while any subscription is billed in it. Renewals in that
+  currency would no longer match and go to review, and the customer loses
+  access. To change a price, make a new price and move subscribers
+  deliberately.
+- A business held to a currency (by Stripe or by its first checkout) whose
+  option is missing is offered no payment page rather than a different
+  currency. Fix the option in Stripe.
+- Checkout turns Stripe's Adaptive Pricing off, so a visitor is always
+  charged the currency and amount shown on `/plan`, never a converted price.
+
 ### What the app then does
 
 - One payment page per business. A second click, tab or visit goes back to the
