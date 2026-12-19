@@ -485,7 +485,7 @@ esac
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
     # OURS (2026-12-19): the committed file is what production runs:
-    # standard-recognise in test mode, sign-up and sales closed.
+    # standard-recognise in the committed mode, sign-up and sales closed.
     def test_committed_config(self):
         # OURS (2026-12-19): the rehearsal's first step commits admission
         # beside test recognition (stripe-rollout.md); otherwise it is closed.

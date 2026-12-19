@@ -211,7 +211,9 @@ In the Stripe account the key belongs to, in the same mode as the key:
    <!-- OURS (2026-12-19): the calls plan.stripe.ts makes for Standard. -->
    The calls the app makes need: Checkout Sessions, Customers, Subscriptions
    and Customer portal **write**; Prices, Invoices, Charges and Disputes
-   **read**; everything else none.
+   **read**; everything else none. Listing a paid invoice's payments
+   (`invoicePayments.list`) is taken to fall under Invoices read: after the
+   first live refund, check the key's request log shows no permission error.
 
 ### Standard in pounds and euros
 
@@ -467,7 +469,7 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST
    pnpm exec wrangler secret put OURS_STRIPE_SECRET_KEY            # sk_live_ or rk_live_
    pnpm exec wrangler secret put OURS_STRIPE_WEBHOOK_SECRET        # the live endpoint's whsec_
-   pnpm exec wrangler secret put OURS_STRIPE_PORTAL_CONFIGURATION  # optional, live-mode bpc_
+   pnpm exec wrangler secret delete OURS_STRIPE_PORTAL_CONFIGURATION  # only if stored: Standard doesn't read it, and a test-mode bpc_ breaks the older portal path in live mode
    pnpm exec wrangler secret put OURS_STANDARD_LOCK_LIVE           # value: today's date
    ```
 
