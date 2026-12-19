@@ -24,7 +24,7 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 
 ## Channel access for new workspaces
 
-The trial completion transaction records one signup in `OursUsageCounter` under the new organisation ID, period `lifetime`, metric `publicTrialSignups`, even when the service-wide cap is off. A failed write rolls back the account and workspace. Preserve this row when maintaining counters. Its presence identifies the workspace across sign-ins, team members, plan changes and pauses in registration. The single-use onboarding reminder has no role in authorisation.
+The trial completion transaction records one signup in `OursUsageCounter` under the new organisation ID, period `lifetime`, metric `publicTrialSignups`, even when the service-wide cap is off. <!-- OURS (2026-12-19) --> On the hosted app, while Standard is recognised (`hostedStandardMode()`), the same transaction also records `schedulerTrialSignups`, so the workspace starts the Standard trial and can later buy Standard (`stripe-rollout.md`, "The first-customer journey"). A failed write rolls back the account and workspace. Preserve this row when maintaining counters. Its presence identifies the workspace across sign-ins, team members, plan changes and pauses in registration. The single-use onboarding reminder has no role in authorisation.
 
 Ship the backend and matching UI before admitting public owners. The cap-2 fixture additionally requires the admission and hosted pilot schema. Earlier workspaces, private owner invitations and ordinary registration have no marker and keep their existing access. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
 
@@ -85,6 +85,10 @@ All three must be exactly `"true"`, read at start-up (route registration) and on
 
 - `OURS_PUBLIC_TRIALS`: sign-up on or off.
 - `OURS_TRIAL_ONLY`: new accounts start on a free trial and checkout stays closed.
+  <!-- OURS (2026-12-19) --> On the hosted app, an open Standard sales switch
+  (`OURS_STANDARD_TEST_SALES` or `OURS_STANDARD_LIVE_SALES`, with everything
+  `hostedStandardSales()` needs) stands in for it, because sales need
+  `OURS_TRIAL_ONLY=false`. New accounts still start on a free trial.
 - `DISABLE_REGISTRATION`: upstream's unrestricted registration stays closed. `/auth/can-register` keeps returning `register: false`.
 
 The private owner invitation (`OURS_OWNER_INVITE`, `ours/docs/owner-invite.md`) is separate. Keep it off for the pilot.
@@ -96,7 +100,7 @@ Set non-secret switches only through `ours/deploy/cloudflare/wrangler.jsonc` and
 <!-- OURS (2026-12-14): reviewed hosted release modes and exact closure. -->
 ## Hosted release checklist
 
-The checked-in app stays **closed**. The manual **Deploy to Cloudflare (ours)** workflow on `main` checks the following string values in `ours/deploy/cloudflare/wrangler.jsonc`. Leave `DISABLE_REGISTRATION="true"` and `OURS_TRIAL_ONLY="true"` in every mode. Direct Wrangler deploys bypass the guard.
+The checked-in app stays **closed**. The manual **Deploy to Cloudflare (ours)** workflow on `main` checks the following string values in `ours/deploy/cloudflare/wrangler.jsonc`. Leave `DISABLE_REGISTRATION="true"` and `OURS_TRIAL_ONLY="true"` in every mode. <!-- OURS (2026-12-19) --> First five can also run beside a hosted Standard stage, and then `OURS_TRIAL_ONLY` is `"false"` while sales are open; see "First-five beside Standard" in `ours/deploy/cloudflare/README.md`. Both deploy paths (`pnpm run deploy` and the workflow) now take first five. Direct Wrangler deploys bypass the guard.
 
 | Mode | `OURS_PUBLIC_TRIALS` | `OURS_PUBLIC_TRIAL_CAP` | Additional requirements |
 |---|---|---|---|

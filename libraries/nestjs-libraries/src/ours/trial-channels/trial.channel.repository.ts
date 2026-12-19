@@ -25,7 +25,10 @@ export class TrialChannelRepository {
   createWorkspace<T extends AdmissionWorkspace>(
     create: (tx: Prisma.TransactionClient) => Promise<T>,
     opening?: Opening,
-    recheck?: () => void
+    recheck?: () => void,
+    // OURS (2026-12-19): a hosted sign-up while Standard is recognised
+    // starts the Standard trial, so the owner can later buy Standard.
+    standardPilot = false
   ) {
     const gate = opening && this.hostedAdmission();
     const result = this.transaction.model.$transaction(async tx => {
@@ -44,13 +47,13 @@ export class TrialChannelRepository {
       });
       // OURS (2026-12-17): an existing channel marker alone never changes
       // a reviewer's plan. Roll back all three writes if admission expires.
-      if (opening) {
+      if (opening || standardPilot) {
         await tx.oursUsageCounter.create({
           data: { ...signup(workspace.id), metric: 'schedulerTrialSignups', used: 1 },
           select: { id: true },
         });
-        await gate.consume(tx, opening, workspace);
       }
+      if (opening) await gate.consume(tx, opening, workspace);
       recheck?.();
       return workspace;
     }, opening ? { isolationLevel: 'RepeatableRead' } : undefined);
