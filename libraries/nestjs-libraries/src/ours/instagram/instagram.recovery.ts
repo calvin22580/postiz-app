@@ -3,10 +3,16 @@ import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract'
 // OURS (2026-12-16): Meta's IG Container returns only id, status and
 // status_code. PUBLISHED confirms publication, but id identifies the container.
 // https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-container
+// OURS (2026-12-19): postWorkflowV113 skips the comments of a post without an
+// ID and tells the owner through the note, as upstream does for Reddit.
+export const publishedWithoutMediaIdNote =
+  'Instagram published this post but did not tell us its ID, so it has no link here and any comments were not posted.';
+
 export const publishedWithoutMediaId = () => ({
   status: 'completed' as const,
   postId: '',
   releaseURL: '',
+  note: publishedWithoutMediaIdNote,
 });
 
 // On a publish mutation these errors can mean the container is already
