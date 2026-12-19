@@ -131,6 +131,9 @@ Limits of the gate:
 - It sees secret names, never values. It cannot tell whether the stored `OURS_STRIPE_SECRET_KEY` is a test or a live key, or whether the webhook secret belongs to the right endpoint. A key in the wrong mode fails safe for sales (the app closes checkout) but also stops recognition, so put the key in the order `stripe-rollout.md` gives.
 - A lock says recognition was deployed in that mode. It cannot count subscribers. Deleting it is the operator's statement that Stripe shows none.
 - Changes made outside a deploy (`wrangler secret put`, the dashboard) are only checked at the next deploy. Never change Worker settings in the dashboard (see the end of this file).
+- Rolling back a Worker version skips every check: `wrangler rollback`, `wrangler versions deploy <id>` and the dashboard's Rollback run no build command and restore that version's settings, which can reopen sales after an emergency close or drop recognition. Never use them; roll back only as in `rollback.md`.
+- The gate checks settings, not results. After every Standard deploy, check the outcome on the site (the steps in `stripe-rollout.md` say what to look for).
+- Each `wrangler secret put` or `delete` restarts the container (a 2 to 5 minute cold start that interrupts publishing). Do them back to back in one window with no post due.
 - Setting `OURS_DEPLOY_STAGE` by hand on a bare `wrangler deploy` passes the build-command check while skipping the stored-name check. The `vars` and confirmation checks still run. The workflow's trial stages are accepted at build time only when `GITHUB_ACTIONS=true`.
 - On the workflow path, a set `OURS_STRIPE_SECRET_KEY` repository secret replaces the Worker's key on every deploy. Delete that repository secret before deploying a Standard stage from the workflow, or keep it holding the key for that stage.
 

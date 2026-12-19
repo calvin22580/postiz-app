@@ -278,10 +278,15 @@ running and Wrangler logged in, run from a clean checkout of `main` at the
 reviewed commit, `cd ours/deploy/cloudflare && pnpm install`, deploy when no
 post is due for 15 minutes, and wait for the cold start before checking.
 Every `vars` change goes through a pull request into `main` first. Each
-`wrangler secret put` or `delete` changes the running Worker at once.
+`wrangler secret put` or `delete` changes the running Worker at once and
+restarts the container (2 to 5 minutes, publishing interrupted), so do the
+secret steps back to back in one quiet window. The gate checks settings, not
+results: always do the check on the site that each step gives.
 
-- [ ] Fix the remaining BEFORE-LIVE item in the round 2 review (QA
-  `20261218-payments/review-round2.md`, finding 1) before live sales.
+Never roll back the Worker with `wrangler rollback`, `wrangler versions
+deploy` or the dashboard's Rollback: they skip the gate and can reopen sales
+or drop recognition. Roll back only as `ours/deploy/cloudflare/rollback.md`
+says.
 
 **Rehearsal on (`closed` → `standard-recognise` test → `standard-test-sales`)**
 
@@ -311,7 +316,11 @@ Every `vars` change goes through a pull request into `main` first. Each
    STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy
    ```
 
-   It must print `Release gate passed: standard-test-sales`.
+   It must print `Release gate passed: standard-test-sales`. Then sign in as
+   a pilot business and open `/plan`: it must offer Standard at $29 with the
+   "Test payments" notice. If it doesn't, the stored key isn't in test mode
+   (the app then neither sells nor recognises): close sales as in the
+   emergency steps and fix the key before going on.
 5. Rehearse with a pilot business and a test card: buy, renew (test clock),
    fail a renewal, fully refund, lose a dispute. Check access, the cancel in
    Stripe, the review list and the email each time. Confirm with a test clock
@@ -364,7 +373,10 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
    ```
 
-   It must print `Release gate passed: standard-live-sales`.
+   It must print `Release gate passed: standard-live-sales`. Then sign in as
+   a pilot business and open `/plan`: it must offer Standard at $29 with no
+   "Test payments" notice. If it shows the notice or no offer, close sales at
+   once as in the emergency steps and check the key before anyone pays.
 
 From the first live subscription on, `OURS_STANDARD_LOCK_LIVE`,
 `OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true` and the
@@ -381,9 +393,10 @@ live key stay for as long as anyone subscribes.
    image build, then a minute or two). Existing subscribers keep being
    applied.
 3. Never stop sales by removing `OURS_SCHEDULER_STANDARD_MODE`, deleting the
-   lock, rotating the key to the other mode, or editing settings in the
-   Cloudflare dashboard: each of those strands subscribers or, for the
-   dashboard, has taken the site down before.
+   lock, rotating the key to the other mode, rolling back the Worker version,
+   or editing settings in the Cloudflare dashboard: each of those strands
+   subscribers, can reopen sales or, for the dashboard, has taken the site
+   down before.
 
 Known limits:
 

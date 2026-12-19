@@ -91,6 +91,10 @@ def check_locks(settings):
     stored |= {k[len("WORKER_"):] for k, v in os.environ.items() if k.startswith("WORKER_") and v}
     if stored & SHADOWED:
         refuse()
+    # An empty or partial list must not read as "no lock held".
+    if not set(cfg["secrets"]["required"]) <= stored:
+        sys.exit("Deployment blocked. The Worker's secret list is missing required names, "
+                 "so the Standard lock can't be checked. Rerun once wrangler secret list works.")
     mode = settings.get(STANDARD)
     held = {m for m, lock in LOCKS.items() if lock in stored}
     if held != ({mode} if mode else set()):
@@ -221,7 +225,8 @@ try:
     for name, variable in SALES_CONFIRMED.items():
         confirmed = os.environ.get(variable, "false")
         if confirmed not in {"true", "false"} or (confirmed == "true") != (stage == name):
-            refuse()
+            sys.exit(f"Deployment blocked. {variable}=true is needed exactly when the settings open "
+                     f"{name}, and refused otherwise. See ours/docs/stripe-rollout.md.")
     # The workflow ran the full check, with the secret inventory, just before.
     if MODE == ["--build"] and mode in TRIAL_STAGES:
         if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("OURS_DEPLOY_STAGE") != TRIAL_STAGES[mode]:

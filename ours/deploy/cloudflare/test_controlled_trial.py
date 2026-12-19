@@ -44,6 +44,8 @@ def pilot():
 
 # OURS (2026-12-19): synthetic hosted Standard stages. Production stays closed.
 REFUSED = "Controlled trial configuration refused. Check the reviewed release settings.\n"
+# OURS (2026-12-19): a sales confirmation that doesn't fit the settings has its own message.
+UNCONFIRMED = re.compile(r"\ADeployment blocked\. STANDARD_(TEST|LIVE)_SALES_CONFIRMED=true is needed exactly when ")
 STANDARD = "OURS_SCHEDULER_STANDARD_MODE"
 LOCKS = {"test": "OURS_STANDARD_LOCK_TEST", "live": "OURS_STANDARD_LOCK_LIVE"}
 STRIPE = [{"name": "OURS_STRIPE_SECRET_KEY"}, {"name": "OURS_STRIPE_WEBHOOK_SECRET"},
@@ -93,11 +95,14 @@ class ReleaseTest(unittest.TestCase):
             capture_output=True, text=True, check=False,
         )
 
-    def check(self, cfg, env=PUBLIC, inventory=INVENTORY, expected=None, *args):
+    def check(self, cfg, env=PUBLIC, inventory=INVENTORY, expected=None, *args, refused=REFUSED):
         result = self.run_check(cfg, env, inventory, *args)
         self.assertEqual(result.stdout, expected + "\n" if expected else "")
         self.assertEqual(result.returncode, 0 if expected else 1)
-        self.assertEqual(result.stderr, "" if expected else REFUSED)
+        if expected or isinstance(refused, str):
+            self.assertEqual(result.stderr, "" if expected else refused)
+        else:
+            self.assertRegex(result.stderr, refused)
 
     # OURS (2026-12-19): --locks prints nothing when the stored names fit the stage.
     def locks(self, cfg, env, inventory, refused=None):
@@ -513,12 +518,12 @@ esac
                         off = (test in (None, "false"), live in (None, "false"))
                         ok = {"standard-test-sales": (test == "true", off[1]),
                               "standard-live-sales": (off[0], live == "true")}.get(name, off) == (True, True)
-                        self.check(cfg, {**plain, **flags}, "", name if ok else None)
+                        self.check(cfg, {**plain, **flags}, "", name if ok else None, refused=UNCONFIRMED)
         # The trial stages never take a sales confirmation either.
         for cfg, env in [(config(), PUBLIC), (pilot(), PRIVATE), (config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE)]:
             for flag in ["STANDARD_TEST_SALES_CONFIRMED", "STANDARD_LIVE_SALES_CONFIRMED"]:
-                self.check(cfg, {**env, flag: "true"}, INVENTORY)
-                self.check(cfg, {**env, flag: "true"}, INVENTORY, None, "--before-inventory")
+                self.check(cfg, {**env, flag: "true"}, INVENTORY, refused=UNCONFIRMED)
+                self.check(cfg, {**env, flag: "true"}, INVENTORY, None, "--before-inventory", refused=UNCONFIRMED)
 
     def test_forbidden_standard_combinations(self):
         def vary(base, **changes):
@@ -591,6 +596,13 @@ esac
             self.locks(cfg, {**env, key: f"sk_{mode}_fixture"}, names)
         self.check(SOURCE, {**CLOSED, key: "sk_live_fixture"}, "", "closed")
 
+    # OURS (2026-12-19): an empty or partial secret list is not "no lock held".
+    def test_partial_secret_list_fails_closed(self):
+        missing = "The Worker's secret list is missing required names"
+        for cfg, env in [(CONFIG, CLOSED), (config(), PUBLIC)]:
+            self.locks(cfg, env, [], missing)
+            self.locks(cfg, env, INVENTORY[1:], missing)
+
     def test_recognition_locks(self):
         lock = "Standard recognition does not match the lock on the Worker"
         for name, cfg, env, mode in [("closed", CONFIG, CLOSED, None), *STAGES]:
@@ -635,7 +647,7 @@ esac
                         self.assertEqual(result.returncode, 1)
                         self.assertIn(gate, result.stderr)
                 if name.endswith("sales"):
-                    self.check(cfg, {**build, "OURS_DEPLOY_STAGE": name}, "", None, "--build")
+                    self.check(cfg, {**build, "OURS_DEPLOY_STAGE": name}, "", None, "--build", refused=UNCONFIRMED)
         # Trial stages are built only inside the workflow, after its full check.
         for label, cfg, env in [("first-five", config(), PUBLIC), ("pilot", pilot(), PRIVATE),
                                 ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE)]:
