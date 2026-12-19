@@ -19,6 +19,7 @@ import {
   MetricKey,
   PlanCard,
   PlanOverview,
+  readOverview,
   usePlanOverview,
 } from '@gitroom/frontend/ours/plans/plans.hooks';
 
@@ -221,8 +222,69 @@ const CurrentPlan: FC<{ data: PlanOverview }> = ({ data }) => {
           {formatDate(period.resetsOn)}.
         </p>
       )}
+      {billing.resumePlan && <ResumeCheckout data={data} />}
       {billing.canManage && <ManageBilling />}
     </Card>
+  );
+};
+
+// OURS (2026-12-18): back to the payment page that is already open. The
+// server never opens a second one while the first is unpaid.
+const ResumeCheckout: FC<{ data: PlanOverview }> = ({ data }) => {
+  const current = useCurrentPage();
+  const fetch = useFetch();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const failure = 'We couldn’t open your payment page. Please try again.';
+
+  const open = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch('/ours/plan', { method: 'PUT', body: JSON.stringify({ plan: data.billing.resumePlan }) });
+      if (!res.ok) {
+        setMessage((await readError(res)) || failure);
+        setBusy(false);
+        return;
+      }
+      const next = await readOverview(res, data.organizationId);
+      if (!current.current) return;
+      if (next.redirect) {
+        window.location.href = next.redirect;
+        return;
+      }
+      setMessage('Your payment page has closed. Refresh this page to see your plan.');
+      setBusy(false);
+    } catch {
+      setMessage(failure);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-[8px]" data-testid="plan-resume-checkout">
+      <p className="text-[14px] text-textItemBlur">
+        Your payment page is still open. You won’t be charged twice.
+      </p>
+      <div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={open}
+          className={clsx(
+            'h-[40px] px-[16px] rounded-[10px] border border-newBorder text-[14px] font-[500]',
+            busy && 'opacity-60'
+          )}
+        >
+          {busy ? 'Opening…' : 'Continue to payment'}
+        </button>
+      </div>
+      {message && (
+        <div role="alert" className="text-[14px]">
+          {message}
+        </div>
+      )}
+    </div>
   );
 };
 

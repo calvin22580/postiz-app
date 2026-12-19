@@ -26,6 +26,7 @@ import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.reposi
 import { formatDay, PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { stripeClient, StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 import { PAID_PLANS, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { STANDARD_RENEWAL_GRACE_MS } from '@gitroom/nestjs-libraries/ours/plans/standard.period';
 import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -235,6 +236,7 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
   });
   afterAll(async () => {
     if (main) {
+      await main.db.oursBillingReview.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursUsageCounter.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursCheckoutReservation.deleteMany({ where: { organizationId: { in: orgs } } });
       await main.db.oursBillingSubscription.deleteMany({ where: { organizationId: { in: orgs } } });
@@ -687,7 +689,8 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     await main.plans.changePlan(org, plan.key, true);
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
       mode: 'subscription', currency: 'usd', customer, line_items: [{ price: price.id, quantity: 1 }],
-      metadata, subscription_data: { metadata },
+      // OURS (2026-12-18): the page also names our record of it.
+      metadata: { ...metadata, reservation: expect.any(String) }, subscription_data: { metadata },
     }));
     await signed('checkout.session.completed', complete, !livemode)();
     await signed('invoice.paid', notice, !livemode)();
@@ -739,7 +742,13 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     const peer = plansOn();
     vi.setSystemTime(+through - 1);
     await peer.plans.assertActive(org);
+    // OURS (2026-12-19): a renewal can be a little late, so access waits
+    // out the short grace before it stops
     vi.setSystemTime(through);
+    await peer.plans.assertActive(org);
+    vi.setSystemTime(+through + STANDARD_RENEWAL_GRACE_MS - 1);
+    await peer.plans.assertActive(org);
+    vi.setSystemTime(+through + STANDARD_RENEWAL_GRACE_MS);
     const stopped = async () => {
       expect(await overview()).toMatchObject({
         plan: { status: 'ended', trialEndsAt: null, key: plan.key },
@@ -1039,9 +1048,14 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
         expect(JSON.stringify(errorLog.mock.calls)).not.toContain('PRIVATE');
       }
       expect(await revision(org)).toBe(before);
-      expect(await main.plans.current(org)).toMatchObject({ status: 'ended', row: {
+      // OURS (2026-12-19): an unpaid read ends the grace; a draft is a
+      // renewal still on its way, so access waits out the grace first
+      const waiting = kind === 'draft' && ms < STANDARD_RENEWAL_GRACE_MS;
+      expect(await main.plans.current(org)).toMatchObject({ status: waiting ? 'active' : 'ended', row: {
         plan: paid.metadata.plan, externalId: id, standardPaidThrough: new Date(start * 1000),
+        standardNoGraceAt: kind === 'unpaid' ? expect.any(Date) : null,
       } });
+      if (waiting) continue;
       expect((await overview()).billing).toMatchObject({ canManage: true, canChange: false });
       await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
       await expect(main.plans.assertCanAddChannel(org)).rejects.toMatchObject({ status: 403 });
@@ -1561,16 +1575,23 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
       { ...growth, status: 'past_due' as const, latest_invoice: open },
       { ...growth, latest_invoice: open },
       { ...growth, latest_invoice: previous },
-      { ...starter, status: 'past_due' as const, latest_invoice: {
-        ...previous, billing_reason: 'subscription_cycle' as const, status: 'open' as const,
-        amount_paid: 0, amount_remaining: 7900, payments: undefined,
-      } },
       { ...growth, status: 'trialing' as const },
     ]) {
       await update(sub);
       await expect(claim()).rejects.toMatchObject({ status: 403 });
       expect(await allowance()).toEqual(before);
     }
+    // OURS (2026-12-18): an unpaid renewal ends the plan at the start of the
+    // unpaid period, whatever Stripe's retries do next. Paying brings it back
+    // with the same month's usage.
+    await update({ ...starter, status: 'past_due' as const, latest_invoice: {
+      ...previous, billing_reason: 'subscription_cycle' as const, status: 'open' as const,
+      amount_paid: 0, amount_remaining: 7900, payments: undefined,
+    } });
+    await expect(claim()).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/Your plan ended on/) });
+    expect((await main.plans.current(org)).status).toBe('ended');
+    await update(starter);
+    expect(await allowance()).toEqual(before);
     await update(growth);
     await update(growth);
     expect(await allowance()).toEqual({ ...before, limit: 50 });

@@ -127,6 +127,169 @@ Hold sales pending review of the provisional scheduling limit, tax setup
 and invoice totals, real renewal and delivery behaviour, queued posts,
 refunds and disputes.
 
+## Hosted Standard sales
+
+<!-- OURS (2026-12-19): selling and recognising are separate switches. -->
+Off by default. Today's hosted settings sell nothing new and recognise no
+Standard subscription. The older Starter, Growth and Pro plans can never be
+bought on the hosted deployment, with or without these switches.
+
+### Recognising Standard (keep set while anyone subscribes)
+
+The hosted app reads Standard renewals, refunds, disputes and cancellations
+when all of these hold:
+
+- `OURS_SCHEDULER_STANDARD_MODE` is `live` or `test` and matches the mode of
+  `OURS_STRIPE_SECRET_KEY`. A live key also needs `OURS_STRIPE_ALLOW_LIVE=true`.
+- `OURS_BILLING_MODE=stripe` and `OURS_STRIPE_WEBHOOK_SECRET` set.
+
+Closing sales, pinning a price id or changing `FRONTEND_URL` doesn't stop
+this. Never unset `OURS_SCHEDULER_STANDARD_MODE` or change the key's mode
+while anyone subscribes: renewals then go to the review list
+(`standard-not-recognised`) instead of being applied, and refunds and
+disputes aren't read at all, so access isn't taken back.
+
+### Selling Standard (new payment pages)
+
+Standard ($29.00 a month) is sold on hosted only when it is recognised (above)
+and all of these hold. Any one missing closes checkout and changes nothing for
+existing subscribers:
+
+- Exactly one sales switch, matching the key:
+  - `OURS_STANDARD_LIVE_SALES=true` with a live key (real payments), or
+  - `OURS_STANDARD_TEST_SALES=true` with a test key (the supervised rehearsal;
+    `/plan` keeps its "Test payments" notice).
+
+  A switch is on only when it is exactly `true`; any other value counts as
+  off. A switch with the other mode's key, or both switches set to `true`,
+  closes checkout.
+- `OURS_TRIAL_ONLY` is not `true` (an independent stop: setting it back to
+  `true` closes checkout at once).
+- `OURS_STRIPE_STANDARD_PRICE_ID` is not set. The price is found by its lookup
+  key, never by a pinned id.
+- `FRONTEND_URL` is a public `https://` address.
+- `OURS_SCHEDULER_TEST_ONLY` is not set.
+
+Only pilot businesses (the ones allowed to buy today) are offered the plan.
+
+### Stripe dashboard setup
+
+In the Stripe account the key belongs to, in the same mode as the key:
+
+1. Product "Standard" with one active recurring price: USD 29.00, monthly
+   (interval count 1), licensed, per unit, fixed amount, lookup key
+   `ours_plan_scheduler_standard_monthly`. Don't move the lookup key to
+   another price while anyone subscribes; a renewal on an unknown price goes
+   to the review list (`price-not-recognised`).
+2. A webhook endpoint for `POST /api/ours/stripe/webhook` on the app host,
+   API version 2026-02-25.clover, with exactly these events:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`, `checkout.session.expired`,
+   `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted`, `invoice.paid`, `charge.refunded`,
+   `charge.dispute.created`, `charge.dispute.funds_withdrawn`,
+   `charge.dispute.closed`. Its signing secret is
+   `OURS_STRIPE_WEBHOOK_SECRET`.
+3. The customer portal (default configuration) with cancelling on (at period
+   end), plan changes (switching) off, and invoice history and payment method
+   updates on.
+4. The key: a restricted key needs write access to Subscriptions as well as
+   what checkout and the portal already use, because the app now cancels a
+   subscription after a full refund or lost dispute. Confirm in the test-mode
+   rehearsal that the cancel succeeds with the key you will use.
+
+### What the app then does
+
+- One payment page per business. A second click, tab or visit goes back to the
+  page already open. A page that ran out is replaced. If Stripe refuses to
+  make the page (a bad request, a refused key, too many requests), the owner
+  can try again at once. If the answer was lost (a timeout), the app waits up
+  to an hour for that page to show up in Stripe before offering a new one.
+- A paid invoice gives the plan for the period it paid for, also with a
+  coupon, credit from the customer's balance, several payments or an
+  adjustment line on a renewal.
+- Renewal grace: access continues for `STANDARD_RENEWAL_GRACE_MS` (3 hours,
+  `standard.period.ts`) after the paid-through time, while the last thing
+  Stripe told us was a paid, active subscription. Stripe makes the renewal
+  invoice at the period end, holds it as a draft for about an hour, then
+  charges it, and the paid event can take a little longer to arrive. Three
+  hours covers that with room for a few webhook retries. As soon as a renewal
+  is seen unpaid (`past_due` or `unpaid`), a refund, a dispute or a
+  cancellation, the grace is gone and access ends at the paid-through time
+  (immediately, if that has passed). It comes back only with the next
+  verified paid period, which also gives the next renewal its grace again. A
+  failed renewal can never extend access past paid-through plus 3 hours.
+- A full refund or a lost dispute ends access at once and cancels the
+  subscription in Stripe straight away (no proration, no final invoice, a
+  fixed idempotency key per subscription), after a fresh read confirms it is
+  this business's Standard subscription and still on the refunded period. An
+  opened dispute ends access but doesn't cancel; a won dispute lets the next
+  verified payment event restore the rest of the period. A partial refund or
+  an inquiry keeps access and is recorded. A business ended this way can buy
+  again.
+- If that cancel fails, or the money was for an earlier month, the
+  subscription isn't touched and a `renewal-not-stopped` entry is written:
+  cancel it in Stripe by hand if it shouldn't renew.
+- Anything paid that the app can't apply is never silently dropped: it gets a
+  review entry (below).
+
+### Billing review entries
+
+Every outcome that needs a person goes once into `ours_billing_review`, keyed
+by provider, kind and reference (a redelivered event never adds a second
+entry). Each new entry is logged at error level as `Billing review needed for
+org=… stripe sub_…: <kind> <reference> (<reason>)`. When
+`OURS_BILLING_REVIEW_EMAIL` is set, one email per new entry goes to that
+address through the app's normal email sender. It holds identifiers only, no
+customer details. If the email fails or the address is empty, the entry and
+the log line are still there.
+
+| Kind | Means | What to do |
+|---|---|---|
+| `invoice` | Stripe says paid but the app couldn't confirm it: `standard-not-recognised` (Standard mode not set), `price-not-recognised`, `pending-update`, `collection-paused`, or the payment chain didn't add up. No access was given. | Check the invoice in Stripe. If it should count, fix the cause (mode, price) and resend the event from Stripe, or grant by hand. |
+| `payment-unconfirmed` | A paid invoice that couldn't be matched for 24 hours (`purchase-unconfirmed`, `renewal-unconfirmed`). Written when redelivery runs out. | Usually closes itself (`resolution = 'paid'`) once the matching completion or a later paid event arrives. Otherwise check in Stripe and grant or refund. |
+| `unapplied` | Paid, but not applied: `checkout-link-unknown`/`checkout-link-conflict` (no or a clashing payment page on record), `held`, `other-organisation`, `closed` (business deleted), `scope-mismatch`, `plan-not-applied`, or `reversal-not-on-record` (a refund or dispute for a subscription not on record). | Decide by hand: refund the customer in Stripe, or apply the plan. |
+| `refund`, `partial-refund`, `dispute`, `dispute-inquiry`, `dispute-won` | Money going back, as recorded. | For information; a won dispute closes itself (`dispute-won`). |
+| `renewal-not-stopped` | After a full refund or lost dispute the subscription couldn't be cancelled (`cancel-failed`) or the money was for an earlier month (`earlier-period`). | Cancel the subscription in Stripe if it shouldn't renew. |
+
+To close an entry once handled, set `resolvedAt` to now and `resolution` to a
+short code saying what you did (for example `refunded`, `granted`,
+`cancelled-by-hand`, `no-action`), with Prisma Studio or a one-off Prisma
+script. Open entries are those with `resolvedAt` empty. There is no admin
+screen.
+
+### Before the first real sale
+
+- [ ] Change the deploy gate first. `ours/deploy/cloudflare/check-controlled-trial.py`
+  refuses `OURS_SCHEDULER_STANDARD_MODE` and requires `OURS_TRIAL_ONLY=true`,
+  so neither the rehearsal nor live sales can go through the controlled
+  deploy until it allows them. That change needs its own review.
+- [ ] Set the recognition settings, the Stripe items above and
+  `OURS_BILLING_REVIEW_EMAIL` on hosted, then rehearse with
+  `OURS_STANDARD_TEST_SALES=true` and a test key: buy, renew (test clock),
+  fail a renewal, fully refund, lose a dispute. Check access, the cancel in
+  Stripe, the review list and the email each time.
+- [ ] Only then switch to a live key with `OURS_STRIPE_ALLOW_LIVE=true`,
+  `OURS_SCHEDULER_STANDARD_MODE=live` and `OURS_STANDARD_LIVE_SALES=true`,
+  with `OURS_STANDARD_TEST_SALES` removed.
+
+Known limits:
+
+- Test mode retries webhooks for only a few hours, so the 24-hour
+  `payment-unconfirmed` entries never appear in a sandbox rehearsal.
+- If `invoice.created` deliveries fail, Stripe can hold a renewal invoice for
+  up to 72 hours before charging it. Access pauses after the 3-hour grace and
+  comes back when the renewal is paid.
+- A customer who cancelled at period end can keep access for up to 3 hours
+  more if Stripe's `customer.subscription.deleted` arrives late.
+- If a refund of a month lands after Stripe has moved the subscription on to
+  the next month, nothing is cancelled: a `renewal-not-stopped` entry with
+  reason `earlier-period` asks a person to decide (OURS 2026-12-19).
+- Roll forward only once any billing review entry or `standardNoGraceAt`
+  value exists. An older image's start-up `db push` refuses to drop a table or
+  column holding data, and `start.sh` stops on that error, so the app would
+  not start. See `ours/deploy/cloudflare/rollback.md`.
+
 ## Isolated scheduler tests
 
 <!-- OURS (2026-12-16): test-only monthly catalogue, separate from legacy Pro. -->
