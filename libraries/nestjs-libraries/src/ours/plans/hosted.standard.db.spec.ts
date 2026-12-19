@@ -19,6 +19,7 @@ import { stripeClient } from './plan.stripe';
 import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
 import { checkoutPlans, standardMode } from './plans.config';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
+import { TrialChannelRepository } from '../trial-channels/trial.channel.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
 const onThisMachine = (value?: string) => {
@@ -38,6 +39,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
   let db: PrismaClient;
   let plans: PlanService;
   let repo: PlanRepository;
+  let signups: TrialChannelRepository;
   let errorLog: ReturnType<typeof vi.spyOn>;
   // the operator's mail (upstream's queued sender), faked
   let email: { sendEmail: ReturnType<typeof vi.fn> };
@@ -54,6 +56,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       },
     } as never;
     repo = new PlanRepository(model, model, model, transaction);
+    signups = new TrialChannelRepository(model, transaction);
   });
 
   // The hosted deployment as it would be with live sales switched on.
@@ -113,7 +116,9 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
   };
 
   // One pilot business, its Stripe customer and what Stripe would answer.
-  const business = async () => {
+  // OURS (2026-12-19): `signup` makes it through the trial sign-up's own
+  // write instead, as a Standard trial (true) or an ordinary one (false).
+  const business = async (signup?: boolean) => {
     const org = randomUUID();
     orgs.push(org);
     const id = 'sub_' + randomUUID().replace(/-/g, '');
@@ -127,11 +132,18 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     // an invoice id of its own, as Stripe's are
     invoice.id = invoice.lines.data[0].invoice = invoice.payments!.data[0].invoice = 'in_' + randomUUID().replace(/-/g, '');
     for (const part of [item.price, invoice, invoice.lines.data[0], invoice.payments!.data[0]]) part.livemode = true;
-    await db.organization.create({ data: { id: org, name: 'Hosted Standard fixture' }, select: { id: true } });
-    await db.oursUsageCounter.createMany({
-      data: ['publicTrialSignups', 'schedulerTrialSignups'].map((metric) =>
-        ({ organizationId: org, metric, period: 'lifetime', used: 1 })),
-    });
+    if (signup === undefined) {
+      await db.organization.create({ data: { id: org, name: 'Hosted Standard fixture' }, select: { id: true } });
+      await db.oursUsageCounter.createMany({
+        data: ['publicTrialSignups', 'schedulerTrialSignups'].map((metric) =>
+          ({ organizationId: org, metric, period: 'lifetime', used: 1 })),
+      });
+    } else {
+      await signups.createWorkspace(async (tx) => {
+        await tx.organization.create({ data: { id: org, name: 'Hosted Standard fixture' }, select: { id: true } });
+        return { id: org, users: [] };
+      }, undefined, undefined, signup);
+    }
 
     const client = stripeClient();
     const pages: Stripe.Checkout.Session[] = [];
@@ -250,6 +262,24 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     await expect(buy()).rejects.toMatchObject({ status: 403 });
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('sells Standard to a business that signed up for the Standard trial, and not to an ordinary trial', async () => {
+    const pilot = await business(true);
+    expect(await repo.getUsage(pilot.org, 'lifetime')).toEqual({ publicTrialSignups: 1, schedulerTrialSignups: 1 });
+    expect(await pilot.overview()).toMatchObject({
+      scheduler: true, plan: { status: 'trial' }, plans: [{ key: plan.key, monthlyPence: 2900 }],
+      billing: { canChange: true, trialOnly: false },
+    });
+    // the Standard trial: 14 days from the first read (the row's start is the database's clock)
+    const trial = await pilot.row();
+    expect(Math.abs(+trial!.trialEndsAt! - +trial!.startedAt - 14 * 86400_000)).toBeLessThan(5_000);
+    await pilot.activate();
+
+    const ordinary = await business(false);
+    expect(await repo.getUsage(ordinary.org, 'lifetime')).toEqual({ publicTrialSignups: 1 });
+    expect(await ordinary.overview()).toMatchObject({ plans: [], billing: { canChange: false } });
+    await expect(ordinary.buy()).rejects.toMatchObject({ status: 403 });
   });
 
   it('opens one payment page, goes back to it instead of opening a second, and starts the plan once', async () => {

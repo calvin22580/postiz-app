@@ -180,6 +180,9 @@ jobs:
           case "$stage" in
             closed|first-five|standard-recognise|standard-test-sales|standard-live-sales)
               unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
+            # OURS (2026-12-19): first-five beside one Standard stage.
+            first-five+standard-recognise|first-five+standard-test-sales|first-five+standard-live-sales)
+              unset WORKER_OURS_TRIAL_TEST_EMAIL_SHA256 ;;
             controlled|pilot) ;;
             *) exit 1 ;;
           esac

@@ -82,7 +82,7 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 3. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
 4. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-maintenance.mjs` and `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
 
-`deploy.sh` deploys only `closed` and the Standard stages, and sends no secrets. The trial stages (`controlled`, `first-five`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
+`deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that nothing from the repository is read or sent (no tester digest, no private settings), which is true on this path. The private trial stages (`controlled`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
 
 ### A closed deploy (no trial wave, no live payments)
 
@@ -97,7 +97,7 @@ This is the ordinary release. In the workflow leave every confirmation unticked;
 ### Hosted Standard stages
 
 <!-- OURS (2026-12-19): selling hosted Standard goes through these stages only. -->
-The order, the Stripe setup and the checks at each step are in `ours/docs/stripe-rollout.md` ("Before the first real sale"). This is what the gate enforces. Every stage below also needs what `closed` needs (`OURS_PUBLIC_TRIALS=false`, `OURS_PUBLIC_TRIAL_CAP=0`, `DISABLE_REGISTRATION=true`, `OURS_BILLING_MODE=stripe`, `FRONTEND_URL=https://app.kanosena.com`, no trial settings), and the `vars` must hold exactly the settings shown, as exact strings. A setting not shown must be absent: `OURS_STANDARD_TEST_SALES=false` is refused, not read as off.
+The order, the Stripe setup and the checks at each step are in `ours/docs/stripe-rollout.md` ("Before the first real sale"). This is what the gate enforces. Every stage in this first table also needs what `closed` needs (`OURS_PUBLIC_TRIALS=false`, `OURS_PUBLIC_TRIAL_CAP=0`, `DISABLE_REGISTRATION=true`, `OURS_BILLING_MODE=stripe`, `FRONTEND_URL=https://app.kanosena.com`, no trial settings), and the `vars` must hold exactly the settings shown, as exact strings. A setting not shown must be absent: `OURS_STANDARD_TEST_SALES=false` is refused, not read as off.
 
 | Stage | `vars` in `wrangler.jsonc` | Confirmation at deploy | Stored on the Worker (names) |
 |---|---|---|---|
@@ -106,6 +106,22 @@ The order, the Stripe setup and the checks at each step are in `ours/docs/stripe
 | `standard-recognise` (no sales) | `OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true`; `OURS_TRIAL_ONLY=true` | none | `OURS_STANDARD_LOCK_LIVE` only, Stripe secrets, review email |
 | `standard-test-sales` (rehearsal) | `OURS_SCHEDULER_STANDARD_MODE=test`, `OURS_STANDARD_TEST_SALES=true`; `OURS_TRIAL_ONLY=false` | `STANDARD_TEST_SALES_CONFIRMED=true` | `OURS_STANDARD_LOCK_TEST` only, Stripe secrets, review email |
 | `standard-live-sales` (real money) | `OURS_SCHEDULER_STANDARD_MODE=live`, `OURS_STRIPE_ALLOW_LIVE=true`, `OURS_STANDARD_LIVE_SALES=true`; `OURS_TRIAL_ONLY=false` | `STANDARD_LIVE_SALES_CONFIRMED=true` | `OURS_STANDARD_LOCK_LIVE` only, Stripe secrets, review email |
+
+<!-- OURS (2026-12-19): new businesses can join the trial while Standard is recognised or sold. -->
+**First-five beside Standard.** The `first-five` admission (`OURS_PUBLIC_TRIALS=true`, `OURS_PUBLIC_TRIAL_CAP=6`, `OURS_TRIAL_CODE_CAP`) can run together with any one Standard stage above. The stage is then named after both, and needs both parts' rules and both confirmations:
+
+| Stage | `vars` | Confirmation at deploy | Stored on the Worker (names) |
+|---|---|---|---|
+| `first-five` | first-five vars, no Standard settings, `OURS_TRIAL_ONLY=true` | `FIRST_FIVE_CONFIRMED=true` | no `OURS_STANDARD_LOCK_*`, no project-funded provider key |
+| `first-five+standard-recognise` | first-five vars + a `standard-recognise` row | `FIRST_FIVE_CONFIRMED=true` | that row's lock and secrets, no project-funded provider key |
+| `first-five+standard-live-sales` | first-five vars + the `standard-live-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_LIVE_SALES_CONFIRMED=true` | as `standard-live-sales`, no project-funded provider key |
+
+- Every first-five rule still applies: the exact cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused.
+- The private stages (`controlled`, `pilot`) never run beside Standard.
+- `first-five` never runs beside `standard-test-sales`: sign-up is never open while test payments are.
+- While a Standard lock is stored, plain `first-five` is refused like `closed`: admission never drops recognition.
+- In the app, a business that completes the trial sign-up while Standard is recognised starts the Standard trial (14 days, scheduling only, no AI) and can buy Standard once sales are open. With sales open, sign-up stays on although `OURS_TRIAL_ONLY` is `false`.
+- Locally: `FIRST_FIVE_CONFIRMED=true pnpm run deploy`, adding `STANDARD_TEST_SALES_CONFIRMED=true` or `STANDARD_LIVE_SALES_CONFIRMED=true` for a sales stage. In the workflow: "First five" plus the matching Standard box.
 
 - "Stripe secrets" means `OURS_STRIPE_SECRET_KEY` and `OURS_STRIPE_WEBHOOK_SECRET` stored (`OURS_STRIPE_PORTAL_CONFIGURATION` is optional). "Review email" means `OURS_BILLING_REVIEW_EMAIL` set exactly once: stored as a secret (keeps the address out of this public repository) or as a var.
 - Confirmations are environment variables on the deploy command, `true` or `false`; absent means `false`. Locally: `STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy`. In the workflow: the boxes "Standard test sales" and "Standard LIVE sales". A confirmation that does not match the stage is refused, so each sales deploy needs its own deliberate one, and a settings change alone never opens sales. Test and live sales can never be open together.

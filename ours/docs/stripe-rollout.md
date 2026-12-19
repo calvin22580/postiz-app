@@ -171,7 +171,12 @@ existing subscribers:
 - `FRONTEND_URL` is a public `https://` address.
 - `OURS_SCHEDULER_TEST_ONLY` is not set.
 
-Only pilot businesses (the ones allowed to buy today) are offered the plan.
+Only pilot businesses are offered the plan: those with both lifetime
+markers, `publicTrialSignups` and `schedulerTrialSignups`, each exactly 1.
+On the hosted app the trial sign-up writes both when the business signs up
+while Standard is recognised (OURS 2026-12-19, "The first-customer journey"
+below). No other hosted path writes `schedulerTrialSignups`; never insert it
+by hand.
 
 ### Stripe dashboard setup
 
@@ -414,6 +419,153 @@ Known limits:
   value exists. An older image's start-up `db push` refuses to drop a table or
   column holding data, and `start.sh` stops on that error, so the app would
   not start. See `ours/deploy/cloudflare/rollback.md`.
+
+
+### The first-customer journey
+
+<!-- OURS (2026-12-19): sign up through the trial, then buy Standard. -->
+A new business signs up through the free trial, uses it, then buys Standard.
+The trial sign-up is the `first-five` admission; it can now run beside a
+Standard stage (`ours/deploy/cloudflare/README.md`, "First-five beside
+Standard"). What the app does:
+
+- A business that completes the trial sign-up while Standard is recognised
+  (`OURS_SCHEDULER_STANDARD_MODE` set and matching the key) gets both
+  lifetime markers in the same write as its account, so it is a pilot: the
+  Standard trial (14 days, 3 channels, 15 scheduled posts, no AI or paid
+  search) and, once sales are open, the Standard offer on `/plan`. A sign-up
+  while Standard is not recognised stays an ordinary trial and is never
+  offered Standard.
+- With a sales switch on, `OURS_TRIAL_ONLY` is `false`; sign-up stays open
+  then because the hosted app can only sell Standard, and only to pilots.
+  `OURS_TRIAL_ONLY=true` still closes sales at once and leaves sign-up on.
+- Pilot workspaces can connect Instagram (through a Page), Tumblr and Discord,
+  subject to `HIDDEN_PROVIDERS`. Facebook Page posting stays fenced for every
+  pilot workspace (`ours/facebook-pilot.md`). X and Sandbox are unavailable.
+
+Before either sequence below:
+
+1. The first-five check refuses any stored project-funded provider key. List
+   the names with `pnpm exec wrangler secret list`. If `ANTHROPIC_API_KEY` (or
+   another name the README lists) is there, admission can't open until the
+   owner decides to delete it, which switches existing owners' AI writing to
+   its demo fallback for as long as sign-up is open. Not a step to take
+   without that decision.
+2. Read (never write) the service counters in `ours_usage_counter` with
+   `organizationId = 'ours:service:trial-signup'`, `period = 'lifetime'`:
+   `trialWorkspaces` (W, must be below 6; each sign-up uses one place for
+   good, the rehearsal included) and `trialCodeAttempts` (C). The wave's
+   `OURS_TRIAL_CODE_CAP` is a lifetime total: set it to C plus the number of
+   code emails this opening may send.
+3. Every deploy: the usual checks at the top of "Before the first real
+   sale" (backup, clean `main`, no post due for 15 minutes, `vars` changes
+   merged by pull request first, check the site after the cold start).
+
+**Supervised rehearsal (test mode, from today's `standard-recognise` test)**
+
+Use a tester the operator controls: an inbox the operator reads, a business
+name that says what it is ("TEST rehearsal, not a customer"), and a Discord
+server or Tumblr blog the operator owns for the channel. Record the
+organisation id, Stripe test customer and subscription ids in the QA run.
+
+1. Admission on, sales closed. In `vars` add `"OURS_PUBLIC_TRIALS": "true"`,
+   `"OURS_PUBLIC_TRIAL_CAP": "6"` and `"OURS_TRIAL_CODE_CAP": "<C+4>"` (one
+   code, one resend and two spare, so a stray request cannot use up the
+   tester's), keep `"OURS_SCHEDULER_STANDARD_MODE": "test"` and
+   `"OURS_TRIAL_ONLY": "true"`. Merge, then
+
+   ```bash
+   FIRST_FIVE_CONFIRMED=true pnpm run deploy
+   ```
+
+   It must print `Release gate passed: first-five+standard-recognise`.
+   `/auth` now offers the trial to every visitor, not only the tester, so
+   deploy this only when the tester is ready and go straight on to step 3.
+   Note the time the gate passed.
+2. Signed out, `/auth` offers the free trial. The tester requests a code,
+   enters it with the business name and a password, then signs in: Calendar
+   opens with channel setup. Check: the new organisation has
+   `publicTrialSignups = 1` and `schedulerTrialSignups = 1` (lifetime),
+   `trialWorkspaces` is W+1, and `/plan` shows the free trial with no
+   checkout. The tester connects the test channel and schedules a post a few
+   minutes ahead; it publishes.
+3. Before this deploy, list every business that joined while admission was
+   open (read-only, with the time from step 1):
+
+   ```sql
+   SELECT "organizationId", "createdAt" FROM ours_usage_counter
+   WHERE period = 'lifetime' AND metric = 'schedulerTrialSignups'
+     AND "createdAt" >= '<step 1 time, UTC>';
+   ```
+
+   It must list only the tester's organisation. If anyone else signed up,
+   do not open test sales: close admission (remove the three first-five
+   `vars`, set `OURS_PUBLIC_TRIALS` back to `"false"` and the cap to `"0"`,
+   merge, `pnpm run deploy`, which prints `standard-recognise`), treat that business as a real trial
+   customer and contact them. Nothing records which mode a business joined
+   under, so it would be offered Standard in test mode now and live mode
+   later; leave the payment steps until it has closed or until live sales.
+   The tester's place and any stranger's stay used for good.
+
+   Admission off, test sales on, in one deploy (sign-up is never open while
+   test payments are, and the gate refuses `first-five` beside
+   `standard-test-sales`). In `vars` set `"OURS_PUBLIC_TRIALS": "false"` and
+   `"OURS_PUBLIC_TRIAL_CAP": "0"`, remove `OURS_TRIAL_CODE_CAP`, add
+   `"OURS_STANDARD_TEST_SALES": "true"` and set `"OURS_TRIAL_ONLY": "false"`.
+   Merge, then `STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy`. It must
+   print `standard-test-sales`. `/auth` no longer offers the trial; the
+   tester's `/plan` offers Standard at $29 with the "Test payments" notice.
+4. Buy: the tester chooses Standard and pays with the test card
+   4242 4242 4242 4242 (any future expiry, any CVC). Back on `/plan` the plan
+   is Standard with its paid-through date. Stripe test mode shows one active
+   subscription with `metadata.organizationId` of the test business, and no
+   billing review entry exists. Rehearse the other cases in "Rehearsal on"
+   step 5 here if not done before.
+5. Refund: in Stripe test mode fully refund the payment. The app ends access,
+   Stripe shows the subscription cancelled at once, a `refund` review entry
+   exists and its email arrives. Close the entry (`resolution` `rehearsal`).
+6. "Rehearsal off" above: back to `standard-recognise` (test) and check
+   Stripe test mode lists no Standard subscription other than `canceled` or
+   `incomplete_expired`.
+7. Close the test business: the tester signs in and deletes the account
+   (Settings, Delete account; allowed once the subscription is cancelled for
+   good). Check the organisation is closed (`closedAt` on its plan row,
+   renamed "Deleted organisation") and erased. Its lifetime place stays used;
+   never reset a counter. It must be gone before live sales, or it would be
+   offered Standard in live mode.
+
+**First real customer (live)**
+
+1. The owner has answered the open questions (who may sign up, how many
+   places, provider keys, Facebook).
+2. "Live on" steps 1 to 3 above (live secrets, live lock, `standard-recognise`
+   live). Before step 3, check no open organisation has a
+   `schedulerTrialSignups` marker (the rehearsal business is deleted).
+3. Admission on, live recognised: add the first-five `vars` as in rehearsal
+   step 1 with `OURS_TRIAL_CODE_CAP` at C plus the emails this wave may send,
+   keep live recognition and `"OURS_TRIAL_ONLY": "true"`, merge,
+   `FIRST_FIVE_CONFIRMED=true pnpm run deploy` (prints
+   `first-five+standard-recognise`). The customer signs up and uses the
+   14-day trial. Check their markers as in rehearsal step 2.
+4. Live sales on, admission still on: add `"OURS_STANDARD_LIVE_SALES": "true"`
+   and set `"OURS_TRIAL_ONLY": "false"`, merge, then
+
+   ```bash
+   FIRST_FIVE_CONFIRMED=true STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
+   ```
+
+   It must print `first-five+standard-live-sales`. With the customer, check
+   `/plan` offers Standard at $29 without the "Test payments" notice before
+   they pay; if it shows the notice or no offer, close sales at once.
+5. After the payment: the plan is active, Stripe live mode shows the
+   subscription, no review entry. From here the live lock and recognition stay.
+6. To stop admissions and keep selling: remove the first-five `vars`
+   (`OURS_PUBLIC_TRIALS` `false`, cap `0`, no code cap) and deploy with
+   `STANDARD_LIVE_SALES_CONFIRMED=true` (prints `standard-live-sales`). To
+   stop sales and keep admissions: remove the sales switch, set
+   `OURS_TRIAL_ONLY` to `true` and deploy with `FIRST_FIVE_CONFIRMED=true`
+   (prints `first-five+standard-recognise`). The emergency steps above still
+   apply.
 
 ## Isolated scheduler tests
 

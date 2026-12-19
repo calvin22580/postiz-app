@@ -21,6 +21,7 @@ import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { localOwnerReady, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
+import { hostedStandardMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
 import {
@@ -383,7 +384,7 @@ export class TrialSignupService {
         ip,
         userAgent,
         tx
-      ), opening, checkSettings);
+      ), opening, checkSettings, hostedStandardMode());
     } catch {
       // Another sign-up for the address won the unique constraint. Database
       // errors can include the address: never pass them on. Any reserved
