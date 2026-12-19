@@ -107,7 +107,7 @@ The checked-in app stays **closed**. The release gate (`pnpm run deploy`, and th
 | Closed | `"false"` | `"0"` | Leave the first-five confirmation off. |
 | First five | `"true"` | `"6"` | Explicit approved `OURS_TRIAL_CODE_CAP` in `vars`. `FIRST_FIVE_CONFIRMED=true` locally, or `confirm_first_five` on a fresh dispatch. No private settings. No automatic closing time. |
 
-<!-- OURS (2026-12-19) --> The private rehearsal (cap `"1"`) and private scheduler pilot (cap `"2"`) were retired on 19/12/2026. The release gate refuses any other mode, and `OURS_TRIAL_PILOT_APPROVED`, `OURS_TRIAL_TEST_*` and a tester digest from every source. On a hosted app the service answers any cap other than `"6"` with `503` while sign-up is on.
+<!-- OURS (2026-12-19) --> The private rehearsal (cap `"1"`) and private scheduler pilot (cap `"2"`) were retired on 19/12/2026. The release gate refuses any other mode, and `OURS_TRIAL_PILOT_APPROVED`, `OURS_TRIAL_TEST_*` and a tester digest in vars and deploy inputs (a stored Worker secret of those names is refused only on first-five stages; the app no longer reads them). On a hosted app the service answers any cap other than `"6"` with `503` while sign-up is on.
 
 Keep project-funded provider bindings absent through closure and later releases. The opening check cannot verify future deployments, upstream helpers or queued jobs. Stop if this cannot be maintained while preserving reviewer access.
 

@@ -3,8 +3,9 @@ import json, os, pathlib, re, sys
 # OURS (2026-12-15): first-five attempts must be an explicit reviewed var.
 CODE_CAP = "OURS_TRIAL_CODE_CAP"
 HOSTED_GUARD = "OURS_HOSTED_TRIAL_GUARD"
-# OURS (2026-12-19): the retired private trial stages' settings. Refused
-# from every source, so a stray value never reaches the app.
+# OURS (2026-12-19): the retired private trial stages' settings. Refused in
+# vars and deploy inputs on every stage; a stored Worker secret of these names
+# is refused on first-five stages only. The app no longer reads them.
 RETIRED = {"OURS_TRIAL_PILOT_APPROVED", "OURS_TRIAL_TEST_UNTIL"}
 PRIVATE_PREFIXES = ("OURS_TRIAL_TEST_", "NEXT_PUBLIC_OURS_TRIAL")
 STANDARD = "OURS_SCHEDULER_STANDARD_MODE"
