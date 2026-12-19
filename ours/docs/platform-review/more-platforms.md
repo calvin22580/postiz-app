@@ -61,9 +61,10 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 - **Approval:** none. Bluesky's [developer guidelines](https://docs.bsky.app/docs/support/developer-guidelines) say an AT Protocol app can be published "with no involvement from Bluesky". The rules that apply to us: no automated or bulk interactions with other users (we only post what the owner approved), a monitored contact email (support@kanosena.com), a way to delete data on request (our data deletion page), and reasonable security (the app password is stored encrypted, like every channel token).
 - **How it connects:** the owner types their handle and an **app password** into our form (`libraries/nestjs-libraries/src/ours/bluesky/bluesky.provider.ts`). Upstream's form said "Identifier" and "Password", which invites the main password. An app password can be deleted in Bluesky at any time (Settings, Privacy and security, App passwords), which stops us posting without the owner changing their real password. Upstream logs in with it before each post (Bluesky's session limits allow a few posts a day easily).
 - **Limits:** 300 characters, up to 4 images or 1 video per post (upstream checks both).
+- **Status (19/12/2026):** switched on with Calvin's go. The legal wording was already live; `bluesky` is out of `HIDDEN_PROVIDERS`.
 - **Go-live steps:**
-  1. Merge the legal wording PR and deploy it.
-  2. Remove `bluesky` from `HIDDEN_PROVIDERS`, deploy (Calvin's go).
+  1. Merge the legal wording PR and deploy it. Done.
+  2. Remove `bluesky` from `HIDDEN_PROVIDERS`, deploy (Calvin's go). Done 19/12/2026.
   3. Optional check: Calvin makes a Bluesky account for Kanosena (handle `kanosena.com` is possible with one DNS TXT record), connects it with an app password and schedules one post he has approved.
 
 ## Nextdoor

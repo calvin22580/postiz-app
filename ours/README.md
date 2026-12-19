@@ -354,9 +354,9 @@ A pretend channel for testing and demos without platform approvals.
 
 ## More platforms (hidden until approved)
 
-Upstream's YouTube, Pinterest and Bluesky channels are ready to switch on,
-each still in `HIDDEN_PROVIDERS`. Two are swapped for ours by one marked line
-each in `integration.manager.ts`:
+Upstream's YouTube and Pinterest channels are ready to switch on, each still
+in `HIDDEN_PROVIDERS`. Bluesky is switched on (19/12/2026). YouTube and
+Bluesky are swapped for ours by one marked line each in `integration.manager.ts`:
 
 - `ours/youtube/youtube.provider.ts`: asks Google for three scopes only
   (`userinfo.profile`, `youtube.readonly`, `youtube.upload`), the set we put

@@ -129,17 +129,22 @@
     // Everything else we don't offer (and have no developer app for) is hidden
     // too, so the add-channel list shows only Facebook Page, Instagram,
     // LinkedIn Page and the labelled Sandbox (20/11/2026).
-    // youtube, pinterest and bluesky are ready in code and wired for deploy
+    // youtube and pinterest are ready in code and wired for deploy
     // (09/12/2026). Take each out of this list only with Calvin's go, after
     // its review passes and its legal page wording is live. Order and steps:
     // ours/docs/platform-review/more-platforms.md.
+    // bluesky is shown from 19/12/2026 (Calvin's go): no platform review; the
+    // owner connects with their handle and an app password (our
+    // OursBlueskyProvider). Its legal page wording is already live.
     // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
     // off, so only our test accounts see it; until approval only the Threads
     // Tester can connect). See ours/docs/platform-review/threads.md.
-    // tiktok is shown from its first deploy for the TikTok app review demo:
-    // the keys are the Sandbox "Kanosena demo" ones, so only its target user
-    // (@kanosena.app) can connect, and every post is "Only me" until
-    // OURS_TIKTOK_AUDITED=true. See ours/docs/platform-review/tiktok.md.
+    // tiktok is shown: the app "Kanosena" is live in production (11/12/2026)
+    // and the Worker has used its production keys since 19/12/2026, so the
+    // connect works for any TikTok account, not only Sandbox target users.
+    // Every post stays "Only me" until the Content Posting API audit passes
+    // and OURS_TIKTOK_AUDITED=true, and no customer connects TikTok before
+    // then (new trial workspaces can't). See ours/docs/platform-review/tiktok.md.
     // x is shown from 11/12/2026 (Calvin's go): no platform review, OAuth 2.0
     // app "Kanosena", pay per post. See ours/docs/platform-review/x.md.
     // discord is shown from 11/12/2026 (Calvin's go): app "Kanosena" with a
@@ -162,7 +167,7 @@
     // approval / the Slack Marketplace first. medium, skool, nostr, lemmy,
     // wrapcast, vk, moltbook and hashnode stay hidden: they can't work or
     // aren't safe for customers (reasons in more-platforms.md).
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe"
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,lemmy,wrapcast,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe"
   },
   "secrets": {
     "required": [
