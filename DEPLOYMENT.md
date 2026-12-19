@@ -1,8 +1,8 @@
 # DEPLOYMENT.md
 
-What Kanosena needs in production. **Nothing is deployed by this document.** It is based on upstream **v2.26.0** (`docker-compose.yaml`, `Dockerfile.dev`, `var/docker/nginx.conf`, `.env.example` and the env vars the code reads).
+What Kanosena needs in production: the services and the environment variables the code reads. **Nothing is deployed by this document.** First written against upstream **v2.26.0** (`docker-compose.yaml`, `Dockerfile.dev`, `var/docker/nginx.conf`, `.env.example`).
 
-**Live deployment (16/11/2026):** the review/demo site runs on Cloudflare Containers at `https://app.kanosena.com`, with PlanetScale Postgres (London), Temporal Cloud (London) and R2. Setup, secrets and deploy steps: `ours/deploy/cloudflare/README.md`. The rest of this document is the general requirements list.
+**How we deploy:** the live app runs on Cloudflare Containers at `https://app.kanosena.com`, with PlanetScale Postgres (London), Temporal Cloud (London) and R2. The runbook (release checklist, backup, secrets, the deploy command and the container change-over) is `ours/deploy/cloudflare/README.md`, and the live settings are in `ours/deploy/cloudflare/wrangler.jsonc`. That file's `HIDDEN_PROVIDERS` decides which platforms owners are offered. The rest of this document is the general requirements list.
 
 Sizes marked *estimate* are ours, worked out from the compose file and build settings. They are not vendor figures. Check them against real load on a staging box.
 
@@ -26,7 +26,7 @@ Not needed for this milestone's scope: Temporal UI and admin tools (keep them in
 
 ## Our own image
 
-Upstream's compose uses `ghcr.io/gitroomhq/postiz-app:latest`. **We must not use it.** It carries Postiz branding, and it is not our source, which breaks AGPL source-matching (see `AGPL_COMPLIANCE.md`). Build our image from our repo at a tagged commit. `Dockerfile.dev` shows the steps: Node 22, pnpm 10.6.1, `pnpm install`, `pnpm run build`, then `nginx && pnpm run pm2`. Publish it to our own registry, for example `ghcr.io/calvin22580/...`, tagged with the git SHA, so the footer "Source code" link can point at the exact commit.
+Upstream's compose uses `ghcr.io/gitroomhq/postiz-app:latest`. **We must not use it.** It carries Postiz branding, and it is not our source, which breaks AGPL source-matching (see `AGPL_COMPLIANCE.md`). We build our own image from this repository with `ours/deploy/cloudflare/Dockerfile` (same steps as upstream's `Dockerfile.dev`: Node 22, pnpm 10.6.1, `pnpm install`, `pnpm run build`, then nginx and pm2). `pnpm run deploy` builds it locally and pushes it to Cloudflare's container registry. Deploy only commits that are pushed to the public repository.
 
 ## Environment variables
 
@@ -78,11 +78,11 @@ Setting `EMAIL_PROVIDER` turns on account activation by email.
 | `HIDDEN_PROVIDERS` | Comma-separated identifiers to hide from the add-channel screen. Use it to show only the platforms we support, e.g. everything except `facebook,instagram,instagram-standalone,linkedin,linkedin-page` and the Sandbox |
 | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` | YouTube (our `OursYoutubeProvider`: three scopes only). OAuth client from a Google Cloud project of its own (`kanosena-youtube`), so YouTube's sensitive-scope verification never holds up Google Business Profile. Hidden until Google verifies the scopes. Pack: `ours/docs/platform-review/youtube.md`. Note: `gmb` falls back to these if `GOOGLE_GMB_*` is unset, so keep `GOOGLE_GMB_*` set. Upstream's "Continue with Google" sign-in uses this same client on the backend. Setting these never puts a Google button on our hosted sign-in page: that is `OURS_GOOGLE_SIGN_IN` (under "Ours") |
 | `PINTEREST_CLIENT_ID`, `PINTEREST_CLIENT_SECRET` | Pinterest. Hidden until Pinterest grants Standard access (Trial pins are visible only to us). Pack: `ours/docs/platform-review/pinterest.md` |
-| `TELEGRAM_TOKEN`, `TELEGRAM_BOT_NAME` | Telegram (a bot the owner adds to their channel). No review. Not offered yet, see `ours/docs/platform-review/more-platforms.md` |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN_ID` | Discord (our `OursDiscordProvider`: each connected server is named after the server, not our app). No review for our use. Not offered yet |
+| `TELEGRAM_TOKEN`, `TELEGRAM_BOT_NAME` | Telegram (a bot the owner adds to their channel). No review. See `ours/docs/platform-review/more-platforms.md` |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN_ID` | Discord (our `OursDiscordProvider`: each connected server is named after the server, not our app). No review for our use |
 | `MASTODON_URL`, `MASTODON_CLIENT_ID`, `MASTODON_CLIENT_SECRET` | Mastodon, one server only (upstream default `https://mastodon.social`). Not offered yet |
-| `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_OAUTH_VERSION` | X (OAuth 2.0 client ID and secret; `X_OAUTH_VERSION=2` switches upstream's X channel to OAuth 2.0, which X requires for apps made from 01/12/2026). No review, but X charges per call (pay-per-use credits). Not offered yet; needs upstream commit fe070b0af. Pack: `ours/docs/platform-review/x.md` |
-| `TUMBLR_CLIENT_ID`, `TUMBLR_CLIENT_SECRET` | Tumblr (no review; 250 posts a day per user). Not offered yet. Pack: `ours/docs/platform-review/more-platforms.md` |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET`, `X_OAUTH_VERSION` | X (OAuth 2.0 client ID and secret; `X_OAUTH_VERSION=2` switches upstream's X channel to OAuth 2.0, which X requires for apps made from 01/12/2026). No review, but X charges per call (pay-per-use credits). Upstream commit fe070b0af, which this needs, is part of v2.30.0. Pack: `ours/docs/platform-review/x.md` |
+| `TUMBLR_CLIENT_ID`, `TUMBLR_CLIENT_SECRET` | Tumblr (no review; 250 posts a day per user). Pack: `ours/docs/platform-review/more-platforms.md` |
 | `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | Twitch (chat messages and announcements in the owner's own channel). Not offered yet |
 | `KICK_CLIENT_ID`, `KICK_SECRET` | Kick (chat messages in the owner's own channel). Not offered yet |
 | `DRIBBBLE_CLIENT_ID`, `DRIBBBLE_CLIENT_SECRET` | Dribbble (shots). Not offered yet |
@@ -106,7 +106,7 @@ How to get these: `PLATFORM_APPROVALS.md`.
 ### Leave unset in production
 These are upstream or third-party extras we haven't chosen to use. Leaving them unset disables the feature.
 
-- **Billing:** `STRIPE_*`, `REVENUECAT_*`, `FEE_AMOUNT`. Milestone 7 decides. Note that **without `STRIPE_PUBLISHABLE_KEY` all plan limits are off**.
+- **Upstream billing:** `STRIPE_*`, `REVENUECAT_*`, `FEE_AMOUNT`. Note that **without `STRIPE_PUBLISHABLE_KEY` upstream's plan limits are off**. Our own billing uses `OURS_STRIPE_*`, `OURS_BILLING_MODE` and the Autumn settings instead (`ours/README.md`, "Plans and usage").
 - **AI:** `OPENAI_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `TAVILY_API_KEY`. Setting `OPENAI_API_KEY` turns on upstream's AI features, including the agent that can schedule posts directly. Keep it unset until our approval-first AI milestones decide how to handle those features.
 - **Analytics and tracking:** `NEXT_PUBLIC_GTM_ID`, `NEXT_PUBLIC_FACEBOOK_PIXEL`, `FACEBOOK_PIXEL_ACCESS_TOKEN`, `DATAFAST_*`, `CHATBASE_TOKEN`, `LEADJOURNEY_*`. Add only with our own accounts and a cookie notice (UK GDPR / PECR).
 - **Other third-party features:** `NEXT_PUBLIC_POLOTNO` (needs our own commercial licence), `RUNPOD_*`, `DEEPGRAM_API_KEY`, `TRANSLOADIT_*`, `DUB_*` / `SHORT_IO_*` / `KUTT_*` / `LINK_DRIP_*`, `NEYNAR_*`, `HUBSPOT_*`, `MCP_*`, `OPENAI_OAUTH_CLIENT_ID`, `APPLE_*`, `GITHUB_CLIENT_*`, `POSTIZ_GENERIC_OAUTH` and `POSTIZ_OAUTH_*`.
@@ -123,16 +123,9 @@ These are upstream or third-party extras we haven't chosen to use. Leaving them 
 - `TZ` can be set on the container. Scheduling uses each user's own timezone setting, so leave `TZ=UTC` on servers and set **Europe/London** as the user default in the app. Milestone 1a records where that is possible.
 - Back up both the app Postgres and (if self-hosted) the Temporal Postgres. Losing Temporal's database loses scheduled-but-unsent posts' timers. The posts stay in the app database. Upstream also has a `missing.post.workflow` that searches for missed posts.
 
-## Before the first deploy (checklist)
+## Before each release
 
-- [ ] Final domain chosen and `FRONTEND_URL` fixed (OAuth callbacks depend on it)
-- [ ] Our image built from a pushed, tagged commit
-- [ ] Managed Postgres and Redis provisioned in the UK or EU, with backups on
-- [ ] Temporal Cloud namespace or self-hosted Temporal running
-- [ ] R2 bucket and keys
-- [ ] Email domain verified (SPF, DKIM, DMARC)
-- [ ] `ENCRYPTION_KEY` generated and stored in a password manager
-- [ ] `DISABLE_REGISTRATION=true` until launch
-- [ ] Platform credentials added as each approval lands
-- [ ] `SANDBOX_CHANNEL_ENABLED` set deliberately (off unless it's a demo environment)
-- [ ] `OURS_REAL_CHANNEL_POSTS` set deliberately (on only after a test post on each live platform)
+The first deploy is done (16/11/2026), so its one-off checklist is gone (it is in git history). Follow the release checklist in `ours/deploy/cloudflare/README.md`: a finished database backup, no post due, `pnpm run deploy`, then wait for the container change-over and check the live site. Two settings still need a deliberate choice whenever they change:
+
+- [ ] `SANDBOX_CHANNEL_ENABLED` (off unless it's a demo environment)
+- [ ] `OURS_REAL_CHANNEL_POSTS` (on only after a test post on each live platform)

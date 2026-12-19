@@ -124,7 +124,7 @@ jq -r .web.client_secret ~/Downloads/client_secret_*.json | gh secret set GOOGLE
 rm ~/Downloads/client_secret_*.json
 ```
 
-The next "Deploy to Cloudflare (ours)" run sends both to the Worker (`WORKER_GOOGLE_GMB_*` in the workflow). The provider reads `GOOGLE_GMB_CLIENT_ID` and `GOOGLE_GMB_CLIENT_SECRET` (and falls back to `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`, which we don't set).
+The "Deploy to Cloudflare (ours)" workflow sends both to the Worker (`WORKER_GOOGLE_GMB_*`) once GitHub Actions works again for this fork (disabled since 18/12/2026). Until then, put them on the Worker with `pnpm exec wrangler secret put` in `ours/deploy/cloudflare`. The provider reads `GOOGLE_GMB_CLIENT_ID` and `GOOGLE_GMB_CLIENT_SECRET` (and falls back to `YOUTUBE_CLIENT_ID` / `YOUTUBE_CLIENT_SECRET`, which we don't set).
 
 
 ## Application answers (draft)

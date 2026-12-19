@@ -4,7 +4,7 @@ How Kanosena complies with the GNU Affero General Public License v3 that upstrea
 
 - Upstream: https://github.com/gitroomhq/postiz-app, licence **AGPL-3.0** (`LICENSE`, and `"license": "AGPL-3.0"` in `package.json`).
 - Our fork: https://github.com/calvin22580/postiz-app (public).
-- Based on upstream release **v2.26.0**.
+- Based on upstream release **v2.30.0** (the current baseline is always the first line of `UPSTREAM_PATCHES.md`).
 
 ## Why AGPL matters for a hosted service
 
@@ -31,7 +31,7 @@ Status key: ✅ in place · ⬜ to do before launch. Items marked "(1a)" were de
 ### Marking what we changed (section 5a)
 AGPL section 5(a) requires modified files to "carry prominent notices stating that you modified it, and giving a relevant date".
 - ✅ Rule in place: every upstream file we touch carries an `OURS (YYYY-MM-DD): <reason>` comment (`FORK_RULES.md`, additive-only rule 2).
-- ✅ `UPSTREAM_PATCHES.md` lists every modified upstream file, with the date and reason. Current entry: `CLAUDE.md`.
+- ✅ `UPSTREAM_PATCHES.md` lists every modified upstream file, with the date and reason. `ours/scripts/upstream-patches.spec.ts` fails our unit tests when a changed upstream file has no row or no dated marker.
 - ✅ (1a) The rebrand and sandbox edits are listed in `UPSTREAM_PATCHES.md`, each with an `OURS` marker.
 - ✅ Our new files are clearly ours by location (our own directories), and are released under AGPL-3.0 with the rest of the work.
 - ⬜ Add a line to our `README.md` stating that this is a modified version of Postiz and pointing at `UPSTREAM_PATCHES.md`.

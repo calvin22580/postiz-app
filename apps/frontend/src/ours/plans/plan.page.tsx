@@ -26,12 +26,20 @@ import {
 // calendar dates (YYYY-MM-DD), not instants
 const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
 
+// OURS (2026-12-19): the plain symbol (£29, €29, $29), as the currency is
+// named in words where it matters (currencyName)
 const money = (pence: number, pricing: PlanOverview['pricing']) =>
   new Intl.NumberFormat(pricing.locale, {
     style: 'currency',
     currency: pricing.currency,
+    currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: pence % 100 === 0 ? 0 : 2,
   }).format(pence / 100);
+
+// OURS (2026-12-19): the currency the server prices in, for "renews monthly
+// in pounds sterling"; any other one by its code
+const CURRENCY_NAMES: Record<string, string> = { GBP: 'pounds sterling', EUR: 'euros', USD: 'US dollars' };
+const currencyName = (pricing: PlanOverview['pricing']) => CURRENCY_NAMES[pricing.currency] ?? pricing.currency;
 
 // "£79 a month", plus the VAT line when VAT is charged
 const Price: FC<{ pence: number; pricing: PlanOverview['pricing'] }> = ({ pence, pricing }) => (
@@ -487,8 +495,9 @@ const Plans: FC<{
   locked: boolean;
   onChanged: (next: PlanOverview) => void;
   onSwitched: () => void;
-}> = ({ data, locked, onChanged, onSwitched }) => {
-  const { choose, busy, message } = usePlanChange(data, onChanged, onSwitched);
+  onStale?: () => void;
+}> = ({ data, locked, onChanged, onSwitched, onStale }) => {
+  const { choose, busy, message } = usePlanChange(data, onChanged, onSwitched, onStale);
   const sandbox = data.billing.mode === 'autumn-sandbox';
   const contact = legalFacts().contactEmail;
   const cards = sandbox ? data.plans.filter((card) => isTestPlan(card.key)) : data.plans;
@@ -526,9 +535,9 @@ const Plans: FC<{
           {sandbox
             ? 'These monthly prices are for comparison only. Changing your test plan won’t cost you anything.'
             : schedulerTest(data)
-              ? 'Monthly test prices in US dollars. Scheduling limits are provisional. These plans don’t include AI writing.'
+              ? `Monthly test prices in ${currencyName(data.pricing)}. Scheduling limits are provisional. These plans don’t include AI writing.`
               : data.scheduler
-                ? 'Standard renews monthly in US dollars. It covers scheduling your own posts without AI writing.'
+                ? `Standard renews monthly in ${currencyName(data.pricing)}. It covers scheduling your own posts without AI writing.`
                 : 'Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing is ever posted without your approval.'}
         </p>
       </div>
@@ -644,6 +653,7 @@ const BusinessPlan: FC<{
       locked={confirming}
       onChanged={(next) => mutate(next, { revalidate: false })}
       onSwitched={() => setSwitched(true)}
+      onStale={() => mutate()}
     />
   );
 

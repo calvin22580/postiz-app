@@ -2,14 +2,17 @@
 // in plan.stripe.ts, under our own env names (OURS_STRIPE_*), never
 // upstream's STRIPE_* names, which switch on upstream's billing screens and
 // limits.
-import type { BillingMode, PlanDefinition } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import type { BillingChoice, BillingMode, PlanDefinition, PlanPrices } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 
 export type PlanChangeResult =
   // the plan applies straight away
   | { status: 'changed' }
   // send the owner to a checkout page; the plan changes when payment succeeds
-  | { status: 'redirect'; url: string };
+  | { status: 'redirect'; url: string }
+  // OURS (2026-12-19): the provider's customer is already billed in this
+  // currency, which isn't the one asked for. Nothing was opened.
+  | { status: 'currency'; currency: string };
 
 // what we already know about the organisation's billing (ours_plan_subscription)
 export interface CurrentBilling {
@@ -134,13 +137,21 @@ export interface PlanPaymentProvider {
   // isn't given out
   // OURS (2026-12-18): reference names our record on the page, so a page
   // that was made but never tied to its record can still be found.
+  // OURS (2026-12-19): price: the currency and monthly amount the owner was
+  // shown (plans.config.ts chooseBillingCurrency). A new page charges exactly
+  // that, or doesn't open.
   changePlan(
     orgId: string,
     plan: PlanDefinition,
     current: CurrentBilling | null,
     email?: string,
-    openCheckout?: () => Promise<BindCheckout>
+    openCheckout?: () => Promise<BindCheckout>,
+    price?: BillingChoice
   ): Promise<PlanChangeResult>;
+  // OURS (2026-12-19): what the plan costs a month in each currency the
+  // provider can charge it in, read fresh or from a few minutes ago. null
+  // when that can't be read or doesn't match the plan.
+  prices?(plan: PlanDefinition): Promise<PlanPrices | null>;
   // OURS (2026-12-18): instead of a second payment page: the one already
   // open for the organisation, read fresh. owns: whether a page (by the
   // provider's id, or the record reference it carries) is on record and

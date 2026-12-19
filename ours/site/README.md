@@ -126,7 +126,7 @@ footer. The words are written once, in the app; these are copies, so:
 - After editing any legal page in the app, run
   `node ours/site/build-pages.mjs` and commit the output. The unit test
   `ours/site/pages/legal.spec.ts` fails while the copies are out of date.
-- Then deploy both: the app ("Deploy to Cloudflare (ours)") and this site,
+- Then deploy both: the app (`pnpm run deploy` in `ours/deploy/cloudflare`) and this site,
   so the two addresses say the same thing.
 - Why two addresses: Google's brand verification wants the homepage and its
   privacy policy on the same static site, away from any sign-in screen. The
@@ -231,17 +231,19 @@ Then open http://localhost:8787.
 
 ## Deploy
 
-Run the **"Deploy homepage (ours)"** workflow on `main` (Actions tab). It uses
-the same `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets
-as the app deploy and takes under a minute. The token needs Workers Scripts
-Edit and Workers Routes Edit on the `kanosena.com` zone (the app deploy
-already needs both).
-
-Or from a machine with Wrangler logged in:
+From a machine with Wrangler logged in:
 
 ```sh
 cd ours/site && npx wrangler@4.162.0 deploy
 ```
+
+<!-- OURS (2026-12-19): GitHub Actions is disabled on this fork since 18/12/2026. -->
+The **"Deploy homepage (ours)"** workflow on `main` (Actions tab) does the same
+in under a minute, once GitHub runs this fork's workflows again (since
+18/12/2026 it answers "Actions has been disabled for this repository"). It uses
+the same `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets
+as the app deploy. The token needs Workers Scripts Edit and Workers Routes Edit
+on the `kanosena.com` zone (the app deploy already needs both).
 
 The first deploy attaches the `kanosena.com` and `www.kanosena.com` custom
 domains, which adds their DNS records. The existing email records (iCloud MX,

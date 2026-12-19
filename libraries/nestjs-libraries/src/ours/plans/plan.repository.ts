@@ -284,6 +284,41 @@ export class PlanRepository {
     });
   }
 
+  // OURS (2026-12-19): the currency kept for the organisation, and whether
+  // it has ever started a payment (a subscription, or a payment page record),
+  // which before currencies were kept was always in the price's own.
+  billingCurrency(orgId: string) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const row = await tx.oursPlanSubscription.findUnique({
+        where: { organizationId: orgId },
+        select: { billingCurrency: true, paymentProvider: true, externalId: true },
+      });
+      const history = !!row && (row.paymentProvider !== 'none' || !!row.externalId ||
+        !!(await tx.oursCheckoutReservation.count({ where: { organizationId: orgId }, take: 1 })));
+      return { stored: row?.billingCurrency ?? null, history };
+    });
+  }
+
+  // OURS (2026-12-19): keeps the currency of the organisation's first
+  // checkout. An earlier one stays. Answers the currency now kept.
+  async keepBillingCurrency(orgId: string, currency: string) {
+    await this._plan.model.oursPlanSubscription.updateMany({
+      where: { organizationId: orgId, billingCurrency: null },
+      data: { billingCurrency: currency },
+    });
+    return (await this._plan.model.oursPlanSubscription.findUnique({
+      where: { organizationId: orgId }, select: { billingCurrency: true },
+    }))?.billingCurrency ?? null;
+  }
+
+  // OURS (2026-12-19): the provider says the organisation's customer is
+  // billed in this currency, so it is the one kept from now on.
+  async setBillingCurrency(orgId: string, currency: string) {
+    await this._plan.model.oursPlanSubscription.updateMany({
+      where: { organizationId: orgId }, data: { billingCurrency: currency },
+    });
+  }
+
   // OURS (2026-12-15): a signed completion can bind a subscription before
   // its first bill is clear. This read never grants access or settles a page.
   // A conflict must not be mistaken for permission to start another Checkout.

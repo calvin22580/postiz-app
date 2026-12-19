@@ -151,7 +151,7 @@ disputes aren't read at all, so access isn't taken back.
 
 ### Selling Standard (new payment pages)
 
-Standard ($29.00 a month) is sold on hosted only when it is recognised (above)
+Standard (29 a month in USD, or in GBP or EUR, below) is sold on hosted only when it is recognised (above)
 and all of these hold. Any one missing closes checkout and changes nothing for
 existing subscribers:
 
@@ -187,6 +187,8 @@ In the Stripe account the key belongs to, in the same mode as the key:
    `ours_plan_scheduler_standard_monthly`. Don't move the lookup key to
    another price while anyone subscribes; a renewal on an unknown price goes
    to the review list (`price-not-recognised`).
+   To sell in pounds and euros too, give that same price currency options
+   (below) and set `OURS_STANDARD_CURRENCIES`.
 2. A webhook endpoint for `POST /api/ours/stripe/webhook` on the app host,
    API version 2026-02-25.clover, with exactly these events:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
@@ -203,6 +205,81 @@ In the Stripe account the key belongs to, in the same mode as the key:
    what checkout and the portal already use, because the app now cancels a
    subscription after a full refund or lost dispute. Confirm in the test-mode
    rehearsal that the cancel succeeds with the key you will use.
+
+### Standard in pounds and euros
+
+Standard is 29 USD, 29 GBP and 29 EUR a month. Stripe holds the amounts: one
+price, USD by default, with
+[currency options](https://docs.stripe.com/payments/checkout/localize-prices/manual-currency-prices)
+for GBP and EUR. The app reads them from Stripe and never from its own code.
+With `OURS_STANDARD_CURRENCIES` unset everything stays in USD, as before.
+
+1. Add the options to the Standard price, in the sandbox first and in live
+   mode only when live sales are approved. Do it before setting the variable.
+   - Dashboard: Product catalogue, Standard, the monthly price
+     (`ours_plan_scheduler_standard_monthly`), Edit price, "Add currency".
+     Add GBP 29.00 and EUR 29.00 and save. Keep the same tax behaviour as
+     the USD amount ("Include tax in price" set the same way).
+   - API: `POST /v1/prices/{price id}` with
+     `currency_options[gbp][unit_amount]=2900`,
+     `currency_options[gbp][tax_behavior]=<the price's tax_behavior>`, and
+     the same two for `eur`. Don't create a new price, and don't move the
+     lookup key.
+   - Check: `GET /v1/prices/{price id}?expand[]=currency_options` lists
+     `gbp` and `eur`, each `unit_amount` 2900 with the price's
+     `tax_behavior`, and no `custom_unit_amount` or `tiers`.
+2. Set `OURS_STANDARD_CURRENCIES=gbp,eur,usd` (a Worker `var`; the deploy
+   gate doesn't check it). It lists the currencies a new business may be
+   offered. The price's own currency is always allowed.
+
+Which currency a business sees and pays in, in this order:
+
+1. The currency of its Stripe customer, if it has one. Stripe allows one
+   currency per customer for subscriptions, so an existing USD subscriber
+   stays in USD.
+2. The currency recorded for the business (`billingCurrency` on
+   `OursPlanSubscription`), written when it first asks for Standard's payment
+   page. After that it changes only to match the Stripe customer's currency
+   (1).
+3. Its country, from Cloudflare's `CF-IPCountry`: the UK, Jersey, Guernsey
+   and the Isle of Man get GBP, the euro countries get EUR, everywhere else
+   gets the price's own currency. A business that has had a Stripe
+   customer, a subscription or a payment page before this change gets the
+   price's own currency too.
+
+`/plan` and the payment page always show the same currency and amount: the
+page carries what `/plan` showed, and the app refuses (409, "The price has
+changed…") when that no longer matches. The page then reloads with the
+current price.
+
+If a listed currency has no usable option in Stripe (missing, a different
+tax behaviour, a custom amount), new businesses that would get it see and
+pay the price's own currency instead and the app logs a warning
+(`Standard has no usable gbp price`). A business already recorded in that
+currency, or a Stripe customer in it, gets no payment page until the option
+is fixed. Every payment is checked against the option for the
+subscription's own currency: a GBP invoice must be exactly the GBP option
+amount, and any other currency or amount goes to the review list
+(`price-not-recognised`, `period-line`, `invoice-identity`) instead of
+giving access.
+
+**Stopping or changing currencies once anyone has paid in one.** Treat GBP
+and EUR like the recognition locks: roll forward only.
+
+- To stop offering GBP or EUR to new businesses, set
+  `OURS_STANDARD_CURRENCIES=usd`. Never unset it: with it unset, existing
+  GBP and EUR subscribers are shown "$29 in US dollars" and a returning GBP
+  customer can't open a payment page.
+- Never remove a currency option, change its amount or change its tax
+  behaviour while any subscription is billed in it. Renewals in that
+  currency would no longer match and go to review, and the customer loses
+  access. To change a price, make a new price and move subscribers
+  deliberately.
+- A business held to a currency (by Stripe or by its first checkout) whose
+  option is missing is offered no payment page rather than a different
+  currency. Fix the option in Stripe.
+- Checkout turns Stripe's Adaptive Pricing off, so a visitor is always
+  charged the currency and amount shown on `/plan`, never a converted price.
 
 ### What the app then does
 
@@ -322,10 +399,22 @@ says.
    ```
 
    It must print `Release gate passed: standard-test-sales`. Then sign in as
-   a pilot business and open `/plan`: it must offer Standard at $29 with the
-   "Test payments" notice. If it doesn't, the stored key isn't in test mode
-   (the app then neither sells nor recognises): close sales as in the
-   emergency steps and fix the key before going on.
+   a pilot business and open `/plan`: it must offer Standard at 29 in the
+   business's currency (£29 from the UK with `OURS_STANDARD_CURRENCIES` set,
+   $29 without it) with the "Test payments" notice. If it doesn't, the
+   stored key isn't in test mode (the app then neither sells nor
+   recognises): close sales as in the emergency steps and fix the key before
+   going on.
+
+   Currency check, when `OURS_STANDARD_CURRENCIES` is set: use a pilot
+   business that has never opened a payment page, signed up with an email
+   ending `+location_GB` (for example `tester+location_GB@example.com`;
+   Stripe's test Checkout then behaves as if the buyer is in the UK), and
+   open the app from a UK connection (the app reads the country from the
+   connection, not the email). `/plan` must show £29 a month (with "+ VAT"
+   when VAT registered), and choosing Standard must open a Checkout page
+   showing £29.00. Back on `/plan`, still £29. Repeat from a euro-country
+   connection for €29 if a second pilot business is spare.
 5. Rehearse with a pilot business and a test card: buy, renew (test clock),
    fail a renewal, fully refund, lose a dispute. Check access, the cancel in
    Stripe, the review list and the email each time. Confirm with a test clock
@@ -379,7 +468,8 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    ```
 
    It must print `Release gate passed: standard-live-sales`. Then sign in as
-   a pilot business and open `/plan`: it must offer Standard at $29 with no
+   a pilot business and open `/plan`: it must offer Standard at 29 in its
+   currency with no
    "Test payments" notice. If it shows the notice or no offer, close sales at
    once as in the emergency steps and check the key before anyone pays.
 
@@ -514,7 +604,8 @@ organisation id, Stripe test customer and subscription ids in the QA run.
    `"OURS_STANDARD_TEST_SALES": "true"` and set `"OURS_TRIAL_ONLY": "false"`.
    Merge, then `STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy`. It must
    print `standard-test-sales`. `/auth` no longer offers the trial; the
-   tester's `/plan` offers Standard at $29 with the "Test payments" notice.
+   tester's `/plan` offers Standard at 29 in its currency (£29 from the UK
+   with `OURS_STANDARD_CURRENCIES` set) with the "Test payments" notice.
 4. Buy: the tester chooses Standard and pays with the test card
    4242 4242 4242 4242 (any future expiry, any CVC). Back on `/plan` the plan
    is Standard with its paid-through date. Stripe test mode shows one active
@@ -555,7 +646,8 @@ organisation id, Stripe test customer and subscription ids in the QA run.
    ```
 
    It must print `first-five+standard-live-sales`. With the customer, check
-   `/plan` offers Standard at $29 without the "Test payments" notice before
+   `/plan` offers Standard at 29 in their currency (£29 for a UK business
+   with `OURS_STANDARD_CURRENCIES` set) without the "Test payments" notice before
    they pay; if it shows the notice or no offer, close sales at once.
 5. After the payment: the plan is active, Stripe live mode shows the
    subscription, no review entry. From here the live lock and recognition stay.
@@ -582,7 +674,8 @@ configuration closes new checkout with this flag. Autumn retains its own
 catalogue. Registration, trial admission and deployment settings do not change.
 
 The same Plan and usage screen and `PUT /ours/plan` serve both catalogues.
-The API's existing `monthlyPence` field holds cents when currency is USD.
+The API's existing `monthlyPence` field holds the amount in the currency's
+smallest unit (cents for USD, pence for GBP, cents for EUR).
 Use one fixed, licensed monthly price per product, quantity one. Never
 reuse the legacy Pro price or switch portal.
 
