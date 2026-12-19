@@ -1,6 +1,7 @@
 // OURS (2026-12-16): offline rehearsal. No Temporal or Cloudflare connection.
+// OURS (2026-12-18): exercises the unwired prototype entry, not the deployed index.ts.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppContainer } from './src/index';
+import { AppContainer } from './src/maintenance.worker';
 import type { SettlementAuthority } from './src/maintenance';
 
 vi.mock('cloudflare:workers', () => ({

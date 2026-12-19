@@ -6,6 +6,12 @@ before any hosted change. There is no independent dispatch fence, settlement
 service or verified rollback pair here. The split-queue sequence below applies
 only to separately controlled fleets and cannot bootstrap the combined worker.
 
+<!-- OURS (2026-12-18): state of the tree, not a clearance. -->
+Since 18/12/2026 the maintenance controller is out of the deploy path and the
+hosted image deploys by replacing the container, as before 16/12/2026 (see
+[deploy/cloudflare/README.md](deploy/cloudflare/README.md)). That path has no
+dispatch fence, drain or settlement check. The gaps named above remain open.
+
 The two queues can run different binaries. The provider queue runs `postComment`,
 while `main` runs `updatePost` and `changeState`. A missing parent ID now raises the
 existing terminal comment error. No new skipped result crosses queues. An old

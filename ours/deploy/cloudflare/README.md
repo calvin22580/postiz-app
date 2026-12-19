@@ -1,10 +1,12 @@
 # Cloudflare deployment (OURS)
 
-<!-- OURS (2026-12-16): pre-deployment safety interlock. -->
-**Deployment blocked.** This branch contains an offline maintenance prototype.
-The [maintenance runbook](maintenance.md) supersedes all deployment, cold-start,
-restart and rollback instructions below. No independent settlement authority
-is provisioned. The commands below describe the previous deployment only.
+<!-- OURS (2026-12-18): the maintenance prototype is out of the deploy path. -->
+The Worker, container start and deploy commands below are the live ones. The
+[maintenance controller](maintenance.md) is an offline prototype kept in
+`src/maintenance.ts` and `src/maintenance.worker.ts`. It is not deployed, and
+`check-maintenance.mjs` refuses any deploy that wires it back in. Before a
+release read [rollback.md](rollback.md): back up the database first, and never
+roll back by redeploying an older commit as it is.
 
 Runs the app on Cloudflare Containers at `https://app.kanosena.com`. The plan and costs are in `deployment-plan.md` in the project files.
 
@@ -20,6 +22,7 @@ container ─▶ R2 bucket tidepost-media-eu (media.kanosena.com for new uploads
 
 - **One container, on 24/7.** A cron trigger calls the Durable Object every minute. It starts the container if it isn't running (first deploy, crash, Cloudflare host restart). After a deploy, it replaces the container when the image or any var or secret has changed, so a rotated key takes effect within a minute or two.
 - **Nothing important lives on the container's disk.** The disk is wiped on every restart. Data lives in Postgres, scheduled posts in Temporal Cloud, and media in R2.
+- **Start-up:** `start.sh` runs the pinned schema push (`prisma-push.sh`, Prisma 6.5.0 from the image, no download), then starts the three apps under PM2, which restarts one that crashes. If the push fails, no app starts and visitors keep seeing the holding page.
 - **Cold start:** about 2 to 5 minutes, covering the schema push and three Node apps. Until it's ready, visitors see a "Just a moment" page that refreshes itself.
 - **Size:** 1 vCPU, 3 GiB memory, 16 GB disk (`INSTANCE` in `src/index.ts`). The app uses about 2 GiB of memory. The disk must be at least the image size (about 8 GB). Changing the size replaces the running container within a minute or two of the deploy, like a changed secret.
 - **Redis** holds a cache and short-lived upload sessions in memory. A restart only interrupts uploads that are in progress.
@@ -70,6 +73,18 @@ pnpm run deploy                             # builds the image (needs about 4 GB
 ```
 
 Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (the Worker redirects the old one to `FRONTEND_URL`). After deploying, the cron replaces the running container within a minute or two, then the cold start runs.
+
+`pnpm run deploy` and the GitHub workflow both run `check-maintenance.mjs` first (so does Wrangler's own build step).
+
+### A closed deploy (no trial wave, no live payments)
+
+This is the ordinary release. In the workflow leave both confirmations unticked. `check-controlled-trial.py` must print `closed`, which needs `OURS_PUBLIC_TRIALS=false`, `OURS_PUBLIC_TRIAL_CAP=0`, `OURS_TRIAL_ONLY=true` and `DISABLE_REGISTRATION=true` in `wrangler.jsonc`, as committed.
+
+- Repository secrets the workflow needs: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Every other repository secret in the table below is optional and is sent only if set.
+- Worker secrets that must already exist (`secrets.required` in `wrangler.jsonc`; the deploy refuses without them): `JWT_SECRET`, `ENCRYPTION_KEY`, `DATABASE_URL`, `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ACCESS_KEY`, `CLOUDFLARE_SECRET_ACCESS_KEY`.
+- Checkout stays closed because `OURS_TRIAL_ONLY=true` refuses every plan change, whatever Stripe settings exist. With no `OURS_STRIPE_SECRET_KEY` or no `OURS_STRIPE_WEBHOOK_SECRET` billing is `off` as well. A live key is ignored unless `OURS_STRIPE_ALLOW_LIVE=true`.
+- The deploy replaces the running container within a minute or two, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first (the unprovisioned controls in [maintenance.md](maintenance.md) and `ours/instagram-worker-rollout.md` were meant to). Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
+- A deploy leaves Worker secrets it does not send as they are, and the closed path does not read the stored list. Before the release, check the names once with `pnpm exec wrangler secret list` (names only, no values): none of `OURS_STRIPE_ALLOW_LIVE`, `OURS_REAL_CHANNEL_POSTS`, `OURS_ALLOW_DIRECT_POSTING`, `OURS_SCHEDULER_STANDARD_MODE`, `OURS_OWNER_INVITE`, `OURS_MANAGED_BOOT` or any `OURS_TRIAL_*` name may be stored on the Worker.
 
 - Logs: `pnpm run logs` for the Worker. Container logs are in the Cloudflare dashboard under Workers → Containers.
 - Type check after changing `wrangler.jsonc`: `pnpm run types && pnpm run check`
