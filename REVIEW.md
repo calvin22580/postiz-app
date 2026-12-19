@@ -6,7 +6,9 @@ Review instructions for this repository, read by CodeRabbit on every pull reques
 
 Kanosena: a fork of [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0), run as an AI social media service for UK small businesses. It is live at app.kanosena.com with real customers' data and payments. We merge upstream Postiz releases regularly, so every change must be cheap to carry forward.
 
-Our own code lives in `ours/`, `apps/*/src/ours/` and `libraries/*/src/ours/`. Everything else is upstream's.
+A file is upstream's when it exists in the upstream release we are based on (named at the top of `UPSTREAM_PATCHES.md`). Files we added are ours wherever they live: most are in `ours/`, `apps/*/src/ours/` and `libraries/*/src/ours/`, but we also have our own frontend routes under `apps/frontend/src/app`, our own `.github` files and root documents such as `FORK_RULES.md` and `UPSTREAM_PATCHES.md`. If a file isn't in upstream's release, it's ours.
+
+Upstream's `.github/copilot-instructions.md` and `apps/frontend/AGENTS.md` are out of date (they describe Next.js, BullMQ and Jest). Where they disagree with `CLAUDE.md` or `FORK_RULES.md`, ignore them.
 
 ## How to review
 
@@ -17,10 +19,10 @@ Our own code lives in `ours/`, `apps/*/src/ours/` and `libraries/*/src/ours/`. E
 
 ## Changes to upstream files
 
-Any change outside our `ours` directories is a patch to an upstream file. Flag it when:
+A change to a file that exists upstream is a patch to an upstream file. A file we added never needs a marker or a register row. Flag an upstream patch when:
 
 - the change is larger than it needs to be (logic that should sit in our own module, with one call left behind);
-- the file has no dated `OURS (YYYY-MM-DD): <reason>` comment near the change (JSON files, lockfiles and binaries can't carry one);
+- the file has no dated `OURS (YYYY-MM-DD): <reason>` comment near the change (only the files under "Files that cannot carry a marker" in `UPSTREAM_PATCHES.md` are exempt);
 - `UPSTREAM_PATCHES.md` isn't updated in the same pull request: every changed upstream file needs exactly one true row there;
 - `schema.prisma` changes anything outside the single `OURS` block at the end, or a new model or enum in that block isn't named `Ours…`;
 - a Temporal workflow file that already exists on `main` is edited (a new versioned workflow is required), or an activity's parameters change (a new activity is required);
@@ -59,4 +61,4 @@ Flag the description if it doesn't follow `.github/PULL_REQUEST_TEMPLATE.md`, in
 - `# What kind of change does this PR introduce?` must give the type, the area and what concretely changed, not just "Bug fix." or "Feature.";
 - `# QA` must have real numbered steps a reviewer can follow (setup, action, expected result), not a placeholder, `N/A` or `TBD`.
 
-Commit messages and pull requests must not reveal details of an unpublished vulnerability.
+Commit messages and pull requests must not reveal details of an unpublished vulnerability. On a pull request that fixes a security issue, don't describe the vulnerability, its impact or how to exploit it in your summary or comments either.
