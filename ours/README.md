@@ -64,8 +64,8 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
    - `pnpm exec vitest run --config ours/vitest.config.mts`, once without a
      database and once with the test databases. Without these opt-in
      variables the suites that need them skip silently:
-     `OURS_PLAN_TEST_DATABASE_URL`, `OURS_TRIAL_CODE_TEST_DATABASE_URL` and
-     `OURS_ADMISSION_TEST_DATABASE_URL` (disposable PostgreSQL databases),
+     `OURS_PLAN_TEST_DATABASE_URL` and `OURS_TRIAL_CODE_TEST_DATABASE_URL`
+     (disposable PostgreSQL databases),
      `OURS_TEST_REDIS_URL` (a disposable Redis), and
      `OURS_CALENDAR_TEST_SOCKET`, `OURS_CHECKOUT_TEST_SOCKET`,
      `OURS_CONNECTOR_TEST_SOCKET` and `OURS_FACEBOOK_TEST_SOCKET` (a private
@@ -354,9 +354,9 @@ A pretend channel for testing and demos without platform approvals.
 
 ## More platforms (hidden until approved)
 
-Upstream's YouTube, Pinterest and Bluesky channels are ready to switch on,
-each still in `HIDDEN_PROVIDERS`. Two are swapped for ours by one marked line
-each in `integration.manager.ts`:
+Upstream's YouTube and Pinterest channels are ready to switch on, each still
+in `HIDDEN_PROVIDERS`. Bluesky is switched on (19/12/2026). YouTube and
+Bluesky are swapped for ours by one marked line each in `integration.manager.ts`:
 
 - `ours/youtube/youtube.provider.ts`: asks Google for three scopes only
   (`userinfo.profile`, `youtube.readonly`, `youtube.upload`), the set we put

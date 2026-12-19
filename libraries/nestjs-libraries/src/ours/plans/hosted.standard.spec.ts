@@ -84,7 +84,6 @@ describe('the sales switches', () => {
       aiSpendUsd: async () => 0,
       billingForManagement: async (): Promise<null> => null,
       schedulerCheckoutState: async () => 'ready',
-      hostedPilot: () => ({}),
     };
     const plans = new PlanService(repo as never, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never);
     expect(await plans.overview('org-1', true)).toMatchObject({
@@ -808,7 +807,6 @@ describe('Standard in the organisation’s currency', () => {
         billingForManagement: async (): Promise<null> => null,
         schedulerCheckoutState: async () => 'ready',
         billingCurrency: vi.fn(async () => billing),
-        hostedPilot: () => ({}),
       };
       return { repo, plans: new PlanService(repo as never, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never) };
     };

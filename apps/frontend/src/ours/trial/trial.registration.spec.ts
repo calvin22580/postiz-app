@@ -124,7 +124,6 @@ const fillCompleteForm = (values: {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubEnv('OURS_TRIAL_TEST_UNTIL', undefined);
   vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', undefined);
   mock.fetch.mockReset();
   mock.internalFetch.mockReset();
@@ -160,83 +159,6 @@ describe('flag gating for /auth/trial and /auth', () => {
     }
   });
 
-  // OURS (2026-12-17): exercise the real server decision and the client shortcut together.
-  async function openPrivateForm() {
-    enablePublicTrials();
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '2');
-    vi.stubEnv('OURS_TRIAL_PILOT_APPROVED', 'true');
-    vi.stubEnv('OURS_HOSTED_TRIAL_GUARD', 'true');
-    vi.stubEnv('OURS_TRIAL_CODE_CAP', '8');
-    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', new Date(Date.now() + 60000).toISOString());
-    mock.internalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ open: true }) });
-    render(await TrialPage());
-    expect(screen.getByTestId('trial-signup')).toBeTruthy();
-  }
-
-  it('reads private admission afresh and hides the form on closure or lookup failure', async () => {
-    await openPrivateForm();
-    expect(mock.internalFetch).toHaveBeenCalledWith('/auth/trial/admission',
-      expect.objectContaining({ cache: 'no-store', redirect: 'error' }));
-    cleanup();
-    mock.internalFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ open: false }) })
-      .mockResolvedValueOnce({ ok: false, json: async () => ({ open: true }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ open: 'true' }) })
-      .mockRejectedValueOnce(new Error('offline'));
-    for (let i = 0; i < 4; i++) await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
-  });
-
-  it('resumes after reload and Change email without a send or inbox lookup', async () => {
-    await openPrivateForm();
-    const enterEmail = () => fireEvent.change(screen.getByLabelText('Email address'), {
-      target: { value: 'owner@example.invalid' },
-    });
-    const resume = () => fireEvent.click(screen.getByRole('button', { name: 'I already have a code' }));
-    enterEmail();
-    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) });
-    await act(async () => { document.querySelector('form')!.requestSubmit(); });
-    expect(screen.getByLabelText('Verification code')).toBeTruthy();
-    cleanup();
-    await openPrivateForm();
-    expect(document.body.innerHTML).not.toContain('owner@example.invalid');
-    resume();
-    expect(document.activeElement).toBe(screen.getByLabelText('Email address'));
-    expect(screen.getByText('Enter your email address.')).toBeTruthy();
-    enterEmail();
-    resume();
-    fillCompleteForm({ code: '00123456' });
-    fireEvent.click(screen.getByRole('button', { name: 'Change email' }));
-    resume();
-    expect((screen.getByLabelText('Verification code') as HTMLInputElement).value).toBe('');
-    expect(mock.internalFetch).toHaveBeenCalledTimes(2);
-    expect(mock.fetch).toHaveBeenCalledTimes(1);
-    const values = { code: '00123456', company: 'Fictional Ltd', password: 'secret-password' };
-    fillCompleteForm(values);
-    mock.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
-    await act(async () => { document.querySelector('form')!.requestSubmit(); });
-    expect(mock.fetch).toHaveBeenCalledTimes(2);
-    expect(mock.fetch.mock.calls[1][0]).toBe('/auth/trial/complete');
-    expect(JSON.parse(mock.fetch.mock.calls[1][1].body)).toEqual({ email: 'owner@example.invalid', ...values });
-    expect(screen.getByTestId('trial-created')).toBeTruthy();
-  });
-
-  it('keeps code entry available after refused requests and resends without revealing the inbox', async () => {
-    await openPrivateForm();
-    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'other@example.invalid' } });
-    const json = vi.fn(async () => ({ message: 'raw private detail' }));
-    mock.fetch.mockResolvedValue({ ok: false, status: 403, json });
-    await act(async () => { document.querySelector('form')!.requestSubmit(); });
-    expect(screen.getByRole('alert').innerHTML).not.toMatch(/mailto:|early access|raw|private|example.invalid/i);
-    fireEvent.click(screen.getByRole('button', { name: 'I already have a code' }));
-    expect(mock.fetch).toHaveBeenCalledTimes(1);
-    const { code } = fillCompleteForm({ code: '00123456' });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Resend code' })); });
-    expect(screen.getByRole('alert').innerHTML).not.toMatch(/mailto:|early access|raw|private|example.invalid/i);
-    expect(screen.getByLabelText('Verification code')).toBe(code);
-    expect(code.value).toBe('00123456');
-    expect(mock.fetch).toHaveBeenCalledTimes(2);
-    expect(json).not.toHaveBeenCalled();
-  });
-
   it('offers a manual enquiry and normal login after public intake closes', () => {
     vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');
     render(createElement(TrialNotFound));
@@ -244,18 +166,6 @@ describe('flag gating for /auth/trial and /auth', () => {
     expect(section.querySelector('form')).toBeNull();
     expectEarlyAccess(section);
     expect(mock.fetch).not.toHaveBeenCalled();
-  });
-
-  it('keeps the sign-in-only fallback for a private rehearsal', () => {
-    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', 'expired');
-    render(createElement(TrialNotFound));
-    const section = screen.getByTestId('trial-unavailable');
-    expect(section.querySelector('form')).toBeNull();
-    expect(section.textContent).toContain('isn’t available right now');
-    expect(section.textContent?.toLowerCase()).not.toContain('early access');
-    expect(section.innerHTML).not.toMatch(/mailto:/i);
-    const signIn = screen.getByRole('link', { name: 'Sign in' });
-    expect(signIn.getAttribute('href')).toBe('/auth/login');
   });
 
   it('shows trial sign-up on /auth (no provider) when public trials are on and registration is closed', async () => {
@@ -333,50 +243,6 @@ describe('flag gating for /auth/trial and /auth', () => {
     expect(screen.getByTestId('upstream-register')).toBeTruthy();
     expect(screen.queryByTestId('trial-signup')).toBeNull();
     expect(mock.internalFetch).not.toHaveBeenCalled();
-  });
-
-  it('keeps /auth on closed registration during a controlled rehearsal window and allows only /auth/trial while cap is 1 and timestamp is unexpired', async () => {
-    const until = '2030-05-21T11:15:00Z';
-    const untilMs = Date.UTC(2030, 4, 21, 11, 15, 0, 0);
-    const now = vi.spyOn(Date, 'now').mockReturnValue(untilMs - 60_000);
-    enablePublicTrials();
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
-    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', until);
-    mock.internalFetch.mockResolvedValue({
-      json: async () => ({ register: false }),
-    });
-
-    const authElement = await AuthPage({
-      searchParams: Promise.resolve({ provider: '' }),
-    });
-    render(authElement);
-    expect(screen.getByTestId('registration-closed')).toBeTruthy();
-    expect(screen.queryByTestId('trial-signup')).toBeNull();
-    cleanup();
-
-    render(await TrialPage());
-    expect(screen.getByTestId('trial-signup')).toBeTruthy();
-    cleanup();
-
-    now.mockReturnValue(untilMs);
-    await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
-
-    now.mockReturnValue(untilMs - 60_000);
-    for (const badCap of [undefined, '0', '2', '']) {
-      vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', badCap);
-      await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
-    }
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
-    for (const badUntil of [
-      '',
-      '2030-05-21',
-      '2030-05-21T11:15:00+00:00',
-      '2030-02-29T11:15:00Z',
-    ]) {
-      vi.stubEnv('OURS_TRIAL_TEST_UNTIL', badUntil);
-      await expect(TrialPage()).rejects.toThrow('NEXT_NOT_FOUND');
-    }
-    now.mockRestore();
   });
 });
 
@@ -1394,10 +1260,9 @@ describe('manual early-access enquiries', () => {
     expect(link.getAttribute('href')).toBe('mailto:access@example.invalid?subject=Early%20access%20to%20Kanosena');
   });
 
-  it.each(['start', 'resend', 'complete'])('keeps %s refusals private', async step => {
+  it.each(['start', 'resend', 'complete'])('keeps %s refusals private once sign-up has closed', async step => {
     enablePublicTrials();
-    vi.stubEnv('OURS_PUBLIC_TRIAL_CAP', '1');
-    vi.stubEnv('OURS_TRIAL_TEST_UNTIL', '2030-05-21T11:15:00Z');
+    vi.stubEnv('OURS_PUBLIC_TRIALS', 'false');
     await refuseTrial(step);
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('isn’t available right now');

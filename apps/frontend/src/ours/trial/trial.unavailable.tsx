@@ -23,7 +23,7 @@ export function TrialUnavailable() {
         </p>
       </div>
       {/* OURS (2026-12-14): keep the contact route after closing public intake. */}
-      {process.env.OURS_TRIAL_TEST_UNTIL === undefined && <TrialEarlyAccess />}
+      <TrialEarlyAccess />
       <Link
         href="/auth/login"
         className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full px-5 py-3 text-base font-semibold text-white transition-opacity hover:opacity-95 focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1A1919]"
