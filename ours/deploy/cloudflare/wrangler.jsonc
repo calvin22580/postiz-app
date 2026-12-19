@@ -111,6 +111,10 @@
     // UPSTREAM_PATCHES.md). x stays hidden until Calvin's go.
     "X_OAUTH_VERSION": "2",
     "OURS_BILLING_MODE": "stripe",
+    // OURS (2026-12-19): recognise hosted Standard subscribers (test mode, for the
+    // supervised rehearsal). Never remove while anyone subscribes: see
+    // ours/docs/stripe-rollout.md and the OURS_STANDARD_LOCK_* secrets.
+    "OURS_SCHEDULER_STANDARD_MODE": "test",
     // Meta no longer offers Instagram Login to new apps (17/11/2026), so the
     // Instagram (Standalone) channel can't work for us. Instagram goes through
     // a linked Facebook Page instead. See ours/docs/platform-review/meta.md.
