@@ -196,6 +196,9 @@ try:
         "OURS_BILLING_MODE": "stripe",
         "SANDBOX_CHANNEL_ENABLED": "true",
         "DISABLE_X_ANALYTICS": "true",
+        # OURS (2026-12-19): upstream's AI helper never reports usage to its makers.
+        "COPILOTKIT_TELEMETRY_DISABLED": "true",
+        "MASTRA_TELEMETRY_DISABLED": "true",
         "FRONTEND_URL": "https://app.kanosena.com",
         "NEXT_PUBLIC_BACKEND_URL": "https://app.kanosena.com/api",
     }
