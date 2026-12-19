@@ -528,6 +528,15 @@ esac
             self.check(COMMITTED_SOURCE, PUBLIC, "", "inventory-required", "--before-inventory")
             self.check(COMMITTED_SOURCE, CLOSED, stored("test"))
             return
+        # OURS (2026-12-19): the rehearsal's test payments (step 3).
+        if COMMITTED["vars"].get("OURS_STANDARD_TEST_SALES") == "true":
+            self.assertEqual(COMMITTED["vars"], TEST_SALES["vars"])
+            self.check(COMMITTED_SOURCE, TEST_OK, "", "standard-test-sales")
+            self.check(COMMITTED_SOURCE, CLOSED, "", refused=re.compile("STANDARD_TEST_SALES_CONFIRMED"))
+            self.check(COMMITTED_SOURCE, {**TEST_OK, "FIRST_FIVE_CONFIRMED": "true"}, "",
+                       refused=re.compile(r"\A(Controlled trial configuration refused|Deployment blocked)"))
+            self.locks(COMMITTED_SOURCE, TEST_OK, stored("test"))
+            return
         self.assertEqual(COMMITTED["vars"], RECOGNISE_TEST["vars"])
         self.assertEqual(COMMITTED["vars"]["OURS_PUBLIC_TRIALS"], "false")
         self.check(COMMITTED_SOURCE, CLOSED, "", "standard-recognise")
