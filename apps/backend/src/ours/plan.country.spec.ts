@@ -17,10 +17,10 @@ describe('the visitor’s country', () => {
     'passes %s on as %s', async (header, country) => {
       service.overview.mockClear();
       service.changePlan.mockClear();
-      await controller.getOverview(org, user, request(header));
-      expect(service.overview).toHaveBeenCalledWith('org-1', true, undefined, country);
+      await controller.getOverview(org, request(header));
+      expect(service.overview).toHaveBeenCalledWith('org-1', true, country);
       await controller.changePlan(org, user, { plan: 'scheduler_standard', currency: 'gbp', monthlyPence: 2900 }, request(header));
-      expect(service.changePlan).toHaveBeenCalledWith('org-1', 'scheduler_standard', true, 'owner@example.invalid', undefined,
+      expect(service.changePlan).toHaveBeenCalledWith('org-1', 'scheduler_standard', true, 'owner@example.invalid',
         { country, currency: 'gbp', monthlyPence: 2900 });
     });
 });

@@ -817,7 +817,7 @@ describe('Standard in the organisation’s currency', () => {
       'shows a visitor from %s Standard in %s, at Stripe’s amount', async (country, currency) => {
         vi.spyOn(stripeClient().prices, 'list').mockResolvedValue({ data: [multi({ gbp: option(2500) })] } as never);
         const { plans } = service();
-        expect(await plans.overview('org-1', true, undefined, country)).toMatchObject({
+        expect(await plans.overview('org-1', true, country)).toMatchObject({
           scheduler: true, pricing: { currency }, plans: [{ key: plan.key, monthlyPence: currency === 'GBP' ? 2500 : 2900 }],
           billing: { canChange: true, testPayments: true },
         });
@@ -825,13 +825,13 @@ describe('Standard in the organisation’s currency', () => {
 
     it('shows the currency the business was kept in, and offers nothing when Stripe can’t be read', async () => {
       const list = vi.spyOn(stripeClient().prices, 'list').mockRejectedValue(new Error('timeout'));
-      expect(await service().plans.overview('org-1', true, undefined, 'GB')).toMatchObject({
+      expect(await service().plans.overview('org-1', true, 'GB')).toMatchObject({
         plans: [], billing: { canChange: false },
       });
       list.mockResolvedValue({ data: [multi()] } as never);
-      expect(await service({ stored: 'eur', history: true }).plans.overview('org-1', true, undefined, 'GB'))
+      expect(await service({ stored: 'eur', history: true }).plans.overview('org-1', true, 'GB'))
         .toMatchObject({ pricing: { currency: 'EUR' }, plans: [{ monthlyPence: 2900 }] });
-      expect(await service({ stored: null, history: true }).plans.overview('org-1', true, undefined, 'GB'))
+      expect(await service({ stored: null, history: true }).plans.overview('org-1', true, 'GB'))
         .toMatchObject({ pricing: { currency: 'USD' }, plans: [{ monthlyPence: 2900 }] });
     });
 
@@ -839,7 +839,7 @@ describe('Standard in the organisation’s currency', () => {
       vi.stubEnv('OURS_STANDARD_CURRENCIES', undefined);
       const list = vi.spyOn(stripeClient().prices, 'list');
       const { plans, repo } = service();
-      expect(await plans.overview('org-1', true, undefined, 'GB')).toMatchObject({
+      expect(await plans.overview('org-1', true, 'GB')).toMatchObject({
         pricing: { currency: 'USD' }, plans: [{ key: plan.key, monthlyPence: 2900 }],
       });
       expect(list).not.toHaveBeenCalled();

@@ -5,7 +5,6 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
 import { captionTimezone } from '../../captions/caption.plan';
-import { OWNER_SCOPE, OWNER_PRICE, ownerAccess } from '../owner.access';
 import { paidNow } from '../standard.period';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
 import { check, mirror, sandboxKey, selected, standard, trial, type Intents, type Window } from './scheduler.api';
@@ -19,8 +18,8 @@ export class SchedulerUnavailable extends HttpException {
 }
 const deny = () => new HttpException('Check your current scheduling allowance in Plan and usage.', 403);
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
-export const standardCounter = (from: Date, externalId: string, scope?: string | null) =>
-  dayjs(from).tz(captionTimezone()).format('YYYY-MM-DD') + ':' + digest(scope === OWNER_SCOPE ? scope + '/' + externalId : externalId);
+export const standardCounter = (from: Date, externalId: string) =>
+  dayjs(from).tz(captionTimezone()).format('YYYY-MM-DD') + ':' + digest(externalId);
 export type SchedulerHold = { customer: string; metric: string };
 const ttl = 15 * 60_000;
 const pending = 'pending:';
@@ -30,50 +29,12 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
   const row = await tx.oursPlanSubscription.findUnique({ where });
   const now = new Date();
   // OURS (2026-12-17): never send a hosted customer to the scheduler sandbox.
-  const offline = row?.hostedScope === OWNER_SCOPE;
-  if (!row || (offline ? !ownerAccess() || row.closingUntil : row.hostedScope != null) || row.closedAt || row.closingBy ||
+  if (!row || row.hostedScope != null || row.closedAt || row.closingBy ||
       !await tx.organization.count({ where: { id: organizationId, deletedAt: null, paymentId: null, subscription: null } }) ||
       await tx.oursUsageCounter.count({ where: {
         ...where, period: 'lifetime', used: 1, metric: { in: ['schedulerTrialSignups', 'publicTrialSignups'] },
       } }) !== 2) throw deny();
   const free = row.plan === 'trial';
-  if (offline) {
-    const pilot = await tx.oursHostedPilot.findUnique({
-      where: { ...where, hostedScope: OWNER_SCOPE, planId: row.id },
-      include: { receipt: true, admission: true },
-    });
-    if (pilot?.admission?.outcome !== 'consumed' || !pilot.admission.closedAt ||
-        +pilot.trialStartedAt !== +row.startedAt) throw deny();
-    const receipt = pilot.receipt;
-    const stripe = ownerAccess()?.stripe;
-    if (stripe && (stripe.organizationId !== organizationId || stripe.ownerId !== pilot.ownerId)) throw deny();
-    // Direct Checkout only supports the original allocation. A missing or
-    // held ledger row must not leave scheduling available on dates alone.
-    if (stripe && !free && (!receipt || row.billingRevision !== 1 || !await tx.oursOwnerPayment.count({ where: {
-      ...where, hostedScope: OWNER_SCOPE, ownerId: stripe.ownerId, reservationId: receipt.reservationId,
-      externalId: receipt.externalId, customerId: receipt.customerId, paymentId: receipt.paymentId,
-      invoiceId: receipt.invoiceId, allocationEventId: receipt.eventId, revision: 1,
-      paidFrom: receipt.paidFrom, paidThrough: receipt.paidThrough, review: null, disputeId: null,
-      refundRequestedAt: null, refundUnconfirmed: false, refundId: null,
-    } }))) throw deny();
-    if (free) {
-      if (receipt || row.billingRevision !== 0 || +pilot.trialEndsAt !== +row.trialEndsAt) throw deny();
-    } else if (!receipt || receipt.priceId !== (stripe?.priceId ?? OWNER_PRICE) ||
-        (stripe ? !receipt.eventDigest : !!receipt.eventDigest) || receipt.reservationId !== pilot.reservationId ||
-        receipt.externalId !== row.externalId || row.billingRevision < 1 ||
-        (row.billingRevision === 1
-          ? +receipt.paidFrom !== +row.standardPaidFrom || +receipt.paidThrough !== +row.standardPaidThrough
-          : !await tx.oursOwnerPayment.count({ where: {
-              ...where, hostedScope: OWNER_SCOPE, reservationId: receipt.reservationId, ownerId: receipt.ownerId,
-              externalId: receipt.externalId, customerId: receipt.customerId, revision: row.billingRevision,
-              paidFrom: row.standardPaidFrom, paidThrough: row.standardPaidThrough, review: null, refundId: null,
-            } })) ||
-        !await tx.oursCheckoutReservation.count({ where: { ...where, hostedScope: OWNER_SCOPE, id: receipt.reservationId,
-          sessionDigest: receipt.sessionDigest, externalId: receipt.externalId, paymentProvider: 'stripe',
-          sandboxAccount: stripe?.account ?? null, sandboxPrice: stripe?.priceId ?? null,
-          sandboxCustomer: stripe ? receipt.customerId : null,
-          outcome: 'completed', settledAt: { not: null } } })) throw deny();
-  }
   if (free) {
     if (row.paymentProvider !== 'none' || row.externalId || row.standardPeriodRequired !== null ||
         row.standardPaidFrom || row.standardPaidThrough || !row.trialEndsAt ||
@@ -81,7 +42,7 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
   } else {
     const link = { ...where, hostedScope: row.hostedScope, paymentProvider: 'stripe', externalId: row.externalId };
     if (!paidNow(row, now) || row.standardPeriodRequired !== true || row.trialEndsAt ||
-        !await tx.oursBillingSubscription.count({ where: { ...link, ...(offline && { liveRevision: row.billingRevision }), state: 'live', decided: true, terminal: false } }) ||
+        !await tx.oursBillingSubscription.count({ where: { ...link, state: 'live', decided: true, terminal: false } }) ||
         await tx.oursCheckoutReservation.count({ where: {
           ...link, outcome: 'completed', sessionDigest: { not: null }, settledAt: { not: null },
         } }) !== 1) throw deny();
@@ -89,8 +50,8 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
   const plan = free ? trial : standard;
   const from = +(free ? row.startedAt : row.standardPaidFrom);
   const through = +(free ? row.trialEndsAt : row.standardPaidThrough);
-  const period = free ? 'trial' : standardCounter(row.standardPaidFrom, row.externalId, row.hostedScope);
-  const customer = 'ks_' + digest(JSON.stringify([offline ? OWNER_SCOPE : 'scheduler-v1', organizationId, plan, row.externalId, from, through]));
+  const period = free ? 'trial' : standardCounter(row.standardPaidFrom, row.externalId);
+  const customer = 'ks_' + digest(JSON.stringify(['scheduler-v1', organizationId, plan, row.externalId, from, through]));
   const limits = free ? { posts: 15, channels: 3 }
     : { posts: SCHEDULER_STANDARD.limits.postsScheduled, channels: SCHEDULER_STANDARD.limits.channels };
   const counter = await tx.oursUsageCounter.findUnique({
@@ -99,7 +60,7 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
   const posts = counter?.used ?? 0;
   const channels = await tx.integration.count({ where: { ...where, deletedAt: null } });
   if (posts < 0 || posts > limits.posts || channels > limits.channels) throw deny();
-  return { ...(offline && { offline: true }), customer, plan, from, through, period, limits, used: { posts, channels } };
+  return { customer, plan, from, through, period, limits, used: { posts, channels } };
 }
 
 // Only synchronisers take this lock. No provider I/O while holding the
@@ -107,7 +68,7 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
 // together after readback. A restart reconstructs the target from the DB.
 export async function reconcile(db: Store, organizationId: string) {
   try {
-    if (!ownerAccess()) sandboxKey(organizationId);
+    sandboxKey(organizationId);
     const result = await db.$transaction(async tx => {
       const key = { organizationId, period: 'ks_scheduler_sync', metric: 'lock' };
       await tx.oursUsageCounter.upsert({
@@ -186,12 +147,8 @@ export async function afterCommit(db: Store, orgId: string) {
 }
 
 async function lock(tx: Tx, organizationId: string, window: Window) {
-  if (window.offline) {
-    if (!ownerAccess()) throw new SchedulerUnavailable();
-  } else {
-    if (!selected(organizationId)) throw deny();
-    try { sandboxKey(organizationId); } catch { throw new SchedulerUnavailable(); }
-  }
+  if (!selected(organizationId)) throw deny();
+  try { sandboxKey(organizationId); } catch { throw new SchedulerUnavailable(); }
   await tx.oursPlanSubscription.update({ where: { organizationId }, data: { updatedAt: new Date() } });
   const current = await local(tx, organizationId);
   if (window.customer !== current.customer || window.period !== current.period) throw deny();

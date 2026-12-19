@@ -1,5 +1,4 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import { OWNER_SCOPE } from './owner.access';
 import { guardedWrite } from './autumn/scheduler';
 import { selected } from './autumn/scheduler.api';
 // OURS (2026-12-17): a request can spend time in OAuth, validation or
@@ -27,7 +26,7 @@ export async function lockStandard(tx: Tx, organizationId: string) {
 // OURS (2026-12-17): check the same immutable reservation at claim and
 // save. A replacement can overlap the old dates, even down to the second.
 export function requirePayment(row: Awaited<ReturnType<typeof lockStandard>>, reserved?: StandardReservation) {
-  if (row.hostedScope === OWNER_SCOPE || row.closedAt || !standardAccess(row, new Date())) throw new HttpException(paymentNeeded, 403);
+  if (row.closedAt || !standardAccess(row, new Date())) throw new HttpException(paymentNeeded, 403);
   if (reserved && (
     row.externalId !== reserved.externalId ||
     row.standardPaidFrom.getTime() !== reserved.standardPaidFrom.getTime() ||
@@ -43,7 +42,6 @@ async function guarded<T>(
 ) {
   if (selected(organizationId)) return guardedWrite(db, tx, organizationId, write, exempt, channels);
   const plan = await (tx ?? db).oursPlanSubscription.findUnique({ where: { organizationId }, select });
-  if (plan?.hostedScope === OWNER_SCOPE) return guardedWrite(db, tx, organizationId, write, exempt, channels);
   if (!plan || !needsStandardPeriod(plan)) return write(tx);
   const run = async (client: Tx) => {
     const row = await lockStandard(client, organizationId);

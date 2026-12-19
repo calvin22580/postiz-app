@@ -68,8 +68,8 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
      `OURS_ADMISSION_TEST_DATABASE_URL` (disposable PostgreSQL databases),
      `OURS_TEST_REDIS_URL` (a disposable Redis), and
      `OURS_CALENDAR_TEST_SOCKET`, `OURS_CHECKOUT_TEST_SOCKET`,
-     `OURS_CONNECTOR_TEST_SOCKET`, `OURS_FACEBOOK_TEST_SOCKET` and
-     `OURS_OWNER_API_TEST_SOCKET` (a private PostgreSQL socket directory; each
+     `OURS_CONNECTOR_TEST_SOCKET` and `OURS_FACEBOOK_TEST_SOCKET` (a private
+     PostgreSQL socket directory; each
      spec's header says what it needs, and `ours/docs/stripe-rollout.md` shows
      a worked set-up for `OURS_CHECKOUT_TEST_SOCKET`)
    - `python3 -B ours/deploy/cloudflare/test_controlled_trial.py -v`
