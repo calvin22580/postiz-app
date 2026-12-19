@@ -5,10 +5,7 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete';
 import { channelSaves, sendChannels } from '@gitroom/frontend/ours/calendar/calendar.save';
 import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
-import { HostedPilot } from '@gitroom/nestjs-libraries/ours/plans/hosted.pilot';
-import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
-import { TRIAL_CAP_COUNTER, TRIAL_CODE_COUNTER } from '@gitroom/nestjs-libraries/ours/trial-signup/hosted.admission';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { EncryptionService, integrationEncryptedFields } from '@gitroom/nestjs-libraries/services/encryption.service';
 import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
 import { ordinaryDeliveryAllowed } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
@@ -1277,57 +1274,8 @@ async function observeOrganisation(holder: PrismaClient, contender: PrismaClient
   };
 }
 
-// This is the separate purchase fixture. The private admission cannot spend.
-for (const reserve of [false, true]) {
-  pg.each([true, false])('Page approval and hosted ' + (reserve ? 'reservation' : 'approval') +
-    ' serialise at the organisation, Page first = %s', async pageFirst => {
-    const { f, run } = await decision('approval', 9800 + Number(reserve) * 4 + Number(pageFirst) * 2);
-    const { db, other, ownerId, where } = f;
-    const monitor = client();
-    const target = { ...where, ownerId, account: 'acct_fixture_A', environment: 'fixture' as const };
-    const note = { actor: 'operator', reason: 'offline race' };
-    const gate = (model: PrismaClient) => new HostedPilot(model, () => { throw Error('unexpected binding'); });
-    const approve = (g: HostedPilot) => g.changeApproval(target, 0, new Date(+new Date() + 60_000), note);
-    const hosted = (model: PrismaClient) => reserve
-      ? gate(model).reserve({ ...target, revision: 1, planKey: SCHEDULER_STANDARD.key })
-      : approve(gate(model));
-    onTestFinished(async () => {
-      await db.oursHostedChange.deleteMany({ where });
-      await db.oursCheckoutReservation.deleteMany({ where });
-      await db.oursPlanSubscription.deleteMany({ where });
-      await db.oursHostedPilot.deleteMany({ where });
-    });
-    await db.oursPlanSubscription.update({ where, data: { trialEndsAt: new Date(+new Date() + 86400_000) } });
-    expect(await gate(other).enrol(target, note)).toBe(true);
-    if (reserve) expect(await approve(gate(other))).toBe(true);
-
-    // Hold the winning transaction until PostgreSQL confirms the other
-    // pool is waiting specifically for its organisation lock.
-    const waited = await observeOrganisation(pageFirst ? db : other, pageFirst ? other : db);
-    let second: Promise<unknown>;
-    const pause = async () => {
-      second = pageFirst ? hosted(other) : run(db);
-      await waited();
-    };
-    const first = pageFirst
-      ? await run(db.$extends({ query: { userOrganization: { async updateMany({ args, query }) {
-          await pause();
-          return query(args);
-        } } } }) as unknown as PrismaClient)
-      : await hosted(other.$extends({ query: { oursHostedPilot: { async update({ args, query }) {
-          await pause();
-          return query(args);
-        } } } }) as unknown as PrismaClient);
-    expect(first).toBeTruthy();
-    expect(await second!).toBeTruthy();
-    expect(await monitor.oursFacebookGrant.count({ where: { ...where, active: 'PILOT' } })).toBe(1);
-    const events = await monitor.oursHostedChange.findMany({ where, orderBy: { revision: 'asc' } });
-    expect(events.map(e => e.action)).toEqual(reserve ? ['enrol', 'approve', 'reserve'] : ['enrol', 'approve']);
-    expect(await monitor.oursCheckoutReservation.count({ where })).toBe(Number(reserve));
-    expect(send).not.toHaveBeenCalled();
-  });
-}
-
+// OURS (2026-12-19): the live sign-up writer, which adds the scheduler
+// marker when Standard is recognised (standardPilot).
 pg.each([true, false])('the organisation lock serialises an absent scheduler marker, writer first = %s', async first => {
   vi.spyOn(capability, 'pilotBoot').mockReturnValue('test');
   const f = await supervised(first ? '9601' : '9602');
@@ -1335,39 +1283,14 @@ pg.each([true, false])('the organisation lock serialises an absent scheduler mar
   // Exercise the actual signup writer against an existing fixture so the
   // otherwise new workspace can already be visible to a competing reader.
   const signup = new TrialChannelRepository(null!, { model: other } as never);
-  const gate = signup.hostedAdmission();
-  const user = await db.user.findUniqueOrThrow({ where: { id: ownerId },
-    select: { id: true, email: true, activated: true, providerName: true } });
-  const emailDigest = createHash('sha256').update(user.email).digest('hex');
-  const deadline = new Date(Date.now() + 50 * 60_000);
-  for (const [name, value] of Object.entries({
-    OURS_ADMISSION_FIXTURE: 'private', OURS_HOSTED_TRIAL_GUARD: 'true', FRONTEND_URL: 'https://app.example.invalid',
-    OURS_PUBLIC_TRIAL_CAP: '2', OURS_TRIAL_PILOT_APPROVED: 'true', OURS_PUBLIC_TRIALS: 'true',
-    DISABLE_REGISTRATION: 'true', OURS_TRIAL_ONLY: 'true', OURS_TRIAL_TEST_EMAIL_SHA256: emailDigest,
-    OURS_TRIAL_CODE_CAP: '1', OURS_TRIAL_TEST_UNTIL: deadline.toISOString(),
-  })) vi.stubEnv(name, value);
-  await db.oursPlanSubscription.delete({ where });
-  await db.oursUsageCounter.create({ data: { ...TRIAL_CAP_COUNTER, used: 1 } });
-  const opening = { deadline, emailDigest, codeCap: 1 };
-  const openingId = await gate.open(opening, { actor: 'operator', reason: 'offline race' });
   onTestFinished(async () => {
-    await db.oursAdmissionEvent.deleteMany({ where: { openingId } });
-    await db.oursHostedAdmission.delete({ where: { openingId } });
-    await db.oursHostedChange.deleteMany({ where });
-    await db.oursPlanSubscription.deleteMany({ where });
-    await db.oursHostedPilot.deleteMany({ where });
-    await db.oursUsageCounter.deleteMany({ where: { OR: [TRIAL_CAP_COUNTER, TRIAL_CODE_COUNTER] } });
+    await db.oursUsageCounter.deleteMany({ where: { ...where, period: 'lifetime' } });
   });
-  const expected = { ...opening, openingId };
-  await gate.transition(expected, 'unused', () => {});
-  await gate.transition(expected, 'reserved', () => {});
-  await gate.finishMail(openingId, 'sent');
-  await gate.transition(expected, 'sent', () => {});
   const waited = await observeOrganisation(db, other);
   let change: Promise<unknown>;
   const barrier = db.$extends({ query: { organization: { async updateMany({ args, query }) {
     const locked = first ? undefined : await query(args);
-    change = signup.createWorkspace(async () => ({ id: where.organizationId, users: [{ user }] }), expected);
+    change = signup.createWorkspace(async () => ({ id: where.organizationId }), undefined, true);
     if (first) await change;
     else await waited();
     return locked ?? query(args);
@@ -1377,16 +1300,14 @@ pg.each([true, false])('the organisation lock serialises an absent scheduler mar
   });
   if (first) {
     await expect(scope).rejects.toMatchObject(refused);
-    await change!;
   } else {
     await scope;
-    // The guarded creation began under Repeatable Read before the scope
-    // committed its conditional organisation write. Neither marker may leak.
-    await expect(change!).rejects.toMatchObject({ code: 'P2034' });
   }
-  expect(await db.oursUsageCounter.count({ where: { ...where, period: 'lifetime' } })).toBe(first ? 2 : 0);
+  // The writer waited for the scope's organisation lock and then committed
+  // both markers. A marked workspace stays fenced whatever its scope.
+  await change!;
+  expect(await db.oursUsageCounter.count({ where: { ...where, period: 'lifetime' } })).toBe(2);
   expect(await db.oursFacebookScope.count({ where })).toBe(first ? 0 : 1);
-  expect(await db.oursHostedPilot.count({ where })).toBe(first ? 1 : 0);
   expect(await db.oursFacebookGrant.count({ where })).toBe(0);
 });
 

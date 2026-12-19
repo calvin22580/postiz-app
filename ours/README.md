@@ -64,8 +64,8 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
    - `pnpm exec vitest run --config ours/vitest.config.mts`, once without a
      database and once with the test databases. Without these opt-in
      variables the suites that need them skip silently:
-     `OURS_PLAN_TEST_DATABASE_URL`, `OURS_TRIAL_CODE_TEST_DATABASE_URL` and
-     `OURS_ADMISSION_TEST_DATABASE_URL` (disposable PostgreSQL databases),
+     `OURS_PLAN_TEST_DATABASE_URL` and `OURS_TRIAL_CODE_TEST_DATABASE_URL`
+     (disposable PostgreSQL databases),
      `OURS_TEST_REDIS_URL` (a disposable Redis), and
      `OURS_CALENDAR_TEST_SOCKET`, `OURS_CHECKOUT_TEST_SOCKET`,
      `OURS_CONNECTOR_TEST_SOCKET` and `OURS_FACEBOOK_TEST_SOCKET` (a private

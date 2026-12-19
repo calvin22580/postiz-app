@@ -88,7 +88,7 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 2. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
 3. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
 
-`deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that nothing from the repository is read or sent (no tester digest, no private settings), which is true on this path. The private trial stages (`controlled`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
+`deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that no repository settings are read, which is true on this path. Any other stage name is refused. The private trial stages (`controlled`, cap 1, and `pilot`, cap 2) were retired on 19/12/2026: their settings (`OURS_TRIAL_PILOT_APPROVED`, `OURS_TRIAL_TEST_*`, a tester digest) are refused on both paths.
 
 <!-- OURS (2026-12-19): the Source code link names the deployed commit. -->
 After the gate passes, `deploy.sh` also writes the commit it deploys (`git rev-parse HEAD`) to `source-commit.txt` (gitignored), only when `git status --porcelain` is empty and a branch on `origin` already contains the commit (as of the last fetch); otherwise it warns and leaves the file empty. The Dockerfile copies the file if present and builds the frontend with `NEXT_PUBLIC_SOURCE_COMMIT`, so the app's "Source code" link opens that exact commit (AGPL section 13). With the file empty or absent (a dirty tree, an unpushed commit, or the GitHub workflow, which does not write it yet) the link opens the repository. Deploy only merged `main`, as the release checklist says.
@@ -126,7 +126,6 @@ The order, the Stripe setup and the checks at each step are in `ours/docs/stripe
 | `first-five+standard-live-sales` | first-five vars + the `standard-live-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_LIVE_SALES_CONFIRMED=true` | as `standard-live-sales`, no project-funded provider key |
 
 - Every first-five rule still applies: the exact cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused.
-- The private stages (`controlled`, `pilot`) never run beside Standard.
 - `first-five` never runs beside `standard-test-sales`: sign-up is never open while test payments are.
 - While a Standard lock is stored, plain `first-five` is refused like `closed`: admission never drops recognition.
 - In the app, a business that completes the trial sign-up while Standard is recognised starts the Standard trial (14 days, scheduling only, no AI) and can buy Standard once sales are open. With sales open, sign-up stays on although `OURS_TRIAL_ONLY` is `false`.
@@ -172,7 +171,7 @@ About $26–29 a month for the container on 24/7 (memory is most of it), plus ab
 ## Deploy from GitHub (no local Docker)
 
 <!-- OURS (2026-12-19): unavailable since 18/12/2026. -->
-**Unavailable since 18/12/2026:** GitHub answers "Actions has been disabled for this repository" (HTTP 422) when the workflow is started, so use the local deploy above. The private trial stages (`controlled`, `pilot`) deploy only through this workflow, so they cannot be deployed until Actions works again. The rest of this section describes the workflow for when it does.
+**Unavailable since 18/12/2026:** GitHub answers "Actions has been disabled for this repository" (HTTP 422) when the workflow is started, so use the local deploy above. The rest of this section describes the workflow for when it does.
 
 `.github/workflows/ours-deploy-cloudflare.yml` runs the same deploy on GitHub's machines. Start it from the repo's **Actions** tab ("Deploy to Cloudflare (ours)", Run workflow). It is manual only.
 

@@ -149,7 +149,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       await signups.createWorkspace(async (tx) => {
         await tx.organization.create({ data: { id: org, name: 'Hosted Standard fixture' }, select: { id: true } });
         return { id: org, users: [] };
-      }, undefined, undefined, signup);
+      }, undefined, signup);
     }
 
     const client = stripeClient();
