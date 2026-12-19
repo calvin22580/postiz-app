@@ -43,12 +43,14 @@ esac
 echo "Release gate passed: $stage"
 # OURS (2026-12-19): record the deployed commit for the app's "Source code"
 # link (AGPL section 13; the Dockerfile reads it). Only from a clean tree,
-# where that commit is exactly what the image is built from.
+# whose commit holds the tracked source the image is built from, and only
+# once origin has that commit (as of the last fetch), so the link never 404s.
 commit=""
-if [ -z "$(git status --porcelain 2>/dev/null || echo unknown)" ]; then
+if [ -z "$(git status --porcelain 2>/dev/null || echo unknown)" ] &&
+   [ -n "$(git for-each-ref --contains HEAD refs/remotes/origin 2>/dev/null)" ]; then
   commit="$(git rev-parse HEAD)"
 else
-  echo "Not a clean git tree: the Source code link will open the repository, not a commit." >&2
+  echo "Not a clean git tree at a pushed commit: the Source code link will open the repository, not a commit." >&2
 fi
 printf '%s\n' "$commit" > source-commit.txt
 # Wrangler's build command checks this stage again (check-controlled-trial.py --build).

@@ -94,10 +94,10 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 3. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
 4. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-maintenance.mjs` and `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
 
-<!-- OURS (2026-12-19): the Source code link names the deployed commit. -->
-After the gate passes, `deploy.sh` also writes the commit it deploys (`git rev-parse HEAD`) to `source-commit.txt` (gitignored), only when `git status --porcelain` is empty; otherwise it warns and leaves the file empty. The Dockerfile copies the file if present and builds the frontend with `NEXT_PUBLIC_SOURCE_COMMIT`, so the app's "Source code" link opens that exact commit (AGPL section 13). With the file empty or absent (a dirty tree, or the GitHub workflow, which does not write it yet) the link opens the repository. The commit must be on the public repository for the link to work: deploy only merged `main`.
-
 `deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that nothing from the repository is read or sent (no tester digest, no private settings), which is true on this path. The private trial stages (`controlled`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
+
+<!-- OURS (2026-12-19): the Source code link names the deployed commit. -->
+After the gate passes, `deploy.sh` also writes the commit it deploys (`git rev-parse HEAD`) to `source-commit.txt` (gitignored), only when `git status --porcelain` is empty and a branch on `origin` already contains the commit (as of the last fetch); otherwise it warns and leaves the file empty. The Dockerfile copies the file if present and builds the frontend with `NEXT_PUBLIC_SOURCE_COMMIT`, so the app's "Source code" link opens that exact commit (AGPL section 13). With the file empty or absent (a dirty tree, an unpushed commit, or the GitHub workflow, which does not write it yet) the link opens the repository. Deploy only merged `main`, as the release checklist says.
 
 ### A closed deploy (no trial wave, no live payments)
 

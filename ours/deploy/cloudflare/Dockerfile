@@ -33,11 +33,7 @@ COPY var/docker/nginx.conf /etc/nginx/nginx.conf
 # Pass that on instead of nginx's own scheme (http), so app redirects stay on https.
 RUN sed -i 's/X-Forwarded-Proto \$scheme/X-Forwarded-Proto $http_x_forwarded_proto/' /etc/nginx/nginx.conf \
  && grep -q 'X-Forwarded-Proto $http_x_forwarded_proto' /etc/nginx/nginx.conf
-# OURS (2026-12-19): deploy.sh records the commit it deploys in source-commit.txt
-# (gitignored). The frontend build bakes it into the "Source code" link, so the
-# link opens the exact source that is running (AGPL section 13). The [t] makes
-# the file optional: without it the link opens the repository.
-COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/prisma-push.sh ours/deploy/cloudflare/source-commit.tx[t] /app/ours/deploy/cloudflare/
+COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/prisma-push.sh /app/ours/deploy/cloudflare/
 
 # Cloudflare rejects image layers with more than 100,000 hard links, and pnpm
 # hard-links every package from its store. Install by copying, drop the store
@@ -45,6 +41,13 @@ COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/prisma-push.sh ours/
 RUN pnpm install --package-import-method=copy \
  && rm -rf "$(pnpm store path)" /root/.cache/pnpm \
  && echo "hard-linked files after install: $(find /app /usr/local -xdev -type f -links +1 | wc -l)"
+# OURS (2026-12-19): deploy.sh records the commit it deploys in source-commit.txt
+# (gitignored). The frontend build bakes it into the "Source code" link, so the
+# link opens the exact source that is running (AGPL section 13). The [t] makes
+# the file optional (start.sh, unchanged, keeps the COPY valid without it):
+# without it the link opens the repository. Copied after the install, so a new
+# commit does not invalidate the cached install layer.
+COPY ours/deploy/cloudflare/start.sh ours/deploy/cloudflare/source-commit.tx[t] /app/ours/deploy/cloudflare/
 RUN NEXT_PUBLIC_SOURCE_COMMIT="$(cat ours/deploy/cloudflare/source-commit.txt 2>/dev/null)" \
     NODE_OPTIONS="--max-old-space-size=4096" pnpm run build \
  && find /app -xdev -type f -links +1 -exec sh -c 'for f; do cp -p "$f" "$f.unlink" && mv -f "$f.unlink" "$f"; done' sh {} + \
