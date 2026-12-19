@@ -8,7 +8,7 @@ Kanosena: a fork of [Postiz](https://github.com/gitroomhq/postiz-app) (AGPL-3.0)
 
 A file is upstream's when it exists in the upstream release we are based on (named at the top of `UPSTREAM_PATCHES.md`). Files we added are ours wherever they live: most are in `ours/`, `apps/*/src/ours/` and `libraries/*/src/ours/`, but we also have our own frontend routes under `apps/frontend/src/app`, our own `.github` files and root documents such as `FORK_RULES.md` and `UPSTREAM_PATCHES.md`. If a file isn't in upstream's release, it's ours.
 
-Upstream's `.github/copilot-instructions.md` and `apps/frontend/AGENTS.md` are out of date (they describe Next.js, BullMQ and Jest). Where they disagree with `CLAUDE.md` or `FORK_RULES.md`, ignore them.
+Upstream's `.github/copilot-instructions.md` is partly out of date: background jobs run on Temporal (`apps/orchestrator`), not BullMQ workers, and our tests run on Vitest, not Jest. Where it conflicts with `CLAUDE.md` or `FORK_RULES.md` on those points, follow them. The frontend is Next.js, so `apps/frontend/AGENTS.md` still applies.
 
 ## How to review
 
