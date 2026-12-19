@@ -8,9 +8,10 @@
 //
 // Exit 1 when the register is wrong, or the trial merge conflicts in a file
 // the register doesn't list (FORK_RULES: the additive-only rule was broken).
+// Exit 2 on a usage error, or when git or the tag isn't available.
 // Tests: upstream-sync.spec.ts (fixture repositories), upstream-patches.spec.ts (this repo).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,9 +21,11 @@ const WORKFLOWS = 'apps/orchestrator/src/workflows';
 const MARKER = /OURS \(\d{4}-\d{2}-\d{2}\)/;
 
 function git(cwd, args, codes = [0]) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  // Paths unquoted, so they match the register whatever their characters.
+  const result = spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (result.error || !codes.includes(result.status)) {
-    throw new Error(`git ${args.join(' ')} failed: ${(result.stderr || String(result.error)).trim()}`);
+    const reason = result.stderr || result.error?.message || `exit ${result.status}`;
+    throw new Error(`git ${args.join(' ')} failed: ${reason.trim()}`);
   }
   return result;
 }
@@ -56,9 +59,12 @@ export function readRegister(text) {
 const hasRef = (cwd, ref) =>
   git(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], [0, 1]).status === 0;
 
+// Plain diff output, whatever the user's git settings.
+const DIFF = ['diff', '--no-color', '--no-ext-diff', '--no-renames'];
+
 // Upstream files that differ from the baseline tag in the working tree.
 export const changedSince = (cwd, tag) =>
-  lines(git(cwd, ['diff', '--name-only', '--no-renames', '--diff-filter=MDT', tag]).stdout);
+  lines(git(cwd, [...DIFF, '--name-only', '--diff-filter=MDT', tag, '--']).stdout);
 
 // Our models must stay one block appended after upstream's schema, so a merge
 // never has to interleave them (FORK_RULES, database rule).
@@ -124,9 +130,9 @@ export function trialMerge(cwd, target) {
   const merge = git(cwd, ['merge-tree', '--write-tree', '--name-only', '--no-messages', 'HEAD', target], [0, 1]);
   const conflicts = unique(lines(merge.stdout).slice(1));
   const range = [tag, target];
-  const nameStatus = (...args) =>
-    lines(git(cwd, ['diff', '--name-status', '--no-renames', ...range, ...args]).stdout).map((line) => line.split('\t'));
-  const schema = git(cwd, ['diff', '--unified=0', ...range, '--', SCHEMA]).stdout;
+  const nameStatus = (...paths) =>
+    lines(git(cwd, [...DIFF, '--name-status', ...range, '--', ...paths]).stdout).map((line) => line.split('\t'));
+  const schema = git(cwd, [...DIFF, '--unified=0', ...range, '--', SCHEMA]).stdout;
 
   return {
     tag,
@@ -135,7 +141,7 @@ export function trialMerge(cwd, target) {
     registerProblems: problems,
     expected: conflicts.filter((file) => files.includes(file)),
     unexpected: conflicts.filter((file) => !files.includes(file)),
-    workflows: nameStatus('--', WORKFLOWS).map(([status, file]) => ({ status, file })),
+    workflows: nameStatus(WORKFLOWS).map(([status, file]) => ({ status, file })),
     schema: {
       changed: schema.length > 0,
       added: lines(schema).filter((line) => /^\+(?!\+\+)/.test(line)).length,
@@ -161,11 +167,12 @@ function print(report) {
   console.log(`Image build (update ours/deploy/cloudflare/Dockerfile to match):\n${list(report.build.map((b) => `${b.status} ${b.file}`), 'no change to Dockerfile.dev or root files')}`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Run as a command (import.meta.url has symlinks resolved, argv[1] doesn't).
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   const [arg] = process.argv.slice(2);
   const cwd = process.cwd();
   try {
-    if (!arg) {
+    if (!arg || (arg.startsWith('-') && arg !== '--check')) {
       console.error('Usage: node ours/scripts/upstream-sync.mjs --check | <upstream tag>');
       process.exitCode = 2;
     } else if (arg === '--check') {
