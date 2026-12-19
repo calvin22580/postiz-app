@@ -186,6 +186,21 @@ pickers change without editing them. To add another region, add its dayjs
 locale to `englishVariants` in that file. The interface text itself is still
 upstream's English.
 
+## Sign-in attempt limits
+
+Upstream's email and password sign-in (`POST /auth/login`) has no limit of
+its own. `LoginLimitInterceptor` (`apps/backend/src/ours/sign-in/`, counters
+in `libraries/nestjs-libraries/src/ours/sign-in/`) counts every attempt in
+Redis before upstream's handler runs: by default 10 per account and 30 per
+network (Cloudflare's `CF-Connecting-IP`, an IPv6 /64 counted once) in 15
+minutes. Cyber Essentials asks for no more than 10 guesses in 5 minutes. A
+correct password clears the account's count. Over a limit, or with Redis
+down, the sign-in form shows a plain message under the email field and
+upstream's handler never runs. Redis holds only keyed digests, never an
+address or an IP. Tune with `OURS_LOGIN_ACCOUNT_LIMIT` and
+`OURS_LOGIN_SOURCE_LIMIT` (whole numbers from 1 to 100000). There is no
+unlock button: each count ends 15 minutes after its first attempt.
+
 ## Developer tools (hidden)
 
 Upstream's developer screens point at upstream's own docs, CLI, MCP server and
