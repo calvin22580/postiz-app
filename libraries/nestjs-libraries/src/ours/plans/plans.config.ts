@@ -250,19 +250,21 @@ export const trialOnlyMode = (env: NodeJS.ProcessEnv = process.env): boolean =>
 // OURS (2026-12-17): separate local Standard selection from the four-plan
 // sandbox. Refuse ambiguous settings, including a key in the wrong mode.
 // Trial-only stops sales independently so signed renewals still work.
-// OURS (2026-12-18): the hosted sales switch also selects Standard, so a
+// OURS (2026-12-18): a hosted sales switch also selects Standard, so a
 // half-set hosted configuration closes checkout instead of changing catalogue.
 export const standardRequested = () =>
-  process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined || process.env.OURS_STANDARD_LIVE_SALES !== undefined;
+  process.env.OURS_SCHEDULER_STANDARD_MODE !== undefined || process.env.OURS_STANDARD_LIVE_SALES !== undefined ||
+  process.env.OURS_STANDARD_TEST_SALES !== undefined;
 const schedulerTestRequested = () => process.env.OURS_SCHEDULER_TEST_ONLY === 'true';
 export const schedulerRequested = () => schedulerTestRequested() || standardRequested();
 
 const standardKeyMode = () =>
   process.env.OURS_SCHEDULER_STANDARD_MODE === (stripeTestKey() ? 'test' : 'live');
 
-const localStandardMode = () => {
+export const localStandardMode = () => {
   const env = process.env;
   return env.OURS_SCHEDULER_STANDARD_MODE !== undefined && env.OURS_STANDARD_LIVE_SALES === undefined &&
+    env.OURS_STANDARD_TEST_SALES === undefined &&
     !schedulerTestRequested() &&
     (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
     env.OURS_HOSTED_TRIAL_GUARD === undefined &&
@@ -278,26 +280,43 @@ const localStandardMode = () => {
 export const hostedDeployment = (env: NodeJS.ProcessEnv = process.env) =>
   env.OURS_HOSTED_TRIAL_GUARD !== undefined || env.NODE_ENV === 'production';
 
-// OURS (2026-12-18): Standard on the hosted deployment, off by default.
-// OURS_STANDARD_LIVE_SALES=true is the explicit sales switch. It only counts
-// with Stripe billing fully configured (a live key also needs
-// OURS_STRIPE_ALLOW_LIVE=true), OURS_SCHEDULER_STANDARD_MODE naming the same
-// mode as the key, and a public https address for the return links. The
-// price is found by its lookup key alone: a pinned price id here is a
-// leftover local setting, so it closes checkout too. OURS_TRIAL_ONLY=true
-// still stops new sales by itself, and renewals, cancellations and refunds of
-// existing subscribers keep working while it does.
+// OURS (2026-12-18): Standard subscriptions on the hosted deployment are
+// recognised (renewals, cancellations, refunds and disputes applied) whenever
+// Stripe billing works and OURS_SCHEDULER_STANDARD_MODE names the mode of
+// the key. Nothing about selling is asked here: closing sales, a pinned price
+// id or another FRONTEND_URL must never stop an existing subscriber's
+// payments being honoured.
 export const hostedStandardMode = () => {
   const env = process.env;
-  return env.OURS_STANDARD_LIVE_SALES === 'true' && hostedDeployment(env) &&
-    !schedulerTestRequested() && !autumnSandboxMode() &&
+  return hostedDeployment(env) && !autumnSandboxMode() &&
+    env.OURS_SCHEDULER_STANDARD_MODE !== undefined && standardKeyMode() &&
+    billingMode() === 'stripe' && !!env.OURS_STRIPE_WEBHOOK_SECRET?.trim();
+};
+
+// OURS (2026-12-18): whether the hosted deployment may open a new Standard
+// payment page. Off by default. OURS_STANDARD_LIVE_SALES=true means live:
+// it only counts with a live key (which also needs OURS_STRIPE_ALLOW_LIVE=true)
+// and OURS_SCHEDULER_STANDARD_MODE=live. A supervised rehearsal on the hosted
+// site uses OURS_STANDARD_TEST_SALES=true instead, which only counts with a
+// test key and OURS_SCHEDULER_STANDARD_MODE=test. Both switches on closes
+// checkout. Either also needs a public https address for the return links
+// and no pinned price id (the price is found by its lookup key alone; a
+// pinned id is a leftover local setting). OURS_TRIAL_ONLY=true still stops
+// new sales by itself.
+export const hostedStandardSales = () => {
+  const env = process.env;
+  const live = env.OURS_STANDARD_LIVE_SALES === 'true';
+  const test = env.OURS_STANDARD_TEST_SALES === 'true';
+  return hostedStandardMode() && live !== test && test === stripeTestKey() &&
+    !schedulerTestRequested() &&
     /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(:[0-9]+)?\/?$/i.test(env.FRONTEND_URL ?? '') &&
-    billingMode() === 'stripe' && !!env.OURS_STRIPE_WEBHOOK_SECRET?.trim() &&
-    standardKeyMode() &&
     env.OURS_STRIPE_STANDARD_PRICE_ID === undefined;
 };
 
+// Standard's rules apply to what the payment provider says.
 export const standardMode = () => localStandardMode() || hostedStandardMode();
+// A new Standard payment page may open.
+export const standardSales = () => localStandardMode() || hostedStandardSales();
 
 export const schedulerTestMode = () => {
   if (!schedulerTestRequested() || standardRequested()) return false;
@@ -315,13 +334,22 @@ const legacyCheckoutClosed = () => hostedDeployment() && process.env.OURS_BILLIN
 export const checkoutPlans = () => {
   if (autumnSandboxMode()) return PAID_PLANS;
   if (!schedulerRequested()) return legacyCheckoutClosed() ? [] : PAID_PLANS;
-  if (standardMode()) return [SCHEDULER_STANDARD];
+  if (standardSales()) return [SCHEDULER_STANDARD];
   return schedulerTestMode() ? SCHEDULER_PLANS : [];
 };
+
+// OURS (2026-12-18): the plans a subscription's price may be read as. Not
+// what is on sale: an existing Standard subscriber stays recognised while
+// sales are closed.
+const recognisedPlans = () => {
+  if (standardMode()) return [SCHEDULER_STANDARD];
+  return schedulerMode() && billingMode() === 'stripe' ? checkoutPlans() : PAID_PLANS;
+};
+export const planRecognised = (planKey: string) => recognisedPlans().some((p) => p.key === planKey);
 
 // Standard additionally pins the exact price ID found by lookup key.
 export const stripeLookupKey = (planKey: string) => `ours_plan_${planKey}_monthly`;
 
 export const planForStripeLookupKey = (lookupKey: string | null | undefined) =>
-  (schedulerMode() && billingMode() === 'stripe' ? checkoutPlans() : PAID_PLANS)
+  recognisedPlans()
     .find((p) => stripeLookupKey(p.key) === lookupKey);

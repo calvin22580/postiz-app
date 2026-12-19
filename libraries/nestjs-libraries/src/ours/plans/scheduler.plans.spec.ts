@@ -10,6 +10,7 @@ import { billingUpdateFor, StripePaymentProvider } from './plan.stripe';
 import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
 import { AI_METRICS, checkoutPlans, PAID_PLANS, TRIAL_PLAN } from './plans.config';
 import { SCHEDULER_PLANS } from './scheduler.plans';
+import { STANDARD_RENEWAL_GRACE_MS } from './standard.period';
 
 const standard = SCHEDULER_PLANS[0];
 const enable = () => vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', 'true');
@@ -235,7 +236,11 @@ it('requires an exact current monthly item and paid line on initial payment and 
       { currency: 'gbp' }, { livemode: true }, { recurring: { ...item.price.recurring, interval_count: 2 } }]) {
       const original = item.price;
       item.price = { ...original, ...change } as Stripe.Price;
-      expect(read()).toEqual({ state: 'ignore' });
+      // OURS (2026-12-18): a paid Standard subscription at a price that isn't
+      // the plan's is kept for a person, never dropped
+      expect(read()).toEqual({ state: 'ignore', review: expect.objectContaining({
+        kind: 'invoice', reference: invoice.id, reason: 'price-not-recognised', externalId: paid.id,
+      }) });
       item.price = original;
     }
     invoice.lines.data[0].amount = 2899;
@@ -287,10 +292,17 @@ it('requires the verified interval before enabling local Stripe Standard', () =>
   expect(planStatus(paid, new Date(+standardPaidFrom - 1))).toBe('ended');
   expect(planStatus(paid, standardPaidFrom)).toBe('active');
   expect(planStatus({ ...row, paymentProvider: 'manual' }, standardPaidThrough)).toBe('active');
+  // OURS (2026-12-18): a renewal payment on its way keeps access for a
+  // bounded wait past paid-through, unless it is known not to be coming
+  const afterWait = new Date(+standardPaidThrough + STANDARD_RENEWAL_GRACE_MS);
+  expect(planStatus(paid, standardPaidThrough)).toBe('active');
+  expect(planStatus(paid, new Date(+afterWait - 1))).toBe('active');
+  expect(planStatus(paid, afterWait)).toBe('ended');
+  expect(planStatus({ ...paid, standardNoGraceAt: standardPaidFrom }, standardPaidThrough)).toBe('ended');
   vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
-  expect(planStatus(paid, standardPaidThrough)).toBe('ended');
+  expect(planStatus(paid, afterWait)).toBe('ended');
   enable();
   expect(planStatus(row, standardPaidThrough)).toBe('ended');
   expect(planStatus({ ...row, standardPeriodRequired: false }, standardPaidThrough)).toBe('active');
-  expect(planStatus(paid, standardPaidThrough)).toBe('ended');
+  expect(planStatus(paid, afterWait)).toBe('ended');
 });

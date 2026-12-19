@@ -2120,6 +2120,11 @@ model OursPlanSubscription {
   standardPeriodRequired Boolean?
   standardPaidFrom    DateTime?
   standardPaidThrough DateTime?
+  // OURS (2026-12-18): set when the provider said a renewal wasn't paid, or
+  // the paid period was refunded or disputed; cleared by the next paid
+  // period. While set, access stops at standardPaidThrough with no wait for
+  // a renewal payment (ours/plans/standard.period.ts).
+  standardNoGraceAt   DateTime?
   id              String    @id @default(uuid())
   organizationId  String    @unique
   // a key from plans.config.ts, or "trial"
@@ -2799,7 +2804,7 @@ model OursBillingReview {
   // the provider's subscription id (Stripe: sub_...)
   externalId      String
   // invoice | payment-unconfirmed | refund | partial-refund | dispute |
-  // dispute-inquiry | dispute-won
+  // dispute-inquiry | dispute-won | unapplied | renewal-not-stopped
   kind            String
   // the provider's id for the invoice, charge, dispute or event it is about
   reference       String

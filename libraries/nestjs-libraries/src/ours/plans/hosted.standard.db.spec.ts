@@ -13,6 +13,7 @@ import Stripe from 'stripe';
 import { Logger } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PlanRepository, UNOPENED_CHECKOUT_MS } from './plan.repository';
+import { STANDARD_RENEWAL_GRACE_MS } from './standard.period';
 import { PlanService } from './plan.service';
 import { stripeClient } from './plan.stripe';
 import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
@@ -38,6 +39,8 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
   let plans: PlanService;
   let repo: PlanRepository;
   let errorLog: ReturnType<typeof vi.spyOn>;
+  // the operator's mail (upstream's queued sender), faked
+  let email: { sendEmail: ReturnType<typeof vi.fn> };
   const orgs: string[] = [];
 
   beforeAll(async () => {
@@ -51,7 +54,6 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       },
     } as never;
     repo = new PlanRepository(model, model, model, transaction);
-    plans = new PlanService(repo, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never);
   });
 
   // The hosted deployment as it would be with live sales switched on.
@@ -64,7 +66,9 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', 'true');
     vi.stubEnv('OURS_STRIPE_WEBHOOK_SECRET', WEBHOOK_SECRET);
     vi.stubEnv('OURS_STANDARD_LIVE_SALES', 'true');
+    vi.stubEnv('OURS_STANDARD_TEST_SALES', undefined);
     vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'live');
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', undefined);
     vi.stubEnv('OURS_TRIAL_ONLY', 'false');
     vi.stubEnv('OURS_STRIPE_STANDARD_PRICE_ID', undefined);
     vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
@@ -74,6 +78,8 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    email = { sendEmail: vi.fn(async () => ({ workflowId: 'wf_fixture' })) };
+    plans = new PlanService(repo, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never, email as never);
     // nothing reaches Stripe, even through a call this file forgot to fake
     vi.spyOn(https, 'request').mockImplementation(() => {
       throw new Error('No network in tests');
@@ -163,6 +169,11 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       data: [{ invoice: invoice.id, livemode: true, status: 'paid' }], has_more: false,
     })) as never);
     vi.spyOn(client.invoices, 'retrieve').mockImplementation((async () => invoice) as never);
+    // cancelling in Stripe: the subscription it reads from then on is over
+    const cancel = vi.spyOn(client.subscriptions, 'cancel').mockImplementation((async (sid: string) => {
+      Object.assign(paid, { status: 'canceled', ended_at: seconds(Date.now()), canceled_at: seconds(Date.now()) });
+      return { ...paid, id: sid };
+    }) as never);
 
     const buy = () => plans.changePlan(org, plan.key, true, 'owner@example.invalid');
     const overview = () => plans.overview(org, true);
@@ -178,6 +189,18 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     const refund = () => signed('charge.refunded', { object: 'charge', id: charge.id, livemode: true })();
     const disputed = (type = 'charge.dispute.created') =>
       signed(type, { object: 'dispute', id: dispute.id, charge: charge.id, livemode: true })();
+    const changed = (type = 'customer.subscription.updated') =>
+      signed(type, { object: 'subscription', id, customer, metadata, livemode: true })();
+    // Stripe moves the subscription on to the month after `from`, paid
+    const renew = (from: Date) => {
+      const until = new Date(+from + 30 * 86400_000);
+      const [line] = invoice.lines.data;
+      item.current_period_start = line.period.start = seconds(from);
+      item.current_period_end = line.period.end = seconds(until);
+      invoice.id = line.invoice = invoice.payments!.data[0].invoice = 'in_renewal_' + randomUUID().replace(/-/g, '');
+      invoice.billing_reason = 'subscription_cycle';
+      return until;
+    };
     const reviews = () => db.oursBillingReview.findMany({
       where: { organizationId: org }, orderBy: { createdAt: 'asc' },
       select: { kind: true, reason: true, reference: true, amount: true, reversesAccess: true, resolution: true, invoiceId: true },
@@ -193,7 +216,8 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       expect(await status()).toBe('active');
     };
     return { org, id, customer, metadata, owner, price, paid, invoice, item, client, pages, read, create, list, make,
-      charge, dispute, buy, overview, status, complete, payment, refund, disputed, reviews, records, row, activate };
+      charge, dispute, buy, overview, status, complete, payment, refund, disputed, changed, renew, cancel, reviews, records,
+      row, activate };
   };
 
   it('sells Standard only while the switch is on, and never the placeholder plans', async () => {
@@ -342,8 +366,9 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     await activate();
     const through = new Date(item.current_period_end * 1000);
     const next = new Date(+through + 30 * 86400_000);
+    // Stripe holds the renewal invoice as a draft for about an hour: access waits for it
     vi.setSystemTime(+through + 3600_000);
-    expect(await status()).toBe('ended');
+    expect(await status()).toBe('active');
     const [line] = invoice.lines.data;
     item.current_period_start = line.period.start = seconds(through);
     item.current_period_end = line.period.end = seconds(next);
@@ -410,21 +435,24 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     expect(errorLog).toHaveBeenCalledWith(expect.stringContaining(`Reconcile pending Standard Stripe payment for org=${org}`));
   });
 
-  it('ends access on a full refund, whichever of the refund and the payment is saved first, and takes the next paid month', async () => {
+  it('ends access on a full refund whichever is saved first, cancels the subscription so it can’t renew, and lets the business buy again', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
-    const { activate, charge, refund, payment, complete, status, overview, reviews, row, item, invoice, read, paid } = await business();
+    const { activate, charge, refund, payment, complete, status, overview, reviews, row, item, invoice, cancel, changed, buy,
+      create, id, paid, org } = await business();
     await activate();
     const from = new Date(item.current_period_start * 1000);
-    const through = new Date(item.current_period_end * 1000);
     const refundedAt = new Date('2030-02-03T09:00:00Z');
     vi.setSystemTime(refundedAt);
     Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    // Stripe hasn't cancelled it yet when the refund is read
+    cancel.mockImplementationOnce((async () => ({ id, object: 'subscription', status: 'canceled' })) as never);
     expect(await refund()).toEqual(OK);
     expect(await status()).toBe('ended');
     expect(await row()).toMatchObject({ plan: plan.key, standardPaidFrom: from, standardPaidThrough: refundedAt });
     expect(await overview()).toMatchObject({ plan: { key: plan.key, status: 'ended' }, plans: [], billing: { canManage: true } });
-    await expect(plans.claim((await row())!.organizationId, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+    await expect(plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+    expect(cancel).toHaveBeenCalledWith(id, { prorate: false, invoice_now: false }, { idempotencyKey: `ours-stop-renewal-${id}` });
     expect(await reviews()).toEqual([{
       kind: 'refund', reason: 'full-refund', reference: charge.id, invoiceId: invoice.id, amount: 2900,
       reversesAccess: true, resolution: null,
@@ -438,30 +466,66 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     expect(await status()).toBe('ended');
     expect(await row()).toMatchObject({ standardPaidThrough: refundedAt });
     expect(await reviews()).toHaveLength(1);
-    // and a past_due read changes nothing either
-    read.mockResolvedValueOnce({ ...paid, status: 'past_due' } as never);
-    expect(await payment()).toEqual(OK);
-    expect(await status()).toBe('ended');
 
-    // the next month, paid and not refunded, gives access again
-    const next = new Date(+through + 30 * 86400_000);
-    vi.setSystemTime(+through + 3600_000);
-    const [line] = invoice.lines.data;
-    item.current_period_start = line.period.start = seconds(through);
-    item.current_period_end = line.period.end = seconds(next);
-    invoice.id = line.invoice = invoice.payments!.data[0].invoice = 'in_next_' + randomUUID().replace(/-/g, '');
-    invoice.billing_reason = 'subscription_cycle';
-    expect(await payment()).toEqual(OK);
-    expect(await status()).toBe('active');
-    expect(await row()).toMatchObject({ standardPaidFrom: through, standardPaidThrough: next });
+    // then the cancellation lands, and its signed end moves the plan off it
+    Object.assign(paid, { status: 'canceled', ended_at: seconds(Date.now()), canceled_at: seconds(Date.now()) });
+    expect(await changed('customer.subscription.deleted')).toEqual(OK);
+    expect(await refund()).toEqual(OK);
+    // asked again for the replay that came before Stripe showed it cancelled
+    // (the same request key, so Stripe acts once); never once it shows it over
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(new Set(cancel.mock.calls.map((call) => JSON.stringify(call))).size).toBe(1);
+    expect(await row()).toMatchObject({ plan: 'trial', externalId: id });
+    // and the business can buy again: a new payment page opens
+    vi.setSystemTime(+refundedAt + 120_000);
+    expect(await overview()).toMatchObject({ plans: [{ key: plan.key }], billing: { canChange: true } });
+    expect((await buy()).redirect).toMatch(/^https:\/\/checkout\.fixture\.invalid\/cs_live_/);
+    expect(create).toHaveBeenCalledTimes(2);
   });
 
-  it('gives no access for a payment refunded before its confirmation was saved', async () => {
-    const { buy, charge, refund, complete, payment, status, reviews, records } = await business();
+  it('asks a person to cancel by hand when Stripe won’t, and still honours the month the customer pays next', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const { activate, charge, refund, payment, status, reviews, row, item, cancel, renew, id } = await business();
+    await activate();
+    const through = new Date(item.current_period_end * 1000);
+    vi.setSystemTime(new Date('2030-02-03T09:00:00Z'));
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    cancel.mockRejectedValue(new Error('Stripe is away'));
+    expect(await refund()).toEqual(OK);
+    expect(await refund()).toEqual(OK);
+    expect(await status()).toBe('ended');
+    expect(await reviews()).toEqual([
+      expect.objectContaining({ kind: 'refund', reversesAccess: true }),
+      expect.objectContaining({ kind: 'renewal-not-stopped', reason: 'cancel-failed', reference: charge.id, amount: 2900 }),
+    ]);
+    // the person is told once about each entry
+    expect(email.sendEmail.mock.calls.map(([to, subject]) => [to, subject])).toEqual([
+      ['billing@example.invalid', 'Billing review needed: refund'],
+      ['billing@example.invalid', 'Billing review needed: renewal-not-stopped'],
+    ]);
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining(`Stripe cancellation failed for subscription=${id}`));
+
+    // no wait for a renewal payment after a period that was taken back
+    vi.setSystemTime(+through + 60_000);
+    expect(await status()).toBe('ended');
+    // Stripe charged the next month all the same: that month gives access
+    vi.setSystemTime(+through + 3600_000);
+    const next = renew(through);
+    expect(await payment()).toEqual(OK);
+    expect(await status()).toBe('active');
+    expect(await row()).toMatchObject({ standardPaidFrom: through, standardPaidThrough: next, standardNoGraceAt: null });
+  });
+
+  it('gives no access for a payment refunded before its confirmation was saved, and stops it renewing', async () => {
+    const { buy, charge, refund, complete, payment, status, reviews, records, cancel, id } = await business();
     await buy();
     Object.assign(charge, { amount_refunded: 2900, refunded: true });
     expect(await refund()).toEqual(OK);
     expect(await reviews()).toMatchObject([{ kind: 'refund', reversesAccess: true }]);
+    // the refunded money paid the month the subscription is in
+    expect(cancel).toHaveBeenCalledWith(id, { prorate: false, invoice_now: false }, expect.anything());
     expect(await complete()).toEqual(OK);
     expect(await payment()).toEqual(OK);
     expect(await status()).toBe('trial');
@@ -470,7 +534,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
   });
 
   it('keeps access after a partial refund and records the running total', async () => {
-    const { activate, charge, refund, status, reviews, row, item } = await business();
+    const { activate, charge, refund, status, reviews, row, item, cancel } = await business();
     await activate();
     charge.amount_refunded = 1000;
     expect(await refund()).toEqual(OK);
@@ -481,12 +545,13 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     expect(await reviews()).toEqual([expect.objectContaining({
       kind: 'partial-refund', reason: 'partial-refund', reference: charge.id, amount: 2000, reversesAccess: false,
     })]);
+    expect(cancel).not.toHaveBeenCalled();
   });
 
   it('ends access when a dispute opens, and lets a verified payment restore it once the dispute is won', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
-    const { activate, dispute, disputed, payment, status, reviews, row, item } = await business();
+    const { activate, dispute, disputed, payment, status, reviews, row, item, cancel } = await business();
     await activate();
     const through = new Date(item.current_period_end * 1000);
     const openedAt = new Date('2030-02-05T10:00:00Z');
@@ -500,11 +565,8 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     })]);
     expect(await payment()).toEqual(OK);
     expect(await status()).toBe('ended');
-
-    // lost: still ended, and the late replay of "created" changes nothing
-    dispute.status = 'lost';
-    expect(await disputed('charge.dispute.closed')).toEqual(OK);
-    expect(await status()).toBe('ended');
+    // an open dispute doesn't cancel anything
+    expect(cancel).not.toHaveBeenCalled();
 
     dispute.status = 'won';
     vi.setSystemTime(+openedAt + 86400_000);
@@ -518,10 +580,68 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     expect(await payment()).toEqual(OK);
     expect(await status()).toBe('active');
     expect(await row()).toMatchObject({ standardPaidThrough: through });
+    expect(cancel).not.toHaveBeenCalled();
   });
 
-  it('only records an inquiry, and ignores money that isn’t a Standard payment of this business', async () => {
-    const { activate, dispute, disputed, refund, charge, status, reviews, client, owner, org } = await business();
+  it('cancels the subscription once a dispute of the month it is in is lost', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+    const { activate, dispute, disputed, status, reviews, cancel, id } = await business();
+    await activate();
+    vi.setSystemTime(new Date('2030-02-05T10:00:00Z'));
+    expect(await disputed()).toEqual(OK);
+    expect(cancel).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date('2030-02-20T10:00:00Z'));
+    dispute.status = 'lost';
+    expect(await disputed('charge.dispute.closed')).toEqual(OK);
+    expect(await disputed('charge.dispute.closed')).toEqual(OK);
+    expect(await status()).toBe('ended');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledWith(id, { prorate: false, invoice_now: false }, { idempotencyKey: `ours-stop-renewal-${id}` });
+    expect(await reviews()).toEqual([expect.objectContaining({ kind: 'dispute', reason: 'lost', reversesAccess: true })]);
+  });
+
+  it.each(['dispute', 'refund'])('asks a person about a %s of an earlier month, and leaves the month being paid for alone', async (kind) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const { activate, dispute, disputed, charge, refund, payment, status, reviews, cancel, item, invoice, renew, row, client } = await business();
+    await activate();
+    const through = new Date(item.current_period_end * 1000);
+    // the money going back paid the first month: Stripe's invoice for it stays as it was
+    const firstMonth = structuredClone(invoice);
+    vi.mocked(client.invoices.retrieve).mockImplementation((async () => firstMonth) as never);
+    vi.mocked(client.invoicePayments.list).mockImplementation((async () => ({
+      data: [{ invoice: firstMonth.id, livemode: true, status: 'paid' }], has_more: false,
+    })) as never);
+    vi.setSystemTime(+through + 3600_000);
+    const next = renew(through);
+    expect(await payment()).toEqual(OK);
+    vi.setSystemTime(+through + 10 * 86400_000);
+    if (kind === 'dispute') {
+      expect(await disputed()).toEqual(OK);
+      dispute.status = 'lost';
+      expect(await disputed('charge.dispute.closed')).toEqual(OK);
+    } else {
+      Object.assign(charge, { amount_refunded: 2900, refunded: true });
+      expect(await refund()).toEqual(OK);
+    }
+    expect(await refund()).toEqual(OK);
+    // this month was paid for separately: access stays, and nothing is cancelled
+    expect(await status()).toBe('active');
+    expect(await row()).toMatchObject({ standardPaidFrom: through, standardPaidThrough: next });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await reviews()).toEqual([
+      expect.objectContaining({ kind, invoiceId: firstMonth.id, reversesAccess: true }),
+      expect.objectContaining({ kind: 'renewal-not-stopped', reason: 'earlier-period', invoiceId: firstMonth.id }),
+    ]);
+    expect(email.sendEmail.mock.calls.map(([, subject]) => subject)).toEqual([
+      `Billing review needed: ${kind}`, 'Billing review needed: renewal-not-stopped',
+    ]);
+  });
+
+  it('only records an inquiry, and keeps for a person money that isn’t on record for this business', async () => {
+    const { activate, dispute, disputed, refund, charge, status, reviews, client, owner, org, cancel } = await business();
     await activate();
     dispute.status = 'warning_needs_response';
     expect(await disputed()).toEqual(OK);
@@ -535,32 +655,50 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     // a customer tagged for another business
     vi.mocked(client.customers.retrieve).mockResolvedValueOnce({ ...owner, metadata: { organizationId: 'elsewhere' } } as never);
     expect(await refund()).toEqual(OK);
-    // the subscription already on record for another business
+    // the subscription already on record for another business: refused, and kept for a person
     const other = randomUUID();
     orgs.push(other);
     await db.oursBillingSubscription.updateMany({ where: { organizationId: org }, data: { organizationId: other } });
     expect(await refund()).toEqual(OK);
+    expect(await refund()).toEqual(OK);
     await db.oursBillingSubscription.updateMany({ where: { organizationId: other }, data: { organizationId: org } });
     expect(await status()).toBe('active');
-    expect(await reviews()).toHaveLength(1);
+    expect(await reviews()).toMatchObject([
+      { kind: 'dispute-inquiry' },
+      { kind: 'unapplied', reason: 'reversal-not-on-record', reference: charge.id, amount: 2900 },
+    ]);
+    expect(cancel).not.toHaveBeenCalled();
     // Stripe failing mid-read asks for the event again instead of dropping it
     vi.mocked(client.charges.retrieve).mockRejectedValueOnce(new Error('timeout'));
     expect(await refund()).toEqual({ ok: false, retry: true });
     expect(await refund()).toEqual(OK);
     expect(await status()).toBe('ended');
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
-  it('stops at the paid-through date while a renewal is unpaid, whatever Stripe’s retries do', async () => {
+  it('waits a few hours past paid-through for the renewal payment, and no longer once Stripe says it failed', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
-    const { activate, payment, status, read, paid, item, invoice, org, customer, metadata, id } = await business();
+    const { activate, payment, status, read, paid, item, invoice, org, changed, row } = await business();
     await activate();
     const through = new Date(item.current_period_end * 1000);
     vi.setSystemTime(+through - 1);
     expect(await status()).toBe('active');
+    // the renewal invoice is still a draft: the paid-through instant passes without a word from Stripe
     vi.setSystemTime(through);
+    expect(await status()).toBe('active');
+    await plans.claim(org, 'postsScheduled');
+    vi.setSystemTime(+through + STANDARD_RENEWAL_GRACE_MS - 1);
+    expect(await status()).toBe('active');
+    // the wait is bounded, whatever Stripe does or doesn't say
+    vi.setSystemTime(+through + STANDARD_RENEWAL_GRACE_MS);
     expect(await status()).toBe('ended');
-    // Stripe keeps the subscription past_due for weeks of retries
+    await expect(plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
+    // nothing was written for the wait
+    expect(await row()).toMatchObject({ standardPaidThrough: through, standardNoGraceAt: null });
+
+    // the first attempt failed: past_due, and access stops at once
+    vi.setSystemTime(+through + 3600_000);
     const unpaid = {
       ...paid, status: 'past_due',
       items: { ...paid.items, data: [{ ...item, current_period_start: seconds(through), current_period_end: seconds(through) + 30 * 86400 }] },
@@ -568,12 +706,157 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
         amount_remaining: 2900, payments: { data: [], has_more: false } },
     };
     read.mockResolvedValue(unpaid as never);
+    expect(await changed()).toEqual(OK);
+    expect(await status()).toBe('ended');
+    expect(await row()).toMatchObject({ standardPaidThrough: through, standardNoGraceAt: expect.any(Date) });
+    // Stripe keeps it past_due for weeks of retries: access stays stopped
     for (const days of [1, 7, 21]) {
       vi.setSystemTime(+through + days * 86400_000);
-      await signed('customer.subscription.updated', { object: 'subscription', id, customer, metadata, livemode: true })();
+      expect(await changed()).toEqual(OK);
       expect(await payment({ id: 'in_unpaid', billing_reason: 'subscription_cycle' })).toMatchObject({ ok: expect.any(Boolean) });
       expect(await status()).toBe('ended');
       await expect(plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
     }
+  });
+
+  it('notes a failed renewal that arrives during the wait, and a late payment brings the next month back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+    const { activate, payment, status, read, paid, item, invoice, changed, row, renew } = await business();
+    await activate();
+    const through = new Date(item.current_period_end * 1000);
+    vi.setSystemTime(+through + 1800_000);
+    const failed = {
+      ...paid, status: 'past_due',
+      items: { ...paid.items, data: [{ ...item, current_period_start: seconds(through), current_period_end: seconds(through) + 30 * 86400 }] },
+      latest_invoice: { ...invoice, id: 'in_retry', billing_reason: 'subscription_cycle', status: 'open', amount_paid: 0,
+        amount_remaining: 2900, payments: { data: [], has_more: false } },
+    };
+    read.mockResolvedValueOnce(failed as never);
+    expect(await changed()).toEqual(OK);
+    expect(await status()).toBe('ended');
+    // a stale past_due read of the month before changes nothing
+    read.mockResolvedValueOnce({ ...paid, status: 'past_due' } as never);
+    expect(await changed()).toEqual(OK);
+    // Stripe's retry works: paid, and the new month clears the stop
+    vi.setSystemTime(+through + 2 * 86400_000);
+    read.mockResolvedValue(paid as never);
+    const next = renew(through);
+    expect(await payment()).toEqual(OK);
+    expect(await status()).toBe('active');
+    expect(await row()).toMatchObject({ standardPaidFrom: through, standardPaidThrough: next, standardNoGraceAt: null });
+    // and the following renewal gets its wait again
+    vi.setSystemTime(+next + 60_000);
+    expect(await status()).toBe('active');
+  });
+
+  it('keeps honouring a subscriber after sales close, a price id is pinned or the app address changes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+    const { activate, payment, status, item, renew, row, charge, refund, cancel, buy, create, reviews } = await business();
+    await activate();
+    let through = new Date(item.current_period_end * 1000);
+    for (const [name, value] of [
+      ['OURS_STANDARD_LIVE_SALES', undefined], ['OURS_STANDARD_LIVE_SALES', 'false'],
+      ['OURS_STRIPE_STANDARD_PRICE_ID', 'price_left_over'], ['FRONTEND_URL', 'http://app.example.invalid/elsewhere'],
+    ] as const) {
+      vi.stubEnv(name, value);
+      expect(checkoutPlans()).toEqual([]);
+      expect(standardMode()).toBe(true);
+      // the renewal Stripe collects is applied as before
+      vi.setSystemTime(+through + 3600_000);
+      const next = renew(through);
+      expect(await payment()).toEqual(OK);
+      expect(await status()).toBe('active');
+      expect(await row()).toMatchObject({ standardPaidFrom: through, standardPaidThrough: next });
+      through = next;
+    }
+    expect(await reviews()).toEqual([]);
+    // and money going back is still honoured, with the subscription stopped
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    expect(await refund()).toEqual(OK);
+    expect(await status()).toBe('ended');
+    expect(cancel).toHaveBeenCalledTimes(1);
+    // while nothing new can be bought
+    await expect(buy()).rejects.toMatchObject({ status: expect.any(Number) });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a paid renewal for a person when Standard isn’t read on this deployment at all', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const { activate, payment, item, renew, reviews, invoice } = await business();
+    await activate();
+    const through = new Date(item.current_period_end * 1000);
+    vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', undefined);
+    expect(standardMode()).toBe(false);
+    vi.setSystemTime(+through + 3600_000);
+    renew(through);
+    expect(await payment()).toEqual(OK);
+    expect(await payment()).toEqual(OK);
+    expect(await reviews()).toEqual([expect.objectContaining({
+      kind: 'invoice', reason: 'standard-not-recognised', reference: invoice.id, invoiceId: invoice.id, amount: 2900,
+    })]);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a paid subscription with no payment page on record for a person, once, and says so', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const { payment, status, reviews, invoice, org, id } = await business();
+    // paid in Stripe, but never through a page this app opened
+    expect(await payment()).toEqual(OK);
+    expect(await payment()).toEqual(OK);
+    expect(await status()).toBe('trial');
+    expect(await reviews()).toEqual([expect.objectContaining({
+      kind: 'unapplied', reason: 'checkout-link-unknown', reference: invoice.id, invoiceId: invoice.id, resolution: null,
+    })]);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    expect(email.sendEmail).toHaveBeenCalledWith('billing@example.invalid', 'Billing review needed: unapplied',
+      expect.stringContaining(id), 'top');
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining(`Billing review needed for org=${org} stripe ${id}: unapplied`));
+  });
+
+  it('keeps a payment whose redelivery ran out, tells the operator, and closes the entry when it is applied', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const sentAt = new Date('2030-01-31T13:00:00Z');
+    vi.setSystemTime(sentAt);
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.invalid');
+    const { buy, status, invoice, reviews, complete, id } = await business();
+    await buy();
+    // the paid invoice arrives before the page's completion, and keeps arriving
+    const early = signed('invoice.paid', { object: 'invoice', id: invoice.id, subscription: id, customer: 'cus_1',
+      livemode: true, billing_reason: invoice.billing_reason });
+    expect(await early()).toEqual({ ok: false, retry: true });
+    vi.setSystemTime(+sentAt + 86400_000);
+    expect(await early()).toEqual(OK);
+    expect(await early()).toEqual(OK);
+    expect(await reviews()).toEqual([expect.objectContaining({
+      kind: 'payment-unconfirmed', reason: 'purchase-unconfirmed', reference: invoice.id, invoiceId: invoice.id, resolution: null,
+    })]);
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    expect(email.sendEmail).toHaveBeenCalledWith('billing@example.invalid', 'Billing review needed: payment-unconfirmed',
+      expect.any(String), 'top');
+    // the completion did arrive in the end: applied, and the entry closed
+    vi.setSystemTime(+sentAt + 86400_000 + 60_000);
+    expect(await complete()).toEqual(OK);
+    expect(await status()).toBe('active');
+    expect(await reviews()).toMatchObject([{ kind: 'payment-unconfirmed', resolution: 'paid' }]);
+  });
+
+  it('lets go of the record at once when Stripe refuses to make the page, so the owner can try again', async () => {
+    const { buy, create, records, overview } = await business();
+    create.mockRejectedValueOnce(new Stripe.errors.StripeInvalidRequestError({ message: 'No such price', type: 'invalid_request_error' }));
+    await expect(buy()).rejects.toMatchObject({ status: 502 });
+    expect(await records()).toMatchObject([{ sessionDigest: null, outcome: 'unopened', settledAt: expect.any(Date) }]);
+    // the screen doesn't say a page is open, and buying works straight away
+    const view = await overview();
+    expect(view.billing).not.toHaveProperty('resumePlan');
+    expect(view.billing).toMatchObject({ canChange: true, checkoutPending: false });
+    create.mockRejectedValueOnce(new Stripe.errors.StripeRateLimitError({ message: 'Too many requests', type: 'rate_limit_error' }));
+    await expect(buy()).rejects.toMatchObject({ status: 502 });
+    expect((await buy()).redirect).toMatch(/^https:\/\/checkout\.fixture\.invalid\/cs_live_/);
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(await records()).toMatchObject([{ outcome: 'unopened' }, { outcome: 'unopened' }, { outcome: null, settledAt: null }]);
   });
 });

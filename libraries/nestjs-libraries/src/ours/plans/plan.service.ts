@@ -16,6 +16,7 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { BillingResult, PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
   AI_METRICS,
@@ -34,15 +35,17 @@ import {
   MeteredKey,
   PAID_PLANS,
   PlanDefinition,
+  planRecognised,
   pricingDisplay,
   shownMetrics,
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { needsStandardPeriod, paidNow, paymentNeeded, type StandardReservation, type StandardRow } from './standard.period';
+import { needsStandardPeriod, paidNow, paymentNeeded, standardAccess, type StandardReservation, type StandardRow } from './standard.period';
 import { schedulerPlan, schedulerTrial } from './scheduler.plans';
 import {
   BillingReversal, BillingReviewNote, BillingUpdate, CheckoutOutcome, CurrentBilling, paymentProviderFor, PlanPaymentProvider,
+  StopRenewal,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 
@@ -53,6 +56,10 @@ dayjs.extend(timezone);
 // asking it to send the event again, while other decisions for the
 // organisation keep being saved as it reads
 export const WEBHOOK_READS = 3;
+
+// OURS (2026-12-18): how long a payment webhook waits for the operator's
+// billing review email to be queued before it carries on without it.
+const REVIEW_EMAIL_TIMEOUT = 10_000;
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.
 const logId = (id?: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,255}$/.test(id) ? id : 'unknown';
@@ -129,7 +136,7 @@ function sandboxPlan(snapshot: AutumnSnapshot, now: Date): CurrentPlan {
   return {
     row: {
       plan: planKey, hostedScope: null, startedAt, trialEndsAt, paymentProvider: 'none', externalId: null, autumn: snapshot,
-      standardPeriodRequired: null, standardPaidFrom: null, standardPaidThrough: null,
+      standardPeriodRequired: null, standardPaidFrom: null, standardPaidThrough: null, standardNoGraceAt: null,
     },
     plan: { ...plan, limits },
     status: status === 'unstarted' || (status === 'trial' && !(trialEndsAt > now)) ? 'trial-ended' : status,
@@ -226,7 +233,9 @@ export const planStatus = (
   row: StandardRow & { trialEndsAt: Date | null },
   now: Date = new Date()
 ): PlanStatus => {
-  if (needsStandardPeriod(row)) return paidNow(row, now) ? 'active' : 'ended';
+  // OURS (2026-12-18): a renewal payment on its way keeps access for a few
+  // hours past the paid-through instant (standard.period.ts).
+  if (needsStandardPeriod(row)) return standardAccess(row, now) ? 'active' : 'ended';
   if (row.plan !== TRIAL_PLAN_KEY) {
     return 'active';
   }
@@ -348,7 +357,9 @@ export class PlanService {
 
   constructor(
     private _planRepository: PlanRepository,
-    private _integrationService: IntegrationService
+    private _integrationService: IntegrationService,
+    // OURS (2026-12-18): tells the operator about a new billing review entry
+    private _emailService?: EmailService
   ) {}
 
   private async sandboxFor(orgId: string) {
@@ -824,7 +835,7 @@ export class PlanService {
       }
       return Object.assign(
         (checkoutId: string) => this._planRepository.bindCheckout(orgId, reservation, checkoutId),
-        { reference: reservation }
+        { reference: reservation, release: () => this._planRepository.releaseCheckout(orgId, reservation) }
       );
     };
     const result = await provider.changePlan(orgId, plan, row, email, openCheckout);
@@ -865,35 +876,99 @@ export class PlanService {
     return found.url;
   }
 
-  // OURS (2026-12-18): keeps what a person must look at and says so in the
-  // log, at error level so it is noticed. Identifiers only.
-  private async noteReview(providerName: string, note: BillingReviewNote, eventId?: string, quiet = false) {
+  // OURS (2026-12-18): keeps what a person must look at. A new entry is
+  // announced once: in the log, at error level, and by email to the operator
+  // when OURS_BILLING_REVIEW_EMAIL names one. Identifiers only.
+  private async noteReview(providerName: string, note: BillingReviewNote, eventId?: string) {
     const added = await this._planRepository.noteBillingReview(providerName, note, eventId);
-    if (added && !quiet) {
-      this._logger.error(
-        `Billing review needed for org=${logId(note.orgId)} ${providerName} ${logId(note.externalId)}: ` +
-        `${note.kind} ${logId(note.reference)} (${logId(note.reason)}). See ours_billing_review.`
-      );
+    if (added) await this.announceReview(providerName, note);
+  }
+
+  // Never throws: it runs inside payment webhooks, after the entry is saved.
+  // The email goes through upstream's queued sender (EmailService.sendEmail),
+  // like other notifications. A sender that doesn't answer in time, or isn't
+  // there, is logged and never holds up the webhook; the entry stays either way.
+  private async announceReview(providerName: string, note: BillingReviewNote) {
+    const about = `org=${logId(note.orgId)} ${providerName} ${logId(note.externalId)}: ` +
+      `${note.kind} ${logId(note.reference)} (${logId(note.reason)})`;
+    this._logger.error(`Billing review needed for ${about}. See ours_billing_review.`);
+    const to = (process.env.OURS_BILLING_REVIEW_EMAIL || '').trim();
+    if (!to || !this._emailService) return;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const rows = [
+        ['What', `${note.kind} (${logId(note.reason)})`],
+        ['Organisation', logId(note.orgId)],
+        ['Subscription', `${providerName} ${logId(note.externalId)}`],
+        ['Reference', logId(note.reference)],
+        ...(note.invoiceId ? [['Invoice', logId(note.invoiceId)]] : []),
+        ...(Number.isSafeInteger(note.amount) && note.currency
+          ? [['Amount', `${(note.amount! / 100).toFixed(2)} ${logId(note.currency).toUpperCase()}`]] : []),
+      ];
+      const queued = await Promise.race([
+        this._emailService.sendEmail(
+          to,
+          `Billing review needed: ${note.kind}`,
+          '<p>A payment needs a person to look at it. Nothing more happens to it by itself.</p>' +
+            `<table>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join('')}</table>` +
+            '<p>The entry is in ours_billing_review. What each kind means and how to close it is in ' +
+            'ours/docs/stripe-rollout.md, under “Billing review entries”.</p>',
+          'top'
+        ),
+        new Promise<never>((_, reject) => { timer = setTimeout(reject, REVIEW_EMAIL_TIMEOUT); }),
+      ]);
+      if (!queued) this._logger.error(`Billing review email was not queued for ${about}`);
+    } catch {
+      this._logger.error(`Billing review email could not be sent for ${about}`);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  // OURS (2026-12-18): a refund or dispute for a Standard payment.
-  private async applyReversal(providerName: string, reversal: BillingReversal, eventId?: string) {
-    const done = await this._planRepository.recordReversal(providerName, reversal, eventId);
-    const what = `${reversal.kind} ${logId(reversal.reference)} for org=${logId(reversal.orgId)} ${providerName} ${logId(reversal.externalId)}`;
-    switch (done) {
+  // OURS (2026-12-18): a refund or dispute for a Standard payment. After a
+  // full refund or a lost dispute of the period the subscription is in, it
+  // is cancelled at the provider so the customer isn't charged again; its own
+  // signed end then moves the plan off it, so they can buy afresh. Money that
+  // went back for an earlier period leaves the subscription alone, and a
+  // person is asked to look, as when the cancellation fails.
+  private async applyReversal(provider: PlanPaymentProvider, reversal: BillingReversal, eventId?: string) {
+    const { result, added } = await this._planRepository.recordReversal(provider.name, reversal, eventId);
+    const what = `${reversal.kind} ${logId(reversal.reference)} for org=${logId(reversal.orgId)} ${provider.name} ${logId(reversal.externalId)}`;
+    if (added) await this.announceReview(provider.name, reversal);
+    switch (result) {
       case 'ended':
-        this._logger.error(`${what}: paid access ended now. The subscription itself is unchanged: cancel it in Stripe if it shouldn’t renew.`);
+      case 'ended-already':
+        this._logger.error(`${what}: paid access for that period is over.`);
         break;
       case 'released':
         this._logger.error(`${what}: the dispute was won, so its paid period can be restored by the next verified payment event.`);
         break;
       case 'refused':
         this._logger.error(`${what}: not this organisation’s subscription on record, nothing changed. Check it by hand.`);
-        break;
+        await this.noteReview(provider.name, {
+          orgId: reversal.orgId, externalId: reversal.externalId, kind: 'unapplied', reference: reversal.reference,
+          reason: 'reversal-not-on-record', invoiceId: reversal.invoiceId, amount: reversal.amount, currency: reversal.currency,
+        }, eventId);
+        return;
       default:
         this._logger.error(`${what}: kept for review, access unchanged. See ours_billing_review.`);
     }
+    const back = reversal.kind === 'refund' || (reversal.kind === 'dispute' && reversal.reason === 'lost');
+    if (!back) return;
+    // the plan is on the interval that money paid for, or (kept only) the
+    // provider must show the subscription is still in it
+    const onIt = result === 'ended' || result === 'ended-already';
+    const stopped: StopRenewal = !onIt && !reversal.period ? 'moved-on'
+      : (await provider.stopRenewal?.(reversal.orgId, reversal.externalId, onIt ? undefined : reversal.period!.paidFrom)) ?? 'failed';
+    if (stopped === 'stopped') {
+      this._logger.error(`${what}: the subscription was cancelled so it can’t renew.`);
+      return;
+    }
+    await this.noteReview(provider.name, {
+      orgId: reversal.orgId, externalId: reversal.externalId, kind: 'renewal-not-stopped', reference: reversal.reference,
+      reason: stopped === 'moved-on' ? 'earlier-period' : 'cancel-failed', invoiceId: reversal.invoiceId,
+      amount: reversal.amount, currency: reversal.currency,
+    }, eventId);
   }
 
   // A page where an admin manages card details, invoices and cancelling.
@@ -968,8 +1043,13 @@ export class PlanService {
         // OURS (2026-12-18): refunds and disputes have their own record and
         // never go through the subscription decisions below.
         if (update.state === 'reversal') {
-          await this.applyReversal(provider.name, update, webhook.eventId);
+          await this.applyReversal(provider, update, webhook.eventId);
           return { ok: true, retry: false };
+        }
+        // OURS (2026-12-18): the renewal wasn't paid: no more waiting for it
+        if ('renewalUnpaid' in update && update.renewalUnpaid) {
+          const { orgId: unpaidOrg, externalId: unpaidId, from } = update.renewalUnpaid;
+          await this._planRepository.noteRenewalUnpaid(provider.name, unpaidOrg, unpaidId, from);
         }
         // OURS (2026-12-18): Stripe says paid and we couldn't confirm it:
         // kept before anything else, so no path below can drop it. A read
@@ -996,11 +1076,13 @@ export class PlanService {
             if (webhook.retryUntil && Date.now() < webhook.retryUntil) return { ok: false, retry: true };
             // OURS (2026-12-18): redelivery has run out, so the log line
             // below is no longer the only trace of a possible payment.
-            if (review || webhook.eventId) {
+            const invoiceId = update.state === 'unverified' ? update.invoiceId
+              : update.state === 'live' ? update.invoiceId : undefined;
+            if (review || webhook.eventId || invoiceId) {
               await this.noteReview(provider.name, review ?? {
-                orgId, externalId, kind: 'payment-unconfirmed', reference: webhook.eventId!,
-                reason: renewal ? 'renewal-unconfirmed' : 'purchase-unconfirmed',
-              }, webhook.eventId, true);
+                orgId, externalId, kind: 'payment-unconfirmed', reference: invoiceId ?? webhook.eventId!,
+                reason: renewal ? 'renewal-unconfirmed' : 'purchase-unconfirmed', invoiceId,
+              }, webhook.eventId);
             }
             this._logger.error(
               `Reconcile ${renewal ? 'renewal' : 'pending'} Standard Stripe payment for org=${logId(orgId)} ` +
@@ -1012,6 +1094,14 @@ export class PlanService {
           if (review && awaited) await this.noteReview(provider.name, review, webhook.eventId);
           if (link === 'conflict' || link === 'unknown') {
             this._logger.error(`Reconcile Standard Stripe Checkout link for org=${logId(orgId)} subscription=${logId(externalId)}`);
+            // OURS (2026-12-18): paid, and not applied because our record of
+            // its payment page doesn't fit
+            if (update.state === 'live') {
+              await this.noteReview(provider.name, {
+                orgId, externalId, kind: 'unapplied', reference: update.invoiceId ?? webhook.eventId ?? externalId,
+                reason: `checkout-link-${link}`, invoiceId: update.invoiceId,
+              }, webhook.eventId);
+            }
             return { ok: true, retry: false };
           }
           if (update.state === 'unverified') return { ok: true, retry: false };
@@ -1026,6 +1116,17 @@ export class PlanService {
           continue;
         }
         const done = await this.applyBillingUpdate(provider.name, update, observedAt, readFrom, retried);
+        // OURS (2026-12-18): paid at the provider and refused here: someone
+        // may be paying for nothing, so it is kept for a person
+        const refusal = update.state !== 'live' ? undefined
+          : !done ? 'plan-not-applied'
+          : ['held', 'other-organisation', 'closed', 'scope-mismatch'].includes(done.result) ? done.result : undefined;
+        if (update.state === 'live' && refusal) {
+          await this.noteReview(provider.name, {
+            orgId: update.orgId, externalId: update.externalId, kind: 'unapplied',
+            reference: update.invoiceId ?? webhook.eventId ?? update.externalId, reason: refusal, invoiceId: update.invoiceId,
+          }, webhook.eventId);
+        }
         // OURS (2026-12-18): the payment an earlier read couldn't confirm
         // has now been applied, so its review entry is closed.
         if (update.state === 'live' && update.standardPeriod && update.invoiceId &&
@@ -1076,7 +1177,9 @@ export class PlanService {
     const { orgId, externalId } = update;
     const planKey = update.state === 'live' ? update.planKey : null;
     if (update.state === 'live' && standardMode() && schedulerPlan(update.planKey) && !update.standardPeriod) return null;
-    if (planKey !== null && schedulerPlan(planKey) && (!checkoutPlans().some(p => p.key === planKey) ||
+    // OURS (2026-12-18): recognised, not on sale: an existing subscriber's
+    // payments are applied while sales are closed.
+    if (planKey !== null && schedulerPlan(planKey) && (!planRecognised(planKey) ||
         billingMode() !== 'stripe' || providerName !== 'stripe')) return null;
     if (planKey !== null && !KNOWN_PAID_PLANS.some((p) => p.key === planKey)) {
       // paid for but not ours to map: needs a person, so it's an error

@@ -21,7 +21,8 @@ import {
   PAID_PLANS,
   billingMode,
   checkoutPlans,
-  hostedStandardMode,
+  hostedDeployment,
+  localStandardMode,
   schedulerMode,
   standardMode,
   trialOnlyMode,
@@ -41,6 +42,7 @@ import type {
   OpenCheckouts,
   PlanChangeResult,
   PlanPaymentProvider,
+  StopRenewal,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 // OURS (2026-12-17): allow one day for a purchase or renewal to converge.
@@ -244,6 +246,16 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         locale: checkoutLocale(),
         success_url: appUrl('/plan?checkout=success'),
         cancel_url: appUrl('/plan?checkout=cancelled'),
+      }).catch(async (e) => {
+        // OURS (2026-12-18): Stripe refused the request, so no page exists
+        // and the record has nothing to wait for. Any other failure (a
+        // timeout, a lost reply) may have made one: that record stays, and
+        // openCheckouts finds its page or gives it up later.
+        if (e instanceof Stripe.errors.StripeInvalidRequestError || e instanceof Stripe.errors.StripeAuthenticationError ||
+            e instanceof Stripe.errors.StripePermissionError || e instanceof Stripe.errors.StripeRateLimitError) {
+          await bind?.release?.().catch((): void => undefined);
+        }
+        throw e;
       });
       // tied to this page before its link is given out, so only this page's
       // own outcome settles the record
@@ -321,6 +333,33 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       if (!id) return null;
     }
     return (await this.customerOwnedBy(orgId, id)) ? id : undefined;
+  }
+
+  // OURS (2026-12-18): after a full refund or a lost dispute the customer
+  // must not be charged again. Cancels the subscription now, with no credit
+  // note and no final invoice, from a fresh read that shows it is this
+  // organisation's Standard subscription (and, with currentFrom, still in the
+  // period that money paid for). Safe to repeat: one already over counts as
+  // stopped, and the request carries the same key every time. Never throws.
+  async stopRenewal(orgId: string, externalId: string, currentFrom?: Date): Promise<StopRenewal> {
+    try {
+      const subscription = await this._stripe.subscriptions.retrieve(externalId);
+      const customer = referenceId(subscription.customer);
+      if (!customer || !this.matchesOwner(subscription, externalId, orgId, customer) ||
+          subscription.metadata.plan !== SCHEDULER_STANDARD.key || subscription.metadata.standardCustomer !== customer) {
+        this._logger.error(`Reconcile Standard Stripe cancellation ownership for subscription=${externalId}`);
+        return 'failed';
+      }
+      if (TERMINAL_SUBSCRIPTION_STATUSES.includes(subscription.status)) return 'stopped';
+      if (currentFrom && subscription.items?.data?.[0]?.current_period_start * 1000 !== +currentFrom) return 'moved-on';
+      const cancelled = await this._stripe.subscriptions.cancel(
+        externalId, { prorate: false, invoice_now: false }, { idempotencyKey: `ours-stop-renewal-${externalId}` }
+      );
+      return cancelled.id === externalId && cancelled.status === 'canceled' ? 'stopped' : 'failed';
+    } catch {
+      this._logger.error(`Stripe cancellation failed for subscription=${externalId}`);
+      return 'failed';
+    }
   }
 
   async manageUrl(orgId: string, current: CurrentBilling | null) {
@@ -426,6 +465,15 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         const previous = await this.creditedInvoices(subscription);
         const decision = billingUpdateFor(subscription, new Date(), previous);
         if (decision.state === 'ended' && requireExisting) return { ...decision, requireExisting };
+        // OURS (2026-12-18): Stripe says the renewal wasn't paid (a failed
+        // attempt, or retries that ran out). Noted so the short wait for a
+        // renewal payment (standard.period.ts) ends, even on a read that is
+        // otherwise kept waiting for redelivery.
+        const unpaidFrom = subscription.items.data[0]?.current_period_start;
+        const renewalUnpaid = standardMode() && (subscription.status === 'past_due' || subscription.status === 'unpaid') &&
+          Number.isSafeInteger(unpaidFrom)
+          ? { renewalUnpaid: { orgId: subscription.metadata.organizationId, externalId: subscription.id, from: new Date(unpaidFrom * 1000) } }
+          : {};
         // OURS (2026-12-17): the prior invoice can still be valid when a
         // cycle notification arrives. Its ID can veto a stale read, never
         // prove payment. Ignore an older replay behind a verified period.
@@ -443,8 +491,10 @@ export class StripePaymentProvider implements PlanPaymentProvider {
           // Subscription updates and terminal ends still stand.
           const inconclusive = decision.state === 'ignore' || (renewal && subscription.status === 'unpaid');
           if (mismatch || (inconclusive && pendingPaymentRead(event, subscription))) {
+            const invoiceId = (trigger && trigger.id) || referenceId(latest);
             return {
               state: 'unverified', orgId: subscription.metadata.organizationId, externalId: subscription.id,
+              ...(invoiceId && { invoiceId }), ...renewalUnpaid,
               ...(decision.state === 'ignore' && decision.review && { review: decision.review }),
             };
           }
@@ -452,7 +502,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         if (subscription.status === 'active' && decision.state === 'ignore') {
           this._logger.warn('Stripe subscription active without a verified payment for the current plan. Check billing.');
         }
-        return decision;
+        return decision.state === 'ignore' ? { ...decision, ...renewalUnpaid } : decision;
       },
     };
   }
@@ -810,10 +860,11 @@ function checkedPrice(price: Stripe.Price | undefined, live: boolean, plan: Plan
   const scheduler = plan && schedulerPlan(plan.key);
   if (!plan || typeof price?.id !== 'string' || !price.id.trim() ||
       // OURS (2026-12-18): hosted Standard knows its price by lookup key,
-      // mode, amount, currency and interval. Only the local mode pins an id.
+      // mode, amount, currency and interval. Only the local mode pins an id,
+      // so an id left set on hosted can't unrecognise a subscriber.
       (scheduler && (pinned ? live || price.id !== pinned : standardMode()
         ? live === stripeTestKey() ||
-          (!hostedStandardMode() && price.id !== process.env.OURS_STRIPE_STANDARD_PRICE_ID)
+          (localStandardMode() && price.id !== process.env.OURS_STRIPE_STANDARD_PRICE_ID)
         : live)) || price.livemode !== live ||
       price.currency !== (scheduler ? 'usd' : pricingDisplay().currency.toLowerCase()) ||
       price.unit_amount !== plan.monthlyPence || price.custom_unit_amount != null ||
@@ -1029,12 +1080,32 @@ export const billingUpdateFor = (
 ): BillingUpdate => {
   const orgId = subscription.metadata?.organizationId;
   if (typeof orgId !== 'string' || !orgId.trim() || !subscription.id) return { state: 'ignore' };
-  if (subscription.status === 'active' && !subscription.pending_update && !subscription.pause_collection) {
+  // OURS (2026-12-18): one of our Standard subscriptions, active with a paid
+  // invoice, that can't be read as Standard here (its price is no longer the
+  // plan's, a change is pending, collection is paused, or Standard isn't
+  // recognised on this deployment at all). Someone may be paying for nothing,
+  // so it is never dropped without a trace.
+  const unreadable = (reason: string): BillingUpdate => {
+    const invoice = subscription.latest_invoice;
+    const ours = subscription.metadata.plan === SCHEDULER_STANDARD.key && !!subscription.metadata.standardCustomer &&
+      (standardMode() || hostedDeployment());
+    return ours && invoice && typeof invoice !== 'string' && invoice.id && invoice.status === 'paid' ? {
+      state: 'ignore',
+      review: {
+        orgId, externalId: subscription.id, kind: 'invoice', reference: invoice.id, invoiceId: invoice.id, reason,
+        currency: invoice.currency, ...(Number.isSafeInteger(invoice.amount_paid) && { amount: invoice.amount_paid }),
+      },
+    } : { state: 'ignore' };
+  };
+  if (subscription.status === 'active' && (subscription.pending_update || subscription.pause_collection)) {
+    return standardMode() ? unreadable(subscription.pending_update ? 'pending-update' : 'collection-paused') : { state: 'ignore' };
+  }
+  if (subscription.status === 'active') {
     const plan = planForItem(subscription);
     const invoice = subscription.latest_invoice;
-    if (!plan || !invoice || typeof invoice === 'string') return { state: 'ignore' };
-    // A rolled-back Standard payment must not re-enter via the wider sandbox.
-    if (subscription.metadata.standardCustomer && !standardMode()) return { state: 'ignore' };
+    if (!standardMode() && subscription.metadata.standardCustomer) return unreadable('standard-not-recognised');
+    if (!plan) return unreadable('price-not-recognised');
+    if (!invoice || typeof invoice === 'string') return { state: 'ignore' };
     // OURS (2026-12-18): a Standard sale is judged by standardPayment, which
     // also names what a person must look at. The other scheduler plans keep
     // the strict single-line check and never follow a plan change.

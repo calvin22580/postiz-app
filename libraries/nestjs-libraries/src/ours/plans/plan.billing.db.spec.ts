@@ -26,6 +26,7 @@ import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.reposi
 import { formatDay, PlanService, WEBHOOK_READS } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { stripeClient, StripePaymentProvider } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 import { PAID_PLANS, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { STANDARD_RENEWAL_GRACE_MS } from '@gitroom/nestjs-libraries/ours/plans/standard.period';
 import type { BillingUpdate } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -741,7 +742,13 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
     const peer = plansOn();
     vi.setSystemTime(+through - 1);
     await peer.plans.assertActive(org);
+    // OURS (2026-12-19): a renewal can be a little late, so access waits
+    // out the short grace before it stops
     vi.setSystemTime(through);
+    await peer.plans.assertActive(org);
+    vi.setSystemTime(+through + STANDARD_RENEWAL_GRACE_MS - 1);
+    await peer.plans.assertActive(org);
+    vi.setSystemTime(+through + STANDARD_RENEWAL_GRACE_MS);
     const stopped = async () => {
       expect(await overview()).toMatchObject({
         plan: { status: 'ended', trialEndsAt: null, key: plan.key },
@@ -1041,9 +1048,14 @@ describe.skipIf(!onThisMachine(url))('billing decisions on PostgreSQL', () => {
         expect(JSON.stringify(errorLog.mock.calls)).not.toContain('PRIVATE');
       }
       expect(await revision(org)).toBe(before);
-      expect(await main.plans.current(org)).toMatchObject({ status: 'ended', row: {
+      // OURS (2026-12-19): an unpaid read ends the grace; a draft is a
+      // renewal still on its way, so access waits out the grace first
+      const waiting = kind === 'draft' && ms < STANDARD_RENEWAL_GRACE_MS;
+      expect(await main.plans.current(org)).toMatchObject({ status: waiting ? 'active' : 'ended', row: {
         plan: paid.metadata.plan, externalId: id, standardPaidThrough: new Date(start * 1000),
+        standardNoGraceAt: kind === 'unpaid' ? expect.any(Date) : null,
       } });
+      if (waiting) continue;
       expect((await overview()).billing).toMatchObject({ canManage: true, canChange: false });
       await expect(main.plans.claim(org, 'postsScheduled')).rejects.toMatchObject({ status: 403 });
       await expect(main.plans.assertCanAddChannel(org)).rejects.toMatchObject({ status: 403 });

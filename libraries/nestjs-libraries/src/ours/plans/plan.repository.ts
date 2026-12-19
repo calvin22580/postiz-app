@@ -19,8 +19,8 @@ import {
   schedulerTestMode,
   LOCAL_PAYMENT_PROVIDERS,
   KNOWN_PAID_PLANS,
-  standardMode,
   standardRequested,
+  standardSales,
   trialOnlyMode,
   TRIAL_PLAN_KEY,
   trialDays,
@@ -67,6 +67,8 @@ export const UNOPENED_CHECKOUT_MS = 60 * 60 * 1000;
 export type ReversalResult =
   // access bought by the refunded or disputed interval ended now
   | 'ended'
+  // it reverses the interval the plan is on, which was already over
+  | 'ended-already'
   // kept for a person; the plan wasn't on that interval, or nothing ends
   | 'recorded'
   // a dispute we won: its hold on the interval is lifted
@@ -115,6 +117,7 @@ const planSelect = {
   standardPeriodRequired: true,
   standardPaidFrom: true,
   standardPaidThrough: true,
+  standardNoGraceAt: true,
   plan: true,
   trialEndsAt: true,
   paymentProvider: true,
@@ -676,7 +679,9 @@ export class PlanRepository {
           if (period && (!row.standardPaidFrom || !row.standardPaidThrough ||
               period.standardPaidThrough > row.standardPaidThrough)) {
             await tx.oursPlanSubscription.update({
-              where: { organizationId: orgId }, data: { ...period, standardPeriodRequired: true }, select: { id: true },
+              where: { organizationId: orgId },
+              // a new paid period: whatever stopped the wait for one is over
+              data: { ...period, standardPeriodRequired: true, standardNoGraceAt: null }, select: { id: true },
             });
           }
           return decided({ result: 'unchanged' });
@@ -697,6 +702,7 @@ export class PlanRepository {
           data: {
             plan: update.planKey,
             ...(period ?? noStandardPeriod),
+            standardNoGraceAt: null,
             standardPeriodRequired: standard ? !sandbox : null,
             paymentProvider,
             externalId,
@@ -1059,7 +1065,7 @@ export class PlanRepository {
   // next verified read of the invoice restores what is left of the interval.
   recordReversal(paymentProvider: string, reversal: BillingReversal, eventId?: string, now = new Date()) {
     const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency, period, reverses } = reversal;
-    return this._transaction.model.$transaction(async (tx): Promise<ReversalResult> => {
+    return this._transaction.model.$transaction(async (tx): Promise<{ result: ReversalResult; added: boolean }> => {
       const { count } = await tx.oursPlanSubscription.updateMany({
         where: { organizationId: orgId, hostedScope: null }, data: { updatedAt: new Date() },
       });
@@ -1067,9 +1073,9 @@ export class PlanRepository {
           await this.hasOtherPlanOwner(tx, orgId, paymentProvider, externalId) ||
           await tx.oursBillingSubscription.count({
             where: { paymentProvider, externalId, NOT: { organizationId: orgId } }, take: 1,
-          })) return 'refused';
+          })) return { result: 'refused', added: false };
       const about = { organizationId: orgId, paymentProvider, externalId };
-      await tx.oursBillingReview.createMany({
+      const { count: created } = await tx.oursBillingReview.createMany({
         data: [{
           ...about, kind, reference, reason, invoiceId, amount, currency, eventId,
           paidFrom: period?.paidFrom, paidThrough: period?.paidThrough, reversesAccess: reverses,
@@ -1080,23 +1086,57 @@ export class PlanRepository {
       await tx.oursBillingReview.updateMany({
         where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
       });
+      // a dispute that moved on (to lost, say): keep where it stands
+      await tx.oursBillingReview.updateMany({
+        where: { ...about, kind, reference, resolvedAt: null, NOT: { reason } }, data: { reason },
+      });
+      const added = created === 1;
       if (kind === 'dispute-won') {
         const lifted = await tx.oursBillingReview.updateMany({
           where: { ...about, kind: 'dispute', reference, reversesAccess: true },
           data: { reversesAccess: false, resolvedAt: now, resolution: 'dispute-won' },
         });
-        return lifted.count ? 'released' : 'recorded';
+        return { result: lifted.count ? 'released' : 'recorded', added };
       }
-      if (!reverses || !period) return 'recorded';
+      if (!reverses || !period) return { result: 'recorded', added };
+      const interval = { ...about, hostedScope: null as string | null, standardPaidFrom: period.paidFrom };
       const ended = await tx.oursPlanSubscription.updateMany({
-        where: {
-          ...about, hostedScope: null, standardPaidFrom: period.paidFrom, standardPaidThrough: { gt: now },
-        },
-        // never before it began: the interval stays a valid, finished one
-        data: { standardPaidThrough: now > period.paidFrom ? now : period.paidFrom },
+        where: { ...interval, standardPaidThrough: { gt: now } },
+        // never before it began: the interval stays a valid, finished one.
+        // No wait for a renewal payment follows a period that was taken back.
+        data: { standardPaidThrough: now > period.paidFrom ? now : period.paidFrom, standardNoGraceAt: now },
       });
-      return ended.count ? 'ended' : 'recorded';
+      if (ended.count) return { result: 'ended', added };
+      // the interval the plan is on has already run out or been ended
+      const over = await tx.oursPlanSubscription.updateMany({ where: interval, data: { standardNoGraceAt: now } });
+      return { result: over.count ? 'ended-already' : 'recorded', added };
     });
+  }
+
+  // OURS (2026-12-18): the provider says the renewal that began at `from`
+  // wasn't paid, so the short wait for its payment is over. Only while the
+  // plan is still on the period before it: a late notice can't touch a
+  // period that has since been paid for.
+  async noteRenewalUnpaid(paymentProvider: string, orgId: string, externalId: string, from: Date, now = new Date()) {
+    const { count } = await this._transaction.model.$transaction((tx) => tx.oursPlanSubscription.updateMany({
+      where: {
+        organizationId: orgId, hostedScope: null, paymentProvider, externalId, plan: SCHEDULER_STANDARD.key,
+        standardNoGraceAt: null, standardPaidThrough: { lte: from },
+      },
+      data: { standardNoGraceAt: now },
+    }));
+    return count === 1;
+  }
+
+  // OURS (2026-12-18): lets go of a payment page record at once when the
+  // provider refused to make its page, so the owner can try again straight
+  // away. Only a record never tied to a page.
+  async releaseCheckout(orgId: string, reservationId: string, now = new Date()) {
+    const { count } = await this._transaction.model.$transaction((tx) => tx.oursCheckoutReservation.updateMany({
+      where: { id: reservationId, organizationId: orgId, hostedScope: null, sessionDigest: null, externalId: null, settledAt: null },
+      data: { settledAt: now, outcome: 'unopened' },
+    }));
+    return count === 1;
   }
 
   // OURS (2026-12-18): whether a payment page the provider lists is on
@@ -1247,7 +1287,7 @@ export class PlanRepository {
     // OURS (2026-12-17): a preflight can go stale before the provider
     // calls openCheckout. Recheck both unique signup rows under the plan lock.
     if (standardRequested()) {
-      if (!standardMode() || trialOnlyMode()) return 'blocked';
+      if (!standardSales() || trialOnlyMode()) return 'blocked';
       const markers = await tx.oursUsageCounter.count({
         where: {
           organizationId: orgId, period: 'lifetime', used: 1,

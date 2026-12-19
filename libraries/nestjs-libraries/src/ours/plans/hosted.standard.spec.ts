@@ -9,24 +9,33 @@ import { Logger } from '@nestjs/common';
 import { PlanService } from './plan.service';
 import { billingUpdateFor, standardPayment, stripeClient, StripePaymentProvider } from './plan.stripe';
 import { paidSubscription } from './plan.stripe.fixture';
-import { checkoutPlans, hostedStandardMode, PAID_PLANS, standardMode } from './plans.config';
+import {
+  checkoutPlans, hostedStandardMode, hostedStandardSales, PAID_PLANS, planRecognised, standardMode, stripeTestKey,
+} from './plans.config';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
 const plan = SCHEDULER_STANDARD;
 const SECRET = 'whsec_hosted_standard';
 
-// the hosted deployment with sales switched on, against a test-mode key
+// the hosted deployment with test-mode sales switched on (the supervised
+// rehearsal), against a test-mode key
 const hosted = (over: Record<string, string | undefined> = {}) => {
   const env: Record<string, string | undefined> = {
     NODE_ENV: 'production', OURS_HOSTED_TRIAL_GUARD: 'true', FRONTEND_URL: 'https://app.example.invalid',
     OURS_BILLING_MODE: 'stripe', OURS_STRIPE_SECRET_KEY: 'rk_test_fictional', OURS_STRIPE_ALLOW_LIVE: undefined,
-    OURS_STRIPE_WEBHOOK_SECRET: SECRET, OURS_STANDARD_LIVE_SALES: 'true', OURS_SCHEDULER_STANDARD_MODE: 'test',
-    OURS_TRIAL_ONLY: 'false', OURS_STRIPE_STANDARD_PRICE_ID: undefined, OURS_SCHEDULER_TEST_ONLY: undefined,
-    OURS_AUTUMN_SANDBOX: undefined, ...over,
+    OURS_STRIPE_WEBHOOK_SECRET: SECRET, OURS_STANDARD_LIVE_SALES: undefined, OURS_STANDARD_TEST_SALES: 'true',
+    OURS_SCHEDULER_STANDARD_MODE: 'test', OURS_TRIAL_ONLY: 'false', OURS_STRIPE_STANDARD_PRICE_ID: undefined,
+    OURS_SCHEDULER_TEST_ONLY: undefined, OURS_AUTUMN_SANDBOX: undefined, OURS_BILLING_REVIEW_EMAIL: undefined, ...over,
   };
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
 };
-const live = { OURS_STRIPE_SECRET_KEY: 'rk_live_fictional', OURS_STRIPE_ALLOW_LIVE: 'true', OURS_SCHEDULER_STANDARD_MODE: 'live' };
+// live sales: a live key, explicitly allowed, and the live switch
+const live = {
+  OURS_STRIPE_SECRET_KEY: 'rk_live_fictional', OURS_STRIPE_ALLOW_LIVE: 'true', OURS_SCHEDULER_STANDARD_MODE: 'live',
+  OURS_STANDARD_LIVE_SALES: 'true', OURS_STANDARD_TEST_SALES: undefined,
+};
+// sales closed, the way a switch is turned off
+const closed = { OURS_STANDARD_LIVE_SALES: undefined, OURS_STANDARD_TEST_SALES: undefined };
 
 beforeEach(() => {
   vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
@@ -46,18 +55,76 @@ const subscription = (over: Record<string, unknown> = {}) => paidSubscription({
   id: 'sub_std', metadata: { organizationId: 'org-1', plan: plan.key, standardCustomer: 'cus_1' }, ...over,
 }, plan, 'usd');
 const invoiceOf = (sub: Stripe.Subscription) => sub.latest_invoice as Stripe.Invoice;
+// the same subscription in the mode of the configured key
+const inKeyMode = (sub: Stripe.Subscription) => {
+  const invoice = invoiceOf(sub);
+  const livemode = !stripeTestKey();
+  for (const part of [sub, sub.items.data[0].price, invoice, ...invoice.lines.data, ...invoice.payments!.data]) {
+    Object.assign(part, { livemode });
+  }
+  return sub;
+};
 
-describe('the live-sales switch', () => {
-  it('sells Standard on hosted with the switch on, in the mode of the key', () => {
-    expect(hostedStandardMode()).toBe(true);
-    expect(checkoutPlans()).toEqual([plan]);
+describe('the sales switches', () => {
+  it('sells live Standard only with the live switch, a live key and live mode', () => {
     hosted(live);
-    expect(hostedStandardMode()).toBe(true);
+    expect(hostedStandardSales()).toBe(true);
     expect(checkoutPlans()).toEqual([plan]);
+    expect(new StripePaymentProvider().isTest()).toBe(false);
   });
 
-  it('leaves hosted as it is today without the switch, and never sells the placeholder plans there', () => {
-    hosted({ ...live, OURS_STANDARD_LIVE_SALES: undefined, OURS_SCHEDULER_STANDARD_MODE: undefined, OURS_TRIAL_ONLY: 'true' });
+  it('sells test-mode Standard only with the test switch, a test key and test mode, and says so', async () => {
+    expect(hostedStandardSales()).toBe(true);
+    expect(checkoutPlans()).toEqual([plan]);
+    const repo = {
+      getPlan: async () => ({ plan: 'trial', paymentProvider: 'none', externalId: null, trialEndsAt: new Date(Date.now() + 86400_000),
+        startedAt: new Date(), hostedScope: null }),
+      getUsage: async (_org: string, period?: string) =>
+        period === 'lifetime' ? { publicTrialSignups: 1, schedulerTrialSignups: 1 } : {},
+      aiSpendUsd: async () => 0,
+      billingForManagement: async (): Promise<null> => null,
+      schedulerCheckoutState: async () => 'ready',
+      hostedPilot: () => ({}),
+    };
+    const plans = new PlanService(repo as never, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never);
+    expect(await plans.overview('org-1', true)).toMatchObject({
+      plans: [{ key: plan.key }], billing: { mode: 'stripe', canChange: true, testPayments: true },
+    });
+  });
+
+  it.each([
+    ['the live switch meets a test key', { OURS_STANDARD_LIVE_SALES: 'true', OURS_STANDARD_TEST_SALES: undefined }],
+    ['the test switch meets a live key', { ...live, OURS_STANDARD_LIVE_SALES: undefined, OURS_STANDARD_TEST_SALES: 'true' }],
+    ['both switches are on, test key', { OURS_STANDARD_LIVE_SALES: 'true' }],
+    ['both switches are on, live key', { ...live, OURS_STANDARD_TEST_SALES: 'true' }],
+    ['no switch is on', closed],
+    ['the switch is anything but true', { OURS_STANDARD_TEST_SALES: '1' }],
+    ['the switch is empty', { OURS_STANDARD_TEST_SALES: '' }],
+    ['the live switch is anything but true', { ...live, OURS_STANDARD_LIVE_SALES: 'yes' }],
+    ['the app address isn’t https', { FRONTEND_URL: 'http://app.example.invalid' }],
+    ['the app address is this machine', { FRONTEND_URL: 'https://localhost:4200' }],
+    ['a price id is pinned', { OURS_STRIPE_STANDARD_PRICE_ID: 'price_pinned' }],
+    ['the scheduler test catalogue is on', { OURS_SCHEDULER_TEST_ONLY: 'true' }],
+  ])('sells nothing, and still honours existing subscribers, when %s', (_name, over) => {
+    hosted(over);
+    expect(hostedStandardSales()).toBe(false);
+    expect(checkoutPlans()).toEqual([]);
+    // what Stripe says about subscriptions the app already has still counts
+    expect(hostedStandardMode()).toBe(true);
+    expect(standardMode()).toBe(true);
+    expect(planRecognised(plan.key)).toBe(true);
+    expect(billingUpdateFor(inKeyMode(subscription()))).toMatchObject({
+      state: 'live', planKey: plan.key, invoiceId: invoiceOf(subscription()).id,
+    });
+  });
+
+  it('keeps OURS_TRIAL_ONLY as an independent stop', async () => {
+    hosted({ ...live, OURS_TRIAL_ONLY: 'true' });
+    await expect(new StripePaymentProvider().changePlan('org-1', plan, null)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('leaves hosted as it is today without the settings, and never sells the placeholder plans there', () => {
+    hosted({ ...live, ...closed, OURS_SCHEDULER_STANDARD_MODE: undefined, OURS_TRIAL_ONLY: 'true' });
     expect(standardMode()).toBe(false);
     expect(checkoutPlans()).toEqual([]);
     vi.stubEnv('OURS_TRIAL_ONLY', 'false');
@@ -70,8 +137,6 @@ describe('the live-sales switch', () => {
   });
 
   it.each([
-    ['the switch is anything but true', { OURS_STANDARD_LIVE_SALES: '1' }],
-    ['the switch is empty', { OURS_STANDARD_LIVE_SALES: '' }],
     ['no mode is configured', { OURS_SCHEDULER_STANDARD_MODE: undefined }],
     ['a test key meets live mode', { OURS_SCHEDULER_STANDARD_MODE: 'live' }],
     ['a live key meets test mode', { ...live, OURS_SCHEDULER_STANDARD_MODE: 'test' }],
@@ -79,16 +144,42 @@ describe('the live-sales switch', () => {
     ['there is no key', { OURS_STRIPE_SECRET_KEY: undefined }],
     ['the webhook secret is blank', { OURS_STRIPE_WEBHOOK_SECRET: ' ' }],
     ['billing is in test mode', { OURS_BILLING_MODE: 'test' }],
-    ['the app address isn’t https', { FRONTEND_URL: 'http://app.example.invalid' }],
-    ['the app address is this machine', { FRONTEND_URL: 'https://localhost:4200' }],
-    ['a price id is pinned', { OURS_STRIPE_STANDARD_PRICE_ID: 'price_pinned' }],
-    ['the scheduler test catalogue is on', { OURS_SCHEDULER_TEST_ONLY: 'true' }],
     ['it isn’t the hosted deployment', { NODE_ENV: 'development', OURS_HOSTED_TRIAL_GUARD: undefined }],
-  ])('sells nothing when %s', (_name, over) => {
+  ])('neither sells nor reads Standard when %s', (_name, over) => {
     hosted(over);
     expect(hostedStandardMode()).toBe(false);
     expect(standardMode()).toBe(false);
     expect(checkoutPlans()).toEqual([]);
+  });
+
+  it('keeps a paid Standard renewal for a person when the hosted app can’t read Standard at all', () => {
+    hosted({ OURS_SCHEDULER_STANDARD_MODE: undefined });
+    const sub = subscription();
+    expect(billingUpdateFor(sub)).toEqual({
+      state: 'ignore',
+      review: {
+        orgId: 'org-1', externalId: 'sub_std', kind: 'invoice', reference: invoiceOf(sub).id, invoiceId: invoiceOf(sub).id,
+        reason: 'standard-not-recognised', currency: 'usd', amount: 2900,
+      },
+    });
+    // an older plan's subscription is not ours to flag
+    expect(billingUpdateFor(paidSubscription({ id: 'sub_old' }))).toMatchObject({ state: 'live' });
+  });
+
+  it.each([
+    ['its price is no longer the plan’s', (sub: Stripe.Subscription) => { sub.items.data[0].price.unit_amount = 3900; }, 'price-not-recognised'],
+    ['a change is pending', (sub: Stripe.Subscription) => { sub.pending_update = {} as never; }, 'pending-update'],
+    ['collection is paused', (sub: Stripe.Subscription) => { sub.pause_collection = { behavior: 'void' } as never; }, 'collection-paused'],
+  ])('keeps a paid Standard subscription for a person when %s', (_name, change, reason) => {
+    hosted(closed);
+    const sub = subscription();
+    change(sub);
+    expect(billingUpdateFor(sub)).toEqual({
+      state: 'ignore', review: expect.objectContaining({ kind: 'invoice', reference: invoiceOf(sub).id, reason }),
+    });
+    // nothing to keep when Stripe doesn't call its invoice paid
+    invoiceOf(sub).status = 'open';
+    expect(billingUpdateFor(sub)).toEqual({ state: 'ignore' });
   });
 });
 
@@ -291,19 +382,38 @@ describe('refunds and disputes', () => {
     expect(await read(refunded())).toMatchObject({ state: 'reversal', kind: 'refund' });
   });
 
-  it('reads nothing from Stripe while Standard isn’t on sale', async () => {
-    const { reads, read, refunded, disputed } = stripe();
-    hosted({ OURS_STANDARD_LIVE_SALES: undefined, OURS_SCHEDULER_STANDARD_MODE: undefined });
+  it('reads refunds and disputes while sales are closed, and nothing while Standard isn’t read at all', async () => {
+    const { reads, read, refunded, disputed, charge } = stripe();
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    hosted({ ...closed, OURS_SCHEDULER_STANDARD_MODE: undefined });
     expect(await read(refunded())).toEqual({ state: 'ignore' });
     expect(await read(disputed())).toEqual({ state: 'ignore' });
     for (const spy of Object.values(reads)) expect(spy).not.toHaveBeenCalled();
+    hosted(closed);
+    expect(await read(refunded())).toMatchObject({ state: 'reversal', kind: 'refund', reverses: true });
+  });
+
+  // PlanService over a fake repository, and the operator's mail
+  const service = (result: string, over: Record<string, unknown> = {}) => {
+    const repo = {
+      recordReversal: vi.fn(async () => ({ result, added: true })),
+      noteBillingReview: vi.fn(async () => true),
+      ...over,
+    };
+    const email = { sendEmail: vi.fn(async () => ({ workflowId: 'wf_fixture' })) };
+    return { repo, email, plans: new PlanService(repo as never, {} as never, email as never) };
+  };
+  const cancelled = (client: Stripe) => vi.spyOn(client.subscriptions, 'cancel')
+    .mockImplementation((async (id: string) => ({ id, object: 'subscription', status: 'canceled' })) as never);
+  const stopEntry = (reason: string) => expect.objectContaining({
+    orgId: 'org-1', externalId: 'sub_std', kind: 'renewal-not-stopped', reference: 'ch_1', reason,
   });
 
   it('records through the webhook without ever throwing, and asks again when it couldn’t', async () => {
-    const { charge, reads, refunded, about } = stripe();
+    const { client, charge, reads, refunded, about } = stripe();
+    cancelled(client);
     Object.assign(charge, { amount_refunded: 2900, refunded: true });
-    const repo = { recordReversal: vi.fn(async () => 'ended') };
-    const plans = new PlanService(repo as never, {} as never);
+    const { repo, plans } = service('ended');
     expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
     expect(repo.recordReversal).toHaveBeenCalledWith('stripe', expect.objectContaining({ ...about, kind: 'refund', reverses: true }), 'evt_1');
 
@@ -313,6 +423,180 @@ describe('refunds and disputes', () => {
     expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: false, retry: true });
     expect(await plans.paymentWebhook('stripe', refunded()[0], 't=1,v1=forged')).toEqual({ ok: false, retry: false });
     expect(repo.recordReversal).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels the subscription at once, with no credit or final invoice, after a full refund of the period it is in', async () => {
+    const { client, charge, refunded, sub } = stripe();
+    const cancel = cancelled(client);
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    for (const result of ['ended', 'ended-already']) {
+      const { repo, plans } = service(result);
+      expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+      expect(repo.noteBillingReview).not.toHaveBeenCalled();
+    }
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(cancel).toHaveBeenCalledWith('sub_std', { prorate: false, invoice_now: false }, { idempotencyKey: 'ours-stop-renewal-sub_std' });
+    // already over: nothing to cancel, and nothing for a person
+    vi.mocked(client.subscriptions.retrieve).mockResolvedValue({ ...sub, status: 'canceled' } as never);
+    const { repo, plans } = service('ended');
+    expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+    expect(cancel).toHaveBeenCalledTimes(2);
+    expect(repo.noteBillingReview).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['lost', true], ['needs_response', false], ['under_review', false], ['won', false], ['warning_needs_response', false],
+  ])('cancels after a dispute only once it is lost (%s)', async (status, cancels) => {
+    const { client, dispute, disputed } = stripe();
+    const cancel = cancelled(client);
+    dispute.status = status;
+    const { plans } = service(status === 'won' ? 'released' : cancels || status === 'needs_response' ? 'ended' : 'recorded');
+    expect(await plans.paymentWebhook('stripe', ...disputed('charge.dispute.closed'))).toEqual({ ok: true, retry: false });
+    expect(cancel).toHaveBeenCalledTimes(cancels ? 1 : 0);
+  });
+
+  it('keeps a partial refund without cancelling anything', async () => {
+    const { client, charge, refunded } = stripe();
+    const cancel = cancelled(client);
+    Object.assign(charge, { amount_refunded: 1000 });
+    const { repo, plans } = service('recorded');
+    expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(repo.noteBillingReview).not.toHaveBeenCalled();
+  });
+
+  it('cancels a subscription refunded before its payment was applied, while it is still in that period', async () => {
+    const { client, charge, refunded } = stripe();
+    const cancel = cancelled(client);
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    const { repo, plans } = service('recorded');
+    expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(repo.noteBillingReview).not.toHaveBeenCalled();
+  });
+
+  it('leaves a subscription that has moved on to a later period alone, and asks a person', async () => {
+    const { client, charge, refunded, sub } = stripe();
+    const cancel = cancelled(client);
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    const item = sub.items.data[0];
+    const later = { ...sub, items: { ...sub.items, data: [{ ...item, current_period_start: item.current_period_end,
+      current_period_end: item.current_period_end + 30 * 86400 }] } };
+    vi.mocked(client.subscriptions.retrieve).mockResolvedValueOnce(sub as never).mockResolvedValueOnce(later as never);
+    const { repo, plans } = service('recorded');
+    expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(repo.noteBillingReview).toHaveBeenCalledWith('stripe', stopEntry('earlier-period'), 'evt_1');
+  });
+
+  it('asks a person to cancel by hand when Stripe refuses, or the fresh read isn’t this business’s Standard subscription', async () => {
+    const { client, charge, refunded, sub } = stripe();
+    const cancel = cancelled(client);
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    cancel.mockRejectedValueOnce(new Error('Stripe is away'));
+    let { repo, plans } = service('ended');
+    expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+    expect(repo.noteBillingReview).toHaveBeenCalledWith('stripe', stopEntry('cancel-failed'), 'evt_1');
+    for (const other of [
+      { metadata: { ...sub.metadata, organizationId: 'org-2' } }, { metadata: { ...sub.metadata, standardCustomer: 'cus_2' } },
+      { metadata: { ...sub.metadata, plan: PAID_PLANS[0].key } }, { livemode: true },
+    ]) {
+      vi.mocked(client.subscriptions.retrieve).mockResolvedValueOnce(sub as never).mockResolvedValueOnce({ ...sub, ...other } as never);
+      ({ repo, plans } = service('ended'));
+      expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+      expect(repo.noteBillingReview).toHaveBeenCalledWith('stripe', stopEntry('cancel-failed'), 'evt_1');
+    }
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a refund for a subscription that isn’t on record for the business', async () => {
+    const { client, charge, refunded } = stripe();
+    const cancel = cancelled(client);
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    const { repo, plans } = service('refused');
+    repo.recordReversal.mockResolvedValue({ result: 'refused', added: false });
+    expect(await plans.paymentWebhook('stripe', ...refunded())).toEqual({ ok: true, retry: false });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(repo.noteBillingReview).toHaveBeenCalledWith('stripe', expect.objectContaining({
+      kind: 'unapplied', reason: 'reversal-not-on-record', reference: 'ch_1', amount: 2900, currency: 'usd',
+    }), 'evt_1');
+  });
+});
+
+describe('telling the operator about a review entry', () => {
+  const OPERATOR = 'billing@example.invalid';
+  const refund = () => {
+    const client = stripeClient();
+    const sub = subscription();
+    const invoice = invoiceOf(sub);
+    vi.spyOn(client.charges, 'retrieve').mockResolvedValue({
+      id: 'ch_1', object: 'charge', livemode: false, customer: 'cus_1', currency: 'usd', payment_intent: 'pi_1',
+      amount: 2900, amount_refunded: 1000, refunded: false, billing_details: { email: 'customer@example.invalid' },
+    } as never);
+    vi.spyOn(client.invoicePayments, 'list').mockResolvedValue({ data: [{ invoice: invoice.id, livemode: false }], has_more: false } as never);
+    vi.spyOn(client.invoices, 'retrieve').mockResolvedValue(invoice as never);
+    vi.spyOn(client.subscriptions, 'retrieve').mockResolvedValue(sub as never);
+    vi.spyOn(client.customers, 'retrieve').mockResolvedValue({
+      id: 'cus_1', object: 'customer', livemode: false, metadata: { organizationId: 'org-1' }, email: 'customer@example.invalid',
+    } as never);
+    const payload = JSON.stringify({ id: 'evt_1', object: 'event', created: Math.floor(Date.now() / 1000), livemode: false,
+      type: 'charge.refunded', data: { object: { object: 'charge', id: 'ch_1' } } });
+    return [Buffer.from(payload), client.webhooks.generateTestHeaderString({ payload, secret: SECRET })] as const;
+  };
+  const setup = (added = true) => {
+    const repo = { recordReversal: vi.fn(async () => ({ result: 'recorded', added })) };
+    const email = { sendEmail: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({ workflowId: 'wf_fixture' })) };
+    return { repo, email, plans: new PlanService(repo as never, {} as never, email as never) };
+  };
+
+  it('emails the configured address once for each new entry, with identifiers only', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', ` ${OPERATOR} `);
+    const { email, plans } = setup();
+    expect(await plans.paymentWebhook('stripe', ...refund())).toEqual({ ok: true, retry: false });
+    expect(email.sendEmail).toHaveBeenCalledTimes(1);
+    const [to, subject, html, where] = email.sendEmail.mock.calls[0] as string[];
+    expect([to, subject, where]).toEqual([OPERATOR, 'Billing review needed: partial-refund', 'top']);
+    for (const part of ['org-1', 'sub_std', 'ch_1', invoiceOf(subscription()).id, '10.00 USD', 'ours_billing_review', 'Billing review entries']) {
+      expect(html).toContain(part);
+    }
+    expect(html).not.toContain('customer@example.invalid');
+  });
+
+  it('sends nothing for an entry already kept, or without an address', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', OPERATOR);
+    const repeat = setup(false);
+    expect(await repeat.plans.paymentWebhook('stripe', ...refund())).toEqual({ ok: true, retry: false });
+    expect(repeat.email.sendEmail).not.toHaveBeenCalled();
+    for (const blank of [undefined, '', '  ']) {
+      vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', blank);
+      const { email, plans } = setup();
+      expect(await plans.paymentWebhook('stripe', ...refund())).toEqual({ ok: true, retry: false });
+      expect(email.sendEmail).not.toHaveBeenCalled();
+    }
+  });
+
+  it('never fails the webhook when the email can’t be sent, isn’t queued, or doesn’t answer', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', OPERATOR);
+    const errors = vi.mocked(Logger.prototype.error);
+    const failing = setup();
+    failing.email.sendEmail.mockRejectedValueOnce(new Error('mail is down'));
+    expect(await failing.plans.paymentWebhook('stripe', ...refund())).toEqual({ ok: true, retry: false });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Billing review email could not be sent for org=org-1'));
+    const unqueued = setup();
+    unqueued.email.sendEmail.mockResolvedValueOnce(undefined);
+    expect(await unqueued.plans.paymentWebhook('stripe', ...refund())).toEqual({ ok: true, retry: false });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('Billing review email was not queued for org=org-1'));
+
+    const stuck = setup();
+    stuck.email.sendEmail.mockImplementationOnce(() => new Promise(() => undefined));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const answer = stuck.plans.paymentWebhook('stripe', ...refund());
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await answer).toEqual({ ok: true, retry: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

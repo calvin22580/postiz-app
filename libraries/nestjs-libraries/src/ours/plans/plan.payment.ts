@@ -22,7 +22,8 @@ export interface CurrentBilling {
 export type BillingUpdate =
   // OURS (2026-12-18): review: the provider says an invoice was paid, but we
   // couldn't confirm it paid for the current period, so a person must look.
-  | { state: 'ignore'; review?: BillingReviewNote }
+  // renewalUnpaid: the provider says the renewal from that date wasn't paid
+  | { state: 'ignore'; review?: BillingReviewNote; renewalUnpaid?: RenewalUnpaid }
   // paid up: the organisation is on planKey
   // billingAnchor: when the subscription's billing month starts
   | { state: 'live'; orgId: string; externalId: string; planKey: string; billingAnchor?: Date;
@@ -36,6 +37,12 @@ export type BillingUpdate =
   // (unpaid, paused) paying or resuming can make it live again.
   | { state: 'ended'; orgId: string; externalId: string; endedAt: Date; terminal: boolean };
 
+export interface RenewalUnpaid {
+  orgId: string;
+  externalId: string;
+  from: Date;
+}
+
 // OURS (2026-12-18): something about a subscription's money a person has to
 // look at, kept for good (ours_billing_review). kind and reason are our own
 // short codes, never the provider's free text. reference: the provider's id
@@ -43,7 +50,10 @@ export type BillingUpdate =
 export interface BillingReviewNote {
   orgId: string;
   externalId: string;
-  kind: 'invoice' | 'payment-unconfirmed' | 'refund' | 'partial-refund' | 'dispute' | 'dispute-inquiry' | 'dispute-won';
+  // unapplied: a paid decision or a reversal the plan row refused.
+  // renewal-not-stopped: money went back and the subscription still renews.
+  kind: 'invoice' | 'payment-unconfirmed' | 'refund' | 'partial-refund' | 'dispute' | 'dispute-inquiry' | 'dispute-won' |
+    'unapplied' | 'renewal-not-stopped';
   reference: string;
   reason: string;
   invoiceId?: string;
@@ -100,12 +110,16 @@ export interface BillingWebhook {
   // Read fresh on every call. A missing customer tag requires prior local ownership.
   read(): Promise<
     | (BillingUpdate & { requireExisting?: boolean })
-    | { state: 'unverified'; orgId: string; externalId: string; review?: BillingReviewNote }
+    | { state: 'unverified'; orgId: string; externalId: string; invoiceId?: string; review?: BillingReviewNote;
+        renewalUnpaid?: RenewalUnpaid }
     | BillingReversal
   >;
 }
 
-export type BindCheckout = ((checkoutId: string) => Promise<void>) & { reference?: string };
+export type StopRenewal = 'stopped' | 'moved-on' | 'failed';
+
+// release: the provider refused to make the page, so the record is let go
+export type BindCheckout = ((checkoutId: string) => Promise<void>) & { reference?: string; release?: () => Promise<unknown> };
 
 export interface PlanPaymentProvider {
   // stored on the plan row as paymentProvider
@@ -137,6 +151,13 @@ export interface PlanPaymentProvider {
     current: CurrentBilling | null,
     owns: (checkoutId: string, reference?: string) => Promise<boolean>
   ): Promise<OpenCheckouts>;
+  // OURS (2026-12-18): cancels the organisation's subscription now, with no
+  // credit and no final invoice, after money for it went back, so it isn't
+  // charged again. currentFrom: cancel only while the subscription is still
+  // in the period that began then (the money paid for it). Never throws.
+  // stopped: cancelled, or already over. moved-on: it is in a later period,
+  // left alone. failed: it couldn't be confirmed or cancelled.
+  stopRenewal?(orgId: string, externalId: string, currentFrom?: Date): Promise<StopRenewal>;
   // a page where the owner manages payment details, invoices and cancelling;
   // null when there's nothing to manage yet
   manageUrl?(orgId: string, current: CurrentBilling | null): Promise<string | null>;
