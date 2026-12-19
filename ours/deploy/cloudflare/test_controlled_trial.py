@@ -90,8 +90,9 @@ def first_five(cfg, **settings):
                             "OURS_TRIAL_CODE_CAP": "2", **settings}}
 
 
+# OURS (2026-12-19): sign-up never runs beside test sales.
 FIRST_FIVE_STAGES = [("first-five+" + name, first_five(cfg), {**env, "FIRST_FIVE_CONFIRMED": "true"}, mode)
-                     for name, cfg, env, mode in STAGES]
+                     for name, cfg, env, mode in STAGES if name != "standard-test-sales"]
 
 
 class ReleaseTest(unittest.TestCase):
@@ -463,8 +464,8 @@ esac
             ("deploy failure", config(), PUBLIC, 0, 8, INVENTORY, None),
             *[(name, cfg, env, 0, 0, stored(mode), None) for name, cfg, env, mode in STAGES + FIRST_FIVE_STAGES],
             ("closed", SOURCE, CLOSED, 0, 0, stored("test"), lock),
-            ("first-five+standard-test-sales", first_five(TEST_SALES), {**TEST_OK, "FIRST_FIVE_CONFIRMED": "true"},
-             0, 0, stored("live"), lock),
+            ("first-five+standard-live-sales", first_five(LIVE_SALES), {**LIVE_OK, "FIRST_FIVE_CONFIRMED": "true"},
+             0, 0, stored("test"), lock),
             ("first-five+standard-recognise", first_five(RECOGNISE_TEST), PUBLIC, 0, 0, stored(None), lock),
             ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0, stored("live"), lock),
             ("first-five", config(), PUBLIC, 0, 0, stored("test"), lock),
@@ -577,6 +578,12 @@ esac
                 # Stored names the first-five check refuses, beside the lock.
                 for stored_name in ["OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_CODE_CAP", "OURS_TRIAL_PILOT_APPROVED"]:
                     self.check(cfg, env, inventory + [{"name": stored_name}])
+        # OURS (2026-12-19): sign-up is never open while test payments are.
+        test_sales = first_five(TEST_SALES)
+        both = {**TEST_OK, "FIRST_FIVE_CONFIRMED": "true"}
+        for env in [both, {**both, "FIRST_FIVE_CONFIRMED": "false"}, TEST_OK]:
+            self.check(test_sales, env, stored("test"))
+            self.check(test_sales, env, stored("test"), None, "--before-inventory")
         # Only first-five: the private stages never run beside Standard.
         for cfg, env in [(config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE), (pilot(), PRIVATE)]:
             for _, standard_cfg, standard_env, mode in STAGES:
@@ -798,9 +805,9 @@ esac
                                           *[(n, c, e, stored(m)) for n, c, e, m in STAGES + FIRST_FIVE_STAGES],
                                           # OURS (2026-12-19): only the confirmation is needed on the command line.
                                           ("first-five", config(), {"FIRST_FIVE_CONFIRMED": "true"}, INVENTORY),
-                                          ("first-five+standard-test-sales", first_five(TEST_SALES),
-                                           {"FIRST_FIVE_CONFIRMED": "true", "STANDARD_TEST_SALES_CONFIRMED": "true"},
-                                           stored("test"))]:
+                                          ("first-five+standard-live-sales", first_five(LIVE_SALES),
+                                           {"FIRST_FIVE_CONFIRMED": "true", "STANDARD_LIVE_SALES_CONFIRMED": "true"},
+                                           stored("live"))]:
             with self.subTest(stage=name):
                 result = deploy(cfg, env, inventory)
                 self.assertEqual(result.returncode, 0, result.stderr)

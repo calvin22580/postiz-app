@@ -114,11 +114,11 @@ The order, the Stripe setup and the checks at each step are in `ours/docs/stripe
 |---|---|---|---|
 | `first-five` | first-five vars, no Standard settings, `OURS_TRIAL_ONLY=true` | `FIRST_FIVE_CONFIRMED=true` | no `OURS_STANDARD_LOCK_*`, no project-funded provider key |
 | `first-five+standard-recognise` | first-five vars + a `standard-recognise` row | `FIRST_FIVE_CONFIRMED=true` | that row's lock and secrets, no project-funded provider key |
-| `first-five+standard-test-sales` | first-five vars + the `standard-test-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_TEST_SALES_CONFIRMED=true` | as `standard-test-sales`, no project-funded provider key |
 | `first-five+standard-live-sales` | first-five vars + the `standard-live-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_LIVE_SALES_CONFIRMED=true` | as `standard-live-sales`, no project-funded provider key |
 
 - Every first-five rule still applies: the exact cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused.
 - The private stages (`controlled`, `pilot`) never run beside Standard.
+- `first-five` never runs beside `standard-test-sales`: sign-up is never open while test payments are.
 - While a Standard lock is stored, plain `first-five` is refused like `closed`: admission never drops recognition.
 - In the app, a business that completes the trial sign-up while Standard is recognised starts the Standard trial (14 days, scheduling only, no AI) and can buy Standard once sales are open. With sales open, sign-up stays on although `OURS_TRIAL_ONLY` is `false`.
 - Locally: `FIRST_FIVE_CONFIRMED=true pnpm run deploy`, adding `STANDARD_TEST_SALES_CONFIRMED=true` or `STANDARD_LIVE_SALES_CONFIRMED=true` for a sales stage. In the workflow: "First five" plus the matching Standard box.

@@ -231,6 +231,10 @@ try:
     else:
         stage = None
     trial = TRIAL_STAGES.get(mode)
+    # OURS (2026-12-19): sign-up is never open while test payments are, or a
+    # stranger could take Standard with a test card.
+    if trial == "first-five" and stage == "standard-test-sales":
+        refuse()
     if trial == "first-five" and stage != "closed":
         trial += "+" + stage
     for name, variable in SALES_CONFIRMED.items():

@@ -469,8 +469,9 @@ server or Tumblr blog the operator owns for the channel. Record the
 organisation id, Stripe test customer and subscription ids in the QA run.
 
 1. Admission on, sales closed. In `vars` add `"OURS_PUBLIC_TRIALS": "true"`,
-   `"OURS_PUBLIC_TRIAL_CAP": "6"` and `"OURS_TRIAL_CODE_CAP": "<C+2>"` (one
-   code and one resend), keep `"OURS_SCHEDULER_STANDARD_MODE": "test"` and
+   `"OURS_PUBLIC_TRIAL_CAP": "6"` and `"OURS_TRIAL_CODE_CAP": "<C+4>"` (one
+   code, one resend and two spare, so a stray request cannot use up the
+   tester's), keep `"OURS_SCHEDULER_STANDARD_MODE": "test"` and
    `"OURS_TRIAL_ONLY": "true"`. Merge, then
 
    ```bash
@@ -478,6 +479,9 @@ organisation id, Stripe test customer and subscription ids in the QA run.
    ```
 
    It must print `Release gate passed: first-five+standard-recognise`.
+   `/auth` now offers the trial to every visitor, not only the tester, so
+   deploy this only when the tester is ready and go straight on to step 3.
+   Note the time the gate passed.
 2. Signed out, `/auth` offers the free trial. The tester requests a code,
    enters it with the business name and a password, then signs in: Calendar
    opens with channel setup. Check: the new organisation has
@@ -485,8 +489,27 @@ organisation id, Stripe test customer and subscription ids in the QA run.
    `trialWorkspaces` is W+1, and `/plan` shows the free trial with no
    checkout. The tester connects the test channel and schedules a post a few
    minutes ahead; it publishes.
-3. Admission off, test sales on, in one deploy (sign-up is never open while
-   test payments are). In `vars` set `"OURS_PUBLIC_TRIALS": "false"` and
+3. Before this deploy, list every business that joined while admission was
+   open (read-only, with the time from step 1):
+
+   ```sql
+   SELECT "organizationId", "createdAt" FROM ours_usage_counter
+   WHERE period = 'lifetime' AND metric = 'schedulerTrialSignups'
+     AND "createdAt" >= '<step 1 time, UTC>';
+   ```
+
+   It must list only the tester's organisation. If anyone else signed up,
+   do not open test sales: close admission (remove the three first-five
+   `vars`, set `OURS_PUBLIC_TRIALS` back to `"false"` and the cap to `"0"`,
+   merge, `pnpm run deploy`, which prints `standard-recognise`), treat that business as a real trial
+   customer and contact them. Nothing records which mode a business joined
+   under, so it would be offered Standard in test mode now and live mode
+   later; leave the payment steps until it has closed or until live sales.
+   The tester's place and any stranger's stay used for good.
+
+   Admission off, test sales on, in one deploy (sign-up is never open while
+   test payments are, and the gate refuses `first-five` beside
+   `standard-test-sales`). In `vars` set `"OURS_PUBLIC_TRIALS": "false"` and
    `"OURS_PUBLIC_TRIAL_CAP": "0"`, remove `OURS_TRIAL_CODE_CAP`, add
    `"OURS_STANDARD_TEST_SALES": "true"` and set `"OURS_TRIAL_ONLY": "false"`.
    Merge, then `STANDARD_TEST_SALES_CONFIRMED=true pnpm run deploy`. It must
