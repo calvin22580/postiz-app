@@ -13,12 +13,14 @@
 // - Prices are found by lookup key (stripeLookupKey) and must match the
 //   amount and currency on our plan cards, so the owner is never charged a
 //   different price from the one we show.
-import { schedulerPlan, SCHEDULER_STANDARD } from './scheduler.plans';
+import { SCHEDULER_CURRENCY, schedulerPlan, SCHEDULER_STANDARD } from './scheduler.plans';
 import { HttpException, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import Stripe from 'stripe';
 import {
   PAID_PLANS,
+  billingCurrencies,
+  BillingChoice,
   billingMode,
   checkoutPlans,
   hostedDeployment,
@@ -27,7 +29,9 @@ import {
   standardMode,
   trialOnlyMode,
   PlanDefinition,
+  PlanPrices,
   planForStripeLookupKey,
+  PRICE_CHANGED,
   pricingDisplay,
   stripeLookupKey,
   stripeTestKey,
@@ -97,6 +101,10 @@ const isMissing = (e: unknown) => (e as { code?: string })?.code === 'resource_m
 const emailOf = (customer: Stripe.Customer | Stripe.DeletedCustomer | null) =>
   (customer && !customer.deleted && (customer as Stripe.Customer).email) || null;
 
+// OURS (2026-12-19): the currency a customer is billed in, once it has one
+const currencyOf = (customer: Stripe.Customer | Stripe.DeletedCustomer | null | undefined) =>
+  (customer && !customer.deleted && (customer as Stripe.Customer).currency) || null;
+
 // blank and whitespace-only emails count as no email
 export const normalizeEmail = (email?: string | null): string | undefined => email?.trim() || undefined;
 
@@ -136,6 +144,13 @@ const CUSTOMER_MEMORY_MS = 5 * 60 * 1000;
 type KnownCustomer = { id: string; hasEmail: boolean; at: number };
 const knownCustomers = new WeakMap<Stripe, Map<string, KnownCustomer>>();
 
+// OURS (2026-12-19): each plan's prices as last read, per Stripe client, for a
+// few minutes, so showing /plan doesn't read Stripe every time. Opening a
+// payment page always reads them fresh, and that read replaces these.
+const PRICE_MEMORY_MS = 5 * 60 * 1000;
+type KnownPrices = { prices: PlanPrices; at: number };
+const knownPrices = new WeakMap<Stripe, Map<string, KnownPrices>>();
+
 export class StripePaymentProvider implements PlanPaymentProvider {
   name = 'stripe';
   private _logger = new Logger(StripePaymentProvider.name);
@@ -151,7 +166,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     plan: PlanDefinition,
     current: CurrentBilling | null,
     email?: string,
-    openCheckout?: () => Promise<BindCheckout>
+    openCheckout?: () => Promise<BindCheckout>,
+    charge?: BillingChoice
   ): Promise<PlanChangeResult> {
     if (trialOnlyMode() || !checkoutPlans().some((p) => p.key === plan.key) ||
         (schedulerPlan(plan.key) && billingMode() !== 'stripe')) {
@@ -161,8 +177,14 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
     const price = await this.priceFor(plan);
+    // OURS (2026-12-19): the page charges exactly what the owner was shown.
+    const currency = charge?.currency ?? price.currency;
+    if (charge && priceAmount(price, currency) !== charge.monthlyPence) {
+      this._logger.warn(`Stripe price for ${plan.key} in ${currency} isn’t the one shown. No payment page opened.`);
+      throw new HttpException(PRICE_CHANGED, 409);
+    }
     try {
-      const { customer, linked } = await this.customerFor(orgId, current, normalizeEmail(email));
+      const { customer, linked, bound } = await this.customerFor(orgId, current, normalizeEmail(email));
       const { data, has_more } = await this._stripe.subscriptions.list({ customer, status: 'all', limit: 10 });
       const existing = data.filter(sub => !TERMINAL_SUBSCRIPTION_STATUSES.includes(sub.status));
       const source = linked && !TERMINAL_SUBSCRIPTION_STATUSES.includes(linked.status) ? linked : existing[0];
@@ -225,6 +247,9 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       if (has_more || (schedulerPlan(plan.key) && has_more !== false)) {
         throw new HttpException(CHECKOUT_FAILED, 502);
       }
+      // OURS (2026-12-19): all of a customer's subscriptions are in one
+      // currency. One already billed in another says so instead of opening.
+      if (charge && bound && bound !== currency) return { status: 'currency', currency: bound };
       // OURS (2026-12-17): carry the original customer through renewals.
       const metadata = { organizationId: orgId, plan: plan.key, ...(standardMode() && { standardCustomer: customer }) };
       const vat = pricingDisplay().vatRegistered;
@@ -232,7 +257,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       const bind = await openCheckout?.();
       const session = await this._stripe.checkout.sessions.create({
         mode: 'subscription',
-        currency: price.currency,
+        currency,
         customer,
         line_items: [{ price: price.id, quantity: 1 }],
         client_reference_id: orgId,
@@ -261,7 +286,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       // own outcome settles the record
       await bind?.(session.id);
       if (standardMode() && (session.livemode !== !this.isTest() || session.mode !== 'subscription' ||
-          session.client_reference_id !== orgId || referenceId(session.customer) !== customer)) {
+          session.client_reference_id !== orgId || referenceId(session.customer) !== customer ||
+          (charge && (session.currency !== currency || session.amount_subtotal !== charge.monthlyPence)))) {
         throw new HttpException(CHECKOUT_FAILED, 502);
       }
       if (!session.url) {
@@ -612,7 +638,8 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       id = referenceId(object.subscription);
     }
     if (!id) return null;
-    const subscription = await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] });
+    const subscription = await this.withCurrencyOptions(
+      await this._stripe.subscriptions.retrieve(id, { expand: ['latest_invoice.payments'] }));
     if (subscription.id !== id || subscription.livemode !== live) {
       if (standardMode()) this._logger.error(`Reconcile Standard Stripe subscription identity for subscription=${id}`);
       return null;
@@ -657,11 +684,29 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     return previous;
   }
 
+  // OURS (2026-12-19): the plan's monthly amount in its price's own currency
+  // and in each valid currency option. Only read with currency options when
+  // more currencies are configured (plans.config.ts billingCurrencies).
+  async prices(plan: PlanDefinition): Promise<PlanPrices | null> {
+    const known = knownPrices.get(this._stripe)?.get(plan.key);
+    if (known && Date.now() - known.at <= PRICE_MEMORY_MS) return known.prices;
+    try {
+      const price = await this.priceFor(plan);
+      return knownPrices.get(this._stripe)?.get(plan.key)?.prices ??
+        { currency: price.currency, amounts: { [price.currency]: price.unit_amount! } };
+    } catch {
+      return null;
+    }
+  }
+
   private async priceFor(plan: PlanDefinition) {
     const lookupKey = stripeLookupKey(plan.key);
+    const options = billingCurrencies().length > 0;
     let price: Stripe.Price | undefined;
     try {
-      price = (await this._stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 })).data[0];
+      price = (await this._stripe.prices.list({
+        lookup_keys: [lookupKey], active: true, limit: 1, ...(options && { expand: ['data.currency_options'] }),
+      })).data[0];
     } catch {
       this._logger.error(`Stripe price lookup failed for ${lookupKey}`);
       throw new HttpException(CHECKOUT_FAILED, 502);
@@ -672,7 +717,29 @@ export class StripePaymentProvider implements PlanPaymentProvider {
       this._logger.error(`Stripe price ${lookupKey} is missing or doesn't match the plan`);
       throw new HttpException(CHECKOUT_FAILED, 502);
     }
+    if (options) {
+      const amounts: Record<string, number> = { [price.currency]: price.unit_amount! };
+      for (const currency of Object.keys(price.currency_options ?? {})) {
+        const amount = priceAmount(price, currency);
+        if (amount !== null) amounts[currency] = amount;
+        else this._logger.warn(`Stripe price ${lookupKey} has an unusable ${currency} option. Not offered.`);
+      }
+      this.rememberPrices(plan, { currency: price.currency, amounts });
+    }
     return price;
+  }
+
+  // OURS (2026-12-19): a subscription billed in another of its price's
+  // currencies needs the price's currency options to be read. The price is
+  // read again with them; one billed in the price's own currency is unchanged.
+  private async withCurrencyOptions(sub: Stripe.Subscription): Promise<Stripe.Subscription> {
+    const item = sub?.items?.data?.[0];
+    const price = item?.price;
+    if (!price?.id || price.currency === sub.currency || price.currency_options) return sub;
+    const fresh = await this._stripe.prices.retrieve(price.id, { expand: ['currency_options'] });
+    if (fresh?.id !== price.id || !fresh.currency_options) return sub;
+    const data = [{ ...item, price: { ...price, currency_options: fresh.currency_options } }, ...sub.items.data.slice(1)];
+    return { ...sub, items: { ...sub.items, data } };
   }
 
   // The organisation's Stripe customer: from the subscription on record,
@@ -680,11 +747,12 @@ export class StripePaymentProvider implements PlanPaymentProvider {
   // organisation tag, else a new one. A missing subscription on record
   // needs checking before another purchase. Give a new Checkout the
   // admin's email if the customer doesn't have one.
+  // OURS (2026-12-19): bound: the currency the customer is already billed in.
   private customerFor(orgId: string, current: CurrentBilling | null, email?: string):
-    Promise<{ customer: string; linked?: Stripe.Subscription }> {
+    Promise<{ customer: string; linked?: Stripe.Subscription; bound?: string | null }> {
     return withOrgLock(orgId, async () => {
       if (current?.paymentProvider === this.name && current.externalId) {
-        const subscription = await this._stripe.subscriptions.retrieve(current.externalId);
+        const subscription = await this.withCurrencyOptions(await this._stripe.subscriptions.retrieve(current.externalId));
         const id = customerId(subscription);
         if (!this.matchesOwner(subscription, current.externalId, orgId, id)) {
           throw new HttpException(CHECKOUT_FAILED, 502);
@@ -709,6 +777,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
             this.remember(orgId, id, !!emailOf(known));
           }
           await this.giveEmail(orgId, id, email, known, !!known);
+          return { customer: id, linked: subscription, bound: currencyOf(known) };
         }
         return { customer: id, linked: subscription };
       }
@@ -720,7 +789,7 @@ export class StripePaymentProvider implements PlanPaymentProvider {
         if (standardMode() && !seen) throw new HttpException(CHECKOUT_FAILED, 502);
         if (found) this.remember(orgId, id, !!emailOf(seen));
         await this.giveEmail(orgId, id, email, seen, standardMode() || !!recent?.fresh);
-        return { customer: id };
+        return { customer: id, bound: currencyOf(seen) };
       }
       // A new key for each attempt: the Stripe client's own network retries
       // of this request can't make a second customer, but a later attempt
@@ -746,6 +815,15 @@ export class StripePaymentProvider implements PlanPaymentProvider {
     if (standardMode() && (found.has_more !== false || found.data.length > 1 ||
         (found.data.length && !found.data[0].id))) throw new HttpException(CHECKOUT_FAILED, 502);
     return found.data[0] || null;
+  }
+
+  private rememberPrices(plan: PlanDefinition, prices: PlanPrices) {
+    let known = knownPrices.get(this._stripe);
+    if (!known) {
+      known = new Map();
+      knownPrices.set(this._stripe, known);
+    }
+    known.set(plan.key, { prices, at: Date.now() });
   }
 
   private remember(orgId: string, id: string, hasEmail: boolean) {
@@ -866,7 +944,7 @@ function checkedPrice(price: Stripe.Price | undefined, live: boolean, plan: Plan
         ? live === stripeTestKey() ||
           (localStandardMode() && price.id !== process.env.OURS_STRIPE_STANDARD_PRICE_ID)
         : live)) || price.livemode !== live ||
-      price.currency !== (scheduler ? 'usd' : pricingDisplay().currency.toLowerCase()) ||
+      price.currency !== (scheduler ? SCHEDULER_CURRENCY : pricingDisplay().currency.toLowerCase()) ||
       price.unit_amount !== plan.monthlyPence || price.custom_unit_amount != null ||
       price.type !== 'recurring' || price.billing_scheme !== 'per_unit' || price.transform_quantity != null ||
       price.recurring?.interval !== 'month' || price.recurring.interval_count !== 1 ||
@@ -877,6 +955,22 @@ function checkedPrice(price: Stripe.Price | undefined, live: boolean, plan: Plan
   }
   return plan;
 }
+
+// OURS (2026-12-19): what a price charges a month in a currency: its own
+// amount in its own currency, otherwise its currency option for that currency
+// (Stripe's manual currency prices). null for a currency it isn't set up for,
+// or an option that isn't one fixed amount with the price's own tax behaviour.
+export const priceAmount = (price: Stripe.Price, currency: string) => {
+  if (currency === price.currency) return price.unit_amount;
+  const option = price.currency_options?.[currency];
+  const decimal = option?.unit_amount_decimal;
+  if (!option || option.custom_unit_amount != null || option.tiers?.length || !Number.isSafeInteger(option.unit_amount) ||
+      option.unit_amount! <= 0 || (option.tax_behavior ?? 'unspecified') !== (price.tax_behavior ?? 'unspecified') ||
+      (decimal != null && (typeof decimal !== 'string' || decimal.replace(/\.0+$/, '') !== String(option.unit_amount)))) {
+    return null;
+  }
+  return option.unit_amount;
+};
 
 export function standardPrice(price: Stripe.Price, pinned: string) {
   return !!pinned && price?.object === 'price' && price.active === true &&
@@ -889,10 +983,13 @@ const planForItem = (sub: Stripe.Subscription, pinned?: string) => {
   if (!item?.id || item.subscription !== sub.id || item.quantity !== 1 ||
       sub.items.has_more !== false || sub.items.data.length !== 1) return null;
   if (!Number.isSafeInteger(item.current_period_start) || !Number.isSafeInteger(item.current_period_end)) return null;
-  if (typeof sub.livemode !== 'boolean' || item.price?.currency !== sub.currency) return null;
-  if (pinned) return item.price.lookup_key === stripeLookupKey(SCHEDULER_STANDARD.key)
+  if (typeof sub.livemode !== 'boolean' || !item.price) return null;
+  if (pinned) return item.price.currency === sub.currency && item.price.lookup_key === stripeLookupKey(SCHEDULER_STANDARD.key)
     ? checkedPrice(item.price, sub.livemode, SCHEDULER_STANDARD, pinned) : null;
-  return planForPrice(item.price, sub.livemode);
+  const plan = planForPrice(item.price, sub.livemode);
+  // OURS (2026-12-19): Standard can be billed in one of its currency options
+  return item.price.currency === sub.currency ||
+    (plan?.key === SCHEDULER_STANDARD.key && priceAmount(item.price, sub.currency) !== null) ? plan : null;
 };
 
 // A zero bill, a write-off or marking an invoice paid out of band is not a
@@ -1008,7 +1105,7 @@ export const standardPayment = (sub: Stripe.Subscription, invoice: Stripe.Invoic
   const whole = lines.filter((line) => line.parent.subscription_item_details.proration === false);
   const [main] = whole;
   if (whole.length !== 1 || linePrice(main) !== item.price.id || main.quantity !== 1 ||
-      main.amount !== item.price.unit_amount || main.period?.start !== item.current_period_start ||
+      main.amount !== priceAmount(item.price, sub.currency) || main.period?.start !== item.current_period_start ||
       main.period.end !== item.current_period_end) return review('period-line');
   if (!Number.isSafeInteger(invoice.amount_due) || invoice.amount_due < 0 || invoice.amount_remaining !== 0 ||
       invoice.amount_paid !== invoice.amount_due) return review('totals');

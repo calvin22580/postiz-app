@@ -4,7 +4,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AI_METRICS,
+  billingCurrencies,
   billingMode,
+  chooseBillingCurrency,
+  countryCurrency,
   findPlan,
   METRICS,
   PAID_PLANS,
@@ -102,6 +105,56 @@ describe('plan config', () => {
     expect(check('growth')).toBe(0);
     expect(check('trial')).toBeGreaterThan(0);
     expect(check('enterprise')).toBeGreaterThan(0);
+  });
+});
+
+// OURS (2026-12-19): the currency an organisation is offered and billed in
+describe('billing currency', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const prices = { currency: 'usd', amounts: { usd: 2900, gbp: 2900, eur: 2900 } };
+  const configured = { OURS_STANDARD_CURRENCIES: 'gbp,eur,usd' };
+
+  it('reads the configured currencies, ignoring anything that isn’t a currency code', () => {
+    expect(billingCurrencies({})).toEqual([]);
+    expect(billingCurrencies({ OURS_STANDARD_CURRENCIES: ' GBP, eur ,usd,gbp,pounds,,€' })).toEqual(['gbp', 'eur', 'usd']);
+  });
+
+  it('suggests pounds for the UK, euros for the euro area and nothing for anywhere else', () => {
+    for (const country of ['GB', 'JE', 'GG', 'IM', 'gb']) expect(countryCurrency(country)).toBe('gbp');
+    for (const country of ['IE', 'FR', 'DE', 'ES', 'NL', 'HR', 'BG']) expect(countryCurrency(country)).toBe('eur');
+    for (const country of ['US', 'CH', 'SE', 'XX', 'T1', '', undefined, null]) expect(countryCurrency(country)).toBeUndefined();
+  });
+
+  it('offers the price’s own currency to everyone while nothing is configured', () => {
+    for (const country of ['GB', 'FR', 'US', undefined]) {
+      expect(chooseBillingCurrency(prices, {}, country, {})).toEqual({ currency: 'usd', monthlyPence: 2900 });
+    }
+  });
+
+  it('offers the visitor’s currency when it is configured and priced', () => {
+    expect(chooseBillingCurrency(prices, {}, 'GB', configured)).toEqual({ currency: 'gbp', monthlyPence: 2900 });
+    expect(chooseBillingCurrency(prices, {}, 'FR', configured)).toEqual({ currency: 'eur', monthlyPence: 2900 });
+    expect(chooseBillingCurrency(prices, {}, 'US', configured)).toEqual({ currency: 'usd', monthlyPence: 2900 });
+    expect(chooseBillingCurrency(prices, {}, 'FR', { OURS_STANDARD_CURRENCIES: 'gbp' })).toEqual({ currency: 'usd', monthlyPence: 2900 });
+  });
+
+  it('keeps a stored or bound currency whatever the country, and the price’s own after an earlier checkout', () => {
+    expect(chooseBillingCurrency(prices, { stored: 'eur' }, 'GB', configured)).toEqual({ currency: 'eur', monthlyPence: 2900 });
+    expect(chooseBillingCurrency(prices, { stored: 'eur', bound: 'gbp' }, 'US', configured))
+      .toEqual({ currency: 'gbp', monthlyPence: 2900 });
+    expect(chooseBillingCurrency(prices, { history: true }, 'GB', configured)).toEqual({ currency: 'usd', monthlyPence: 2900 });
+    // a currency kept earlier still counts after it is taken off the list
+    expect(chooseBillingCurrency(prices, { stored: 'gbp' }, 'GB', { OURS_STANDARD_CURRENCIES: 'eur' }))
+      .toEqual({ currency: 'gbp', monthlyPence: 2900 });
+  });
+
+  it('falls back to the price’s own currency when the wanted one isn’t priced, but never for a bound customer', () => {
+    const usdOnly = { currency: 'usd', amounts: { usd: 2900, gbp: 0 } };
+    expect(chooseBillingCurrency(usdOnly, {}, 'GB', configured)).toEqual({ currency: 'usd', monthlyPence: 2900, fallback: 'gbp' });
+    expect(chooseBillingCurrency(usdOnly, { stored: 'eur' }, 'GB', configured))
+      .toEqual({ currency: 'usd', monthlyPence: 2900, fallback: 'eur' });
+    expect(chooseBillingCurrency(usdOnly, { bound: 'gbp' }, 'GB', configured)).toBeNull();
+    expect(chooseBillingCurrency({ currency: 'usd', amounts: {} }, {}, 'US', configured)).toBeNull();
   });
 });
 

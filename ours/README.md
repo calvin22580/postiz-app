@@ -642,6 +642,7 @@ Settings (all optional):
 | `OURS_SCHEDULER_STANDARD_MODE` | | `live` or `test`, matching the key. On hosted it makes the app recognise Standard subscriptions (renewals, refunds, disputes, cancellations). Keep it set while anyone subscribes. See [Hosted Standard sales](docs/stripe-rollout.md#hosted-standard-sales). |
 | `OURS_STANDARD_LIVE_SALES` | | `true` opens hosted Standard checkout, only with a live key. |
 | `OURS_STANDARD_TEST_SALES` | | `true` opens hosted Standard checkout, only with a test key (rehearsal, labelled "Test payments"). Both set to `true` closes checkout. |
+| `OURS_STANDARD_CURRENCIES` | | Comma-separated currencies hosted Standard may be sold in, such as `gbp,eur,usd`. Each needs a currency option on the Standard price in Stripe, which holds the amounts. A business keeps the currency it first paid in. Unset: the price's own currency only (USD). See [Standard in pounds and euros](docs/stripe-rollout.md#standard-in-pounds-and-euros). |
 | `OURS_BILLING_REVIEW_EMAIL` | | Address that gets one email per new billing review entry (identifiers only). Empty: log line only. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
 | `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |

@@ -244,9 +244,21 @@ function redirectToCanonical(request: Request, env: Env): Response | undefined {
   return Response.redirect(url.toString(), 308);
 }
 
+// OURS (2026-12-19): the visitor's country, from Cloudflare's own lookup
+// (request.cf), as CF-IPCountry. It replaces any value the browser sent and
+// is there even where the zone doesn't add the header. The app only uses it
+// to pick the currency a new customer is offered.
+function withCountry(request: Request): Request {
+  const headers = new Headers(request.headers);
+  const country = request.cf?.country;
+  if (typeof country === 'string' && /^[A-Z]{2}$/.test(country)) headers.set('CF-IPCountry', country);
+  else headers.delete('CF-IPCountry');
+  return new Request(request, { headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return redirectToCanonical(request, env) ?? env.APP.getByName(INSTANCE_NAME).fetch(request);
+    return redirectToCanonical(request, env) ?? env.APP.getByName(INSTANCE_NAME).fetch(withCountry(request));
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(env.APP.getByName(INSTANCE_NAME).keepAlive());

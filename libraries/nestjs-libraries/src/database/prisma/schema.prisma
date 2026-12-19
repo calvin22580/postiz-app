@@ -2126,6 +2126,12 @@ model OursPlanSubscription {
   // period. While set, access stops at standardPaidThrough with no wait for
   // a renewal payment (ours/plans/standard.period.ts).
   standardNoGraceAt   DateTime?
+  // OURS (2026-12-19): the currency the organisation is billed in, lowercase
+  // ISO 4217 (gbp, eur, usd). Kept when it first starts a checkout and when
+  // the provider says its customer is billed in another; never derived again
+  // after that. Null: never chosen (ours/plans/plans.config.ts
+  // chooseBillingCurrency).
+  billingCurrency     String?
   id              String    @id @default(uuid())
   organizationId  String    @unique
   // a key from plans.config.ts, or "trial"

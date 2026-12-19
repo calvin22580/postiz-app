@@ -8,7 +8,7 @@ import type Stripe from 'stripe';
 import { Logger } from '@nestjs/common';
 import { PlanService } from './plan.service';
 import { billingUpdateFor, standardPayment, stripeClient, StripePaymentProvider } from './plan.stripe';
-import { paidSubscription } from './plan.stripe.fixture';
+import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
 import {
   checkoutPlans, hostedStandardMode, hostedStandardSales, PAID_PLANS, planRecognised, standardMode, stripeTestKey,
 } from './plans.config';
@@ -660,5 +660,190 @@ describe('one payment page', () => {
     // no customer at all: there can be no page, and that is certain
     vi.mocked(client.customers.search).mockResolvedValue({ data: [], has_more: false } as never);
     expect(await look()).toEqual({ expired: [], seen: [], complete: true });
+  });
+});
+
+// OURS (2026-12-19): one Standard price in US dollars with GBP and EUR
+// options, and subscriptions billed in any of them.
+describe('Standard in the organisation’s currency', () => {
+  // a key of its own for each test, so each starts without remembered prices
+  let keys = 0;
+  beforeEach(() => {
+    vi.stubEnv('OURS_STANDARD_CURRENCIES', 'gbp,eur,usd');
+    vi.stubEnv('OURS_STRIPE_SECRET_KEY', `rk_test_currency_${++keys}`);
+  });
+  const option = (amount: number, over: object = {}) => ({
+    unit_amount: amount, unit_amount_decimal: String(amount), tax_behavior: null, custom_unit_amount: null, ...over,
+  });
+  const multi = (options: Record<string, unknown> = {}) => ({
+    ...monthlyPrice(plan, 'usd'), currency_options: { usd: option(2900), gbp: option(2900), eur: option(2900), ...options },
+  }) as Stripe.Price;
+  const billedIn = (currency: string, price = multi()) => {
+    const sub = subscription();
+    const other = paidSubscription({ id: 'sub_std', metadata: sub.metadata }, plan, currency);
+    other.items.data[0].price = price;
+    return other;
+  };
+
+  it.each(['gbp', 'eur', 'usd'])('gives the plan for an invoice paid in %s at that currency’s amount', (currency) => {
+    const sub = billedIn(currency);
+    expect(billingUpdateFor(sub)).toMatchObject({ state: 'live', planKey: plan.key, invoiceId: invoiceOf(sub).id });
+  });
+
+  it.each<[string, string, () => Stripe.Subscription]>([
+    ['the period line isn’t the GBP amount', 'period-line', () => {
+      const sub = billedIn('gbp');
+      invoiceOf(sub).lines.data[0].amount = 2800;
+      return sub;
+    }],
+    ['the GBP option has another amount', 'period-line', () => billedIn('gbp', multi({ gbp: option(3100) }))],
+    ['the invoice is in another currency than the subscription', 'invoice-identity', () => {
+      const sub = billedIn('gbp');
+      invoiceOf(sub).currency = 'eur';
+      return sub;
+    }],
+    ['the price has no GBP option', 'price-not-recognised', () => billedIn('gbp', multi({ gbp: undefined }))],
+    ['the subscription is in a currency the price has no option for', 'price-not-recognised', () => billedIn('jpy')],
+    ['the GBP option lets the customer choose the amount', 'price-not-recognised',
+      () => billedIn('gbp', multi({ gbp: option(2900, { custom_unit_amount: { minimum: 100, maximum: null, preset: null } }) }))],
+    ['the GBP option is taxed differently from the price', 'price-not-recognised',
+      () => billedIn('gbp', multi({ gbp: option(2900, { tax_behavior: 'inclusive' }) }))],
+    ['the GBP option has a fraction of a penny', 'price-not-recognised',
+      () => billedIn('gbp', multi({ gbp: option(2900, { unit_amount_decimal: '2900.5' }) }))],
+    ['the options weren’t read', 'price-not-recognised', () => billedIn('gbp', { ...multi(), currency_options: undefined })],
+  ])('keeps it for a person, without the plan, when %s', (_name, reason, make) => {
+    const sub = make();
+    const invoice = invoiceOf(sub);
+    expect(billingUpdateFor(sub)).toEqual({
+      state: 'ignore',
+      review: expect.objectContaining({ kind: 'invoice', reason, reference: invoice.id, currency: invoice.currency }),
+    });
+  });
+
+  describe('opening the payment page', () => {
+    const owner = { id: 'cus_1', object: 'customer', livemode: false, metadata: { organizationId: 'org-1' } };
+    const stripe = (price = multi(), customer: object = owner) => {
+      const client = stripeClient();
+      const list = vi.spyOn(client.prices, 'list').mockResolvedValue({ data: [price] } as never);
+      vi.spyOn(client.customers, 'search').mockResolvedValue({ data: [customer], has_more: false } as never);
+      vi.spyOn(client.customers, 'retrieve').mockResolvedValue(customer as never);
+      vi.spyOn(client.subscriptions, 'list').mockResolvedValue({ data: [], has_more: false } as never);
+      const create = vi.spyOn(client.checkout.sessions, 'create').mockImplementation((async (
+        params: Stripe.Checkout.SessionCreateParams
+      ) => ({
+        id: 'cs_test_1', object: 'checkout.session', livemode: false, mode: 'subscription', customer: 'cus_1',
+        client_reference_id: 'org-1', url: 'https://checkout.fixture.invalid/cs_test_1', currency: params.currency,
+        amount_subtotal: 2900,
+      })) as never);
+      const open = async () => Object.assign(async () => undefined, { reference: 'res_1' });
+      const buy = (currency: string, monthlyPence = 2900) => new StripePaymentProvider()
+        .changePlan('org-1', plan, null, undefined, open, { currency, monthlyPence });
+      return { client, list, create, buy };
+    };
+
+    it.each(['gbp', 'eur'])('opens it in %s, the currency the owner was shown', async (currency) => {
+      const { list, create, buy } = stripe();
+      expect(await buy(currency)).toEqual({ status: 'redirect', url: 'https://checkout.fixture.invalid/cs_test_1' });
+      expect(list).toHaveBeenCalledWith({
+        lookup_keys: ['ours_plan_scheduler_standard_monthly'], active: true, limit: 1, expand: ['data.currency_options'],
+      });
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ currency, line_items: [{ price: 'price_scheduler_standard', quantity: 1 }] }));
+    });
+
+    it('opens nothing when Stripe’s amount isn’t the one shown, or there is no option for the currency', async () => {
+      const { create, buy } = stripe(multi({ gbp: option(3100), eur: undefined }));
+      await expect(buy('gbp')).rejects.toMatchObject({ status: 409 });
+      await expect(buy('eur')).rejects.toMatchObject({ status: 409 });
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('opens nothing in pounds for a customer already billed in dollars, and says which', async () => {
+      const { create, buy } = stripe(multi(), { ...owner, currency: 'usd' });
+      expect(await buy('gbp')).toEqual({ status: 'currency', currency: 'usd' });
+      expect(create).not.toHaveBeenCalled();
+      expect(await buy('usd')).toMatchObject({ status: 'redirect' });
+    });
+
+    it('doesn’t give out a page Stripe made in another currency or amount', async () => {
+      const { create, buy } = stripe();
+      create.mockResolvedValueOnce({
+        id: 'cs_test_1', object: 'checkout.session', livemode: false, mode: 'subscription', customer: 'cus_1',
+        client_reference_id: 'org-1', url: 'https://checkout.fixture.invalid/cs_test_1', currency: 'usd', amount_subtotal: 2900,
+      } as never);
+      await expect(buy('gbp')).rejects.toMatchObject({ status: 502 });
+      create.mockResolvedValueOnce({
+        id: 'cs_test_1', object: 'checkout.session', livemode: false, mode: 'subscription', customer: 'cus_1',
+        client_reference_id: 'org-1', url: 'https://checkout.fixture.invalid/cs_test_1', currency: 'gbp', amount_subtotal: 3100,
+      } as never);
+      await expect(buy('gbp')).rejects.toMatchObject({ status: 502 });
+    });
+
+    it('reads the prices once for a few minutes, and fresh for every payment page', async () => {
+      const { list, buy } = stripe();
+      const provider = new StripePaymentProvider();
+      expect(await provider.prices(plan)).toEqual({ currency: 'usd', amounts: { usd: 2900, gbp: 2900, eur: 2900 } });
+      expect(await provider.prices(plan)).toEqual({ currency: 'usd', amounts: { usd: 2900, gbp: 2900, eur: 2900 } });
+      expect(list).toHaveBeenCalledTimes(1);
+      await buy('gbp');
+      expect(list).toHaveBeenCalledTimes(2);
+      list.mockRejectedValueOnce(new Error('timeout'));
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        vi.setSystemTime(Date.now() + 6 * 60_000);
+        expect(await provider.prices(plan)).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('the plan screen', () => {
+    const service = (billing = { stored: null as string | null, history: false }) => {
+      const repo = {
+        getPlan: async () => ({ plan: 'trial', paymentProvider: 'none', externalId: null, trialEndsAt: new Date(Date.now() + 86400_000),
+          startedAt: new Date(), hostedScope: null }),
+        getUsage: async (_org: string, period?: string) =>
+          period === 'lifetime' ? { publicTrialSignups: 1, schedulerTrialSignups: 1 } : {},
+        aiSpendUsd: async () => 0,
+        billingForManagement: async (): Promise<null> => null,
+        schedulerCheckoutState: async () => 'ready',
+        billingCurrency: vi.fn(async () => billing),
+        hostedPilot: () => ({}),
+      };
+      return { repo, plans: new PlanService(repo as never, { getIntegrationsList: async (): Promise<unknown[]> => [] } as never) };
+    };
+
+    it.each([['GB', 'GBP'], ['IE', 'EUR'], ['US', 'USD'], [undefined, 'USD']])(
+      'shows a visitor from %s Standard in %s, at Stripe’s amount', async (country, currency) => {
+        vi.spyOn(stripeClient().prices, 'list').mockResolvedValue({ data: [multi({ gbp: option(2500) })] } as never);
+        const { plans } = service();
+        expect(await plans.overview('org-1', true, undefined, country)).toMatchObject({
+          scheduler: true, pricing: { currency }, plans: [{ key: plan.key, monthlyPence: currency === 'GBP' ? 2500 : 2900 }],
+          billing: { canChange: true, testPayments: true },
+        });
+      });
+
+    it('shows the currency the business was kept in, and offers nothing when Stripe can’t be read', async () => {
+      const list = vi.spyOn(stripeClient().prices, 'list').mockRejectedValue(new Error('timeout'));
+      expect(await service().plans.overview('org-1', true, undefined, 'GB')).toMatchObject({
+        plans: [], billing: { canChange: false },
+      });
+      list.mockResolvedValue({ data: [multi()] } as never);
+      expect(await service({ stored: 'eur', history: true }).plans.overview('org-1', true, undefined, 'GB'))
+        .toMatchObject({ pricing: { currency: 'EUR' }, plans: [{ monthlyPence: 2900 }] });
+      expect(await service({ stored: null, history: true }).plans.overview('org-1', true, undefined, 'GB'))
+        .toMatchObject({ pricing: { currency: 'USD' }, plans: [{ monthlyPence: 2900 }] });
+    });
+
+    it('shows dollars, reads nothing from Stripe and asks nothing of the database while no currencies are configured', async () => {
+      vi.stubEnv('OURS_STANDARD_CURRENCIES', undefined);
+      const list = vi.spyOn(stripeClient().prices, 'list');
+      const { plans, repo } = service();
+      expect(await plans.overview('org-1', true, undefined, 'GB')).toMatchObject({
+        pricing: { currency: 'USD' }, plans: [{ key: plan.key, monthlyPence: 2900 }],
+      });
+      expect(list).not.toHaveBeenCalled();
+      expect(repo.billingCurrency).not.toHaveBeenCalled();
+    });
   });
 });

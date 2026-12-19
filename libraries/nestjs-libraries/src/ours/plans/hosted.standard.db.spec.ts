@@ -118,17 +118,24 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
   // One pilot business, its Stripe customer and what Stripe would answer.
   // OURS (2026-12-19): `signup` makes it through the trial sign-up's own
   // write instead, as a Standard trial (true) or an ordinary one (false).
-  const business = async (signup?: boolean) => {
+  // currency: the one its subscription is billed in. The price is one USD
+  // price with GBP and EUR options, as the owner set it up in Stripe.
+  const business = async (signup?: boolean, currency = 'usd') => {
     const org = randomUUID();
     orgs.push(org);
     const id = 'sub_' + randomUUID().replace(/-/g, '');
     const customer = 'cus_1';
     const metadata = { organizationId: org, plan: plan.key, standardCustomer: customer };
     const owner = { id: customer, object: 'customer', metadata: { organizationId: org }, livemode: true };
-    const price = { ...monthlyPrice(plan, 'usd'), livemode: true };
-    const paid = paidSubscription({ id, metadata, livemode: true }, plan, 'usd');
+    const option = (amount: number) => ({ unit_amount: amount, unit_amount_decimal: String(amount), tax_behavior: null,
+      custom_unit_amount: null });
+    const price = { ...monthlyPrice(plan, 'usd'), livemode: true,
+      currency_options: { usd: option(2900), gbp: option(2900), eur: option(2900) } } as Stripe.Price;
+    const paid = paidSubscription({ id, metadata, livemode: true }, plan, currency);
     const invoice = paid.latest_invoice as Stripe.Invoice;
     const item = paid.items.data[0];
+    // a subscription item carries its price without the options
+    if (currency !== price.currency) item.price = { ...price, currency_options: undefined };
     // an invoice id of its own, as Stripe's are
     invoice.id = invoice.lines.data[0].invoice = invoice.payments!.data[0].invoice = 'in_' + randomUUID().replace(/-/g, '');
     for (const part of [item.price, invoice, invoice.lines.data[0], invoice.payments!.data[0]]) part.livemode = true;
@@ -148,6 +155,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     const client = stripeClient();
     const pages: Stripe.Checkout.Session[] = [];
     vi.spyOn(client.prices, 'list').mockResolvedValue({ data: [price] } as never);
+    vi.spyOn(client.prices, 'retrieve').mockImplementation((async () => structuredClone(price)) as never);
     vi.spyOn(client.customers, 'search').mockResolvedValue({ data: [owner], has_more: false } as never);
     vi.spyOn(client.customers, 'retrieve').mockResolvedValue(owner as never);
     vi.spyOn(client.subscriptions, 'list').mockResolvedValue({ data: [], has_more: false } as never);
@@ -157,7 +165,9 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       const page = {
         id: pageId, object: 'checkout.session', mode: 'subscription', livemode: true, customer, status: 'open',
         client_reference_id: org, metadata: params.metadata, url: 'https://checkout.fixture.invalid/' + pageId,
-        expires_at: seconds(Date.now()) + 86400, subscription: null,
+        expires_at: seconds(Date.now()) + 86400, subscription: null, currency: params.currency,
+        amount_subtotal: params.currency === price.currency ? price.unit_amount
+          : price.currency_options?.[params.currency!]?.unit_amount,
       } as unknown as Stripe.Checkout.Session;
       pages.unshift(page);
       return page;
@@ -170,7 +180,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
 
     // money going back: the charge behind the paid invoice
     const charge = {
-      id: 'ch_' + randomUUID().replace(/-/g, ''), object: 'charge', livemode: true, customer, currency: 'usd',
+      id: 'ch_' + randomUUID().replace(/-/g, ''), object: 'charge', livemode: true, customer, currency,
       payment_intent: 'pi_' + plan.key, amount: 2900, amount_refunded: 0, refunded: false,
     };
     const dispute = { id: 'dp_' + randomUUID().replace(/-/g, ''), object: 'dispute', livemode: true,
@@ -918,5 +928,222 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     expect((await buy()).redirect).toMatch(/^https:\/\/checkout\.fixture\.invalid\/cs_live_/);
     expect(create).toHaveBeenCalledTimes(3);
     expect(await records()).toMatchObject([{ outcome: 'unopened' }, { outcome: 'unopened' }, { outcome: null, settledAt: null }]);
+  });
+
+  // OURS (2026-12-19): Standard in the organisation's own currency.
+  describe('in the organisation’s currency', () => {
+    // a key of its own for each test, so each starts without remembered prices
+    let keys = 0;
+    beforeEach(() => {
+      vi.stubEnv('OURS_STANDARD_CURRENCIES', 'gbp,eur,usd');
+      vi.stubEnv('OURS_STRIPE_SECRET_KEY', `rk_live_currency_${++keys}`);
+    });
+    const view = (b: { org: string }, country?: string) => plans.overview(b.org, true, undefined, country);
+    const checkout = (b: { org: string }, country: string | undefined, currency: string, monthlyPence = 2900) =>
+      plans.changePlan(b.org, plan.key, true, 'owner@example.invalid', undefined, { country, currency, monthlyPence });
+    const reviewed = (org: string) => db.oursBillingReview.findMany({
+      where: { organizationId: org }, orderBy: { createdAt: 'asc' }, select: { kind: true, reason: true, amount: true, currency: true },
+    });
+
+    it('offers a visitor from the UK pounds, charges exactly that, and keeps the business in pounds', async () => {
+      const b = await business(undefined, 'gbp');
+      expect(await view(b, 'GB')).toMatchObject({
+        scheduler: true, pricing: { currency: 'GBP' }, plans: [{ key: plan.key, monthlyPence: 2900 }],
+      });
+      expect(b.client.prices.list).toHaveBeenCalledWith(expect.objectContaining({ expand: ['data.currency_options'] }));
+      expect((await checkout(b, 'GB', 'gbp')).redirect).toMatch(/^https:\/\/checkout\.fixture\.invalid\/cs_live_/);
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'subscription', currency: 'gbp', line_items: [{ price: b.price.id, quantity: 1 }],
+      }));
+      expect(await b.row()).toMatchObject({ billingCurrency: 'gbp' });
+      expect(await b.complete()).toEqual(OK);
+      expect(await b.status()).toBe('active');
+      // the GBP subscription was read with its price's currency options
+      expect(b.client.prices.retrieve).toHaveBeenCalledWith(b.price.id, { expand: ['currency_options'] });
+      // whoever looks, and from wherever, the plan is shown in pounds
+      expect(await view(b, 'US')).toMatchObject({
+        pricing: { currency: 'GBP' }, plan: { key: plan.key, status: 'active', monthlyPence: 2900 },
+      });
+    });
+
+    it('offers a visitor from the euro area euros', async () => {
+      const b = await business(undefined, 'eur');
+      expect(await view(b, 'FR')).toMatchObject({ pricing: { currency: 'EUR' }, plans: [{ monthlyPence: 2900 }] });
+      await checkout(b, 'FR', 'eur');
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'eur' }));
+      expect(await b.row()).toMatchObject({ billingCurrency: 'eur' });
+      expect(await b.complete()).toEqual(OK);
+      expect(await b.status()).toBe('active');
+      // anywhere else gets the price's own currency
+      const other = await business();
+      expect(await view(other, 'US')).toMatchObject({ pricing: { currency: 'USD' }, plans: [{ monthlyPence: 2900 }] });
+      expect(await view(other)).toMatchObject({ pricing: { currency: 'USD' } });
+    });
+
+    it('keeps the currency the first checkout used, and opens nothing for a price the owner wasn’t shown', async () => {
+      const b = await business(undefined, 'gbp');
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'GBP' } });
+      // the same owner, now on a French connection, still sending the pounds they saw
+      await expect(checkout(b, 'FR', 'gbp')).rejects.toMatchObject({ status: 409 });
+      await expect(checkout(b, 'GB', 'eur')).rejects.toMatchObject({ status: 409 });
+      await expect(checkout(b, 'GB', 'gbp', 2500)).rejects.toMatchObject({ status: 409 });
+      expect(b.create).not.toHaveBeenCalled();
+      expect(await b.row()).toMatchObject({ billingCurrency: null });
+      await checkout(b, 'GB', 'gbp');
+      expect(b.create).toHaveBeenCalledTimes(1);
+      // from now on the country no longer matters
+      expect(await view(b, 'FR')).toMatchObject({ pricing: { currency: 'GBP' } });
+      expect(await view(b, 'US')).toMatchObject({ pricing: { currency: 'GBP' } });
+    });
+
+    it('opens nothing when the price changed in Stripe since the page was shown, and then shows the new one', async () => {
+      const b = await business(undefined, 'gbp');
+      expect(await view(b, 'GB')).toMatchObject({ plans: [{ monthlyPence: 2900 }] });
+      b.price.currency_options!.gbp.unit_amount = 3100;
+      b.price.currency_options!.gbp.unit_amount_decimal = '3100';
+      await expect(checkout(b, 'GB', 'gbp')).rejects.toMatchObject({ status: 409 });
+      expect(b.create).not.toHaveBeenCalled();
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'GBP' }, plans: [{ monthlyPence: 3100 }] });
+      await checkout(b, 'GB', 'gbp', 3100);
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'gbp' }));
+    });
+
+    it('renews, recovers an unpaid renewal and refunds in pounds, and fails closed on a wrong amount', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+      const b = await business(undefined, 'gbp');
+      await checkout(b, 'GB', 'gbp');
+      expect(await b.complete()).toEqual(OK);
+      expect(await b.status()).toBe('active');
+      const through = new Date(b.item.current_period_end * 1000);
+
+      // the renewal fails first: past_due, and access stops
+      vi.setSystemTime(+through + 1800_000);
+      b.read.mockResolvedValueOnce({
+        ...b.paid, status: 'past_due',
+        items: { ...b.paid.items, data: [{ ...b.item, current_period_start: seconds(through), current_period_end: seconds(through) + 30 * 86400 }] },
+        latest_invoice: { ...b.invoice, id: 'in_retry_gbp', billing_reason: 'subscription_cycle', status: 'open', amount_paid: 0,
+          amount_remaining: 2900, payments: { data: [], has_more: false } },
+      } as never);
+      expect(await b.changed()).toEqual(OK);
+      expect(await b.status()).toBe('ended');
+      // Stripe's retry works, in pounds: the next month comes back
+      vi.setSystemTime(+through + 2 * 86400_000);
+      const next = b.renew(through);
+      expect(await b.payment()).toEqual(OK);
+      expect(await b.status()).toBe('active');
+      expect(await b.row()).toMatchObject({ standardPaidFrom: through, standardPaidThrough: next, billingCurrency: 'gbp' });
+
+      // a renewal whose period line isn't the GBP price is never applied, and is kept for a person
+      vi.setSystemTime(+next + 3600_000);
+      const after = b.renew(next);
+      const [line] = b.invoice.lines.data;
+      line.amount = 2500;
+      Object.assign(b.invoice, { amount_due: 2500, amount_paid: 2500 });
+      b.invoice.payments!.data[0].amount_paid = 2500;
+      const wrong = signed('invoice.paid', {
+        object: 'invoice', id: b.invoice.id, subscription: b.id, customer: b.customer, livemode: true,
+        billing_reason: 'subscription_cycle',
+      });
+      // Stripe is asked to send it again while it could still change, then it is kept for a person
+      expect(await wrong()).toEqual({ ok: false, retry: true });
+      expect(await b.row()).toMatchObject({ standardPaidThrough: next });
+      vi.setSystemTime(+next + 3600_000 + 86400_000);
+      expect(await wrong()).toEqual(OK);
+      expect(await b.row()).toMatchObject({ standardPaidThrough: next });
+      expect(await reviewed(b.org)).toEqual([expect.objectContaining({ kind: 'invoice', reason: 'period-line', currency: 'gbp' })]);
+      // Stripe corrects it: the GBP amount is applied
+      line.amount = 2900;
+      Object.assign(b.invoice, { amount_due: 2900, amount_paid: 2900 });
+      b.invoice.payments!.data[0].amount_paid = 2900;
+      expect(await b.payment()).toEqual(OK);
+      expect(await b.row()).toMatchObject({ standardPaidThrough: after });
+
+      // a full refund of the month it is in ends access and stops it renewing
+      vi.setSystemTime(+next + 2 * 86400_000);
+      Object.assign(b.charge, { amount_refunded: 2900, refunded: true });
+      expect(await b.refund()).toEqual(OK);
+      expect(await b.status()).toBe('ended');
+      expect(b.cancel).toHaveBeenCalledWith(b.id, { prorate: false, invoice_now: false }, { idempotencyKey: `ours-stop-renewal-${b.id}` });
+      expect(await reviewed(b.org)).toEqual([
+        expect.objectContaining({ kind: 'invoice', reason: 'period-line' }),
+        { kind: 'refund', reason: 'full-refund', amount: 2900, currency: 'gbp' },
+      ]);
+    });
+
+    it('takes access back when a GBP payment is disputed, and cancels once the dispute is lost', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+      const b = await business(undefined, 'gbp');
+      await checkout(b, 'GB', 'gbp');
+      expect(await b.complete()).toEqual(OK);
+      vi.setSystemTime(new Date('2030-02-05T10:00:00Z'));
+      expect(await b.disputed()).toEqual(OK);
+      expect(await b.status()).toBe('ended');
+      b.dispute.status = 'lost';
+      expect(await b.disputed('charge.dispute.closed')).toEqual(OK);
+      expect(b.cancel).toHaveBeenCalledTimes(1);
+      expect(await reviewed(b.org)).toEqual([{ kind: 'dispute', reason: 'lost', amount: 2900, currency: 'gbp' }]);
+    });
+
+    it('never reads a subscription billed in a currency its price has no option for', async () => {
+      const b = await business(undefined, 'jpy');
+      vi.stubEnv('OURS_STANDARD_CURRENCIES', 'gbp,eur,usd,jpy');
+      // Standard can't be bought in yen at all: the price's own currency is offered
+      expect(await view(b, 'JP')).toMatchObject({ pricing: { currency: 'USD' } });
+      await checkout(b, 'JP', 'usd');
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'usd' }));
+      // a subscription Stripe somehow billed in yen gives nothing, and is kept for a person
+      expect(await b.complete()).toEqual(OK);
+      expect(await b.status()).toBe('trial');
+      expect(await reviewed(b.org)).toEqual([expect.objectContaining({ kind: 'invoice', reason: 'price-not-recognised' })]);
+    });
+
+    it('keeps a business that already paid in dollars in dollars', async () => {
+      // it bought before currencies were configured
+      vi.stubEnv('OURS_STANDARD_CURRENCIES', undefined);
+      const b = await business();
+      await b.buy();
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'usd' }));
+      expect(await b.row()).toMatchObject({ billingCurrency: null });
+      vi.stubEnv('OURS_STANDARD_CURRENCIES', 'gbp,eur,usd');
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'USD' } });
+      expect(await b.complete()).toEqual(OK);
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'USD' }, plan: { status: 'active', monthlyPence: 2900 } });
+    });
+
+    it('follows a Stripe customer already billed in dollars, without opening a page in pounds', async () => {
+      const b = await business();
+      Object.assign(b.owner, { currency: 'usd' });
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'GBP' } });
+      await expect(checkout(b, 'GB', 'gbp')).rejects.toMatchObject({ status: 409 });
+      expect(b.create).not.toHaveBeenCalled();
+      expect(await b.records()).toEqual([]);
+      expect(await b.row()).toMatchObject({ billingCurrency: 'usd' });
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'USD' }, plans: [{ monthlyPence: 2900 }] });
+      await checkout(b, 'GB', 'usd');
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'usd' }));
+    });
+
+    it('offers the price’s own currency, and says why, when the visitor’s has no option in Stripe', async () => {
+      const b = await business();
+      delete b.price.currency_options!.gbp;
+      const warn = vi.mocked(Logger.prototype.warn);
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'USD' }, plans: [{ monthlyPence: 2900 }] });
+      expect(warn.mock.calls.flat().join('\n')).toMatch(/no usable gbp price/);
+      await checkout(b, 'GB', 'usd');
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'usd' }));
+    });
+
+    it('changes nothing without OURS_STANDARD_CURRENCIES: dollars, nothing extra read or kept', async () => {
+      vi.stubEnv('OURS_STANDARD_CURRENCIES', undefined);
+      const b = await business();
+      expect(await view(b, 'GB')).toMatchObject({ pricing: { currency: 'USD' }, plans: [{ monthlyPence: 2900 }] });
+      expect(b.client.prices.list).not.toHaveBeenCalled();
+      await checkout(b, 'GB', 'usd');
+      expect(b.client.prices.list).toHaveBeenCalledWith({ lookup_keys: [b.price.lookup_key], active: true, limit: 1 });
+      expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'usd' }));
+      expect(await b.row()).toMatchObject({ billingCurrency: null });
+    });
   });
 });

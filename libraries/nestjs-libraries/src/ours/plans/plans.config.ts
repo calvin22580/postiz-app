@@ -203,6 +203,70 @@ export const pricingDisplay = (env: NodeJS.ProcessEnv = process.env) => {
   };
 };
 
+// OURS (2026-12-19): which currency an organisation is billed in. Kept here,
+// apart from any payment provider, so another provider (Autumn) can be handed
+// the same choice later. OURS_STANDARD_CURRENCIES lists the currencies a new
+// customer may be offered besides the price's own (lowercase ISO 4217 codes,
+// for example gbp,eur,usd). Unset: only the price's own currency, as before.
+export const billingCurrencies = (env: NodeJS.ProcessEnv = process.env) => [
+  ...new Set((env.OURS_STANDARD_CURRENCIES || '').split(',').map((c) => c.trim().toLowerCase()).filter((c) => /^[a-z]{3}$/.test(c))),
+];
+
+// The currency a visitor's country (two letters, as Cloudflare's CF-IPCountry
+// sends it) suggests. Any other country gets the price's own currency.
+const COUNTRY_CURRENCIES: Record<string, string[]> = {
+  // the UK and the Crown Dependencies
+  gbp: ['GB', 'GG', 'IM', 'JE'],
+  // the euro area
+  eur: ['AT', 'BE', 'BG', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL',
+    'PT', 'SI', 'SK'],
+};
+export const countryCurrency = (country?: string | null) =>
+  Object.keys(COUNTRY_CURRENCIES).find((c) => !!country && COUNTRY_CURRENCIES[c].includes(country.toUpperCase()));
+
+// No payment page opened: the price isn't the one the owner was shown any
+// more, or the customer is already billed in another currency.
+export const PRICE_CHANGED = 'The price has changed since this page was loaded. Check it and choose again.';
+
+// What a plan costs a month in each currency it can be bought in (minor
+// units), as the payment provider holds it. currency: the price's own.
+export interface PlanPrices {
+  currency: string;
+  amounts: Record<string, number>;
+}
+
+// What an organisation is offered, and checks out in. bound: the currency
+// the provider's customer is already tied to. stored: the one kept for the
+// organisation when it first started a checkout. history: it started one
+// before currencies were kept, which was always in the price's own currency.
+// Otherwise the visitor's country decides, among billingCurrencies(). A
+// currency the price can't be bought in falls back to the price's own
+// (fallback says which was wanted), except one the customer is tied to:
+// nothing then (null).
+export interface BillingChoice {
+  currency: string;
+  monthlyPence: number;
+  fallback?: string;
+}
+export const chooseBillingCurrency = (
+  prices: PlanPrices,
+  org: { bound?: string | null; stored?: string | null; history?: boolean },
+  country?: string | null,
+  env: NodeJS.ProcessEnv = process.env
+): BillingChoice | null => {
+  const offered = countryCurrency(country);
+  const wanted = org.bound || org.stored ||
+    (!org.history && offered && billingCurrencies(env).includes(offered) ? offered : prices.currency);
+  const amount = (currency: string) => {
+    const value = prices.amounts[currency];
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  };
+  const exact = amount(wanted);
+  if (exact !== null) return { currency: wanted, monthlyPence: exact };
+  const own = amount(prices.currency);
+  return org.bound || own === null ? null : { currency: prices.currency, monthlyPence: own, fallback: wanted };
+};
+
 // "test": the owner can switch plans in the app and no payment is taken (for
 // trying the product, labelled on screen). "stripe": the owner pays through
 // Stripe Checkout and the plan changes when Stripe tells us the payment went
