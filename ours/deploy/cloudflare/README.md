@@ -1,12 +1,7 @@
 # Cloudflare deployment (OURS)
 
-<!-- OURS (2026-12-18): the maintenance prototype is out of the deploy path. -->
-The Worker, container start and deploy commands below are the live ones. The
-[maintenance controller](maintenance.md) is an offline prototype kept in
-`src/maintenance.ts` and `src/maintenance.worker.ts`. It is not deployed, and
-`check-maintenance.mjs` refuses any deploy that wires it back in. Before a
-release read [rollback.md](rollback.md): back up the database first, and never
-roll back by redeploying an older commit as it is.
+Before a release read [rollback.md](rollback.md): back up the database first,
+and never roll back by redeploying an older commit as it is.
 
 Runs the app on Cloudflare Containers at `https://app.kanosena.com`. The plan and costs are in `deployment-plan.md` in the project files.
 
@@ -89,10 +84,9 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 <!-- OURS (2026-12-19): one release gate on both deploy paths. -->
 `pnpm run deploy` runs `deploy.sh`. It and the GitHub workflow run the same release gate on the same inputs, before anything is built:
 
-1. `check-maintenance.mjs`.
-2. `check-controlled-trial.py --before-inventory`: the `vars` in `wrangler.jsonc` and the confirmation variables must form exactly one stage (below). Nothing has called Cloudflare yet.
-3. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
-4. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-maintenance.mjs` and `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
+1. `check-controlled-trial.py --before-inventory`: the `vars` in `wrangler.jsonc` and the confirmation variables must form exactly one stage (below). Nothing has called Cloudflare yet.
+2. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
+3. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
 
 `deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that nothing from the repository is read or sent (no tester digest, no private settings), which is true on this path. The private trial stages (`controlled`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
 
@@ -106,7 +100,7 @@ This is the ordinary release while nothing is sold. Locally run `pnpm run deploy
 - Repository secrets the workflow needs: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Every other repository secret in the table below is optional and is sent only if set.
 - Worker secrets that must already exist (`secrets.required` in `wrangler.jsonc`; the deploy refuses without them): `JWT_SECRET`, `ENCRYPTION_KEY`, `DATABASE_URL`, `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ACCESS_KEY`, `CLOUDFLARE_SECRET_ACCESS_KEY`.
 - Checkout stays closed because `OURS_TRIAL_ONLY=true` refuses every plan change, whatever Stripe settings exist. With no `OURS_STRIPE_SECRET_KEY` or no `OURS_STRIPE_WEBHOOK_SECRET` billing is `off` as well. A live key is ignored unless `OURS_STRIPE_ALLOW_LIVE=true`.
-- The deploy replaces the running container within about 10 minutes, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first (the unprovisioned controls in [maintenance.md](maintenance.md) and `ours/instagram-worker-rollout.md` were meant to). Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
+- The deploy replaces the running container within about 10 minutes, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first. Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
 - A deploy leaves Worker secrets it does not send as they are. Every deploy now reads the stored names and refuses a stored `OURS_SCHEDULER_STANDARD_MODE`, `OURS_STANDARD_TEST_SALES`, `OURS_STANDARD_LIVE_SALES`, `OURS_STRIPE_ALLOW_LIVE`, `OURS_STRIPE_STANDARD_PRICE_ID`, `OURS_SCHEDULER_TEST_ONLY`, `OURS_TRIAL_ONLY`, `OURS_BILLING_MODE` or `FRONTEND_URL`, and any `OURS_STANDARD_LOCK_*` (see below). The gate does not check the rest of the list, so before the release still check the names once with `pnpm exec wrangler secret list` (names only, no values): none of `OURS_REAL_CHANNEL_POSTS`, `OURS_ALLOW_DIRECT_POSTING`, `OURS_OWNER_INVITE`, `OURS_MANAGED_BOOT` or any `OURS_TRIAL_*` name may be stored on the Worker.
 
 ### Hosted Standard stages

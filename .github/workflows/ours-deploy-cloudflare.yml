@@ -62,12 +62,6 @@ jobs:
         with:
           node-version: '22.24.0'
 
-      # OURS (2026-12-16): fail before install, secret inventory and either deploy path.
-      # OURS (2026-12-18): passes only while the maintenance prototype stays unwired.
-      - name: Check the maintenance prototype is not wired in
-        working-directory: ours/deploy/cloudflare
-        run: node check-maintenance.mjs
-
       - name: Install pnpm
         uses: pnpm/action-setup@v2
         with:

@@ -20,7 +20,7 @@ How to keep it true:
 
 ## Current patches
 
-Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,249 changed lines (+1,732 −517): 888 are our schema block, 77 the lockfile and 1,284 the other 81 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
+Footprint at 19/12/2026: 83 files (81 text files and the two favicons), 2,241 changed lines (+1,725 −516): 888 are our schema block, 77 the lockfile and 1,276 the other 79 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
 
 ### Repository root
 
@@ -54,7 +54,6 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,249 ch
 
 | File | Since | Last changed | What our patch does |
 |------|-------|--------------|---------------------|
-| `apps/orchestrator/src/main.ts` | 16/12/2026 | 16/12/2026 | `prepareHostedWorkers(app)` before listen and `startWorkers()` after. Both do nothing unless `OURS_MANAGED_BOOT` is set, which no deploy sets (part of the offline maintenance prototype, see `ours/deploy/cloudflare/maintenance.md`). |
 | `apps/orchestrator/src/activities/post.activity.ts` | 16/12/2026 | 17/12/2026 | No workflow and no activity signature changes. A missing platform ID fails only the unsent comment, never its published parent, and no blank release ID is looked up. The Facebook Page guard runs before dispatch, queued comments and pending finalisation, receipts are protected from late failures, approved media are not rewritten, and timeout notices use neutral wording. |
 | `apps/orchestrator/tsconfig.build.json` | 17/12/2026 | 17/12/2026 | Excludes `src/ours/facebook.test.store.ts` (a Vitest helper) from the production build, avoiding TS4023. |
 
@@ -85,7 +84,6 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,249 ch
 | `libraries/nestjs-libraries/src/integrations/social/wordpress.provider.ts` | 11/12/2026 | 11/12/2026 | `WORDPRESS_USER_AGENT` is our `appUserAgent()`, not "Postiz/1.0". |
 | `libraries/nestjs-libraries/src/integrations/social/x.provider.ts` | 11/12/2026 | 11/12/2026 | `like.read` is asked for only when `DISABLE_X_ANALYTICS` is unset (only the like-count plugs use it, and our deploy turns them off). |
 | `libraries/nestjs-libraries/src/services/email.service.ts` | 15/11/2026 | 12/12/2026 | Subject and body through `rebrandText()`, our email frame (`oursEmailLayout`, upstream's if it returns null), and an optional `privateDelivery` flag that keeps recipients and provider errors out of logs. |
-| `libraries/nestjs-libraries/src/temporal/temporal.module.ts` | 16/12/2026 | 16/12/2026 | Worker list mapped through `managedWorker`, which returns each worker unchanged unless `OURS_MANAGED_BOOT` is set (see the orchestrator's `main.ts` above). |
 
 ### Shared UI (`libraries/react-shared-libraries`)
 
@@ -154,4 +152,5 @@ The full register before it was consolidated (162 dated rows, one per change) is
 - **11/12/2026: upstream commit `fe070b0af` cherry-picked ahead of a release** (X OAuth 2.0 behind `X_OAUTH_VERSION`) into `x.provider.ts`, `continue.integration.tsx`, `.env.example` and `docker-compose.yaml`. v2.30.0 contains it, so those files now match upstream, apart from our `like.read` line in `x.provider.ts`.
 - **19/12/2026: v2.30.0 merge.** Upstream moved account deletion into `cancelBillingAndDeleteAccount` (shared with the admin-sent deletion link) and the confirmation into `useConfirmDeleteAccount`; our checks moved with them. Our `startConnector` import now follows upstream's `trustedOrigins` import. Upstream's new `igLogRecentMediaMatch` was left out of `instagram.provider.ts` (only our removed newest-media guess called it).
 - **19/12/2026: register consolidated** to one row per file. Two patches moved into our own files with the code unchanged: the connection-link check (`add.provider.component.tsx` → `apps/frontend/src/ours/onboarding/connection.link.ts`) and the signed-out AI assistants redirect (`proxy.ts` → `apps/frontend/src/ours/sign-in/connect.return.ts`).
+- **19/12/2026: offline maintenance prototype removed.** Nothing deployed it (no deploy set `OURS_MANAGED_BOOT`), so `apps/orchestrator/src/main.ts` (`prepareHostedWorkers`, patched since 16/12/2026) and `libraries/nestjs-libraries/src/temporal/temporal.module.ts` (`.map(managedWorker)`, since 16/12/2026) match upstream again, and their rows are gone.
 - **New files beside upstream's** are ours, not patches, and are not listed: for example `apps/frontend/public/apple-touch-icon.png` (11/12/2026).

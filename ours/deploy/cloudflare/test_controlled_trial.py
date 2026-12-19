@@ -238,39 +238,11 @@ class ReleaseTest(unittest.TestCase):
                     self.assertIn(f"Expected pinned and installed {fail}", result.stderr)
                 self.assertEqual(calls.read_text().splitlines(), steps[:count])
 
-    def test_unprovisioned_controller_blocks_deployment(self):
-        # OURS (2026-12-18): the prototype stays in the tree but out of the
-        # deploy path. Wiring any part of it back in must block all three routes.
-        guard = "node check-maintenance.mjs"
-        self.assertLess(WORKFLOW.index("run: " + guard), WORKFLOW.index("- name: Install pnpm"))
-        # OURS (2026-12-19): the build command and pnpm run deploy also run the release gate.
-        self.assertEqual(CONFIG["build"]["command"], guard + " && python3 -B check-controlled-trial.py --build")
+    def test_every_deploy_route_runs_the_release_gate(self):
+        # OURS (2026-12-19): the build command and pnpm run deploy run the release gate.
+        self.assertEqual(CONFIG["build"]["command"], "python3 -B check-controlled-trial.py --build")
         deploy = json.loads((HERE / "package.json").read_text())["scripts"]["deploy"]
         self.assertEqual(deploy, "bash deploy.sh")
-        local = (HERE / "deploy.sh").read_text()
-        self.assertLess(local.index("\n" + guard + "\n"), local.index("pnpm exec"))
-        files = ["check-maintenance.mjs", "wrangler.jsonc", "start.sh", "src/index.ts"]
-        (self.root / "src").mkdir()
-        entry = (HERE / "src/maintenance.worker.ts").read_text()
-        for name, text in [
-            (None, None),
-            ("src/index.ts", entry),
-            ("src/index.ts", "const authority = env.SETTLEMENT;"),
-            ("wrangler.jsonc", SOURCE.replace('"src/index.ts"', '"src/maintenance.worker.ts"')),
-            ("wrangler.jsonc", SOURCE.replace('"vars": {', '"vars": {\n"OURS_MANAGED_BOOT": "1",', 1)),
-            ("start.sh", ': "${OURS_MANAGED_BOOT:?Requires controlled launch}"'),
-            ("start.sh", "pm2 start pnpm --no-autorestart -- start"),
-        ]:
-            with self.subTest(name=name, text=text and text[:40]):
-                for file in files:
-                    shutil.copy(HERE / file, self.root / file)
-                if name:
-                    (self.root / name).write_text(text)
-                result = subprocess.run([shutil.which("node"), "check-maintenance.mjs"], cwd=self.root,
-                                        env={"SETTLEMENT": "fixture"}, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 1 if name else 0, result.stderr)
-                if name:
-                    self.assertIn("Deployment blocked", result.stderr)
 
     def test_code_cap_is_required_only_for_the_wave(self):
         key = "OURS_TRIAL_CODE_CAP"
@@ -389,9 +361,6 @@ class ReleaseTest(unittest.TestCase):
         for name in ["jq", "mktemp", "rm", "rmdir", "python3", "node"]:
             (self.root / name).symlink_to(shutil.which(name))
         # OURS (2026-12-19): the fake deploy runs Wrangler's real build command as Wrangler does.
-        (self.root / "src").mkdir()
-        for file in ["check-maintenance.mjs", "start.sh", "src/index.ts"]:
-            shutil.copy(HERE / file, self.root / file)
         fake = self.root / "pnpm"
         fake.write_text("""#!/bin/bash
 set -eu
@@ -474,7 +443,6 @@ esac
             ("standard-live-sales", LIVE_SALES, LIVE_OK, 0, 0, stored("live") + [{"name": LOCKS["test"]}], lock),
         ]:
             with self.subTest(stage=stage, refused=refused):
-                # One key per line, as check-maintenance.mjs reads wrangler.jsonc.
                 self.source.write_text(cfg if isinstance(cfg, str) else json.dumps(cfg, indent=2))
                 actions = self.root / "actions"
                 actions.write_text("")
@@ -787,9 +755,7 @@ esac
         # OURS (2026-12-19): run deploy.sh with Wrangler faked and the real build command.
         for name in ["python3", "node", "dirname"]:
             (self.root / name).symlink_to(shutil.which(name))
-        (self.root / "src").mkdir()
-        for file in ["deploy.sh", "check-maintenance.mjs", "start.sh", "src/index.ts"]:
-            shutil.copy(HERE / file, self.root / file)
+        shutil.copy(HERE / "deploy.sh", self.root / "deploy.sh")
         fake = self.root / "pnpm"
         fake.write_text("""#!/bin/bash
 set -eu
@@ -846,7 +812,6 @@ esac
             (first_five(TEST_SALES), PUBLIC, {}), (first_five(TEST_SALES), TEST_OK, {}),
             (first_five(LIVE_SALES), {**PUBLIC, **TEST_OK}, {}), (first_five(RECOGNISE_TEST, OURS_TRIAL_CODE_CAP="0"), PUBLIC, {}),
             (config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, {}),
-            (SOURCE.replace('"src/index.ts"', '"src/maintenance.worker.ts"'), CLOSED, {}),
         ]):
             with self.subTest(refused=index):
                 result = deploy(cfg, env, stored("test"), **extra)
