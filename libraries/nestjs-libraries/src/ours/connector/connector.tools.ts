@@ -319,27 +319,64 @@ const withOwnErrors = (result: any, name: string) => {
   return result;
 };
 
+// OURS (2026-12-19): upstream v2.30.0 added these answers to its list tools: a
+// reconnect hint that sends the owner to upstream's calendar, notes on
+// published posts and a second copy of the channel picture. The connector keeps
+// its earlier answers; offering any of them to assistants is a separate decision.
+const HIDDEN_FIELDS = ['reconnectSuggested', 'note', 'integrationPicture'];
+
+// Follows the upstream schema only, so free-form values such as provider
+// settings keep every key.
+const withoutHidden = (schema: z.ZodTypeAny): z.ZodTypeAny => {
+  if (schema instanceof z.ZodArray) {
+    const element = z.array(withoutHidden(schema.element));
+    return schema.description ? element.describe(schema.description) : element;
+  }
+  if (!(schema instanceof z.ZodObject)) return schema;
+  const kept = Object.entries(schema.shape as z.ZodRawShape).filter(([key]) => !HIDDEN_FIELDS.includes(key));
+  const object = z.object(Object.fromEntries(kept.map(([key, field]) => [key, withoutHidden(field)])));
+  return schema.description ? object.describe(schema.description) : object;
+};
+
+const hideAnswers = (value: any, schema: z.ZodTypeAny): any => {
+  if (schema instanceof z.ZodArray && Array.isArray(value)) {
+    return value.map((item) => hideAnswers(item, schema.element));
+  }
+  if (!(schema instanceof z.ZodObject) || !value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const shape = schema.shape as z.ZodRawShape;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !HIDDEN_FIELDS.includes(key))
+      .map(([key, field]) => [key, shape[key] ? hideAnswers(field, shape[key]) : field])
+  );
+};
+
 // An upstream tool as it is, with its description, field descriptions (when
 // given) and error messages in our words.
 const inOwnWords = (
   tool: ToolReturn,
   name: string,
   own: { description?: string; inputSchema?: z.AnyZodObject; mcp?: ToolReturn['mcp'] } = {}
-) =>
-  createTool({
+) => {
+  // OURS (2026-12-19): no upstream MCP Apps widget (ui://postiz/...). The connector serves none.
+  const { _meta, ...mcp } = (own.mcp ?? tool.mcp ?? {}) as NonNullable<ToolReturn['mcp']> & { _meta?: unknown };
+  const output = tool.outputSchema as unknown as z.ZodTypeAny | undefined;
+  return createTool({
     id: tool.id,
     description: own.description ?? ownWords(tool.description, name),
-    mcp: own.mcp ?? tool.mcp,
+    mcp,
     inputSchema: own.inputSchema ?? (tool.inputSchema as any),
-    outputSchema: tool.outputSchema as any,
+    outputSchema: (output ? withoutHidden(output) : output) as any,
     execute: async (inputData, context) => {
       try {
-        return withOwnErrors(await tool.execute!(inputData as any, context as any), name);
+        const result = await tool.execute!(inputData as any, context as any);
+        return withOwnErrors(output ? hideAnswers(result, output) : result, name);
       } catch (e) {
         throw new Error(ownWords((e as Error)?.message || String(e), name));
       }
     },
   });
+};
 
 const ownDescriptions = (name: string): Partial<Record<string, string>> => ({
   integrationList: 'List connected channels in this workspace. Omit the group filter to list them all.',
