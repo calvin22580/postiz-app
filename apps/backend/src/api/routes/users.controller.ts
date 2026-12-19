@@ -27,8 +27,10 @@ import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
 import { ReviewAskDto } from '@gitroom/nestjs-libraries/dtos/users/review-ask.dto';
+import { DeletionLinkDto } from '@gitroom/nestjs-libraries/dtos/users/deletion-link.dto';
 import { HttpForbiddenException } from '@gitroom/nestjs-libraries/services/exception.filter';
 import { RealIP } from 'nestjs-real-ip';
+import { isEmail } from 'class-validator';
 import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
@@ -100,6 +102,7 @@ export class UsersController {
     return {
       ...user,
       orgId: organization.id,
+      orgName: organization.name,
       totalChannels: !process.env.STRIPE_PUBLISHABLE_KEY
         ? 10000
         : // @ts-ignore
@@ -363,15 +366,79 @@ export class UsersController {
       );
     }
 
+    await this.cancelBillingAndDeleteAccount(user.id);
+
+    return this.logout(response);
+  }
+
+  @Post('/impersonate/send-deletion-link')
+  async sendDeletionLink(
+    @GetUserFromRequest() user: User,
+    @Body('id') id: string,
+    @Req() req: Request
+  ) {
+    const impersonate = req.cookies.impersonate || req.headers.impersonate;
+    const adminId = this.getRequestUserId(req);
+    if (
+      !user.isSuperAdmin ||
+      !impersonate ||
+      !adminId ||
+      adminId === user.id ||
+      id !== user.id
+    ) {
+      throw new HttpException('Unauthorized', 400);
+    }
+
+    if (!isEmail(user.email)) {
+      throw new HttpException('This user has no email address', 400);
+    }
+
+    await this._authService.sendDeletionLink(user);
+  }
+
+  @Post('/delete-account-link/check')
+  checkDeletionLink(
+    @GetUserFromRequest() user: User,
+    @Body() body: DeletionLinkDto
+  ) {
+    return this._authService.verifyDeletionLink(body.token, user.id);
+  }
+
+  @Post('/delete-account-link')
+  async deleteAccountFromLink(
+    @GetUserFromRequest() user: User,
+    @Body() body: DeletionLinkDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) response: Response
+  ) {
+    const impersonate = req.cookies.impersonate || req.headers.impersonate;
+    if (impersonate) {
+      throw new HttpException(
+        'Account cannot be deleted while impersonating',
+        400
+      );
+    }
+
+    if (!this._authService.verifyDeletionLink(body.token, user.id).valid) {
+      throw new HttpException(
+        'This deletion link has expired. You can delete your account yourself from Settings in the app, or contact support for a new deletion link.',
+        400
+      );
+    }
+
+    await this.cancelBillingAndDeleteAccount(user.id);
+
+    return this.logout(response);
+  }
+
+  private async cancelBillingAndDeleteAccount(userId: string) {
     // Cancel billing before scrubbing the account — once the account is
     // deleted there is no way to retry a failed cancellation
-    const ownedOrgs = await this._userService.getOrgsToDeleteForAccount(
-      user.id
-    );
-    const closureHold = await this._userService.holdOrgsToDeleteForAccount(user.id, ownedOrgs); // OURS (2026-12-12): checked and held again right before any cancellation, for this attempt alone
+    const ownedOrgs = await this._userService.getOrgsToDeleteForAccount(userId);
+    const closureHold = await this._userService.holdOrgsToDeleteForAccount(userId, ownedOrgs); // OURS (2026-12-12): checked and held again right before any cancellation, for this attempt alone
 
     for (const org of ownedOrgs) {
-      await this._userService.recheckOrgsToDeleteForAccount(user.id, closureHold); // OURS (2026-12-12): still this attempt's hold and still the same check, else refused; held while the call runs
+      await this._userService.recheckOrgsToDeleteForAccount(userId, closureHold); // OURS (2026-12-12): still this attempt's hold and still the same check, else refused; held while the call runs
       try {
         await this._paymentService.cancelAllSubscriptions(org.id);
       } catch (err) {
@@ -384,9 +451,7 @@ export class UsersController {
       }
     }
 
-    await this._userService.deleteAccount(user.id, ownedOrgs, closureHold); // OURS (2026-12-12): refused if ownership changed since the cancellation above, or this attempt no longer holds them
-
-    return this.logout(response);
+    await this._userService.deleteAccount(userId, ownedOrgs, closureHold); // OURS (2026-12-12): refused if ownership changed since the cancellation above, or this attempt no longer holds them
   }
 
   @Post('/logout')
