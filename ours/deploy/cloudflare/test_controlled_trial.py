@@ -13,8 +13,13 @@ import unittest
 HERE = Path(__file__).resolve().parent
 WORKFLOW = (HERE.parents[2] / ".github/workflows/ours-deploy-cloudflare.yml").read_text()
 SCRIPT = textwrap.dedent(WORKFLOW.split("      - name: Build, push and deploy\n")[1].split("        run: |\n")[1])
-SOURCE = (HERE / "wrangler.jsonc").read_text()
-CONFIG = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", SOURCE))
+COMMITTED_SOURCE = (HERE / "wrangler.jsonc").read_text()
+COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
+# OURS (2026-12-19): the tests start from the committed file with no Standard
+# settings (the "closed" stage). test_committed_config checks the file itself.
+CONFIG = {**COMMITTED, "vars": {k: v for k, v in COMMITTED["vars"].items() if k not in {
+    "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE"}}}
+SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
 DIGEST = "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256"
 CLOSED = {"FIRST_FIVE_CONFIRMED": "false", "PRIVATE_TEST_CONFIRMED": "false",
@@ -77,6 +82,16 @@ STAGES = [
 
 def stored(mode):
     return INVENTORY + STRIPE + ([{"name": LOCKS[mode]}] if mode else [])
+
+
+# OURS (2026-12-19): first-five admission beside each Standard stage.
+def first_five(cfg, **settings):
+    return {**cfg, "vars": {**cfg["vars"], "OURS_PUBLIC_TRIALS": "true", "OURS_PUBLIC_TRIAL_CAP": "6",
+                            "OURS_TRIAL_CODE_CAP": "2", **settings}}
+
+
+FIRST_FIVE_STAGES = [("first-five+" + name, first_five(cfg), {**env, "FIRST_FIVE_CONFIRMED": "true"}, mode)
+                     for name, cfg, env, mode in STAGES]
 
 
 class ReleaseTest(unittest.TestCase):
@@ -446,8 +461,11 @@ esac
             ("pilot", pilot(), PRIVATE, 7, 0, INVENTORY, None),
             ("read failure with plausible output", config(), PUBLIC, 7, 0, INVENTORY, None),
             ("deploy failure", config(), PUBLIC, 0, 8, INVENTORY, None),
-            *[(name, cfg, env, 0, 0, stored(mode), None) for name, cfg, env, mode in STAGES],
+            *[(name, cfg, env, 0, 0, stored(mode), None) for name, cfg, env, mode in STAGES + FIRST_FIVE_STAGES],
             ("closed", SOURCE, CLOSED, 0, 0, stored("test"), lock),
+            ("first-five+standard-test-sales", first_five(TEST_SALES), {**TEST_OK, "FIRST_FIVE_CONFIRMED": "true"},
+             0, 0, stored("live"), lock),
+            ("first-five+standard-recognise", first_five(RECOGNISE_TEST), PUBLIC, 0, 0, stored(None), lock),
             ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0, stored("live"), lock),
             ("first-five", config(), PUBLIC, 0, 0, stored("test"), lock),
             ("standard-live-sales", LIVE_SALES, LIVE_OK, 0, 0, stored("live") + [{"name": LOCKS["test"]}], lock),
@@ -484,8 +502,8 @@ esac
                 for marker in ["fictional", PRIVATE[DIGEST], "JWT_SECRET"]:
                     self.assertNotIn(marker, result.stdout + result.stderr)
 
-    # OURS (2026-12-19): today's production configuration stays closed in every mode.
-    def test_production_config_is_closed(self):
+    # OURS (2026-12-19): the closed stage the other tests start from.
+    def test_closed_config(self):
         self.assertFalse(set(STANDARD_NAMES + NEVER + list(LOCKS.values())).intersection(CONFIG["vars"]))
         self.assertEqual(CONFIG["vars"]["OURS_TRIAL_ONLY"], "true")
         self.check(SOURCE, CLOSED, "", "closed")
@@ -494,6 +512,16 @@ esac
         self.locks(SOURCE, CLOSED, INVENTORY)
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
+
+    # OURS (2026-12-19): the committed file is what production runs:
+    # standard-recognise in test mode, sign-up and sales closed.
+    def test_committed_config(self):
+        self.assertEqual(COMMITTED["vars"], RECOGNISE_TEST["vars"])
+        self.assertEqual(COMMITTED["vars"]["OURS_PUBLIC_TRIALS"], "false")
+        self.check(COMMITTED_SOURCE, CLOSED, "", "standard-recognise")
+        self.check(COMMITTED_SOURCE, {}, "", "standard-recognise", "--before-inventory")
+        self.locks(COMMITTED_SOURCE, CLOSED, stored("test"))
+        self.locks(COMMITTED_SOURCE, CLOSED, INVENTORY + STRIPE, "does not match the lock")
 
     def test_standard_stages(self):
         for name, cfg, env, mode in STAGES:
@@ -505,6 +533,57 @@ esac
                 email = standard(**{**cfg["vars"], "OURS_BILLING_REVIEW_EMAIL": "billing@kanosena.com"})
                 self.check(email, env, "", name)
                 self.locks(email, env, [n for n in stored(mode) if n["name"] != "OURS_BILLING_REVIEW_EMAIL"])
+
+    # OURS (2026-12-19): new businesses can join the trial while Standard is
+    # recognised or sold. Each part keeps its own rules and confirmation.
+    def test_first_five_beside_standard(self):
+        lock = "Standard recognition does not match the lock on the Worker"
+        for name, cfg, env, mode in FIRST_FIVE_STAGES:
+            with self.subTest(stage=name):
+                inventory = stored(mode)
+                self.check(cfg, env, inventory, name)
+                self.check(cfg, env, inventory, "inventory-required", "--before-inventory")
+                self.locks(cfg, env, inventory)
+                for held in [None, "live" if mode == "test" else "test"]:
+                    self.locks(cfg, env, stored(held), lock)
+                self.locks(cfg, env, stored(mode) + stored("live" if mode == "test" else "test")[-1:], lock)
+                # The full check alone also refuses the other mode's lock.
+                self.check(cfg, env, stored(mode) + stored("live" if mode == "test" else "test")[-1:])
+                # Admission needs its own confirmation, whatever Standard does.
+                self.check(cfg, {**env, "FIRST_FIVE_CONFIRMED": "false"}, inventory)
+                self.check(cfg, {k: v for k, v in env.items() if k != "FIRST_FIVE_CONFIRMED"}, inventory)
+                # Sales need theirs, and admission never stands in for it.
+                if name.endswith("sales"):
+                    plain = {k: v for k, v in env.items() if not k.startswith("STANDARD_")}
+                    self.check(cfg, plain, inventory, refused=UNCONFIRMED)
+                else:
+                    for flag in ["STANDARD_TEST_SALES_CONFIRMED", "STANDARD_LIVE_SALES_CONFIRMED"]:
+                        self.check(cfg, {**env, flag: "true"}, inventory, refused=UNCONFIRMED)
+                # Every first-five rule still holds.
+                for bad_env in [{"PRIVATE_TEST_CONFIRMED": "true"}, {"PRIVATE_SETTINGS_PRESENT": "true"},
+                                {DIGEST: "a" * 64}, {"WORKER_ANTHROPIC_API_KEY": "1"}]:
+                    self.check(cfg, {**env, **bad_env}, inventory)
+                for provider in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OURS_DATAFORSEO_LOGIN"]:
+                    self.check(cfg, env, inventory + [{"name": provider}])
+                    self.check(first_five(cfg, **{provider: "x"}), env, inventory)
+                for key, value in [("OURS_TRIAL_CODE_CAP", "0"), ("OURS_TRIAL_CODE_CAP", None),
+                                   ("OURS_PUBLIC_TRIAL_CAP", "5"), ("OURS_TRIAL_PILOT_APPROVED", "true"),
+                                   ("OURS_TRIAL_TEST_UNTIL", deadline(50)), ("MAIN_URL", "https://other.example.invalid")]:
+                    changed = first_five(cfg)
+                    changed["vars"][key] = value
+                    if value is None:
+                        del changed["vars"][key]
+                    self.check(changed, env, inventory)
+                # Stored names the first-five check refuses, beside the lock.
+                for stored_name in ["OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_CODE_CAP", "OURS_TRIAL_PILOT_APPROVED"]:
+                    self.check(cfg, env, inventory + [{"name": stored_name}])
+        # Only first-five: the private stages never run beside Standard.
+        for cfg, env in [(config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE), (pilot(), PRIVATE)]:
+            for _, standard_cfg, standard_env, mode in STAGES:
+                merged = {**cfg, "vars": {**standard_cfg["vars"], **{k: v for k, v in cfg["vars"].items()
+                                                                       if k != "OURS_TRIAL_ONLY"}}}
+                self.check(merged, {**env, **{k: v for k, v in standard_env.items() if k.startswith("STANDARD_")}},
+                           stored(mode), refused=re.compile(r"\A(Controlled trial configuration refused|Deployment blocked)"))
 
     def test_sales_need_their_own_confirmation(self):
         values = [None, "true", "false", "", "TRUE", "yes", "1"]
@@ -550,7 +629,11 @@ esac
             vary(LIVE_SALES, OURS_STANDARD_TEST_SALES="true"), vary(LIVE_SALES, OURS_STANDARD_TEST_SALES="false"),
             *[vary(LIVE_SALES, OURS_STANDARD_LIVE_SALES=v) for v in ["yes", "", "false"]],
             # Standard never rides along with a trial stage, and trial stages keep trial-only on.
-            config(OURS_SCHEDULER_STANDARD_MODE="test"), config(OURS_TRIAL_ONLY="false"),
+            config(OURS_TRIAL_ONLY="false"),
+            # First-five takes a Standard stage only exactly as that stage is.
+            first_five(TEST_SALES, OURS_TRIAL_ONLY="true"), first_five(RECOGNISE_TEST, OURS_TRIAL_ONLY="false"),
+            first_five(LIVE_SALES, OURS_STANDARD_TEST_SALES="true"), first_five(TEST_SALES, OURS_STRIPE_ALLOW_LIVE="true"),
+            first_five(RECOGNISE_LIVE, OURS_STRIPE_ALLOW_LIVE=None),
             config("1", OURS_TRIAL_TEST_UNTIL=deadline(50), OURS_SCHEDULER_STANDARD_MODE="test"),
             config("1", OURS_TRIAL_TEST_UNTIL=deadline(50), OURS_TRIAL_ONLY="false"),
             config("1", OURS_TRIAL_TEST_UNTIL=deadline(50), OURS_STANDARD_TEST_SALES="true"),
@@ -648,18 +731,30 @@ esac
                         self.assertIn(gate, result.stderr)
                 if name.endswith("sales"):
                     self.check(cfg, {**build, "OURS_DEPLOY_STAGE": name}, "", None, "--build", refused=UNCONFIRMED)
-        # Trial stages are built only inside the workflow, after its full check.
+        # Private trial stages are built only inside the workflow, after its full check.
+        # OURS (2026-12-19): first-five also after pnpm run deploy's, with its confirmation.
         for label, cfg, env in [("first-five", config(), PUBLIC), ("pilot", pilot(), PRIVATE),
-                                ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE)]:
+                                ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE),
+                                *[(n, c, e) for n, c, e, _ in FIRST_FIVE_STAGES]]:
             env = {k: v for k, v in env.items() if not k.startswith("WORKER_")}
+            local = label.startswith("first-five")
             self.check(cfg, {**env, "GITHUB_ACTIONS": "true", "OURS_DEPLOY_STAGE": label}, "", label, "--build")
-            for changed in [{"GITHUB_ACTIONS": "false"}, {"OURS_DEPLOY_STAGE": "closed"}]:
+            self.check(cfg, {**env, "OURS_DEPLOY_STAGE": label}, "", label if local else None, "--build", refused=re.compile(gate))
+            for changed in [{"GITHUB_ACTIONS": "false", "FIRST_FIVE_CONFIRMED": "false"},
+                            {"OURS_DEPLOY_STAGE": "closed"}, {"OURS_DEPLOY_STAGE": "first-five"}]:
+                if changed.get("OURS_DEPLOY_STAGE") == label:
+                    continue
                 result = self.run_check(cfg, {**env, "GITHUB_ACTIONS": "true", "OURS_DEPLOY_STAGE": label, **changed},
                                         "", "--build")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(gate, result.stderr)
-            self.check({**cfg, "vars": {**cfg["vars"], STANDARD: "test"}},
-                       {**env, "GITHUB_ACTIONS": "true", "OURS_DEPLOY_STAGE": label}, "", None, "--build")
+            if not local:
+                self.check({**cfg, "vars": {**cfg["vars"], STANDARD: "test"}},
+                           {**env, "GITHUB_ACTIONS": "true", "OURS_DEPLOY_STAGE": label}, "", None, "--build")
+        # A first-five stage beside Standard is built only under its own name.
+        result = self.run_check(first_five(RECOGNISE_TEST), {**PUBLIC, "OURS_DEPLOY_STAGE": "first-five"}, "", "--build")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(gate, result.stderr)
 
     def test_local_deploy_path(self):
         # OURS (2026-12-19): run deploy.sh with Wrangler faked and the real build command.
@@ -700,7 +795,12 @@ esac
             return actions.read_text().splitlines() if actions.exists() else []
 
         for name, cfg, env, inventory in [("closed", SOURCE, {}, INVENTORY), ("closed", SOURCE, CLOSED, INVENTORY),
-                                          *[(n, c, e, stored(m)) for n, c, e, m in STAGES]]:
+                                          *[(n, c, e, stored(m)) for n, c, e, m in STAGES + FIRST_FIVE_STAGES],
+                                          # OURS (2026-12-19): only the confirmation is needed on the command line.
+                                          ("first-five", config(), {"FIRST_FIVE_CONFIRMED": "true"}, INVENTORY),
+                                          ("first-five+standard-test-sales", first_five(TEST_SALES),
+                                           {"FIRST_FIVE_CONFIRMED": "true", "STANDARD_TEST_SALES_CONFIRMED": "true"},
+                                           stored("test"))]:
             with self.subTest(stage=name):
                 result = deploy(cfg, env, inventory)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -712,7 +812,9 @@ esac
             (TEST_SALES, CLOSED, {}), (LIVE_SALES, TEST_OK, {}), (LIVE_SALES, {**LIVE_OK, **TEST_OK}, {}),
             (SOURCE, TEST_OK, {}), (SOURCE, CLOSED, {"WORKER_OURS_STRIPE_SECRET_KEY": "sk_test_fixture"}),
             (SOURCE, CLOSED, {"OURS_DEPLOY_STAGE": "closed"}), (SOURCE, CLOSED, {STANDARD: "test"}),
-            (config(), PUBLIC, {}), (pilot(), PRIVATE, {}),
+            (pilot(), PRIVATE, {}), (config(), CLOSED, {}), (config(), {**PUBLIC, "PRIVATE_TEST_CONFIRMED": "true"}, {}),
+            (first_five(TEST_SALES), PUBLIC, {}), (first_five(TEST_SALES), TEST_OK, {}),
+            (first_five(LIVE_SALES), {**PUBLIC, **TEST_OK}, {}), (first_five(RECOGNISE_TEST, OURS_TRIAL_CODE_CAP="0"), PUBLIC, {}),
             (config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, {}),
             (SOURCE.replace('"src/index.ts"', '"src/maintenance.worker.ts"'), CLOSED, {}),
         ]):
@@ -723,10 +825,17 @@ esac
         # Refused after reading the stored names, before building.
         lock = "Standard recognition does not match the lock on the Worker"
         for cfg, env, inventory in [(SOURCE, CLOSED, stored("test")), (TEST_SALES, TEST_OK, stored(None)),
-                                    (LIVE_SALES, LIVE_OK, stored("test")), (RECOGNISE_LIVE, CLOSED, stored("test"))]:
+                                    (LIVE_SALES, LIVE_OK, stored("test")), (RECOGNISE_LIVE, CLOSED, stored("test")),
+                                    (config(), PUBLIC, stored("test")),
+                                    *[(c, e, stored(None)) for _, c, e, _ in FIRST_FIVE_STAGES]]:
             result = deploy(cfg, env, inventory)
             self.assertEqual(result.returncode, 1)
             self.assertIn(lock, result.stderr)
+            self.assertEqual(done(), ["list"])
+        # OURS (2026-12-19): no project-funded provider key stored for first-five beside Standard.
+        for name, cfg, env, mode in FIRST_FIVE_STAGES:
+            result = deploy(cfg, env, stored(mode) + [{"name": "ANTHROPIC_API_KEY"}])
+            self.assertEqual(result.returncode, 1)
             self.assertEqual(done(), ["list"])
         result = deploy(SOURCE, CLOSED, INVENTORY, LIST_STATUS="7")
         self.assertEqual((result.returncode, done()), (7, ["list"]))
