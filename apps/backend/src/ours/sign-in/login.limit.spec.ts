@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_INTERCEPTOR, Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import { lastValueFrom, defer } from 'rxjs';
 import type { Request, Response } from 'express';
@@ -156,11 +156,45 @@ describe('sign-in attempt limits', () => {
 
   it('still counts the network when the body has no address', async () => {
     for (let i = 0; i < 30; i++) {
-      const call = attempt({ provider: 'GOOGLE', providerToken: 'x' });
+      const call = attempt({ password: 'wrong', provider: 'LOCAL' });
       await call.run();
       expect(call.ran).toHaveBeenCalledOnce();
     }
     expect((await login('owner@example.com')).ran).not.toHaveBeenCalled();
+  });
+
+  it('leaves sign-ins without a password alone, even without Redis', async () => {
+    redis.status = 'end';
+    for (let i = 0; i < 40; i++) {
+      const call = attempt({ email: 'owner@example.com', provider: 'GOOGLE', providerToken: 'x' });
+      await call.run();
+      expect(call.ran).toHaveBeenCalledOnce();
+    }
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  it('tries again when Redis drops out while clearing, and logs without the account', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      redis.del.mockRejectedValueOnce(new Error('gone'));
+      const ok = attempt({ email: 'owner@example.com', password: 'right', provider: 'LOCAL' }, { outcome: 200 });
+      await ok.run();
+      await vi.runAllTimersAsync();
+      expect(redis.del).toHaveBeenCalledTimes(2);
+      expect(warn).not.toHaveBeenCalled();
+
+      redis.del.mockRejectedValue(new Error('gone'));
+      const again = attempt({ email: 'owner@example.com', password: 'right', provider: 'LOCAL' }, { outcome: 200 });
+      await again.run();
+      await vi.runAllTimersAsync();
+      expect(redis.del).toHaveBeenCalledTimes(5);
+      expect(warn).toHaveBeenCalledOnce();
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/owner|example|203\.0/);
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
   });
 
   it('refuses sign-in without Redis, in the shape the sign-in form shows', async () => {
