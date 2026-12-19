@@ -38,7 +38,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('11/12/2026');
+    expect(facts.lastUpdated).toBe('19/12/2026');
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -142,6 +142,12 @@ describe('legal pages', () => {
     // service emails go through Cloudflare Email Sending, listed as a provider
     expect(html).toContain('Cloudflare, Inc. (Email Sending)');
     expect(html).not.toContain('We do not use an email delivery provider yet');
+    // usage analytics are PostHog's EU Cloud, by consent, named with their storage
+    expect(html).toContain('PostHog, Inc. (PostHog Cloud EU)');
+    expect(html).toContain('European Union (Frankfurt, Germany)');
+    expect(html).toContain('ph_analytics');
+    expect(html).toContain('Measure how the app is used (usage analytics)');
+    expect(html).not.toContain('third-party analytics');
     // AI disclosures (LinkedIn developer AI policy, section III)
     expect(html).toContain('AI can still make mistakes');
     // the right to complain to the ICO
