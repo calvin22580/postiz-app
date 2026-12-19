@@ -85,9 +85,10 @@
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
     // _dmarc.; the iCloud MX/SPF for support@ are untouched). The password is
-    // a Cloudflare API token with "Email Sending: Edit", sent as the EMAIL_PASS
-    // secret by the deploy workflow from the EMAIL_SMTP_TOKEN repository
-    // secret.
+    // a Cloudflare API token with "Email Sending: Edit", stored on the Worker
+    // as the EMAIL_PASS secret (`wrangler secret put EMAIL_PASS`). The local
+    // deploy sends no secrets; the GitHub workflow, while Actions is disabled,
+    // can't send it from the EMAIL_SMTP_TOKEN repository secret.
     "EMAIL_PROVIDER": "nodemailer",
     "EMAIL_HOST": "smtp.mx.cloudflare.net",
     "EMAIL_PORT": "465",
