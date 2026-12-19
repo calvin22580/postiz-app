@@ -25,6 +25,7 @@ const subscribeKey = (onChange: () => void) => {
   return () => keyListeners.delete(onChange);
 };
 const readKey = () => projectKey;
+const noKey = () => '';
 
 // Rendered once by <OursAnalytics />, with the key the server read from
 // OURS_POSTHOG_KEY ('' when it isn't set). Draws nothing.
@@ -42,25 +43,34 @@ const button =
 
 export const OursAnalyticsConsent: FC = () => {
   const user = useUser();
-  const key = useSyncExternalStore(subscribeKey, readKey, readKey);
-  const consent = useSyncExternalStore(subscribeConsent, readConsent, noChoice);
+  const userId = user?.id || '';
+  const orgId = user?.orgId || '';
+  const key = useSyncExternalStore(subscribeKey, readKey, noKey);
+  const consent = useSyncExternalStore(
+    subscribeConsent,
+    useCallback(() => readConsent(userId), [userId]),
+    noChoice
+  );
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => subscribeSettings(() => setSettingsOpen(true)), []);
 
   // A staff member viewing a customer's account is never counted as them.
-  const active = !!key && !!user?.id && !user.impersonate;
+  const active = !!key && !!userId && !user?.impersonate;
 
   useEffect(() => {
-    if (!active || !user) return;
-    if (consent === 'granted') startAnalytics(key, { userId: user.id, orgId: user.orgId });
+    if (!active) return;
+    if (consent === 'granted') startAnalytics(key, { userId, orgId });
     else if (consent === 'denied') stopAnalytics();
-  }, [active, consent, key, user?.id, user?.orgId]);
+  }, [active, consent, key, userId, orgId]);
 
-  const choose = useCallback((choice: 'granted' | 'denied') => {
-    if (choice === 'denied') stopAnalytics();
-    saveConsent(choice);
-    setSettingsOpen(false);
-  }, []);
+  const choose = useCallback(
+    (choice: 'granted' | 'denied') => {
+      if (choice === 'denied') stopAnalytics();
+      saveConsent(choice, userId);
+      setSettingsOpen(false);
+    },
+    [userId]
+  );
 
   if (!active) return null;
   return (

@@ -400,16 +400,19 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             <strong>Usage analytics, only if you allow them:</strong> which
-            pages of the app you open and when, the type of buttons and links
-            you click (but not their words), your browser, device and screen
-            size, and your IP address, which our analytics provider uses to
-            estimate your country and town. We remove codes and ids from page
-            addresses first. These records carry your account and organisation
-            ids, never your name or email. We never record your screen or what
-            you type, and they contain no post text and no names of your
-            Pages or other accounts. You choose in the app, and can change
-            your mind at any time with &quot;Cookie settings&quot; at the
-            bottom of the page.
+            pages of the app you open and when; the buttons and links you
+            click, described by their type, the app&apos;s own technical names
+            for them and where a link leads, but never their words; the
+            website you came from (its address only, such as google.com);
+            your browser, device, screen size, language and time zone; and
+            your IP address, which our analytics provider uses to estimate
+            your country and town. We remove codes, ids and campaign tags from
+            page addresses first. These records carry your account and
+            organisation ids, never your name or email. We never record your
+            screen or what you type, and they contain no post text and no
+            names of your Pages or other accounts. You choose in the app, and
+            can change your mind at any time with &quot;Cookie settings&quot;
+            at the bottom of the page.
           </li>
           <li>
             <strong>Cookies and similar storage:</strong> see section 11.
@@ -1006,7 +1009,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Usage analytics',
-              '1 year at PostHog, then deleted. If you withdraw your consent, nothing more is collected; ask us and we will delete what was collected before',
+              'The records of what you did: 1 year at PostHog, then deleted. PostHog also keeps a profile with your account id and the browser you first used, until you ask us to delete it. If you withdraw your consent, nothing more is collected; ask us and we will delete what was collected before',
             ],
             [
               'Records of AI use and cost',
@@ -1110,7 +1113,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'ours_analytics_consent (browser local storage)',
-              'Remembers whether you allowed usage analytics',
+              'Remembers whether you allowed usage analytics, and for which account, so that anyone else who signs in on the same browser is asked for themselves',
               'Until you clear your browser data or change your choice',
             ],
             [

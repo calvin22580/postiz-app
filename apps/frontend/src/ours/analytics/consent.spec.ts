@@ -86,7 +86,7 @@ it('asks first, and loads PostHog only after "Allow analytics"', async () => {
   });
   expect(posthog.identify.mock.calls).toEqual([['user-1']]);
   expect(posthog.register.mock.calls).toEqual([[{ organisation_id: 'org-1' }]]);
-  expect(JSON.parse(localStorage.getItem('ours_analytics_consent') || '{}')).toMatchObject({ v: 1, choice: 'granted' });
+  expect(JSON.parse(localStorage.getItem('ours_analytics_consent') || '{}')).toMatchObject({ v: 1, choice: 'granted', user: 'user-1' });
 });
 
 it('"No thanks" loads nothing and clears any PostHog storage', async () => {
@@ -101,7 +101,7 @@ it('"No thanks" loads nothing and clears any PostHog storage', async () => {
 });
 
 it('"Cookie settings" reopens the question, and saying no stops PostHog', async () => {
-  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted' }));
+  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted', user: 'user-1' }));
   await show(KEY);
   await settle();
   expect(screen.queryByTestId('analytics-consent')).toBeNull();
@@ -119,10 +119,59 @@ it('"Cookie settings" reopens the question, and saying no stops PostHog', async 
 });
 
 it('never runs while a staff member views a customer\'s account', async () => {
-  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted' }));
+  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted', user: 'user-1' }));
   state.user = { id: 'user-1', orgId: 'org-1', impersonate: true };
   await show(KEY);
   await settle();
   expect(screen.queryByText('Cookie settings')).toBeNull();
   expect(posthog.init).not.toHaveBeenCalled();
+});
+
+it('asks again when someone else signs in on the same browser', async () => {
+  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted', user: 'user-1' }));
+  state.user = { id: 'user-2', orgId: 'org-2', impersonate: false };
+  await show(KEY);
+  await settle();
+  expect(screen.getByTestId('analytics-consent')).toBeTruthy();
+  expect(posthog.init).not.toHaveBeenCalled();
+});
+
+it('"No thanks" straight after "Allow" stops PostHog before it starts', async () => {
+  await show(KEY);
+  fireEvent.click(screen.getByRole('button', { name: 'Allow analytics' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cookie settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'No thanks' }));
+  await settle();
+  expect(posthog.init).not.toHaveBeenCalled();
+  expect(posthog.identify).not.toHaveBeenCalled();
+});
+
+it('can be allowed again on the same page after "No thanks"', async () => {
+  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted', user: 'user-1' }));
+  await show(KEY);
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: 'Cookie settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'No thanks' }));
+  await settle();
+  fireEvent.click(screen.getByRole('button', { name: 'Cookie settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Allow analytics' }));
+  await settle();
+  expect(posthog.init).toHaveBeenCalledOnce();
+  expect(posthog.opt_in_capturing).toHaveBeenCalledOnce();
+  expect(posthog.identify.mock.calls).toEqual([['user-1'], ['user-1']]);
+});
+
+it('"No thanks" in another tab stops PostHog in this one too', async () => {
+  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'granted', user: 'user-1' }));
+  await show(KEY);
+  await settle();
+  expect(posthog.init).toHaveBeenCalledOnce();
+  // The other tab has already written PostHog's shared opt-out marker.
+  flags.optedOut = true;
+  localStorage.setItem('ours_analytics_consent', JSON.stringify({ v: 1, choice: 'denied', user: 'user-1' }));
+  await act(async () => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ours_analytics_consent' }));
+  });
+  expect(posthog.reset).toHaveBeenCalledOnce();
+  expect(posthog.opt_out_capturing).toHaveBeenCalledOnce();
 });

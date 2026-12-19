@@ -161,6 +161,30 @@ describe('cleanEvent', () => {
     });
   });
 
+  it('drops campaign tags, advertising click ids and search terms', () => {
+    const event = {
+      uuid: '4',
+      event: '$pageview',
+      properties: {
+        $current_url: `${APP}/launches`,
+        utm_source: 'newsletter',
+        utm_campaign: 'kanosena-bakery',
+        gclid: 'abc',
+        fbclid: 'def',
+        $fbc: 'fb.1.2.def',
+        ph_keyword: 'kanosena bakery login',
+        $session_entry_utm_campaign: 'kanosena-bakery',
+        $session_entry_gclid: '<masked>',
+        $session_entry_ph_keyword: 'kanosena bakery login',
+        $search_engine: 'google',
+      },
+      $set_once: { $initial_utm_source: 'newsletter', $initial_gclid: 'abc', $initial_ph_keyword: 'x', $initial_os: 'Mac OS X' },
+    } as unknown as CaptureResult;
+    const cleaned = cleanEvent(event, APP);
+    expect(cleaned?.properties).toEqual({ $current_url: `${APP}/launches`, $search_engine: 'google' });
+    expect(cleaned?.$set_once).toEqual({ $initial_os: 'Mac OS X' });
+  });
+
   it('passes a dropped event on', () => {
     expect(cleanEvent(null, APP)).toBeNull();
   });
@@ -183,6 +207,7 @@ describe('posthogOptions', () => {
       capture_exceptions: false,
       capture_heatmaps: false,
       capture_dead_clicks: false,
+      save_campaign_params: false,
     });
     expect(POSTHOG_HOST).toBe('https://eu.i.posthog.com');
     const sent = (options.before_send as (e: CaptureResult) => CaptureResult)({
@@ -196,16 +221,25 @@ describe('posthogOptions', () => {
 
 describe('the owner\'s choice', () => {
   it('is unset until saved, and asked again when the version changes', () => {
-    expect(readConsent()).toBeNull();
-    saveConsent('granted');
-    expect(readConsent()).toBe('granted');
-    saveConsent('denied');
-    expect(readConsent()).toBe('denied');
-    localStorage.setItem(CONSENT_KEY, JSON.stringify({ v: 0, choice: 'granted' }));
-    expect(readConsent()).toBeNull();
+    expect(readConsent('user-1')).toBeNull();
+    saveConsent('granted', 'user-1');
+    expect(readConsent('user-1')).toBe('granted');
+    saveConsent('denied', 'user-1');
+    expect(readConsent('user-1')).toBe('denied');
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ v: 0, choice: 'granted', user: 'user-1' }));
+    expect(readConsent('user-1')).toBeNull();
     localStorage.setItem(CONSENT_KEY, 'not json');
-    expect(readConsent()).toBeNull();
-    expect(readConsent(null)).toBeNull();
+    expect(readConsent('user-1')).toBeNull();
+    expect(readConsent('user-1', null)).toBeNull();
+  });
+
+  it("is the signed-in user's own: someone else on the same browser is asked", () => {
+    saveConsent('granted', 'user-1');
+    expect(readConsent('user-2')).toBeNull();
+    expect(readConsent(undefined)).toBeNull();
+    saveConsent('denied', 'user-2');
+    expect(readConsent('user-2')).toBe('denied');
+    expect(readConsent('user-1')).toBeNull();
   });
 
   it("clears PostHog's storage and nothing else", () => {

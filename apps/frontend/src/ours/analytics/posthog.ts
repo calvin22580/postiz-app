@@ -24,7 +24,9 @@ export const posthogKey = (env: Env = process.env) => {
 
 // ---- The owner's choice, kept in this browser -----------------------------
 
-// Bump the version when what we collect changes, so everyone is asked again.
+// The choice is the signed-in user's, not the browser's: someone else signing
+// in on the same computer is asked for themselves. Bump the version when what
+// we collect changes, so everyone is asked again.
 export const CONSENT_KEY = 'ours_analytics_consent';
 const CONSENT_VERSION = 1;
 const CONSENT_EVENT = 'ours-analytics-consent';
@@ -47,21 +49,26 @@ const session = (): Storage | null => {
   }
 };
 
-export const readConsent = (store: Storage | null = local()): Consent => {
+export const readConsent = (userId: string | undefined, store: Storage | null = local()): Consent => {
+  if (!userId) return null;
   try {
     const saved = JSON.parse(store?.getItem(CONSENT_KEY) || 'null');
-    if (saved?.v !== CONSENT_VERSION) return null;
+    if (saved?.v !== CONSENT_VERSION || saved.user !== userId) return null;
     return saved.choice === 'granted' || saved.choice === 'denied' ? saved.choice : null;
   } catch {
     return null;
   }
 };
 
-export const saveConsent = (choice: 'granted' | 'denied', store: Storage | null = local()) => {
+export const saveConsent = (
+  choice: 'granted' | 'denied',
+  userId: string,
+  store: Storage | null = local()
+) => {
   try {
     store?.setItem(
       CONSENT_KEY,
-      JSON.stringify({ v: CONSENT_VERSION, choice, at: new Date().toISOString() })
+      JSON.stringify({ v: CONSENT_VERSION, choice, user: userId, at: new Date().toISOString() })
     );
   } catch {
     // private browsing or full storage: the choice lasts for this page only
@@ -126,12 +133,16 @@ export const cleanUrl = (value: string, appOrigin: string): string => {
 const URL_PROPERTY = /(url|href|pathname|referrer)$/i;
 // A page title can name a business or a Page; element text is masked anyway.
 const DROPPED = /(title|\$el_text|\$elements_chain)$/i;
+// Campaign tags, advertising click ids and search terms, and PostHog's copies
+// of them ($initial_…, $session_entry_…). save_campaign_params is off as
+// well, but PostHog still reads them from the first address of a visit.
+const CAMPAIGN = /(?:^|\$|_)(?:utm_[a-z]+|gad_source|mc_cid|gclid|gclsrc|dclid|gbraid|wbraid|fbclid|msclkid|twclid|li_fat_id|igshid|ttclid|rdt_cid|epik|qclid|sccid|oppref|bfcid|irclid|_kx|fbc|fbp|ph_keyword)$/i;
 
 const cleanProperties = (props: Properties | undefined, appOrigin: string) => {
   if (!props) return props;
   const out: Properties = {};
   for (const [key, value] of Object.entries(props)) {
-    if (DROPPED.test(key)) continue;
+    if (DROPPED.test(key) || CAMPAIGN.test(key)) continue;
     out[key] = typeof value === 'string' && URL_PROPERTY.test(key) ? cleanUrl(value, appOrigin) : value;
   }
   return out;
@@ -186,6 +197,7 @@ export const posthogOptions = (appOrigin: string): Partial<PostHogConfig> => ({
   mask_all_element_attributes: false,
   mask_personal_data_properties: true,
   disable_capture_url_hashes: true,
+  save_campaign_params: false,
   capture_dead_clicks: false,
   capture_heatmaps: false,
   capture_exceptions: false,
@@ -215,16 +227,20 @@ export const identifyOwner = (posthog: Identity, owner: Owner) => {
 
 // PostHog's own browser storage: ph_analytics in local storage, its window
 // keys in session storage and its opt-out marker (__ph_opt_in_out_<key>).
-// While PostHog is loaded the marker must stay: without it, the loaded copy
-// would count the owner as opted in again.
-export const clearPosthogStorage = (keepOptOut = false) => {
+const OPT_OUT_MARKER = '__ph_opt_in_out_';
+
+const removeStored = (remove: (key: string) => boolean) => {
   for (const store of [local(), session()]) {
     if (!store) continue;
     const keys = Array.from({ length: store.length }, (_, i) => store.key(i) || '');
-    for (const key of keys) {
-      if (key.startsWith('ph_') || (key.startsWith('__ph_') && !keepOptOut)) store.removeItem(key);
-    }
+    for (const key of keys) if (remove(key)) store.removeItem(key);
   }
+};
+
+// While PostHog is loaded the opt-out marker must stay: without it, the
+// loaded copy would count the owner as opted in again.
+export const clearPosthogStorage = (keepOptOut = false) => {
+  removeStored((key) => key.startsWith('ph_') || (key.startsWith('__ph_') && !keepOptOut));
   if (typeof document === 'undefined') return;
   for (const cookie of document.cookie.split(';')) {
     const name = cookie.split('=')[0].trim();
@@ -232,54 +248,59 @@ export const clearPosthogStorage = (keepOptOut = false) => {
   }
 };
 
-let running: Promise<PostHog | null> | null = null;
+let library: Promise<PostHog | null> | null = null;
 let instance: PostHog | null = null;
-let current: Owner | null = null;
+// Who this page wants analytics for right now; null once the owner said no.
+let wanted: Owner | null = null;
+// Whether this page's PostHog has been told no. Kept here rather than read
+// from PostHog, whose opt-out marker is shared with the app's other tabs.
+let optedOut = false;
 
-// Loads PostHog (its code too) only now, after the owner said yes.
+// PostHog's code is fetched only once the owner has said yes.
+const loadPosthog = () =>
+  (library ??= import('posthog-js')
+    .then(({ default: posthog }) => posthog)
+    .catch(() => {
+      library = null;
+      return null;
+    }));
+
 export const startAnalytics = (key: string, owner: Owner) => {
-  current = owner;
-  if (!running) {
-    running = import('posthog-js')
-      .then(({ default: posthog }) => {
-        clearPosthogStorage(); // an opt-out left from an earlier "No thanks"
-        posthog.init(key, {
-          ...posthogOptions(window.location.origin),
-          loaded: (ph) => current && identifyOwner(ph, current),
-        });
-        instance = posthog;
-        return posthog;
-      })
-      .catch(() => {
-        running = null;
-        return null;
+  wanted = owner;
+  return loadPosthog().then((posthog) => {
+    // A "No thanks", or a later call, came in while the code was loading.
+    if (!posthog || wanted !== owner) return null;
+    if (!instance) {
+      // An earlier "No thanks" leaves only PostHog's opt-out marker behind.
+      removeStored((key) => key.startsWith(OPT_OUT_MARKER));
+      posthog.init(key, {
+        ...posthogOptions(window.location.origin),
+        loaded: (ph: Identity) => wanted && identifyOwner(ph, wanted),
       });
-    return running;
-  }
-  return running.then((posthog) => {
-    if (!posthog) return null;
-    if (posthog.has_opted_out_capturing()) {
-      identifyOwner(posthog, owner);
+      instance = posthog;
+      optedOut = false;
+      return posthog;
+    }
+    identifyOwner(posthog, owner);
+    if (optedOut) {
       posthog.opt_in_capturing({ captureEventName: false });
-    } else {
-      identifyOwner(posthog, owner);
+      optedOut = false;
     }
     return posthog;
   });
 };
 
 // The owner said no or changed their mind: stop, forget, and clear storage.
-// Synchronous once PostHog is loaded, so the "No thanks" click itself is
-// never recorded (our click handler runs before PostHog's page listener).
+// Synchronous, so the "No thanks" click itself is never recorded (our click
+// handler runs before PostHog's page listener), and PostHog still loading is
+// never started.
 export const stopAnalytics = () => {
-  const stop = (posthog: PostHog | null) => {
-    if (posthog && !posthog.has_opted_out_capturing()) {
-      // reset() also forgets the opt-out, so it must come first
-      posthog.reset();
-      posthog.opt_out_capturing();
-    }
-    clearPosthogStorage(!!posthog);
-  };
-  if (instance || !running) stop(instance);
-  else running.then(stop);
+  wanted = null;
+  if (instance && !optedOut) {
+    // reset() also forgets the opt-out, so it must come first
+    instance.reset();
+    instance.opt_out_capturing();
+    optedOut = true;
+  }
+  clearPosthogStorage(!!instance);
 };
