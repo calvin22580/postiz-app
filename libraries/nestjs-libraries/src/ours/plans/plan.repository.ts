@@ -1,9 +1,7 @@
 // OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
-import { OWNER_SCOPE } from './owner.access';
-import { startCheckout, recoverCheckout, ownerWebhook, type PurchaseSession } from './owner.sandbox';
-import { HostedPilot } from './hosted.pilot';
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
+import { HostedPilot } from './hosted.pilot';
 // OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
@@ -249,20 +247,9 @@ export class PlanRepository {
     private _transaction: PrismaTransaction
   ) {}
 
+  // The fictional Standard approval gate (hosted.pilot.ts). Only tests use it.
   hostedPilot() {
     return new HostedPilot(this._transaction.model, checkoutDigest);
-  }
-
-  startOwnerCheckout(orgId: string, key: string, session: PurchaseSession) {
-    return startCheckout(this._transaction.model, this.hostedPilot(), orgId, key, session);
-  }
-
-  recoverOwnerCheckout(orgId: string, key: string, session: PurchaseSession) {
-    return recoverCheckout(this._transaction.model, orgId, key, session);
-  }
-
-  ownerStripeWebhook(raw: Buffer, signature: string) {
-    return ownerWebhook(this._transaction.model, raw, signature);
   }
 
   schedulerAccess(orgId: string) {
@@ -1625,11 +1612,7 @@ export class PlanRepository {
           where: { organizationId },
           select: { paymentProvider: true, externalId: true, state: true, terminal: true },
         });
-        let openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
-        // A terminal subscription can still have a payment awaiting resolution.
-        if (plan?.hostedScope === OWNER_SCOPE) openCheckouts += await tx.oursOwnerPayment.count({
-          where: { organizationId, hostedScope: OWNER_SCOPE, review: { not: null } },
-        });
+        const openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
         const inactiveOwners = others.filter((o) => !o.disabled && !o.user.deletedAt && !o.user.activated).length;
         closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners });
       }

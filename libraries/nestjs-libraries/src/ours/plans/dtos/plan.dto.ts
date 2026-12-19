@@ -8,12 +8,6 @@ export class ChangePlanDto {
   @IsIn(KNOWN_PAID_PLANS.map((p) => p.key))
   plan: string;
 
-  // Only the supervised local purchase can use a revision.
-  @ValidateIf((_, value) => value !== undefined)
-  @IsInt()
-  @Min(1)
-  approvalRevision?: number;
-
   // OURS (2026-12-19): the price the owner was shown (currency code and
   // monthly amount in its minor units). A payment page opens only if it
   // still charges exactly that.

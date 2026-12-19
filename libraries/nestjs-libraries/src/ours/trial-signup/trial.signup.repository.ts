@@ -2,7 +2,6 @@
 // source, per address and for the whole service, and the emailed codes.
 // Redis only sees keyed digests and expiry times, never an address, an IP,
 // a code or a password. See ours/docs/trial-signup.md for tuning and reset.
-import { recordOwnerLogin } from '../plans/owner.access'; // OURS (2026-12-17): offline return evidence
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { createHmac, randomInt } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
@@ -134,7 +133,6 @@ const profileKey = (id: string) => `${PREFIX}:profile:${digest('profile', id)}`;
 // Called after password and activation checks, even if sign-up has closed.
 // DEL grants the hint to just one login. Older accounts skip Redis entirely.
 export async function takeTrialProfile(user: { id: string; createdAt: Date }) {
-  await recordOwnerLogin(user.id);
   const created = user.createdAt instanceof Date ? user.createdAt.getTime() : NaN;
   if (!Number.isFinite(created) || created + PROFILE_SECONDS * 1000 <= Date.now()) return false;
   try {

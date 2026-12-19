@@ -1,21 +1,16 @@
 // OURS: local-only Standard approval and reservation. No provider I/O.
 import type { OursHostedPilot, OursPlanSubscription, Prisma, PrismaClient } from '@prisma/client';
-import { openingScope, ownerAccess, OWNER_SCOPE, OWNER_ACCOUNT, ownerSession, readyForSale } from './owner.access';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 
 type Tx = Prisma.TransactionClient;
 type Target = {
   organizationId: string;
   ownerId: string;
-  environment: 'fixture' | 'owner-fixture';
+  environment: 'fixture';
   account: string;
 };
 type Audit = { actor: string; reason: string };
-type Purchase = Target & { revision: number; planKey: string; auth?: string };
-type CheckoutState =
-  | { state: 'approved'; approvalRevision: number; expiresAt: string; monthlyCents: number }
-  | { state: 'recover'; approvalRevision: number }
-  | { state: 'pending' | 'expired' | 'unavailable' };
+type Purchase = Target & { revision: number; planKey: string };
 type Page = Target & { reservationId: string; checkoutId: string };
 
 const valid = (value: string) => typeof value === 'string' && !!value.trim() && value === value.trim();
@@ -33,12 +28,6 @@ function contention(error: { code?: string; meta?: { code?: string } }) {
 
 // Only fictional accounts can be represented here. No flag selects a live mode.
 function scope(target: Target) {
-  if (target.environment === 'owner-fixture') {
-    const access = ownerAccess();
-    if (!access || (access.stripe && (access.stripe.organizationId !== target.organizationId ||
-        access.stripe.ownerId !== target.ownerId))) return null;
-    return valid(target.organizationId) && valid(target.ownerId) && target.account === OWNER_ACCOUNT ? OWNER_SCOPE : null;
-  }
   if (process.env.NODE_ENV !== 'test' || process.env.OURS_HOSTED_TRIAL_GUARD !== undefined ||
       !valid(target.organizationId) || !valid(target.ownerId) || target.environment !== 'fixture' ||
       !valid(target.account) || !/^acct_fixture_[a-zA-Z0-9]+$/.test(target.account)) return null;
@@ -106,8 +95,7 @@ async function lockEvidence(tx: Tx, organizationId: string, ownerId: string, mem
 async function eligible(tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot, write: boolean) {
   if (pilot.reservationId !== null || +pilot.trialStartedAt !== +plan.startedAt ||
       +pilot.trialEndsAt !== +plan.trialEndsAt || !await originalTrial(tx, plan, pilot.ownerId, write)) return false;
-  const evidence = pilot.hostedScope === OWNER_SCOPE ? await readyForSale(tx, pilot) : {};
-  return pilot.trialEndsAt > new Date() && evidence;
+  return pilot.trialEndsAt > new Date();
 }
 
 type Change = { action: 'approve' | 'revoke' | 'reserve'; afterUntil: Date | null; reservationId?: string };
@@ -136,7 +124,7 @@ export const ADMISSION_SCOPE = 'signup:fixture:standard';
 export async function enrolAdmission(tx: Tx, organizationId: string, ownerId: string) {
   if (process.env.NODE_ENV !== 'test' || process.env.OURS_HOSTED_TRIAL_GUARD !== 'true' ||
       process.env.OURS_ADMISSION_FIXTURE !== 'private') throw new RefuseEnrolment();
-  const hostedScope = openingScope() ?? ADMISSION_SCOPE;
+  const hostedScope = ADMISSION_SCOPE;
   await enrolTrial(tx, organizationId, ownerId, hostedScope,
     { actor: ownerId, reason: 'Verified private signup' });
   return hostedScope;
@@ -169,7 +157,7 @@ export class HostedPilot {
 
   async enrol(target: Target, note: Audit) {
     const hostedScope = scope(target);
-    if (!hostedScope || hostedScope === OWNER_SCOPE || !audited(note)) return false;
+    if (!hostedScope || !audited(note)) return false;
     const { organizationId, ownerId } = target;
     return this.db.$transaction(async tx => {
       await enrolTrial(tx, organizationId, ownerId, hostedScope, note);
@@ -183,7 +171,7 @@ export class HostedPilot {
   // All writes take the same plan lock as closure, billing and legacy checkout
   // before reading the slot. Even a stale tab must name the approved revision.
   // Preflight is a read-only snapshot. Grants recheck under evidence locks.
-  private async withPilot<T extends boolean | string | CheckoutState>(
+  private async withPilot<T extends boolean | string>(
     target: Target, mode: 'read' | 'grant' | 'update',
     run: (tx: Tx, plan: OursPlanSubscription, pilot: OursHostedPilot) => Promise<T>
   ) {
@@ -211,8 +199,7 @@ export class HostedPilot {
       if (!audited(note) || pilot.revision !== revision || pilot.reservationId) return false;
       if (until === null) {
         if (!pilot.approvedUntil) return false;
-      } else if ((pilot.hostedScope === OWNER_SCOPE && note.actor === pilot.ownerId) ||
-          !(until instanceof Date) || !await eligible(tx, plan, pilot, true)) return false;
+      } else if (!(until instanceof Date) || !await eligible(tx, plan, pilot, true)) return false;
       const now = new Date();
       if (until !== null && (!(until > now) || +until - +now > maxApproval || until > pilot.trialEndsAt ||
           (pilot.approvedUntil && pilot.approvedUntil > now))) return false;
@@ -221,53 +208,16 @@ export class HostedPilot {
     });
   }
 
-  // Read the same approval and eligibility evidence as reserve, without
-  // spending it or contacting Stripe. Only the original revision can recover.
-  async ownerCheckout(organizationId: string, ownerId: string, auth: string) {
-    const access = ownerAccess(), stripe = access?.stripe;
-    if (!stripe || access.db !== this.db || stripe.organizationId !== organizationId ||
-        stripe.ownerId !== ownerId || !auth) return false;
-    const target = { organizationId, ownerId, environment: 'owner-fixture' as const, account: OWNER_ACCOUNT };
-    return this.withPilot<CheckoutState | false>(target, 'read', async (tx, plan, pilot) => {
-      if (!await ownerSession(tx, pilot, auth) || plan.closedAt || plan.closingBy || plan.closingUntil ||
-          plan.plan !== 'trial' || plan.paymentProvider !== 'none' || pilot.revision < 1) return false;
-      const { revision, approvedUntil, reservationId, hostedScope } = pilot;
-      if (!reservationId) {
-        if (!approvedUntil || !await eligible(tx, plan, pilot, false) || approvedUntil <= new Date()) return false;
-        return { state: 'approved', approvalRevision: revision, expiresAt: approvedUntil.toISOString(),
-          monthlyCents: SCHEDULER_STANDARD.monthlyPence };
-      }
-      if (approvedUntil || revision < 2) return false;
-      const bound = await tx.oursCheckoutReservation.findUnique({
-        where: { id: reservationId, organizationId, hostedScope, paymentProvider: 'stripe',
-          sandboxAccount: stripe.account, sandboxPrice: stripe.priceId, reversals: { none: {} } },
-      });
-      if (!bound?.sandboxCustomer || await tx.oursOwnerPayment.count({ where: { reservationId } })) {
-        return { state: 'unavailable' };
-      }
-      if (bound.outcome === 'expired' && bound.settledAt && !bound.externalId) return { state: 'expired' };
-      if (bound.outcome || bound.settledAt) return false;
-      if (bound.externalId) return { state: 'pending' };
-      const grant = await readyForSale(tx, pilot);
-      if (!grant || grant.ownerGrantId !== bound.ownerGrantId ||
-          !await originalTrial(tx, plan, ownerId, false, reservationId)) return { state: 'unavailable' };
-      return { state: 'recover', approvalRevision: revision - 1 };
-    });
-  }
-
   private purchase(request: Purchase, reserve: boolean) {
     return this.withPilot(request, reserve ? 'grant' : 'read', async (tx, plan, pilot) => {
       if (request.planKey !== SCHEDULER_STANDARD.key || pilot.revision !== request.revision ||
           !pilot.approvedUntil) return false;
-      const approval = await eligible(tx, plan, pilot, reserve);
-      if (!approval || (pilot.hostedScope === OWNER_SCOPE && !await ownerSession(tx, pilot, request.auth))) return false;
+      if (!await eligible(tx, plan, pilot, reserve)) return false;
       const now = new Date();
       if (pilot.approvedUntil <= now) return false;
       if (!reserve) return true;
-      const stripe = ownerAccess()?.stripe;
       const page = await tx.oursCheckoutReservation.create({
-        data: { organizationId: pilot.organizationId, hostedScope: pilot.hostedScope, paymentProvider: 'stripe', ...approval,
-          ...(stripe && { sandboxAccount: stripe.account, sandboxPrice: stripe.priceId }) },
+        data: { organizationId: pilot.organizationId, hostedScope: pilot.hostedScope, paymentProvider: 'stripe' },
         select: { id: true },
       });
       await change(tx, pilot, { actor: pilot.ownerId, reason: request.planKey },
@@ -288,7 +238,7 @@ export class HostedPilot {
   // A consumed approval cannot be reopened, even if creating the page was ambiguous.
   bindCheckout(page: Page) {
     return this.withPilot(page, 'update', async (tx, plan, pilot) => {
-      if (pilot.hostedScope === OWNER_SCOPE || !valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
+      if (!valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
           !valid(page.checkoutId) || !/^cs_fixture_[a-zA-Z0-9]+$/.test(page.checkoutId)) return false;
       const { organizationId, hostedScope } = plan;
       return (await tx.oursCheckoutReservation.updateMany({
@@ -303,7 +253,7 @@ export class HostedPilot {
   // undecided sighting semantics. Only a later verified decision may settle or grant.
   recordLiveSighting(page: Page, externalId: string) {
     return this.withPilot(page, 'update', async (tx, plan, pilot) => {
-      if (pilot.hostedScope === OWNER_SCOPE || !valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
+      if (!valid(page.reservationId) || pilot.reservationId !== page.reservationId ||
           !valid(page.checkoutId) || !valid(externalId) || !/^sub_fixture_[a-zA-Z0-9]+$/.test(externalId)) return false;
       const { organizationId, hostedScope } = plan;
       const link = { organizationId, hostedScope, paymentProvider: 'stripe' };

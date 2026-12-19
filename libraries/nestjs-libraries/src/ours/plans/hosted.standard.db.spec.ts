@@ -938,9 +938,9 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       vi.stubEnv('OURS_STANDARD_CURRENCIES', 'gbp,eur,usd');
       vi.stubEnv('OURS_STRIPE_SECRET_KEY', `rk_live_currency_${++keys}`);
     });
-    const view = (b: { org: string }, country?: string) => plans.overview(b.org, true, undefined, country);
+    const view = (b: { org: string }, country?: string) => plans.overview(b.org, true, country);
     const checkout = (b: { org: string }, country: string | undefined, currency: string, monthlyPence = 2900) =>
-      plans.changePlan(b.org, plan.key, true, 'owner@example.invalid', undefined, { country, currency, monthlyPence });
+      plans.changePlan(b.org, plan.key, true, 'owner@example.invalid', { country, currency, monthlyPence });
     const reviewed = (org: string) => db.oursBillingReview.findMany({
       where: { organizationId: org }, orderBy: { createdAt: 'asc' }, select: { kind: true, reason: true, amount: true, currency: true },
     });

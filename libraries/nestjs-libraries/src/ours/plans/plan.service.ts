@@ -1,6 +1,4 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import type { PurchaseSession } from './owner.sandbox';
-import { OWNER_SCOPE, localStripeRequested } from './owner.access';
 import { sandboxKey, selected } from './autumn/scheduler.api';
 import { standardCounter, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Use one checkout, trial and allowance path for isolated monthly tests.
@@ -208,7 +206,7 @@ export const allowancePeriod = (
     const end = row.standardPaidThrough ?? start;
     const day = (at: Date) => dayjs(at).tz(captionTimezone()).format('YYYY-MM-DD');
     return {
-      key: standardCounter(start, row.externalId ?? '', row.hostedScope),
+      key: standardCounter(start, row.externalId ?? ''),
       start, end, startDate: day(start), resetsOn: paidNow(row, now) ? day(end) : null, spendFrom: start,
     };
   }
@@ -433,7 +431,7 @@ export class PlanService {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
     const period = allowancePeriod(row, now);
-    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) {
+    if (selected(orgId)) {
       if (metric !== 'postsScheduled' || row.autumn) throw new HttpException('Scheduling only.', PLAN_LIMIT_STATUS);
       const schedulerHold = await this._planRepository.reserveScheduler(orgId, period.key);
       return { metric, period: null, schedulerHold };
@@ -554,7 +552,7 @@ export class PlanService {
       new HttpException({ statusCode, message, planLimit: 'channels' }, statusCode);
     try {
       this.assertUsable(row, status);
-      if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
+      if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
     } catch (e) {
       if (!(e instanceof HttpException) || ![PLAN_LIMIT_STATUS, 503].includes(e.getStatus())) throw e;
       throw stop(e.message, e.getStatus());
@@ -574,7 +572,7 @@ export class PlanService {
   async assertActive(orgId: string, now: Date = new Date()) {
     const { row, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
-    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
+    if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
   }
 
   // How many searches the plan watches ("How people find you", D1). Only
@@ -609,17 +607,10 @@ export class PlanService {
 
   // OURS (2026-12-19): country: the visitor's, which can pick the currency
   // Standard is offered in (standardOffer)
-  async overview(orgId: string, canManage: boolean, viewer?: Pick<PurchaseSession, 'ownerId' | 'auth'>, country?: string) {
+  async overview(orgId: string, canManage: boolean, country?: string) {
     const now = new Date();
     const current = await this.current(orgId, now);
-    const view = await this.presentOverview(orgId, canManage, current, now, country);
-    if (viewer && canManage && localStripeRequested() && current.row.hostedScope === OWNER_SCOPE &&
-        current.plan === schedulingTrial && current.verifiedPilot && view.billing.trialOnly) {
-      const ownerCheckout = await this._planRepository.hostedPilot()
-        .ownerCheckout(orgId, viewer.ownerId, viewer.auth).catch(() => false as const);
-      if (ownerCheckout) return { ...view, billing: { ...view.billing, ownerCheckout } };
-    }
-    return view;
+    return this.presentOverview(orgId, canManage, current, now, country);
   }
 
   private async presentOverview(
@@ -763,33 +754,14 @@ export class PlanService {
     }
   }
 
-  async recoverOwnerCheckout(orgId: string, key: string, canManage: boolean, session: PurchaseSession) {
-    if (!canManage || !localStripeRequested()) {
-      throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
-    }
-    const result = await this._planRepository.recoverOwnerCheckout(orgId, key, session).catch(() => null);
-    if (!result) throw new HttpException('This checkout is unavailable.', 409);
-    return result;
-  }
-
   async changePlan(
     orgId: string,
     key: string,
     canManage: boolean,
     email?: string,
-    session?: PurchaseSession,
     // OURS (2026-12-19): the visitor's country, and the price they were shown
     shown?: { country?: string; currency?: string; monthlyPence?: number }
   ): Promise<Awaited<ReturnType<PlanService['overview']>> & { redirect?: string }> {
-    // A stale supervised request must never fall through to legacy checkout.
-    if (session || localStripeRequested()) {
-      if (!canManage || !session || !localStripeRequested()) {
-        throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
-      }
-      const redirect = await this._planRepository.startOwnerCheckout(orgId, key, session).catch(() => null);
-      if (!redirect) throw new HttpException('This checkout is unavailable.', 409);
-      return { ...(await this.overview(orgId, canManage, undefined, shown?.country)), redirect };
-    }
     if (trialOnlyMode() || !checkoutConfigured(orgId)) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
@@ -823,7 +795,7 @@ export class PlanService {
       if (link && !row.externalId) {
         const redirect = await provider.manageUrl(orgId, link);
         if (!redirect) throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
-        return { ...(await this.overview(orgId, canManage, undefined, shown?.country)), redirect };
+        return { ...(await this.overview(orgId, canManage, shown?.country)), redirect };
       }
     }
     const schedulerCheckout = schedulerPlan(plan.key) && provider.name === 'stripe';
@@ -834,7 +806,7 @@ export class PlanService {
       // request goes back to the page already open instead of opening another.
       if (state === 'pending' && provider.openCheckouts) {
         const redirect = await this.resumeCheckout(provider, orgId, plan, row);
-        if (redirect) return { ...(await this.overview(orgId, canManage, undefined, shown?.country)), redirect };
+        if (redirect) return { ...(await this.overview(orgId, canManage, shown?.country)), redirect };
         state = await this._planRepository.schedulerCheckoutState(orgId, row);
       }
       if (state !== 'ready') throw new HttpException(unavailable, 409);
@@ -900,7 +872,7 @@ export class PlanService {
         409
       );
     }
-    return { ...(await this.overview(orgId, canManage, undefined, shown?.country)), ...(result.status === 'redirect' ? { redirect: result.url } : {}) };
+    return { ...(await this.overview(orgId, canManage, shown?.country)), ...(result.status === 'redirect' ? { redirect: result.url } : {}) };
   }
 
   // OURS (2026-12-19): the currency and monthly amount Standard is offered
@@ -1067,14 +1039,6 @@ export class PlanService {
     rawBody: Buffer | undefined,
     signature: string | undefined
   ): Promise<{ ok: boolean; retry: boolean }> {
-    if (localStripeRequested()) {
-      if (providerName !== 'stripe' || !rawBody || !signature) return { ok: false, retry: false };
-      try {
-        return { ok: await this._planRepository.ownerStripeWebhook(rawBody, signature), retry: false };
-      } catch {
-        return { ok: false, retry: true };
-      }
-    }
     if (autumnSandboxMode()) return { ok: false, retry: false };
     const provider = paymentProviderFor(billingMode());
     if (!provider?.openWebhook || provider.name !== providerName) {

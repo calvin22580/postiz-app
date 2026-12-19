@@ -9,7 +9,6 @@ import 'reflect-metadata';
 import { statSync } from 'node:fs';
 import { Redis } from 'ioredis';
 // OURS (2026-12-17): distinguish the owner rehearsal from every earlier opening.
-import { OWNER_SCOPE, OWNER_ACCOUNT, withOwnerFixture } from '@gitroom/nestjs-libraries/ours/plans/owner.fixture';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2708,60 +2707,6 @@ describe.skipIf(!sockets)('one private admission across two pools', () => {
     await expect(complete(b, '00000000', address())).rejects.toThrow(ForbiddenException);
     expect(redis.eval).not.toHaveBeenCalled();
     expect(f.sendEmail).not.toHaveBeenCalled();
-  });
-
-  function installation(run: () => Promise<void>) {
-    vi.stubEnv('OURS_MANAGED_BOOT', randomUUID());
-    vi.stubEnv('OURS_OWNER_STANDARD_FIXTURE', OWNER_SCOPE);
-    const unexpected = async (): Promise<never> => { throw Error('Unexpected provider call'); };
-    return withOwnerFixture({
-      db: a.db, signingSecret: 'whsec_fixture_' + createHash('sha256').update(randomUUID()).digest('hex'),
-      checkout: unexpected, subscription: unexpected, customer: unexpected, autumn: unexpected,
-    }, run);
-  }
-
-  it('cannot promote a prior private opening or its consumed trial by changing settings', async () => {
-    const openingId = await a.gate.open(envelope, operator);
-    await installation(async () => {
-      expect(await b.controller.admission()).toEqual({ open: false });
-      await expect(request()).rejects.toThrow(ForbiddenException);
-    });
-    vi.stubEnv('OURS_OWNER_STANDARD_FIXTURE', undefined);
-    await sent();
-    await complete();
-    const { organizationId, ownerId } = await state();
-    await installation(async () => {
-      expect(await a.gate.reviewClosure(openingId, organizationId, ownerId, operator)).toBe(false);
-      expect(await a.plans.hostedPilot().changeApproval({
-        organizationId, ownerId, account: OWNER_ACCOUNT, environment: 'owner-fixture',
-      }, 0, new Date(Date.now() + 60_000), operator)).toBe(false);
-      expect((await state()).hostedScope).toBe('signup:fixture:standard');
-    });
-  });
-
-  it('pins the offline account before mail and refuses sale without a supervised delivery', async () => {
-    await installation(async () => {
-      const openingId = await a.gate.open(envelope, operator);
-      expect((await state()).hostedScope).toBe(OWNER_SCOPE);
-      vi.stubEnv('OURS_OWNER_STANDARD_FIXTURE', undefined);
-      expect(await b.controller.admission()).toEqual({ open: false });
-      vi.stubEnv('OURS_OWNER_STANDARD_FIXTURE', OWNER_SCOPE);
-      await sent();
-      await complete();
-      const { organizationId, ownerId } = await state();
-      expect(await a.gate.reviewClosure(openingId, organizationId, ownerId, operator)).toBe(true);
-      await f.signIn();
-      await f.signIn();
-      expect(await a.db.oursAdmissionEvent.count({ where: {
-        openingId, actor: ownerId, action: { in: ['firstLogin', 'returnLogin'] },
-      } })).toBe(2);
-      const gate = b.plans.hostedPilot();
-      const target = { organizationId, ownerId, environment: 'owner-fixture' as const, account: OWNER_ACCOUNT };
-      expect(await gate.enrol(target, operator)).toBe(false);
-      expect(await gate.changeApproval(target, 0, new Date(Date.now() + 60_000), operator)).toBe(false);
-      expect(await a.db.oursHostedChange.findMany({ where: { organizationId } })).toMatchObject([{ action: 'enrol' }]);
-      expect(await a.db.oursCheckoutReservation.count()).toBe(0);
-    });
   });
 
   it('admits once, creates an isolated original trial, closes and permits first and return login', async () => {
