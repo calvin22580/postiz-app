@@ -1,7 +1,6 @@
 // OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
-import { HostedPilot } from './hosted.pilot';
 // OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
@@ -246,11 +245,6 @@ export class PlanRepository {
     private _aiUsage: PrismaRepository<'oursAiUsage'>,
     private _transaction: PrismaTransaction
   ) {}
-
-  // The fictional Standard approval gate (hosted.pilot.ts). Only tests use it.
-  hostedPilot() {
-    return new HostedPilot(this._transaction.model, checkoutDigest);
-  }
 
   schedulerAccess(orgId: string) {
     return reconcile(this._transaction.model, orgId);
