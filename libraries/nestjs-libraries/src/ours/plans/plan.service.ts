@@ -955,11 +955,13 @@ export class PlanService {
     }
     const back = reversal.kind === 'refund' || (reversal.kind === 'dispute' && reversal.reason === 'lost');
     if (!back) return;
-    // the plan is on the interval that money paid for, or (kept only) the
-    // provider must show the subscription is still in it
+    // the provider must show the subscription is still in the interval that
+    // money paid for. OURS (2026-12-19): checked even when the plan here is on
+    // it, because Stripe may have charged the next month before its payment
+    // reached us; cancelling then would keep that month's money.
     const onIt = result === 'ended' || result === 'ended-already';
     const stopped: StopRenewal = !onIt && !reversal.period ? 'moved-on'
-      : (await provider.stopRenewal?.(reversal.orgId, reversal.externalId, onIt ? undefined : reversal.period!.paidFrom)) ?? 'failed';
+      : (await provider.stopRenewal?.(reversal.orgId, reversal.externalId, reversal.period?.paidFrom)) ?? 'failed';
     if (stopped === 'stopped') {
       this._logger.error(`${what}: the subscription was cancelled so it can’t renew.`);
       return;

@@ -160,8 +160,9 @@ existing subscribers:
   - `OURS_STANDARD_TEST_SALES=true` with a test key (the supervised rehearsal;
     `/plan` keeps its "Test payments" notice).
 
-  A switch with the other mode's key, any value other than `true`, or both
-  switches set closes checkout.
+  A switch is on only when it is exactly `true`; any other value counts as
+  off. A switch with the other mode's key, or both switches set to `true`,
+  closes checkout.
 - `OURS_TRIAL_ONLY` is not `true` (an independent stop: setting it back to
   `true` closes checkout at once).
 - `OURS_STRIPE_STANDARD_PRICE_ID` is not set. The price is found by its lookup
@@ -259,6 +260,10 @@ screen.
 
 ### Before the first real sale
 
+- [ ] Change the deploy gate first. `ours/deploy/cloudflare/check-controlled-trial.py`
+  refuses `OURS_SCHEDULER_STANDARD_MODE` and requires `OURS_TRIAL_ONLY=true`,
+  so neither the rehearsal nor live sales can go through the controlled
+  deploy until it allows them. That change needs its own review.
 - [ ] Set the recognition settings, the Stripe items above and
   `OURS_BILLING_REVIEW_EMAIL` on hosted, then rehearse with
   `OURS_STANDARD_TEST_SALES=true` and a test key: buy, renew (test clock),
@@ -277,9 +282,13 @@ Known limits:
   comes back when the renewal is paid.
 - A customer who cancelled at period end can keep access for up to 3 hours
   more if Stripe's `customer.subscription.deleted` arrives late.
-- If a refund lands while Stripe has charged a renewal the app hasn't applied
-  yet, the automatic cancel can cut that new month short. Check the
-  `refund` entry and refund the month if so.
+- If a refund of a month lands after Stripe has moved the subscription on to
+  the next month, nothing is cancelled: a `renewal-not-stopped` entry with
+  reason `earlier-period` asks a person to decide (OURS 2026-12-19).
+- Roll forward only once any billing review entry or `standardNoGraceAt`
+  value exists. An older image's start-up `db push` refuses to drop a table or
+  column holding data, and `start.sh` stops on that error, so the app would
+  not start. See `ours/deploy/cloudflare/rollback.md`.
 
 ## Isolated scheduler tests
 

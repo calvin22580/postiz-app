@@ -435,6 +435,36 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     expect(errorLog).toHaveBeenCalledWith(expect.stringContaining(`Reconcile pending Standard Stripe payment for org=${org}`));
   });
 
+  // OURS (2026-12-19): review-round2 finding 1. The plan is still on the month
+  // that ran out while Stripe has already charged the next one (its payment
+  // not yet applied here). A full refund of the old month must not cancel the
+  // month the customer has just paid for: a person is asked instead.
+  it('leaves a renewal Stripe has already moved on to alone when the month that ran out is refunded', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
+    const { activate, charge, refund, reviews, cancel, item, invoice, renew, row, client } = await business();
+    await activate();
+    const from = new Date(item.current_period_start * 1000);
+    const through = new Date(item.current_period_end * 1000);
+    const firstMonth = structuredClone(invoice);
+    vi.mocked(client.invoices.retrieve).mockImplementation((async () => firstMonth) as never);
+    vi.mocked(client.invoicePayments.list).mockImplementation((async () => ({
+      data: [{ invoice: firstMonth.id, livemode: true, status: 'paid' }], has_more: false,
+    })) as never);
+    // Stripe renews and charges the next month; its payment hasn't reached the app
+    vi.setSystemTime(+through + 3600_000);
+    renew(through);
+    vi.setSystemTime(+through + 10 * 3600_000);
+    Object.assign(charge, { amount_refunded: 2900, refunded: true });
+    expect(await refund()).toEqual(OK);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await row()).toMatchObject({ standardPaidFrom: from });
+    expect(await reviews()).toEqual([
+      expect.objectContaining({ kind: 'refund', invoiceId: firstMonth.id, reversesAccess: true }),
+      expect.objectContaining({ kind: 'renewal-not-stopped', reason: 'earlier-period', invoiceId: firstMonth.id }),
+    ]);
+  });
+
   it('ends access on a full refund whichever is saved first, cancels the subscription so it can’t renew, and lets the business buy again', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2030-01-31T13:00:00Z'));
