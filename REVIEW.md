@@ -19,7 +19,7 @@ Upstream's `.github/copilot-instructions.md` and `apps/frontend/AGENTS.md` are o
 
 ## Changes to upstream files
 
-A change to a file that exists upstream is a patch to an upstream file. A file we added never needs a marker or a register row. Flag an upstream patch when:
+A change to a file that exists upstream is a patch to an upstream file. A file we added never needs a marker or a register row, and nor does an upstream file that the pull request puts back exactly as upstream has it (its register row should go instead). For an upstream file that still differs from upstream after the pull request, flag it when:
 
 - the change is larger than it needs to be (logic that should sit in our own module, with one call left behind);
 - the file has no dated `OURS (YYYY-MM-DD): <reason>` comment near the change (only the files under "Files that cannot carry a marker" in `UPSTREAM_PATCHES.md` are exempt);
