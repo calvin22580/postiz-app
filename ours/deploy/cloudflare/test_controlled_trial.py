@@ -505,6 +505,15 @@ esac
                        refused=re.compile(r"\A(Controlled trial configuration refused|Deployment blocked)"))
             self.locks(COMMITTED_SOURCE, TEST_OK, stored("test"))
             return
+        # OURS (2026-12-19): "Live on" step 3, live recognition with no sales.
+        if COMMITTED["vars"].get("OURS_SCHEDULER_STANDARD_MODE") == "live":
+            self.assertEqual(COMMITTED["vars"], RECOGNISE_LIVE["vars"])
+            self.check(COMMITTED_SOURCE, CLOSED, "", "standard-recognise")
+            self.check(COMMITTED_SOURCE, {}, "", "standard-recognise", "--before-inventory")
+            self.locks(COMMITTED_SOURCE, CLOSED, stored("live"))
+            self.locks(COMMITTED_SOURCE, CLOSED, stored("test"), "does not match the lock")
+            self.locks(COMMITTED_SOURCE, CLOSED, INVENTORY + STRIPE, "does not match the lock")
+            return
         self.assertEqual(COMMITTED["vars"], RECOGNISE_TEST["vars"])
         self.assertEqual(COMMITTED["vars"]["OURS_PUBLIC_TRIALS"], "false")
         self.check(COMMITTED_SOURCE, CLOSED, "", "standard-recognise")
