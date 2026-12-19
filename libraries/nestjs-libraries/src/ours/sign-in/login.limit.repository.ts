@@ -10,7 +10,9 @@ import { TRIAL_ATTEMPT, trialSource } from '@gitroom/nestjs-libraries/ours/trial
 
 const PREFIX = 'ours:login:v1';
 
-export type LoginLimit = { name: 'source' | 'account'; limit: number; seconds: number };
+// source: one network. account: one account from one network. ceiling: one
+// account from anywhere.
+export type LoginLimit = { name: 'source' | 'account' | 'ceiling'; limit: number; seconds: number };
 
 // Keyed, so a copy of Redis cannot be matched against guessed addresses.
 // Fails closed without the key.
@@ -21,8 +23,10 @@ const digest = (purpose: string, value: string) => {
     .digest('hex');
 };
 
-const accountKey = (email: string) => `${PREFIX}:account:${digest('account', email)}`;
 const sourceKey = (source: string) => `${PREFIX}:source:${digest('source', trialSource(source))}`;
+const accountKey = (email: string, source: string) =>
+  `${PREFIX}:account:${digest('account', `${email}\0${trialSource(source)}`)}`;
+const ceilingKey = (email: string) => `${PREFIX}:ceiling:${digest('ceiling', email)}`;
 
 @Injectable()
 export class LoginLimitRepository {
@@ -30,16 +34,17 @@ export class LoginLimitRepository {
   // left out when the request has none. Fails closed without Redis.
   async attempt(limits: LoginLimit[], source: string, email?: string) {
     const counted = limits.filter((l) => l.name === 'source' || email !== undefined);
-    const keys = counted.map((l) => (l.name === 'source' ? sourceKey(source) : accountKey(email!)));
+    const keys = counted.map((l) =>
+      l.name === 'source' ? sourceKey(source) : l.name === 'account' ? accountKey(email!, source) : ceilingKey(email!));
     return (await strictRedis(() => ioRedis.eval(
       TRIAL_ATTEMPT, keys.length, ...keys,
       ...counted.map((l) => l.limit), ...counted.map((l) => l.seconds)
     ))) === 1;
   }
 
-  // A correct password starts the account's count again. The network's
-  // count is left as it is.
-  async clearAccount(email: string) {
-    await strictRedis(() => ioRedis.del(accountKey(email)));
+  // A correct password starts the account's counts again, from this
+  // network and overall. The network's own count is left as it is.
+  async clearAccount(email: string, source: string) {
+    await strictRedis(() => ioRedis.del(accountKey(email, source), ceilingKey(email)));
   }
 }

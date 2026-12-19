@@ -1,9 +1,9 @@
 // OURS: upstream's email and password sign-in (POST /auth/login) has no
 // limit of its own, so a password could be guessed without end. Every
 // attempt counts against the account and against the network it comes from
-// before upstream's handler runs, in one atomic step, so simultaneous
-// attempts cannot slip past together. A correct password clears the
-// account's count. Over a limit, or without Redis, the answer is upstream's
+// (login.limit.service.ts) before upstream's handler runs, in one atomic
+// step, so simultaneous attempts cannot slip past together. A correct
+// password clears the account's counts. Over a limit, or without Redis, the answer is upstream's
 // own failure shape (400, plain text), which its sign-in form shows under
 // the email field. Registered as a global interceptor in ours.module.ts, so
 // no upstream file changes.
@@ -15,7 +15,7 @@ import { Observable, of, tap } from 'rxjs';
 import { LoginLimitService, LOGIN_WINDOW_MINUTES } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
 import { trialSourceOf } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
 
-export const TOO_MANY_LOGINS = `Too many sign-in attempts. Please wait ${LOGIN_WINDOW_MINUTES} minutes and try again.`;
+export const TOO_MANY_LOGINS = `Too many sign-in attempts. Please wait up to ${LOGIN_WINDOW_MINUTES} minutes and try again.`;
 export const LOGIN_UNAVAILABLE = 'Sign-in is not available right now. Please try again in a few minutes.';
 
 @Injectable()
@@ -28,10 +28,11 @@ export class LoginLimitInterceptor implements NestInterceptor {
     const req = http.getRequest<Request>();
     const res = http.getResponse<Response>();
     const email = req.body?.email;
+    const source = trialSourceOf(req, req.ip);
 
     let allowed: boolean;
     try {
-      allowed = await this._limits.allow(trialSourceOf(req, req.ip), email);
+      allowed = await this._limits.allow(source, email);
     } catch {
       return this.refuse(res, LOGIN_UNAVAILABLE);
     }
@@ -39,7 +40,7 @@ export class LoginLimitInterceptor implements NestInterceptor {
 
     // Upstream answers through the response itself: 200 means signed in.
     return next.handle().pipe(tap(() => {
-      if (res.statusCode === 200) this._limits.signedIn(email).catch(() => {});
+      if (res.statusCode === 200) this._limits.signedIn(source, email).catch(() => {});
     }));
   }
 

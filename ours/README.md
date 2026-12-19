@@ -191,15 +191,22 @@ upstream's English.
 Upstream's email and password sign-in (`POST /auth/login`) has no limit of
 its own. `LoginLimitInterceptor` (`apps/backend/src/ours/sign-in/`, counters
 in `libraries/nestjs-libraries/src/ours/sign-in/`) counts every attempt in
-Redis before upstream's handler runs: by default 10 per account and 30 per
-network (Cloudflare's `CF-Connecting-IP`, an IPv6 /64 counted once) in 15
-minutes. Cyber Essentials asks for no more than 10 guesses in 5 minutes. A
-correct password clears the account's count. Over a limit, or with Redis
-down, the sign-in form shows a plain message under the email field and
-upstream's handler never runs. Redis holds only keyed digests, never an
-address or an IP. Tune with `OURS_LOGIN_ACCOUNT_LIMIT` and
+Redis before upstream's handler runs. By default, in 15 minutes: 10 tries at
+one account from one network, 50 at one account from anywhere, and 30 from
+one network across accounts. The network is Cloudflare's `CF-Connecting-IP`
+(an IPv6 /64 counts once). Cyber Essentials asks for no more than 10 guesses
+in 5 minutes. Keying the 10 by network as well means someone who only knows
+an owner's address can't keep them out from a single network. A correct
+password clears that account's counts. Over a limit, or with Redis down, the
+sign-in form shows a plain message under the email field and upstream's
+handler never runs. Redis holds only keyed digests, never an address or an
+IP. Tune with `OURS_LOGIN_ACCOUNT_LIMIT`, `OURS_LOGIN_CEILING` and
 `OURS_LOGIN_SOURCE_LIMIT` (whole numbers from 1 to 100000). There is no
 unlock button: each count ends 15 minutes after its first attempt.
+
+It is on for every installation of this fork and needs Redis (`REDIS_URL`):
+without it every password sign-in is refused. Off Cloudflare a client can
+write `CF-Connecting-IP` itself, so only the account limits hold there.
 
 ## Developer tools (hidden)
 
