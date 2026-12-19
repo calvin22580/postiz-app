@@ -59,8 +59,17 @@
     "DISABLE_REGISTRATION": "true",
     // Protect the no-card cutover. Opening a test requires a separate review.
     "OURS_TRIAL_ONLY": "true",
-    "OURS_PUBLIC_TRIALS": "false",
-    "OURS_PUBLIC_TRIAL_CAP": "0",
+    // OURS (2026-12-19): supervised rehearsal, step 1 of "The first-customer
+    // journey" in ours/docs/stripe-rollout.md. Sign-up open beside test-mode
+    // recognition; the code cap is C (0) plus four. Closed again in step 3.
+    "OURS_PUBLIC_TRIALS": "true",
+    "OURS_PUBLIC_TRIAL_CAP": "6",
+    "OURS_TRIAL_CODE_CAP": "4",
+    // OURS (2026-12-19): Standard in each customer's currency (29 GBP, EUR or
+    // USD, from the Stripe price's currency options). Roll forward only: to
+    // stop offering GBP or EUR set "usd", never remove this line once anyone
+    // pays in them (ours/docs/stripe-rollout.md, "Standard in pounds and euros").
+    "OURS_STANDARD_CURRENCIES": "gbp,eur,usd",
     "API_LIMIT": "30",
     // Assistant connector: owners connect Claude, ChatGPT and other MCP apps at
     // /api/connector, and everything those apps save waits for the owner's
