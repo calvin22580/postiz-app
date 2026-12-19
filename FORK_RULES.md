@@ -80,7 +80,7 @@ The app is live at app.kanosena.com with real customers' data. Work in small ste
 
 - One change per pull request, from a fresh branch off `origin/main`. Build only what the task asks for.
 - Every pull request follows `.github/PULL_REQUEST_TEMPLATE.md`, with real `# QA` steps, and gets an independent review (a fresh agent or a person who did not write it) before it is merged.
-- Never merge or deploy on your own initiative. Deploys follow the release checklist in `ours/deploy/cloudflare/README.md`: a finished database backup first (`ours/deploy/cloudflare/rollback.md`), no post due, `pnpm run deploy`, then wait for the container change-over (up to about 10 minutes after the command finishes) and check the live site before calling the release done.
+- Merge and deploy only with the owner's go-ahead: their instruction for that change, or a standing authority they have given (for the coordinating agent, decisions to get Kanosena live and taking payments; live money, public posts and data deletion still need their word at the time). Deploys follow the release checklist in `ours/deploy/cloudflare/README.md`: a finished database backup first (`ours/deploy/cloudflare/rollback.md`), no post due, `pnpm run deploy`, then wait for the container change-over (up to about 10 minutes after the command finishes) and check the live site before calling the release done.
 - Make routine technical decisions yourself. Ask only when a decision is expensive to reverse, moves money, publishes to a real account or deletes data.
 - If a credential or external service is missing, build behind a clear adapter, document the blocker, and carry on.
 - Finish with a short report: what changed, the tests you ran and their real results, and anything the owner has to decide.
