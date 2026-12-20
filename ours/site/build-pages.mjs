@@ -46,6 +46,7 @@ const lastModified = (path) => ({
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-15'])),
   [AI_PATH]: '2026-12-15',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-15'])),
+  [AI_PATH + 'chatgpt/']: '2026-12-20',
   [HUB_PATH]: '2026-12-14',
   [ROOFERS_PATH]: '2026-12-14',
   [ABOUT_PATH]: '2026-12-15',

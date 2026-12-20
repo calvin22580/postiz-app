@@ -44,7 +44,7 @@ export const guides = [
     lede: 'Start in your work account on the web. Your workspace needs to allow custom plugins and draft saves.',
     setup: manual + ' Take me to ChatGPT web Plugins at ' + chatgpt + ' then + > Add custom MCP server. Use Kanosena, "Save social drafts for review", the address and OAuth. I will review the warning, create a private plugin if authorised, check its tools, install it and choose it with @ in a new chat.',
     steps: [
-      ['Check who can add it', 'On Business, ask an admin or owner. On Enterprise or Edu, you need permission to create MCP plugins. Personal plans may lack custom tools or write access. Check for an existing Kanosena plugin first.'],
+      ['Check who can add it', 'On a personal Pro plan, you can add it yourself and save drafts (checked December 2026). Other personal plans may not offer custom plugins. On Business, ask an admin or owner. On Enterprise or Edu, you need permission to create MCP plugins. Check for an existing Kanosena plugin first.'],
       ['Create a private plugin', 'If authorised and it’s missing, open <b>Plugins → + → Add custom MCP server</b>. Enter Kanosena, “Save social drafts for review” and the address below. Choose <b>OAuth</b>. Read the warning before choosing <b>Create as a plugin</b>.',
         '<a class="btn btn-line" href="' + chatgpt + '">Open ChatGPT Plugins</a>'],
       ['Select it in a new chat', 'After sign-in, check the tools and install privately. Type <b>@</b> in a new chat and select <b>Kanosena</b>. Keep tool confirmations on. Check the available tools before saving.'],
