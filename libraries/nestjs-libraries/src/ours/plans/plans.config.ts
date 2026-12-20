@@ -277,6 +277,9 @@ export type BillingMode = 'test' | 'stripe' | 'off';
 
 // This isolated local mode must never select a payment provider.
 export const autumnSandboxMode = () => process.env.OURS_BILLING_MODE === 'autumn-sandbox';
+// OURS (2026-12-20): Autumn holds plans, trials and usage (the move to Autumn
+// billing, ours/docs/autumn-billing.md). Off on the live site until the switch.
+export const autumnMode = (env: NodeJS.ProcessEnv = process.env) => env.OURS_BILLING_MODE === 'autumn';
 
 // A live Stripe key takes real money, so it only counts when
 // OURS_STRIPE_ALLOW_LIVE=true says so on purpose. Anything else falls back to

@@ -2836,3 +2836,60 @@ model OursBillingReview {
   @@index([paymentProvider, externalId, reversesAccess])
   @@map("ours_billing_review")
 }
+
+// OURS (2026-12-20): the local copy of each workspace's plan in Autumn
+// (OURS_BILLING_MODE=autumn; ours/plans/autumn/customers.ts). Autumn is the
+// source of truth; this copy lets posting work while Autumn can't be reached.
+// Autumn's customer id is the organisation's own id. Created as "pending" in
+// the same transaction as a new workspace, then the sweep creates the Autumn
+// customer (and its one free trial) and fills in the rest.
+model OursAutumnCustomer {
+  id             String    @id @default(uuid())
+  organizationId String    @unique
+  // "pending" until Autumn has the customer, then "ready"
+  state          String    @default("pending")
+  // the Autumn plan the workspace is on ("standard"), or null for none
+  planId         String?
+  // none | trialing | active | past_due | canceling
+  status         String    @default("none")
+  trialEndsAt    DateTime?
+  periodEnd      DateTime?
+  // set when this workspace starts the free trial: unique, so one sign-up
+  // address (trialFingerprint in customers.ts) gets one trial, even when two
+  // workspaces are swept at once
+  trialFingerprint String? @unique
+  // lowercase ISO 4217, once Autumn knows it
+  currency       String?
+  // feature id -> { granted, remaining, resetsAt }, as Autumn last said
+  balances       Json?
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  syncedAt       DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([state, nextAttemptAt])
+  @@map("ours_autumn_customer")
+}
+
+// OURS (2026-12-20): usage on its way to Autumn (OURS_BILLING_MODE=autumn;
+// ours/plans/autumn/outbox.ts). Written in the same transaction as the work
+// it counts, sent with its idempotency key until Autumn accepts it. Counts
+// only, never content.
+model OursUsageOutbox {
+  id             String    @id @default(uuid())
+  organizationId String
+  // Autumn feature id, e.g. posts_scheduled
+  featureId      String
+  value          Int
+  // unique per piece of work, so a retry can never count twice
+  idempotencyKey String    @unique
+  sentAt         DateTime?
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+
+  @@index([sentAt, nextAttemptAt])
+  @@index([organizationId])
+  @@map("ours_usage_outbox")
+}

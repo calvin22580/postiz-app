@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
 import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.api';
 import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
+import { STANDARD_PLAN_ID } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
   STANDARD_CHANNELS,
@@ -58,6 +59,10 @@ describe('Autumn pricing', () => {
       expect(row?.price?.amount ?? null).toBe(def.monthlyPence === null ? null : def.monthlyPence / 100);
       expect(new Map(row?.items?.map((i) => [i.featureId, i.included]))).toEqual(grants(def));
     }
+  });
+
+  it('uses the plan id the app\'s Autumn client asks for', () => {
+    expect(standard.planId).toBe(STANDARD_PLAN_ID);
   });
 
   it('lets the old sandbox mode run beside Standard: listed as moved, never attached by itself', () => {
