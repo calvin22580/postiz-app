@@ -22,7 +22,8 @@ On 20/12/2026 the privacy policy gained Recase, Inc. (Autumn), which will keep
 track of plans, free trials and usage and open Stripe's checkout and billing
 portal. Its DPA (https://useautumn.com/dpa) applies by reference under its
 terms, covers UK transfers through the UK Addendum, and gives 10 business days'
-notice of new subprocessors (list: https://trust.useautumn.com/subprocessors).
+notice of new subprocessors (list: https://trust.useautumn.com/subprocessors,
+not yet read: the page refused automated requests on 20/12/2026).
 
 Pages: `/privacy.html`, `/terms.html`, `/data-deletion.html` (routes in
 `apps/frontend/src/app/(legal)/`). Company facts come from `legal.ts`
