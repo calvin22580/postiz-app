@@ -28,6 +28,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `PLATFORM_APPROVALS.md` and `ours/docs/platform-review/` | Getting each social platform's developer app approved. |
 | `ours/deploy/cloudflare/README.md` and `rollback.md` | The live deploy: release checklist, secrets, backups, rolling back. |
 | `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `owner-invite.md` | Billing and sign-up runbooks. |
+| `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
@@ -731,6 +732,8 @@ Settings (all optional):
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_BILLING_MODE` | `off` | `test` lets admins try plans locally. [`autumn-sandbox`](docs/autumn-sandbox.md) connects a single fictional local business to Autumn for trial, plan and shared credit tests. `stripe` uses Stripe (below). `off` directs the owner to email us (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`). |
+| `OURS_BILLING_MODE=autumn` | | Being built (the move to Autumn billing, [`docs/autumn-billing.md`](docs/autumn-billing.md)): Autumn holds each workspace's plan, trial and usage. Until the move is finished the plan screen behaves as `off`. Needs `AUTUMN_SECRET_KEY`. |
+| `OURS_AUTUMN_ALLOW_LIVE` | | Must be `true` for `autumn` mode to use a live Autumn key (`am_sk_live_`). Without it only a test key (`am_sk_test_`) works. |
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |

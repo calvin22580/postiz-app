@@ -4,6 +4,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { autumnMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 const signup = (organizationId: string) => ({
   organizationId, period: 'lifetime', metric: 'publicTrialSignups',
@@ -47,6 +48,11 @@ export class TrialChannelRepository {
           data: { ...signup(workspace.id), metric: 'schedulerTrialSignups', used: 1 },
           select: { id: true },
         });
+      }
+      // OURS (2026-12-20): with Autumn billing, the workspace's Autumn
+      // customer and free trial follow from this row (plans/autumn/customers.ts).
+      if (autumnMode()) {
+        await tx.oursAutumnCustomer.create({ data: { organizationId: workspace.id }, select: { id: true } });
       }
       recheck?.();
       return workspace;
