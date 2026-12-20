@@ -14,6 +14,7 @@ import { PrivacyPolicy } from '@gitroom/frontend/ours/legal/privacy.policy';
 import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 import { About } from '@gitroom/frontend/ours/legal/about';
+import defaults from '@gitroom/frontend/ours/legal/legal.defaults.json';
 
 const complete: Record<string, string> = {
   NEXT_PUBLIC_LEGAL_COMPANY_NUMBER: '01234567',
@@ -39,7 +40,8 @@ describe('legal facts', () => {
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
     expect(facts.lastUpdated).toBe('20/12/2026');
-    expect(facts.paidPlans).toBe(false);
+    // paidPlans turns on with live sales (stripe-rollout.md), so follow the file
+    expect(facts.paidPlans).toBe(defaults.paidPlans);
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -366,7 +368,8 @@ describe('about page', () => {
 // QA pass 10/12/2026: the app's About page listed Threads and LinkedIn as
 // connectable while kanosena.com said they are on the way.
 describe('platforms on the About page and in the terms', () => {
-  const facts = legalFacts(complete);
+  // the unpaid wording, whatever the default is once live sales open
+  const facts = legalFacts({ ...complete, NEXT_PUBLIC_LEGAL_PAID_PLANS: 'false' });
   it('separates the platforms customers can connect from those waiting for approval', () => {
     const html = render(About, facts);
     const available = html.indexOf('Available now');
@@ -455,7 +458,7 @@ describe('launch wording', () => {
   it('terms describe paid plans only once paid plans are switched on', () => {
     const fees = (facts: LegalFacts) =>
       render(TermsOfService, facts).match(/<section id="fees"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
-    const off = fees(legalFacts({}));
+    const off = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'false' }));
     expect(off).toContain('Paid plans are not currently available to new customers');
     expect(off).not.toContain('renews automatically');
     const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true' }));

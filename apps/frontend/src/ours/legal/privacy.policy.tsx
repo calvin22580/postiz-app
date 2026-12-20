@@ -1032,7 +1032,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'One-way codes (hashes) left in place of some details when you close your account or disconnect a channel',
-              'Kept, as the data deletion page explains',
+              'Kept with no end date, so that a returning channel is recognised (see the data deletion page)',
             ],
             [
               'Records of AI use and cost',

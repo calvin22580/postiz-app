@@ -122,7 +122,7 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             channel that was connected before, so a free trial cannot be
             started again with it. We cannot turn the codes back into your
             details, but someone who already knew those details could match
-            them.
+            them. We keep these codes with no end date.
           </li>
           <li>
             Statistics that cannot identify you, such as total numbers of

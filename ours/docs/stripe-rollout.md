@@ -464,7 +464,8 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    change `"OURS_TRIAL_ONLY"` to `"false"`. In the same pull request set
    `"paidPlans": true` and today's `lastUpdated` in
    `apps/frontend/src/ours/legal/legal.defaults.json` (the terms' paid-plan
-   section), run `node ours/site/build-pages.mjs` and commit its output.
+   section), update the pinned date in `legal.spec.ts`, run
+   `node ours/site/build-pages.mjs` and commit its output.
    Merge, then
 
    ```bash

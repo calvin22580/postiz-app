@@ -59,7 +59,7 @@ Section 4 or a new section "Email campaigns":
 > bounce or complaint rates suggest people did not agree to your emails.
 
 Section 7 (acceptable use), add: "send emails to people who have not agreed to
-receive them".
+receive them, unless the soft opt-in in section 4 applies".
 
 Section 10 (processor terms), extend "Kinds of personal data" with "the names
 and email addresses on your email list, their consent records and delivery
@@ -93,4 +93,5 @@ and its block list to what is deleted when an account closes.
    account. **[CONFIRM in the AWS console's Artifact that the UK addendum
    (IDTA/UK Addendum) applies to the account.]**
 3. Email customers about the new provider (terms section 10).
-4. Bump `lastUpdated` in `legal.defaults.json` and rebuild the site copies.
+4. Bump `lastUpdated` in `legal.defaults.json`, update the pinned date in
+   `legal.spec.ts` ("uses the defaults…"), and rebuild the site copies.
