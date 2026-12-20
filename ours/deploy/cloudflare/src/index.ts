@@ -5,6 +5,7 @@
 // - Requests to any host other than FRONTEND_URL's are redirected to it.
 // - The visitor's address reaches the app only as Cloudflare saw it
 //   (withVisitorAddress), and their country as CF-IPCountry (withCountry).
+// - Every response gets HSTS, nosniff and a referrer policy (headers.ts).
 // - A cron trigger runs every minute and calls keepAlive(), so the container
 //   stays on 24/7 (the background worker and cron jobs live inside it), is
 //   restarted if it crashed, and is replaced when a new image is deployed or
@@ -15,6 +16,7 @@
 //   the repo. See README.md in this folder.
 
 import { DurableObject } from 'cloudflare:workers';
+import { withSecurityHeaders } from './headers';
 
 // Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
 // instance without a container (ctx.container undefined) even after
@@ -280,7 +282,9 @@ function withVisitorAddress(request: Request): Request {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     return redirectToCanonical(request, env) ??
-      env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request)));
+      withSecurityHeaders(
+        await env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request)))
+      );
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(env.APP.getByName(INSTANCE_NAME).keepAlive());

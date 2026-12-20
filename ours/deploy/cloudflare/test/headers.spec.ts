@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { withSecurityHeaders } from '../src/headers';
+
+describe('Worker security headers', () => {
+  it('adds HSTS, nosniff and a referrer policy, and drops X-Powered-By', async () => {
+    const res = withSecurityHeaders(
+      new Response('<p>hi</p>', {
+        status: 200,
+        headers: { 'content-type': 'text/html', 'x-powered-by': 'Next.js', 'set-cookie': 'mode=light; Path=/' },
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('strict-transport-security')).toBe('max-age=31536000');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(res.headers.has('x-powered-by')).toBe(false);
+    expect(res.headers.get('set-cookie')).toBe('mode=light; Path=/');
+    expect(res.headers.get('content-type')).toBe('text/html');
+    expect(await res.text()).toBe('<p>hi</p>');
+  });
+
+  it('keeps a value the app already set', () => {
+    const res = withSecurityHeaders(
+      new Response(null, { status: 302, headers: { location: '/auth/login', 'referrer-policy': 'no-referrer' } })
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/auth/login');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+
+  it('leaves a WebSocket upgrade untouched', () => {
+    const upgrade = { status: 101, headers: new Headers() } as unknown as Response;
+    expect(withSecurityHeaders(upgrade)).toBe(upgrade);
+  });
+});
