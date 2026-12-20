@@ -35,10 +35,17 @@ KEY_PREFIXES = {"test": ("sk_test_", "rk_test_"), "live": ("sk_live_", "rk_live_
 # must recognise exactly that mode, so recognition is never dropped silently.
 LOCKS = {"test": "OURS_STANDARD_LOCK_TEST", "live": "OURS_STANDARD_LOCK_LIVE"}
 STRIPE_SECRETS = {"OURS_STRIPE_SECRET_KEY", "OURS_STRIPE_WEBHOOK_SECRET"}
+# OURS (2026-12-20): the hosted Autumn mirror (ours/docs/autumn-hosted.md):
+# "sandbox" beside test-mode Standard only, its key stored as a secret. The
+# local Autumn sandboxes' settings never reach the hosted app.
+MIRROR = "OURS_AUTUMN_ENTITLEMENTS"
+MIRROR_KEY = "OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY"
+LOCAL_AUTUMN = {"AUTUMN_SECRET_KEY", "OURS_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN",
+                "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"}
 # Never on hosted, from any source.
 NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY"}
 # A stored Worker secret must never stand in for one of these vars.
-SHADOWED = STANDARD_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL"}
+SHADOWED = STANDARD_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL", MIRROR}
 # OURS (2026-12-19): sign-up is closed ("false", "0") or open to the first
 # five ("true", "6"). The private stages (caps 1 and 2) are retired.
 TRIAL_STAGES = {("true", "6"): "first-five"}
@@ -116,6 +123,9 @@ def check_locks(settings):
     if mode and (not STRIPE_SECRETS <= stored or (REVIEW_EMAIL in settings) == (REVIEW_EMAIL in stored)):
         sys.exit("Deployment blocked. Standard needs OURS_STRIPE_SECRET_KEY and OURS_STRIPE_WEBHOOK_SECRET "
                  "stored on the Worker, and OURS_BILLING_REVIEW_EMAIL set once (a var or a secret).")
+    if MIRROR in settings and MIRROR_KEY not in stored:
+        sys.exit(f"Deployment blocked. The Autumn mirror needs {MIRROR_KEY} stored on the Worker "
+                 "(ours/docs/autumn-hosted.md).")
 
 def finish(stage):
     if MODE == ["--locks"]:
@@ -206,6 +216,11 @@ try:
         refuse()
     # OURS (2026-12-19): OURS_TRIAL_ONLY is checked per stage below.
     if settings.get("OURS_TRIAL_ONLY") not in {"true", "false"} or STRIPE_SECRETS.intersection(settings):
+        refuse()
+    # OURS (2026-12-20): the Autumn mirror beside test-mode Standard only.
+    if (MIRROR in settings and (settings[MIRROR] != "sandbox" or settings.get(STANDARD) != "test")
+            or MIRROR_KEY in settings or LOCAL_AUTUMN.intersection(settings)
+            or any("WORKER_" + k in os.environ for k in LOCAL_AUTUMN | {MIRROR})):
         refuse()
     forbidden = {
         HOSTED_GUARD, STANDARD, "OURS_OWNER_INVITE", "OURS_STRIPE_ALLOW_LIVE", "OURS_REAL_CHANNEL_POSTS",

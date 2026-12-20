@@ -1,5 +1,5 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import { guardedWrite } from './autumn/scheduler';
+import { follow, guardedWrite } from './autumn/scheduler';
 import { selected } from './autumn/scheduler.api';
 // OURS (2026-12-17): a request can spend time in OAuth, validation or
 // another transaction after preflight. Recheck before committing the write.
@@ -41,6 +41,17 @@ async function guarded<T>(
   exempt: (client: Tx) => Promise<boolean>, channels = false
 ) {
   if (selected(organizationId)) return guardedWrite(db, tx, organizationId, write, exempt, channels);
+  // OURS (2026-12-20): a write in a caller's transaction is copied after
+  // that commits (CalendarRepository.save). Its own transaction, now.
+  const result = await original(db, tx, organizationId, write, exempt, channels);
+  if (!tx) follow(db, organizationId);
+  return result;
+}
+
+async function original<T>(
+  db: Store, tx: Tx | undefined, organizationId: string, write: (client?: Tx) => Promise<T>,
+  exempt: (client: Tx) => Promise<boolean>, channels: boolean
+) {
   const plan = await (tx ?? db).oursPlanSubscription.findUnique({ where: { organizationId }, select });
   if (!plan || !needsStandardPeriod(plan)) return write(tx);
   const run = async (client: Tx) => {

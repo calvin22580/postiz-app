@@ -16,8 +16,13 @@ export function schedulerPlans() {
   }));
 }
 
-export function enableScheduler(orgId: string, offline = false) {
-  if (!offline) {
+// OURS (2026-12-20): hosted: the hosted mirror's settings instead of the
+// nominated local workspace's.
+export function enableScheduler(orgId: string, offline = false, hosted = false) {
+  if (hosted) {
+    vi.stubEnv('OURS_AUTUMN_ENTITLEMENTS', 'sandbox');
+    vi.stubEnv('OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY', 'am_sk_test_fixture');
+  } else if (!offline) {
     vi.stubEnv('OURS_SCHEDULER_AUTUMN', 'sandbox');
     vi.stubEnv('OURS_SCHEDULER_AUTUMN_SECRET_KEY', 'am_sk_test_fixture');
     vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', orgId);

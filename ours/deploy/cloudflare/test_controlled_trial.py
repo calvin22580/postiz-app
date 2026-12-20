@@ -663,6 +663,35 @@ esac
                 self.check(cfg, {**env, "OURS_DEPLOY_STAGE": name}, INVENTORY)
                 self.check(cfg, {**env, "OURS_DEPLOY_STAGE": name}, INVENTORY, None, "--before-inventory")
 
+    # OURS (2026-12-20): the hosted Autumn mirror, beside test-mode Standard only.
+    def test_autumn_mirror(self):
+        key = [{"name": "OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY"}]
+        local = ["AUTUMN_SECRET_KEY", "OURS_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN",
+                 "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"]
+        for name, cfg, env, mode in [("closed", CONFIG, CLOSED, None), *STAGES]:
+            with self.subTest(stage=name, mode=mode):
+                on = standard(**{**cfg["vars"], "OURS_AUTUMN_ENTITLEMENTS": "sandbox"})
+                if mode == "test":
+                    self.check(on, env, "", name)
+                    self.check(on, {**env, "OURS_DEPLOY_STAGE": name}, "", name, "--build")
+                    self.locks(on, env, stored(mode) + key)
+                    self.locks(on, {**env, "WORKER_OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY": "am_sk_test_fixture"},
+                               stored(mode))
+                    self.locks(on, env, stored(mode), "The Autumn mirror needs OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY")
+                else:
+                    self.check(on, env, INVENTORY)
+                for value in ["live", "true", ""]:
+                    self.check(standard(**{**cfg["vars"], "OURS_AUTUMN_ENTITLEMENTS": value}), env, INVENTORY)
+                self.check(standard(**{**cfg["vars"], "OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY": "am_sk_test_x"}),
+                           env, INVENTORY)
+                self.check(cfg, {**env, "WORKER_OURS_AUTUMN_ENTITLEMENTS": "sandbox"}, INVENTORY)
+                for setting in local:
+                    self.check(standard(**{**cfg["vars"], setting: "x"}), env, INVENTORY)
+                    self.check(cfg, {**env, "WORKER_" + setting: "x"}, INVENTORY)
+                # a stored key with the switch off is just off
+                self.locks(cfg, env, stored(mode) + key)
+                self.locks(cfg, env, stored(mode) + [{"name": "OURS_AUTUMN_ENTITLEMENTS"}], "configuration refused")
+
     def test_stripe_key_mode_when_sent(self):
         key = "WORKER_OURS_STRIPE_SECRET_KEY"
         for name, cfg, env, mode in STAGES:

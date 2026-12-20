@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { captionTimezone } from '../../captions/caption.plan';
 import { paidNow } from '../standard.period';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
-import { check, mirror, sandboxKey, selected, standard, trial, type Intents, type Window } from './scheduler.api';
+import { check, hostedMirror, mirror, sandboxKey, schedulerKey, selected, standard, trial, type Intents, type Window } from './scheduler.api';
 
 type Store = Pick<PrismaClient, '$transaction'>;
 type Tx = Prisma.TransactionClient;
@@ -68,7 +68,7 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
 // together after readback. A restart reconstructs the target from the DB.
 export async function reconcile(db: Store, organizationId: string) {
   try {
-    sandboxKey(organizationId);
+    schedulerKey(organizationId);
     const result = await db.$transaction(async tx => {
       const key = { organizationId, period: 'ks_scheduler_sync', metric: 'lock' };
       await tx.oursUsageCounter.upsert({
@@ -144,6 +144,43 @@ export async function afterCommit(db: Store, orgId: string) {
     // Never let a provider failure make the owner retry an already saved post.
     Logger.warn('Scheduler usage needs reconciliation.', 'SchedulerSandbox');
   }
+}
+
+// OURS (2026-12-20): the hosted mirror, after a committed change. Never
+// throws and never delays the caller. A change made while one copy runs
+// asks for one more, so the last committed state always reaches Autumn.
+// A workspace outside the scheduler plans is left alone.
+const following = new Map<string, boolean>();
+export function follow(db: Store, organizationId: string) {
+  if (!hostedMirror() || selected(organizationId)) return;
+  if (following.has(organizationId)) {
+    following.set(organizationId, true);
+    return;
+  }
+  following.set(organizationId, false);
+  void (async () => {
+    try {
+      do {
+        following.set(organizationId, false);
+        const row = await db.$transaction(tx => tx.oursPlanSubscription.findUnique({
+          where: { organizationId }, select: { plan: true },
+        }));
+        if (row?.plan !== 'trial' && row?.plan !== SCHEDULER_STANDARD.key) return;
+        try {
+          await reconcile(db, organizationId);
+        } catch (error) {
+          // 403: nothing to copy now (an ordinary trial, an ended period).
+          if (!(error instanceof HttpException && error.getStatus() === 403)) {
+            Logger.warn('Autumn mirror is behind. The next change retries it.', 'SchedulerMirror');
+          }
+        }
+      } while (following.get(organizationId));
+    } catch {
+      Logger.warn('Autumn mirror is behind. The next change retries it.', 'SchedulerMirror');
+    } finally {
+      following.delete(organizationId);
+    }
+  })();
 }
 
 async function lock(tx: Tx, organizationId: string, window: Window) {
