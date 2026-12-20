@@ -1,3 +1,5 @@
+// OURS (2026-12-20): name the business, explain each channel's availability,
+// return an existing copy instead of saving a retry twice, and complete previews.
 // OURS (2026-12-12): the assistant connector lists partial previews,
 // manages draft deletion and connections, and checks access to saves.
 // Scheduling belongs to the signed-in calendar editor.
@@ -13,6 +15,7 @@ import { IntegrationManager, socialIntegrationList } from '@gitroom/nestjs-libra
 import type { DiscordProvider } from '@gitroom/nestjs-libraries/integrations/social/discord.provider';
 import type { PinterestProvider } from '@gitroom/nestjs-libraries/integrations/social/pinterest.provider';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { TrialChannelService } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service';
 import {
   PROFILE_FIELDS,
   ProfileField,
@@ -27,6 +30,8 @@ import {
   connectorProfileOn,
   connectorUrl,
   issuerIfSet,
+  RESTRICTED_NOTE,
+  restrictedProviders,
 } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 
 const PREVIEW_CHARS = 280;
@@ -42,14 +47,47 @@ export const previewText = (html: string) => {
   return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS - 1).trimEnd()}…` : text;
 };
 
-const firstImage = (image: string | null) => {
+// A stored post's attachments, as the assistant supplies them.
+export const mediaOf = (image: string | null) => {
   try {
-    const list = JSON.parse(image || '[]') as { path?: string }[];
-    return list.find((m) => m?.path)?.path || null;
+    const list = JSON.parse(image || '[]') as { path?: unknown; alt?: unknown }[];
+    return (Array.isArray(list) ? list : [])
+      .filter((m) => typeof m?.path === 'string' && m.path)
+      .map((m) => ({ path: m.path as string, ...(typeof m.alt === 'string' && m.alt ? { alt: m.alt } : {}) }));
   } catch {
-    return null;
+    return [];
   }
 };
+
+const firstImage = (image: string | null) => mediaOf(image)[0]?.path || null;
+
+// The words of a post without markup, links (which shortening or a
+// platform's rules can change at save time) and spacing.
+const plainWords = (html: string) =>
+  stripHtmlValidation('normal', html || '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Settings as stored, in a fixed key order and without the platform marker
+// the writer adds.
+const sameSettings = (stored: string | null, given: Record<string, unknown>) => {
+  const sorted = (value: unknown) => JSON.stringify(value, (_key, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v);
+  try {
+    const { __type, ...rest } = JSON.parse(stored || '{}');
+    return sorted(rest) === sorted(given);
+  } catch {
+    return false;
+  }
+};
+
+// How a connected channel stands, in words an assistant can pass on.
+export type ChannelStatus = 'ready' | 'disabled' | 'reconnect_needed' | 'setup_incomplete';
+export const channelStatus = (row: { disabled?: boolean | null; refreshNeeded?: boolean | null; inBetweenSteps?: boolean | null }): ChannelStatus =>
+  row.disabled ? 'disabled' : row.refreshNeeded ? 'reconnect_needed' : row.inBetweenSteps ? 'setup_incomplete' : 'ready';
 
 export const presentWaiting = (post: WaitingPost) => ({
   id: post.id,
@@ -92,7 +130,8 @@ export class ConnectorService {
     private _profiles: BusinessProfileRepository,
     private _brandMemoryService: BrandMemoryService,
     private _integrations: IntegrationService,
-    private _providers: IntegrationManager
+    private _providers: IntegrationManager,
+    private _trialChannels: TrialChannelService
   ) {}
 
   private assertOn() {
@@ -186,6 +225,75 @@ export class ConnectorService {
   // For the save tool: the plan or trial must still be running.
   assertCanSave(orgId: string) {
     return this._planService.assertActive(orgId);
+  }
+
+  // OURS (2026-12-20): what the assistant needs to explain channels: the
+  // state of each connected one and the platforms this business could still
+  // connect (the same list as Add channel). Platforms in neither are not offered.
+  async channelAvailability(orgId: string) {
+    const restricted = restrictedProviders();
+    const restriction = (platform: string) => restricted.includes(platform) ? { restriction: RESTRICTED_NOTE } : {};
+    const [connected, catalogue] = await Promise.all([
+      this._integrations.getIntegrationsList(orgId),
+      this._trialChannels.available(orgId),
+    ]);
+    const taken = new Set(connected.map((c) => c.providerIdentifier));
+    return {
+      channels: Object.fromEntries(connected.map((c) => [
+        c.id, { status: channelStatus(c), ...restriction(c.providerIdentifier) },
+      ])) as Record<string, { status: ChannelStatus; restriction?: string }>,
+      availableToConnect: catalogue.social
+        .filter((p) => !taken.has(p.identifier))
+        .map((p) => ({ platform: p.identifier, name: p.name, ...restriction(p.identifier) })),
+    };
+  }
+
+  // OURS (2026-12-20): whether saving would work right now, without saving.
+  // Only plan messages are meant for the owner; anything else stays generic.
+  async savingAllowed(orgId: string) {
+    try {
+      await this.assertCanSave(orgId);
+      return { allowed: true as const };
+    } catch (e) {
+      return {
+        allowed: false as const,
+        reason: e instanceof HttpException ? e.message : 'Saving could not be checked just now. Try again shortly.',
+      };
+    }
+  }
+
+  // OURS (2026-12-20): a retried save finds the post it already made: the
+  // same channel and time, words, attachments and settings.
+  async savedCopy(orgId: string, draft: {
+    integrationId: string; date: Date; content: string; attachments: string[]; settings: Record<string, unknown>;
+  }) {
+    const words = plainWords(draft.content);
+    const paths = JSON.stringify(draft.attachments);
+    const rows = await this._connectorRepository.sameSlot(orgId, draft.integrationId, draft.date);
+    return rows.find((row) =>
+      plainWords(row.content) === words &&
+      JSON.stringify(mediaOf(row.image).map((m) => m.path)) === paths &&
+      sameSettings(row.settings, draft.settings)
+    ) ?? null;
+  }
+
+  // OURS (2026-12-20): the attachments and replies of listed calendar posts.
+  async postDetails(orgId: string, groups: string[]) {
+    const rows = groups.length ? await this._connectorRepository.groupParts(orgId, groups) : [];
+    const details: Record<string, { attachments: ReturnType<typeof mediaOf>; replies: { content: string; attachments: ReturnType<typeof mediaOf> }[] }> = {};
+    for (const root of rows.filter((r) => !r.parentPostId)) {
+      const replies = [];
+      // Follow the chain the editor saved, one reply under the other. The
+      // length check stops a damaged chain that loops.
+      let next = rows.find((r) => r.parentPostId === root.id);
+      while (next && replies.length < rows.length) {
+        replies.push({ content: next.content, attachments: mediaOf(next.image) });
+        const parent: string = next.id;
+        next = rows.find((r) => r.parentPostId === parent);
+      }
+      details[root.id] = { attachments: mediaOf(root.image), replies };
+    }
+    return details;
   }
 
   // OURS (2026-12-14): use only local rules and DTO metadata. Upstream's

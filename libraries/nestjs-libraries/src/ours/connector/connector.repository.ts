@@ -1,3 +1,4 @@
+// OURS (2026-12-20): posts already in a channel's slot, and the parts of listed posts.
 // OURS (2026-12-12): assistant drafts and connections, scoped by organisation.
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -83,6 +84,33 @@ export class ConnectorRepository {
         parentPostId: null,
         integration: { organizationId: orgId, deletedAt: null },
       },
+    });
+  }
+
+  // Main posts on this channel at this exact time: assistant drafts, and
+  // anything scheduled or published. A failed post can be saved again.
+  sameSlot(orgId: string, integrationId: string, publishDate: Date) {
+    return this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        integrationId,
+        publishDate,
+        OR: [{ state: 'DRAFT', creationMethod: 'MCP' }, { state: { in: ['QUEUE', 'PUBLISHED'] } }],
+        deletedAt: null,
+        parentPostId: null,
+        integration: { organizationId: orgId, deletedAt: null },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, content: true, image: true, settings: true, state: true },
+    });
+  }
+
+  // Every remaining part (main post and replies) of these calendar groups.
+  groupParts(orgId: string, groups: string[]) {
+    return this._post.model.post.findMany({
+      where: { organizationId: orgId, group: { in: groups }, deletedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, parentPostId: true, content: true, image: true },
     });
   }
 

@@ -172,7 +172,7 @@ function localOAuth(model?: PrismaClient) {
     exchangeCodeForToken: storage.exchangeCodeForToken.bind(storage),
     findByAccessToken: async (value: string) => value === storedUnscoped
       ? { ...identity, organization: business }
-      : value === token && { ...identity, organization: { id: grant.organizationId } },
+      : value === token && { ...identity, organization: { id: grant.organizationId, name: business.name } },
   };
   const connections = {
     findMany: async ({ where }: { where: { organizationId: string; userId: string } }) =>
@@ -243,12 +243,15 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
   const posts = new PostsService(repository, manager as never, integrations as never, null, { convertTextToShortLinks } as never, null,
     { client: temporal } as never, null, null);
   const assertActive = vi.fn();
+  const trialChannels = { available: vi.fn(async () => ({ social: [
+    { identifier: platform, name: 'Connected platform' }, { identifier: 'x', name: 'X' }, { identifier: 'threads', name: 'Threads' },
+  ] })) };
   const getProfile = vi.fn(async () => ({
     extractor: 'owner', fields: { businessName: { claims: [{ origin: 'owner', value: business.name }] } },
   }));
   const connector = new ConnectorService(new ConnectorRepository(db, db, db), oauth,
     { assertActive } as never, { getProfile } as never, { brief: async () => 'Use short sentences.' } as never,
-    integrations as never, manager as never);
+    integrations as never, manager as never, trialChannels as never);
   const file = { id: 'photo', path: 'https://media.example.test/roof.jpg', status: 'ready' };
   const media = {
     getMedia: vi.fn(async () => ({ pages: 1, results: [
@@ -268,7 +271,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
     new UploadFromUrlTool(media as never),
   ];
   const loader = { loadTools: async () => Object.fromEntries(tools.map(t => [t.name, t.run()])) };
-  return { integrations, channels, boards, manager, media, workflow, convertTextToShortLinks, post, rows, assertActive, getProfile, posts, connector, loader };
+  return { integrations, channels, boards, manager, media, workflow, convertTextToShortLinks, post, rows, assertActive, getProfile, posts, connector, loader, trialChannels };
 }
 
 afterEach(() => vi.unstubAllEnvs());
@@ -660,7 +663,9 @@ it('connects after consent and reports no channels without writing a post', asyn
   const { client, transport } = fixture.session();
   await client.connect(transport);
   expect(client.getNegotiatedProtocolVersion()).toBe('2026-07-28');
-  expect(await client.callTool({ name: 'integrationList', arguments: {} })).toMatchObject({ structuredContent: { output: [] } });
+  expect(await client.callTool({ name: 'integrationList', arguments: {} })).toMatchObject({ structuredContent: {
+    output: [], business, saving: { allowed: false, reason: expect.stringContaining('read-only') },
+  } });
   expect(fixture.integrations.getIntegrationsList).toHaveBeenCalledWith(business.id);
   expect(fixture.post.upsert).not.toHaveBeenCalled();
 });
@@ -702,11 +707,12 @@ async function checkCatalogue(
   expect(visible).not.toMatch(/triggerTool|methodName|dataSchema|callable-tools|Postiz|groupList|uploadWidget|schedulePostTool|deletePostTool/i);
   // Check what the SDK actually receives, including the effect of each opt-in.
   const guidance: Record<string, [string, ...string[]]> = {
-    integrationList: ['List Integrations', 'connected channels', 'group filter'],
+    integrationList: ['List Integrations', 'connected channels', 'group filter', 'business this connection is signed in to',
+      'whether it can save drafts now', 'platforms the owner can still connect'],
     integrationSchema: ['Read channel rules and settings', 'character limit', 'does not verify live account permissions'],
     postsListTool: [
       'List Posts', 'UTC date range', 'weeks or days', 'narrow the range before reporting gaps',
-      'drafts, scheduled, published and failed posts', 'omit replies and attachments',
+      'drafts, scheduled, published and failed posts', 'attachments and replies',
     ],
     mediaListTool: ['List Media', 'original filename', 'Processing uploads are excluded'],
     mediaStatusTool: ['Media Status', ...(allowImport ? ['uploadFromUrlTool', 'final ready path'] : ['existing media item by its ID'])],
@@ -717,7 +723,8 @@ async function checkCatalogue(
       'retry may create another copy', 'replaces the imported original', 'mediaStatusTool'],
     saveDraftsForReview: ['Save drafts for calendar review', 'owner asks to save independent drafts for review',
       'cannot publish, schedule, update or delete posts', 'active plan or trial', 'exactly one post in postsAndComments',
-      'suggested UTC date and time', 'retry can duplicate drafts', 'Check the calendar before retrying',
+      'suggested UTC date and time', 'returns the existing post with alreadySaved', 'check the calendar before retrying',
+      'businessId so a draft cannot reach another business',
       'Media checks can fetch URLs', 'shortLink false unless the owner explicitly agrees', 'eligible URLs and the business ID',
       'redirects that this connector cannot undo, even if saving fails', 'running workflows with the saved post ID',
       'can stop a match', 'starts no publishing workflow', 'status waiting_for_review', 'output.errors',
@@ -879,10 +886,28 @@ it.each([
     styleNotes: 'Use short sentences.',
   });
   expect(fixture.getProfile).toHaveBeenCalledWith(business.id);
+  vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok');
   const accounts = await client.callTool({ name: 'integrationList', arguments: {} });
-  expect(accounts.structuredContent).toMatchObject({
-    output: [{ id: channel.id, name: channel.name, platform: 'sandbox' }],
+  // OURS (2026-12-20): the business, whether saving works and each channel's availability.
+  expect(accounts.structuredContent).toEqual({
+    business,
+    saving: { allowed: true },
+    output: [expect.objectContaining({ id: channel.id, name: channel.name, platform: 'sandbox', status: 'ready' })],
+    availableToConnect: [
+      { platform: 'x', name: 'X' },
+      { platform: 'threads', name: 'Threads', restriction: expect.stringContaining('platform finishes reviewing') },
+    ],
   });
+  expect(fixture.trialChannels.available).toHaveBeenCalledWith(business.id);
+  // The channels still list when the extra details can't be read.
+  fixture.trialChannels.available.mockRejectedValueOnce(new Error('lookup failed'));
+  const partial = await client.callTool({ name: 'integrationList', arguments: {} });
+  expect(partial.isError).not.toBe(true);
+  expect(partial.structuredContent).toEqual({
+    business, saving: { allowed: true },
+    output: [expect.objectContaining({ id: channel.id, platform: 'sandbox' })],
+  });
+  expect((partial.structuredContent as any).output[0]).not.toHaveProperty('status');
   expect(fixture.integrations.getIntegrationsList).toHaveBeenCalledWith(business.id);
   const rules = await client.callTool({ name: 'integrationSchema', arguments: { platform: 'sandbox', isPremium: false } });
   expect(rules.structuredContent).toEqual({
@@ -906,9 +931,11 @@ it.each([
   expect(saved.isError).not.toBe(true);
   expect(saved.structuredContent).toEqual({
     output: [{ postId: 'first-draft', integration: channel.id, status: 'waiting_for_review' }],
+    business,
     reviewAt: expect.stringMatching(/\/connect-claude#draft=[a-f0-9]{32}$/),
   });
-  expect(fixture.assertActive).toHaveBeenCalledExactlyOnceWith(business.id);
+  // Twice for integrationList's saving check, once for the save.
+  expect(fixture.assertActive.mock.calls).toEqual([[business.id], [business.id], [business.id]]);
   expect(fixture.integrations.getIntegrationById).toHaveBeenCalledWith(business.id, channel.id);
   expect(fixture.post.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     create: expect.objectContaining({
@@ -926,6 +953,22 @@ it.each([
     reviewAt: fixture.origin + '/connect-claude#draft=' + overview.waiting[0].handle,
   });
   expect(fixture.workflow.start).not.toHaveBeenCalled();
+
+  // OURS (2026-12-20): an identical retry returns the first draft, and
+  // another business's ID saves nothing.
+  const again = { socialPost: [{
+    integrationId: channel.id, isPremium: false, date, shortLink: false,
+    postsAndComments: [{ content: '<p>' + text + '</p>', attachments: [] }], settings: [],
+  }] };
+  const retried = await client.callTool({ name: 'saveDraftsForReview', arguments: { ...again, businessId: business.id } });
+  expect(retried.structuredContent).toEqual({
+    output: [{ postId: 'first-draft', integration: channel.id, status: 'waiting_for_review', alreadySaved: true }],
+    business,
+    reviewAt: (saved.structuredContent as { reviewAt: string }).reviewAt,
+  });
+  const elsewhere = await client.callTool({ name: 'saveDraftsForReview', arguments: { ...again, businessId: 'other-business' } });
+  expect(elsewhere.structuredContent).toEqual({ output: { errors: expect.stringContaining('signed in to Example Roofing (example-roofing)') } });
+  expect(fixture.post.upsert).toHaveBeenCalledTimes(1);
 
   await client.close();
   const reconnect = fixture.session();
@@ -1101,6 +1144,7 @@ it.each([
   });
   expect(saved.structuredContent).toEqual({
     output: [{ postId: 'first-draft', integration: channel.id, status: 'waiting_for_review' }],
+    business,
     reviewAt: expect.stringMatching(/\/connect-claude#draft=[a-f0-9]{32}$/),
   });
   expect(fixture.post.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -1205,6 +1249,11 @@ it('reads calendar previews and routes a confirmed removal only through the wait
     note: 'Fictional note', settings: '{"note":"kept"}',
   };
   const read = vi.spyOn(fixture.posts, 'getPosts').mockResolvedValue([draft] as never);
+  fixture.rows.push(
+    { id: 'draft-reply-2', parentPostId: 'draft-reply', content: 'Second reply', image: null },
+    { id: 'draft', parentPostId: null, content: draft.content, image: '[{"id":"m1","path":"https://media.example.test/roof.jpg","alt":"New roof"},{"id":"m2"}]' },
+    { id: 'draft-reply', parentPostId: 'draft', content: 'Call us today', image: '[{"id":"m3","path":"https://media.example.test/van.jpg"}]' },
+  );
   vi.spyOn(fixture.posts, 'getPostsRecursively').mockResolvedValue([draft] as never);
   const remove = vi.spyOn(fixture.connector, 'deleteWaiting').mockResolvedValue({ postId: draft.id });
   await fixture.authorise('approve', 'draft', undefined, { ...noExtras, allowDelete: true });
@@ -1217,6 +1266,14 @@ it('reads calendar previews and routes a confirmed removal only through the wait
   const [listed] = (calendar.structuredContent as any).output.posts;
   expect(listed).not.toHaveProperty('note');
   expect(listed).not.toHaveProperty('integrationPicture');
+  // OURS (2026-12-20): complete previews, with attachments and replies in order.
+  expect(listed).toMatchObject({
+    attachments: [{ path: 'https://media.example.test/roof.jpg', alt: 'New roof' }],
+    replies: [
+      { content: 'Call us today', attachments: [{ path: 'https://media.example.test/van.jpg' }] },
+      { content: 'Second reply', attachments: [] },
+    ],
+  });
   expect(read).toHaveBeenCalledWith(business.id, range);
   expect(remove).not.toHaveBeenCalled();
   const deleted = await client.callTool({ name: 'deleteWaitingAssistantDraft', arguments: { id: draft.id } });

@@ -40,6 +40,11 @@ export const promises = [
 
 // Platforms. 'now' includes workspace-specific channels (limitedAccess). 'next' = built or
 // being built, waiting for the platform's approval or our own testing.
+// OURS (2026-12-20): review: true marks a platform that some workspaces can
+// connect while its platform review still limits it. Each one is also in
+// OURS_RESTRICTED_PROVIDERS (ours/deploy/cloudflare/wrangler.jsonc). That list
+// also holds LinkedIn Page, which the app shows but nobody can connect until
+// LinkedIn approves us, so it stays 'next' here.
 export const platforms = [
   {
     name: 'Facebook Pages',
@@ -76,7 +81,10 @@ export const platforms = [
   },
   {
     name: 'TikTok',
-    status: 'next',
+    limitedAccess: true,
+    review: true,
+    note: 'Shown in some workspaces while TikTok audits our posting access. Until the audit passes, every video we publish for you is private (“Only me”), and new workspaces can’t connect TikTok.',
+    status: 'now',
     sees: 'Your TikTok user ID, display name, username and picture, and your account’s posting settings: who can see your posts, whether comments, Duet and Stitch are allowed, and the longest video you can post.',
     does: 'Publish the videos you approve with the settings you choose, and check that they were published.',
   },
@@ -88,13 +96,18 @@ export const platforms = [
   },
   {
     name: 'Threads',
-    status: 'next',
+    limitedAccess: true,
+    review: true,
+    note: 'Shown in some workspaces while Meta reviews our Threads access. Until Meta approves it, only our own test accounts can connect Threads.',
+    status: 'now',
     sees: 'Your Threads profile’s ID, username and picture.',
     does: 'Publish the posts you approve, add the follow-up replies you wrote under them, and show you views, likes, replies, reposts and quotes for those posts. We don’t read, hide or answer other people’s replies.',
   },
   {
     name: 'Bluesky',
-    status: 'next',
+    limitedAccess: true,
+    note: 'Access to Bluesky depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    status: 'now',
     sees: 'Your Bluesky handle, display name, picture and account ID, and an app password you create for us, which we store encrypted.',
     does: 'Publish the posts you approve and show you their likes, reposts, replies and quotes. We never ask for your main Bluesky password.',
   },
@@ -108,7 +121,9 @@ export const platforms = [
   },
   {
     name: 'Telegram channels and groups',
-    status: 'next',
+    limitedAccess: true,
+    note: 'Access to Telegram depends on your workspace. Check Add Channel in your calendar to see whether you can connect it.',
+    status: 'now',
     sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
     does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
   },

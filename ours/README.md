@@ -320,6 +320,19 @@ The connector lives in
   no publishing workflow.
   “Read business profile” returns checked facts with sources and style notes
   when shared. It excludes demo facts.
+- **Business and channel availability (20/12/2026).** `integrationList` also
+  returns the signed-in `business` (ID and workspace name only), `saving`
+  (whether this connection can save drafts right now: read-only grants and
+  lapsed plans say why) and, per channel, `status` (`ready`, `disabled`,
+  `reconnect_needed`, `setup_incomplete`). `availableToConnect` lists the
+  platforms this business could still add (the same list as Add channel);
+  platforms in neither list are not offered to it. Platforms named in
+  `OURS_RESTRICTED_PROVIDERS` (live: `threads,tiktok,linkedin-page`) carry a
+  `restriction` note until their review passes. If the extra channel details
+  can't be read, the channels still list without them. No tool was added or renamed,
+  so existing connections keep working without reconnecting.
+- **Complete calendar previews.** `postsListTool` adds each post's
+  `attachments` (path and alt text) and its `replies` in order.
 - **Save drafts for calendar review.** `saveDraftsForReview` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before
@@ -330,6 +343,14 @@ The connector lives in
   including its fragment (top level for one result, per item for several).
   Explain errors and warnings. A save can persist after failure. Check Calendar
   before any new request and never retry automatically.
+  An optional `businessId` refuses the whole request unless it is the
+  signed-in business. An identical item (same channel and time, the same words
+  ignoring markup and `http(s)` links, the same attachment paths and settings)
+  that is a waiting assistant draft, or scheduled or published, is returned
+  with `alreadySaved: true` instead of being saved again
+  (`already_in_calendar` when it is no longer a draft). The check runs before
+  the write, so only a retry after the first attempt finished is caught. A
+  changed retry is a new draft.
 - **Scheduling.** Saving needs a running plan or trial and uses no scheduling
   allowance. The connector forces draft saves, and the existing direct posting
   gate in `PostsService.createPost` still applies. The old signed-in

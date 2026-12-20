@@ -41,6 +41,7 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.serv
 vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/memory/brand.memory.service', () => ({ BrandMemoryService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/ours/connector/connector.repository', () => ({ ConnectorRepository: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service', () => ({ TrialChannelService: class {} }));
 
 const LIVE_ENV = {
   OURS_MCP_CONNECTOR: 'true',
@@ -179,6 +180,10 @@ const toolDeps = (over: Record<string, any> = {}) => ({
     assertCanSave: vi.fn(async () => undefined),
     deleteWaiting: vi.fn(async (_org: string, _group: string) => ({ postId: 'p1' })),
     businessFacts: vi.fn(async () => ({ facts: { businessName: [{ value: 'Kett Plumbing', source: 'https://example.test/' }] }, styleNotes: null })),
+    channelAvailability: vi.fn(async () => ({ channels: {}, availableToConnect: [] })),
+    savingAllowed: vi.fn(async () => ({ allowed: true as const })),
+    savedCopy: vi.fn(async (_org: string, _draft: unknown): Promise<{ id: string; state: string; content: string; image: string | null } | null> => null),
+    postDetails: vi.fn(async () => ({})),
   },
   postsService: {
     validatePosts: vi.fn(async () => [{
@@ -306,6 +311,76 @@ describe('connector tools', () => {
     expect(deps.connectorService.assertCanSave).toHaveBeenCalledWith('org-1');
   });
 
+  // OURS (2026-12-20): retries and the wrong business.
+  it('returns an existing identical post instead of saving it again, in the order supplied', async () => {
+    const deps = toolDeps();
+    deps.connectorService.savedCopy
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'earlier', state: 'DRAFT', content: '<p>Hello</p>', image: '[]' })
+      .mockResolvedValueOnce({ id: 'scheduled', state: 'QUEUE', content: '<p>Hello</p>', image: '[]' });
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const result = await asOrg(() => tool.execute({ socialPost: [post('draft'), post('draft'), post('draft')] }, ctx()));
+    expect(upstreamSchedule).toHaveBeenCalledTimes(1);
+    expect((upstreamSchedule.mock.calls[0][0] as any).socialPost).toHaveLength(1);
+    expect(deps.connectorService.savedCopy).toHaveBeenCalledWith('org-1', {
+      integrationId: 'int-1', date: new Date('2026-12-20T10:00:00Z'), content: '<p>Hello</p>', attachments: [], settings: {},
+    });
+    expect(result.output).toEqual([
+      { postId: 'post-0', integration: 'int-1', status: 'waiting_for_review', reviewAt: expect.stringContaining('#draft=') },
+      { postId: 'earlier', integration: 'int-1', status: 'waiting_for_review', alreadySaved: true, reviewAt: expect.stringContaining('#draft=') },
+      { postId: 'scheduled', integration: 'int-1', status: 'already_in_calendar', alreadySaved: true },
+    ]);
+    expect(result.business).toEqual({ id: 'org-1', name: null });
+  });
+
+  it('keeps every result when the writer returns a different number of posts', async () => {
+    const deps = toolDeps();
+    deps.connectorService.savedCopy
+      .mockResolvedValueOnce({ id: 'earlier', state: 'DRAFT', content: '<p>Hello</p>', image: '[]' })
+      .mockResolvedValue(null);
+    deps.upstream.integrationSchedulePostTool.execute = async () => ({ output: [] });
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const result = await asOrg(() => tool.execute({ socialPost: [post('draft'), post('draft')] }, ctx()));
+    expect(result.output).toEqual([{ postId: 'earlier', integration: 'int-1', status: 'waiting_for_review', alreadySaved: true }]);
+  });
+
+  it('passes attachment paths and settings to the retry check', async () => {
+    const deps = toolDeps();
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const withMedia = {
+      ...post('draft'),
+      settings: [{ key: 'channel', value: '123' }, { key: 'title', value: 'Hi' }],
+      postsAndComments: [{ content: '<p>Hello</p>', attachments: ['https://m.test/a.jpg', { path: 'https://m.test/b.jpg', alt: 'B' }] }],
+    };
+    await asOrg(() => tool.execute({ socialPost: [withMedia] }, ctx()));
+    expect(deps.connectorService.savedCopy).toHaveBeenCalledWith('org-1', expect.objectContaining({
+      attachments: ['https://m.test/a.jpg', 'https://m.test/b.jpg'], settings: { channel: '123', title: 'Hi' },
+    }));
+  });
+
+  it('writes nothing when every item was already saved', async () => {
+    const deps = toolDeps();
+    deps.connectorService.savedCopy.mockResolvedValue({ id: 'earlier', state: 'DRAFT', content: '<p>Hello</p>', image: '[]' });
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
+    expect(upstreamSchedule).not.toHaveBeenCalled();
+    expect(result.output).toEqual([{ postId: 'earlier', integration: 'int-1', status: 'waiting_for_review', alreadySaved: true }]);
+    expect(result.reviewAt).toMatch(/\/connect-claude#draft=[0-9a-f]{32}$/);
+  });
+
+  it('saves nothing for another business ID', async () => {
+    const deps = toolDeps();
+    const tool = connectorTools(deps).saveDraftsForReview as any;
+    const named = () => runWithContext({ requestId: 'pos_x', auth: { id: 'org-1', name: 'Kett Plumbing', apiKey: 'secret' } },
+      () => tool.execute({ businessId: 'org-2', socialPost: [post('draft')] }, ctx()));
+    const result = await named();
+    expect(result.output.errors).toBe('Nothing was saved. This connection is signed in to Kett Plumbing (org-1), not the business ID supplied. Check the business with the owner.');
+    expect(JSON.stringify(result)).not.toContain('secret');
+    expect(deps.connectorService.assertCanSave).not.toHaveBeenCalled();
+    expect(deps.connectorService.savedCopy).not.toHaveBeenCalled();
+    expect(upstreamSchedule).not.toHaveBeenCalled();
+  });
+
   it('says what the owner must fix before scheduling', async () => {
     const deps = toolDeps();
     deps.postsService.validatePosts = vi.fn(async () => [
@@ -382,11 +457,12 @@ describe('ConnectorService', () => {
     const memory = { brief: vi.fn(async () => '') };
     const integrations = { getIntegrationById: vi.fn() };
     const providers = { isHiddenProvider: vi.fn(() => false), getSocialIntegration: vi.fn() };
+    const trialChannels = { available: vi.fn(async () => ({ social: [] as { identifier: string; name: string }[] })) };
     const service = new ConnectorService(
       repo as never, oauth as never, plans as never, profiles as never, memory as never,
-      integrations as never, providers as never
+      integrations as never, providers as never, trialChannels as never
     );
-    return { service, repo, oauth, plans, profiles, memory, integrations, providers };
+    return { service, repo, oauth, plans, profiles, memory, integrations, providers, trialChannels };
   };
 
   const savedBackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL;
@@ -477,6 +553,97 @@ describe('ConnectorService', () => {
       expect(integrations.getIntegrationById).toHaveBeenLastCalledWith('org-1', 'channel');
     }
     expect(providers.getSocialIntegration).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-20)
+  it('explains each channel, restricted platforms and what the business can still connect', async () => {
+    const { service, integrations, trialChannels } = setup();
+    process.env.OURS_RESTRICTED_PROVIDERS = ' threads , tiktok';
+    try {
+      (integrations as any).getIntegrationsList = vi.fn(async () => [
+        { id: 'a', providerIdentifier: 'facebook', disabled: false, refreshNeeded: false, inBetweenSteps: false },
+        { id: 'b', providerIdentifier: 'threads', disabled: false, refreshNeeded: true, inBetweenSteps: false },
+        { id: 'c', providerIdentifier: 'x', disabled: true, refreshNeeded: true, inBetweenSteps: false },
+        { id: 'd', providerIdentifier: 'instagram', disabled: false, refreshNeeded: false, inBetweenSteps: true },
+      ]);
+      trialChannels.available.mockResolvedValue({ social: [
+        { identifier: 'facebook', name: 'Facebook Page' }, { identifier: 'tiktok', name: 'TikTok' },
+        { identifier: 'tumblr', name: 'Tumblr' },
+      ] });
+      const result = await service.channelAvailability('org-1');
+      expect(trialChannels.available).toHaveBeenCalledWith('org-1');
+      expect(result.channels).toEqual({
+        a: { status: 'ready' },
+        b: { status: 'reconnect_needed', restriction: expect.stringContaining('review') },
+        c: { status: 'disabled' },
+        d: { status: 'setup_incomplete' },
+      });
+      expect(result.availableToConnect).toEqual([
+        { platform: 'tiktok', name: 'TikTok', restriction: expect.stringContaining('review') },
+        { platform: 'tumblr', name: 'Tumblr' },
+      ]);
+    } finally {
+      delete process.env.OURS_RESTRICTED_PROVIDERS;
+    }
+  });
+
+  it('reports whether saving is allowed without throwing', async () => {
+    const { service, plans } = setup();
+    expect(await service.savingAllowed('org-1')).toEqual({ allowed: true });
+    plans.assertActive.mockRejectedValueOnce(new HttpException('Your free trial ended on 01/12/2026.', 402));
+    expect(await service.savingAllowed('org-1')).toEqual({ allowed: false, reason: 'Your free trial ended on 01/12/2026.' });
+    plans.assertActive.mockRejectedValueOnce(new Error('connect ECONNREFUSED 10.0.0.1:5432'));
+    expect(await service.savingAllowed('org-1')).toEqual({ allowed: false, reason: expect.not.stringContaining('ECONNREFUSED') });
+  });
+
+  it('finds an identical post in the same slot, ignoring markup, spacing and changed links', async () => {
+    const { service, repo } = setup();
+    const date = new Date('2027-06-08T10:00:00Z');
+    (repo as any).sameSlot = vi.fn(async () => [
+      { id: 'other', state: 'DRAFT', content: '<p>Different words</p>', image: '[]', settings: '{"__type":"discord"}' },
+      {
+        id: 'match', state: 'DRAFT', content: '<p>Roof checks this week.</p><p>Book: https://sho.rt/abc</p>',
+        image: '[{"id":"x","path":"https://m.test/a.jpg"}]', settings: '{"__type":"discord","title":"Hi","channel":"123"}',
+      },
+    ]);
+    const draft = {
+      integrationId: 'int-1', date, content: 'Roof checks   this week. Book: https://example.test/book',
+      attachments: ['https://m.test/a.jpg'], settings: { channel: '123', title: 'Hi' },
+    };
+    expect(await service.savedCopy('org-1', draft)).toMatchObject({ id: 'match' });
+    expect((repo as any).sameSlot).toHaveBeenCalledWith('org-1', 'int-1', date);
+    expect(await service.savedCopy('org-1', { ...draft, attachments: [] })).toBeNull();
+    expect(await service.savedCopy('org-1', { ...draft, attachments: ['https://m.test/other.jpg'] })).toBeNull();
+    expect(await service.savedCopy('org-1', { ...draft, settings: { channel: '456', title: 'Hi' } })).toBeNull();
+    expect(await service.savedCopy('org-1', { ...draft, content: 'Roof checks next week.' })).toBeNull();
+  });
+
+  it('lists attachments and the reply chain of each listed post', async () => {
+    const { service, repo } = setup();
+    (repo as any).groupParts = vi.fn(async () => [
+      { id: 'r2', parentPostId: 'r1', content: 'Second', image: 'not json' },
+      { id: 'p1', parentPostId: null, content: 'Main', image: '[{"path":"https://m.test/a.jpg","alt":"A"},{"alt":"no path"}]' },
+      { id: 'r1', parentPostId: 'p1', content: 'First', image: '[]' },
+      { id: 'p2', parentPostId: null, content: 'Other', image: null },
+    ]);
+    expect(await service.postDetails('org-1', ['g1', 'g2'])).toEqual({
+      p1: {
+        attachments: [{ path: 'https://m.test/a.jpg', alt: 'A' }],
+        replies: [{ content: 'First', attachments: [] }, { content: 'Second', attachments: [] }],
+      },
+      p2: { attachments: [], replies: [] },
+    });
+    expect((repo as any).groupParts).toHaveBeenCalledWith('org-1', ['g1', 'g2']);
+    expect(await service.postDetails('org-1', [])).toEqual({});
+    // A damaged chain that loops back on itself still ends.
+    (repo as any).groupParts = vi.fn(async () => [
+      { id: 'p1', parentPostId: null, content: 'Main', image: null },
+      { id: 'r1', parentPostId: 'p1', content: 'One', image: null },
+      { id: 'r2', parentPostId: 'r1', content: 'Two', image: null },
+      { id: 'r1', parentPostId: 'r2', content: 'Loop', image: null },
+    ]);
+    const looped = await service.postDetails('org-1', ['g1']);
+    expect(looped.p1.replies.length).toBeLessThanOrEqual(4);
   });
 
   it('gives the assistant only checked facts, never a demo profile', async () => {
