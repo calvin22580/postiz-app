@@ -241,7 +241,6 @@ describe('AutumnCustomers', () => {
 
   it('never saves a workspace as ready when the trial asks for payment or does not start', async () => {
     for (const [attached, after] of [
-      [{ customer_id: org, payment_url: 'https://checkout.stripe.test/x' }, customer([standard()])],
       [{ customer_id: org, payment_url: null }, customer([standard({ trial_ends_at: null })])],
       [{ customer_id: org, payment_url: null }, customer()],
     ]) {
@@ -261,6 +260,23 @@ describe('AutumnCustomers', () => {
     expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
     expect(repository.claimTrial).not.toHaveBeenCalled();
     expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }));
+  });
+
+  it('keeps a workspace pending when a retry finds a plan that started without a trial', async () => {
+    const { repository, customers } = setup();
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null })])));
+    expect(await customers.create(org)).toBe(false);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('asks Autumn nothing more once the trial asks for payment', async () => {
+    const { repository, customers } = setup();
+    request.mockResolvedValueOnce(reply(customer()))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.test/x' }));
+    expect(await customers.create(org)).toBe(false);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create', 'billing.attach']);
+    expect(repository.save).not.toHaveBeenCalled();
   });
 
   it('does not attach again when the plan is already there', async () => {

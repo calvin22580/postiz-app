@@ -117,16 +117,20 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // fingerprint in our database (unique, so two at once can't both).
       const hasPlan = planState(customer).planId !== null;
       const trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
-      if (!hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint))) {
+      const startTrial = !hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint));
+      if (startTrial) {
         const { payment_url } = await autumn.attach(organizationId, STANDARD_PLAN_ID);
+        // The free trial needs no card: a payment page means the plan in
+        // Autumn is set up wrongly.
+        if (payment_url) throw new Error('The free trial asked for payment');
         customer = await autumn.getCustomer(organizationId);
-        // The free trial needs no card. A payment page, or no trial, means
-        // the plan in Autumn is set up wrongly: stay pending, never "ready".
-        if (payment_url || planState(customer).status !== 'trialing') {
-          throw new Error('The free trial did not start');
-        }
       }
-      await this.repository.save(organizationId, planState(customer));
+      // A new workspace has its free trial or no plan. Anything else (a plan
+      // that started without a trial, also on a retry) stays pending and is
+      // logged, never saved as "ready".
+      const plan = planState(customer);
+      if (plan.status !== 'trialing' && (startTrial || plan.status !== 'none')) throw new Error('Not a free trial');
+      await this.repository.save(organizationId, plan);
       return true;
     } catch {
       this.logger.warn('Autumn customers: one could not be created yet; it will be tried again.');
