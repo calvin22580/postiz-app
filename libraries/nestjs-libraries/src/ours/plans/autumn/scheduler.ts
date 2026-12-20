@@ -83,7 +83,11 @@ export async function reconcile(db: Store, organizationId: string) {
       const previous = rows.length ? {
         posts: rows.find(r => r.metric === 'posts').used, channels: rows.find(r => r.metric === 'channels').used,
       } : null;
-      check(!previous || previous.posts <= w.used.posts);
+      // OURS (2026-12-20): hosted claims count before the save and a
+      // released claim gives one back, so only the nominated workspace's
+      // posts count never goes down.
+      const monotonic = selected(organizationId);
+      check(!monotonic || !previous || previous.posts <= w.used.posts);
       const journal = { ...where, metric: { startsWith: 'intent:' } };
       const outstanding = await tx.oursUsageCounter.findMany({ where: journal });
       const intents: Intents = {};
@@ -93,7 +97,7 @@ export async function reconcile(db: Store, organizationId: string) {
         if (from === undefined && to === undefined) continue;
         check(from !== undefined && to !== undefined && from !== to &&
           from >= 0 && to >= 0 && from <= w.limits[m] && to <= w.limits[m]);
-        if (m === 'posts') check(from < to && to <= w.used.posts);
+        if (m === 'posts' && monotonic) check(from < to && to <= w.used.posts);
         intents[m] = { from, to };
       }
       check(outstanding.length === 2 * Object.keys(intents).length);
@@ -148,8 +152,8 @@ export async function afterCommit(db: Store, orgId: string) {
 
 // OURS (2026-12-20): the hosted mirror, after a committed change. Never
 // throws and never delays the caller. One copy at a time for the whole
-// process, so copies never take more than one database connection from
-// the work they follow. A change while its workspace waits or is being
+// process, so copies never hold more than two database connections at once
+// (the copy's transaction and its intent record). A change while its workspace waits or is being
 // copied queues one more copy, so the last committed state reaches Autumn.
 // A workspace outside the scheduler plans is left alone.
 const waiting = new Map<string, Store>();

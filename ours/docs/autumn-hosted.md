@@ -52,7 +52,8 @@ copied: the old balances stay in Autumn until their end date, and our records
 alone decide access. There is no background sweep.
 
 Copies run one at a time for the whole app, so they never hold more than
-one database connection. A failed copy logs `Autumn mirror is behind. The
+two database connections at once (the copy's transaction and its intent
+record). A failed copy logs `Autumn mirror is behind. The
 next change retries it.` (`SchedulerMirror`). The workspaces outside these plans (older paid plans,
 ordinary trials) are never copied.
 

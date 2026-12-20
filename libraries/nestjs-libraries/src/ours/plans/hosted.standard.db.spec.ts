@@ -1210,6 +1210,22 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       expect(errorLog).not.toHaveBeenCalled();
     }, 30_000);
 
+    it('follows a claim given back, so Autumn shows the lower count', async () => {
+      const b = await business(true);
+      const { customers } = enableScheduler(b.org, false, true);
+      await b.overview();
+      await vi.waitFor(() => expect(customers.size).toBe(1), within);
+      const [trial] = customers.values();
+      await plans.claim(b.org, 'postsScheduled');
+      const spare = await plans.claim(b.org, 'postsScheduled');
+      // the save copies both claims, then the second post is never saved
+      expect(await standardSchedule(db, undefined, b.org, { id: randomUUID() }, async () => 'saved')).toBe('saved');
+      await vi.waitFor(() => expect(trial.grants[1]).toMatchObject({ usage: 2, remaining: 13 }), within);
+      await plans.giveBack(b.org, spare);
+      await vi.waitFor(() => expect(trial.grants[1]).toMatchObject({ usage: 1, remaining: 14 }), within);
+      expect(warned()).toEqual([]);
+    }, 30_000);
+
     it('copies one workspace at a time, so copies never crowd the database', async () => {
       const businesses = [await business(true), await business(true), await business(true)];
       const { customers } = enableScheduler(businesses[0].org, false, true);

@@ -850,11 +850,18 @@ describe('Standard in the organisation’s currency', () => {
 // beside a test-mode Stripe key, never beside the local sandboxes.
 describe('hosted Autumn mirror settings', () => {
   const mirror = { OURS_AUTUMN_ENTITLEMENTS: 'sandbox', OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY: 'am_sk_test_fixture' };
+  // every Autumn setting cleared first, whatever the shell running the tests has
+  const unset = {
+    OURS_AUTUMN_ENTITLEMENTS: undefined, OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY: undefined, AUTUMN_SECRET_KEY: undefined,
+    OURS_AUTUMN_ORG_ID: undefined, OURS_SCHEDULER_AUTUMN: undefined, OURS_SCHEDULER_AUTUMN_ORG_ID: undefined,
+    OURS_SCHEDULER_AUTUMN_SECRET_KEY: undefined,
+  };
   it('is off unless asked for, and then takes only a test key beside test-mode Stripe', async () => {
     const { hostedKey, hostedMirror, schedulerKey, selected } = await import('./autumn/scheduler.api');
+    hosted(unset);
     expect(hostedMirror()).toBe(false);
     expect(() => hostedKey()).toThrow();
-    hosted(mirror);
+    hosted({ ...unset, ...mirror });
     expect(hostedMirror()).toBe(true);
     expect(hostedKey()).toBe('am_sk_test_fixture');
     // every workspace uses it; none is nominated as the local sandbox
@@ -872,7 +879,7 @@ describe('hosted Autumn mirror settings', () => {
       { OURS_SCHEDULER_AUTUMN: 'sandbox' }, { OURS_SCHEDULER_AUTUMN_ORG_ID: 'org-1' },
       { OURS_SCHEDULER_AUTUMN_SECRET_KEY: 'am_sk_test_other' },
     ]) {
-      hosted({ ...mirror, ...over });
+      hosted({ ...unset, ...mirror, ...over });
       expect(() => schedulerKey('org-2'), JSON.stringify(over)).toThrow();
     }
   });
@@ -886,10 +893,10 @@ describe('hosted Autumn mirror settings', () => {
       OURS_SCHEDULER_AUTUMN: 'sandbox', OURS_SCHEDULER_AUTUMN_ORG_ID: 'org-1',
       OURS_SCHEDULER_AUTUMN_SECRET_KEY: 'am_sk_test_fixture',
     };
-    hosted(local);
+    hosted({ ...unset, ...local });
     expect(sandboxKey('org-1')).toBe('am_sk_test_fixture');
     for (const key of Object.keys(mirror)) {
-      hosted({ ...local, [key]: mirror[key as keyof typeof mirror] });
+      hosted({ ...unset, ...local, [key]: mirror[key as keyof typeof mirror] });
       expect(() => sandboxKey('org-1'), key).toThrow();
     }
   });

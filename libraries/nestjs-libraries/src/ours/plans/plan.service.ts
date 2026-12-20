@@ -527,6 +527,8 @@ export class PlanService {
       }
       if (ticket.period === null) return this.settle(orgId, ticket, 'release');
       await this._planRepository.giveBack(orgId, ticket.period, ticket.metric);
+      // OURS (2026-12-20): the hosted Autumn mirror follows the lower count.
+      if (hostedMirror()) this._planRepository.followScheduler(orgId);
     } catch (e) {
       this._logger.error(
         `Could not give back ${ticket.metric} for org=${orgId}: ${(e as Error).message}`
