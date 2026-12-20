@@ -17,10 +17,12 @@ later, separate change.
 
 It runs only beside **test-mode** Stripe (stages `standard-recognise` and
 `standard-test-sales` with `OURS_SCHEDULER_STANDARD_MODE=test`). With a live
-Stripe key, or beside either local Autumn sandbox
+Stripe key, or beside the settings of either local Autumn sandbox
 ([scheduler](autumn-scheduler.md), [plans and credits](autumn-sandbox.md)),
-the app sends nothing and logs a warning on each change. The release gate
-refuses those combinations before they deploy.
+the app sends nothing to Autumn. The release gate also refuses the mirror
+beside any Standard stage but test, and beside the local sandboxes' settings
+in vars, deploy inputs or stored secrets. It can't see a stored key's value,
+so a live Stripe key stored while the vars say test is caught by the app.
 
 ## What Autumn receives
 
@@ -49,8 +51,9 @@ change. After a refund, cancellation or the end of a trial nothing more is
 copied: the old balances stay in Autumn until their end date, and our records
 alone decide access. There is no background sweep.
 
-A failed copy logs `Autumn mirror is behind. The next change retries it.`
-(`SchedulerMirror`). The workspaces outside these plans (older paid plans,
+Copies run one at a time for the whole app, so they never hold more than
+one database connection. A failed copy logs `Autumn mirror is behind. The
+next change retries it.` (`SchedulerMirror`). The workspaces outside these plans (older paid plans,
 ordinary trials) are never copied.
 
 ## Switching it on

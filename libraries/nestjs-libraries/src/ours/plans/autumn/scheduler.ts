@@ -147,40 +147,52 @@ export async function afterCommit(db: Store, orgId: string) {
 }
 
 // OURS (2026-12-20): the hosted mirror, after a committed change. Never
-// throws and never delays the caller. A change made while one copy runs
-// asks for one more, so the last committed state always reaches Autumn.
+// throws and never delays the caller. One copy at a time for the whole
+// process, so copies never take more than one database connection from
+// the work they follow. A change while its workspace waits or is being
+// copied queues one more copy, so the last committed state reaches Autumn.
 // A workspace outside the scheduler plans is left alone.
-const following = new Map<string, boolean>();
+const waiting = new Map<string, Store>();
+let copying: Promise<void> | undefined;
 export function follow(db: Store, organizationId: string) {
   if (!hostedMirror() || selected(organizationId)) return;
-  if (following.has(organizationId)) {
-    following.set(organizationId, true);
-    return;
-  }
-  following.set(organizationId, false);
-  void (async () => {
-    try {
-      do {
-        following.set(organizationId, false);
-        const row = await db.$transaction(tx => tx.oursPlanSubscription.findUnique({
-          where: { organizationId }, select: { plan: true },
-        }));
-        if (row?.plan !== 'trial' && row?.plan !== SCHEDULER_STANDARD.key) return;
-        try {
-          await reconcile(db, organizationId);
-        } catch (error) {
-          // 403: nothing to copy now (an ordinary trial, an ended period).
-          if (!(error instanceof HttpException && error.getStatus() === 403)) {
-            Logger.warn('Autumn mirror is behind. The next change retries it.', 'SchedulerMirror');
-          }
-        }
-      } while (following.get(organizationId));
-    } catch {
-      Logger.warn('Autumn mirror is behind. The next change retries it.', 'SchedulerMirror');
-    } finally {
-      following.delete(organizationId);
+  waiting.set(organizationId, db);
+  drain();
+}
+
+function drain() {
+  if (copying) return;
+  copying = (async () => {
+    while (waiting.size) {
+      const [[organizationId, db]] = waiting;
+      waiting.delete(organizationId);
+      await copy(db, organizationId);
     }
-  })();
+  })().finally(() => {
+    copying = undefined;
+    if (waiting.size) drain();
+  });
+}
+
+async function copy(db: Store, organizationId: string) {
+  try {
+    const row = await db.$transaction(tx => tx.oursPlanSubscription.findUnique({
+      where: { organizationId }, select: { plan: true },
+    }));
+    if (row?.plan !== 'trial' && row?.plan !== SCHEDULER_STANDARD.key) return;
+    await reconcile(db, organizationId);
+  } catch (error) {
+    // 403: nothing to copy now (an ordinary trial, an ended period). A copy
+    // already queued for this workspace covers a change made meanwhile.
+    if (!(error instanceof HttpException && error.getStatus() === 403) && !waiting.has(organizationId)) {
+      Logger.warn('Autumn mirror is behind. The next change retries it.', 'SchedulerMirror');
+    }
+  }
+}
+
+// Tests only: resolves once no copy is queued or running.
+export async function followed() {
+  while (copying) await copying;
 }
 
 async function lock(tx: Tx, organizationId: string, window: Window) {

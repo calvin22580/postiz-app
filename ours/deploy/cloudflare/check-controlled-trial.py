@@ -123,6 +123,8 @@ def check_locks(settings):
     if mode and (not STRIPE_SECRETS <= stored or (REVIEW_EMAIL in settings) == (REVIEW_EMAIL in stored)):
         sys.exit("Deployment blocked. Standard needs OURS_STRIPE_SECRET_KEY and OURS_STRIPE_WEBHOOK_SECRET "
                  "stored on the Worker, and OURS_BILLING_REVIEW_EMAIL set once (a var or a secret).")
+    if MIRROR in settings and stored & LOCAL_AUTUMN:
+        refuse()
     if MIRROR in settings and MIRROR_KEY not in stored:
         sys.exit(f"Deployment blocked. The Autumn mirror needs {MIRROR_KEY} stored on the Worker "
                  "(ours/docs/autumn-hosted.md).")

@@ -21,6 +21,7 @@ import { checkoutPlans, standardMode } from './plans.config';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 import { TrialChannelRepository } from '../trial-channels/trial.channel.repository';
 import { enableScheduler } from './autumn/scheduler.fixture';
+import { followed } from './autumn/scheduler';
 import { standardSchedule } from './standard.write';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
@@ -1166,6 +1167,8 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       for (const [key, value] of Object.entries(testMode)) vi.stubEnv(key, value);
       mirrorLog = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
     });
+    // no copy from one test outlives it
+    afterEach(followed);
     // a post saved on its own (no calendar transaction), after its claim
     const schedule = async (org: string) => {
       await plans.claim(org, 'postsScheduled');
@@ -1205,6 +1208,28 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       expect(new Set(calls)).toEqual(new Set(['organization.get', 'plans.list', 'features.list', 'customers.get',
         'customers.get_or_create', 'balances.list', 'balances.create', 'balances.update']));
       expect(errorLog).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('copies one workspace at a time, so copies never crowd the database', async () => {
+      const businesses = [await business(true), await business(true), await business(true)];
+      const { customers } = enableScheduler(businesses[0].org, false, true);
+      const request = globalThis.fetch;
+      let open = 0;
+      let most = 0;
+      vi.stubGlobal('fetch', (async (...args: Parameters<typeof fetch>) => {
+        most = Math.max(most, ++open);
+        try {
+          return await request(...args);
+        } finally {
+          open--;
+        }
+      }) as typeof fetch);
+      await Promise.all(businesses.map((b) => b.overview()));
+      await Promise.all(businesses.map((b) => schedule(b.org)));
+      await followed();
+      expect(most).toBe(1);
+      expect([...customers.values()].map((c) => c.grants[1].usage)).toEqual([1, 1, 1]);
+      expect(warned()).toEqual([]);
     }, 30_000);
 
     it('leaves other workspaces alone, sends nothing while off, and refuses beside a live key', async () => {

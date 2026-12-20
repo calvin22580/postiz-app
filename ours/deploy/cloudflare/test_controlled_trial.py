@@ -678,6 +678,8 @@ esac
                     self.locks(on, {**env, "WORKER_OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY": "am_sk_test_fixture"},
                                stored(mode))
                     self.locks(on, env, stored(mode), "The Autumn mirror needs OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY")
+                    for setting in local:
+                        self.locks(on, env, stored(mode) + key + [{"name": setting}], "configuration refused")
                 else:
                     self.check(on, env, INVENTORY)
                 for value in ["live", "true", ""]:

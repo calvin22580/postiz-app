@@ -43,12 +43,12 @@ async function guarded<T>(
   if (selected(organizationId)) return guardedWrite(db, tx, organizationId, write, exempt, channels);
   // OURS (2026-12-20): a write in a caller's transaction is copied after
   // that commits (CalendarRepository.save). Its own transaction, now.
-  const result = await original(db, tx, organizationId, write, exempt, channels);
+  const result = await checkedWrite(db, tx, organizationId, write, exempt, channels);
   if (!tx) follow(db, organizationId);
   return result;
 }
 
-async function original<T>(
+async function checkedWrite<T>(
   db: Store, tx: Tx | undefined, organizationId: string, write: (client?: Tx) => Promise<T>,
   exempt: (client: Tx) => Promise<boolean>, channels: boolean
 ) {
