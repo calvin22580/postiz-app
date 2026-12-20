@@ -23,11 +23,11 @@ export class ChangePlanDto {
 }
 
 // OURS (2026-12-20): starting Standard through Autumn. The payment method the
-// owner was shown ("card:4242", "type:sepa_debit"), or null for Stripe's
+// owner was shown ("card:visa:4242", "type:sepa_debit"), or null for Stripe's
 // payment page. Nothing is charged if it has changed since.
 export class StartSubscriptionDto {
   @ValidateIf((_, value) => value !== null)
   @IsString()
-  @Matches(/^(card:\d{4}|type:[a-z_]{1,40})$/)
+  @Matches(/^(card:[a-z0-9_]{1,40}:\d{4}|type:[a-z0-9_]{1,40})$/)
   paysWith: string | null;
 }

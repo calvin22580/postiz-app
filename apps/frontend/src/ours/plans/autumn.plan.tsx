@@ -98,6 +98,11 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
 
   // claim: false when the caller already holds it (the cancel dialog)
   const run = async (action: Action, claim = true) => {
+    // the page has moved on (another business, or left)
+    if (!current.current) {
+      running.current = false;
+      return;
+    }
     if (claim) {
       if (running.current) return;
       running.current = true;
@@ -143,6 +148,16 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       done(e instanceof BusinessSwitchedError ? 'Your business has changed. Reload the page.' : failure);
     }
   };
+  // Back from Stripe with the browser's back button: the page is restored
+  // as it was left, mid-action, so free it again.
+  useEffect(() => {
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) done(null);
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, []);
+
   return { busy, message, run, running };
 };
 
@@ -159,21 +174,26 @@ const CurrentPlan: FC<{
   const price = monthly(data);
   const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
+  // when the plan (or the trial) ends if cancelled
+  const ends = periodEnd ?? trialEndsAt;
 
   const cancel = async () => {
     if (running.current) return;
     running.current = true;
-    // the end of the trial, during the trial
-    const ok = await deleteDialog(
-      `Standard stays on until ${periodEnd ? formatDate(periodEnd) : 'the end of this period'} and you won’t be charged again. ` +
-        'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
-      'Cancel my plan',
-      'Cancel Standard?',
-      'Keep my plan',
-      true
-    );
+    let ok = false;
+    try {
+      ok = await deleteDialog(
+        `Standard stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged again. ` +
+          'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
+        'Cancel my plan',
+        'Cancel Standard?',
+        'Keep my plan',
+        true
+      );
+    } finally {
+      if (!ok) running.current = false;
+    }
     if (ok) await run('cancel', false);
-    else running.current = false;
   };
 
   return (
@@ -227,7 +247,7 @@ const CurrentPlan: FC<{
       )}
       {status === 'canceling' && (
         <Notice testId="plan-canceling">
-          Standard ends {periodEnd ? `on ${formatDate(periodEnd)}` : 'at the end of this period'} and you won’t be
+          Standard ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
           charged again. Changed your mind? Keep your plan.
         </Notice>
       )}
@@ -308,7 +328,7 @@ const Invoices: FC<{ data: AutumnPlan }> = ({ data }) => (
           <span className="tabular-nums">{formatDate(invoice.date)}</span>
           <span className="tabular-nums">{money(invoice.minor, invoice.currency, data.pricing.locale)}</span>
           <span className="text-textItemBlur">{INVOICE_STATUS[invoice.status] ?? invoice.status}</span>
-          {invoice.url ? (
+          {isBillingPage(invoice.url) ? (
             <a href={invoice.url} target="_blank" rel="noopener noreferrer" className="underline">
               View
             </a>
@@ -348,7 +368,7 @@ export const AutumnPlanScreen: FC<{
   }, []);
   // Clears the return link once the plan has loaded, so a reload doesn't
   // repeat it (and a failed load keeps it for "Try again").
-  const loaded = !!data;
+  const loaded = !!data && !error;
   useEffect(() => {
     if (returned && loaded) router.replace('/plan');
   }, [returned, loaded, router]);
@@ -385,7 +405,7 @@ export const AutumnPlanScreen: FC<{
               Stripe is in test mode. Use a test card. No real money is taken.
             </Notice>
           )}
-          {returned === 'success' && (
+          {returned === 'success' && (data.status === 'none' || data.status === 'active' || data.status === 'trialing') && (
             <Notice testId="plan-checkout-returned">
               {data.status === 'active'
                 ? 'Thank you. Your payment is confirmed.'

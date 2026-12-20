@@ -68,7 +68,7 @@ describe('Autumn plan screen', () => {
   });
 
   it('names the saved card on the button and sends it back, so only that card is charged', async () => {
-    const saved = { paysWith: 'card:4242', card: { brand: 'visa', last4: '4242' } };
+    const saved = { paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' } };
     request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, ...saved })));
     mount();
     const button = await screen.findByTestId('plan-start');
@@ -76,17 +76,39 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-20', ...saved })));
     fireEvent.click(button);
     expect(text(await screen.findByTestId('plan-renews'))).toContain('paid with your Visa ending 4242');
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:4242"}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:visa:4242"}' });
   });
 
   it('reads the plan again when a change is refused, since it has likely changed', async () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null })));
     mount();
     request.mockResolvedValueOnce(reply({ message: 'Your payment details have changed.' }, 409));
-    request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, paysWith: 'card:1111', card: { brand: 'visa', last4: '1111' } })));
+    request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, paysWith: 'card:visa:1111', card: { brand: 'visa', last4: '1111' } })));
     fireEvent.click(await screen.findByTestId('plan-start'));
     expect(text(await screen.findByTestId('plan-action-message'))).toContain('Your payment details have changed.');
     await waitFor(() => expect(text(screen.getByTestId('plan-start'))).toContain('Visa ending 1111'));
+  });
+
+  it('names a saved payment method that isn’t a card without inventing details', async () => {
+    request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, paysWith: 'type:sepa_debit' })));
+    mount();
+    expect(text(await screen.findByTestId('plan-start'))).toBe('Pay £29 a month with your saved payment method');
+  });
+
+  it('tells a team member who isn’t an admin who adds the card', async () => {
+    request.mockResolvedValueOnce(reply(plan({ canManage: false })));
+    mount();
+    expect(text(await screen.findByTestId('plan-trial'))).toContain('an admin of your team adds a card');
+    expect(screen.queryByTestId('plan-add-card')).toBeNull();
+  });
+
+  it('sends an unpaid plan to the billing page only', async () => {
+    request.mockResolvedValueOnce(reply(plan({ status: 'past_due', trialEndsAt: null, periodEnd: '2027-01-19' })));
+    mount();
+    expect(await screen.findByTestId('plan-past-due')).toBeTruthy();
+    expect(screen.getByTestId('plan-manage-billing')).toBeTruthy();
+    expect(screen.queryByTestId('plan-start')).toBeNull();
+    expect(screen.queryByTestId('plan-cancel')).toBeNull();
   });
 
   it('offers no checkout or card page while new plans are switched off', async () => {
@@ -106,7 +128,7 @@ describe('Autumn plan screen', () => {
   });
 
   it('says which card pays after the trial, in British dates and pounds', async () => {
-    request.mockResolvedValueOnce(reply(plan({ paysWith: 'card:4242', card: { brand: 'visa', last4: '4242' } })));
+    request.mockResolvedValueOnce(reply(plan({ paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' } })));
     mount();
     expect(text(await screen.findByTestId('plan-trial'))).toContain(
       'Then Standard continues at £29 a month, paid with your Visa ending 4242.'
@@ -143,7 +165,7 @@ describe('Autumn plan screen', () => {
 
   it('lists invoices for admins and never sends anyone to a page that is not https', async () => {
     request.mockResolvedValueOnce(reply(plan({
-      status: 'active', paysWith: 'card:4242', card: { brand: 'visa', last4: '4242' },
+      status: 'active', paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' },
       invoices: [{ id: 'in_1', date: '2026-12-19', minor: 2900, currency: 'GBP', status: 'paid', url: 'https://invoice.stripe.com/i/1' }],
     })));
     mount();

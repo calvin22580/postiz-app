@@ -53,13 +53,17 @@ const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/
 const day = (date: Date | null) => (date ? dayjs(date).tz(captionTimezone()).format('YYYY-MM-DD') : null);
 const refused = (message: string) => new HttpException(message, 409);
 
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'other';
+
 // The payment method Autumn charges: the default one, or the only one.
 const savedMethod = (customer: AutumnBillingCustomer) => {
   const methods = customer.payment_methods;
   const method = methods.find((m) => m.is_default) ?? (methods.length === 1 ? methods[0] : undefined);
   if (!method) return null;
   return {
-    key: method.card ? `card:${method.card.last4}` : `type:${method.type.toLowerCase().replace(/[^a-z_]/g, '').slice(0, 40)}`,
+    key: method.card
+      ? `card:${slug(method.card.brand)}:${method.card.last4}`
+      : `type:${slug(method.type)}`,
     card: method.card ? { brand: method.card.brand, last4: method.card.last4 } : null,
   };
 };
@@ -100,6 +104,9 @@ export class AutumnSubscription {
       if (plan.status === 'none') {
         if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
         const reply = await autumn.checkout(organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
+        if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
+          throw refused('Your payment is being processed. Your plan updates here once it’s confirmed, so please don’t pay again.');
+        }
         if (!reply.payment_url && reply.required_action) {
           throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
         }

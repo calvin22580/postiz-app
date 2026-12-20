@@ -37,8 +37,8 @@ describe('PlanController Autumn routes', () => {
     const { controller, subscription } = setup();
     await controller.getSubscription(member);
     expect(subscription.overview).toHaveBeenCalledWith('org-1', false);
-    await controller.startSubscription(admin, { paysWith: 'card:4242' });
-    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:4242');
+    await controller.startSubscription(admin, { paysWith: 'card:visa:4242' });
+    expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242');
     await controller.cancelSubscription(admin);
     await controller.resumeSubscription(admin);
     expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);

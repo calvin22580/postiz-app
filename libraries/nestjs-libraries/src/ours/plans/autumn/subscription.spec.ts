@@ -131,7 +131,7 @@ describe('AutumnSubscription.overview', () => {
       organizationId: org, mode: 'autumn', status: 'trialing', current: true, testPayments: true,
       trialEndsAt: '2027-01-03', trialUsed: true, channels: 5,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: 'GBP' }, card: { brand: 'visa', last4: '4242' },
-      paysWith: 'card:4242', salesOpen: true,
+      paysWith: 'card:visa:4242', salesOpen: true,
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
     expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19' });
@@ -191,17 +191,27 @@ describe('AutumnSubscription changes', () => {
     const { subscription } = service();
     request.mockImplementation(async () => reply(customer([], { payment_methods: [visa] })));
     await expect(subscription.start(org, true, null)).rejects.toMatchObject({ status: 409 });
-    await expect(subscription.start(org, true, 'card:1111')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, 'card:visa:1111')).rejects.toMatchObject({ status: 409 });
     const other = { type: 'sepa_debit', is_default: true, card: null };
     request.mockReset().mockResolvedValue(reply(customer([], { payment_methods: [other, { ...visa, is_default: false }] })));
-    await expect(subscription.start(org, true, 'card:4242')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, 'card:visa:4242')).rejects.toMatchObject({ status: 409 });
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
 
     request.mockReset()
       .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa] })))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([paid()], { payment_methods: [visa] })));
-    expect(await subscription.start(org, true, 'card:4242')).toMatchObject({ status: 'active', paysWith: 'card:4242' });
+    expect(await subscription.start(org, true, 'card:visa:4242')).toMatchObject({ status: 'active', paysWith: 'card:visa:4242' });
+  });
+
+  it('asks not to pay again while a payment is still processing', async () => {
+    const { subscription } = service();
+    request
+      .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa] })))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null, required_action: { code: 'payment_processing', reason: 'x' } }));
+    await expect(subscription.start(org, true, 'card:visa:4242')).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining('don’t pay again'),
+    });
   });
 
   it('says so when a saved card is declined', async () => {
@@ -209,7 +219,7 @@ describe('AutumnSubscription changes', () => {
     request
       .mockResolvedValueOnce(reply(customer([], { payment_methods: [visa] })))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null, required_action: { code: 'payment_failed', reason: 'x' } }));
-    await expect(subscription.start(org, true, 'card:4242')).rejects.toMatchObject({
+    await expect(subscription.start(org, true, 'card:visa:4242')).rejects.toMatchObject({
       status: 409, message: expect.stringContaining('couldn’t be charged'),
     });
   });
