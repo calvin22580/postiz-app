@@ -76,4 +76,23 @@ describe('ChannelLimitGuard page picker save', () => {
       )
     ).rejects.toBeInstanceOf(HttpException);
   });
+
+  // Express routes ignore letter case and a trailing slash, and so does the guard.
+  it('checks the page save and the connection link whatever the URL casing', async () => {
+    for (const path of ['/integrations/PROVIDER/int-1/Connect', '/integrations/provider/int-1/connect/']) {
+      const { guard, planService } = makeGuard();
+      await guard.canActivate(
+        context({ method: 'POST', path, org: { id: 'org-1' }, body: { pages: [{ id: 'a' }, { id: 'b' }] } })
+      );
+      expect(planService.assertCanAddChannel, path).toHaveBeenCalledWith('org-1', undefined, 1);
+    }
+    for (const path of ['/integrations/public/CONNECT/tok-1', '/integrations/public/connect/tok-1/']) {
+      const planService = { assertCanAddChannel: vi.fn().mockResolvedValue(undefined) };
+      const integrations = { getConnectLinkOrganization: vi.fn().mockResolvedValue('org-3') };
+      const guard = new ChannelLimitGuard({ get: vi.fn().mockReturnValue([]) } as any, planService as any, integrations as any);
+      await guard.canActivate(context({ method: 'POST', path, body: {} }));
+      expect(integrations.getConnectLinkOrganization, path).toHaveBeenCalledWith('tok-1');
+      expect(planService.assertCanAddChannel, path).toHaveBeenCalledWith('org-3');
+    }
+  });
 });
