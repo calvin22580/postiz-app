@@ -32,6 +32,8 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => state.fetch,
 }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
+  // billing doesn't go through Autumn in these tests (autumn.plan.spec.ts)
+  useAutumnPlan: () => ({ data: null }),
   usePlanOverview: (_orgId: string, refreshInterval?: unknown) => {
     state.refreshInterval = refreshInterval;
     return { data: state.overview ?? undefined, mutate: state.mutate };

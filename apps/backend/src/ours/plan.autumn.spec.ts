@@ -54,7 +54,7 @@ function setup(status: AutumnSnapshot['status'] = 'trial') {
   };
   const channels = { getIntegrationsList: async () => [{ id: 'sbx', providerIdentifier: 'sandbox' }] };
   const plans = new PlanService(repo as never, channels as never);
-  return { plans, controller: new PlanController(plans), repo, provider, channels };
+  return { plans, controller: new PlanController(plans, {} as never), repo, provider, channels };
 }
 
 beforeEach(() => {

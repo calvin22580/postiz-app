@@ -8,9 +8,11 @@ import type { Feature, Plan } from 'atmn';
 export const STANDARD_MONTHLY = 29;
 export const STANDARD_CURRENCIES = ['eur', 'usd'] as const;
 
-// The free trial: no card, and when it ends unpaid the plan is removed, so
-// access stops (onEnd 'revert'). One trial per business is enforced by the
-// customer's fingerprint, set by the app when it creates the customer.
+// The free trial: no card to start. A card saved during the trial pays for
+// Standard when it ends; with no card the trial just ends and access stops
+// (onEnd 'bill', Autumn's documented behaviour for a no-card trial; checked
+// again in the rehearsal before live). One trial per business: the app keeps
+// to one per sign-up address (ours/plans/autumn/customers.ts).
 export const TRIAL_DAYS = 14;
 
 export const STANDARD_CHANNELS = 5;
@@ -37,7 +39,7 @@ export const standard: Plan = {
     interval: 'month',
     additionalCurrencies: STANDARD_CURRENCIES.map((currency) => ({ currency, amount: STANDARD_MONTHLY })),
   },
-  freeTrial: { durationLength: TRIAL_DAYS, durationType: 'day', cardRequired: false, onEnd: 'revert' },
+  freeTrial: { durationLength: TRIAL_DAYS, durationType: 'day', cardRequired: false, onEnd: 'bill' },
   items: [
     { featureId: 'channels', included: STANDARD_CHANNELS },
     { featureId: 'posts_scheduled', included: STANDARD_POSTS_PER_MONTH, reset: { interval: 'month' } },

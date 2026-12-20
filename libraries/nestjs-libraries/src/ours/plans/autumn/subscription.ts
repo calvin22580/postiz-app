@@ -1,0 +1,250 @@
+// OURS (2026-12-20): the plan screen with Autumn (OURS_BILLING_MODE=autumn,
+// ours/docs/autumn-billing.md): the workspace's plan, its saved card and
+// invoices, and what an admin can do about them. Stripe's own pages take the
+// card details; nothing here charges or refunds by itself.
+import { HttpException, Injectable } from '@nestjs/common';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { pricingDisplay, trialOnlyMode } from '../plans.config';
+import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID } from './client';
+import { AutumnCustomers, AutumnPlanState, planState } from './customers';
+import { AutumnRepository } from './autumn.repository';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+// ours/autumn/catalogue.ts STANDARD_MONTHLY, in minor units: the same amount
+// in each currency we sell in (catalogue.spec.ts checks they match).
+export const STANDARD_MONTHLY_MINOR = 2900;
+// Autumn's default currency for this organisation, used until the customer has one.
+const DEFAULT_CURRENCY = 'gbp';
+
+export type AutumnPlanStatus = AutumnPlanState['status'] | 'setting-up' | 'unavailable';
+
+export type AutumnPlanView = {
+  organizationId: string;
+  mode: 'autumn';
+  canManage: boolean;
+  // a test key: Stripe's test mode, no real money
+  testPayments: boolean;
+  status: AutumnPlanStatus;
+  // false: the sales-off switch (OURS_TRIAL_ONLY) is on, so no checkout or card
+  salesOpen: boolean;
+  // false: Autumn couldn't be reached, so this is the last saved copy
+  current: boolean;
+  // calendar dates (YYYY-MM-DD) in the app's time zone
+  trialEndsAt: string | null;
+  periodEnd: string | null;
+  trialUsed: boolean;
+  price: { minor: number; currency: string };
+  pricing: { locale: string; vatRegistered: boolean; vatRate: number };
+  channels: number | null;
+  // admins only. The payment method Autumn would charge: its key, sent back
+  // with "start" so nothing is charged if it changed, and for a card its
+  // brand and last four digits, nothing else.
+  paysWith: string | null;
+  card: { brand: string; last4: string } | null;
+  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
+};
+
+const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}${path}`;
+const day = (date: Date | null) => (date ? dayjs(date).tz(captionTimezone()).format('YYYY-MM-DD') : null);
+const refused = (message: string) => new HttpException(message, 409);
+
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'other';
+
+// The payment method Autumn charges: the default one, or the only one.
+const savedMethod = (customer: AutumnBillingCustomer) => {
+  const methods = customer.payment_methods;
+  const method = methods.find((m) => m.is_default) ?? (methods.length === 1 ? methods[0] : undefined);
+  if (!method) return null;
+  return {
+    key: method.card
+      ? `card:${slug(method.card.brand)}:${method.card.last4}`
+      : `type:${slug(method.type)}`,
+    card: method.card ? { brand: method.card.brand, last4: method.card.last4 } : null,
+  };
+};
+const CHANGED = 'Your payment details have changed. Check them below and try again.';
+
+@Injectable()
+export class AutumnSubscription {
+  // one change at a time per workspace in this process; Autumn refuses a
+  // second plan for the same customer anyway
+  private readonly busy = new Set<string>();
+
+  constructor(private repository: AutumnRepository, private customers: AutumnCustomers) {}
+
+  // Never throws for Autumn being away: shows the saved copy instead.
+  async overview(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
+    let row = await this.repository.find(organizationId);
+    // Just signed up: set it up now rather than at the next sweep.
+    if (row?.state === 'pending' && (await this.customers.create(organizationId))) {
+      row = await this.repository.find(organizationId);
+    }
+    if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row ? 'setting-up' : 'unavailable');
+    try {
+      return await this.fresh(organizationId, canManage);
+    } catch (e) {
+      if (!(e instanceof AutumnUnavailable)) throw e;
+      return this.saved(organizationId, canManage);
+    }
+  }
+
+  // No plan: Stripe's payment page. In the free trial: Stripe's page for
+  // saving a card, which pays for Standard when the trial ends.
+  // paysWith: the payment method the owner was shown (AutumnPlanView), so a
+  // card saved elsewhere since is never charged without them seeing it.
+  async start(organizationId: string, canManage: boolean, paysWith: string | null = null) {
+    return this.change(organizationId, canManage, async (customer, plan) => {
+      if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
+      const method = savedMethod(customer);
+      if (plan.status === 'none') {
+        if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
+        const reply = await autumn.checkout(organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
+        if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
+          throw refused('Your payment is being processed. Your plan updates here once it’s confirmed, so please don’t pay again.');
+        }
+        if (!reply.payment_url && reply.required_action) {
+          throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
+        }
+        return reply.payment_url ?? undefined;
+      }
+      if (plan.status === 'trialing') {
+        if (method) throw refused('Your card is saved. Standard starts when your free trial ends.');
+        return autumn.setupPayment(organizationId, appUrl('/plan?billing=updated'));
+      }
+      if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
+      if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
+      throw refused('You already have Standard.');
+    });
+  }
+
+  // Ends the plan when the period already paid for (or the trial) ends.
+  async cancel(organizationId: string, canManage: boolean) {
+    return this.change(organizationId, canManage, async (_customer, plan) => {
+      if (plan.status !== 'trialing' && plan.status !== 'active') throw refused('There’s no plan to cancel.');
+      await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+      return undefined;
+    });
+  }
+
+  // Takes a cancellation back before it happens.
+  async resume(organizationId: string, canManage: boolean) {
+    return this.change(organizationId, canManage, async (_customer, plan) => {
+      if (plan.status !== 'canceling') throw refused('Your plan isn’t set to end.');
+      await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'uncancel');
+      return undefined;
+    });
+  }
+
+  // Stripe's billing page: cards, invoices and cancelling.
+  async portal(organizationId: string, canManage: boolean) {
+    if (!canManage) throw new HttpException('Only an admin of your team can manage billing.', 403);
+    const row = await this.repository.find(organizationId);
+    if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
+    return { url: await autumn.portal(organizationId, appUrl('/plan?billing=updated')) };
+  }
+
+  private async change(
+    organizationId: string,
+    canManage: boolean,
+    work: (customer: AutumnBillingCustomer, plan: AutumnPlanState) => Promise<string | undefined>
+  ): Promise<AutumnPlanView & { redirect?: string }> {
+    if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
+    if (this.busy.has(organizationId)) throw refused('We’re already changing your plan. Please wait a moment.');
+    this.busy.add(organizationId);
+    try {
+      const row = await this.repository.find(organizationId);
+      if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
+      const customer = await autumn.billingCustomer(organizationId);
+      const redirect = await work(customer, planState(customer));
+      // Off to Stripe: nothing has changed yet, so no second read.
+      if (redirect) return { ...(await this.fresh(organizationId, canManage, customer)), redirect };
+      try {
+        return await this.fresh(organizationId, canManage);
+      } catch (e) {
+        // The change went through; only reading it back failed.
+        if (!(e instanceof AutumnUnavailable)) throw e;
+        return this.saved(organizationId, canManage);
+      }
+    } finally {
+      this.busy.delete(organizationId);
+    }
+  }
+
+  // Reads Autumn (unless just read) and saves the plan to the local copy.
+  // Cards and invoices are only read for admins.
+  private async fresh(
+    organizationId: string, canManage: boolean, read?: AutumnBillingCustomer
+  ): Promise<AutumnPlanView> {
+    const customer: AutumnCustomer | AutumnBillingCustomer =
+      read ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
+    const plan = planState(customer);
+    await this.repository.save(organizationId, plan);
+    const view = this.view(organizationId, canManage, plan.status, plan);
+    view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
+    if (canManage && 'payment_methods' in customer) {
+      const method = savedMethod(customer);
+      view.paysWith = method?.key ?? null;
+      view.card = method?.card ?? null;
+      view.invoices = customer.invoices
+        .filter((i) => i.plan_ids.includes(STANDARD_PLAN_ID) && i.status !== 'draft')
+        .sort((a, b) => b.created_at - a.created_at)
+        .slice(0, 24)
+        .map((i) => ({
+          id: i.stripe_id,
+          date: day(new Date(i.created_at))!,
+          minor: Math.round(i.total * 100),
+          currency: i.currency.toUpperCase(),
+          status: i.status,
+          url: isBillingPage(i.hosted_invoice_url) ? i.hosted_invoice_url : null,
+        }));
+    }
+    return view;
+  }
+
+  // The last saved copy, marked out of date: Autumn couldn't be reached.
+  private async saved(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
+    const row = await this.repository.find(organizationId);
+    if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row ? 'setting-up' : 'unavailable');
+    const plan: AutumnPlanState = {
+      planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
+      periodEnd: row.periodEnd, currency: row.currency,
+      balances: (row.balances ?? {}) as AutumnPlanState['balances'],
+    };
+    return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint };
+  }
+
+  private view(
+    organizationId: string, canManage: boolean, status: AutumnPlanStatus, plan?: AutumnPlanState
+  ): AutumnPlanView {
+    const { locale, vatRegistered, vatRate } = pricingDisplay();
+    let testPayments = false;
+    try {
+      testPayments = autumnKey().env === 'sandbox';
+    } catch {
+      // no usable key: nothing can be paid either way
+    }
+    return {
+      organizationId,
+      mode: 'autumn',
+      canManage,
+      testPayments,
+      status,
+      salesOpen: !trialOnlyMode(),
+      current: true,
+      trialEndsAt: day(plan?.trialEndsAt ?? null),
+      periodEnd: day(plan?.periodEnd ?? null),
+      trialUsed: false,
+      price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
+      pricing: { locale, vatRegistered, vatRate },
+      channels: plan?.balances.channels?.granted ?? null,
+      paysWith: null,
+      card: null,
+      invoices: [],
+    };
+  }
+}
