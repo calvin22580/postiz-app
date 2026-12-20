@@ -1,11 +1,9 @@
 # Legal wording for email campaigns (EM5): draft, not live
 
-<!-- OURS (2026-12-20): drafted for launch planning. Not on any page. -->
-
 Email campaigns (EM1 to EM3) were built in PR 39, which was closed unmerged on
 19/12/2026 with its branch (`claude/project-thread-zgs2ps`) kept. Nothing below
-is on the live pages, because the feature is not in `main`: the privacy policy
-must describe only what the service really does. If email campaigns come back,
+is on the live pages, because the feature is closed and may never ship. If
+email campaigns come back,
 paste these into the legal components in the same pull request that switches
 sending on, then run `node ours/site/build-pages.mjs`.
 

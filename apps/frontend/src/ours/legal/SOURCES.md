@@ -36,15 +36,17 @@ feature is not in `main`.
 | Cloudflare (Containers, R2, Email Sending) | Yes | Privacy s.6 |
 | PlanetScale (database, London) | Yes | Privacy s.6 |
 | Temporal Cloud (London) | Yes | Privacy s.6 |
+| AI assistant apps the owner connects (Claude, ChatGPT, Le Chat and others) | Yes, since 10/12/2026 | Privacy s.2, s.3, s.5, s.6, s.8: separate controllers acting on the owner's direction, not our providers. Check Meta, LinkedIn and Google rules on passing platform data on (open point) |
 | Anthropic | Yes once `ANTHROPIC_API_KEY` is back on the Worker (removed 19/12/2026; AI uses its demo fallback meanwhile) | Privacy s.4, s.6 |
 | Stripe | Yes (sandbox; live after Calvin's go) | Privacy s.2 "Payments", s.6 |
 | Google Gemini API (photo touch-ups) | No: PR 54 unmerged, no key | Privacy s.2, s.4, s.6 (live since 11/12/2026, ahead of the feature) |
 | DataForSEO ("Searches that matter") | No: `OURS_SEARCH_REPORT` off, no account | Privacy s.2, s.6 |
-| PostHog (EU) | No: PR 141 unmerged, no key | PR 141 carries its own wording (s.2, s.3, s.6, s.8, s.11) |
+| PostHog (EU) | No: PR 141 unmerged, no key | PR 141 carries its own wording (s.2, s.3, s.6, s.8, s.11). When it merges, update this row and the analytics row below (141 rewrites s.11) |
 | Autumn (entitlements) | No: code accepts only a test key on a local backend, and sends pseudonymous ids with no name or email | Not listed. Add a row before Autumn runs on the hosted app |
 | Amazon SES (email campaigns) | No: PR 39 closed | Draft in `ours/docs/legal-email-campaigns-draft.md` |
 | OpenAI | No: only upstream's AI helper and features use it, and only when `OPENAI_API_KEY` is set (it is not). ChatGPT reaches us only as an assistant app the owner connects | Connected assistants: privacy s.2, s.6. Add OpenAI as a provider before setting `OPENAI_API_KEY` |
 | CopilotKit / Segment / Mastra telemetry | No: off by `COPILOTKIT_TELEMETRY_DISABLED` and `MASTRA_TELEMETRY_DISABLED` (PR 142), and the helper only runs with `OPENAI_API_KEY` | Nothing to add while both stay set |
+| Short-link services (Dub, Short.io, Kutt, LinkDrip) | No: off unless `DUB_TOKEN`, `SHORT_IO_SECRET_KEY`, `KUTT_API_KEY` or `LINK_DRIP_API_KEY` is set. The connector could send post links to one if set | Add a provider row before setting any of them |
 | Redis | Runs inside our own container (`redis://localhost`), not a provider | Not a provider |
 | Plausible, Dub, Facebook pixel, Google Tag Manager, Datafast, Sentry | No: off unless their variables are set (`STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub, so keep it unset) | Privacy s.11 says no third-party analytics |
 
@@ -109,8 +111,8 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 3. Done (16/11/2026, widened 11/12/2026): disconnecting a channel erases its tokens, handle, name, platform account id, stored picture and its posts' platform links and results straight after the disconnect. Only an md5 hash of the login id stays, for upstream's free-trial check. One leftover: picture files of channels erased before 11/12/2026, or of deleted accounts, stay in storage unlinked (see `ours/README.md` "Deleting data").
 4. LinkedIn's Data Storage Requirements limit how long member profile data (24 hours) and social activity (48 hours) may be cached. Check what upstream stores for LinkedIn channels before the LinkedIn review.
 5. Done (Stripe is in the policy; analytics consent is PR 141). Keep `STRIPE_PUBLISHABLE_KEY` unset, because it turns on Plausible and Dub.
-9. When live sales open, set `paidPlans` to true in `legal.defaults.json` in the same pull request (`ours/docs/stripe-rollout.md`, "Live on" step 4), and rebuild the site copies.
-10. Name the Stripe entity on the live account's agreement in s.6 if it is not Stripe Payments UK, Ltd. (the live Kanosena Stripe account does not exist yet).
 6. Sign LinkedIn's Data Processing Agreement (API Terms s.4.6) and check the AI provider's terms meet LinkedIn's AI policy s.V.
 7. Consider an online complaint form as well as email (DUAA 2025 asks controllers to make complaining easy).
 8. The privacy policy names the Gemini API provider as "Google" because the Gemini API terms leave the contracting entity to Google Cloud's terms. Once the paid Gemini key's Cloud billing account exists, name the entity on its invoices (for a UK billing account, normally Google Cloud EMEA Limited).
+9. When live sales open, set `paidPlans` to true in `legal.defaults.json` in the same pull request (`ours/docs/stripe-rollout.md`, "Live on" step 4), and rebuild the site copies.
+10. Name the Stripe entity on the live account's agreement in s.6 if it is not Stripe Payments UK, Ltd. (the live Kanosena Stripe account does not exist yet).

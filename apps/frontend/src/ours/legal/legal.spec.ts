@@ -23,6 +23,7 @@ const complete: Record<string, string> = {
   NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE: '02/12/2026',
   NEXT_PUBLIC_LEGAL_IN_FORCE: 'true',
   NEXT_PUBLIC_LEGAL_REVIEWED: 'true',
+  NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true',
 };
 
 const render = (page: FC<{ facts: LegalFacts }>, facts: LegalFacts) =>
@@ -54,6 +55,7 @@ describe('legal facts', () => {
     expect(missingFacts(facts)).toEqual([]);
     expect(facts.contactEmail).toBe('privacy@example.co.uk');
     expect(facts.reviewed).toBe(true);
+    expect(facts.paidPlans).toBe(true);
     expect(facts.effectiveDate).toBe('02/12/2026');
   });
 });
@@ -390,7 +392,7 @@ describe('platforms on the About page and in the terms', () => {
   it('says in the terms which platforms are available now', () => {
     const html = render(TermsOfService, facts);
     // the app's own list is the source; the terms never name a fixed set
-    expect(html).toContain('The app shows which platforms you can connect today');
+    expect(html).toContain('The app lists the platforms you can choose');
     expect(html).not.toContain('Facebook and Instagram are available now');
     expect(html).not.toContain('Facebook, Instagram, LinkedIn and Google Business Profile accounts you connect');
   });
@@ -435,6 +437,8 @@ describe('launch wording', () => {
     expect(html).toContain('With the AI assistant apps you connect,');
     expect(html).toContain('as a separate controller, not as our service provider');
     expect(html).toContain('Counts of recent sign-in attempts');
+    expect(html).toContain('Let the AI assistant apps you connect read your account');
+    expect(html).toContain('and to the AI assistant apps you connect, at your');
     expect(html).toContain('15 minutes');
     expect(html).toContain('Stripe also asks for your billing address');
     expect(html).toContain('the currency you pay in');
@@ -459,6 +463,7 @@ describe('launch wording', () => {
     expect(on).toContain('renews automatically each month until you cancel it');
     expect(on).toContain('Card, invoices and cancelling');
     expect(on).toContain('at least 30 days before a price change');
+    expect(on).toContain('still try to publish posts you have');
     // the price itself lives on the Plan page, never in the terms
     expect(on).not.toMatch(/[£€$]\d+/);
   });

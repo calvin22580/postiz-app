@@ -462,15 +462,17 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    app starts and `/plan` offers no Standard checkout.
 4. Open live sales: in `vars` add `"OURS_STANDARD_LIVE_SALES": "true"` and
    change `"OURS_TRIAL_ONLY"` to `"false"`. In the same pull request set
-   `"paidPlans": true` in `apps/frontend/src/ours/legal/legal.defaults.json`
-   (the terms' paid-plan section), run `node ours/site/build-pages.mjs` and
-   commit its output. Merge, then
+   `"paidPlans": true` and today's `lastUpdated` in
+   `apps/frontend/src/ours/legal/legal.defaults.json` (the terms' paid-plan
+   section), run `node ours/site/build-pages.mjs` and commit its output.
+   Merge, then
 
    ```bash
    STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
    ```
 
-   It must print `Release gate passed: standard-live-sales`. Then sign in as
+   It must print `Release gate passed: standard-live-sales`. Deploy the
+   kanosena.com site too (`ours/site/README.md`), so its terms match. Then sign in as
    a pilot business and open `/plan`: it must offer Standard at 29 in its
    currency with no
    "Test payments" notice. If it shows the notice or no offer, close sales at

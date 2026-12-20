@@ -39,9 +39,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           {name} reads your business&apos;s public website, builds a business
           profile from it, drafts social media posts from that profile, and
           publishes the posts you approve to the social media accounts you
-          connect, at the times you choose. The app shows which platforms you
-          can connect today. Others, such as LinkedIn and Google Business
-          Profile, become available once each platform has approved {name}.
+          connect, at the times you choose. The app lists the platforms you
+          can choose. Some, such as LinkedIn and Google Business Profile, may
+          not work for every account until that platform has approved {name}.
         </p>
         <p>
           Any test or sandbox channel in {name} is labelled as such. Posts to a
@@ -275,7 +275,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
               </li>
               <li>
                 If a payment fails, is refunded or is disputed, you cannot
-                schedule new posts until the plan is paid for again.
+                schedule new posts or connect new channels until the plan is
+                paid for again, at the latest from the end of the period that
+                payment covered. We will still try to publish posts you have
+                already scheduled, unless you cancel them.
               </li>
               <li>
                 Because {name} is a service for businesses, payments are not
