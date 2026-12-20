@@ -1215,6 +1215,8 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       const { customers } = enableScheduler(b.org, false, true);
       await b.overview();
       await vi.waitFor(() => expect(customers.size).toBe(1), within);
+      // the first copy finishes before the claims, so neither races it
+      await followed();
       const [trial] = customers.values();
       await plans.claim(b.org, 'postsScheduled');
       const spare = await plans.claim(b.org, 'postsScheduled');
