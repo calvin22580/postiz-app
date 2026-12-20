@@ -39,9 +39,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           {name} reads your business&apos;s public website, builds a business
           profile from it, drafts social media posts from that profile, and
           publishes the posts you approve to the social media accounts you
-          connect, at the times you choose. Facebook and Instagram are
-          available now; LinkedIn, Google Business Profile and other platforms
-          become available once each platform has approved {name}.
+          connect, at the times you choose. The app shows which platforms you
+          can connect today. Others, such as LinkedIn and Google Business
+          Profile, become available once each platform has approved {name}.
         </p>
         <p>
           Any test or sandbox channel in {name} is labelled as such. Posts to a
@@ -250,12 +250,53 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           writing and scheduling new posts pause. Any posts you have already
           scheduled still go out unless you cancel them.
         </p>
-        <p>
-          Paid plans are not currently available to new customers. Prices
-          shown for new plans are provisional. We will not charge you for a
-          new plan without first showing you the price and terms and getting
-          your separate agreement.
-        </p>
+        {facts.paidPlans ? (
+          <>
+            <p>
+              To keep using {name} after the trial, you subscribe to a paid
+              plan. Before you pay, the Plan page shows the plan&apos;s price,
+              the currency you will pay in, whether VAT is added and what the
+              plan includes. Stripe takes the payments for us.
+            </p>
+            <List>
+              <li>
+                Plans are paid monthly in advance. Your plan renews
+                automatically each month until you cancel it.
+              </li>
+              <li>
+                You pay in the currency shown when you first subscribe, and
+                later payments stay in that currency.
+              </li>
+              <li>
+                You can cancel at any time from &quot;Card, invoices and
+                cancelling&quot; on the Plan page. Your plan then runs to the
+                end of the month you have paid for, and you will not be
+                charged again.
+              </li>
+              <li>
+                If a payment fails, is refunded or is disputed, you cannot
+                schedule new posts until the plan is paid for again.
+              </li>
+              <li>
+                Because {name} is a service for businesses, payments are not
+                refundable, except where we charged you by mistake or the law
+                says otherwise. If you think a charge is wrong, email {email}{' '}
+                within 30 days of it.
+              </li>
+              <li>
+                We will email you at least 30 days before a price change
+                affects your plan, so you can cancel before it does.
+              </li>
+            </List>
+          </>
+        ) : (
+          <p>
+            Paid plans are not currently available to new customers. Prices
+            shown for new plans are provisional. We will not charge you for a
+            new plan without first showing you the price and terms and getting
+            your separate agreement.
+          </p>
+        )}
       </Section>
 
       <Section id="availability" title="9. Availability and changes">
@@ -287,8 +328,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>
             <strong>What we do with it:</strong> storing it, drafting and
             checking posts with AI, learning from your changes how you like
-            posts written, touching up photos you choose, and publishing what
-            you approve to the accounts you connect;
+            posts written, touching up photos you choose, publishing what
+            you approve to the accounts you connect, and passing it to the AI
+            assistant apps you connect, with the permissions you allow;
           </li>
           <li>
             <strong>Kinds of personal data:</strong> names, photos, contact

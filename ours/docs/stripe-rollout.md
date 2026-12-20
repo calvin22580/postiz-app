@@ -461,7 +461,10 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    merge, `pnpm run deploy`. It must print `standard-recognise`. Check the
    app starts and `/plan` offers no Standard checkout.
 4. Open live sales: in `vars` add `"OURS_STANDARD_LIVE_SALES": "true"` and
-   change `"OURS_TRIAL_ONLY"` to `"false"`, merge, then
+   change `"OURS_TRIAL_ONLY"` to `"false"`. In the same pull request set
+   `"paidPlans": true` in `apps/frontend/src/ours/legal/legal.defaults.json`
+   (the terms' paid-plan section), run `node ours/site/build-pages.mjs` and
+   commit its output. Merge, then
 
    ```bash
    STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
@@ -639,7 +642,8 @@ organisation id, Stripe test customer and subscription ids in the QA run.
    `first-five+standard-recognise`). The customer signs up and uses the
    14-day trial. Check their markers as in rehearsal step 2.
 4. Live sales on, admission still on: add `"OURS_STANDARD_LIVE_SALES": "true"`
-   and set `"OURS_TRIAL_ONLY": "false"`, merge, then
+   and set `"OURS_TRIAL_ONLY": "false"`, with the terms' `"paidPlans": true`
+   as in "Live on" step 4, merge, then
 
    ```bash
    FIRST_FIVE_CONFIRMED=true STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
