@@ -6,8 +6,9 @@
 //
 // Rows that other rows point at are scrubbed, not deleted, so no upstream
 // foreign key can block the erasure. Every write is scoped to one
-// organisation; only the two "which ones still need erasing" lookups look
-// across organisations, because they run as a system sweep.
+// organisation; only the two "which ones still need erasing" lookups and the
+// check that no other organisation uses a file look across organisations,
+// because they run as a system sweep.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
@@ -166,6 +167,51 @@ export class ErasureRepository {
       ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
     ].filter((path): path is string => !!path);
     return [...new Set(paths)];
+  }
+
+  // Which of these stored files another organisation still points at, so
+  // erasing one organisation never removes a file someone else uses. Only the
+  // matching paths come back, nothing else from those rows.
+  async filesUsedElsewhere(orgId: string, paths: string[]) {
+    const used = new Set<string>();
+    for (let i = 0; i < paths.length; i += 500) {
+      const batch = paths.slice(i, i + 500);
+      const other = { not: orgId };
+      const [media, drafts, clippings, clips, channels] = await Promise.all([
+        this._upstream.model.media.findMany({
+          where: { organizationId: other, OR: [{ path: { in: batch } }, { thumbnail: { in: batch } }] },
+          select: { path: true, thumbnail: true },
+        }),
+        this._ours.model.oursCaptionDraft.findMany({
+          where: { organizationId: other, graphicPath: { in: batch } },
+          select: { graphicPath: true },
+        }),
+        this._upstream.model.clipping.findMany({
+          where: { organizationId: other, thumbnail: { in: batch } },
+          select: { thumbnail: true },
+        }),
+        this._upstream.model.clippingClip.findMany({
+          where: { clipping: { organizationId: other }, OR: [{ path: { in: batch } }, { thumbnail: { in: batch } }] },
+          select: { path: true, thumbnail: true },
+        }),
+        this._upstream.model.integration.findMany({
+          where: { organizationId: other, picture: { in: batch } },
+          select: { picture: true },
+        }),
+      ]);
+      for (const path of [
+        ...media.flatMap((item) => [item.path, item.thumbnail]),
+        ...drafts.map((draft) => draft.graphicPath),
+        ...clippings.map((clipping) => clipping.thumbnail),
+        ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
+        ...channels.map((channel) => channel.picture),
+      ]) {
+        if (path && batch.includes(path)) {
+          used.add(path);
+        }
+      }
+    }
+    return used;
   }
 
   // A disconnected channel, while it is still disconnected.

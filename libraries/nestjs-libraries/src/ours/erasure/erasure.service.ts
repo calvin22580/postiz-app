@@ -21,12 +21,20 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Cloud storage deletes by the last part of the address, so only files in our
-// own bucket are removed; local storage refuses anything outside its folder.
-export const isOurStoredFile = (path: string) =>
-  process.env.STORAGE_PROVIDER !== 'cloudflare' ||
-  (!!process.env.CLOUDFLARE_BUCKET_URL &&
-    path.startsWith(process.env.CLOUDFLARE_BUCKET_URL));
+// Cloud storage deletes by the last part of the address, so only an address
+// exactly as our bucket hands it out (the bucket, then one file name) is
+// removed; local storage refuses anything outside its folder.
+export const isOurStoredFile = (path: string) => {
+  if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
+    return true;
+  }
+  const bucket = (process.env.CLOUDFLARE_BUCKET_URL || '').replace(/\/+$/, '');
+  return (
+    !!bucket &&
+    path.startsWith(bucket + '/') &&
+    /^[A-Za-z0-9._-]+$/.test(path.slice(bucket.length + 1))
+  );
+};
 
 @Injectable()
 export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -185,8 +193,8 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The copy of the channel's picture we stored when it was connected. Only a
-  // file of our storage is removed, never one something else in the
-  // organisation still uses, and one that is already gone, or can't be
+  // file of our storage is removed, never one something else in this or any
+  // other organisation still uses, and one that is already gone, or can't be
   // removed, doesn't stop the erasure.
   private async removeChannelPicture(
     orgId: string,
@@ -199,7 +207,9 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     const storage = UploadFactory.createStorage();
     if (
       !storage.isStoredUrl(picture) ||
-      (await this._repository.pictureInUse(orgId, channelId, picture))
+      !isOurStoredFile(picture) ||
+      (await this._repository.pictureInUse(orgId, channelId, picture)) ||
+      (await this._repository.filesUsedElsewhere(orgId, [picture])).has(picture)
     ) {
       return;
     }
@@ -213,15 +223,18 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // A file that is already gone, or can't be removed, doesn't stop the rest:
-  // the rows that point at it are scrubbed either way.
+  // the rows that point at it are scrubbed either way. A file another
+  // organisation also points at stays.
   private async removeFiles(orgId: string) {
     const files = await this._repository.storedFiles(orgId);
     if (!files.length) {
       return;
     }
     const storage = UploadFactory.createStorage();
+    const ours = files.filter(isOurStoredFile);
+    const shared = await this._repository.filesUsedElsewhere(orgId, ours);
     let failed = 0;
-    for (const file of files.filter(isOurStoredFile)) {
+    for (const file of ours.filter((path) => !shared.has(path))) {
       try {
         await storage.removeFile(file);
       } catch {
