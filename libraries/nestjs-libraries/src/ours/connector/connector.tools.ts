@@ -567,7 +567,13 @@ const withMore = (
     execute: async (inputData, context) => {
       const result = await tool.execute!(inputData as any, context as any);
       const business = currentBusiness(inputData, context);
-      return business ? more(result, business) : result;
+      if (!business) return result;
+      try {
+        return await more(result, business);
+      } catch {
+        // Database or provider text stays out of the assistant's reply.
+        throw new Error('These details could not be read just now. Try again shortly.');
+      }
     },
   });
 };

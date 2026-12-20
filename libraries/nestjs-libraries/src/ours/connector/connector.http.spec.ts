@@ -1276,6 +1276,14 @@ it('reads calendar previews and routes a confirmed removal only through the wait
     ],
   });
   expect(read).toHaveBeenCalledWith(business.id, range);
+  // OURS (2026-12-20): a failed detail read keeps database text out of the reply.
+  const details = vi.spyOn(fixture.connector, 'postDetails').mockRejectedValueOnce(
+    new Error('connect ECONNREFUSED 10.0.0.1:5432 relation "Post" does not exist'));
+  const failed = await client.callTool({ name: 'postsListTool', arguments: range });
+  expect(failed.isError).toBe(true);
+  expect(JSON.stringify(failed)).toContain('could not be read just now');
+  expect(JSON.stringify(failed)).not.toMatch(/ECONNREFUSED|relation/);
+  details.mockRestore();
   expect(remove).not.toHaveBeenCalled();
   const deleted = await client.callTool({ name: 'deleteWaitingAssistantDraft', arguments: { id: draft.id } });
   expect(deleted.structuredContent).toEqual({ output: { postId: draft.id } });
@@ -1575,10 +1583,21 @@ it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped
   const review = await overview();
   expect(review).toMatchObject({ workspace: business, connections: [], waitingTotal: 1,
     waiting: [{ id: rows[0].id, text: content, channel: { id: channel.id } }] });
+  const reviewAt = draft.origin + '/connect-claude#draft=' + review.waiting[0].handle;
   expect(saved.structuredContent).toEqual({
     output: [{ postId: rows[0].id, integration: channel.id, status: 'waiting_for_review' }],
-    reviewAt: draft.origin + '/connect-claude#draft=' + review.waiting[0].handle,
+    reviewAt, business,
   });
+  // OURS (2026-12-20): an identical retry finds the stored draft instead of saving a copy.
+  const again = await writer.client.callTool({ name: 'saveDraftsForReview', arguments: { socialPost: [{
+    integrationId: channel.id, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
+    postsAndComments: [{ content, attachments: [] }], settings: [],
+  }] } });
+  expect(again.structuredContent).toEqual({
+    output: [{ postId: rows[0].id, integration: channel.id, status: 'waiting_for_review', alreadySaved: true }],
+    reviewAt, business,
+  });
+  expect(await audit.post.count({ where: { organizationId: business.id } })).toBe(1);
   const { calendarMark: mark } = review.waiting[0];
   const check = (orgId: string) => draft.localFetch(url + '/review', {
     method: 'POST', headers: { 'Content-Type': 'application/json', auth },
@@ -1895,7 +1914,8 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
       await client.connect(transport);
       clients.push({ app, client, access: access === 'draft' ? 'draft' : 'read', extras });
     }
-    const inspect = async (target: typeof server) => {
+    // OURS (2026-12-20): each round saves new words, so an identical retry is not matched.
+    const inspect = async (target: typeof server, round: string) => {
       // OURS (2026-12-15): all five choices survive a restart, even for the same name.
       const view = await target.connector.overview(options.org.id, options.user.id);
       expect(view.on && view.connections.map(c => c.choice).sort()).toEqual(['both', 'draft', 'import', 'read', 'remove']);
@@ -1903,7 +1923,7 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
       const before = await options.model.post.count({ where: { organizationId } });
       await Promise.all(clients.map(async ({ client, access, extras }, index) => {
         await checkCatalogue(client, mode, access, extras);
-        const content = 'Draft for review ' + index;
+        const content = 'Draft for review ' + round + ' ' + index;
         const args = { socialPost: [{
           integrationId, isPremium: false, date: '2027-06-08T10:00:00Z', shortLink: false,
           postsAndComments: [{ content, attachments: [] as string[] }], settings: [] as never[],
@@ -1920,6 +1940,7 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
           expect(saved).toEqual({
             output: [{ postId: expect.any(String), integration: integrationId, status: 'waiting_for_review' }],
             reviewAt: expect.stringMatching(/connect-claude#draft=[a-f0-9]{32}$/),
+            business: { id: organizationId, name: options.org.name },
           });
           id = (saved as { output: { postId: string }[] }).output[0].postId;
         }
@@ -1944,8 +1965,8 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
       expect(target.media.uploadFromUrl).toHaveBeenCalledTimes(2);
       expect(target.workflow.start).not.toHaveBeenCalled();
     };
-    await inspect(server);
-    await inspect(await launch(options));
+    await inspect(server, 'first');
+    await inspect(await launch(options), 'after restart');
     await launch({ ...options, mediaImport: false });
     for (const { app, extras } of clients) {
       expect(await app.probe()).toBe(extras.allowImport ? 401 : 200);

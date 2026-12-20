@@ -62,9 +62,11 @@ export const mediaOf = (image: string | null) => {
 const firstImage = (image: string | null) => mediaOf(image)[0]?.path || null;
 
 // The words of a post without markup, links (which shortening or a
-// platform's rules can change at save time) and spacing.
+// platform's rules can change at save time) and spacing. Every tag goes,
+// with a space after each closing block, so the same words match whether
+// they were sent as plain text or as editor paragraphs.
 const plainWords = (html: string) =>
-  stripHtmlValidation('normal', html || '')
+  stripHtmlValidation('none', (html || '').replace(/<\/(?:p|li|h[1-6]|div)>/gi, '$& '))
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -85,9 +87,15 @@ const sameSettings = (stored: string | null, given: Record<string, unknown>) => 
 };
 
 // How a connected channel stands, in words an assistant can pass on.
+// needsPage: upstream's needsPageSelection, which also catches a channel
+// whose token refresh cleared inBetweenSteps before a page was chosen.
 export type ChannelStatus = 'ready' | 'disabled' | 'reconnect_needed' | 'setup_incomplete';
-export const channelStatus = (row: { disabled?: boolean | null; refreshNeeded?: boolean | null; inBetweenSteps?: boolean | null }): ChannelStatus =>
-  row.disabled ? 'disabled' : row.refreshNeeded ? 'reconnect_needed' : row.inBetweenSteps ? 'setup_incomplete' : 'ready';
+export const channelStatus = (
+  row: { disabled?: boolean | null; refreshNeeded?: boolean | null; inBetweenSteps?: boolean | null },
+  needsPage = false
+): ChannelStatus =>
+  row.disabled ? 'disabled' : row.refreshNeeded ? 'reconnect_needed'
+    : row.inBetweenSteps || needsPage ? 'setup_incomplete' : 'ready';
 
 export const presentWaiting = (post: WaitingPost) => ({
   id: post.id,
@@ -240,7 +248,11 @@ export class ConnectorService {
     const taken = new Set(connected.map((c) => c.providerIdentifier));
     return {
       channels: Object.fromEntries(connected.map((c) => [
-        c.id, { status: channelStatus(c), ...restriction(c.providerIdentifier) },
+        c.id, {
+          status: channelStatus(c, this._integrations.needsPageSelection(
+            c, this._providers.getSocialIntegration(c.providerIdentifier))),
+          ...restriction(c.providerIdentifier),
+        },
       ])) as Record<string, { status: ChannelStatus; restriction?: string }>,
       availableToConnect: catalogue.social.map((p) => ({
         platform: p.identifier, name: p.name, alreadyConnected: taken.has(p.identifier), ...restriction(p.identifier),

@@ -557,15 +557,21 @@ describe('ConnectorService', () => {
 
   // OURS (2026-12-20)
   it('explains each channel, restricted platforms and what the business can still connect', async () => {
-    const { service, integrations, trialChannels } = setup();
+    const { service, integrations, providers, trialChannels } = setup();
     process.env.OURS_RESTRICTED_PROVIDERS = ' threads , tiktok';
     try {
-      (integrations as any).getIntegrationsList = vi.fn(async () => [
+      const channels = [
         { id: 'a', providerIdentifier: 'facebook', disabled: false, refreshNeeded: false, inBetweenSteps: false },
         { id: 'b', providerIdentifier: 'threads', disabled: false, refreshNeeded: true, inBetweenSteps: false },
         { id: 'c', providerIdentifier: 'x', disabled: true, refreshNeeded: true, inBetweenSteps: false },
         { id: 'd', providerIdentifier: 'instagram', disabled: false, refreshNeeded: false, inBetweenSteps: true },
-      ]);
+        // a token refresh cleared inBetweenSteps before a page was chosen
+        { id: 'e', providerIdentifier: 'linkedin-page', disabled: false, refreshNeeded: false, inBetweenSteps: false },
+      ];
+      (integrations as any).getIntegrationsList = vi.fn(async () => channels);
+      const pageProvider = { identifier: 'linkedin-page', pageRequiredToPost: true };
+      providers.getSocialIntegration.mockImplementation((id: string) => (id === 'linkedin-page' ? pageProvider : { identifier: id }) as never);
+      (integrations as any).needsPageSelection = vi.fn((row: { id: string }, provider: unknown) => row.id === 'e' && provider === pageProvider);
       trialChannels.available.mockResolvedValue({ social: [
         { identifier: 'facebook', name: 'Facebook Page' }, { identifier: 'tiktok', name: 'TikTok' },
         { identifier: 'tumblr', name: 'Tumblr' },
@@ -577,7 +583,9 @@ describe('ConnectorService', () => {
         b: { status: 'reconnect_needed', restriction: expect.stringContaining('review') },
         c: { status: 'disabled' },
         d: { status: 'setup_incomplete' },
+        e: { status: 'setup_incomplete' },
       });
+      expect((integrations as any).needsPageSelection).toHaveBeenCalledWith(channels[4], pageProvider);
       expect(result.availableToConnect).toEqual([
         { platform: 'facebook', name: 'Facebook Page', alreadyConnected: true },
         { platform: 'tiktok', name: 'TikTok', alreadyConnected: false, restriction: expect.stringContaining('review') },
@@ -617,6 +625,16 @@ describe('ConnectorService', () => {
     expect(await service.savedCopy('org-1', { ...draft, attachments: ['https://m.test/other.jpg'] })).toBeNull();
     expect(await service.savedCopy('org-1', { ...draft, settings: { channel: '456', title: 'Hi' } })).toBeNull();
     expect(await service.savedCopy('org-1', { ...draft, content: 'Roof checks next week.' })).toBeNull();
+    // the same words with other markup, or none, still match
+    expect(await service.savedCopy('org-1', {
+      ...draft, content: '<p><strong>Roof checks</strong> this week.</p><p>Book: https://example.test/book</p>',
+    })).toMatchObject({ id: 'match' });
+    (repo as any).sameSlot.mockResolvedValueOnce([{
+      id: 'plain', state: 'DRAFT', content: 'Roof checks this week. Book: &amp; more', image: '[]', settings: '{}',
+    }]);
+    expect(await service.savedCopy('org-1', {
+      ...draft, content: '<p>Roof checks <u>this</u> week.</p><p>Book: &amp; more</p>', attachments: [], settings: {},
+    })).toMatchObject({ id: 'plain' });
   });
 
   it('lists attachments and the reply chain of each listed post', async () => {
