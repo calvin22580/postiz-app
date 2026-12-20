@@ -158,6 +158,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_LAST_UPDATED` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
+| `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2

@@ -382,6 +382,27 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           Section 5 explains the limits we put on how we use this information.
         </p>
 
+        <p className="font-[600]">If you connect an AI assistant</p>
+        <p>
+          You can connect an AI assistant app, such as Claude or ChatGPT, on
+          the &quot;AI assistants&quot; page. If you do, we keep the name and
+          return address the app registered with us, which business and
+          person allowed it, the permissions you allowed, and the access code
+          we gave it. With your permission the app can see your connected
+          channels and their posting rules, your calendar posts and media,
+          and your business profile where the &quot;AI assistants&quot; page
+          says it is shared. If you tick &quot;Allow draft saves&quot;, it can
+          save drafts that wait for your approval and look up your Discord
+          channels and Pinterest boards; only if you tick those choices too
+          can it delete drafts it saved or import media from a web address.
+          It can never publish or schedule a post. What the app
+          receives is handled by the company that provides it, under your own
+          agreement with them and their privacy policy, not by us (see
+          section 6). You can disconnect an app at any time on the &quot;AI
+          assistants&quot; page, which stops its access straight away. Each
+          connection is disconnected separately.
+        </p>
+
         <p className="font-[600]">Information collected automatically</p>
         <List>
           <li>
@@ -415,8 +436,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           >
             its own privacy policy
           </a>
-          . From Stripe we receive only your plan and the status of your
-          subscription and payments.
+          . Stripe also asks for your billing address. We give Stripe your
+          email address and a reference for your business. From what Stripe
+          tells us, we keep only your plan, the currency you pay in,
+          Stripe&apos;s reference numbers for you and your subscription, and
+          the status, amounts and dates of your payments, invoices, refunds
+          and any payment disputes.
         </p>
       </Section>
 
@@ -451,6 +476,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Publish the posts you approve to the accounts you connect, and show how they performed',
               'Contract',
+            ],
+            [
+              'Let the AI assistant apps you connect read your account and save drafts, with the permissions you allow',
+              'Contract, because you asked us to',
             ],
             [
               'Take payment for a paid plan and keep billing records',
@@ -562,7 +591,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>
             We show it only to you and the team members in your {name}{' '}
-            account, and never pass it to other customers.
+            account, and to the AI assistant apps you connect, at your
+            direction and with the permissions you allow (see section 2). We
+            never pass it to other customers.
           </li>
           <li>
             We use LinkedIn data only to manage the LinkedIn Pages, and the
@@ -637,7 +668,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             </li>
             <li>
               <strong>Who we share it with:</strong> no one except the service
-              providers in section 6 that run {name} for us, under contract.
+              providers in section 6 that run {name} for us, under contract,
+              and any AI assistant app you connect yourself, at your direction
+              (see section 2).
               We never sell it, use it for advertising or use it to train AI
               models.
             </li>
@@ -931,6 +964,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             under that platform&apos;s own terms and privacy policy.
           </li>
           <li>
+            <strong>With the AI assistant apps you connect,</strong> such as
+            Claude or ChatGPT, at your direction and only with the permissions
+            you allow (see section 2). The company behind each app handles
+            what it receives under your agreement with them, as a separate
+            controller, not as our service provider.
+          </li>
+          <li>
             <strong>With your team:</strong> people you invite to your {name}{' '}
             account can see its content and connected accounts.
           </li>
@@ -981,6 +1021,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Sign-in and security data (IP address, browser type)',
               'While your account is open',
+            ],
+            [
+              'Counts of recent sign-in attempts, kept to stop password guessing. They hold only one-way codes made from the email address and network tried, never the address or IP address itself',
+              '15 minutes',
+            ],
+            [
+              'AI assistant apps you connected, and the permissions and access codes you gave them',
+              "While your business's account is open. Disconnecting an app, or leaving or closing your own login, stops its access straight away. Its access codes are deleted when the business's account is closed",
+            ],
+            [
+              'One-way codes (hashes) left in place of some details when you close your account or disconnect a channel',
+              'Kept with no end date, so that a returning channel is recognised (see the data deletion page)',
             ],
             [
               'Records of AI use and cost',
