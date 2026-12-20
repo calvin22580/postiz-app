@@ -405,7 +405,7 @@ export const AutumnPlanScreen: FC<{
               Stripe is in test mode. Use a test card. No real money is taken.
             </Notice>
           )}
-          {returned === 'success' && (data.status === 'none' || data.status === 'active' || data.status === 'trialing') && (
+          {returned === 'success' && (data.status === 'none' || data.status === 'active') && (
             <Notice testId="plan-checkout-returned">
               {data.status === 'active'
                 ? 'Thank you. Your payment is confirmed.'
