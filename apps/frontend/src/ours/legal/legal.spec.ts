@@ -23,7 +23,6 @@ const complete: Record<string, string> = {
   NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE: '02/12/2026',
   NEXT_PUBLIC_LEGAL_IN_FORCE: 'true',
   NEXT_PUBLIC_LEGAL_REVIEWED: 'true',
-  NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true',
 };
 
 const render = (page: FC<{ facts: LegalFacts }>, facts: LegalFacts) =>
@@ -51,6 +50,7 @@ describe('legal facts', () => {
     const facts = legalFacts({
       ...complete,
       NEXT_PUBLIC_LEGAL_CONTACT_EMAIL: 'privacy@example.co.uk',
+      NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true',
     });
     expect(missingFacts(facts)).toEqual([]);
     expect(facts.contactEmail).toBe('privacy@example.co.uk');
@@ -448,7 +448,8 @@ describe('launch wording', () => {
     const html = render(DataDeletion, legalFacts({}));
     const keep = html.match(/<section id="what-we-keep"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
     expect(keep).toContain('One-way codes (hashes)');
-    expect(keep).toContain('platform account IDs of the channels you connected');
+    expect(keep).toContain('the ID of any account you sign in with');
+    expect(keep).toContain('a free trial cannot be');
   });
 
   it('terms describe paid plans only once paid plans are switched on', () => {
