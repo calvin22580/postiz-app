@@ -463,7 +463,9 @@ describe('launch wording', () => {
     expect(on).toContain('14-day free trial');
     expect(on).toContain('renews automatically each month until you cancel it');
     expect(on).toContain('Card, invoices and cancelling');
-    expect(on).toContain('at least 30 days before a price change');
+    expect(on).toContain('at least 30 days before a new price applies');
+    expect(on).toContain('within 120 days of your last payment');
+    expect(on).toContain('not registered');
     expect(on).toContain('still try to publish posts you have');
     // the price itself lives on the Plan page, never in the terms
     expect(on).not.toMatch(/[£€$]\d+/);

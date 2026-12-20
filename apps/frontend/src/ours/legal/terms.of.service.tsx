@@ -255,8 +255,10 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <p>
               To keep using {name} after the trial, you subscribe to a paid
               plan. Before you pay, the Plan page shows the plan&apos;s price,
-              the currency you will pay in, whether VAT is added and what the
-              plan includes. Stripe takes the payments for us.
+              the currency you will pay in and what the plan includes. Stripe
+              takes the payments for us. {facts.companyName} is not registered
+              for VAT, so no VAT is added to our prices. Any other taxes due
+              where your business is based are yours to pay.
             </p>
             <List>
               <li>
@@ -281,14 +283,21 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 already scheduled, unless you cancel them.
               </li>
               <li>
-                Because {name} is a service for businesses, payments are not
-                refundable, except where we charged you by mistake or the law
-                says otherwise. If you think a charge is wrong, email {email}{' '}
-                within 30 days of it.
+                Cancelling stops future payments but does not refund the month
+                you are in.
               </li>
               <li>
-                We will email you at least 30 days before a price change
-                affects your plan, so you can cancel before it does.
+                Refunds: if you ask within 120 days of your last payment, we
+                will refund at most one month&apos;s fee, once per account. A
+                refund ends your plan. Ask by emailing {email} from the email
+                address on your account. We may give other refunds at our
+                discretion, and nothing here affects your rights in law, for
+                example if we charged you by mistake.
+              </li>
+              <li>
+                We may change our prices for future months. We will tell you
+                by email at least 30 days before a new price applies to your
+                plan, so you can cancel before it does.
               </li>
             </List>
           </>
