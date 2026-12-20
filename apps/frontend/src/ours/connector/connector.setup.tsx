@@ -80,7 +80,7 @@ function ClientHelp({ client, setup }: { client: Client; setup: Setup }) {
         </a>
       )}
       {client === 'claude' && <p>{add && 'Check the pre-filled form, add the connector and choose Connect. '}Free allows one custom connector. On Team or Enterprise, an owner adds it first.</p>}
-      {client === 'chatgpt' && <p>Use ChatGPT on the web. On a personal Pro plan you can add it yourself. On Business, an admin or owner adds it. On Enterprise or Edu, you need permission to create MCP plugins.</p>}
+      {client === 'chatgpt' && <p>Use ChatGPT on the web. On a personal Pro plan, you could add it yourself when we checked in December 2026. Other personal plans are untested. On Business, an admin or owner adds it. On Enterprise or Edu, you need permission to create custom plugins.</p>}
       {client === 'vscode' && <p>Use the desktop app. If your sign-in callback is refused, stop and contact support.</p>}
       {client === 'cursor' && <p>Use a desktop version that accepts Cursor install links. Stop if registration is refused.</p>}
       {canOfferSetup(client, setup.url) && <p>If your app supports it, your assistant can offer to add a missing connection. Check the change and give permission first. You handle sign-in.</p>}
