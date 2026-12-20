@@ -18,6 +18,13 @@ wording for the AI features built but not yet switched on (brand memory, blog
 posts, photo touch-ups, "Searches that matter"), the two new providers they
 need (Google's Gemini API and DataForSEO), and the details UK GDPR Article
 28(3) asks a processor contract to set out (terms s.10).
+On 20/12/2026 the privacy policy gained Recase, Inc. (Autumn), which will keep
+track of plans, free trials and usage and open Stripe's checkout and billing
+portal. Its DPA (https://useautumn.com/dpa) applies by reference under its
+terms, covers UK transfers through the UK Addendum, and gives 10 business days'
+notice of new subprocessors (list: https://trust.useautumn.com/subprocessors,
+not yet read: the page refused automated requests on 20/12/2026).
+
 On 20/12/2026, for launch, the privacy policy gained the AI assistant
 connector (on since 10/12/2026, until then not mentioned), a fuller list of
 what Stripe tells us, and the 15-minute sign-in attempt counts (PR 143); the
@@ -42,7 +49,7 @@ feature is not in `main`.
 | Google Gemini API (photo touch-ups) | No: PR 54 unmerged, no key | Privacy s.2, s.4, s.6 (live since 11/12/2026, ahead of the feature) |
 | DataForSEO ("Searches that matter") | No: `OURS_SEARCH_REPORT` off, no account | Privacy s.2, s.6 |
 | PostHog (EU) | No: PR 141 unmerged, no key | PR 141 carries its own wording (s.2, s.3, s.6, s.8, s.11). When it merges, update this row and the analytics row below (141 rewrites s.11) |
-| Autumn (entitlements) | No: code accepts only a test key on a local backend, and sends pseudonymous ids with no name or email | Not listed. Add a row before Autumn runs on the hosted app |
+| Autumn (plans, trials, usage, checkout) | Not yet: comes with the move of billing to Autumn (plan of 20/12/2026); today's code accepts only a test key on a local backend | Privacy s.2 "Payments", s.6, s.8 (added 20/12/2026) |
 | Amazon SES (email campaigns) | No: PR 39 closed | Draft in `ours/docs/legal-email-campaigns-draft.md` |
 | OpenAI | No: only upstream's AI helper and features use it, and only when `OPENAI_API_KEY` is set (it is not). ChatGPT reaches us only as an assistant app the owner connects | Connected assistants: privacy s.2, s.6. Add OpenAI as a provider before setting `OPENAI_API_KEY` |
 | CopilotKit / Segment / Mastra telemetry | No: off by `COPILOTKIT_TELEMETRY_DISABLED` and `MASTRA_TELEMETRY_DISABLED` (PR 142), and the helper only runs with `OPENAI_API_KEY` | Nothing to add while both stay set |

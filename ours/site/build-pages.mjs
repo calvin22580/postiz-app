@@ -49,6 +49,9 @@ const lastModified = (path) => ({
   [HUB_PATH]: '2026-12-14',
   [ROOFERS_PATH]: '2026-12-14',
   [ABOUT_PATH]: '2026-12-15',
+  [PRIVACY_PATH]: '2026-12-20',
+  [TERMS_PATH]: '2026-12-20',
+  [DELETION_PATH]: '2026-12-20',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte

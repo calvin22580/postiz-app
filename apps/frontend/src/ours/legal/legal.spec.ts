@@ -144,6 +144,8 @@ describe('legal pages', () => {
     expect(html).toContain('https://www.tiktok.com/legal/page/eea/privacy-policy/en');
     // payments go through Stripe, which is listed as a provider
     expect(html).toContain('Stripe Payments UK, Ltd.');
+    // plans, trials and usage are tracked by Autumn, listed as a provider
+    expect(html).toContain('Recase, Inc. (Autumn)');
     // service emails go through Cloudflare Email Sending, listed as a provider
     expect(html).toContain('Cloudflare, Inc. (Email Sending)');
     expect(html).not.toContain('We do not use an email delivery provider yet');

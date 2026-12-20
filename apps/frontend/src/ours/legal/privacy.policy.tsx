@@ -426,7 +426,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
         <p className="font-[600]">Payments</p>
         <p>
-          Paid plans are handled by Stripe (see section 6). You enter your
+          Autumn keeps track of your plan, free trial and usage, and paid plans
+          are handled by Stripe (see section 6). You enter your
           card details on Stripe&apos;s own payment page, so we never see or
           store your card details. Stripe collects your card and billing
           details itself, under{' '}
@@ -438,10 +439,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </a>
           . Stripe also asks for your billing address. We give Stripe your
           email address and a reference for your business. From what Stripe
-          tells us, we keep only your plan, the currency you pay in,
-          Stripe&apos;s reference numbers for you and your subscription, and
-          the status, amounts and dates of your payments, invoices, refunds
-          and any payment disputes.
+          and Autumn tell us, we keep only your plan, your usage allowances, the
+          currency you pay in, Stripe&apos;s reference numbers for you and your
+          subscription, and the status, amounts and dates of your payments,
+          invoices, refunds and any payment disputes.
         </p>
       </Section>
 
@@ -950,6 +951,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'United Kingdom, with some processing in the United States',
             ],
             [
+              'Recase, Inc. (Autumn)',
+              "Keeps track of your plan, free trial and usage allowances, and opens Stripe's checkout and billing portal for you. We send it your account ID, your business name, your email address and counts of what you use (such as posts scheduled and AI credits), never the content of your posts",
+              'United States',
+            ],
+            [
               'Cloudflare, Inc. (Email Sending)',
               'Sends service emails, such as account activation, password resets and notices about your account',
               "Cloudflare's network",
@@ -1035,7 +1041,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Kept with no end date, so that a returning channel is recognised (see the data deletion page)',
             ],
             [
-              'Records of AI use and cost',
+              'Records of usage (such as posts scheduled) and of AI use and cost',
               'While your account is open, then deleted with it, unless they form part of billing records',
             ],
             ['Support messages', '2 years after our last contact with you'],
