@@ -55,6 +55,9 @@ import { TrialSignupController } from '@gitroom/backend/ours/trial-signup/trial.
 import { TrialSignupService } from '@gitroom/backend/ours/trial-signup/trial.signup.service';
 import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 import { TrialRecoveryInterceptor } from '@gitroom/backend/ours/trial-signup/trial.recovery.interceptor';
+import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit.interceptor';
+import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
+import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.repository';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -148,6 +151,11 @@ const publicController = [
     // While the public trial sign-up is on, upstream's password reset and
     // activation resend are limited and answer the same for every account
     ...(publicTrialsOn() ? [{ provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor }] : []),
+    // Upstream's email and password sign-in: attempts per account and per
+    // network are limited, whether or not sign-up is open
+    LoginLimitService,
+    LoginLimitRepository,
+    { provide: APP_INTERCEPTOR, useClass: LoginLimitInterceptor },
   ],
 })
 export class OursModule implements NestModule {
