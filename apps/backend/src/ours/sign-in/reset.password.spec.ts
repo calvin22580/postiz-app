@@ -96,6 +96,14 @@ describe('upstream reset route with our rule', () => {
     expect(forgotReturn).not.toHaveBeenCalled();
   });
 
+  it('refuses a new password that is not valid Unicode with the rule, not a server error', async () => {
+    const { forgotReturn, post } = await start();
+    const refused = await post('forgot-return', form('\uD800 three random words'));
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).message).toEqual([RESET_PASSWORD_RULE]);
+    expect(forgotReturn).not.toHaveBeenCalled();
+  });
+
   it('lets a new password that meets the rule through to upstream', async () => {
     const { forgotReturn, post } = await start();
     const ok = await post('forgot-return', form('three random words'));
