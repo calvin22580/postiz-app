@@ -50,9 +50,12 @@ unsubscribe from any email with one click, and we tell them who you are."
 
 Section 4 or a new section "Email campaigns":
 
-> You may only email people who have agreed to hear from you, or who bought
-> from you and were given a chance to opt out (the "soft opt-in" in the
-> Privacy and Electronic Communications Regulations). Do not upload bought or
+> You may only email people who have agreed to hear from you, or people who
+> bought, or asked about buying, from you, as long as you gave them a simple
+> way to opt out when you collected their details and in every email since,
+> and you only email them about your own similar products or services (the
+> "soft opt-in" in the Privacy and Electronic Communications Regulations).
+> Do not upload bought or
 > borrowed lists. Every email carries your business name and address and an
 > unsubscribe link, and we stop emailing anyone who unsubscribes, whose address
 > stops working or who reports an email as spam. We may pause sending if

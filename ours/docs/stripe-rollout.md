@@ -465,12 +465,13 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    `"paidPlans": true` and today's `lastUpdated` in
    `apps/frontend/src/ours/legal/legal.defaults.json` (the terms' paid-plan
    section), update the pinned date in `legal.spec.ts`, run
-   `node ours/site/build-pages.mjs` and commit its output. Check that
+   `node ours/site/build-pages.mjs` from the repository root and commit its
+   output. Check that
    `NEXT_PUBLIC_LEGAL_PAID_PLANS` is unset or `true` wherever the frontend is
    built (`false` there overrides `paidPlans`). Merge, deploy the kanosena.com
    site (`ours/site/README.md`) and check that `https://kanosena.com/terms/`
    shows the paid-plan section ("renews automatically"), so the public terms
-   are up before checkout opens. Then
+   are up before checkout opens. Then, back in `ours/deploy/cloudflare`:
 
    ```bash
    STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
