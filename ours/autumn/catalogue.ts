@@ -1,6 +1,6 @@
 // OURS (2026-12-20): what Kanosena sells, as Autumn holds it. Plain data,
 // so the app's own tests can check it against the limits the app enforces
-// (catalog.spec.ts). autumn.config.ts hands it to Autumn's atmn CLI.
+// (catalogue.spec.ts). autumn.config.ts hands it to Autumn's atmn CLI.
 import type { Feature, Plan } from 'atmn';
 
 // Autumn's default currency for this organisation is GBP; amounts are whole

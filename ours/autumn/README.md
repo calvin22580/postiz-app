@@ -5,12 +5,12 @@
 and stops access when it ends unpaid) and two organisation settings. It is
 pushed to Autumn with Autumn's own CLI, [atmn](https://docs.useautumn.com/cli/getting-started).
 
-- `catalog.ts`: what we sell. `catalog.spec.ts` checks it against the limits
+- `catalogue.ts`: what we sell. `catalogue.spec.ts` checks it against the limits
   the app enforces (`scheduler.plans.ts`, `plans.config.ts`) and the currencies
   the live site offers (`wrangler.jsonc`).
 - `legacy.ts`: the sandbox catalogue from before the move, copied unchanged.
   A push makes Autumn match this config exactly and deletes anything left out,
-  so these stay listed until the old billing path is removed (step 10 of the
+  so these stay listed until the old billing path is removed (step 9 of the
   move), then they are marked `archived: true`.
 
 This folder is its own package, outside upstream's pnpm workspace, the same
@@ -47,7 +47,7 @@ they change what real customers are sold.
 ## State on 20/12/2026
 
 - The Standard plan exists on Autumn's test side, in GBP only, created from
-  `catalog.ts` through Autumn's API (the same request a push sends). The full
+  `catalogue.ts` through Autumn's API (the same request a push sends). The full
   push previewed clean: Standard created, every other plan and feature
   unchanged, nothing deleted.
 - EUR and USD, and the two settings, wait for the first `atmn push` with a key

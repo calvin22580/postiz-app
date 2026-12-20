@@ -78,11 +78,18 @@ const cataloguePlan = z.object({
   })),
 });
 
+// OURS (2026-12-20): plans from the move to Autumn billing
+// (ours/autumn/catalogue.ts). This sandbox mode never attaches them, so it skips
+// them, as long as they cannot attach themselves to a new customer.
+export const MOVED_PLANS = new Set(['standard']);
+const moved = (row: unknown) => MOVED_PLANS.has((row as { id?: string })?.id ?? '');
+
 export function validateCatalogue(data: unknown) {
   const rows = parse(z.object({ list: z.array(z.unknown()) }), data).list;
   let list: z.output<typeof cataloguePlan>[];
   try {
-    const legacy = rows.filter(row => !schedulerEntry(row));
+    const legacy = rows.filter(row => !schedulerEntry(row) && !moved(row));
+    check(rows.filter(moved).every(row => (row as { auto_enable?: unknown }).auto_enable === false));
     check(new Set(rows.map(row => (row as { id: string }).id)).size === rows.length);
     list = parse(z.array(cataloguePlan), legacy);
   } catch {

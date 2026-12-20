@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
 import { trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.api';
+import { MOVED_PLANS } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
 import {
   STANDARD_CHANNELS,
   STANDARD_CURRENCIES,
@@ -13,7 +14,7 @@ import {
   TRIAL_DAYS,
   features,
   standard,
-} from './catalog';
+} from './catalogue';
 import { legacyFeatures, legacyPlans } from './legacy';
 
 const plans = [standard, ...legacyPlans];
@@ -49,6 +50,22 @@ describe('Autumn pricing', () => {
     for (const id of [mirrorTrial, mirrorStandard, 'trial', 'starter', 'growth', 'pro']) expect(ids).toContain(id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(featureIds).size).toBe(featureIds.length);
+  });
+
+  it('lets the old sandbox mode run beside Standard: listed as moved, never attached by itself', () => {
+    expect(MOVED_PLANS.has(standard.planId)).toBe(true);
+    for (const p of plans) expect(p.autoEnable).toBe(false);
+  });
+
+  it('counts channels as held at once and posts as used up', () => {
+    const byId = new Map([...features, ...legacyFeatures].map((f) => [f.featureId, f]));
+    expect(byId.get('channels')?.consumable).toBe(false);
+    expect(byId.get('posts_scheduled')?.consumable).toBe(true);
+    // the launch catalogue (all a live push sends) defines every feature Standard uses
+    expect(features.map((f) => f.featureId).sort()).toEqual(standard.items?.map((i) => i.featureId).sort());
+    for (const f of legacyFeatures) {
+      for (const part of f.creditSchema ?? []) expect(featureIds).toContain(part.meteredFeatureId);
+    }
   });
 
   it('only uses features it defines, each plan with a version', () => {

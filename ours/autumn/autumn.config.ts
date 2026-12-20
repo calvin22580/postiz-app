@@ -3,14 +3,20 @@
 // Apply it there:                      pnpm run push      (atmn push --yes)
 // Live (production) only on Calvin's word: npx atmn push -p
 // A push makes Autumn match this file exactly: anything not listed here is
-// deleted, so the old sandbox catalogue stays listed in legacy.ts.
+// deleted, so on the test side the old sandbox catalogue stays listed in
+// legacy.ts.
 import { atmn, feature, plan } from 'atmn';
-import { features, standard } from './catalog';
+import { features, standard } from './catalogue';
 import { legacyFeatures, legacyPlans } from './legacy';
 
+// The old sandbox plans exist only on Autumn's test side. A live push
+// (atmn push -p) sends the launch catalogue alone, so they never reach
+// Autumn's production side.
+const live = process.argv.slice(2).some((arg) => arg === '-p' || arg === '--prod');
+
 export default atmn({
-  features: [...features, ...legacyFeatures].map(feature),
-  plans: [standard, ...legacyPlans].map(plan),
+  features: [...features, ...(live ? [] : legacyFeatures)].map(feature),
+  plans: [standard, ...(live ? [] : legacyPlans)].map(plan),
   settings: {
     // GBP, EUR and USD prices on one plan
     multiCurrency: true,

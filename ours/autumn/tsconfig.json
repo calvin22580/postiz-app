@@ -8,5 +8,11 @@
     "skipLibCheck": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["*.ts"]
+  "include": [
+    "*.ts"
+  ],
+  "exclude": [
+    "*.spec.ts",
+    "node_modules"
+  ]
 }

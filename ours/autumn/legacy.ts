@@ -1,7 +1,7 @@
 // OURS (2026-12-20): Autumn's sandbox catalogue as it stood before the move
 // to Autumn billing, copied from Autumn on 20/12/2026. A push makes Autumn's
 // catalogue match this config exactly, so anything left out would be deleted.
-// These stay listed, unchanged, until step 10 of the move ("Remove the old
+// These stay listed, unchanged, until step 9 of the move ("Remove the old
 // path"): the sandbox mirror (libraries/.../ours/plans/autumn/scheduler*.ts)
 // still uses the ks_scheduler_* plans, and validation.ts the test tiers.
 // Then they are marked archived, not dropped.
