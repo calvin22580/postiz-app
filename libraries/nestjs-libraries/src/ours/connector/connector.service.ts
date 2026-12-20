@@ -228,8 +228,8 @@ export class ConnectorService {
   }
 
   // OURS (2026-12-20): what the assistant needs to explain channels: the
-  // state of each connected one and the platforms this business could still
-  // connect (the same list as Add channel). Platforms in neither are not offered.
+  // state of each connected one and every platform Add channel offers this
+  // business, marking those it already has a channel on. Others are not offered.
   async channelAvailability(orgId: string) {
     const restricted = restrictedProviders();
     const restriction = (platform: string) => restricted.includes(platform) ? { restriction: RESTRICTED_NOTE } : {};
@@ -242,9 +242,9 @@ export class ConnectorService {
       channels: Object.fromEntries(connected.map((c) => [
         c.id, { status: channelStatus(c), ...restriction(c.providerIdentifier) },
       ])) as Record<string, { status: ChannelStatus; restriction?: string }>,
-      availableToConnect: catalogue.social
-        .filter((p) => !taken.has(p.identifier))
-        .map((p) => ({ platform: p.identifier, name: p.name, ...restriction(p.identifier) })),
+      availableToConnect: catalogue.social.map((p) => ({
+        platform: p.identifier, name: p.name, alreadyConnected: taken.has(p.identifier), ...restriction(p.identifier),
+      })),
     };
   }
 

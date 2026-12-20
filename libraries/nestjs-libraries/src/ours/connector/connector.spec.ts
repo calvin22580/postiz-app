@@ -579,8 +579,9 @@ describe('ConnectorService', () => {
         d: { status: 'setup_incomplete' },
       });
       expect(result.availableToConnect).toEqual([
-        { platform: 'tiktok', name: 'TikTok', restriction: expect.stringContaining('review') },
-        { platform: 'tumblr', name: 'Tumblr' },
+        { platform: 'facebook', name: 'Facebook Page', alreadyConnected: true },
+        { platform: 'tiktok', name: 'TikTok', alreadyConnected: false, restriction: expect.stringContaining('review') },
+        { platform: 'tumblr', name: 'Tumblr', alreadyConnected: false },
       ]);
     } finally {
       delete process.env.OURS_RESTRICTED_PROVIDERS;

@@ -585,8 +585,12 @@ const channelList = (tool: ToolReturn, deps: ConnectorToolDeps, canSave: boolean
     saving: z.object({ allowed: z.boolean(), reason: z.string().optional() })
       .describe('Whether this connection can save drafts for this business now. Check before preparing several drafts.'),
     output: z.array((channels.element as z.AnyZodObject).extend({ status: STATUS, restriction: RESTRICTION })),
-    availableToConnect: z.array(z.object({ platform: z.string(), name: z.string(), restriction: RESTRICTION })).optional()
-      .describe('Platforms offered to this business that have no connected channel yet. The owner adds them with Add channel in the calendar, within the plan’s channel limit. Platforms in neither list are not offered to this business. Missing if it could not be checked.'),
+    availableToConnect: z.array(z.object({
+      platform: z.string(), name: z.string(),
+      alreadyConnected: z.boolean().describe('True when this business already has a channel on this platform'),
+      restriction: RESTRICTION,
+    })).optional()
+      .describe('Every platform Add channel in the calendar offers this business, including those it already has a channel on. Adding a channel is subject to the plan’s channel limit. A platform not in this list is not offered to this business. Missing if it could not be checked.'),
   });
   return withMore(tool, schema, async (result, business) => {
     if (!Array.isArray(result?.output)) return result;

@@ -894,8 +894,9 @@ it.each([
     saving: { allowed: true },
     output: [expect.objectContaining({ id: channel.id, name: channel.name, platform: 'sandbox', status: 'ready' })],
     availableToConnect: [
-      { platform: 'x', name: 'X' },
-      { platform: 'threads', name: 'Threads', restriction: expect.stringContaining('platform finishes reviewing') },
+      { platform: 'sandbox', name: 'Connected platform', alreadyConnected: true },
+      { platform: 'x', name: 'X', alreadyConnected: false },
+      { platform: 'threads', name: 'Threads', alreadyConnected: false, restriction: expect.stringContaining('platform finishes reviewing') },
     ],
   });
   expect(fixture.trialChannels.available).toHaveBeenCalledWith(business.id);

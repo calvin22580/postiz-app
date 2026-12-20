@@ -324,9 +324,10 @@ The connector lives in
   returns the signed-in `business` (ID and workspace name only), `saving`
   (whether this connection can save drafts right now: read-only grants and
   lapsed plans say why) and, per channel, `status` (`ready`, `disabled`,
-  `reconnect_needed`, `setup_incomplete`). `availableToConnect` lists the
-  platforms this business could still add (the same list as Add channel);
-  platforms in neither list are not offered to it. Platforms named in
+  `reconnect_needed`, `setup_incomplete`). `availableToConnect` is the same list
+  as Add channel for this business, with `alreadyConnected` where it has a
+  channel there (plan channel limits still apply); a platform missing from it
+  is not offered to this business. Platforms named in
   `OURS_RESTRICTED_PROVIDERS` (live: `threads,tiktok,linkedin-page`) carry a
   `restriction` note until their review passes. If the extra channel details
   can't be read, the channels still list without them. No tool was added or renamed,
