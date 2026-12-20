@@ -405,7 +405,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
         <p className="font-[600]">Payments</p>
         <p>
-          Paid plans are handled by Stripe (see section 6). You enter your
+          Paid plans are handled by Stripe, with Autumn keeping track of your
+          plan and usage (see section 6). You enter your
           card details on Stripe&apos;s own payment page, so we never see or
           store your card details. Stripe collects your card and billing
           details itself, under{' '}
@@ -415,8 +416,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           >
             its own privacy policy
           </a>
-          . From Stripe we receive only your plan and the status of your
-          subscription and payments.
+          . From Stripe and Autumn we receive only your plan, your usage
+          allowances and the status of your subscription and payments.
         </p>
       </Section>
 
@@ -915,6 +916,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Stripe Payments UK, Ltd.',
               'Takes payments for paid plans',
               'United Kingdom, with some processing in the United States',
+            ],
+            [
+              'Recase, Inc. (Autumn)',
+              "Keeps track of your plan, free trial and usage allowances, and opens Stripe's checkout and billing portal for you. We send it your workspace ID and name, the billing email you give at checkout, and counts of what you use (such as posts scheduled and AI credits), never the content of your posts",
+              'United States',
             ],
             [
               'Cloudflare, Inc. (Email Sending)',
