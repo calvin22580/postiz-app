@@ -651,7 +651,10 @@ organisation id, Stripe test customer and subscription ids in the QA run.
    14-day trial. Check their markers as in rehearsal step 2.
 4. Live sales on, admission still on: add `"OURS_STANDARD_LIVE_SALES": "true"`
    and set `"OURS_TRIAL_ONLY": "false"`, with the terms' `"paidPlans": true`
-   as in "Live on" step 4, merge, then
+   as in "Live on" step 4. As there, rebuild the site pages, check
+   `NEXT_PUBLIC_LEGAL_PAID_PLANS`, merge, deploy the kanosena.com site and
+   check that `https://kanosena.com/terms/` shows the paid-plan section
+   before checkout opens. Then, from `ours/deploy/cloudflare`:
 
    ```bash
    FIRST_FIVE_CONFIRMED=true STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
