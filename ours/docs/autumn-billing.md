@@ -92,6 +92,15 @@ is set up there and then. Only admins (the same rule as before) see the card
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
 | Payment failed | Billing page | |
 
+A saved payment method is charged only if it's the one the screen showed:
+the screen sends it back with "Choose Standard" (`paysWith`), and the server
+refuses (409) if Autumn now holds a different one. A declined saved card is
+reported, not retried. Checkout turns Stripe's promotion codes off, and every
+page a button opens must be Stripe's (or Autumn's) over https. With the
+sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers no checkout and no
+card page, and `POST /ours/plan/subscription/start` is refused; cancelling,
+keeping a plan and the billing page still work.
+
 Cancelling never takes effect at once: Standard stays on until the period
 already paid for (or the trial) ends, and nothing is charged again. Stripe's
 pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
@@ -102,7 +111,11 @@ How a free trial turns into a paid plan: the plan's trial is set to `bill`
 when it ends (`ours/autumn/catalogue.ts`). Autumn's documentation says a trial
 with a card saved then charges, and one without just ends. A trial started
 while the plan said `revert` (only test customers made before 20/12/2026)
-keeps reverting. Check both endings in the rehearsal before going live.
+keeps reverting. Autumn's guide to trials without a card says the same: "If
+they add a payment method, billing begins automatically when the trial
+ends", and without one the customer loses access. A no-card trial has no
+Stripe subscription behind it (checked on the test side, 20/12/2026). Check
+both endings in the rehearsal before going live.
 
 ## Not yet
 

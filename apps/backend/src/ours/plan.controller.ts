@@ -7,7 +7,7 @@ import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { ChangePlanDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
+import { ChangePlanDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
 import { autumnMode, autumnSandboxMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 
@@ -44,10 +44,10 @@ export class PlanController {
   }
 
   @Post('/subscription/start')
-  startSubscription(@GetOrgFromRequest() org: Organization) {
+  startSubscription(@GetOrgFromRequest() org: Organization, @Body() body: StartSubscriptionDto) {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
-    return this._subscription.start(orgId, canManagePlan(org));
+    return this._subscription.start(orgId, canManagePlan(org), body.paysWith);
   }
 
   @Post('/subscription/cancel')

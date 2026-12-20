@@ -2,7 +2,7 @@
 // OURS (2026-12-20): "Plan and usage" when billing goes through Autumn
 // (OURS_BILLING_MODE=autumn). The plan, the saved card and the invoices.
 // Card details are only ever typed on Stripe's own pages.
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -33,6 +33,21 @@ const daysLeft = (date: string) =>
 
 const cardName = (card: NonNullable<AutumnPlan['card']>) =>
   `${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} ending ${card.last4}`;
+
+// Stripe's own pages (or Autumn's), always https: the only places a button
+// here sends anyone.
+const isBillingPage = (url: unknown): url is string => {
+  try {
+    const parsed = new URL(String(url));
+    return parsed.protocol === 'https:' && /(^|\.)(stripe\.com|useautumn\.com)$/.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+};
+
+// What Standard would be charged to, in words
+const paymentName = (data: AutumnPlan) =>
+  data.card ? `your ${cardName(data.card)}` : data.paysWith ? 'your saved payment method' : null;
 
 const INVOICE_STATUS: Record<string, string> = {
   paid: 'Paid',
@@ -65,15 +80,28 @@ const Button: FC<{
 
 type Action = 'start' | 'cancel' | 'resume' | 'billing';
 
-// Runs one action for the business the page was opened for. A redirect goes
-// to Stripe's page; anything else shows the plan as the server now has it.
-const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void) => {
+// Runs one action at a time for the business the page was opened for. A
+// redirect goes to Stripe's page; anything else shows the plan as the server
+// now has it. A refusal reads the plan again, since it has likely changed.
+const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRefused: () => void) => {
   const fetch = useFetch();
   const current = useCurrentPage();
+  const running = useRef(false);
   const [busy, setBusy] = useState<Action | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const run = async (action: Action) => {
+  const done = (text: string | null) => {
+    running.current = false;
+    setMessage(text);
+    setBusy(null);
+  };
+
+  // claim: false when the caller already holds it (the cancel dialog)
+  const run = async (action: Action, claim = true) => {
+    if (claim) {
+      if (running.current) return;
+      running.current = true;
+    }
     setBusy(action);
     setMessage(null);
     const failure = action === 'billing'
@@ -82,44 +110,59 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void) => {
     try {
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
-        : await fetch(`/ours/plan/subscription/${action}`, { method: 'POST' });
+        : action === 'start'
+          ? await fetch('/ours/plan/subscription/start', { method: 'POST', body: JSON.stringify({ paysWith: data.paysWith }) })
+          : await fetch(`/ours/plan/subscription/${action}`, { method: 'POST' });
       if (!current.current) return;
       if (!res.ok) {
-        setMessage((await readError(res)) || failure);
-        setBusy(null);
+        const text = (await readError(res)) || failure;
+        if (res.status === 409) onRefused();
+        done(text);
         return;
       }
       if (action === 'billing') {
         const { url } = await res.json();
-        if (typeof url !== 'string' || !url.startsWith('https://')) throw new Error('No page');
+        if (!isBillingPage(url)) throw new Error('No page');
         window.location.href = url;
         return;
       }
       const next = await readAutumnPlan(res, data.organizationId);
-      if (!current.current || !next) return;
-      if (next.redirect?.startsWith('https://')) {
+      if (!current.current) return;
+      if (!next) throw new Error('No plan');
+      if (next.redirect !== undefined) {
+        if (!isBillingPage(next.redirect)) throw new Error('No page');
         window.location.href = next.redirect;
         return;
       }
       onChanged(next);
-      setBusy(null);
+      done(null);
     } catch (e) {
       if (!current.current) return;
-      setMessage(e instanceof BusinessSwitchedError ? 'Your business has changed. Reload the page.' : failure);
-      setBusy(null);
+      // a switched business: reading again shows the reload notice instead
+      if (e instanceof BusinessSwitchedError) onRefused();
+      done(e instanceof BusinessSwitchedError ? 'Your business has changed. Reload the page.' : failure);
     }
   };
-  return { busy, message, run };
+  return { busy, message, run, running };
 };
 
-const CurrentPlan: FC<{ data: AutumnPlan; onChanged: (next: AutumnPlan) => void }> = ({ data, onChanged }) => {
-  const { busy, message, run } = useAction(data, onChanged);
+const CurrentPlan: FC<{
+  data: AutumnPlan;
+  onChanged: (next: AutumnPlan) => void;
+  onRefused: () => void;
+  // back from paying, still waiting for the plan to show it
+  confirming: boolean;
+}> = ({ data, onChanged, onRefused, confirming }) => {
+  const { busy, message, run, running } = useAction(data, onChanged, onRefused);
   const { status, card, trialEndsAt, periodEnd } = data;
   const can = data.canManage && data.current;
   const price = monthly(data);
+  const pays = paymentName(data);
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
 
   const cancel = async () => {
+    if (running.current) return;
+    running.current = true;
     // the end of the trial, during the trial
     const ok = await deleteDialog(
       `Standard stays on until ${periodEnd ? formatDate(periodEnd) : 'the end of this period'} and you won’t be charged again. ` +
@@ -129,7 +172,8 @@ const CurrentPlan: FC<{ data: AutumnPlan; onChanged: (next: AutumnPlan) => void 
       'Keep my plan',
       true
     );
-    if (ok) await run('cancel');
+    if (ok) await run('cancel', false);
+    else running.current = false;
   };
 
   return (
@@ -167,16 +211,18 @@ const CurrentPlan: FC<{ data: AutumnPlan; onChanged: (next: AutumnPlan) => void 
         <p className="text-[14px]" data-testid="plan-trial">
           Your free trial ends on {formatDate(trialEndsAt)}
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
-          {card
-            ? `Then Standard continues at ${price}, paid with your ${cardName(card)}.`
-            : 'Add a card to keep Standard afterwards. You won’t be charged before your trial ends. ' +
-              'Without a card, new scheduling and channel connections pause when it ends.'}
+          {pays
+            ? `Then Standard continues at ${price}, paid with ${pays}.`
+            : !data.canManage
+              ? `To keep Standard afterwards, an admin of your team adds a card.`
+              : 'Add a card to keep Standard afterwards. You won’t be charged before your trial ends. ' +
+                'Without a card, new scheduling and channel connections pause when it ends.'}
         </p>
       )}
       {status === 'active' && periodEnd && (
         <p className="text-[14px] text-textItemBlur" data-testid="plan-renews">
           Renews on {formatDate(periodEnd)} at {price}
-          {card ? `, paid with your ${cardName(card)}` : ''}.
+          {pays ? `, paid with ${pays}` : ''}.
         </p>
       )}
       {status === 'canceling' && (
@@ -206,14 +252,20 @@ const CurrentPlan: FC<{ data: AutumnPlan; onChanged: (next: AutumnPlan) => void 
         <p className="text-[13px] text-textItemBlur">Only an admin of your team can change the plan or see invoices.</p>
       )}
 
+      {can && !data.salesOpen && (status === 'none' || (status === 'trialing' && !pays)) && (
+        <p className="text-[14px]" data-testid="plan-sales-closed">
+          New plans aren’t available right now. We’ll let you know when they are.
+        </p>
+      )}
+
       {can && (
         <div className="flex flex-wrap gap-[10px]">
-          {status === 'none' && (
-            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-start">
-              {busy === 'start' ? 'Opening…' : card ? `Pay ${price} with your ${cardName(card)}` : `Choose Standard, ${price}`}
+          {status === 'none' && data.salesOpen && (
+            <Button primary disabled={!!busy || confirming} onClick={() => run('start')} testId="plan-start">
+              {busy === 'start' || confirming ? 'Opening…' : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
             </Button>
           )}
-          {status === 'trialing' && !card && (
+          {status === 'trialing' && !pays && data.salesOpen && (
             <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-add-card">
               {busy === 'start' ? 'Opening…' : 'Add a card'}
             </Button>
@@ -223,19 +275,19 @@ const CurrentPlan: FC<{ data: AutumnPlan; onChanged: (next: AutumnPlan) => void 
               {busy === 'resume' ? 'Saving…' : 'Keep my plan'}
             </Button>
           )}
-          {(status === 'active' || status === 'past_due' || status === 'canceling' || card) && (
+          {(status === 'active' || status === 'past_due' || status === 'canceling' || pays) && (
             <Button disabled={!!busy} onClick={() => run('billing')} testId="plan-manage-billing">
               {busy === 'billing' ? 'Opening…' : 'Card and billing details'}
             </Button>
           )}
-          {(status === 'active' || (status === 'trialing' && card)) && (
+          {(status === 'active' || (status === 'trialing' && pays)) && (
             <Button disabled={!!busy} onClick={cancel} testId="plan-cancel">
               {busy === 'cancel' ? 'Saving…' : 'Cancel plan'}
             </Button>
           )}
         </div>
       )}
-      {status === 'none' && can && !card && (
+      {status === 'none' && can && data.salesOpen && !pays && (
         <p className="text-[13px] text-textItemBlur">You’ll pay on Stripe’s secure page. Cancel any time.</p>
       )}
       {message && (
@@ -278,17 +330,29 @@ export const AutumnPlanScreen: FC<{
 }> = ({ orgId, viewerId, returned }) => {
   const router = useRouter();
   const [waitedEnough, setWaitedEnough] = useState(false);
+  const [checkedUpdate, setCheckedUpdate] = useState(false);
   // Back from Stripe, or just signed up: read again until the plan shows it.
   const { data, error, mutate } = useAutumnPlan(orgId, viewerId, (latest) => {
     if (latest?.status === 'setting-up') return waitedEnough ? 0 : 5000;
     if (returned === 'success' && !waitedEnough && latest?.status === 'none') return 3000;
+    if (returned === 'updated' && !checkedUpdate) return 3000;
     return 0;
   });
   useEffect(() => {
-    if (returned) router.replace('/plan');
     const timer = setTimeout(() => setWaitedEnough(true), 120000);
-    return () => clearTimeout(timer);
-  }, [returned, router]);
+    const update = setTimeout(() => setCheckedUpdate(true), 30000);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(update);
+    };
+  }, []);
+  // Clears the return link once the plan has loaded, so a reload doesn't
+  // repeat it (and a failed load keeps it for "Try again").
+  const loaded = !!data;
+  useEffect(() => {
+    if (returned && loaded) router.replace('/plan');
+  }, [returned, loaded, router]);
+  const confirming = returned === 'success' && !waitedEnough && data?.status === 'none';
 
   return (
     <Shell>
@@ -331,9 +395,21 @@ export const AutumnPlanScreen: FC<{
             </Notice>
           )}
           {returned === 'updated' && (
-            <Notice testId="plan-billing-updated">Your billing details are saved.</Notice>
+            <Notice testId="plan-billing-updated">
+              Welcome back. Any changes you made on Stripe’s page show here once they’re confirmed.
+            </Notice>
           )}
-          <CurrentPlan data={data} onChanged={(next) => mutate(next, { revalidate: false })} />
+          {data.status === 'setting-up' && waitedEnough && (
+            <Notice tone="attention" testId="plan-setting-up-slow">
+              This is taking longer than usual. Please refresh the page in a few minutes, or get in touch.
+            </Notice>
+          )}
+          <CurrentPlan
+            data={data}
+            confirming={confirming}
+            onChanged={(next) => mutate(next, { revalidate: false })}
+            onRefused={() => mutate()}
+          />
           {data.canManage && data.invoices.length > 0 && <Invoices data={data} />}
         </>
       )}

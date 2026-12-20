@@ -22,6 +22,7 @@ vi.mock('next/navigation', () => ({
 
 const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   organizationId: 'a', mode: 'autumn', canManage: true, testPayments: true, status: 'trialing', current: true,
+  salesOpen: true, paysWith: null,
   trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true,
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
@@ -63,11 +64,49 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ redirect: 'https://checkout.stripe.com/s/1' })));
     fireEvent.click(screen.getByTestId('plan-add-card'));
     await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null}' });
+  });
+
+  it('names the saved card on the button and sends it back, so only that card is charged', async () => {
+    const saved = { paysWith: 'card:4242', card: { brand: 'visa', last4: '4242' } };
+    request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, ...saved })));
+    mount();
+    const button = await screen.findByTestId('plan-start');
+    expect(text(button)).toBe('Pay £29 a month with your Visa ending 4242');
+    request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-20', ...saved })));
+    fireEvent.click(button);
+    expect(text(await screen.findByTestId('plan-renews'))).toContain('paid with your Visa ending 4242');
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":"card:4242"}' });
+  });
+
+  it('reads the plan again when a change is refused, since it has likely changed', async () => {
+    request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null })));
+    mount();
+    request.mockResolvedValueOnce(reply({ message: 'Your payment details have changed.' }, 409));
+    request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, paysWith: 'card:1111', card: { brand: 'visa', last4: '1111' } })));
+    fireEvent.click(await screen.findByTestId('plan-start'));
+    expect(text(await screen.findByTestId('plan-action-message'))).toContain('Your payment details have changed.');
+    await waitFor(() => expect(text(screen.getByTestId('plan-start'))).toContain('Visa ending 1111'));
+  });
+
+  it('offers no checkout or card page while new plans are switched off', async () => {
+    request.mockResolvedValueOnce(reply(plan({ salesOpen: false })));
+    mount();
+    expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
+    expect(screen.queryByTestId('plan-add-card')).toBeNull();
+  });
+
+  it('never follows a page that isn’t Stripe’s', async () => {
+    request.mockResolvedValueOnce(reply(plan()));
+    mount();
+    request.mockResolvedValueOnce(reply(plan({ redirect: 'https://evil.test/stripe.com' })));
+    fireEvent.click(await screen.findByTestId('plan-add-card'));
+    expect(text(await screen.findByTestId('plan-action-message'))).toContain('We couldn’t update your plan.');
+    expect(location.href).toBe('');
   });
 
   it('says which card pays after the trial, in British dates and pounds', async () => {
-    request.mockResolvedValueOnce(reply(plan({ card: { brand: 'visa', last4: '4242' } })));
+    request.mockResolvedValueOnce(reply(plan({ paysWith: 'card:4242', card: { brand: 'visa', last4: '4242' } })));
     mount();
     expect(text(await screen.findByTestId('plan-trial'))).toContain(
       'Then Standard continues at £29 a month, paid with your Visa ending 4242.'
@@ -96,6 +135,7 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null })));
     mount();
     request.mockResolvedValueOnce(reply({ message: 'You already have Standard.' }, 409));
+    request.mockResolvedValueOnce(reply(plan({ status: 'active', trialEndsAt: null, periodEnd: '2027-01-19' })));
     fireEvent.click(await screen.findByTestId('plan-start'));
     expect(text(await screen.findByTestId('plan-action-message'))).toContain('You already have Standard.');
     expect(location.href).toBe('');
@@ -103,7 +143,7 @@ describe('Autumn plan screen', () => {
 
   it('lists invoices for admins and never sends anyone to a page that is not https', async () => {
     request.mockResolvedValueOnce(reply(plan({
-      status: 'active',
+      status: 'active', paysWith: 'card:4242', card: { brand: 'visa', last4: '4242' },
       invoices: [{ id: 'in_1', date: '2026-12-19', minor: 2900, currency: 'GBP', status: 'paid', url: 'https://invoice.stripe.com/i/1' }],
     })));
     mount();

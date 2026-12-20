@@ -7,8 +7,8 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { pricingDisplay } from '../plans.config';
-import { autumn, AutumnBillingCustomer, autumnKey, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
+import { pricingDisplay, trialOnlyMode } from '../plans.config';
+import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID } from './client';
 import { AutumnCustomers, AutumnPlanState, planState } from './customers';
 import { AutumnRepository } from './autumn.repository';
 
@@ -30,6 +30,8 @@ export type AutumnPlanView = {
   // a test key: Stripe's test mode, no real money
   testPayments: boolean;
   status: AutumnPlanStatus;
+  // false: the sales-off switch (OURS_TRIAL_ONLY) is on, so no checkout or card
+  salesOpen: boolean;
   // false: Autumn couldn't be reached, so this is the last saved copy
   current: boolean;
   // calendar dates (YYYY-MM-DD) in the app's time zone
@@ -39,7 +41,10 @@ export type AutumnPlanView = {
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
-  // admins only: brand and last four digits, nothing else
+  // admins only. The payment method Autumn would charge: its key, sent back
+  // with "start" so nothing is charged if it changed, and for a card its
+  // brand and last four digits, nothing else.
+  paysWith: string | null;
   card: { brand: string; last4: string } | null;
   invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
 };
@@ -48,11 +53,17 @@ const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/
 const day = (date: Date | null) => (date ? dayjs(date).tz(captionTimezone()).format('YYYY-MM-DD') : null);
 const refused = (message: string) => new HttpException(message, 409);
 
-// The default card, or the only one.
-const savedCard = (customer: AutumnBillingCustomer) => {
-  const cards = customer.payment_methods.filter((m) => m.card);
-  return (cards.find((m) => m.is_default) ?? (cards.length === 1 ? cards[0] : undefined))?.card ?? null;
+// The payment method Autumn charges: the default one, or the only one.
+const savedMethod = (customer: AutumnBillingCustomer) => {
+  const methods = customer.payment_methods;
+  const method = methods.find((m) => m.is_default) ?? (methods.length === 1 ? methods[0] : undefined);
+  if (!method) return null;
+  return {
+    key: method.card ? `card:${method.card.last4}` : `type:${method.type.toLowerCase().replace(/[^a-z_]/g, '').slice(0, 40)}`,
+    card: method.card ? { brand: method.card.brand, last4: method.card.last4 } : null,
+  };
 };
+const CHANGED = 'Your payment details have changed. Check them below and try again.';
 
 @Injectable()
 export class AutumnSubscription {
@@ -74,24 +85,28 @@ export class AutumnSubscription {
       return await this.fresh(organizationId, canManage);
     } catch (e) {
       if (!(e instanceof AutumnUnavailable)) throw e;
-      const saved = {
-        planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
-        periodEnd: row.periodEnd, currency: row.currency, balances: {},
-      };
-      return { ...this.view(organizationId, canManage, saved.status, saved), current: false, trialUsed: !!row.trialFingerprint };
+      return this.saved(organizationId, canManage);
     }
   }
 
   // No plan: Stripe's payment page. In the free trial: Stripe's page for
   // saving a card, which pays for Standard when the trial ends.
-  async start(organizationId: string, canManage: boolean) {
+  // paysWith: the payment method the owner was shown (AutumnPlanView), so a
+  // card saved elsewhere since is never charged without them seeing it.
+  async start(organizationId: string, canManage: boolean, paysWith: string | null = null) {
     return this.change(organizationId, canManage, async (customer, plan) => {
+      if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
+      const method = savedMethod(customer);
       if (plan.status === 'none') {
-        const { payment_url } = await autumn.checkout(organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
-        return payment_url ?? undefined;
+        if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
+        const reply = await autumn.checkout(organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
+        if (!reply.payment_url && reply.required_action) {
+          throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
+        }
+        return reply.payment_url ?? undefined;
       }
       if (plan.status === 'trialing') {
-        if (savedCard(customer)) throw refused('Your card is saved. Standard starts when your free trial ends.');
+        if (method) throw refused('Your card is saved. Standard starts when your free trial ends.');
         return autumn.setupPayment(organizationId, appUrl('/plan?billing=updated'));
       }
       if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
@@ -139,23 +154,35 @@ export class AutumnSubscription {
       if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
       const customer = await autumn.billingCustomer(organizationId);
       const redirect = await work(customer, planState(customer));
-      const view = await this.fresh(organizationId, canManage);
-      return redirect ? { ...view, redirect } : view;
+      // Off to Stripe: nothing has changed yet, so no second read.
+      if (redirect) return { ...(await this.fresh(organizationId, canManage, customer)), redirect };
+      try {
+        return await this.fresh(organizationId, canManage);
+      } catch (e) {
+        // The change went through; only reading it back failed.
+        if (!(e instanceof AutumnUnavailable)) throw e;
+        return this.saved(organizationId, canManage);
+      }
     } finally {
       this.busy.delete(organizationId);
     }
   }
 
-  // Reads Autumn and saves the plan to the local copy.
-  private async fresh(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
-    const customer = await autumn.billingCustomer(organizationId);
+  // Reads Autumn (unless just read) and saves the plan to the local copy.
+  // Cards and invoices are only read for admins.
+  private async fresh(
+    organizationId: string, canManage: boolean, read?: AutumnBillingCustomer
+  ): Promise<AutumnPlanView> {
+    const customer: AutumnCustomer | AutumnBillingCustomer =
+      read ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const plan = planState(customer);
     await this.repository.save(organizationId, plan);
     const view = this.view(organizationId, canManage, plan.status, plan);
     view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
-    if (canManage) {
-      const card = savedCard(customer);
-      view.card = card && { brand: card.brand, last4: card.last4 };
+    if (canManage && 'payment_methods' in customer) {
+      const method = savedMethod(customer);
+      view.paysWith = method?.key ?? null;
+      view.card = method?.card ?? null;
       view.invoices = customer.invoices
         .filter((i) => i.plan_ids.includes(STANDARD_PLAN_ID) && i.status !== 'draft')
         .sort((a, b) => b.created_at - a.created_at)
@@ -166,10 +193,22 @@ export class AutumnSubscription {
           minor: Math.round(i.total * 100),
           currency: i.currency.toUpperCase(),
           status: i.status,
-          url: i.hosted_invoice_url?.startsWith('https://') ? i.hosted_invoice_url : null,
+          url: isBillingPage(i.hosted_invoice_url) ? i.hosted_invoice_url : null,
         }));
     }
     return view;
+  }
+
+  // The last saved copy, marked out of date: Autumn couldn't be reached.
+  private async saved(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
+    const row = await this.repository.find(organizationId);
+    if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row ? 'setting-up' : 'unavailable');
+    const plan: AutumnPlanState = {
+      planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
+      periodEnd: row.periodEnd, currency: row.currency,
+      balances: (row.balances ?? {}) as AutumnPlanState['balances'],
+    };
+    return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint };
   }
 
   private view(
@@ -188,6 +227,7 @@ export class AutumnSubscription {
       canManage,
       testPayments,
       status,
+      salesOpen: !trialOnlyMode(),
       current: true,
       trialEndsAt: day(plan?.trialEndsAt ?? null),
       periodEnd: day(plan?.periodEnd ?? null),
@@ -195,6 +235,7 @@ export class AutumnSubscription {
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       pricing: { locale, vatRegistered, vatRate },
       channels: plan?.balances.channels?.granted ?? null,
+      paysWith: null,
       card: null,
       invoices: [],
     };

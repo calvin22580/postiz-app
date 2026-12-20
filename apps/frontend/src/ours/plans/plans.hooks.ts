@@ -116,6 +116,8 @@ export interface AutumnPlan {
   canManage: boolean;
   testPayments: boolean;
   status: AutumnPlanStatus;
+  // false: new plans are switched off for now
+  salesOpen: boolean;
   // false: billing couldn't be reached, so this is the last saved copy
   current: boolean;
   // calendar dates, YYYY-MM-DD
@@ -126,6 +128,8 @@ export interface AutumnPlan {
   price: { minor: number; currency: string };
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
+  // the payment method Standard would be charged to, sent back with "start"
+  paysWith: string | null;
   card: { brand: string; last4: string } | null;
   invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
   // Stripe's page to go to next
@@ -144,7 +148,8 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
   if (data.organizationId !== orgId) throw new BusinessSwitchedError();
   if (
     !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' ||
-    typeof data.current !== 'boolean' || !Number.isFinite(data.price?.minor) ||
+    typeof data.current !== 'boolean' || typeof data.salesOpen !== 'boolean' ||
+    !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||
     typeof data.price?.currency !== 'string' || !data.pricing || !Array.isArray(data.invoices)
   ) throw new Error('Invalid plan');
   return data as AutumnPlan;

@@ -78,8 +78,17 @@ const invoice = z.object({
 const billingCustomer = customer.extend({ payment_methods: z.array(paymentMethod), invoices: z.array(invoice) });
 export type AutumnBillingCustomer = z.output<typeof billingCustomer>;
 
-// A page of Stripe's for the owner to go to: always https, for this customer.
-const https = z.string().url().refine((url) => url.startsWith('https://'));
+// A page for the owner to go to: Stripe's (or Autumn's own), always https.
+const PAGE_HOST = /(^|\.)(stripe\.com|useautumn\.com)$/;
+export const isBillingPage = (url: unknown): url is string => {
+  try {
+    const parsed = new URL(String(url));
+    return parsed.protocol === 'https:' && PAGE_HOST.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+};
+const https = z.string().refine(isBillingPage);
 const page = (customerId: string) => z.object({ customer_id: z.literal(customerId), url: https });
 
 const accepted = z.object({}).passthrough();
@@ -148,7 +157,14 @@ export const autumn = {
       // only trial is the one a new workspace gets (customers.ts).
       customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', success_url: successUrl,
       free_trial: null,
-    }, z.object({ payment_url: https.nullish() }));
+      // Stripe Checkout offers promotion codes unless told not to; we have none.
+      checkout_session_params: { allow_promotion_codes: false },
+    }, z.object({
+      customer_id: z.literal(customerId),
+      payment_url: https.nullish(),
+      // a saved card that couldn't be charged (declined, 3D Secure, …)
+      required_action: z.object({ code: z.string() }).nullish(),
+    }));
   },
 
   // Stripe's page for saving a card. During the free trial, Standard is
@@ -171,7 +187,8 @@ export const autumn = {
   // Cancels at the end of the period already paid for (or the trial), or
   // takes that back. Never cancels at once.
   async cancel(customerId: string, planId: string, action: 'cancel_end_of_cycle' | 'uncancel') {
-    await call('billing.update', { customer_id: customerId, plan_id: planId, cancel_action: action }, accepted);
+    await call('billing.update', { customer_id: customerId, plan_id: planId, cancel_action: action },
+      z.object({ customer_id: z.literal(customerId) }));
   },
 
   // Starts a plan. A plan with a no-card trial starts at once; anything
