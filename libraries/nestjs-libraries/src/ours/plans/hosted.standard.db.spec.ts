@@ -20,6 +20,9 @@ import { monthlyPrice, paidSubscription } from './plan.stripe.fixture';
 import { checkoutPlans, standardMode } from './plans.config';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
 import { TrialChannelRepository } from '../trial-channels/trial.channel.repository';
+import { enableScheduler } from './autumn/scheduler.fixture';
+import { followed } from './autumn/scheduler';
+import { standardSchedule } from './standard.write';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
 const onThisMachine = (value?: string) => {
@@ -44,6 +47,9 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
   // the operator's mail (upstream's queued sender), faked
   let email: { sendEmail: ReturnType<typeof vi.fn> };
   const orgs: string[] = [];
+  // OURS (2026-12-20): the mode of every fictional Stripe object below.
+  // The hosted Autumn mirror runs beside test-mode Stripe only.
+  let livemode = true;
 
   beforeAll(async () => {
     db = new PrismaClient({ datasources: { db: { url } } });
@@ -90,6 +96,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     hosted();
   });
   afterEach(() => {
+    livemode = true;
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -108,7 +115,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
 
   const signed = (type: string, object: object) => {
     const payload = JSON.stringify({
-      id: 'evt_' + randomUUID().replace(/-/g, ''), object: 'event', created: seconds(Date.now()), livemode: true, type,
+      id: 'evt_' + randomUUID().replace(/-/g, ''), object: 'event', created: seconds(Date.now()), livemode, type,
       data: { object },
     });
     return () => plans.paymentWebhook('stripe', Buffer.from(payload),
@@ -126,19 +133,19 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     const id = 'sub_' + randomUUID().replace(/-/g, '');
     const customer = 'cus_1';
     const metadata = { organizationId: org, plan: plan.key, standardCustomer: customer };
-    const owner = { id: customer, object: 'customer', metadata: { organizationId: org }, livemode: true };
+    const owner = { id: customer, object: 'customer', metadata: { organizationId: org }, livemode };
     const option = (amount: number) => ({ unit_amount: amount, unit_amount_decimal: String(amount), tax_behavior: null,
       custom_unit_amount: null });
-    const price = { ...monthlyPrice(plan, 'usd'), livemode: true,
+    const price = { ...monthlyPrice(plan, 'usd'), livemode,
       currency_options: { usd: option(2900), gbp: option(2900), eur: option(2900) } } as Stripe.Price;
-    const paid = paidSubscription({ id, metadata, livemode: true }, plan, currency);
+    const paid = paidSubscription({ id, metadata, livemode }, plan, currency);
     const invoice = paid.latest_invoice as Stripe.Invoice;
     const item = paid.items.data[0];
     // a subscription item carries its price without the options
     if (currency !== price.currency) item.price = { ...price, currency_options: undefined };
     // an invoice id of its own, as Stripe's are
     invoice.id = invoice.lines.data[0].invoice = invoice.payments!.data[0].invoice = 'in_' + randomUUID().replace(/-/g, '');
-    for (const part of [item.price, invoice, invoice.lines.data[0], invoice.payments!.data[0]]) part.livemode = true;
+    for (const part of [item.price, invoice, invoice.lines.data[0], invoice.payments!.data[0]]) part.livemode = livemode;
     if (signup === undefined) {
       await db.organization.create({ data: { id: org, name: 'Hosted Standard fixture' }, select: { id: true } });
       await db.oursUsageCounter.createMany({
@@ -163,7 +170,7 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
     const make = (params: Stripe.Checkout.SessionCreateParams) => {
       const pageId = 'cs_live_' + randomUUID().replace(/-/g, '');
       const page = {
-        id: pageId, object: 'checkout.session', mode: 'subscription', livemode: true, customer, status: 'open',
+        id: pageId, object: 'checkout.session', mode: 'subscription', livemode, customer, status: 'open',
         client_reference_id: org, metadata: params.metadata, url: 'https://checkout.fixture.invalid/' + pageId,
         expires_at: seconds(Date.now()) + 86400, subscription: null, currency: params.currency,
         amount_subtotal: params.currency === price.currency ? price.unit_amount
@@ -180,15 +187,15 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
 
     // money going back: the charge behind the paid invoice
     const charge = {
-      id: 'ch_' + randomUUID().replace(/-/g, ''), object: 'charge', livemode: true, customer, currency,
+      id: 'ch_' + randomUUID().replace(/-/g, ''), object: 'charge', livemode, customer, currency,
       payment_intent: 'pi_' + plan.key, amount: 2900, amount_refunded: 0, refunded: false,
     };
-    const dispute = { id: 'dp_' + randomUUID().replace(/-/g, ''), object: 'dispute', livemode: true,
+    const dispute = { id: 'dp_' + randomUUID().replace(/-/g, ''), object: 'dispute', livemode,
       charge: charge.id, amount: 2900, status: 'needs_response' };
     vi.spyOn(client.charges, 'retrieve').mockImplementation((async () => ({ ...charge })) as never);
     vi.spyOn(client.disputes, 'retrieve').mockImplementation((async () => ({ ...dispute })) as never);
     vi.spyOn(client.invoicePayments, 'list').mockImplementation((async () => ({
-      data: [{ invoice: invoice.id, livemode: true, status: 'paid' }], has_more: false,
+      data: [{ invoice: invoice.id, livemode, status: 'paid' }], has_more: false,
     })) as never);
     vi.spyOn(client.invoices, 'retrieve').mockImplementation((async () => invoice) as never);
     // cancelling in Stripe: the subscription it reads from then on is over
@@ -205,14 +212,14 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       ...pages[0], status: 'complete', subscription: id, payment_status: 'paid', url: null,
     })();
     const payment = (over: object = {}) => signed('invoice.paid', {
-      object: 'invoice', id: invoice.id, subscription: id, customer, livemode: true,
+      object: 'invoice', id: invoice.id, subscription: id, customer, livemode,
       billing_reason: invoice.billing_reason, ...over,
     })();
-    const refund = () => signed('charge.refunded', { object: 'charge', id: charge.id, livemode: true })();
+    const refund = () => signed('charge.refunded', { object: 'charge', id: charge.id, livemode })();
     const disputed = (type = 'charge.dispute.created') =>
-      signed(type, { object: 'dispute', id: dispute.id, charge: charge.id, livemode: true })();
+      signed(type, { object: 'dispute', id: dispute.id, charge: charge.id, livemode })();
     const changed = (type = 'customer.subscription.updated') =>
-      signed(type, { object: 'subscription', id, customer, metadata, livemode: true })();
+      signed(type, { object: 'subscription', id, customer, metadata, livemode })();
     // Stripe moves the subscription on to the month after `from`, paid
     const renew = (from: Date) => {
       const until = new Date(+from + 30 * 86400_000);
@@ -1145,5 +1152,140 @@ describe.skipIf(!onThisMachine(url))('hosted Standard on PostgreSQL', () => {
       expect(b.create).toHaveBeenCalledWith(expect.objectContaining({ currency: 'usd' }));
       expect(await b.row()).toMatchObject({ billingCurrency: null });
     });
+  });
+
+  // OURS (2026-12-20): the hosted Autumn mirror beside test-mode Stripe
+  // (ours/docs/autumn-hosted.md). Autumn is faked by the scheduler fixture.
+  describe('hosted Autumn mirror', () => {
+    const testMode = {
+      OURS_STRIPE_SECRET_KEY: 'rk_test_fictional', OURS_STRIPE_ALLOW_LIVE: undefined, OURS_STANDARD_LIVE_SALES: undefined,
+      OURS_STANDARD_TEST_SALES: 'true', OURS_SCHEDULER_STANDARD_MODE: 'test',
+    };
+    let mirrorLog: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      livemode = false;
+      for (const [key, value] of Object.entries(testMode)) vi.stubEnv(key, value);
+      mirrorLog = vi.spyOn(Logger, 'warn').mockImplementation(() => undefined);
+    });
+    // no copy from one test outlives it
+    afterEach(followed);
+    // a post saved on its own (no calendar transaction), after its claim
+    const schedule = async (org: string) => {
+      await plans.claim(org, 'postsScheduled');
+      return standardSchedule(db, undefined, org, { id: randomUUID() }, async () => 'saved');
+    };
+    const warned = () => mirrorLog.mock.calls.filter(([message]) => /mirror is behind/.test(String(message)));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+    const within = { timeout: 5000 };
+
+    it('copies the trial, the paid period and each post to Autumn, and posting never waits for it', async () => {
+      const b = await business(true);
+      const { customers, calls, control } = enableScheduler(b.org, false, true);
+      await b.overview();
+      await vi.waitFor(() => expect([...customers.values()].map((c) => c.grants.map((g) => g.included_grant)))
+        .toEqual([[3, 15]]), within);
+      const [trial] = customers.values();
+      // a real test-mode business: an opaque id and its dates, nothing else
+      expect(trial.metadata).toEqual({ ks_scheduler: 'ks_scheduler_trial_v1', from: expect.any(String), through: expect.any(String) });
+      expect(await schedule(b.org)).toBe('saved');
+      await vi.waitFor(() => expect(trial.grants[1]).toMatchObject({ usage: 1, remaining: 14 }), within);
+
+      await b.activate();
+      await vi.waitFor(() => expect(customers.size).toBe(2), within);
+      const { standardPaidThrough } = await b.row();
+      const paid = [...customers.values()][1];
+      await vi.waitFor(() => expect(paid.grants.map((g) => [g.included_grant, g.usage, g.expires_at]))
+        .toEqual([[5, 0, +standardPaidThrough!], [1_000_000, 0, +standardPaidThrough!]]), within);
+
+      // Autumn unreachable: the post still saves, and the next change catches up
+      control.offline = true;
+      expect(await schedule(b.org)).toBe('saved');
+      await vi.waitFor(() => expect(warned()).toHaveLength(1), within);
+      control.offline = false;
+      expect(await schedule(b.org)).toBe('saved');
+      await vi.waitFor(() => expect(paid.grants[1]).toMatchObject({ usage: 2, remaining: 999_998 }), within);
+      // reads and balance writes only: no plan, checkout or billing call
+      expect(new Set(calls)).toEqual(new Set(['organization.get', 'plans.list', 'features.list', 'customers.get',
+        'customers.get_or_create', 'balances.list', 'balances.create', 'balances.update']));
+      expect(errorLog).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('follows a claim given back, so Autumn shows the lower count', async () => {
+      const b = await business(true);
+      const { customers } = enableScheduler(b.org, false, true);
+      await b.overview();
+      await vi.waitFor(() => expect(customers.size).toBe(1), within);
+      // the first copy finishes before the claims, so neither races it
+      await followed();
+      const [trial] = customers.values();
+      await plans.claim(b.org, 'postsScheduled');
+      const spare = await plans.claim(b.org, 'postsScheduled');
+      // the save copies both claims, then the second post is never saved
+      expect(await standardSchedule(db, undefined, b.org, { id: randomUUID() }, async () => 'saved')).toBe('saved');
+      await vi.waitFor(() => expect(trial.grants[1]).toMatchObject({ usage: 2, remaining: 13 }), within);
+      await plans.giveBack(b.org, spare);
+      await vi.waitFor(() => expect(trial.grants[1]).toMatchObject({ usage: 1, remaining: 14 }), within);
+      expect(warned()).toEqual([]);
+    }, 30_000);
+
+    it('copies one workspace at a time, so copies never crowd the database', async () => {
+      const businesses = [await business(true), await business(true), await business(true)];
+      const { customers } = enableScheduler(businesses[0].org, false, true);
+      const request = globalThis.fetch;
+      let open = 0;
+      let most = 0;
+      vi.stubGlobal('fetch', (async (...args: Parameters<typeof fetch>) => {
+        most = Math.max(most, ++open);
+        try {
+          return await request(...args);
+        } finally {
+          open--;
+        }
+      }) as typeof fetch);
+      await Promise.all(businesses.map((b) => b.overview()));
+      await Promise.all(businesses.map((b) => schedule(b.org)));
+      await followed();
+      expect(most).toBe(1);
+      expect([...customers.values()].map((c) => c.grants[1].usage)).toEqual([1, 1, 1]);
+      expect(warned()).toEqual([]);
+    }, 30_000);
+
+    it('leaves other workspaces alone, sends nothing while off, and refuses beside a live key', async () => {
+      const ordinary = await business(false);
+      const { calls } = enableScheduler(ordinary.org, false, true);
+      await ordinary.overview();
+      await standardSchedule(db, undefined, ordinary.org, { id: randomUUID() }, async () => 'saved');
+      // an older paid plan is never looked at
+      await db.oursPlanSubscription.update({ where: { organizationId: ordinary.org }, data: { plan: 'pro' } });
+      await standardSchedule(db, undefined, ordinary.org, { id: randomUUID() }, async () => 'saved');
+      await settle();
+      expect(calls).toEqual([]);
+      expect(warned()).toEqual([]);
+
+      // switched off: not even the local lock is taken
+      vi.stubEnv('OURS_AUTUMN_ENTITLEMENTS', undefined);
+      vi.stubEnv('OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY', undefined);
+      const off = await business(true);
+      await off.overview();
+      expect(await schedule(off.org)).toBe('saved');
+      await settle();
+      expect(calls).toEqual([]);
+      expect(await db.oursUsageCounter.count({ where: { organizationId: off.org, period: 'ks_scheduler_sync' } })).toBe(0);
+
+      // a live Stripe key: nothing is sent, the post still saves
+      vi.stubEnv('OURS_AUTUMN_ENTITLEMENTS', 'sandbox');
+      vi.stubEnv('OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY', 'am_sk_test_fixture');
+      vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'rk_live_fictional');
+      vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', 'true');
+      vi.stubEnv('OURS_SCHEDULER_STANDARD_MODE', 'live');
+      vi.stubEnv('OURS_STANDARD_TEST_SALES', undefined);
+      vi.stubEnv('OURS_STANDARD_LIVE_SALES', 'true');
+      livemode = true;
+      const liveKey = await business(true);
+      await liveKey.overview();
+      expect(await schedule(liveKey.org)).toBe('saved');
+      await vi.waitFor(() => expect(warned().length).toBeGreaterThan(0), within);
+      expect(calls).toEqual([]);
+    }, 30_000);
   });
 });

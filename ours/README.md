@@ -28,7 +28,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `PLATFORM_APPROVALS.md` and `ours/docs/platform-review/` | Getting each social platform's developer app approved. |
 | `ours/deploy/cloudflare/README.md` and `rollback.md` | The live deploy: release checklist, secrets, backups, rolling back. |
 | `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `owner-invite.md` | Billing and sign-up runbooks. |
-| `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md`, `autumn-hosted.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. On the hosted app it can mirror every scheduler workspace to Autumn's sandbox beside test-mode Stripe (`autumn-hosted.md`). Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 

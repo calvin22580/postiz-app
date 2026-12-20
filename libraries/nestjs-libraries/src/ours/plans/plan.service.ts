@@ -1,5 +1,5 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import { sandboxKey, selected } from './autumn/scheduler.api';
+import { hostedMirror, sandboxKey, selected } from './autumn/scheduler.api';
 import { standardCounter, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Use one checkout, trial and allowance path for isolated monthly tests.
 // OURS: plans and monthly usage (Milestone 7). Our own features ask this
@@ -398,6 +398,8 @@ export class PlanService {
       orgId,
       dayjs(now).add(pilot ? 14 : trialDays(), 'day').toDate()
     );
+    // OURS (2026-12-20): a new trial reaches the hosted Autumn mirror too.
+    if (!existing && hostedMirror()) this._planRepository.followScheduler(orgId);
     let plan = schedulerPlan(row.plan) ?? findPlan(row.plan);
     if (plan === TRIAL_PLAN && (pilot || schedulerTestMode())) plan = schedulingTrial;
     if (!plan) {
@@ -525,6 +527,8 @@ export class PlanService {
       }
       if (ticket.period === null) return this.settle(orgId, ticket, 'release');
       await this._planRepository.giveBack(orgId, ticket.period, ticket.metric);
+      // OURS (2026-12-20): the hosted Autumn mirror follows the lower count.
+      if (hostedMirror()) this._planRepository.followScheduler(orgId);
     } catch (e) {
       this._logger.error(
         `Could not give back ${ticket.metric} for org=${orgId}: ${(e as Error).message}`
@@ -1149,6 +1153,9 @@ export class PlanService {
           continue;
         }
         const done = await this.applyBillingUpdate(provider.name, update, observedAt, readFrom, retried);
+        // OURS (2026-12-20): a paid period, renewal or end reaches the hosted
+        // Autumn mirror in the background. Never delays or fails this reply.
+        if (done && done.result !== 'stale' && hostedMirror()) this._planRepository.followScheduler(update.orgId);
         // OURS (2026-12-18): paid at the provider and refused here: someone
         // may be paying for nothing, so it is kept for a person
         const refusal = update.state !== 'live' ? undefined

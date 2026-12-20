@@ -1,6 +1,6 @@
 // OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
+import { follow, reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
 // OURS: which plan an organisation is on and what it has used this billing month
 // (Milestone 7). Every query is scoped by organizationId.
@@ -256,6 +256,12 @@ export class PlanRepository {
 
   releaseScheduler(orgId: string, hold: SchedulerHold) {
     return release(this._transaction.model, orgId, hold);
+  }
+
+  // OURS (2026-12-20): copy the workspace to the hosted Autumn mirror in
+  // the background. Never throws or waits (autumn/scheduler.ts follow).
+  followScheduler(orgId: string) {
+    follow(this._transaction.model, orgId);
   }
 
   getPlan(orgId: string) {

@@ -7,7 +7,7 @@ import dayjs from 'dayjs';
 import { captionTimezone } from '../../captions/caption.plan';
 import { paidNow } from '../standard.period';
 import { SCHEDULER_STANDARD } from '../scheduler.plans';
-import { check, mirror, sandboxKey, selected, standard, trial, type Intents, type Window } from './scheduler.api';
+import { check, hostedMirror, mirror, sandboxKey, schedulerKey, selected, standard, trial, type Intents, type Window } from './scheduler.api';
 
 type Store = Pick<PrismaClient, '$transaction'>;
 type Tx = Prisma.TransactionClient;
@@ -68,7 +68,7 @@ async function local(tx: Tx, organizationId: string): Promise<Window> {
 // together after readback. A restart reconstructs the target from the DB.
 export async function reconcile(db: Store, organizationId: string) {
   try {
-    sandboxKey(organizationId);
+    schedulerKey(organizationId);
     const result = await db.$transaction(async tx => {
       const key = { organizationId, period: 'ks_scheduler_sync', metric: 'lock' };
       await tx.oursUsageCounter.upsert({
@@ -83,7 +83,11 @@ export async function reconcile(db: Store, organizationId: string) {
       const previous = rows.length ? {
         posts: rows.find(r => r.metric === 'posts').used, channels: rows.find(r => r.metric === 'channels').used,
       } : null;
-      check(!previous || previous.posts <= w.used.posts);
+      // OURS (2026-12-20): hosted claims count before the save and a
+      // released claim gives one back, so only the nominated workspace's
+      // posts count never goes down.
+      const monotonic = selected(organizationId);
+      check(!monotonic || !previous || previous.posts <= w.used.posts);
       const journal = { ...where, metric: { startsWith: 'intent:' } };
       const outstanding = await tx.oursUsageCounter.findMany({ where: journal });
       const intents: Intents = {};
@@ -93,7 +97,7 @@ export async function reconcile(db: Store, organizationId: string) {
         if (from === undefined && to === undefined) continue;
         check(from !== undefined && to !== undefined && from !== to &&
           from >= 0 && to >= 0 && from <= w.limits[m] && to <= w.limits[m]);
-        if (m === 'posts') check(from < to && to <= w.used.posts);
+        if (m === 'posts' && monotonic) check(from < to && to <= w.used.posts);
         intents[m] = { from, to };
       }
       check(outstanding.length === 2 * Object.keys(intents).length);
@@ -144,6 +148,55 @@ export async function afterCommit(db: Store, orgId: string) {
     // Never let a provider failure make the owner retry an already saved post.
     Logger.warn('Scheduler usage needs reconciliation.', 'SchedulerSandbox');
   }
+}
+
+// OURS (2026-12-20): the hosted mirror, after a committed change. Never
+// throws and never delays the caller. One copy at a time for the whole
+// process, so copies never hold more than two database connections at once
+// (the copy's transaction and its intent record). A change while its workspace waits or is being
+// copied queues one more copy, so the last committed state reaches Autumn.
+// A workspace outside the scheduler plans is left alone.
+const waiting = new Map<string, Store>();
+let copying: Promise<void> | undefined;
+export function follow(db: Store, organizationId: string) {
+  if (!hostedMirror() || selected(organizationId)) return;
+  waiting.set(organizationId, db);
+  drain();
+}
+
+function drain() {
+  if (copying) return;
+  copying = (async () => {
+    while (waiting.size) {
+      const [[organizationId, db]] = waiting;
+      waiting.delete(organizationId);
+      await copy(db, organizationId);
+    }
+  })().finally(() => {
+    copying = undefined;
+    if (waiting.size) drain();
+  });
+}
+
+async function copy(db: Store, organizationId: string) {
+  try {
+    const row = await db.$transaction(tx => tx.oursPlanSubscription.findUnique({
+      where: { organizationId }, select: { plan: true },
+    }));
+    if (row?.plan !== 'trial' && row?.plan !== SCHEDULER_STANDARD.key) return;
+    await reconcile(db, organizationId);
+  } catch (error) {
+    // 403: nothing to copy now (an ordinary trial, an ended period). A copy
+    // already queued for this workspace covers a change made meanwhile.
+    if (!(error instanceof HttpException && error.getStatus() === 403) && !waiting.has(organizationId)) {
+      Logger.warn('Autumn mirror is behind. The next change retries it.', 'SchedulerMirror');
+    }
+  }
+}
+
+// Tests only: resolves once no copy is queued or running.
+export async function followed() {
+  while (copying) await copying;
 }
 
 async function lock(tx: Tx, organizationId: string, window: Window) {

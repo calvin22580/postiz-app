@@ -2,7 +2,7 @@ import { checkSubmissionExpiry } from '../publishing/calendar.intent';
 import { lockCalendarAccess, type CalendarMember } from './calendar.access';
 import { pageChecks, type PageStore } from '../publishing/facebook.authority'; // OURS (2026-12-17): scoped preflight and edit checks
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import { afterCommit, reconcile, save, type SchedulerHold } from './autumn/scheduler';
+import { afterCommit, follow, reconcile, save, type SchedulerHold } from './autumn/scheduler';
 // OURS: the signed-in editor saves each channel before moving to the next.
 import { calendarAlreadySaved, type CalendarAttempt } from './calendar.attempt';
 import { calendarConflict, checkCalendarEdits, type CalendarSession } from './calendar.editor';
@@ -169,6 +169,7 @@ export class CalendarRepository {
       try {
         const result = await attempt(retry);
         if (proof) await afterCommit(this._transaction.model, orgId);
+        else follow(this._transaction.model, orgId); // OURS (2026-12-20): hosted Autumn mirror
         return result;
       } catch (error) {
         if (edit?.attempt && error instanceof Prisma.PrismaClientKnownRequestError) {

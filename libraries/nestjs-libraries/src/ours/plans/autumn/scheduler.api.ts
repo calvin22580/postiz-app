@@ -1,7 +1,7 @@
 // OURS (2026-12-17): the scheduler has no Autumn payment or plan-change path.
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { localStandardMode, stripeTestKey } from '../plans.config';
+import { autumnSandboxMode, hostedStandardMode, localStandardMode, stripeTestKey } from '../plans.config';
 
 export const trial = 'ks_scheduler_trial_v1';
 export const standard = 'ks_scheduler_standard_v1';
@@ -40,9 +40,34 @@ export function sandboxKey(orgId: string) {
     localStandardMode() && stripeTestKey() && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
     env.OURS_REAL_CHANNEL_POSTS !== 'true' && env.OURS_ALLOW_DIRECT_POSTING !== 'true' &&
     !env.ANTHROPIC_API_KEY && !env.OURS_DATAFORSEO_LOGIN && !env.OURS_DATAFORSEO_PASSWORD &&
-    env.OURS_CAPTION_WEEK_BUDGET === undefined && new URL(env.FRONTEND_URL!).port !== '0');
+    env.OURS_CAPTION_WEEK_BUDGET === undefined && new URL(env.FRONTEND_URL!).port !== '0' &&
+    // OURS (2026-12-20): never beside the hosted mirror's settings below.
+    !hostedMirror() && env.OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY === undefined);
   return key;
 }
+
+// OURS (2026-12-20): the hosted deployment's mirror. Every scheduler trial
+// and Standard workspace is copied to Autumn after each committed change.
+// Our own records stay the gate: nothing here refuses or waits for work
+// (ours/docs/autumn-hosted.md). Sandbox only: a test Autumn key beside a
+// test Stripe key, never beside a live one or the local sandboxes.
+// A stored key with the switch removed is off.
+export const hostedMirror = (env: NodeJS.ProcessEnv = process.env) => env.OURS_AUTUMN_ENTITLEMENTS !== undefined;
+
+export function hostedKey() {
+  const env = process.env;
+  const key = env.OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY;
+  check(env.OURS_AUTUMN_ENTITLEMENTS === 'sandbox' && key && /^am_sk_test_[A-Za-z0-9_-]+$/.test(key) &&
+    hostedStandardMode() && stripeTestKey() && env.OURS_STRIPE_ALLOW_LIVE !== 'true' &&
+    env.OURS_STANDARD_LIVE_SALES === undefined && !autumnSandboxMode() &&
+    !env.AUTUMN_SECRET_KEY && !env.OURS_AUTUMN_ORG_ID &&
+    [env.OURS_SCHEDULER_AUTUMN, env.OURS_SCHEDULER_AUTUMN_ORG_ID, env.OURS_SCHEDULER_AUTUMN_SECRET_KEY]
+      .every(value => value === undefined));
+  return key;
+}
+
+// The nominated local workspace, or else the hosted mirror.
+export const schedulerKey = (orgId: string) => selected(orgId) ? sandboxKey(orgId) : hostedKey();
 
 const count = z.number().int().nonnegative().safe();
 const empty = z.array(z.never()).optional();
@@ -141,14 +166,14 @@ export async function mirror(
   orgId: string, w: Window, previous: Totals | null, intents: Intents,
   stillCurrent: () => Promise<void>, record: (metric: keyof Totals, from: number) => Promise<void>
 ) {
-  const key = sandboxKey(orgId);
+  const key = schedulerKey(orgId);
   const customer_id = w.customer;
   async function post(method: string, body: object, missing = false) {
     if (method === 'customers.get_or_create' || method === 'balances.create' || method === 'balances.update') {
       await stillCurrent();
     }
     check(Date.now() < w.through);
-    check(key === sandboxKey(orgId));
+    check(key === schedulerKey(orgId));
     const response = await fetch('https://api.useautumn.com/v1/' + method, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(3500),
       headers: {
@@ -191,7 +216,10 @@ export async function mirror(
     const fresh = await post('customers.get_or_create', {
       customer_id, expand, create_in_stripe: false, send_email_receipts: false,
       config: { disable_overage_billing: true },
-      metadata: { fictional: true, ks_scheduler: w.plan, from: String(w.from), through: String(w.through) },
+      metadata: {
+        // OURS (2026-12-20): a hosted test-mode business is not fictional.
+        ...(selected(orgId) && { fictional: true }), ks_scheduler: w.plan, from: String(w.from), through: String(w.through),
+      },
     });
     snapshot(fresh, { list: [], has_more: false }, w);
     raw = await read();

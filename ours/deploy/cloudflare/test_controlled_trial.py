@@ -20,7 +20,7 @@ COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # is in today. test_committed_config checks the file itself.
 CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
     "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
-    "OURS_TRIAL_CODE_CAP"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0", "OURS_TRIAL_ONLY": "true"}}
+    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ENTITLEMENTS"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0", "OURS_TRIAL_ONLY": "true"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
 DIGEST = "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256"
@@ -662,6 +662,37 @@ esac
                 # A stale stage from an earlier deploy never stands in for the gate.
                 self.check(cfg, {**env, "OURS_DEPLOY_STAGE": name}, INVENTORY)
                 self.check(cfg, {**env, "OURS_DEPLOY_STAGE": name}, INVENTORY, None, "--before-inventory")
+
+    # OURS (2026-12-20): the hosted Autumn mirror, beside test-mode Standard only.
+    def test_autumn_mirror(self):
+        key = [{"name": "OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY"}]
+        local = ["AUTUMN_SECRET_KEY", "OURS_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN",
+                 "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"]
+        for name, cfg, env, mode in [("closed", CONFIG, CLOSED, None), *STAGES]:
+            with self.subTest(stage=name, mode=mode):
+                on = standard(**{**cfg["vars"], "OURS_AUTUMN_ENTITLEMENTS": "sandbox"})
+                if mode == "test":
+                    self.check(on, env, "", name)
+                    self.check(on, {**env, "OURS_DEPLOY_STAGE": name}, "", name, "--build")
+                    self.locks(on, env, stored(mode) + key)
+                    self.locks(on, {**env, "WORKER_OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY": "am_sk_test_fixture"},
+                               stored(mode))
+                    self.locks(on, env, stored(mode), "The Autumn mirror needs OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY")
+                    for setting in local:
+                        self.locks(on, env, stored(mode) + key + [{"name": setting}], "configuration refused")
+                else:
+                    self.check(on, env, INVENTORY)
+                for value in ["live", "true", ""]:
+                    self.check(standard(**{**cfg["vars"], "OURS_AUTUMN_ENTITLEMENTS": value}), env, INVENTORY)
+                self.check(standard(**{**cfg["vars"], "OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY": "am_sk_test_x"}),
+                           env, INVENTORY)
+                self.check(cfg, {**env, "WORKER_OURS_AUTUMN_ENTITLEMENTS": "sandbox"}, INVENTORY)
+                for setting in local:
+                    self.check(standard(**{**cfg["vars"], setting: "x"}), env, INVENTORY)
+                    self.check(cfg, {**env, "WORKER_" + setting: "x"}, INVENTORY)
+                # a stored key with the switch off is just off
+                self.locks(cfg, env, stored(mode) + key)
+                self.locks(cfg, env, stored(mode) + [{"name": "OURS_AUTUMN_ENTITLEMENTS"}], "configuration refused")
 
     def test_stripe_key_mode_when_sent(self):
         key = "WORKER_OURS_STRIPE_SECRET_KEY"

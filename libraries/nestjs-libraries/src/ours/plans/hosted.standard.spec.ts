@@ -845,3 +845,59 @@ describe('Standard in the organisation’s currency', () => {
     });
   });
 });
+
+// OURS (2026-12-20): the hosted Autumn mirror's settings. Sandbox only,
+// beside a test-mode Stripe key, never beside the local sandboxes.
+describe('hosted Autumn mirror settings', () => {
+  const mirror = { OURS_AUTUMN_ENTITLEMENTS: 'sandbox', OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY: 'am_sk_test_fixture' };
+  // every Autumn setting cleared first, whatever the shell running the tests has
+  const unset = {
+    OURS_AUTUMN_ENTITLEMENTS: undefined, OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY: undefined, AUTUMN_SECRET_KEY: undefined,
+    OURS_AUTUMN_ORG_ID: undefined, OURS_SCHEDULER_AUTUMN: undefined, OURS_SCHEDULER_AUTUMN_ORG_ID: undefined,
+    OURS_SCHEDULER_AUTUMN_SECRET_KEY: undefined,
+  };
+  it('is off unless asked for, and then takes only a test key beside test-mode Stripe', async () => {
+    const { hostedKey, hostedMirror, schedulerKey, selected } = await import('./autumn/scheduler.api');
+    hosted(unset);
+    expect(hostedMirror()).toBe(false);
+    expect(() => hostedKey()).toThrow();
+    hosted({ ...unset, ...mirror });
+    expect(hostedMirror()).toBe(true);
+    expect(hostedKey()).toBe('am_sk_test_fixture');
+    // every workspace uses it; none is nominated as the local sandbox
+    expect(selected('org-1')).toBe(false);
+    expect(schedulerKey('org-1')).toBe('am_sk_test_fixture');
+    for (const over of [
+      { OURS_AUTUMN_ENTITLEMENTS: 'live' }, { OURS_AUTUMN_ENTITLEMENTS: 'true' },
+      { OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY: 'am_sk_live_fixture' }, { OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY: ' am_sk_test_x' },
+      { OURS_AUTUMN_ENTITLEMENTS_SECRET_KEY: undefined },
+      live, { OURS_STRIPE_ALLOW_LIVE: 'true' },
+      // the hosted deployment only
+      { NODE_ENV: 'development', OURS_HOSTED_TRIAL_GUARD: undefined },
+      // never beside either local sandbox
+      { AUTUMN_SECRET_KEY: 'am_sk_test_other' }, { OURS_AUTUMN_ORG_ID: 'org-1' }, { OURS_BILLING_MODE: 'autumn-sandbox' },
+      { OURS_SCHEDULER_AUTUMN: 'sandbox' }, { OURS_SCHEDULER_AUTUMN_ORG_ID: 'org-1' },
+      { OURS_SCHEDULER_AUTUMN_SECRET_KEY: 'am_sk_test_other' },
+    ]) {
+      hosted({ ...unset, ...mirror, ...over });
+      expect(() => schedulerKey('org-2'), JSON.stringify(over)).toThrow();
+    }
+  });
+
+  it('switches off the nominated local sandbox while any mirror setting is present', async () => {
+    const { sandboxKey } = await import('./autumn/scheduler.api');
+    // the local Standard rehearsal with the nominated workspace (autumn-scheduler.md)
+    const local = {
+      NODE_ENV: 'test', OURS_HOSTED_TRIAL_GUARD: undefined, FRONTEND_URL: 'http://127.0.0.1:4200',
+      OURS_STANDARD_TEST_SALES: undefined, OURS_STRIPE_STANDARD_PRICE_ID: 'price_fixture',
+      OURS_SCHEDULER_AUTUMN: 'sandbox', OURS_SCHEDULER_AUTUMN_ORG_ID: 'org-1',
+      OURS_SCHEDULER_AUTUMN_SECRET_KEY: 'am_sk_test_fixture',
+    };
+    hosted({ ...unset, ...local });
+    expect(sandboxKey('org-1')).toBe('am_sk_test_fixture');
+    for (const key of Object.keys(mirror)) {
+      hosted({ ...unset, ...local, [key]: mirror[key as keyof typeof mirror] });
+      expect(() => sandboxKey('org-1'), key).toThrow();
+    }
+  });
+});
