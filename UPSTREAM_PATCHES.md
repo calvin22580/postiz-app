@@ -20,7 +20,7 @@ How to keep it true:
 
 ## Current patches
 
-Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,253 changed lines (+1,732 −521): 888 are our schema block, 77 the lockfile and 1,288 the other 80 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
+Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 changed lines (+1,733 −522): 888 are our schema block, 77 the lockfile and 1,290 the other 81 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
 
 ### Repository root
 
@@ -110,6 +110,7 @@ Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,253 ch
 | `apps/frontend/src/app/(app)/integrations/connect/layout.tsx` | 09/12/2026 | 09/12/2026 | `dark` on the page wrapper (a dark-only screen in a light-by-default app). |
 | `apps/frontend/src/app/(app)/integrations/social/layout.tsx` | 09/12/2026 | 09/12/2026 | `dark` on the page wrapper. |
 | `apps/frontend/src/app/(app)/oauth/authorize/layout.tsx` | 09/12/2026 | 09/12/2026 | `dark` on the page wrapper. |
+| `apps/frontend/src/components/auth/forgot-return.tsx` | 19/12/2026 | 19/12/2026 | One marked import: the reset form validates with our `OursForgotReturnPasswordDto` (12 to 64 characters, up to 72 bytes, as at sign-up) instead of upstream's 3-character minimum. `ResetPasswordRuleInterceptor` applies the same rule on the API. |
 | `apps/frontend/src/components/auth/login.tsx` | 12/12/2026 | 14/12/2026 | Google sign-in, the "Continue With" heading and the "or" divider sit in our wrappers (`OursIfGoogleSignIn`, `OursIfSocialSignIn`), and the sign-up link is `OursSignUpLink` with `OursSignUpLabel` ("Ask for early access" or "Start a free trial" while sign-up is closed). |
 | `apps/frontend/src/components/auth/register.tsx` | 12/12/2026 | 12/12/2026 | The same Google, heading and divider wrappers as `login.tsx`. |
 | `apps/frontend/src/components/autopost/autopost.tsx` | 16/12/2026 | 16/12/2026 | A failed create or edit request, including a network failure, shows a warning unless the layout already explains it (`needsSaveWarning`). |

@@ -6,7 +6,7 @@ import { Button } from '@gitroom/react/form/button';
 import { Input } from '@gitroom/react/form/input';
 import { useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
-import { ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot-return.password.dto';
+import { OursForgotReturnPasswordDto as ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/ours/sign-in/reset.password.dto'; // OURS (2026-12-19): a new password needs 12 to 64 characters, as at sign-up
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 type Inputs = {
   password: string;

@@ -58,6 +58,7 @@ import { TrialRecoveryInterceptor } from '@gitroom/backend/ours/trial-signup/tri
 import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit.interceptor';
 import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
 import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.repository';
+import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -156,6 +157,8 @@ const publicController = [
     LoginLimitService,
     LoginLimitRepository,
     { provide: APP_INTERCEPTOR, useClass: LoginLimitInterceptor },
+    // A new password set by upstream's reset follows the sign-up rule
+    { provide: APP_INTERCEPTOR, useClass: ResetPasswordRuleInterceptor },
   ],
 })
 export class OursModule implements NestModule {
