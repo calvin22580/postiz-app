@@ -7,6 +7,14 @@ import { type PlanOverview, readOverview } from './plans.hooks';
 
 export const isTestPlan = (key: string) => ['starter', 'growth', 'pro'].includes(key);
 
+// OURS (2026-12-19): the Standard price the owner is looking at. The server
+// opens a payment page only if it still charges exactly that.
+const shown = (data: PlanOverview, key?: string) => {
+  const card = data.scheduler ? data.plans.find((p) => p.key === key) : undefined;
+  return card && card.monthlyPence !== null
+    ? { currency: data.pricing.currency.toLowerCase(), monthlyPence: card.monthlyPence } : {};
+};
+
 // The page is keyed by business. Even switching away and back must invalidate
 // an old request, including a redirect that arrives after the switch.
 export const useCurrentPage = () => {
@@ -23,7 +31,10 @@ export const useCurrentPage = () => {
 export const usePlanChange = (
   data: PlanOverview,
   onChanged: (next: PlanOverview) => void,
-  onSwitched: () => void
+  onSwitched: () => void,
+  // OURS (2026-12-19): read the plan again after a refusal that can mean the
+  // price shown has changed (409), so the owner sees the current one
+  onStale?: () => void
 ) => {
   const fetch = useFetch();
   const current = useCurrentPage();
@@ -50,11 +61,12 @@ export const usePlanChange = (
       const res = starting
         ? await fetch('/ours/plan/autumn/trial', { method: 'POST' })
         : await fetch(sandbox ? '/ours/plan/autumn' : '/ours/plan', {
-            method: 'PUT', body: JSON.stringify({ plan: key }),
+            method: 'PUT', body: JSON.stringify(sandbox ? { plan: key } : { plan: key, ...shown(data, key) }),
           });
       if (!res.ok) {
         const reason = await readError(res);
         if (current.current) setMessage(reason || failure);
+        if (current.current && res.status === 409) onStale?.();
         return;
       }
       const next = await readOverview(res, data.organizationId);

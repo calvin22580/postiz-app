@@ -1,10 +1,13 @@
-import datetime, json, os, pathlib, re, sys
+import json, os, pathlib, re, sys
 
 # OURS (2026-12-15): first-five attempts must be an explicit reviewed var.
 CODE_CAP = "OURS_TRIAL_CODE_CAP"
 HOSTED_GUARD = "OURS_HOSTED_TRIAL_GUARD"
-# OURS (2026-12-17): separate reviewed runtime opt-in and fresh dispatch confirmation.
-PILOT = "OURS_TRIAL_PILOT_APPROVED"
+# OURS (2026-12-19): the retired private trial stages' settings. Refused in
+# vars and deploy inputs on every stage; a stored Worker secret of these names
+# is refused on first-five stages only. The app no longer reads them.
+RETIRED = {"OURS_TRIAL_PILOT_APPROVED", "OURS_TRIAL_TEST_UNTIL"}
+PRIVATE_PREFIXES = ("OURS_TRIAL_TEST_", "NEXT_PUBLIC_OURS_TRIAL")
 STANDARD = "OURS_SCHEDULER_STANDARD_MODE"
 # OURS (2026-12-19): hosted Standard stages (ours/docs/stripe-rollout.md). Each
 # stage is one exact combination of these vars. Opening sales also needs the
@@ -36,11 +39,12 @@ STRIPE_SECRETS = {"OURS_STRIPE_SECRET_KEY", "OURS_STRIPE_WEBHOOK_SECRET"}
 NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY"}
 # A stored Worker secret must never stand in for one of these vars.
 SHADOWED = STANDARD_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL"}
-TRIAL_STAGES = {("true", "1"): "controlled", ("true", "2"): "pilot", ("true", "6"): "first-five"}
+# OURS (2026-12-19): sign-up is closed ("false", "0") or open to the first
+# five ("true", "6"). The private stages (caps 1 and 2) are retired.
+TRIAL_STAGES = {("true", "6"): "first-five"}
 # OURS (2026-12-19): first-five admission can run beside one Standard stage
 # ("first-five+standard-test-sales"). It keeps every first-five rule and adds
 # that Standard stage's rules, lock and sales confirmation. Both deploy paths.
-LOCAL_TRIAL_STAGES = {"first-five"}
 MODES = ([], ["--before-inventory"], ["--locks"], ["--build"])
 GATE_SKIPPED = ("Deployment blocked. The release gate did not run for this configuration. "
                 "Deploy with pnpm run deploy or the GitHub workflow (README.md).")
@@ -131,18 +135,15 @@ def no_duplicates(entries):
     return result
 
 # OURS (2026-12-14): Wrangler preserves omitted secrets on the Worker.
-def check_budgeted_bindings(cfg, forbidden, pilot, standard=frozenset()):
+def check_budgeted_bindings(cfg, forbidden, standard=frozenset()):
     settings = cfg["vars"]
-    private = ("OURS_TRIAL_TEST_", "NEXT_PUBLIC_OURS_TRIAL")
+    private = PRIVATE_PREFIXES
     # OURS (2026-12-19): the Standard vars standard_stage() has already checked.
-    allowed = ({"OURS_TRIAL_TEST_UNTIL"} if pilot else set()) | set(standard)
-    if any(k.startswith(private) or k in forbidden for k in settings.keys() - allowed):
+    if any(k.startswith(private) or k in forbidden for k in settings.keys() - set(standard)):
         refuse()
+    # A tester digest, even an empty one, is refused like any private setting.
     incoming = {k[len("WORKER_"):] for k in os.environ if k.startswith("WORKER_")}
-    incoming.discard("OURS_TRIAL_TEST_EMAIL_SHA256")
     if any(k.startswith(private) or k in forbidden for k in incoming):
-        refuse()
-    if not pilot and os.environ.get("WORKER_OURS_TRIAL_TEST_EMAIL_SHA256") != "":
         refuse()
     if os.environ.get("PRIVATE_SETTINGS_PRESENT") != "false":
         refuse()
@@ -169,7 +170,7 @@ def check_budgeted_bindings(cfg, forbidden, pilot, standard=frozenset()):
     # OURS (2026-12-19): the lock of the recognised mode; --locks checks it is there.
     lock = LOCKS.get(settings.get(STANDARD))
     for name in names:
-        if name != lock and (name in settings or name in forbidden or name == PILOT or name.startswith(private)):
+        if name != lock and (name in settings or name in forbidden or name.startswith(private)):
             refuse()
     if not names.issuperset(required) or PAID_PROVIDER_BINDINGS.intersection(names):
         refuse()
@@ -195,6 +196,9 @@ try:
         "OURS_BILLING_MODE": "stripe",
         "SANDBOX_CHANNEL_ENABLED": "true",
         "DISABLE_X_ANALYTICS": "true",
+        # OURS (2026-12-19): upstream's AI helper never reports usage to its makers.
+        "COPILOTKIT_TELEMETRY_DISABLED": "true",
+        "MASTRA_TELEMETRY_DISABLED": "true",
         "FRONTEND_URL": "https://app.kanosena.com",
         "NEXT_PUBLIC_BACKEND_URL": "https://app.kanosena.com/api",
     }
@@ -209,27 +213,21 @@ try:
         "OURS_TRIAL_DAYS", "NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS",
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
         "OURS_TRIAL_SOURCE_LIMIT", "OURS_TRIAL_EMAIL_LIMIT", "OURS_TRIAL_HOURLY_LIMIT",
-        TEST_SALES, LIVE_SALES, *NEVER, *LOCKS.values(),
+        TEST_SALES, LIVE_SALES, *NEVER, *LOCKS.values(), *RETIRED,
     }
     # Standard settings are allowed only in the exact stages below.
-    if (forbidden - STANDARD_SETTINGS).intersection(settings) or any(k.startswith("NEXT_PUBLIC_OURS_TRIAL") for k in settings):
+    if (forbidden - STANDARD_SETTINGS).intersection(settings) or any(k.startswith(PRIVATE_PREFIXES) for k in settings):
         refuse()
-    if any("WORKER_" + k in os.environ for k in (set(settings) | forbidden | {"OURS_TRIAL_TEST_UNTIL"}) - {"OURS_TRIAL_TEST_EMAIL_SHA256"}):
+    if any("WORKER_" + k in os.environ for k in set(settings) | forbidden):
         refuse()
     mode = (settings.get("OURS_PUBLIC_TRIALS"), settings.get("OURS_PUBLIC_TRIAL_CAP"))
     first_five = os.environ.get("FIRST_FIVE_CONFIRMED", "false")
     if first_five not in {"true", "false"}:
         refuse()
-    pilot = mode == ("true", "2")
-    private = pilot or mode == ("true", "1")
-    # OURS (2026-12-19): the private trial stages keep Standard off and
-    # trial-only on. First-five may run beside one Standard stage.
-    if mode in (("false", "0"), ("true", "6")):
-        stage = standard_stage(settings)
-    elif STANDARD_SETTINGS.intersection(settings) or settings["OURS_TRIAL_ONLY"] != "true":
+    # OURS (2026-12-19): sign-up closed or first-five, each beside one Standard stage.
+    if mode not in (("false", "0"), ("true", "6")):
         refuse()
-    else:
-        stage = None
+    stage = standard_stage(settings)
     trial = TRIAL_STAGES.get(mode)
     # OURS (2026-12-19): sign-up is never open while test payments are, or a
     # stranger could take Standard with a test card.
@@ -245,47 +243,27 @@ try:
     # The workflow ran the full check, with the secret inventory, just before.
     # OURS (2026-12-19): pnpm run deploy runs the same full check for first-five.
     if MODE == ["--build"] and trial:
-        local = TRIAL_STAGES[mode] in LOCAL_TRIAL_STAGES and os.environ.get("FIRST_FIVE_CONFIRMED") == "true"
+        local = os.environ.get("FIRST_FIVE_CONFIRMED") == "true"
         if (os.environ.get("GITHUB_ACTIONS") != "true" and not local) or os.environ.get("OURS_DEPLOY_STAGE") != trial:
             sys.exit(GATE_SKIPPED)
         print(trial)
         sys.exit(0)
-    if (pilot and settings.get(PILOT) != "true") or (not pilot and PILOT in settings):
-        refuse()
-    if private:
-        if os.environ.get("FIRST_FIVE_CONFIRMED") != "false":
-            refuse()
-        end = settings.get("OURS_TRIAL_TEST_UNTIL", "")
-        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", end):
-            refuse()
-        end = datetime.datetime.strptime(end, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
-        seconds = (end - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
-        # Reserve time for the image build, a cron tick, startup and the manual check.
-        # Recheck at least 15 minutes remain after the app is healthy.
-        if not 2700 <= seconds <= 3600:
-            refuse()
-        if os.environ.get("PRIVATE_TEST_CONFIRMED") != "true":
-            refuse()
-        if not re.fullmatch(r"[0-9a-f]{64}", os.environ.get("WORKER_OURS_TRIAL_TEST_EMAIL_SHA256", "")):
-            refuse()
     # Reject alternate sources even when an input is empty or the var absent.
-    if any(k in os.environ for k in (CODE_CAP, HOSTED_GUARD, STANDARD, "WORKER_" + CODE_CAP, PILOT, "WORKER_" + PILOT,
-                                      *STANDARD_SETTINGS, *NEVER, *LOCKS.values())):
+    if any(k in os.environ for k in (CODE_CAP, HOSTED_GUARD, STANDARD, "WORKER_" + CODE_CAP,
+                                      *RETIRED, *STANDARD_SETTINGS, *NEVER, *LOCKS.values())):
         refuse()
     if MODE != ["--build"] and "OURS_DEPLOY_STAGE" in os.environ:
         refuse()
-    if any(k in cfg["secrets"]["required"] for k in (CODE_CAP, HOSTED_GUARD, PILOT, *STANDARD_SETTINGS, *NEVER)):
+    if any(k in cfg["secrets"]["required"] for k in (CODE_CAP, HOSTED_GUARD, *RETIRED, *STANDARD_SETTINGS, *NEVER)):
         refuse()
-    if not pilot and first_five != "true" and CODE_CAP in settings:
+    if first_five != "true" and CODE_CAP in settings:
         refuse()
-    if pilot or first_five == "true":
+    if first_five == "true":
         limit = settings.get(CODE_CAP)
         if (not isinstance(limit, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", limit)
                 or int(limit) > 2147483647):
             refuse()
-        if (not pilot and mode != ("true", "6")) or "env" in cfg:
-            refuse()
-        if not pilot and os.environ.get("PRIVATE_TEST_CONFIRMED") != "false":
+        if mode != ("true", "6") or "env" in cfg:
             refuse()
         if settings.get("MAIN_URL") != required["FRONTEND_URL"] or cfg["routes"] != [
             {"pattern": "app.kanosena.com", "custom_domain": True},
@@ -295,15 +273,10 @@ try:
         check_budgeted_bindings(cfg, forbidden | {
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID", "NOT_SECURED",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
-        } | ({"OURS_SCHEDULER_TEST_ONLY"} if pilot else set()), pilot,
-            STANDARD_SETTINGS.intersection(settings) if stage else frozenset())
+        }, STANDARD_SETTINGS.intersection(settings))
         finish(trial)
-    elif mode == ("false", "0") and "OURS_TRIAL_TEST_UNTIL" not in settings:
-        if os.environ.get("PRIVATE_TEST_CONFIRMED", "false") != "false":
-            refuse()
+    elif mode == ("false", "0"):
         finish(stage)
-    elif private:
-        finish("controlled")
     else:
         refuse()
 except (KeyError, ValueError, TypeError, AttributeError, OSError, IndexError):

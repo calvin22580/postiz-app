@@ -15,6 +15,9 @@ export type LegalFacts = {
   effectiveDate: string;
   // The pages are published and in force. While false, a "Draft" notice shows.
   inForce: boolean;
+  // Paid plans are on sale. While false, the terms say paid plans are not
+  // available yet. Turn on together with live sales, never before.
+  paidPlans: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -35,6 +38,9 @@ export const legalFacts = (
     env.NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE || defaults.effectiveDate,
   inForce:
     (env.NEXT_PUBLIC_LEGAL_IN_FORCE || String(defaults.inForce)) === 'true',
+  paidPlans:
+    (env.NEXT_PUBLIC_LEGAL_PAID_PLANS || String(defaults.paidPlans)) ===
+    'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',
 });

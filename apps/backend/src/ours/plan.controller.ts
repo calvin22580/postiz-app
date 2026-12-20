@@ -15,6 +15,13 @@ const signedInOrgId = (org: Organization) => {
   return org.id;
 };
 
+// OURS (2026-12-19): the visitor's country, as Cloudflare's Worker passes it
+// on (ours/deploy/cloudflare/src/index.ts). Only picks a currency to offer.
+const visitorCountry = (request?: Request) => {
+  const country = request?.headers['cf-ipcountry'];
+  return typeof country === 'string' && /^[A-Z]{2}$/.test(country) ? country : undefined;
+};
+
 // Same rule as upstream's billing: admins manage the plan. The signed-in
 // user's role in this organisation is users[0] (see users.controller.ts).
 const canManagePlan = (org: Organization) =>
@@ -27,14 +34,8 @@ export class PlanController {
   constructor(private _planService: PlanService) {}
 
   @Get('/')
-  getOverview(
-    @GetOrgFromRequest() org: Organization,
-    @GetUserFromRequest() user?: User,
-    @Req() request?: Request
-  ) {
-    const auth = request?.cookies?.auth || request?.headers.auth;
-    return this._planService.overview(signedInOrgId(org), canManagePlan(org),
-      user?.id && typeof auth === 'string' ? { ownerId: user.id, auth } : undefined);
+  getOverview(@GetOrgFromRequest() org: Organization, @Req() request?: Request) {
+    return this._planService.overview(signedInOrgId(org), canManagePlan(org), visitorCountry(request));
   }
 
   @Post('/autumn/trial')
@@ -56,20 +57,6 @@ export class PlanController {
     return this._planService.manageBilling(signedInOrgId(org), canManagePlan(org));
   }
 
-  // Recovery never falls through to a purchase, even outside the fixture.
-  @Put('/recover')
-  recoverCheckout(
-    @GetOrgFromRequest() org: Organization,
-    @GetUserFromRequest() user: User,
-    @Body() body: ChangePlanDto,
-    @Req() request: Request
-  ) {
-    const auth = request.cookies?.auth || request.headers.auth;
-    return this._planService.recoverOwnerCheckout(signedInOrgId(org), body.plan, canManagePlan(org), {
-      ownerId: user?.id, auth: typeof auth === 'string' ? auth : '', revision: body.approvalRevision,
-    });
-  }
-
   @Put('/')
   async changePlan(
     @GetOrgFromRequest() org: Organization,
@@ -83,10 +70,7 @@ export class PlanController {
     }
     // the signed-in admin's email goes on the payment customer, so receipts
     // go to the account and not to whatever is typed at checkout
-    const auth = request?.cookies?.auth || request?.headers.auth;
     return this._planService.changePlan(orgId, body.plan, canManagePlan(org), user?.email,
-      body.approvalRevision === undefined ? undefined : {
-        ownerId: user?.id, auth: typeof auth === 'string' ? auth : '', revision: body.approvalRevision,
-      });
+      { country: visitorCountry(request), currency: body.currency, monthlyPence: body.monthlyPence });
   }
 }

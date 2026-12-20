@@ -24,6 +24,11 @@ const monthly = (name: string, cents: number, channels: number): PlanDefinition 
   limits: { ...schedulingOnly, channels },
 });
 
+// OURS (2026-12-19): the currency the scheduler prices are set in (their
+// default currency in Stripe). Standard can also be sold in the currencies of
+// the price's currency options (plans.config.ts billingCurrencies).
+export const SCHEDULER_CURRENCY = 'usd';
+
 // OURS (2026-12-17): the sole offer in the local recurring catalogue.
 export const SCHEDULER_STANDARD = monthly('Standard', 2900, 5);
 

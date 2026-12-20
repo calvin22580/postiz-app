@@ -28,6 +28,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `PLATFORM_APPROVALS.md` and `ours/docs/platform-review/` | Getting each social platform's developer app approved. |
 | `ours/deploy/cloudflare/README.md` and `rollback.md` | The live deploy: release checklist, secrets, backups, rolling back. |
 | `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `owner-invite.md` | Billing and sign-up runbooks. |
+| `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
@@ -62,7 +63,16 @@ request of its own. Done this way for v2.30.0 in PR #127 (19/12/2026).
 5. **Run everything**, with logs in `~/Developer/QA/runs/kanosena/<run-id>/`:
    - `pnpm install --frozen-lockfile`
    - `pnpm exec vitest run --config ours/vitest.config.mts`, once without a
-     database and once with the test databases (see the specs' `*_TEST_DATABASE_URL` variables)
+     database and once with the test databases. Without these opt-in
+     variables the suites that need them skip silently:
+     `OURS_PLAN_TEST_DATABASE_URL` and `OURS_TRIAL_CODE_TEST_DATABASE_URL`
+     (disposable PostgreSQL databases),
+     `OURS_TEST_REDIS_URL` (a disposable Redis), and
+     `OURS_CALENDAR_TEST_SOCKET`, `OURS_CHECKOUT_TEST_SOCKET`,
+     `OURS_CONNECTOR_TEST_SOCKET` and `OURS_FACEBOOK_TEST_SOCKET` (a private
+     PostgreSQL socket directory; each
+     spec's header says what it needs, and `ours/docs/stripe-rollout.md` shows
+     a worked set-up for `OURS_CHECKOUT_TEST_SOCKET`)
    - `python3 -B ours/deploy/cloudflare/test_controlled_trial.py -v`
    - `pnpm --filter ./apps/backend run build` and `pnpm --filter ./apps/orchestrator run build`
    - `pnpm exec tsc --noEmit -p apps/frontend`
@@ -88,6 +98,7 @@ The brand is Kanosena (chosen 17/11/2026). It is driven by environment variables
 | `NEXT_PUBLIC_BRAND_MODE` | frontend: `light` or `dark` for anyone who hasn't used the sun/moon switch (their choice is kept in upstream's `mode` cookie) | `light` |
 | `NEXT_PUBLIC_BRAND_LOGO_URL` | optional image logo; without it the app shows the Kanosena sticker K and the name in Dela Gothic One | empty |
 | `NEXT_PUBLIC_SOURCE_CODE_URL` | "Source code" link | our GitHub fork |
+| `NEXT_PUBLIC_SOURCE_COMMIT` | frontend (build time): the commit the link opens, as `<repository>/tree/<commit>`. The Cloudflare image sets it from `source-commit.txt`, which `deploy.sh` writes from a clean tree at a pushed commit (`ours/deploy/cloudflare/README.md`). Without it the link opens the repository | empty |
 | `EMAIL_FROM_NAME` | upstream's email sender name | set to the brand name |
 | `OURS_EMAIL_LAYOUT` | backend: `upstream` puts upstream's email frame back instead of ours (`libraries/nestjs-libraries/src/ours/email/email.layout.ts`) | ours |
 
@@ -148,6 +159,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_LAST_UPDATED` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
+| `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -175,6 +187,30 @@ redefines `en` with dayjs's `en-gb` data, so the calendar, filters and date
 pickers change without editing them. To add another region, add its dayjs
 locale to `englishVariants` in that file. The interface text itself is still
 upstream's English.
+
+## Sign-in attempt limits
+
+Upstream's email and password sign-in (`POST /auth/login`) has no limit of
+its own. `LoginLimitInterceptor` (`apps/backend/src/ours/sign-in/`, counters
+in `libraries/nestjs-libraries/src/ours/sign-in/`) counts every password
+attempt (provider `LOCAL`) in Redis before upstream's handler runs. Other
+providers send a one-time token, not a password, and pass straight through. By default, in 15 minutes: 10 tries at
+one account from one network, 50 at one account from anywhere, and 30 from
+one network across accounts. The network is Cloudflare's `CF-Connecting-IP`
+(an IPv6 /64 counts once). Cyber Essentials asks for no more than 10 guesses
+in 5 minutes. Keying the 10 by network as well means someone who only knows
+an owner's address can't keep them out from a single network. A correct
+password clears that account's counts (three tries if Redis drops out;
+otherwise they expire with the window). Over a limit, or with Redis down, the
+sign-in form shows a plain message under the email field and upstream's
+handler never runs. Redis holds only keyed digests, never an address or an
+IP. Tune with `OURS_LOGIN_ACCOUNT_LIMIT`, `OURS_LOGIN_CEILING` and
+`OURS_LOGIN_SOURCE_LIMIT` (whole numbers from 1 to 100000). There is no
+unlock button: each count ends 15 minutes after its first attempt.
+
+It is on for every installation of this fork and needs Redis (`REDIS_URL`):
+without it every password sign-in is refused. Off Cloudflare a client can
+write `CF-Connecting-IP` itself, so only the account limits hold there.
 
 ## Developer tools (hidden)
 
@@ -344,9 +380,9 @@ A pretend channel for testing and demos without platform approvals.
 
 ## More platforms (hidden until approved)
 
-Upstream's YouTube, Pinterest and Bluesky channels are ready to switch on,
-each still in `HIDDEN_PROVIDERS`. Two are swapped for ours by one marked line
-each in `integration.manager.ts`:
+Upstream's YouTube and Pinterest channels are ready to switch on, each still
+in `HIDDEN_PROVIDERS`. Bluesky is switched on (19/12/2026). YouTube and
+Bluesky are swapped for ours by one marked line each in `integration.manager.ts`:
 
 - `ours/youtube/youtube.provider.ts`: asks Google for three scopes only
   (`userinfo.profile`, `youtube.readonly`, `youtube.upload`), the set we put
@@ -753,6 +789,8 @@ Settings (all optional):
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_BILLING_MODE` | `off` | `test` lets admins try plans locally. [`autumn-sandbox`](docs/autumn-sandbox.md) connects a single fictional local business to Autumn for trial, plan and shared credit tests. `stripe` uses Stripe (below). `off` directs the owner to email us (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`). |
+| `OURS_BILLING_MODE=autumn` | | Being built (the move to Autumn billing, [`docs/autumn-billing.md`](docs/autumn-billing.md)): Autumn holds each workspace's plan, trial and usage. Until the move is finished the plan screen behaves as `off`. Needs `AUTUMN_SECRET_KEY`. |
+| `OURS_AUTUMN_ALLOW_LIVE` | | Must be `true` for `autumn` mode to use a live Autumn key (`am_sk_live_`). Without it only a test key (`am_sk_test_`) works. |
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
 | `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
@@ -760,6 +798,7 @@ Settings (all optional):
 | `OURS_SCHEDULER_STANDARD_MODE` | | `live` or `test`, matching the key. On hosted it makes the app recognise Standard subscriptions (renewals, refunds, disputes, cancellations). Keep it set while anyone subscribes. See [Hosted Standard sales](docs/stripe-rollout.md#hosted-standard-sales). |
 | `OURS_STANDARD_LIVE_SALES` | | `true` opens hosted Standard checkout, only with a live key. |
 | `OURS_STANDARD_TEST_SALES` | | `true` opens hosted Standard checkout, only with a test key (rehearsal, labelled "Test payments"). Both set to `true` closes checkout. |
+| `OURS_STANDARD_CURRENCIES` | | Comma-separated currencies hosted Standard may be sold in, such as `gbp,eur,usd`. Each needs a currency option on the Standard price in Stripe, which holds the amounts. A business keeps the currency it first paid in. Unset: the price's own currency only (USD). See [Standard in pounds and euros](docs/stripe-rollout.md#standard-in-pounds-and-euros). |
 | `OURS_BILLING_REVIEW_EMAIL` | | Address that gets one email per new billing review entry (identifiers only). Empty: log line only. |
 | `OURS_TRIAL_DAYS` | `14` | Length of the free trial. |
 | `OURS_CURRENCY` | `GBP` | Currency shown on the cards and required for Stripe prices and payments. |
@@ -775,6 +814,19 @@ Also leave upstream's `AUTOMATIONS_VERIFY_TOKEN` unset: it switches on comment
 automations, and Facebook and Instagram connections then ask for extra Meta
 permissions (`pages_manage_metadata`, `pages_messaging`,
 `instagram_manage_messages`) that our Meta app hasn't been approved for.
+
+Set `COPILOTKIT_TELEMETRY_DISABLED=true` and `MASTRA_TELEMETRY_DISABLED=true`
+everywhere the backend runs, your local `.env` included. Upstream's AI helper
+(CopilotKit, at `/copilot/chat` and `/copilot/agent`) otherwise sends about
+one in twenty of its usage events from the server to `telemetry.copilotkit.ai`
+(some also to `api.segment.io`) whenever its chat runs, which needs
+`OPENAI_API_KEY`: event names, package versions, counts, the model name and,
+when a chat fails, the error message.
+Mastra, behind the helper, has its own opt-out reporting to PostHog's US
+servers. Neither is in our privacy policy. The live site sets both in
+`deploy/cloudflare/wrangler.jsonc`, and `check-controlled-trial.py` refuses a
+deploy without them. The helper's browser code makes no such calls on our
+domain: its developer console and inspector run only on `localhost`.
 
 ### Payments with Stripe (`OURS_BILLING_MODE=stripe`)
 
@@ -1332,3 +1384,4 @@ node ours/scripts/ai-cost-summary.mjs --days 30 --org <organisationId>
 | `OURS_BRAND_MEMORY` | off | `true` turns brand memory on. |
 | `OURS_AI_MEMORY_MODEL` | `claude-haiku-5-5` | The Memory keeper's model. Change it only after a test-set comparison. |
 | `OURS_MEMORY_KEEPER` | single call | `memory-tool` uses the memory tool keeper instead (for test comparisons). |
+| `OURS_MEMORY_AGENT_ID`, `OURS_MEMORY_ENVIRONMENT_ID` | unset | Memory eval only (`ours/eval/memory`, keeper `managed-agents`): reuse an agent and environment made earlier; unset, each eval run makes new ones. The live app never uses this keeper. |

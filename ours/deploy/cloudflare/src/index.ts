@@ -3,6 +3,8 @@
 // - Every request goes to one container instance (named "app") through its
 //   Durable Object.
 // - Requests to any host other than FRONTEND_URL's are redirected to it.
+// - The visitor's address reaches the app only as Cloudflare saw it
+//   (withVisitorAddress), and their country as CF-IPCountry (withCountry).
 // - A cron trigger runs every minute and calls keepAlive(), so the container
 //   stays on 24/7 (the background worker and cron jobs live inside it), is
 //   restarted if it crashed, and is replaced when a new image is deployed or
@@ -244,9 +246,41 @@ function redirectToCanonical(request: Request, env: Env): Response | undefined {
   return Response.redirect(url.toString(), 308);
 }
 
+// OURS (2026-12-19): the visitor's country, from Cloudflare's own lookup
+// (request.cf), as CF-IPCountry. It replaces any value the browser sent and
+// is there even where the zone doesn't add the header. The app only uses it
+// to pick the currency a new customer is offered.
+function withCountry(request: Request): Request {
+  const headers = new Headers(request.headers);
+  const country = request.cf?.country;
+  if (typeof country === 'string' && /^[A-Z]{2}$/.test(country)) headers.set('CF-IPCountry', country);
+  else headers.delete('CF-IPCountry');
+  return new Request(request, { headers });
+}
+
+// OURS (2026-12-19): the visitor's address, from Cloudflare (CF-Connecting-IP),
+// as X-Forwarded-For. Cloudflare appends to an X-Forwarded-For the browser
+// sent, and the app's IP readers (upstream's rate limits, the address stored
+// at sign-up) take its first valid entry, then X-Client-IP, so a visitor
+// could choose their own address. Every address header a browser could send
+// is dropped; nginx then appends its own hop after the visitor's. Without
+// CF-Connecting-IP (local wrangler dev) every request shares nginx's address.
+const ADDRESS_HEADERS = [
+  'X-Forwarded-For', 'X-Client-IP', 'X-Real-IP', 'True-Client-IP', 'X-Cluster-Client-IP',
+  'Fastly-Client-IP', 'X-Forwarded', 'Forwarded-For', 'Forwarded',
+];
+function withVisitorAddress(request: Request): Request {
+  const headers = new Headers(request.headers);
+  const visitor = request.headers.get('CF-Connecting-IP');
+  for (const name of ADDRESS_HEADERS) headers.delete(name);
+  if (visitor) headers.set('X-Forwarded-For', visitor);
+  return new Request(request, { headers });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return redirectToCanonical(request, env) ?? env.APP.getByName(INSTANCE_NAME).fetch(request);
+    return redirectToCanonical(request, env) ??
+      env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request)));
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(env.APP.getByName(INSTANCE_NAME).keepAlive());

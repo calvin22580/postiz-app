@@ -16,16 +16,19 @@ SCRIPT = textwrap.dedent(WORKFLOW.split("      - name: Build, push and deploy\n"
 COMMITTED_SOURCE = (HERE / "wrangler.jsonc").read_text()
 COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # OURS (2026-12-19): the tests start from the committed file with no Standard
-# settings (the "closed" stage). test_committed_config checks the file itself.
-CONFIG = {**COMMITTED, "vars": {k: v for k, v in COMMITTED["vars"].items() if k not in {
-    "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE"}}}
+# settings and admission closed (the "closed" stage), whichever stage the file
+# is in today. test_committed_config checks the file itself.
+CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
+    "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
+    "OURS_TRIAL_CODE_CAP"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0", "OURS_TRIAL_ONLY": "true"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
 DIGEST = "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256"
-CLOSED = {"FIRST_FIVE_CONFIRMED": "false", "PRIVATE_TEST_CONFIRMED": "false",
-          "PRIVATE_SETTINGS_PRESENT": "false", DIGEST: ""}
+CLOSED = {"FIRST_FIVE_CONFIRMED": "false", "PRIVATE_SETTINGS_PRESENT": "false"}
 PUBLIC = {**CLOSED, "FIRST_FIVE_CONFIRMED": "true"}
-PRIVATE = {**CLOSED, "PRIVATE_TEST_CONFIRMED": "true", DIGEST: "a" * 64}
+# OURS (2026-12-19): what a dispatch of a retired private stage sent. It
+# now deploys nothing.
+RETIRED_ENV = {**CLOSED, "PRIVATE_TEST_CONFIRMED": "true", DIGEST: "a" * 64}
 
 
 def config(cap="6", **settings):
@@ -41,7 +44,11 @@ def deadline(minutes):
     return end.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-# OURS (2026-12-17): synthetic reviewed private second place.
+# OURS (2026-12-19): the retired private stages, as their settings were.
+def controlled():
+    return config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
+
+
 def pilot():
     return config("2", OURS_TRIAL_TEST_UNTIL=deadline(50), OURS_TRIAL_CODE_CAP="8",
                   OURS_TRIAL_PILOT_APPROVED="true")
@@ -130,53 +137,51 @@ class ReleaseTest(unittest.TestCase):
         else:
             self.assertEqual(result.stderr, "")
 
-    def test_closed_and_private(self):
+    def test_closed(self):
         self.check(SOURCE, CLOSED, "", "closed")
-        self.check(SOURCE, {**CLOSED, DIGEST: "obsolete"}, "", "closed")
         self.check(SOURCE, PUBLIC)
-        self.check(SOURCE, PRIVATE)
-        self.check(SOURCE, {**CLOSED, "PRIVATE_TEST_CONFIRMED": "invalid"})
-        private = config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
-        self.check(private, PRIVATE, "", "controlled")
-        self.check(private, CLOSED)
-        self.check(private, {**PRIVATE, "FIRST_FIVE_CONFIRMED": "true"})
-        for digest in ["", "A" * 64, "a" * 63, "a" * 65]:
-            self.check(private, {**PRIVATE, DIGEST: digest})
-        self.check(config("1"), PRIVATE)
-        for until in ["", "invalid", deadline(-1), deadline(44), deadline(61)]:
-            self.check(config("1", OURS_TRIAL_TEST_UNTIL=until), PRIVATE)
+        self.check(SOURCE, {**CLOSED, "FIRST_FIVE_CONFIRMED": "invalid"})
+        # OURS (2026-12-19): a tester digest is refused from every source,
+        # even empty: no stage sends one any more.
+        for digest in ["", "obsolete", "a" * 64]:
+            self.check(SOURCE, {**CLOSED, DIGEST: digest})
+            self.check(SOURCE, {**CLOSED, DIGEST: digest}, "", None, "--before-inventory")
 
-    def test_private_second_place(self):
-        self.check(pilot(), PRIVATE, INVENTORY, "pilot")
-        for env in [CLOSED, PUBLIC, {**PRIVATE, "PRIVATE_SETTINGS_PRESENT": "true"},
-                    {**PRIVATE, "FIRST_FIVE_CONFIRMED": "true"}, {**PRIVATE, DIGEST: ""},
-                    {**PRIVATE, "WORKER_OPENAI_API_KEY": "fixture"}]:
-            self.check(pilot(), env)
-        for name in ["OURS_TRIAL_CODE_CAP", "OURS_TRIAL_TEST_UNTIL", "OURS_TRIAL_PILOT_APPROVED"]:
-            cfg = pilot()
-            del cfg["vars"][name]
-            self.check(cfg, PRIVATE)
-        for name, value in [
-            ("OURS_TRIAL_TEST_UNTIL", deadline(42)), ("OURS_TRIAL_TEST_UNTIL", deadline(62)),
-            ("OURS_TRIAL_PILOT_APPROVED", "false"), ("OURS_TRIAL_CODE_CAP", "01"),
-            ("OURS_SCHEDULER_STANDARD_MODE", ""), ("OURS_SCHEDULER_STANDARD_MODE", "test"),
-            ("OURS_TRIAL_TEST_OTHER", ""), ("OURS_SCHEDULER_TEST_ONLY", "true"),
-            ("OURS_TRIAL_TEST_EMAIL_SHA256", "a" * 64), ("ANTHROPIC_API_KEY", ""),
-        ]:
-            cfg = pilot()
-            cfg["vars"][name] = value
-            self.check(cfg, PRIVATE)
-        standard = "OURS_SCHEDULER_STANDARD_MODE"
-        self.check(pilot(), {**PRIVATE, "WORKER_" + standard: "test"})
-        self.check(pilot(), {**PRIVATE, standard: ""})
-        cfg = pilot()
-        cfg["secrets"] = {"required": [*CONFIG["secrets"]["required"], standard]}
-        self.check(cfg, PRIVATE, INVENTORY + [{"name": standard}])
-        self.check(pilot(), PRIVATE, INVENTORY[:-1])
-        for name in ["OURS_SCHEDULER_STANDARD_MODE", "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_UNTIL", "ANTHROPIC_API_KEY",
-                     "OURS_DATAFORSEO_PASSWORD", "OURS_TRIAL_CODE_CAP", "OURS_TRIAL_PILOT_APPROVED"]:
-            self.check(pilot(), PRIVATE, INVENTORY + [{"name": name}])
-        self.check(config(OURS_TRIAL_PILOT_APPROVED="true"))
+    # OURS (2026-12-19): the controlled (cap 1) and pilot (cap 2) stages are
+    # retired. Their settings deploy nothing, in any mode or beside any stage.
+    def test_private_stages_are_retired(self):
+        for cfg in [controlled(), pilot(), config("1"), config("2"), config("2", OURS_TRIAL_CODE_CAP="8")]:
+            for env in [RETIRED_ENV, CLOSED, PUBLIC, {**RETIRED_ENV, DIGEST: ""}]:
+                with self.subTest(cap=cfg["vars"]["OURS_PUBLIC_TRIAL_CAP"], env=sorted(env)):
+                    self.check(cfg, env, INVENTORY)
+                    self.check(cfg, env, INVENTORY, None, "--before-inventory")
+                    result = self.run_check(cfg, env, INVENTORY, "--locks")
+                    self.assertEqual((result.returncode, result.stderr), (1, REFUSED))
+                    for label in ["controlled", "pilot", "first-five"]:
+                        built = {**env, "GITHUB_ACTIONS": "true", "OURS_DEPLOY_STAGE": label}
+                        self.check(cfg, built, "", None, "--build")
+            for _, standard_cfg, standard_env, mode in STAGES:
+                merged = {**cfg, "vars": {**standard_cfg["vars"], **{k: v for k, v in cfg["vars"].items()
+                                                                       if k != "OURS_TRIAL_ONLY"}}}
+                self.check(merged, {**RETIRED_ENV, **{k: v for k, v in standard_env.items() if k.startswith("STANDARD_")}},
+                           stored(mode), refused=re.compile(r"\A(Controlled trial configuration refused|Deployment blocked)"))
+        # Their settings never ride along with an allowed stage either.
+        for name, value in [("OURS_TRIAL_PILOT_APPROVED", "true"), ("OURS_TRIAL_PILOT_APPROVED", ""),
+                            ("OURS_TRIAL_TEST_UNTIL", deadline(50)), ("OURS_TRIAL_TEST_UNTIL", ""),
+                            ("OURS_TRIAL_TEST_OTHER", "")]:
+            with self.subTest(name=name, value=value):
+                self.check(config(**{name: value}))
+                self.check({**CONFIG, "vars": {**CONFIG["vars"], name: value}}, CLOSED)
+                self.check(standard(**{**RECOGNISE_TEST["vars"], name: value}), CLOSED)
+        for name in ["OURS_TRIAL_PILOT_APPROVED", "OURS_TRIAL_TEST_UNTIL"]:
+            for env, cfg in [(PUBLIC, config()), (CLOSED, CONFIG), (CLOSED, RECOGNISE_TEST)]:
+                self.check(cfg, {**env, name: ""})
+                self.check(cfg, {**env, "WORKER_" + name: "x"})
+                self.check({**cfg, "secrets": {"required": [*CONFIG["secrets"]["required"], name]}}, env)
+            # First-five also refuses the stored name.
+            self.check(config(), PUBLIC, INVENTORY + [{"name": name}])
+        self.check(config(), {**PUBLIC, DIGEST: ""})
+        self.check(config(), PUBLIC, INVENTORY + [{"name": "OURS_TRIAL_TEST_EMAIL_SHA256"}])
 
     def test_hosted_entrypoint_enforces_guard(self):
         # OURS (2026-12-17): run both real scripts with local service and CLI recorders.
@@ -236,39 +241,11 @@ class ReleaseTest(unittest.TestCase):
                     self.assertIn(f"Expected pinned and installed {fail}", result.stderr)
                 self.assertEqual(calls.read_text().splitlines(), steps[:count])
 
-    def test_unprovisioned_controller_blocks_deployment(self):
-        # OURS (2026-12-18): the prototype stays in the tree but out of the
-        # deploy path. Wiring any part of it back in must block all three routes.
-        guard = "node check-maintenance.mjs"
-        self.assertLess(WORKFLOW.index("run: " + guard), WORKFLOW.index("- name: Install pnpm"))
-        # OURS (2026-12-19): the build command and pnpm run deploy also run the release gate.
-        self.assertEqual(CONFIG["build"]["command"], guard + " && python3 -B check-controlled-trial.py --build")
+    def test_every_deploy_route_runs_the_release_gate(self):
+        # OURS (2026-12-19): the build command and pnpm run deploy run the release gate.
+        self.assertEqual(CONFIG["build"]["command"], "python3 -B check-controlled-trial.py --build")
         deploy = json.loads((HERE / "package.json").read_text())["scripts"]["deploy"]
         self.assertEqual(deploy, "bash deploy.sh")
-        local = (HERE / "deploy.sh").read_text()
-        self.assertLess(local.index("\n" + guard + "\n"), local.index("pnpm exec"))
-        files = ["check-maintenance.mjs", "wrangler.jsonc", "start.sh", "src/index.ts"]
-        (self.root / "src").mkdir()
-        entry = (HERE / "src/maintenance.worker.ts").read_text()
-        for name, text in [
-            (None, None),
-            ("src/index.ts", entry),
-            ("src/index.ts", "const authority = env.SETTLEMENT;"),
-            ("wrangler.jsonc", SOURCE.replace('"src/index.ts"', '"src/maintenance.worker.ts"')),
-            ("wrangler.jsonc", SOURCE.replace('"vars": {', '"vars": {\n"OURS_MANAGED_BOOT": "1",', 1)),
-            ("start.sh", ': "${OURS_MANAGED_BOOT:?Requires controlled launch}"'),
-            ("start.sh", "pm2 start pnpm --no-autorestart -- start"),
-        ]:
-            with self.subTest(name=name, text=text and text[:40]):
-                for file in files:
-                    shutil.copy(HERE / file, self.root / file)
-                if name:
-                    (self.root / name).write_text(text)
-                result = subprocess.run([shutil.which("node"), "check-maintenance.mjs"], cwd=self.root,
-                                        env={"SETTLEMENT": "fixture"}, capture_output=True, text=True)
-                self.assertEqual(result.returncode, 1 if name else 0, result.stderr)
-                if name:
-                    self.assertIn("Deployment blocked", result.stderr)
 
     def test_code_cap_is_required_only_for_the_wave(self):
         key = "OURS_TRIAL_CODE_CAP"
@@ -284,8 +261,7 @@ class ReleaseTest(unittest.TestCase):
         self.check(json.dumps(config()).replace('"2"', '"2", "OURS_TRIAL_CODE_CAP": "1"'))
         self.check(config(), inventory=INVENTORY + [{"name": key}])
         self.check({**config(), "secrets": {"required": [*CONFIG["secrets"]["required"], key]}})
-        private = config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
-        for cfg, env in [(CONFIG, CLOSED), (private, PRIVATE), (config(), PUBLIC)]:
+        for cfg, env in [(CONFIG, CLOSED), (config(), PUBLIC)]:
             for source in [key, "WORKER_" + key, "OURS_HOSTED_TRIAL_GUARD",
                            "WORKER_OURS_HOSTED_TRIAL_GUARD"]:
                 for value in ["", "2"]:
@@ -300,7 +276,6 @@ class ReleaseTest(unittest.TestCase):
                 self.check(config(), {k: v for k, v in PUBLIC.items() if k != key})
                 self.check(config(), {**PUBLIC, key: "invalid"})
         self.check(config(), CLOSED)
-        self.check(config(), {**PUBLIC, "PRIVATE_TEST_CONFIRMED": "true"})
         self.check(config(), {**PUBLIC, "PRIVATE_SETTINGS_PRESENT": "true"})
         self.check(config(), {**PUBLIC, DIGEST: "a" * 64})
         for cap in [None, 6, True, "", "0", "1", "5", "7", "6 ", "06", "6.0"]:
@@ -314,13 +289,14 @@ class ReleaseTest(unittest.TestCase):
     def test_conflicting_settings_in_all_sources(self):
         for name in [
             "OURS_TRIAL_TEST_UNTIL", "OURS_TRIAL_TEST_EMAIL", "OURS_TRIAL_TEST_EMAIL_SHA256",
-            "OURS_HOSTED_TRIAL_GUARD", "OURS_TRIAL_TEST_OTHER", "NEXT_PUBLIC_OURS_TRIAL_HINT", "OURS_PUBLIC_TRIALS",
+            "OURS_TRIAL_PILOT_APPROVED", "OURS_HOSTED_TRIAL_GUARD", "OURS_TRIAL_TEST_OTHER", "NEXT_PUBLIC_OURS_TRIAL_HINT", "OURS_PUBLIC_TRIALS",
             "OURS_PUBLIC_TRIAL_CAP", "OURS_TRIAL_ONLY", "DISABLE_REGISTRATION",
             "OURS_OWNER_INVITE", "OURS_STRIPE_ALLOW_LIVE", "OURS_BILLING_MODE",
             "OURS_REAL_CHANNEL_POSTS", "OURS_ALLOW_DIRECT_POSTING", "DISABLE_X_ANALYTICS",
             "SANDBOX_CHANNEL_ENABLED", "OURS_TRIAL_HOURLY_LIMIT", "NOT_SECURED",
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
+            "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -346,8 +322,6 @@ class ReleaseTest(unittest.TestCase):
                 self.check(config(), {**PUBLIC, "WORKER_" + name: "1"})
                 self.check(config(), {**PUBLIC, **empty}, INVENTORY + [{"name": name}])
         self.check(SOURCE, {**CLOSED, **incoming}, "", "closed")
-        private = config("1", OURS_TRIAL_TEST_UNTIL=deadline(50))
-        self.check(private, {**PRIVATE, **incoming}, "", "controlled")
 
     def test_target_and_inventory(self):
         for change in [
@@ -368,17 +342,19 @@ class ReleaseTest(unittest.TestCase):
 
     def test_dispatch(self):
         self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
-        for flag in ["confirm_first_five", "confirm_controlled_access",
-                     "confirm_standard_test_sales", "confirm_standard_live_sales"]:
+        for flag in ["confirm_first_five", "confirm_standard_test_sales", "confirm_standard_live_sales"]:
             block = WORKFLOW.split("      " + flag + ":\n")[1].split("        default:")[0]
             self.assertIn("type: boolean", block)
             self.assertIn(block + "        default: false", WORKFLOW)
             self.assertIn("${{ inputs." + flag + " }}", WORKFLOW)
-        self.assertIn("WORKER_OURS_TRIAL_TEST_EMAIL_SHA256: ${{ secrets.OURS_TRIAL_TEST_EMAIL_SHA256 }}", WORKFLOW)
-        for name in ["OURS_TRIAL_TEST_EMAIL", "OURS_TRIAL_TEST_UNTIL"]:
+        # OURS (2026-12-19): the retired private stages take no input and send
+        # no digest. A stray private setting still blocks first-five.
+        for gone in ["confirm_controlled_access", "PRIVATE_TEST_CONFIRMED", "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256",
+                     "controlled|pilot"]:
+            self.assertNotIn(gone, WORKFLOW)
+        for name in ["OURS_TRIAL_TEST_EMAIL", "OURS_TRIAL_TEST_UNTIL", "OURS_TRIAL_TEST_EMAIL_SHA256"]:
             self.assertIn(f"secrets.{name} != ''", WORKFLOW)
             self.assertIn(f"vars.{name} != ''", WORKFLOW)
-        self.assertIn("vars.OURS_TRIAL_TEST_EMAIL_SHA256 != ''", WORKFLOW)
         self.assertIn("STANDARD_TEST_SALES_CONFIRMED: ${{ inputs.confirm_standard_test_sales }}", WORKFLOW)
         self.assertIn("STANDARD_LIVE_SALES_CONFIRMED: ${{ inputs.confirm_standard_live_sales }}", WORKFLOW)
 
@@ -387,9 +363,6 @@ class ReleaseTest(unittest.TestCase):
         for name in ["jq", "mktemp", "rm", "rmdir", "python3", "node"]:
             (self.root / name).symlink_to(shutil.which(name))
         # OURS (2026-12-19): the fake deploy runs Wrangler's real build command as Wrangler does.
-        (self.root / "src").mkdir()
-        for file in ["check-maintenance.mjs", "start.sh", "src/index.ts"]:
-            shutil.copy(HERE / file, self.root / file)
         fake = self.root / "pnpm"
         fake.write_text("""#!/bin/bash
 set -eu
@@ -416,8 +389,8 @@ esac
             (config(), {"WORKER_OURS_TRIAL_CODE_CAP": "2"}),
             (config(OURS_TRIAL_CODE_CAP="0"), {}),
             (config(), {"GITHUB_RUN_ATTEMPT": "2"}),
-            (pilot(), {**PRIVATE, "GITHUB_RUN_ATTEMPT": "2"}),
-            (config(), {"PRIVATE_TEST_CONFIRMED": "true"}),
+            (pilot(), RETIRED_ENV), (controlled(), RETIRED_ENV),
+            (config(), {DIGEST: ""}),
             (config(), {"PRIVATE_SETTINGS_PRESENT": "true"}),
             (CONFIG, {}),
         ]:
@@ -455,11 +428,9 @@ esac
         self.assertNotIn("ANTHROPIC_API_KEY", rejected.stdout + rejected.stderr)
         lock = "Standard recognition does not match the lock on the Worker"
         for stage, cfg, env, read, deploy, inventory, refused in [
-            ("closed", SOURCE, {**CLOSED, DIGEST: "obsolete"}, 0, 0, INVENTORY, None),
-            ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0, INVENTORY, None),
+            ("closed", SOURCE, CLOSED, 0, 0, INVENTORY, None),
             ("first-five", config(), PUBLIC, 0, 0, INVENTORY, None),
-            ("pilot", pilot(), PRIVATE, 0, 0, INVENTORY, None),
-            ("pilot", pilot(), PRIVATE, 7, 0, INVENTORY, None),
+            ("first-five", config(), PUBLIC, 7, 0, INVENTORY, None),
             ("read failure with plausible output", config(), PUBLIC, 7, 0, INVENTORY, None),
             ("deploy failure", config(), PUBLIC, 0, 8, INVENTORY, None),
             *[(name, cfg, env, 0, 0, stored(mode), None) for name, cfg, env, mode in STAGES + FIRST_FIVE_STAGES],
@@ -467,12 +438,10 @@ esac
             ("first-five+standard-live-sales", first_five(LIVE_SALES), {**LIVE_OK, "FIRST_FIVE_CONFIRMED": "true"},
              0, 0, stored("test"), lock),
             ("first-five+standard-recognise", first_five(RECOGNISE_TEST), PUBLIC, 0, 0, stored(None), lock),
-            ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, 0, 0, stored("live"), lock),
             ("first-five", config(), PUBLIC, 0, 0, stored("test"), lock),
             ("standard-live-sales", LIVE_SALES, LIVE_OK, 0, 0, stored("live") + [{"name": LOCKS["test"]}], lock),
         ]:
             with self.subTest(stage=stage, refused=refused):
-                # One key per line, as check-maintenance.mjs reads wrangler.jsonc.
                 self.source.write_text(cfg if isinstance(cfg, str) else json.dumps(cfg, indent=2))
                 actions = self.root / "actions"
                 actions.write_text("")
@@ -495,12 +464,9 @@ esac
                     expected.append("deploy")
                     built = "first-five" if stage == "deploy failure" else stage
                     self.assertEqual((self.root / "built").read_text(), built + "\n")
-                    sent = {"EXAMPLE": "fictional"}
-                    if stage in ("controlled", "pilot"):
-                        sent["OURS_TRIAL_TEST_EMAIL_SHA256"] = PRIVATE[DIGEST]
-                    self.assertEqual(json.loads((self.root / "transmitted").read_text()), sent)
+                    self.assertEqual(json.loads((self.root / "transmitted").read_text()), {"EXAMPLE": "fictional"})
                 self.assertEqual(actions.read_text().splitlines(), expected)
-                for marker in ["fictional", PRIVATE[DIGEST], "JWT_SECRET"]:
+                for marker in ["fictional", "JWT_SECRET"]:
                     self.assertNotIn(marker, result.stdout + result.stderr)
 
     # OURS (2026-12-19): the closed stage the other tests start from.
@@ -514,9 +480,40 @@ esac
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
+    # OURS (2026-12-19): upstream's AI helper must not report usage to
+    # CopilotKit, Segment or Mastra's PostHog.
+    def test_ai_helper_telemetry_stays_off(self):
+        self.check(SOURCE, CLOSED, "", "closed")
+        for name in ["COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED"]:
+            with self.subTest(name=name):
+                self.assertEqual(COMMITTED["vars"][name], "true")
+                missing = json.loads(SOURCE)
+                del missing["vars"][name]
+                self.check(missing, CLOSED, "")
+                for value in ["false", "1", "", "TRUE", " true"]:
+                    self.check({**CONFIG, "vars": {**CONFIG["vars"], name: value}}, CLOSED, "")
+
     # OURS (2026-12-19): the committed file is what production runs:
     # standard-recognise in test mode, sign-up and sales closed.
     def test_committed_config(self):
+        # OURS (2026-12-19): the rehearsal's first step commits admission
+        # beside test recognition (stripe-rollout.md); otherwise it is closed.
+        if COMMITTED["vars"].get("OURS_PUBLIC_TRIALS") == "true":
+            cap = COMMITTED["vars"]["OURS_TRIAL_CODE_CAP"]
+            self.assertEqual(COMMITTED["vars"], first_five(RECOGNISE_TEST, OURS_TRIAL_CODE_CAP=cap)["vars"])
+            self.check(COMMITTED_SOURCE, PUBLIC, stored("test"), "first-five+standard-recognise")
+            self.check(COMMITTED_SOURCE, PUBLIC, "", "inventory-required", "--before-inventory")
+            self.check(COMMITTED_SOURCE, CLOSED, stored("test"))
+            return
+        # OURS (2026-12-19): the rehearsal's test payments (step 3).
+        if COMMITTED["vars"].get("OURS_STANDARD_TEST_SALES") == "true":
+            self.assertEqual(COMMITTED["vars"], TEST_SALES["vars"])
+            self.check(COMMITTED_SOURCE, TEST_OK, "", "standard-test-sales")
+            self.check(COMMITTED_SOURCE, CLOSED, "", refused=re.compile("STANDARD_TEST_SALES_CONFIRMED"))
+            self.check(COMMITTED_SOURCE, {**TEST_OK, "FIRST_FIVE_CONFIRMED": "true"}, "",
+                       refused=re.compile(r"\A(Controlled trial configuration refused|Deployment blocked)"))
+            self.locks(COMMITTED_SOURCE, TEST_OK, stored("test"))
+            return
         self.assertEqual(COMMITTED["vars"], RECOGNISE_TEST["vars"])
         self.assertEqual(COMMITTED["vars"]["OURS_PUBLIC_TRIALS"], "false")
         self.check(COMMITTED_SOURCE, CLOSED, "", "standard-recognise")
@@ -561,7 +558,7 @@ esac
                     for flag in ["STANDARD_TEST_SALES_CONFIRMED", "STANDARD_LIVE_SALES_CONFIRMED"]:
                         self.check(cfg, {**env, flag: "true"}, inventory, refused=UNCONFIRMED)
                 # Every first-five rule still holds.
-                for bad_env in [{"PRIVATE_TEST_CONFIRMED": "true"}, {"PRIVATE_SETTINGS_PRESENT": "true"},
+                for bad_env in [{"PRIVATE_SETTINGS_PRESENT": "true"}, {DIGEST: ""},
                                 {DIGEST: "a" * 64}, {"WORKER_ANTHROPIC_API_KEY": "1"}]:
                     self.check(cfg, {**env, **bad_env}, inventory)
                 for provider in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OURS_DATAFORSEO_LOGIN"]:
@@ -584,13 +581,6 @@ esac
         for env in [both, {**both, "FIRST_FIVE_CONFIRMED": "false"}, TEST_OK]:
             self.check(test_sales, env, stored("test"))
             self.check(test_sales, env, stored("test"), None, "--before-inventory")
-        # Only first-five: the private stages never run beside Standard.
-        for cfg, env in [(config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE), (pilot(), PRIVATE)]:
-            for _, standard_cfg, standard_env, mode in STAGES:
-                merged = {**cfg, "vars": {**standard_cfg["vars"], **{k: v for k, v in cfg["vars"].items()
-                                                                       if k != "OURS_TRIAL_ONLY"}}}
-                self.check(merged, {**env, **{k: v for k, v in standard_env.items() if k.startswith("STANDARD_")}},
-                           stored(mode), refused=re.compile(r"\A(Controlled trial configuration refused|Deployment blocked)"))
 
     def test_sales_need_their_own_confirmation(self):
         values = [None, "true", "false", "", "TRUE", "yes", "1"]
@@ -606,7 +596,7 @@ esac
                               "standard-live-sales": (off[0], live == "true")}.get(name, off) == (True, True)
                         self.check(cfg, {**plain, **flags}, "", name if ok else None, refused=UNCONFIRMED)
         # The trial stages never take a sales confirmation either.
-        for cfg, env in [(config(), PUBLIC), (pilot(), PRIVATE), (config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE)]:
+        for cfg, env in [(config(), PUBLIC)]:
             for flag in ["STANDARD_TEST_SALES_CONFIRMED", "STANDARD_LIVE_SALES_CONFIRMED"]:
                 self.check(cfg, {**env, flag: "true"}, INVENTORY, refused=UNCONFIRMED)
                 self.check(cfg, {**env, flag: "true"}, INVENTORY, None, "--before-inventory", refused=UNCONFIRMED)
@@ -647,7 +637,7 @@ esac
             config("6", OURS_STRIPE_ALLOW_LIVE="true"),
         ]
         for index, cfg in enumerate(bad):
-            for env in [CLOSED, TEST_OK, LIVE_OK, PUBLIC, PRIVATE]:
+            for env in [CLOSED, TEST_OK, LIVE_OK, PUBLIC, RETIRED_ENV]:
                 with self.subTest(index=index, env=sorted(k for k, v in env.items() if v == "true")):
                     self.check(cfg, env, INVENTORY)
                     self.check(cfg, env, INVENTORY, None, "--before-inventory")
@@ -700,7 +690,7 @@ esac
                 with self.subTest(stage=name, mode=mode, held=held):
                     inventory = INVENTORY + STRIPE + [{"name": LOCKS[m]} for m in held]
                     self.locks(cfg, env, inventory, None if held == ([mode] if mode else []) else lock)
-        for cfg, env in [(config(), PUBLIC), (pilot(), PRIVATE), (config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE)]:
+        for cfg, env in [(config(), PUBLIC)]:
             self.locks(cfg, env, INVENTORY)
             for held in ["test", "live"]:
                 self.locks(cfg, env, INVENTORY + [{"name": LOCKS[held]}], lock)
@@ -738,15 +728,12 @@ esac
                         self.assertIn(gate, result.stderr)
                 if name.endswith("sales"):
                     self.check(cfg, {**build, "OURS_DEPLOY_STAGE": name}, "", None, "--build", refused=UNCONFIRMED)
-        # Private trial stages are built only inside the workflow, after its full check.
-        # OURS (2026-12-19): first-five also after pnpm run deploy's, with its confirmation.
-        for label, cfg, env in [("first-five", config(), PUBLIC), ("pilot", pilot(), PRIVATE),
-                                ("controlled", config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE),
-                                *[(n, c, e) for n, c, e, _ in FIRST_FIVE_STAGES]]:
+        # First-five is built inside the workflow after its full check, or after
+        # pnpm run deploy's (OURS 2026-12-19), with its confirmation.
+        for label, cfg, env in [("first-five", config(), PUBLIC), *[(n, c, e) for n, c, e, _ in FIRST_FIVE_STAGES]]:
             env = {k: v for k, v in env.items() if not k.startswith("WORKER_")}
-            local = label.startswith("first-five")
             self.check(cfg, {**env, "GITHUB_ACTIONS": "true", "OURS_DEPLOY_STAGE": label}, "", label, "--build")
-            self.check(cfg, {**env, "OURS_DEPLOY_STAGE": label}, "", label if local else None, "--build", refused=re.compile(gate))
+            self.check(cfg, {**env, "OURS_DEPLOY_STAGE": label}, "", label, "--build")
             for changed in [{"GITHUB_ACTIONS": "false", "FIRST_FIVE_CONFIRMED": "false"},
                             {"OURS_DEPLOY_STAGE": "closed"}, {"OURS_DEPLOY_STAGE": "first-five"}]:
                 if changed.get("OURS_DEPLOY_STAGE") == label:
@@ -755,9 +742,6 @@ esac
                                         "", "--build")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(gate, result.stderr)
-            if not local:
-                self.check({**cfg, "vars": {**cfg["vars"], STANDARD: "test"}},
-                           {**env, "GITHUB_ACTIONS": "true", "OURS_DEPLOY_STAGE": label}, "", None, "--build")
         # A first-five stage beside Standard is built only under its own name.
         result = self.run_check(first_five(RECOGNISE_TEST), {**PUBLIC, "OURS_DEPLOY_STAGE": "first-five"}, "", "--build")
         self.assertEqual(result.returncode, 1)
@@ -767,9 +751,7 @@ esac
         # OURS (2026-12-19): run deploy.sh with Wrangler faked and the real build command.
         for name in ["python3", "node", "dirname"]:
             (self.root / name).symlink_to(shutil.which(name))
-        (self.root / "src").mkdir()
-        for file in ["deploy.sh", "check-maintenance.mjs", "start.sh", "src/index.ts"]:
-            shutil.copy(HERE / file, self.root / file)
+        shutil.copy(HERE / "deploy.sh", self.root / "deploy.sh")
         fake = self.root / "pnpm"
         fake.write_text("""#!/bin/bash
 set -eu
@@ -814,16 +796,18 @@ esac
                 self.assertIn("Release gate passed: " + name, result.stdout)
                 self.assertEqual(done(), ["list", "deploy"])
                 self.assertEqual((self.root / "built").read_text(), name + "\n")
+                # OURS (2026-12-19): no git here, so no commit is recorded for the Source code link.
+                self.assertEqual((self.root / "source-commit.txt").read_text(), "\n")
+                self.assertIn("Not a clean git tree at a pushed commit", result.stderr)
         # Refused before Cloudflare is called.
         for index, (cfg, env, extra) in enumerate([
             (TEST_SALES, CLOSED, {}), (LIVE_SALES, TEST_OK, {}), (LIVE_SALES, {**LIVE_OK, **TEST_OK}, {}),
             (SOURCE, TEST_OK, {}), (SOURCE, CLOSED, {"WORKER_OURS_STRIPE_SECRET_KEY": "sk_test_fixture"}),
             (SOURCE, CLOSED, {"OURS_DEPLOY_STAGE": "closed"}), (SOURCE, CLOSED, {STANDARD: "test"}),
-            (pilot(), PRIVATE, {}), (config(), CLOSED, {}), (config(), {**PUBLIC, "PRIVATE_TEST_CONFIRMED": "true"}, {}),
+            (pilot(), RETIRED_ENV, {}), (config(), CLOSED, {}), (config(OURS_TRIAL_PILOT_APPROVED="true"), PUBLIC, {}),
             (first_five(TEST_SALES), PUBLIC, {}), (first_five(TEST_SALES), TEST_OK, {}),
             (first_five(LIVE_SALES), {**PUBLIC, **TEST_OK}, {}), (first_five(RECOGNISE_TEST, OURS_TRIAL_CODE_CAP="0"), PUBLIC, {}),
-            (config("1", OURS_TRIAL_TEST_UNTIL=deadline(50)), PRIVATE, {}),
-            (SOURCE.replace('"src/index.ts"', '"src/maintenance.worker.ts"'), CLOSED, {}),
+            (controlled(), RETIRED_ENV, {}),
         ]):
             with self.subTest(refused=index):
                 result = deploy(cfg, env, stored("test"), **extra)

@@ -1,7 +1,4 @@
 // OURS (2026-12-17): keep hosted evidence outside every legacy checkout and decision path.
-import { OWNER_SCOPE } from './owner.access';
-import { startCheckout, recoverCheckout, ownerWebhook, type PurchaseSession } from './owner.sandbox';
-import { HostedPilot } from './hosted.pilot';
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
 import { reconcile, reserve, release, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Recognise scheduler decisions in revision and replay checks.
@@ -249,22 +246,6 @@ export class PlanRepository {
     private _transaction: PrismaTransaction
   ) {}
 
-  hostedPilot() {
-    return new HostedPilot(this._transaction.model, checkoutDigest);
-  }
-
-  startOwnerCheckout(orgId: string, key: string, session: PurchaseSession) {
-    return startCheckout(this._transaction.model, this.hostedPilot(), orgId, key, session);
-  }
-
-  recoverOwnerCheckout(orgId: string, key: string, session: PurchaseSession) {
-    return recoverCheckout(this._transaction.model, orgId, key, session);
-  }
-
-  ownerStripeWebhook(raw: Buffer, signature: string) {
-    return ownerWebhook(this._transaction.model, raw, signature);
-  }
-
   schedulerAccess(orgId: string) {
     return reconcile(this._transaction.model, orgId);
   }
@@ -281,6 +262,41 @@ export class PlanRepository {
     return this._plan.model.oursPlanSubscription.findUnique({
       where: { organizationId: orgId },
       select: { ...planSelect, hostedScope: true },
+    });
+  }
+
+  // OURS (2026-12-19): the currency kept for the organisation, and whether
+  // it has ever started a payment (a subscription, or a payment page record),
+  // which before currencies were kept was always in the price's own.
+  billingCurrency(orgId: string) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const row = await tx.oursPlanSubscription.findUnique({
+        where: { organizationId: orgId },
+        select: { billingCurrency: true, paymentProvider: true, externalId: true },
+      });
+      const history = !!row && (row.paymentProvider !== 'none' || !!row.externalId ||
+        !!(await tx.oursCheckoutReservation.count({ where: { organizationId: orgId }, take: 1 })));
+      return { stored: row?.billingCurrency ?? null, history };
+    });
+  }
+
+  // OURS (2026-12-19): keeps the currency of the organisation's first
+  // checkout. An earlier one stays. Answers the currency now kept.
+  async keepBillingCurrency(orgId: string, currency: string) {
+    await this._plan.model.oursPlanSubscription.updateMany({
+      where: { organizationId: orgId, billingCurrency: null },
+      data: { billingCurrency: currency },
+    });
+    return (await this._plan.model.oursPlanSubscription.findUnique({
+      where: { organizationId: orgId }, select: { billingCurrency: true },
+    }))?.billingCurrency ?? null;
+  }
+
+  // OURS (2026-12-19): the provider says the organisation's customer is
+  // billed in this currency, so it is the one kept from now on.
+  async setBillingCurrency(orgId: string, currency: string) {
+    await this._plan.model.oursPlanSubscription.updateMany({
+      where: { organizationId: orgId }, data: { billingCurrency: currency },
     });
   }
 
@@ -1590,11 +1606,7 @@ export class PlanRepository {
           where: { organizationId },
           select: { paymentProvider: true, externalId: true, state: true, terminal: true },
         });
-        let openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
-        // A terminal subscription can still have a payment awaiting resolution.
-        if (plan?.hostedScope === OWNER_SCOPE) openCheckouts += await tx.oursOwnerPayment.count({
-          where: { organizationId, hostedScope: OWNER_SCOPE, review: { not: null } },
-        });
+        const openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
         const inactiveOwners = others.filter((o) => !o.disabled && !o.user.deletedAt && !o.user.activated).length;
         closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners });
       }

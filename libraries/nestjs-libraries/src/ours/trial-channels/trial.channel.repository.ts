@@ -1,14 +1,17 @@
 // OURS: count the one public signup for this workspace. Like the service-wide
 // cap, this has a lifetime period outside every plan allowance. The presence
 // of the row is durable even after signup closes or the plan changes.
-import { AdmissionWorkspace, HostedAdmission, Opening } from '../trial-signup/hosted.admission';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { autumnMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 const signup = (organizationId: string) => ({
   organizationId, period: 'lifetime', metric: 'publicTrialSignups',
 });
+
+// The new workspace, as upstream's nested create returns it.
+type Workspace = { id: string };
 
 @Injectable()
 export class TrialChannelRepository {
@@ -17,22 +20,15 @@ export class TrialChannelRepository {
     private transaction: PrismaTransaction
   ) {}
 
-  hostedAdmission() {
-    return new HostedAdmission(this.transaction.model);
-  }
-
   // Never commit an owner without the restriction, even on a timeout.
-  createWorkspace<T extends AdmissionWorkspace>(
+  createWorkspace<T extends Workspace>(
     create: (tx: Prisma.TransactionClient) => Promise<T>,
-    opening?: Opening,
     recheck?: () => void,
     // OURS (2026-12-19): a hosted sign-up while Standard is recognised
     // starts the Standard trial, so the owner can later buy Standard.
     standardPilot = false
   ) {
-    const gate = opening && this.hostedAdmission();
-    const result = this.transaction.model.$transaction(async tx => {
-      if (opening) await gate.lockForCreation(tx, opening);
+    return this.transaction.model.$transaction(async tx => {
       recheck?.();
       const workspace = await create(tx);
       // OURS (2026-12-17): share the organisation lock with Calendar and
@@ -46,18 +42,21 @@ export class TrialChannelRepository {
         select: { id: true },
       });
       // OURS (2026-12-17): an existing channel marker alone never changes
-      // a reviewer's plan. Roll back all three writes if admission expires.
-      if (opening || standardPilot) {
+      // a reviewer's plan. The scheduler marker fences Facebook Page posts.
+      if (standardPilot) {
         await tx.oursUsageCounter.create({
           data: { ...signup(workspace.id), metric: 'schedulerTrialSignups', used: 1 },
           select: { id: true },
         });
       }
-      if (opening) await gate.consume(tx, opening, workspace);
+      // OURS (2026-12-20): with Autumn billing, the workspace's Autumn
+      // customer and free trial follow from this row (plans/autumn/customers.ts).
+      if (autumnMode()) {
+        await tx.oursAutumnCustomer.create({ data: { organizationId: workspace.id }, select: { id: true } });
+      }
       recheck?.();
       return workspace;
-    }, opening ? { isolationLevel: 'RepeatableRead' } : undefined);
-    return opening ? result.catch(error => gate.afterRollback(opening, error)) : result;
+    });
   }
 
   async fromPublicSignup(orgId: string) {

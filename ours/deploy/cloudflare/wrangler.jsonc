@@ -5,10 +5,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tidepost-app",
   "main": "src/index.ts",
-  // OURS (2026-12-16): also block direct Wrangler builds of the prototype.
-  // OURS (2026-12-18): passes only while the prototype stays unwired (maintenance.md).
   // OURS (2026-12-19): a direct `wrangler deploy` also needs the release gate's stage.
-  "build": { "command": "node check-maintenance.mjs && python3 -B check-controlled-trial.py --build" },
+  "build": { "command": "python3 -B check-controlled-trial.py --build" },
   "compatibility_date": "2026-11-01",
   "observability": { "enabled": true },
   // app.kanosena.com is the live address. app.steadylamp.com (the address
@@ -61,6 +59,11 @@
     "OURS_TRIAL_ONLY": "true",
     "OURS_PUBLIC_TRIALS": "false",
     "OURS_PUBLIC_TRIAL_CAP": "0",
+    // OURS (2026-12-19): Standard in each customer's currency (29 GBP, EUR or
+    // USD, from the Stripe price's currency options). Roll forward only: to
+    // stop offering GBP or EUR set "usd", never remove this line once anyone
+    // pays in them (ours/docs/stripe-rollout.md, "Standard in pounds and euros").
+    "OURS_STANDARD_CURRENCIES": "gbp,eur,usd",
     "API_LIMIT": "30",
     // Assistant connector: owners connect Claude, ChatGPT and other MCP apps at
     // /api/connector, and everything those apps save waits for the owner's
@@ -80,9 +83,10 @@
     // Cloudflare Email Sending over SMTP, with upstream's nodemailer provider.
     // kanosena.com is onboarded for sending (records on cf-bounce. and
     // _dmarc.; the iCloud MX/SPF for support@ are untouched). The password is
-    // a Cloudflare API token with "Email Sending: Edit", sent as the EMAIL_PASS
-    // secret by the deploy workflow from the EMAIL_SMTP_TOKEN repository
-    // secret.
+    // a Cloudflare API token with "Email Sending: Edit", stored on the Worker
+    // as the EMAIL_PASS secret (`wrangler secret put EMAIL_PASS`). The local
+    // deploy sends no secrets; the GitHub workflow, while Actions is disabled,
+    // can't send it from the EMAIL_SMTP_TOKEN repository secret.
     "EMAIL_PROVIDER": "nodemailer",
     "EMAIL_HOST": "smtp.mx.cloudflare.net",
     "EMAIL_PORT": "465",
@@ -101,6 +105,14 @@
     // a post reaches N likes), which read likes every 6 hours at our cost.
     // Analytics is hidden for customers anyway. Posting is unaffected.
     "DISABLE_X_ANALYTICS": "true",
+    // Upstream's AI helper (CopilotKit, with Mastra behind it) sends usage
+    // events to CopilotKit (telemetry.copilotkit.ai) and Segment
+    // (api.segment.io) from the server whenever its chat endpoint runs, and
+    // Mastra has its own opt-out event reporting to PostHog US. Neither is in
+    // our privacy policy, so both stay off. check-controlled-trial.py refuses
+    // a deploy without them (19/12/2026). See ours/README.md.
+    "COPILOTKIT_TELEMETRY_DISABLED": "true",
+    "MASTRA_TELEMETRY_DISABLED": "true",
     // Our Telegram bot's username (without @). The add-channel screen tells
     // the owner to add this bot to their channel. The bot token is the
     // TELEGRAM_TOKEN secret.
@@ -125,17 +137,22 @@
     // Everything else we don't offer (and have no developer app for) is hidden
     // too, so the add-channel list shows only Facebook Page, Instagram,
     // LinkedIn Page and the labelled Sandbox (20/11/2026).
-    // youtube, pinterest and bluesky are ready in code and wired for deploy
+    // youtube and pinterest are ready in code and wired for deploy
     // (09/12/2026). Take each out of this list only with Calvin's go, after
     // its review passes and its legal page wording is live. Order and steps:
     // ours/docs/platform-review/more-platforms.md.
+    // bluesky is shown from 19/12/2026 (Calvin's go): no platform review; the
+    // owner connects with their handle and an app password (our
+    // OursBlueskyProvider). Its legal page wording is already live.
     // threads is shown from 10/12/2026 for its Meta review demo (sign-up is
     // off, so only our test accounts see it; until approval only the Threads
     // Tester can connect). See ours/docs/platform-review/threads.md.
-    // tiktok is shown from its first deploy for the TikTok app review demo:
-    // the keys are the Sandbox "Kanosena demo" ones, so only its target user
-    // (@kanosena.app) can connect, and every post is "Only me" until
-    // OURS_TIKTOK_AUDITED=true. See ours/docs/platform-review/tiktok.md.
+    // tiktok is shown: the app "Kanosena" is live in production (11/12/2026)
+    // and the Worker has used its production keys since 19/12/2026, so the
+    // connect works for any TikTok account, not only Sandbox target users.
+    // Every post stays "Only me" until the Content Posting API audit passes
+    // and OURS_TIKTOK_AUDITED=true, and no customer connects TikTok before
+    // then (new trial workspaces can't). See ours/docs/platform-review/tiktok.md.
     // x is shown from 11/12/2026 (Calvin's go): no platform review, OAuth 2.0
     // app "Kanosena", pay per post. See ours/docs/platform-review/x.md.
     // discord is shown from 11/12/2026 (Calvin's go): app "Kanosena" with a
@@ -158,7 +175,7 @@
     // approval / the Slack Marketplace first. medium, skool, nostr, lemmy,
     // wrapcast, vk, moltbook and hashnode stay hidden: they can't work or
     // aren't safe for customers (reasons in more-platforms.md).
-    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,bluesky,lemmy,wrapcast,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe"
+    "HIDDEN_PROVIDERS": "instagram-standalone,linkedin,reddit,youtube,gmb,tiktok-business,pinterest,dribbble,slack,kick,twitch,mastodon,lemmy,wrapcast,nostr,vk,medium,devto,hashnode,wordpress,listmonk,moltbook,whop,skool,mewe"
   },
   "secrets": {
     "required": [

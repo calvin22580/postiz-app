@@ -20,13 +20,15 @@ How to keep it true:
 
 ## Current patches
 
-Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,238 changed lines (+1,721 −517): 882 are our schema block, 77 the lockfile and 1,279 the other 80 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
+Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 changed lines (+1,733 −522): 888 are our schema block, 77 the lockfile and 1,290 the other 81 files. `git diff --stat v2.30.0 -- <file>` gives the size of each patch.
 
 ### Repository root
 
 | File | Since | Last changed | What our patch does |
 |------|-------|--------------|---------------------|
 | `CLAUDE.md` | 15/11/2026 | 15/11/2026 | `@FORK_RULES.md` as the last line, with a dated OURS comment above it, so our rules load in every session. Upstream's own text is untouched. |
+| `README.md` | 19/12/2026 | 19/12/2026 | A marked notice at the top: Kanosena is a modified version of Postiz by Gitroom under AGPL-3.0, modified by us since 15/11/2026, with pointers to this register and the `ours/` directories (AGPL section 5(a), see `AGPL_COMPLIANCE.md`). Upstream's text below it is untouched. On a conflict, keep upstream's README and put the block back at the top. |
+| `.coderabbit.yaml` | 19/12/2026 | 19/12/2026 | Five marked lines plus a two-line header: automatic reviews on (upstream had them off, so CodeRabbit skipped every PR), `review_status: true` (it says when a review is skipped), `language: en-GB`, `poem: false`, and `FORK_RULES.md` added to the code guidelines. Our review rules live in our own `REVIEW.md`, which CodeRabbit reads by default. On a conflict, take upstream's file and reapply the five marked values. |
 | `.gitignore` | 09/12/2026 | 09/12/2026 | One marked line: `node-compile-cache/` (Node's compile cache, which the dev tools write in the repo root). |
 | `package.json` | 15/11/2026 | 19/12/2026 | Adds `@anthropic-ai/sdk` 1.8.0 for our AI calls, and `@google/genai` 3.8.0 for photo touch-ups (Gemini API). |
 | `pnpm-lock.yaml` | 15/11/2026 | 19/12/2026 | Follows `package.json`. Side effect: upstream's `@copilotkit/runtime` has an optional peer on `@anthropic-ai/sdk`, which resolves to 1.8.0 instead of 0.57.0. No upstream code imports the Anthropic SDK. On a conflict, take upstream's lockfile and run `pnpm install` rather than hand-merging. |
@@ -53,7 +55,6 @@ Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,238 ch
 
 | File | Since | Last changed | What our patch does |
 |------|-------|--------------|---------------------|
-| `apps/orchestrator/src/main.ts` | 16/12/2026 | 16/12/2026 | `prepareHostedWorkers(app)` before listen and `startWorkers()` after. Both do nothing unless `OURS_MANAGED_BOOT` is set, which no deploy sets (part of the offline maintenance prototype, see `ours/deploy/cloudflare/maintenance.md`). |
 | `apps/orchestrator/src/activities/post.activity.ts` | 16/12/2026 | 17/12/2026 | No workflow and no activity signature changes. A missing platform ID fails only the unsent comment, never its published parent, and no blank release ID is looked up. The Facebook Page guard runs before dispatch, queued comments and pending finalisation, receipts are protected from late failures, approved media are not rewritten, and timeout notices use neutral wording. |
 | `apps/orchestrator/tsconfig.build.json` | 17/12/2026 | 17/12/2026 | Excludes `src/ours/facebook.test.store.ts` (a Vitest helper) from the production build, avoiding TS4023. |
 
@@ -71,7 +72,7 @@ Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,238 ch
 | `libraries/nestjs-libraries/src/database/prisma/organizations/organization.repository.ts` | 14/12/2026 | 14/12/2026 | Optional transaction client on the owner and organisation create, so public trial sign-up records its origin in the same commit. |
 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.repository.ts` | 12/12/2026 | 17/12/2026 | Optional Calendar transaction for a channel save and a date change. Standard scheduling check and Page-approval fence on schedule, retry, status changes, media refresh and cancellation. Failed comment writes keep a confirmed parent published. Public preview and comment reads are team-scoped and policy-filtered. A web save that reuses another channel's group leaves that thread alone. |
 | `libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts` | 16/11/2026 | 17/12/2026 | `assertDirectPostingAllowed` at the top of `createPost` (API, CLI and MCP can only make drafts unless `OURS_ALLOW_DIRECT_POSTING=true`). Optional Calendar callbacks around channel writes and date changes. Public preview and comments go through the policy above. Assistant reads don't write media repairs. Organisation passed to media refresh and public draft promotion. |
-| `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | 15/11/2026 | 19/12/2026 | One `OURS` block appended at the end with every model and enum of ours (`Ours…`, tables `ours_*`). No upstream model or column changed. Decisions: ARCHITECTURE.md ("Our database decisions"). |
+| `libraries/nestjs-libraries/src/database/prisma/schema.prisma` | 15/11/2026 | 20/12/2026 | One `OURS` block appended at the end with every model and enum of ours (`Ours…`, tables `ours_*`). No upstream model or column changed. Decisions: ARCHITECTURE.md ("Our database decisions"). |
 | `libraries/nestjs-libraries/src/database/prisma/users/users.service.ts` | 12/12/2026 | 12/12/2026 | Injects `PlanRepository`. `getOrgsToDeleteForAccount` and `deleteAccount` run `ours/erasure/account.deletion.ts` (which organisations go is decided under lock), plus three marked methods for the controller's hold, recheck and release. |
 | `libraries/nestjs-libraries/src/dtos/posts/providers-settings/all.providers.settings.ts` | 15/11/2026 | 15/11/2026 | One spread line in `allProviders()` so validation accepts `__type: 'sandbox'`. |
 | `libraries/nestjs-libraries/src/dtos/posts/providers-settings/tumblr.dto.ts` | 11/12/2026 | 11/12/2026 | `@ValidateIf((o) => o.title)` on `title`: the form sends `""` for an empty title, which `@IsOptional` doesn't skip. Drop it if upstream fixes this. |
@@ -84,7 +85,6 @@ Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,238 ch
 | `libraries/nestjs-libraries/src/integrations/social/wordpress.provider.ts` | 11/12/2026 | 11/12/2026 | `WORDPRESS_USER_AGENT` is our `appUserAgent()`, not "Postiz/1.0". |
 | `libraries/nestjs-libraries/src/integrations/social/x.provider.ts` | 11/12/2026 | 11/12/2026 | `like.read` is asked for only when `DISABLE_X_ANALYTICS` is unset (only the like-count plugs use it, and our deploy turns them off). |
 | `libraries/nestjs-libraries/src/services/email.service.ts` | 15/11/2026 | 12/12/2026 | Subject and body through `rebrandText()`, our email frame (`oursEmailLayout`, upstream's if it returns null), and an optional `privateDelivery` flag that keeps recipients and provider errors out of logs. |
-| `libraries/nestjs-libraries/src/temporal/temporal.module.ts` | 16/12/2026 | 16/12/2026 | Worker list mapped through `managedWorker`, which returns each worker unchanged unless `OURS_MANAGED_BOOT` is set (see the orchestrator's `main.ts` above). |
 
 ### Shared UI (`libraries/react-shared-libraries`)
 
@@ -110,6 +110,7 @@ Footprint at 19/12/2026: 84 files (82 text files and the two favicons), 2,238 ch
 | `apps/frontend/src/app/(app)/integrations/connect/layout.tsx` | 09/12/2026 | 09/12/2026 | `dark` on the page wrapper (a dark-only screen in a light-by-default app). |
 | `apps/frontend/src/app/(app)/integrations/social/layout.tsx` | 09/12/2026 | 09/12/2026 | `dark` on the page wrapper. |
 | `apps/frontend/src/app/(app)/oauth/authorize/layout.tsx` | 09/12/2026 | 09/12/2026 | `dark` on the page wrapper. |
+| `apps/frontend/src/components/auth/forgot-return.tsx` | 19/12/2026 | 19/12/2026 | One marked import: the reset form validates with our `OursForgotReturnPasswordDto` (12 to 64 characters, up to 72 bytes, as at sign-up) instead of upstream's 3-character minimum. `ResetPasswordRuleInterceptor` applies the same rule on the API. |
 | `apps/frontend/src/components/auth/login.tsx` | 12/12/2026 | 14/12/2026 | Google sign-in, the "Continue With" heading and the "or" divider sit in our wrappers (`OursIfGoogleSignIn`, `OursIfSocialSignIn`), and the sign-up link is `OursSignUpLink` with `OursSignUpLabel` ("Ask for early access" or "Start a free trial" while sign-up is closed). |
 | `apps/frontend/src/components/auth/register.tsx` | 12/12/2026 | 12/12/2026 | The same Google, heading and divider wrappers as `login.tsx`. |
 | `apps/frontend/src/components/autopost/autopost.tsx` | 16/12/2026 | 16/12/2026 | A failed create or edit request, including a network failure, shows a warning unless the layout already explains it (`needsSaveWarning`). |
@@ -153,4 +154,5 @@ The full register before it was consolidated (162 dated rows, one per change) is
 - **11/12/2026: upstream commit `fe070b0af` cherry-picked ahead of a release** (X OAuth 2.0 behind `X_OAUTH_VERSION`) into `x.provider.ts`, `continue.integration.tsx`, `.env.example` and `docker-compose.yaml`. v2.30.0 contains it, so those files now match upstream, apart from our `like.read` line in `x.provider.ts`.
 - **19/12/2026: v2.30.0 merge.** Upstream moved account deletion into `cancelBillingAndDeleteAccount` (shared with the admin-sent deletion link) and the confirmation into `useConfirmDeleteAccount`; our checks moved with them. Our `startConnector` import now follows upstream's `trustedOrigins` import. Upstream's new `igLogRecentMediaMatch` was left out of `instagram.provider.ts` (only our removed newest-media guess called it).
 - **19/12/2026: register consolidated** to one row per file. Two patches moved into our own files with the code unchanged: the connection-link check (`add.provider.component.tsx` → `apps/frontend/src/ours/onboarding/connection.link.ts`) and the signed-out AI assistants redirect (`proxy.ts` → `apps/frontend/src/ours/sign-in/connect.return.ts`).
+- **19/12/2026: offline maintenance prototype removed.** Nothing deployed it (no deploy set `OURS_MANAGED_BOOT`), so `apps/orchestrator/src/main.ts` (`prepareHostedWorkers`, patched since 16/12/2026) and `libraries/nestjs-libraries/src/temporal/temporal.module.ts` (`.map(managedWorker)`, since 16/12/2026) match upstream again, and their rows are gone.
 - **New files beside upstream's** are ours, not patches, and are not listed: for example `apps/frontend/public/apple-touch-icon.png` (11/12/2026).

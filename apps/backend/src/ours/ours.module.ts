@@ -33,6 +33,9 @@ import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.s
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
+import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
+import { AutumnOutbox } from '@gitroom/nestjs-libraries/ours/plans/autumn/outbox';
+import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
@@ -59,6 +62,10 @@ import { TrialSignupController } from '@gitroom/backend/ours/trial-signup/trial.
 import { TrialSignupService } from '@gitroom/backend/ours/trial-signup/trial.signup.service';
 import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
 import { TrialRecoveryInterceptor } from '@gitroom/backend/ours/trial-signup/trial.recovery.interceptor';
+import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit.interceptor';
+import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
+import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.repository';
+import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -111,6 +118,11 @@ const publicController = [
     PerformanceRepository,
     ErasureService,
     ErasureRepository,
+    // Autumn billing (OURS_BILLING_MODE=autumn): customers, the local plan
+    // copy and the usage outbox. Idle in every other mode.
+    AutumnCustomers,
+    AutumnOutbox,
+    AutumnRepository,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,
@@ -156,6 +168,13 @@ const publicController = [
     // While the public trial sign-up is on, upstream's password reset and
     // activation resend are limited and answer the same for every account
     ...(publicTrialsOn() ? [{ provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor }] : []),
+    // Upstream's email and password sign-in: attempts per account and per
+    // network are limited, whether or not sign-up is open
+    LoginLimitService,
+    LoginLimitRepository,
+    { provide: APP_INTERCEPTOR, useClass: LoginLimitInterceptor },
+    // A new password set by upstream's reset follows the sign-up rule
+    { provide: APP_INTERCEPTOR, useClass: ResetPasswordRuleInterceptor },
   ],
 })
 export class OursModule implements NestModule {

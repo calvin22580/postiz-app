@@ -100,7 +100,7 @@ const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
 // OURS (2026-12-17): a returning recipient can enter a code without spending another send.
-export function TrialRegistration({ allowExistingCode = false }: { allowExistingCode?: boolean }) {
+export function TrialRegistration() {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
@@ -837,9 +837,7 @@ export function TrialRegistration({ allowExistingCode = false }: { allowExisting
         <p className="text-[15px] leading-[1.55] text-white/80">
           Plan your own posts in {brand.name} Calendar and schedule them on
           supported accounts you connect.{' '}
-          {allowExistingCode
-            ? 'Request an 8-digit code by email or enter one you already have.'
-            : 'Request an 8-digit code by email to get started.'}
+          Request an 8-digit code by email to get started.
         </p>
       </div>
 
@@ -865,7 +863,7 @@ export function TrialRegistration({ allowExistingCode = false }: { allowExisting
             <p>{submitError.message}</p>
             {publicTrials && submitError.kind === 'disabled' && <TrialEarlyAccess />}
             {/* OURS (2026-12-15): 403 can mean no more sends. On closure (404), completion is unavailable too. */}
-            {!allowExistingCode && ((publicTrials && submitError.kind === 'disabled' && submitError.status === 403) ||
+            {((publicTrials && submitError.kind === 'disabled' && submitError.status === 403) ||
               submitError.kind === 'network' ||
               submitError.kind === 'unexpected' ||
               submitError.kind === 'unavailable' ||
@@ -942,16 +940,6 @@ export function TrialRegistration({ allowExistingCode = false }: { allowExisting
         >
           {busy ? 'Sending code…' : 'Send my code'}
         </button>
-        {allowExistingCode && submitError?.status !== 404 && (
-          <button
-            type="button"
-            className={clsx(touchLinkClass, 'self-center')}
-            disabled={!hydrated || busy}
-            onClick={resumeCode}
-          >
-            I already have a code
-          </button>
-        )}
       </form>
 
       <div className="border-t border-white/10 pt-3 text-center text-sm text-white/80">

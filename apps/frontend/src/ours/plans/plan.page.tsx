@@ -11,7 +11,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
-import { OwnerCheckoutPanel } from './owner.checkout';
 import { isTestPlan, useCurrentPage, usePlanChange } from './plan.actions';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
@@ -26,12 +25,20 @@ import {
 // calendar dates (YYYY-MM-DD), not instants
 const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
 
+// OURS (2026-12-19): the plain symbol (£29, €29, $29), as the currency is
+// named in words where it matters (currencyName)
 const money = (pence: number, pricing: PlanOverview['pricing']) =>
   new Intl.NumberFormat(pricing.locale, {
     style: 'currency',
     currency: pricing.currency,
+    currencyDisplay: 'narrowSymbol',
     minimumFractionDigits: pence % 100 === 0 ? 0 : 2,
   }).format(pence / 100);
+
+// OURS (2026-12-19): the currency the server prices in, for "renews monthly
+// in pounds sterling"; any other one by its code
+const CURRENCY_NAMES: Record<string, string> = { GBP: 'pounds sterling', EUR: 'euros', USD: 'US dollars' };
+const currencyName = (pricing: PlanOverview['pricing']) => CURRENCY_NAMES[pricing.currency] ?? pricing.currency;
 
 // "£79 a month", plus the VAT line when VAT is charged
 const Price: FC<{ pence: number; pricing: PlanOverview['pricing'] }> = ({ pence, pricing }) => (
@@ -147,16 +154,6 @@ const daysLeft = (date: string) =>
 // OURS (2026-12-17): scheduler identifiers also serve recurring Standard.
 const schedulerTest = (data: PlanOverview) =>
   data.scheduler && (data.billing.mode === 'test' || data.billing.testPayments);
-
-const ownerTrial = (data: PlanOverview) =>
-  data.scheduler && data.billing.trialOnly && data.billing.mode === 'off' &&
-  data.plan.key === 'trial' && ['trial', 'trial-ended'].includes(data.plan.status);
-
-// A fresh approval alone isn't evidence of checkout. Once we've seen a
-// reservation, a partial refresh mustn't put a purchase button back on screen.
-const awaitingOwnerPayment = (data: PlanOverview, sawReservation: boolean) =>
-  ownerTrial(data) && data.billing.ownerCheckout?.state !== 'expired' &&
-  (sawReservation || ['recover', 'pending', 'unavailable'].includes(data.billing.ownerCheckout?.state ?? ''));
 
 // The scheduler reports open reservations. Legacy checkout still uses
 // the return link while an offer is available.
@@ -489,8 +486,9 @@ const Plans: FC<{
   locked: boolean;
   onChanged: (next: PlanOverview) => void;
   onSwitched: () => void;
-}> = ({ data, locked, onChanged, onSwitched }) => {
-  const { choose, busy, message } = usePlanChange(data, onChanged, onSwitched);
+  onStale?: () => void;
+}> = ({ data, locked, onChanged, onSwitched, onStale }) => {
+  const { choose, busy, message } = usePlanChange(data, onChanged, onSwitched, onStale);
   const sandbox = data.billing.mode === 'autumn-sandbox';
   const contact = legalFacts().contactEmail;
   const cards = sandbox ? data.plans.filter((card) => isTestPlan(card.key)) : data.plans;
@@ -528,9 +526,9 @@ const Plans: FC<{
           {sandbox
             ? 'These monthly prices are for comparison only. Changing your test plan won’t cost you anything.'
             : schedulerTest(data)
-              ? 'Monthly test prices in US dollars. Scheduling limits are provisional. These plans don’t include AI writing.'
+              ? `Monthly test prices in ${currencyName(data.pricing)}. Scheduling limits are provisional. These plans don’t include AI writing.`
               : data.scheduler
-                ? 'Standard renews monthly in US dollars. It covers scheduling your own posts without AI writing.'
+                ? `Standard renews monthly in ${currencyName(data.pricing)}. It covers scheduling your own posts without AI writing.`
                 : 'Every plan includes your business profile, branded graphics, UK dates and the review screen. Nothing is ever posted without your approval.'}
         </p>
       </div>
@@ -595,20 +593,19 @@ const BusinessPlan: FC<{
   returned: string | null;
 }> = ({ orgId, viewerId, returned }) => {
   const router = useRouter();
-  const [sawReservation, setSawReservation] = useState(false);
   const [switched, setSwitched] = useState(false);
   const [waitedEnough, setWaitedEnough] = useState(false);
   // Just paid: keep checking until Stripe's confirmation reaches us, for up
   // to a minute. After a change on Stripe's billing page, check for half a
   // minute (we can't tell which plan was picked there).
   const waiting = (returned === 'success' || returned === 'updated') && !waitedEnough;
-  const { data, error, mutate, isValidating } = usePlanOverview(
+  const { data, error, mutate } = usePlanOverview(
     switched ? undefined : orgId,
     waiting
       ? (latest?: PlanOverview) => {
           if (!latest || latest.billing.mode === 'autumn-sandbox') return 0;
           if (returned === 'success') {
-            return awaitingOwnerPayment(latest, sawReservation) || awaitingPayment(latest) ? 3000 : 0;
+            return awaitingPayment(latest) ? 3000 : 0;
           }
           return latest.billing.trialOnly && !latest.billing.canManage ? 0 : 3000;
         }
@@ -618,10 +615,6 @@ const BusinessPlan: FC<{
   );
   const sandbox = data?.billing.mode === 'autumn-sandbox';
   const handleReturn = !!data && !sandbox && !!returned;
-  const ownerWaiting = returned === 'success' && data && awaitingOwnerPayment(data, sawReservation);
-  useEffect(() => {
-    if (ownerWaiting) setSawReservation(true);
-  }, [ownerWaiting]);
   useEffect(() => {
     if (handleReturn && !error) router.replace('/plan');
   }, [handleReturn, error, router]);
@@ -634,7 +627,6 @@ const BusinessPlan: FC<{
     return () => clearTimeout(timer);
   }, [handleReturn, returned]);
   const trialOnly = Boolean(data?.billing.trialOnly);
-  const owner = data && ownerTrial(data) ? data.billing.ownerCheckout : undefined;
   const showCheckout = data && !trialOnly &&
     (data.plans.length > 0 || data.billing.checkoutPending || data.plan.status === 'active');
   // no second checkout while the first one is still being confirmed
@@ -646,6 +638,7 @@ const BusinessPlan: FC<{
       locked={confirming}
       onChanged={(next) => mutate(next, { revalidate: false })}
       onSwitched={() => setSwitched(true)}
+      onStale={() => mutate()}
     />
   );
 
@@ -668,7 +661,7 @@ const BusinessPlan: FC<{
         </Notice>
       ) : error ? (
         <Notice testId="plan-error">
-          {ownerWaiting ? 'We couldn’t check your payment. Don’t pay again.' : 'We couldn’t load your plan.'}{' '}
+          We couldn’t load your plan.{' '}
           <button type="button" className="underline" onClick={() => mutate()}>
             Try again
           </button>
@@ -728,20 +721,7 @@ const BusinessPlan: FC<{
             ) : (
               <Notice testId="plan-checkout-waiting">Thank you. We’re setting up your plan, which takes a moment.</Notice>
             ))}
-          {ownerWaiting && (
-            <Notice testId={waitedEnough ? 'plan-checkout-slow' : 'plan-checkout-waiting'}>
-              <p role="status">
-                {waitedEnough
-                  ? 'We haven’t received payment confirmation yet. Check again in a minute or contact support. Don’t pay again.'
-                  : 'We’re waiting for payment confirmation. We’ll check automatically for up to a minute. Don’t pay again.'}
-              </p>
-              <button type="button" disabled={isValidating} onClick={() => mutate()}
-                className="mt-[12px] h-[40px] px-[16px] rounded-full bg-btnPrimary text-white font-[500] disabled:opacity-60">
-                {isValidating ? 'Checking…' : 'Check plan status'}
-              </button>
-            </Notice>
-          )}
-          {(showCheckout || owner?.state === 'recover') && returned === 'cancelled' && (
+          {showCheckout && returned === 'cancelled' && (
             <Notice testId="plan-checkout-cancelled">
               {data.scheduler ? 'You left checkout.' : 'Payment cancelled. Nothing was charged.'}
             </Notice>
@@ -754,15 +734,6 @@ const BusinessPlan: FC<{
             </Notice>
           )}
           <CurrentPlan data={data} />
-          {!ownerWaiting && owner && typeof owner === 'object' && (
-            <OwnerCheckoutPanel
-              key={owner.state + ('approvalRevision' in owner ? owner.approvalRevision : '')}
-              checkout={owner}
-              orgId={data.organizationId}
-              refresh={() => mutate()}
-              onSwitched={() => setSwitched(true)}
-            />
-          )}
           <Usage data={data} />
           {options}
         </>

@@ -1,12 +1,7 @@
 # Cloudflare deployment (OURS)
 
-<!-- OURS (2026-12-18): the maintenance prototype is out of the deploy path. -->
-The Worker, container start and deploy commands below are the live ones. The
-[maintenance controller](maintenance.md) is an offline prototype kept in
-`src/maintenance.ts` and `src/maintenance.worker.ts`. It is not deployed, and
-`check-maintenance.mjs` refuses any deploy that wires it back in. Before a
-release read [rollback.md](rollback.md): back up the database first, and never
-roll back by redeploying an older commit as it is.
+Before a release read [rollback.md](rollback.md): back up the database first,
+and never roll back by redeploying an older commit as it is.
 
 Runs the app on Cloudflare Containers at `https://app.kanosena.com`. The plan and costs are in `deployment-plan.md` in the project files.
 
@@ -83,18 +78,20 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 2. Back up the database and wait for the backup to finish ([rollback.md](rollback.md), "Before every deploy").
 3. Check that no post is due in the next 15 minutes (`Post.state = 'QUEUE'`, `publishDate`), with a read-only query.
 4. `pnpm run deploy`. If an image layer push times out ("timeout awaiting response headers" or "Container application settings were not fully applied"), run it again: the rebuild is cached.
-5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live.
+5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live. The footer's "Source code" link is one: it opens `https://github.com/calvin22580/postiz-app/tree/<commit>`, where `<commit>` is the `git rev-parse HEAD` the deploy ran from.
 6. Check the site: sign in, open the calendar, publish a Sandbox post, upload an image, and look at the first real posts after the release for duplicates or errors.
 
 <!-- OURS (2026-12-19): one release gate on both deploy paths. -->
 `pnpm run deploy` runs `deploy.sh`. It and the GitHub workflow run the same release gate on the same inputs, before anything is built:
 
-1. `check-maintenance.mjs`.
-2. `check-controlled-trial.py --before-inventory`: the `vars` in `wrangler.jsonc` and the confirmation variables must form exactly one stage (below). Nothing has called Cloudflare yet.
-3. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
-4. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-maintenance.mjs` and `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
+1. `check-controlled-trial.py --before-inventory`: the `vars` in `wrangler.jsonc` and the confirmation variables must form exactly one stage (below). Nothing has called Cloudflare yet.
+2. `pnpm exec wrangler secret list --format json` piped to `check-controlled-trial.py --locks`: the names of the secrets stored on the Worker (never their values) must fit that stage.
+3. `wrangler deploy` with `OURS_DEPLOY_STAGE` set to the stage. Wrangler's build command (`wrangler.jsonc` `build`) runs `check-controlled-trial.py --build`, which checks the stage again. A bare `pnpm exec wrangler deploy` has no stage and is refused. `wrangler types` (`pnpm run check`) skips this check.
 
-`deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that nothing from the repository is read or sent (no tester digest, no private settings), which is true on this path. The private trial stages (`controlled`, `pilot`) need the workflow's secret inputs, so they deploy only through the workflow.
+`deploy.sh` deploys `closed`, the Standard stages, `first-five` and first-five beside a Standard stage (below), and sends no secrets. For the first-five stages it runs the full check with the stored names as the workflow does, and tells the checker that no repository settings are read, which is true on this path. Any other stage name is refused. The private trial stages (`controlled`, cap 1, and `pilot`, cap 2) were retired on 19/12/2026: their settings (`OURS_TRIAL_PILOT_APPROVED`, `OURS_TRIAL_TEST_*`, a tester digest) are refused on both paths in vars and deploy inputs; as stored Worker secrets they are refused on first-five stages only, and the app no longer reads them.
+
+<!-- OURS (2026-12-19): the Source code link names the deployed commit. -->
+After the gate passes, `deploy.sh` also writes the commit it deploys (`git rev-parse HEAD`) to `source-commit.txt` (gitignored), only when `git status --porcelain` is empty and a branch on `origin` already contains the commit (as of the last fetch); otherwise it warns and leaves the file empty. The Dockerfile copies the file if present and builds the frontend with `NEXT_PUBLIC_SOURCE_COMMIT`, so the app's "Source code" link opens that exact commit (AGPL section 13). With the file empty or absent (a dirty tree, an unpushed commit, or the GitHub workflow, which does not write it yet) the link opens the repository. Deploy only merged `main`, as the release checklist says.
 
 ### A closed deploy (no trial wave, no live payments)
 
@@ -103,8 +100,8 @@ This is the ordinary release while nothing is sold. Locally run `pnpm run deploy
 - Repository secrets the workflow needs: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Every other repository secret in the table below is optional and is sent only if set.
 - Worker secrets that must already exist (`secrets.required` in `wrangler.jsonc`; the deploy refuses without them): `JWT_SECRET`, `ENCRYPTION_KEY`, `DATABASE_URL`, `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE`, `TEMPORAL_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ACCESS_KEY`, `CLOUDFLARE_SECRET_ACCESS_KEY`.
 - Checkout stays closed because `OURS_TRIAL_ONLY=true` refuses every plan change, whatever Stripe settings exist. With no `OURS_STRIPE_SECRET_KEY` or no `OURS_STRIPE_WEBHOOK_SECRET` billing is `off` as well. A live key is ignored unless `OURS_STRIPE_ALLOW_LIVE=true`.
-- The deploy replaces the running container within about 10 minutes, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first (the unprovisioned controls in [maintenance.md](maintenance.md) and `ours/instagram-worker-rollout.md` were meant to). Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
-- A deploy leaves Worker secrets it does not send as they are. Every deploy now reads the stored names and refuses a stored `OURS_SCHEDULER_STANDARD_MODE`, `OURS_STANDARD_TEST_SALES`, `OURS_STANDARD_LIVE_SALES`, `OURS_STRIPE_ALLOW_LIVE`, `OURS_STRIPE_STANDARD_PRICE_ID`, `OURS_SCHEDULER_TEST_ONLY`, `OURS_TRIAL_ONLY`, `OURS_BILLING_MODE` or `FRONTEND_URL`, and any `OURS_STANDARD_LOCK_*` (see below). The gate does not check the rest of the list, so before the release still check the names once with `pnpm exec wrangler secret list` (names only, no values): none of `OURS_REAL_CHANNEL_POSTS`, `OURS_ALLOW_DIRECT_POSTING`, `OURS_OWNER_INVITE`, `OURS_MANAGED_BOOT` or any `OURS_TRIAL_*` name may be stored on the Worker.
+- The deploy replaces the running container within about 10 minutes, as every deploy so far has. That stops the background worker mid-task: a post being published at that moment is interrupted and Temporal retries it on the new container. Nothing here fences or drains publishing first. Deploy when no post is due for the next 15 minutes, and check the first posts afterwards for duplicates or errors.
+- A deploy leaves Worker secrets it does not send as they are. Every deploy now reads the stored names and refuses a stored `OURS_SCHEDULER_STANDARD_MODE`, `OURS_STANDARD_TEST_SALES`, `OURS_STANDARD_LIVE_SALES`, `OURS_STRIPE_ALLOW_LIVE`, `OURS_STRIPE_STANDARD_PRICE_ID`, `OURS_SCHEDULER_TEST_ONLY`, `OURS_TRIAL_ONLY`, `OURS_BILLING_MODE` or `FRONTEND_URL`, and any `OURS_STANDARD_LOCK_*` (see below). The gate does not check the rest of the list, so before the release still check the names once with `pnpm exec wrangler secret list` (names only, no values): none of `OURS_REAL_CHANNEL_POSTS`, `OURS_ALLOW_DIRECT_POSTING`, `OURS_OWNER_INVITE` or any `OURS_TRIAL_*` name may be stored on the Worker.
 
 ### Hosted Standard stages
 
@@ -129,7 +126,6 @@ The order, the Stripe setup and the checks at each step are in `ours/docs/stripe
 | `first-five+standard-live-sales` | first-five vars + the `standard-live-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_LIVE_SALES_CONFIRMED=true` | as `standard-live-sales`, no project-funded provider key |
 
 - Every first-five rule still applies: the exact cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused.
-- The private stages (`controlled`, `pilot`) never run beside Standard.
 - `first-five` never runs beside `standard-test-sales`: sign-up is never open while test payments are.
 - While a Standard lock is stored, plain `first-five` is refused like `closed`: admission never drops recognition.
 - In the app, a business that completes the trial sign-up while Standard is recognised starts the Standard trial (14 days, scheduling only, no AI) and can buy Standard once sales are open. With sales open, sign-up stays on although `OURS_TRIAL_ONLY` is `false`.
@@ -175,7 +171,7 @@ About $26–29 a month for the container on 24/7 (memory is most of it), plus ab
 ## Deploy from GitHub (no local Docker)
 
 <!-- OURS (2026-12-19): unavailable since 18/12/2026. -->
-**Unavailable since 18/12/2026:** GitHub answers "Actions has been disabled for this repository" (HTTP 422) when the workflow is started, so use the local deploy above. The private trial stages (`controlled`, `pilot`) deploy only through this workflow, so they cannot be deployed until Actions works again. The rest of this section describes the workflow for when it does.
+**Unavailable since 18/12/2026:** GitHub answers "Actions has been disabled for this repository" (HTTP 422) when the workflow is started, so use the local deploy above. The rest of this section describes the workflow for when it does.
 
 `.github/workflows/ours-deploy-cloudflare.yml` runs the same deploy on GitHub's machines. Start it from the repo's **Actions** tab ("Deploy to Cloudflare (ours)", Run workflow). It is manual only.
 

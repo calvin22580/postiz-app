@@ -78,6 +78,7 @@ describe('StripePaymentProvider and the record of a payment page', () => {
     // Nothing about the reservation goes to Stripe.
     expect(calls.checkout.mock.calls[0]).toHaveLength(1);
     expect(Object.keys(calls.checkout.mock.calls[0][0]).sort()).toEqual([
+      'adaptive_pricing',
       'billing_address_collection',
       'cancel_url',
       'client_reference_id',
@@ -91,6 +92,8 @@ describe('StripePaymentProvider and the record of a payment page', () => {
       'success_url',
     ]);
     expect(calls.checkout.mock.calls[0][0]).toMatchObject({
+      // never a converted price (OURS 2026-12-19)
+      adaptive_pricing: { enabled: false },
       currency: 'gbp',
       client_reference_id: 'org-1',
       metadata: { organizationId: 'org-1', plan: growth.key },

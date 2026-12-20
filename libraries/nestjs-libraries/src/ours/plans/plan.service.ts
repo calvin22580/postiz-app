@@ -1,6 +1,4 @@
 // OURS (2026-12-17): isolate scheduler sandbox checks from payment activation.
-import type { PurchaseSession } from './owner.sandbox';
-import { OWNER_SCOPE, localStripeRequested } from './owner.access';
 import { sandboxKey, selected } from './autumn/scheduler.api';
 import { standardCounter, type SchedulerHold } from './autumn/scheduler';
 // OURS (2026-12-16): Use one checkout, trial and allowance path for isolated monthly tests.
@@ -21,7 +19,10 @@ import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption
 import {
   AI_METRICS,
   autumnSandboxMode,
+  BillingChoice,
+  billingCurrencies,
   billingMode,
+  chooseBillingCurrency,
   checkoutPlans,
   KNOWN_PAID_PLANS,
   schedulerMode,
@@ -36,13 +37,14 @@ import {
   PAID_PLANS,
   PlanDefinition,
   planRecognised,
+  PRICE_CHANGED,
   pricingDisplay,
   shownMetrics,
   TRIAL_PLAN_KEY,
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { needsStandardPeriod, paidNow, paymentNeeded, standardAccess, type StandardReservation, type StandardRow } from './standard.period';
-import { schedulerPlan, schedulerTrial } from './scheduler.plans';
+import { SCHEDULER_CURRENCY, SCHEDULER_STANDARD, schedulerPlan, schedulerTrial } from './scheduler.plans';
 import {
   BillingReversal, BillingReviewNote, BillingUpdate, CheckoutOutcome, CurrentBilling, paymentProviderFor, PlanPaymentProvider,
   StopRenewal,
@@ -69,6 +71,10 @@ const logId = (id?: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,255}$
 export const PLAN_LIMIT_STATUS = 403;
 
 export const TRIAL_ONLY_CHECKOUT_MESSAGE = 'Upgrading or changing plan isn’t available right now.';
+
+// OURS (2026-12-19): Standard can't be priced now. The same words as a
+// payment page Stripe couldn't open (plan.stripe.ts CHECKOUT_FAILED).
+const CHECKOUT_UNAVAILABLE = 'We couldn’t open the payment page. Please try again, or get in touch and we’ll sort it out.';
 
 // "ended": a paid plan was cancelled or stopped being paid for
 export type PlanStatus = 'trial' | 'trial-ended' | 'ended' | 'active';
@@ -200,7 +206,7 @@ export const allowancePeriod = (
     const end = row.standardPaidThrough ?? start;
     const day = (at: Date) => dayjs(at).tz(captionTimezone()).format('YYYY-MM-DD');
     return {
-      key: standardCounter(start, row.externalId ?? '', row.hostedScope),
+      key: standardCounter(start, row.externalId ?? ''),
       start, end, startDate: day(start), resetsOn: paidNow(row, now) ? day(end) : null, spendFrom: start,
     };
   }
@@ -425,7 +431,7 @@ export class PlanService {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
     const period = allowancePeriod(row, now);
-    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) {
+    if (selected(orgId)) {
       if (metric !== 'postsScheduled' || row.autumn) throw new HttpException('Scheduling only.', PLAN_LIMIT_STATUS);
       const schedulerHold = await this._planRepository.reserveScheduler(orgId, period.key);
       return { metric, period: null, schedulerHold };
@@ -546,7 +552,7 @@ export class PlanService {
       new HttpException({ statusCode, message, planLimit: 'channels' }, statusCode);
     try {
       this.assertUsable(row, status);
-      if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
+      if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
     } catch (e) {
       if (!(e instanceof HttpException) || ![PLAN_LIMIT_STATUS, 503].includes(e.getStatus())) throw e;
       throw stop(e.message, e.getStatus());
@@ -566,7 +572,7 @@ export class PlanService {
   async assertActive(orgId: string, now: Date = new Date()) {
     const { row, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
-    if (row.hostedScope === OWNER_SCOPE || selected(orgId)) await this._planRepository.schedulerAccess(orgId);
+    if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
   }
 
   // How many searches the plan watches ("How people find you", D1). Only
@@ -599,20 +605,17 @@ export class PlanService {
     }
   }
 
-  async overview(orgId: string, canManage: boolean, viewer?: Pick<PurchaseSession, 'ownerId' | 'auth'>) {
+  // OURS (2026-12-19): country: the visitor's, which can pick the currency
+  // Standard is offered in (standardOffer)
+  async overview(orgId: string, canManage: boolean, country?: string) {
     const now = new Date();
     const current = await this.current(orgId, now);
-    const view = await this.presentOverview(orgId, canManage, current, now);
-    if (viewer && canManage && localStripeRequested() && current.row.hostedScope === OWNER_SCOPE &&
-        current.plan === schedulingTrial && current.verifiedPilot && view.billing.trialOnly) {
-      const ownerCheckout = await this._planRepository.hostedPilot()
-        .ownerCheckout(orgId, viewer.ownerId, viewer.auth).catch(() => false as const);
-      if (ownerCheckout) return { ...view, billing: { ...view.billing, ownerCheckout } };
-    }
-    return view;
+    return this.presentOverview(orgId, canManage, current, now, country);
   }
 
-  private async presentOverview(orgId: string, canManage: boolean, { row, plan, status, verifiedPilot }: CurrentPlan, now: Date) {
+  private async presentOverview(
+    orgId: string, canManage: boolean, { row, plan, status, verifiedPilot }: CurrentPlan, now: Date, country?: string
+  ) {
     const { autumn } = row;
     const period = allowancePeriod(row, now);
     const [used, channels, spent] = await Promise.all([
@@ -622,9 +625,15 @@ export class PlanService {
     ]);
     const mode = billingMode();
     const provider = autumn ? null : paymentProviderFor(mode);
-    const offers = checkoutConfigured(orgId) ? offersFor(plan, verifiedPilot && canManage) : [];
+    let offers = checkoutConfigured(orgId) ? offersFor(plan, verifiedPilot && canManage) : [];
     const trialOnly = !autumn && trialOnlyMode();
     const scheduler = !autumn && (!!schedulerPlan(plan.key) || plan === schedulingTrial);
+    // OURS (2026-12-19): Standard in the organisation's currency. Not offered
+    // when it can't be priced; its current price isn't shown then either.
+    const isStandard = (p: PlanDefinition) => p.key === SCHEDULER_STANDARD.key;
+    const standard = scheduler && standardMode() && (isStandard(plan) || offers.some(isStandard))
+      ? await this.standardOffer(orgId, provider, country) : undefined;
+    if (standard === null) offers = offers.filter((p) => !isStandard(p));
     const pending = canManage && provider?.manageUrl && row.paymentProvider === 'none'
       ? await this._planRepository.billingForManagement(orgId, provider.name)
       : null;
@@ -663,7 +672,7 @@ export class PlanService {
         key: plan.key,
         name: status === 'ended' && !paymentGap ? 'No plan' : plan.name,
         summary,
-        monthlyPence: plan.monthlyPence,
+        monthlyPence: standard !== undefined && isStandard(plan) ? standard?.monthlyPence ?? null : plan.monthlyPence,
         status,
         trialEndsAt: row.trialEndsAt ? dayjs(row.trialEndsAt).tz(captionTimezone()).format('YYYY-MM-DD') : null,
       },
@@ -680,14 +689,15 @@ export class PlanService {
         key: p.key,
         name: p.name,
         summary: p.summary,
-        monthlyPence: p.monthlyPence,
+        monthlyPence: standard && isStandard(p) ? standard.monthlyPence : p.monthlyPence,
         limits: {
           ...Object.fromEntries(metrics.map((m) => [m.key, p.limits[m.key]])),
           channels: p.limits.channels,
         },
       })),
       metrics: metrics.map((m) => ({ key: m.key, title: m.title })),
-      pricing: scheduler ? { ...pricingDisplay(), currency: 'USD' } : pricingDisplay(),
+      pricing: scheduler
+        ? { ...pricingDisplay(), currency: (standard?.currency ?? SCHEDULER_CURRENCY).toUpperCase() } : pricingDisplay(),
       ...(scheduler && { scheduler: true }),
       billing: autumn ? {
         mode: 'autumn-sandbox' as const, canManage: false, canChange: canManage, testPayments: true, trialOnly: false,
@@ -744,31 +754,14 @@ export class PlanService {
     }
   }
 
-  async recoverOwnerCheckout(orgId: string, key: string, canManage: boolean, session: PurchaseSession) {
-    if (!canManage || !localStripeRequested()) {
-      throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
-    }
-    const result = await this._planRepository.recoverOwnerCheckout(orgId, key, session).catch(() => null);
-    if (!result) throw new HttpException('This checkout is unavailable.', 409);
-    return result;
-  }
-
   async changePlan(
     orgId: string,
     key: string,
     canManage: boolean,
     email?: string,
-    session?: PurchaseSession
+    // OURS (2026-12-19): the visitor's country, and the price they were shown
+    shown?: { country?: string; currency?: string; monthlyPence?: number }
   ): Promise<Awaited<ReturnType<PlanService['overview']>> & { redirect?: string }> {
-    // A stale supervised request must never fall through to legacy checkout.
-    if (session || localStripeRequested()) {
-      if (!canManage || !session || !localStripeRequested()) {
-        throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
-      }
-      const redirect = await this._planRepository.startOwnerCheckout(orgId, key, session).catch(() => null);
-      if (!redirect) throw new HttpException('This checkout is unavailable.', 409);
-      return { ...(await this.overview(orgId, canManage)), redirect };
-    }
     if (trialOnlyMode() || !checkoutConfigured(orgId)) {
       throw new HttpException(TRIAL_ONLY_CHECKOUT_MESSAGE, PLAN_LIMIT_STATUS);
     }
@@ -802,7 +795,7 @@ export class PlanService {
       if (link && !row.externalId) {
         const redirect = await provider.manageUrl(orgId, link);
         if (!redirect) throw new HttpException('We couldn’t confirm your subscription. Please get in touch.', 409);
-        return { ...(await this.overview(orgId, canManage)), redirect };
+        return { ...(await this.overview(orgId, canManage, shown?.country)), redirect };
       }
     }
     const schedulerCheckout = schedulerPlan(plan.key) && provider.name === 'stripe';
@@ -813,10 +806,25 @@ export class PlanService {
       // request goes back to the page already open instead of opening another.
       if (state === 'pending' && provider.openCheckouts) {
         const redirect = await this.resumeCheckout(provider, orgId, plan, row);
-        if (redirect) return { ...(await this.overview(orgId, canManage)), redirect };
+        if (redirect) return { ...(await this.overview(orgId, canManage, shown?.country)), redirect };
         state = await this._planRepository.schedulerCheckoutState(orgId, row);
       }
       if (state !== 'ready') throw new HttpException(unavailable, 409);
+    }
+    // OURS (2026-12-19): with more currencies configured, Standard opens a
+    // page only at the currency and amount the owner was shown, and the
+    // organisation keeps that currency from its first checkout on. Without
+    // them nothing here runs and checkout is as before.
+    let charge: BillingChoice | undefined;
+    if (schedulerCheckout && standardMode() && plan.key === SCHEDULER_STANDARD.key && billingCurrencies().length) {
+      const price = await this.standardOffer(orgId, provider, shown?.country);
+      if (!price) throw new HttpException(CHECKOUT_UNAVAILABLE, 502);
+      if ((shown?.currency !== undefined && shown.currency.toLowerCase() !== price.currency) ||
+          (shown?.monthlyPence !== undefined && shown.monthlyPence !== price.monthlyPence) ||
+          await this._planRepository.keepBillingCurrency(orgId, price.currency) !== price.currency) {
+        throw new HttpException(PRICE_CHANGED, 409);
+      }
+      charge = price;
     }
     // a payment page that can start a subscription is recorded before it
     // opens, so account closure waits for what comes of it; none opens once
@@ -838,7 +846,16 @@ export class PlanService {
         { reference: reservation, release: () => this._planRepository.releaseCheckout(orgId, reservation) }
       );
     };
-    const result = await provider.changePlan(orgId, plan, row, email, openCheckout);
+    const result = await provider.changePlan(orgId, plan, row, email, openCheckout, charge);
+    // OURS (2026-12-19): the customer is already billed in another currency.
+    // Keep that one, so the owner is shown it, and open nothing this time.
+    if (result.status === 'currency') {
+      if (!(await this.standardOffer(orgId, provider, shown?.country, result.currency))) {
+        throw new HttpException(CHECKOUT_UNAVAILABLE, 502);
+      }
+      await this._planRepository.setBillingCurrency(orgId, result.currency);
+      throw new HttpException(PRICE_CHANGED, 409);
+    }
     if (
       result.status === 'changed' &&
       !(await this._planRepository.setPlan(
@@ -855,7 +872,29 @@ export class PlanService {
         409
       );
     }
-    return { ...(await this.overview(orgId, canManage)), ...(result.status === 'redirect' ? { redirect: result.url } : {}) };
+    return { ...(await this.overview(orgId, canManage, shown?.country)), ...(result.status === 'redirect' ? { redirect: result.url } : {}) };
+  }
+
+  // OURS (2026-12-19): the currency and monthly amount Standard is offered
+  // to the organisation in, and charged at (plans.config.ts
+  // chooseBillingCurrency). bound: the currency its customer is already
+  // billed in. Without OURS_STANDARD_CURRENCIES it is the plan's own price,
+  // as before, and nothing is read. null: it can't be priced now.
+  private async standardOffer(orgId: string, provider: PlanPaymentProvider | null, country?: string, bound?: string) {
+    if (!billingCurrencies().length) {
+      return chooseBillingCurrency(
+        { currency: SCHEDULER_CURRENCY, amounts: { [SCHEDULER_CURRENCY]: SCHEDULER_STANDARD.monthlyPence! } }, { bound }
+      );
+    }
+    const prices = await provider?.prices?.(SCHEDULER_STANDARD);
+    if (!prices) return null;
+    const choice = chooseBillingCurrency(prices, { ...(await this._planRepository.billingCurrency(orgId)), bound }, country);
+    if (!choice) {
+      this._logger.error(`org=${orgId} is billed in ${logId(bound)}, which Standard has no usable price in`);
+    } else if (choice.fallback) {
+      this._logger.warn(`Standard has no usable ${logId(choice.fallback)} price; org=${orgId} is offered ${choice.currency}`);
+    }
+    return choice;
   }
 
   // OURS (2026-12-18): the payment page already open for the organisation,
@@ -1000,14 +1039,6 @@ export class PlanService {
     rawBody: Buffer | undefined,
     signature: string | undefined
   ): Promise<{ ok: boolean; retry: boolean }> {
-    if (localStripeRequested()) {
-      if (providerName !== 'stripe' || !rawBody || !signature) return { ok: false, retry: false };
-      try {
-        return { ok: await this._planRepository.ownerStripeWebhook(rawBody, signature), retry: false };
-      } catch {
-        return { ok: false, retry: true };
-      }
-    }
     if (autumnSandboxMode()) return { ok: false, retry: false };
     const provider = paymentProviderFor(billingMode());
     if (!provider?.openWebhook || provider.name !== providerName) {

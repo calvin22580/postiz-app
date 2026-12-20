@@ -401,6 +401,55 @@ it('shows one recurring Standard offer without test or legacy benefits', () => {
   expect(container.textContent).not.toMatch(/test plan|in this test|test prices|branded graphics|unlimited/i);
 });
 
+// OURS (2026-12-19): Standard in the currency the server prices it in.
+const standardIn = (currency: string, monthlyPence = 2900) => ({
+  ...makeOverview({
+    billing: { mode: 'stripe', trialOnly: false, testPayments: false, canChange: true },
+    plan: { summary: 'Try scheduling your own posts in Calendar.' },
+    plans: [{ key: 'scheduler_standard', name: 'Standard', monthlyPence, summary: 'Calendar',
+      limits: { postsScheduled: 1_000_000, channels: 5 } }],
+  }),
+  scheduler: true,
+  pricing: { currency, locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
+});
+
+it.each([
+  ['GBP', 2900, '£29 a month', 'renews monthly in pounds sterling'],
+  ['EUR', 2900, '€29 a month', 'renews monthly in euros'],
+  ['USD', 2900, '$29 a month', 'renews monthly in US dollars'],
+  ['GBP', 2950, '£29.50 a month', 'renews monthly in pounds sterling'],
+])('shows Standard in %s as the server prices it', (currency, pence, price, words) => {
+  state.overview = standardIn(currency, pence);
+  render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-option').textContent).toContain(price);
+  expect(screen.getByTestId('plan-option').textContent).not.toMatch(/US\$|GB£|£29\.00|€29\.00/);
+  expect(screen.getByTestId('plan-options').textContent).toContain(words);
+});
+
+it('keeps the test payments notice and the VAT wording whatever the currency', () => {
+  state.overview = standardIn('GBP');
+  state.overview.billing.testPayments = true;
+  state.overview.pricing.vatRegistered = true;
+  render(createElement(PlanPage));
+  expect(screen.getByTestId('plan-test-payments').textContent).toContain('No real money is taken');
+  expect(screen.getByTestId('plan-option').textContent).toContain('£29 + VAT a month');
+  expect(screen.getByTestId('plan-option').textContent).toContain('£34.80 including VAT');
+  expect(screen.getByTestId('plan-options').textContent).toContain('Monthly test prices in pounds sterling');
+});
+
+it('sends the price shown with a Standard checkout, and reads the plan again when it has changed', async () => {
+  state.overview = standardIn('GBP');
+  const message = 'The price has changed since this page was loaded. Check it and choose again.';
+  state.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ message }), { status: 409 }));
+  render(createElement(PlanPage));
+  fireEvent.click(screen.getByRole('button', { name: 'Choose Standard' }));
+  await waitFor(() => expect(state.mutate).toHaveBeenCalled());
+  expect(state.fetch).toHaveBeenCalledWith('/ours/plan', {
+    method: 'PUT', body: JSON.stringify({ plan: 'scheduler_standard', currency: 'gbp', monthlyPence: 2900 }),
+  });
+  expect(screen.getByRole('alert').textContent).toBe(message);
+});
+
 // OURS (2026-12-17): a private trial is real even when the provider is in test mode.
 it.each([true, false])('does not infer checkout from a closed pilot (trialOnly=%s)', trialOnly => {
   state.search = 'checkout=success';

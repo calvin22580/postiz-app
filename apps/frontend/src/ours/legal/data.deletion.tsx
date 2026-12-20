@@ -115,6 +115,16 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
             to restore deleted accounts.
           </li>
           <li>
+            One-way codes (hashes) left in place of your email address, your
+            name, the ID of any account you sign in with, and the names,
+            handles, account IDs and access details of the channels you
+            connected. The channel account IDs let the service recognise a
+            channel that was connected before, so a free trial cannot be
+            started again with it. We cannot turn the codes back into your
+            details, but someone who already knew those details could match
+            them. We keep these codes with no end date.
+          </li>
+          <li>
             Statistics that cannot identify you, such as total numbers of
             posts.
           </li>

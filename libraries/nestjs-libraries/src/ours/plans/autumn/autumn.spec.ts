@@ -280,6 +280,14 @@ describe('read and enrolment', () => {
     expect(calls().map(c => c.method)).toEqual(['plans.list', 'customers.get', 'plans.list']);
   });
 
+  it('skips the Standard plan from the Autumn billing move, unless it would attach itself', async () => {
+    const moved = { id: 'standard', group: 'kanosena', env: 'sandbox', auto_enable: false, price: { amount: 29, interval: 'month' }, items: [] };
+    request.mockResolvedValueOnce(reply({ list: [...plans(), moved] })).mockResolvedValueOnce(missing());
+    expect(await sandbox().read()).toMatchObject({ status: 'unstarted' });
+    request.mockResolvedValueOnce(reply({ list: [...plans(), { ...moved, auto_enable: true }] }));
+    await expect(sandbox().read()).rejects.toMatchObject({ status: 503 });
+  });
+
   it.each(['price', 'display', 'trial', 'unlimited', 'interval', 'credits', 'duplicate', 'env', 'auto'])(
     'rejects catalogue drift in %s before touching the customer', async (field) => {
       const list = plans();
