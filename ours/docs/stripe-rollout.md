@@ -461,13 +461,24 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    merge, `pnpm run deploy`. It must print `standard-recognise`. Check the
    app starts and `/plan` offers no Standard checkout.
 4. Open live sales: in `vars` add `"OURS_STANDARD_LIVE_SALES": "true"` and
-   change `"OURS_TRIAL_ONLY"` to `"false"`, merge, then
+   change `"OURS_TRIAL_ONLY"` to `"false"`. In the same pull request set
+   `"paidPlans": true` and today's `lastUpdated` in
+   `apps/frontend/src/ours/legal/legal.defaults.json` (the terms' paid-plan
+   section), update the pinned date in `legal.spec.ts`, run
+   `node ours/site/build-pages.mjs` from the repository root and commit its
+   output. Check that
+   `NEXT_PUBLIC_LEGAL_PAID_PLANS` is unset or `true` wherever the frontend is
+   built (`false` there overrides `paidPlans`). Merge, deploy the kanosena.com
+   site (`ours/site/README.md`) and check that `https://kanosena.com/terms/`
+   shows the paid-plan section ("renews automatically"), so the public terms
+   are up before checkout opens. Then, back in `ours/deploy/cloudflare`:
 
    ```bash
    STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
    ```
 
-   It must print `Release gate passed: standard-live-sales`. Then sign in as
+   It must print `Release gate passed: standard-live-sales`. Check that
+   `/terms.html` on the app shows the same paid-plan section. Then sign in as
    a pilot business and open `/plan`: it must offer Standard at 29 in its
    currency with no
    "Test payments" notice. If it shows the notice or no offer, close sales at
@@ -639,7 +650,11 @@ organisation id, Stripe test customer and subscription ids in the QA run.
    `first-five+standard-recognise`). The customer signs up and uses the
    14-day trial. Check their markers as in rehearsal step 2.
 4. Live sales on, admission still on: add `"OURS_STANDARD_LIVE_SALES": "true"`
-   and set `"OURS_TRIAL_ONLY": "false"`, merge, then
+   and set `"OURS_TRIAL_ONLY": "false"`, with the terms' `"paidPlans": true`
+   as in "Live on" step 4. As there, rebuild the site pages, check
+   `NEXT_PUBLIC_LEGAL_PAID_PLANS`, merge, deploy the kanosena.com site and
+   check that `https://kanosena.com/terms/` shows the paid-plan section
+   before checkout opens. Then, from `ours/deploy/cloudflare`:
 
    ```bash
    FIRST_FIVE_CONFIRMED=true STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy

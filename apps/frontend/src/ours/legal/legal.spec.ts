@@ -14,6 +14,7 @@ import { PrivacyPolicy } from '@gitroom/frontend/ours/legal/privacy.policy';
 import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 import { About } from '@gitroom/frontend/ours/legal/about';
+import defaults from '@gitroom/frontend/ours/legal/legal.defaults.json';
 
 const complete: Record<string, string> = {
   NEXT_PUBLIC_LEGAL_COMPANY_NUMBER: '01234567',
@@ -39,6 +40,8 @@ describe('legal facts', () => {
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
     expect(facts.lastUpdated).toBe('20/12/2026');
+    // paidPlans turns on with live sales (stripe-rollout.md), so follow the file
+    expect(facts.paidPlans).toBe(defaults.paidPlans);
     expect(facts.effectiveDate).toBe('19/11/2026');
     expect(facts.inForce).toBe(true);
     // the ICO number is optional, so nothing is missing
@@ -49,10 +52,12 @@ describe('legal facts', () => {
     const facts = legalFacts({
       ...complete,
       NEXT_PUBLIC_LEGAL_CONTACT_EMAIL: 'privacy@example.co.uk',
+      NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true',
     });
     expect(missingFacts(facts)).toEqual([]);
     expect(facts.contactEmail).toBe('privacy@example.co.uk');
     expect(facts.reviewed).toBe(true);
+    expect(facts.paidPlans).toBe(true);
     expect(facts.effectiveDate).toBe('02/12/2026');
   });
 });
@@ -365,7 +370,8 @@ describe('about page', () => {
 // QA pass 10/12/2026: the app's About page listed Threads and LinkedIn as
 // connectable while kanosena.com said they are on the way.
 describe('platforms on the About page and in the terms', () => {
-  const facts = legalFacts(complete);
+  // the unpaid wording, whatever the default is once live sales open
+  const facts = legalFacts({ ...complete, NEXT_PUBLIC_LEGAL_PAID_PLANS: 'false' });
   it('separates the platforms customers can connect from those waiting for approval', () => {
     const html = render(About, facts);
     const available = html.indexOf('Available now');
@@ -390,7 +396,9 @@ describe('platforms on the About page and in the terms', () => {
 
   it('says in the terms which platforms are available now', () => {
     const html = render(TermsOfService, facts);
-    expect(html).toContain('Facebook and Instagram are available now');
+    // the app's own list is the source; the terms never name a fixed set
+    expect(html).toContain('The app lists the platforms you can choose');
+    expect(html).not.toContain('Facebook and Instagram are available now');
     expect(html).not.toContain('Facebook, Instagram, LinkedIn and Google Business Profile accounts you connect');
   });
 
@@ -423,3 +431,48 @@ describe('platforms on the About page and in the terms', () => {
   });
 });
 
+// Launch wording (20/12/2026): the AI assistant connector (on since
+// 10/12/2026), what Stripe tells us, sign-in limits, what deletion keeps, and
+// the paid-plan terms that only show once live sales are on.
+describe('launch wording', () => {
+  it('privacy policy covers connected AI assistants and sign-in limits', () => {
+    const html = render(PrivacyPolicy, legalFacts({}));
+    expect(html).toContain('If you connect an AI assistant');
+    expect(html).toContain('It can never publish or schedule a post');
+    expect(html).toContain('With the AI assistant apps you connect,');
+    expect(html).toContain('as a separate controller, not as our service provider');
+    expect(html).toContain('Counts of recent sign-in attempts');
+    expect(html).toContain('Let the AI assistant apps you connect read your account');
+    expect(html).toContain('and to the AI assistant apps you connect, at your');
+    expect(html).toContain('15 minutes');
+    expect(html).toContain('Stripe also asks for your billing address');
+    expect(html).toContain('the currency you pay in');
+  });
+
+  it('data deletion page says which one-way codes stay', () => {
+    const html = render(DataDeletion, legalFacts({}));
+    const keep = html.match(/<section id="what-we-keep"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(keep).toContain('One-way codes (hashes)');
+    expect(keep).toContain('the ID of any account you sign in with');
+    expect(keep).toContain('a free trial cannot be');
+  });
+
+  it('terms describe paid plans only once paid plans are switched on', () => {
+    const fees = (facts: LegalFacts) =>
+      render(TermsOfService, facts).match(/<section id="fees"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+    const off = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'false' }));
+    expect(off).toContain('Paid plans are not currently available to new customers');
+    expect(off).not.toContain('renews automatically');
+    const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true' }));
+    expect(on).not.toContain('Paid plans are not currently available');
+    expect(on).toContain('14-day free trial');
+    expect(on).toContain('renews automatically each month until you cancel it');
+    expect(on).toContain('Card, invoices and cancelling');
+    expect(on).toContain('at least 30 days before a new price applies');
+    expect(on).toContain('within 120 days of your last payment');
+    expect(on).toContain('not registered');
+    expect(on).toContain('still try to publish posts you have');
+    // the price itself lives on the Plan page, never in the terms
+    expect(on).not.toMatch(/[£€$]\d+/);
+  });
+});
