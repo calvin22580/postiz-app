@@ -56,12 +56,21 @@ const customer = z.object({
   currency: z.string().nullish(),
   subscriptions: z.array(subscription),
   balances: z.record(balance),
-  // with the same fingerprint, across customers
-  trials_used: z.array(z.object({ plan_id: z.string() })).optional(),
+  // with the same fingerprint, across customers; always asked for, so a
+  // reply without it is refused rather than read as "no trial used"
+  trials_used: z.array(z.object({ plan_id: z.string() })),
 });
 export type AutumnCustomer = z.output<typeof customer>;
 
 const accepted = z.object({}).passthrough();
+const succeeded = z.object({ success: z.literal(true) });
+
+// Refuses a customer other than the one asked for.
+async function customerCall(method: string, body: { customer_id: string; [field: string]: unknown }) {
+  const reply = await call(method, body, customer);
+  if (reply.id !== body.customer_id) throw new AutumnUnavailable();
+  return reply;
+}
 const duplicate = z.object({ code: z.literal('duplicate_idempotency_key') });
 
 async function call<T extends z.ZodTypeAny>(method: string, body: object, schema: T, allowDuplicate = false) {
@@ -90,18 +99,19 @@ export const autumn = {
   // Creates the customer, or returns it. Includes trials already used by
   // any customer with the same fingerprint.
   getOrCreateCustomer(params: { customerId: string; name: string; email: string; fingerprint: string }) {
-    return call('customers.get_or_create', {
+    return customerCall('customers.get_or_create', {
       customer_id: params.customerId, name: params.name, email: params.email,
       fingerprint: params.fingerprint, expand: ['trials_used'],
-    }, customer);
+    });
   },
 
   getCustomer(customerId: string) {
-    return call('customers.get', { customer_id: customerId, expand: ['trials_used'] }, customer);
+    return customerCall('customers.get', { customer_id: customerId, expand: ['trials_used'] });
   },
 
   // Starts a plan. A plan with a no-card trial starts at once; anything
-  // that needs paying for returns a payment page instead.
+  // that needs paying for returns a payment page instead ("if_required":
+  // "never" would charge a saved card without asking).
   attach(customerId: string, planId: string) {
     return call('billing.attach', { customer_id: customerId, plan_id: planId, redirect_mode: 'if_required' },
       z.object({ payment_url: z.string().url().nullish() }));
@@ -129,6 +139,6 @@ export const autumn = {
   async finalize(params: { customerId: string; lockId: string; action: 'confirm' | 'release' }) {
     await call('balances.finalize', {
       customer_id: params.customerId, lock_id: params.lockId, action: params.action,
-    }, accepted);
+    }, succeeded);
   },
 };

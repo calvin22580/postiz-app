@@ -1,6 +1,10 @@
 // OURS (2026-12-20): the local copy of each workspace's Autumn plan and the
 // usage outbox (OURS_BILLING_MODE=autumn). Every query is scoped by
 // organisation, except the sweeps, which pick up due rows of every workspace.
+//
+// A worker claims a row by pushing its nextAttemptAt to the end of a short
+// lease. Only that worker, holding that exact lease, can then reschedule it,
+// so a slow container can never cut short another container's claim.
 import { Injectable } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -13,6 +17,9 @@ export const retryDelay = (attempts: number) => Math.min(2 ** Math.max(attempts 
 // could be counted twice, so it waits for a person instead.
 export const USAGE_WINDOW = 23 * 60 * MINUTE;
 const LEASE = 2 * MINUTE;
+const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
+
+export type Claim = { attempts: number; lease: Date };
 
 @Injectable()
 export class AutumnRepository {
@@ -33,7 +40,7 @@ export class AutumnRepository {
     return this.customers.model.oursAutumnCustomer.findUnique({ where: { organizationId } });
   }
 
-  async duePending(now: Date, take = 20) {
+  async duePending(now = new Date(), take = 20) {
     const rows = await this.customers.model.oursAutumnCustomer.findMany({
       where: { state: 'pending', nextAttemptAt: { lte: now } },
       orderBy: { nextAttemptAt: 'asc' }, take, select: { organizationId: true },
@@ -42,24 +49,42 @@ export class AutumnRepository {
   }
 
   // Only one worker, in any container, works on a pending customer at a time.
-  async claimPending(organizationId: string, now: Date) {
+  async claimPending(organizationId: string, now = new Date()): Promise<Claim | null> {
+    const lease = new Date(+now + LEASE);
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, state: 'pending', nextAttemptAt: { lte: now } },
-      data: { nextAttemptAt: new Date(+now + LEASE), attempts: { increment: 1 } },
+      data: { nextAttemptAt: lease, attempts: { increment: 1 } },
     });
-    return count === 1;
-  }
-
-  async retryPending(organizationId: string, now: Date) {
+    if (count !== 1) return null;
     const row = await this.find(organizationId);
-    if (!row || row.state !== 'pending') return;
-    await this.customers.model.oursAutumnCustomer.update({
-      where: { organizationId }, data: { nextAttemptAt: new Date(+now + retryDelay(row.attempts)) },
-      select: { id: true },
+    return row ? { attempts: row.attempts, lease } : null;
+  }
+
+  async retryPending(organizationId: string, claim: Claim, now = new Date()) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, state: 'pending', nextAttemptAt: claim.lease },
+      data: { nextAttemptAt: new Date(+now + retryDelay(claim.attempts)) },
     });
   }
 
-  async save(organizationId: string, plan: AutumnPlanState, now: Date) {
+  // Marks this workspace as the one that has the free trial for this sign-up
+  // address. False when another workspace already has it.
+  async claimTrial(organizationId: string, fingerprint: string) {
+    const row = await this.find(organizationId);
+    if (row?.trialFingerprint === fingerprint) return true;
+    if (!row || row.trialFingerprint) return false;
+    try {
+      const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+        where: { organizationId, trialFingerprint: null }, data: { trialFingerprint: fingerprint },
+      });
+      return count === 1;
+    } catch (e) {
+      if (isUniqueClash(e)) return false;
+      throw e;
+    }
+  }
+
+  async save(organizationId: string, plan: AutumnPlanState, now = new Date()) {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: now, attempts: 0,
@@ -70,14 +95,15 @@ export class AutumnRepository {
   }
 
   // The business name and the owner's email address: what the privacy
-  // policy says Autumn receives.
+  // policy says Autumn receives. Never a deleted or unactivated owner.
   async owner(organizationId: string) {
     const org = await this.organisations.model.organization.findFirst({
       where: { id: organizationId, deletedAt: null },
       select: {
         name: true,
         users: {
-          where: { role: Role.SUPERADMIN, disabled: false }, orderBy: { createdAt: 'asc' }, take: 1,
+          where: { role: Role.SUPERADMIN, disabled: false, user: { deletedAt: null, activated: true } },
+          orderBy: { createdAt: 'asc' }, take: 1,
           select: { user: { select: { email: true } } },
         },
       },
@@ -93,40 +119,53 @@ export class AutumnRepository {
     await tx.oursUsageOutbox.create({ data: usage, select: { id: true } });
   }
 
-  // Unsent usage of workspaces whose Autumn customer exists.
-  async dueUsage(now: Date, take = 100) {
-    const rows = await this.outbox.model.oursUsageOutbox.findMany({
-      where: { sentAt: null, nextAttemptAt: { lte: now }, createdAt: { gt: new Date(+now - USAGE_WINDOW) } },
+  private dueWhere(now: Date): Prisma.OursUsageOutboxWhereInput {
+    return { sentAt: null, nextAttemptAt: { lte: now }, createdAt: { gt: new Date(+now - USAGE_WINDOW) } };
+  }
+
+  // Unsent usage of workspaces whose Autumn customer exists. Workspaces that
+  // aren't ready yet are left out before the limit, so they can't hold up
+  // everyone else's counts.
+  async dueUsage(now = new Date(), take = 100) {
+    const waiting = await this.outbox.model.oursUsageOutbox.groupBy({
+      by: ['organizationId'], where: this.dueWhere(now),
+    });
+    if (!waiting.length) return [];
+    const ready = await this.customers.model.oursAutumnCustomer.findMany({
+      where: { organizationId: { in: waiting.map((w) => w.organizationId) }, state: 'ready' },
+      select: { organizationId: true },
+    });
+    if (!ready.length) return [];
+    return this.outbox.model.oursUsageOutbox.findMany({
+      where: { ...this.dueWhere(now), organizationId: { in: ready.map((r) => r.organizationId) } },
       orderBy: { createdAt: 'asc' }, take,
     });
-    if (!rows.length) return [];
-    const ready = new Set((await this.customers.model.oursAutumnCustomer.findMany({
-      where: { organizationId: { in: [...new Set(rows.map((r) => r.organizationId))] }, state: 'ready' },
-      select: { organizationId: true },
-    })).map((row) => row.organizationId));
-    return rows.filter((row) => ready.has(row.organizationId));
   }
 
-  async claimUsage(id: string, now: Date) {
+  async claimUsage(id: string, now = new Date()): Promise<Claim | null> {
+    const lease = new Date(+now + LEASE);
     const { count } = await this.outbox.model.oursUsageOutbox.updateMany({
-      where: { id, sentAt: null, nextAttemptAt: { lte: now } },
-      data: { nextAttemptAt: new Date(+now + LEASE), attempts: { increment: 1 } },
+      where: { id, ...this.dueWhere(now) },
+      data: { nextAttemptAt: lease, attempts: { increment: 1 } },
     });
-    return count === 1;
+    if (count !== 1) return null;
+    const row = await this.outbox.model.oursUsageOutbox.findUnique({ where: { id }, select: { attempts: true } });
+    return row ? { attempts: row.attempts, lease } : null;
   }
 
-  async usageSent(id: string, now: Date) {
+  async usageSent(id: string, now = new Date()) {
     await this.outbox.model.oursUsageOutbox.updateMany({ where: { id, sentAt: null }, data: { sentAt: now } });
   }
 
-  async retryUsage(id: string, attempts: number, now: Date) {
+  async retryUsage(id: string, claim: Claim, now = new Date()) {
     await this.outbox.model.oursUsageOutbox.updateMany({
-      where: { id, sentAt: null }, data: { nextAttemptAt: new Date(+now + retryDelay(attempts)) },
+      where: { id, sentAt: null, nextAttemptAt: claim.lease },
+      data: { nextAttemptAt: new Date(+now + retryDelay(claim.attempts)) },
     });
   }
 
   // Unsent counts too old to send safely: a person settles them.
-  stuckUsage(now: Date) {
+  stuckUsage(now = new Date()) {
     return this.outbox.model.oursUsageOutbox.count({
       where: { sentAt: null, createdAt: { lte: new Date(+now - USAGE_WINDOW) } },
     });

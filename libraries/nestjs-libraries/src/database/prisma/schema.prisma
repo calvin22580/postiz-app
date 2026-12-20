@@ -2854,6 +2854,10 @@ model OursAutumnCustomer {
   status         String    @default("none")
   trialEndsAt    DateTime?
   periodEnd      DateTime?
+  // set when this workspace starts the free trial: unique, so one sign-up
+  // address (trialFingerprint in customers.ts) gets one trial, even when two
+  // workspaces are swept at once
+  trialFingerprint String? @unique
   // lowercase ISO 4217, once Autumn knows it
   currency       String?
   // feature id -> { granted, remaining, resetsAt }, as Autumn last said

@@ -26,19 +26,25 @@ Autumn's customer id is the organisation's id. A trial sign-up writes an
 `ours_autumn_customer` row marked `pending` in the transaction that creates
 the workspace. Every minute the backend's sweep picks up pending rows and:
 
-1. creates the Autumn customer with the business name, the owner's email
-   address and a trial fingerprint (a hash of the sign-up address, ignoring
-   plus-tags and Gmail's dots);
+1. creates the Autumn customer with the business name, the active owner's
+   email address and a trial fingerprint (a hash keyed with `JWT_SECRET` of
+   the sign-up address, ignoring plus-tags and Gmail's dots);
 2. starts Standard's free trial (14 days, no card, ends by reverting), unless
    a customer with the same fingerprint already had one;
 3. saves the plan in the local copy and marks the row `ready`.
 
 A failed attempt is tried again after 1, 2, 4 … minutes, at most an hour
-apart. Only one worker, in any container, handles a row at a time.
+apart. Only one worker, in any container, handles a row at a time. If the
+trial asks for payment or doesn't start, the plan in Autumn is set up wrongly:
+the row stays `pending` and the backend logs a warning every attempt.
 
 Autumn records the fingerprint but, tested on its test side on 20/12/2026,
 still gave a second customer with the same fingerprint a trial. Our code
-therefore checks `trials_used` itself before starting a trial.
+keeps the rule itself: it checks Autumn's `trials_used`, and the workspace
+that starts the trial holds the fingerprint in `ours_autumn_customer`
+(unique), so two sign-ups swept at the same moment can't both get one.
+Changing `JWT_SECRET` changes every fingerprint, so an earlier sign-up
+address could then get a second trial.
 
 Workspaces created another way (owner invites) and existing workspaces get
 their row later in the move (the plan screen, and the import of step 8).

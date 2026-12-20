@@ -19,25 +19,31 @@ export class AutumnOutbox {
     return this.repository.recordUsage(tx, { organizationId, featureId, value, idempotencyKey });
   }
 
-  // Never throws. Called by the Autumn sweep every minute.
-  async flush(now = new Date()) {
+  // Never throws. Called by the Autumn sweep every minute. Reads the clock
+  // afresh for each row, because the run can outlast a claim.
+  async flush() {
     let failed = 0;
-    for (const row of await this.repository.dueUsage(now)) {
-      if (!(await this.repository.claimUsage(row.id, now))) continue;
-      try {
-        await autumn.track({
-          customerId: row.organizationId, featureId: row.featureId,
-          value: row.value, idempotencyKey: row.idempotencyKey,
-        });
-        await this.repository.usageSent(row.id, new Date());
-      } catch {
-        failed++;
-        await this.repository.retryUsage(row.id, row.attempts + 1, now).catch(() => undefined);
+    try {
+      for (const row of await this.repository.dueUsage(new Date())) {
+        const claim = await this.repository.claimUsage(row.id, new Date());
+        if (!claim) continue;
+        try {
+          await autumn.track({
+            customerId: row.organizationId, featureId: row.featureId,
+            value: row.value, idempotencyKey: row.idempotencyKey,
+          });
+          await this.repository.usageSent(row.id, new Date());
+        } catch {
+          failed++;
+          await this.repository.retryUsage(row.id, claim, new Date()).catch(() => undefined);
+        }
       }
-    }
-    const stuck = await this.repository.stuckUsage(now);
-    if (failed || stuck) {
-      this.logger.warn(`Autumn usage: ${failed} to retry, ${stuck} older than a day need a person (ours/docs/autumn-billing.md).`);
+      const stuck = await this.repository.stuckUsage(new Date());
+      if (failed || stuck) {
+        this.logger.warn(`Autumn usage: ${failed} to retry, ${stuck} older than a day need a person (ours/docs/autumn-billing.md).`);
+      }
+    } catch {
+      this.logger.warn('Autumn usage: the sweep stopped early; it runs again in a minute.');
     }
   }
 }
