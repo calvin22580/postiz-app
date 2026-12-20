@@ -4,19 +4,30 @@
 // covers the one public API route that schedules an existing post without
 // going through createPost: turning a draft into a scheduled post.
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
+import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting';
 
-const PUBLIC_STATUS_PATH = /\/public\/v1\/posts\/[^/]+\/status\/?$/;
+// Matched on Nest's route metadata, as CalendarPlanGuard does, so the URL's
+// casing, prefix or trailing slash makes no difference.
+const PUBLIC_API = '/public/v1';
+const STATUS_ROUTE = '/posts/:id/status';
 
 @Injectable()
 export class DirectPostingGuard implements CanActivate {
+  constructor(private _reflector: Reflector) {}
+
   canActivate(context: ExecutionContext): boolean {
     if (context.getType() !== 'http') {
       return true;
     }
     const request: Request = context.switchToHttp().getRequest();
-    if (request.method === 'PUT' && PUBLIC_STATUS_PATH.test(request.path)) {
+    if (
+      request.method === 'PUT' &&
+      this._reflector.get(PATH_METADATA, context.getClass()) === PUBLIC_API &&
+      this._reflector.get(PATH_METADATA, context.getHandler()) === STATUS_ROUTE
+    ) {
       assertDirectPostingAllowed('API', request.body?.status);
     }
     return true;
