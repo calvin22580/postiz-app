@@ -8,7 +8,8 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { ChangePlanDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
-import { autumnSandboxMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { autumnMode, autumnSandboxMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 
 const signedInOrgId = (org: Organization) => {
   if (!org?.id) throw new UnauthorizedException();
@@ -31,7 +32,37 @@ const canManagePlan = (org: Organization) =>
 @ApiTags('Plan')
 @Controller('/ours/plan')
 export class PlanController {
-  constructor(private _planService: PlanService) {}
+  constructor(private _planService: PlanService, private _subscription: AutumnSubscription) {}
+
+  // OURS (2026-12-20): billing through Autumn (OURS_BILLING_MODE=autumn).
+  // The plan screen asks here first; any other mode keeps the screen above.
+  @Get('/subscription')
+  getSubscription(@GetOrgFromRequest() org: Organization) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) return { mode: 'other' as const };
+    return this._subscription.overview(orgId, canManagePlan(org));
+  }
+
+  @Post('/subscription/start')
+  startSubscription(@GetOrgFromRequest() org: Organization) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.start(orgId, canManagePlan(org));
+  }
+
+  @Post('/subscription/cancel')
+  cancelSubscription(@GetOrgFromRequest() org: Organization) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.cancel(orgId, canManagePlan(org));
+  }
+
+  @Post('/subscription/resume')
+  resumeSubscription(@GetOrgFromRequest() org: Organization) {
+    const orgId = signedInOrgId(org);
+    if (!autumnMode()) throw new HttpException('Not found', 404);
+    return this._subscription.resume(orgId, canManagePlan(org));
+  }
 
   @Get('/')
   getOverview(@GetOrgFromRequest() org: Organization, @Req() request?: Request) {
@@ -54,7 +85,9 @@ export class PlanController {
   // Stripe's billing page: card details, invoices and cancelling
   @Get('/billing')
   manageBilling(@GetOrgFromRequest() org: Organization) {
-    return this._planService.manageBilling(signedInOrgId(org), canManagePlan(org));
+    const orgId = signedInOrgId(org);
+    if (autumnMode()) return this._subscription.portal(orgId, canManagePlan(org));
+    return this._planService.manageBilling(orgId, canManagePlan(org));
   }
 
   @Put('/')
@@ -65,7 +98,7 @@ export class PlanController {
     @Req() request?: Request
   ) {
     const orgId = signedInOrgId(org);
-    if (autumnSandboxMode()) {
+    if (autumnSandboxMode() || autumnMode()) {
       throw new HttpException('Billing has changed. Refresh the page before choosing a plan.', 409);
     }
     // the signed-in admin's email goes on the payment customer, so receipts

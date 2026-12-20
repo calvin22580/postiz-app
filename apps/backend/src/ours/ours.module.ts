@@ -36,6 +36,7 @@ import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasur
 import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
 import { AutumnOutbox } from '@gitroom/nestjs-libraries/ours/plans/autumn/outbox';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
+import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
@@ -118,6 +119,7 @@ const publicController = [
     AutumnCustomers,
     AutumnOutbox,
     AutumnRepository,
+    AutumnSubscription,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,

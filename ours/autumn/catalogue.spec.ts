@@ -6,6 +6,7 @@ import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/schedul
 import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.api';
 import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
 import { STANDARD_PLAN_ID } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { STANDARD_MONTHLY_MINOR } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
   STANDARD_CHANNELS,
@@ -42,7 +43,7 @@ describe('Autumn pricing', () => {
 
   it('gives the same free trial as today: no card, and access stops when it ends unpaid', () => {
     expect(TRIAL_DAYS).toBe(trialDays({}));
-    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: false, onEnd: 'revert' });
+    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: false, onEnd: 'bill' });
     expect(standard.autoEnable).toBe(false);
   });
 
@@ -63,6 +64,8 @@ describe('Autumn pricing', () => {
 
   it('uses the plan id the app\'s Autumn client asks for', () => {
     expect(standard.planId).toBe(STANDARD_PLAN_ID);
+    // the price the Autumn plan screen shows
+    expect(STANDARD_MONTHLY_MINOR).toBe(STANDARD_MONTHLY * 100);
   });
 
   it('lets the old sandbox mode run beside Standard: listed as moved, never attached by itself', () => {

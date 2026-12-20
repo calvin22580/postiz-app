@@ -11,7 +11,7 @@ const request = (country?: string) => ({ headers: country === undefined ? {} : {
 
 describe('the visitor’s country', () => {
   const service = { overview: vi.fn(async () => ({})), changePlan: vi.fn(async () => ({})) };
-  const controller = new PlanController(service as never);
+  const controller = new PlanController(service as never, {} as never);
 
   it.each([['GB', 'GB'], ['FR', 'FR'], ['XX', 'XX'], ['gb', undefined], ['T1', undefined], ['GBR', undefined], [undefined, undefined]])(
     'passes %s on as %s', async (header, country) => {

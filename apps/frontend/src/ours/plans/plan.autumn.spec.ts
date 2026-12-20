@@ -14,7 +14,14 @@ const session = vi.hoisted(() => ({
   search: '',
   router: { replace: vi.fn() },
 }));
-vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
+// OURS (2026-12-20): the screen first asks whether billing goes through
+// Autumn; here it never does, and that question isn't one of the requests.
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
+  useFetch: () => (url: string, init?: RequestInit) =>
+    url === '/ours/plan/subscription'
+      ? Promise.resolve(new Response(JSON.stringify({ mode: 'other' })))
+      : request(url, init),
+}));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => session }));
 vi.mock('next/navigation', () => ({
   useRouter: () => session.router,

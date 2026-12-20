@@ -4,7 +4,7 @@ Kanosena is moving checkout, plans, free trials and usage to
 [Autumn](https://useautumn.com), with Stripe still taking the money. The plan
 of 20/12/2026 does it in steps, each behind `OURS_BILLING_MODE=autumn`, which
 is off on the live site until the switch. This page describes what exists so
-far (step 4). The pricing itself is in `ours/autumn/` (step 3).
+far (steps 4 and 5). The pricing itself is in `ours/autumn/` (step 3).
 
 ## What runs
 
@@ -17,6 +17,8 @@ All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
   never shown or logged: callers get "Billing could not be reached" (503).
 - `customers.ts`: each workspace's Autumn customer, its free trial and the
   local copy of its plan.
+- `subscription.ts`: the plan screen (step 5): the plan, the saved card,
+  invoices, and checkout, adding a card, cancelling and the billing page.
 - `outbox.ts`: usage on its way to Autumn.
 - `autumn.repository.ts`: the two tables below.
 
@@ -29,7 +31,7 @@ the workspace. Every minute the backend's sweep picks up pending rows and:
 1. creates the Autumn customer with the business name, the active owner's
    email address and a trial fingerprint (a hash keyed with `JWT_SECRET` of
    the sign-up address, ignoring plus-tags and Gmail's dots);
-2. starts Standard's free trial (14 days, no card, ends by reverting), unless
+2. starts Standard's free trial (14 days, no card), unless
    a customer with the same fingerprint already had one;
 3. saves the plan in the local copy and marks the row `ready`.
 
@@ -71,8 +73,38 @@ Autumn remembers an idempotency key for 24 hours, so a row still unsent after
 there are. To settle one, check the customer's usage in Autumn's dashboard,
 then either send the count by hand or set the row's `sentAt`.
 
+## The plan screen
+
+In `autumn` mode the plan screen asks `GET /ours/plan/subscription` first
+(every other mode answers `{ mode: 'other' }` and the usual screen shows).
+Each read fetches the customer from Autumn with its saved cards and invoices
+and refreshes the local copy; when Autumn can't be reached it shows the saved
+copy, marked out of date, and offers no changes. A workspace still `pending`
+is set up there and then. Only admins (the same rule as before) see the card
+(brand and last four digits) and invoices, and only they can change anything:
+
+| The plan is | The screen offers | Which calls Autumn's |
+| --- | --- | --- |
+| No plan (trial over, or never had one) | Choose Standard | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
+| In the free trial, no card | Add a card | `billing.setup_payment`: Stripe's page for saving a card |
+| In the free trial, card saved | Cancel, billing page | |
+| Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
+| Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
+| Payment failed | Billing page | |
+
+Cancelling never takes effect at once: Standard stays on until the period
+already paid for (or the trial) ends, and nothing is charged again. Stripe's
+pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
+`PUT /ours/plan` (the old checkout) is refused in `autumn` mode, and
+`GET /ours/plan/billing` opens Autumn's billing page instead of ours.
+
+How a free trial turns into a paid plan: the plan's trial is set to `bill`
+when it ends (`ours/autumn/catalogue.ts`). Autumn's documentation says a trial
+with a card saved then charges, and one without just ends. A trial started
+while the plan said `revert` (only test customers made before 20/12/2026)
+keeps reverting. Check both endings in the rehearsal before going live.
+
 ## Not yet
 
-Checkout, the billing portal, cancelling and invoices (step 5), Autumn's
-webhooks (step 6), the switch of limits and paid AI to Autumn (step 7) and
+Autumn's webhooks (step 6), the switch of limits and paid AI to Autumn (step 7) and
 importing existing workspaces (step 8).
