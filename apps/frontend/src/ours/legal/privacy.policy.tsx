@@ -405,8 +405,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
         <p className="font-[600]">Payments</p>
         <p>
-          Paid plans are handled by Stripe, with Autumn keeping track of your
-          plan and usage (see section 6). You enter your
+          Autumn keeps track of your plan, free trial and usage, and paid plans
+          are handled by Stripe (see section 6). You enter your
           card details on Stripe&apos;s own payment page, so we never see or
           store your card details. Stripe collects your card and billing
           details itself, under{' '}
@@ -919,7 +919,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Recase, Inc. (Autumn)',
-              "Keeps track of your plan, free trial and usage allowances, and opens Stripe's checkout and billing portal for you. We send it your workspace ID and name, the billing email you give at checkout, and counts of what you use (such as posts scheduled and AI credits), never the content of your posts",
+              "Keeps track of your plan, free trial and usage allowances, and opens Stripe's checkout and billing portal for you. We send it your account ID, your business name, your email address and counts of what you use (such as posts scheduled and AI credits), never the content of your posts",
               'United States',
             ],
             [
@@ -989,7 +989,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'While your account is open',
             ],
             [
-              'Records of AI use and cost',
+              'Records of usage (such as posts scheduled) and of AI use and cost',
               'While your account is open, then deleted with it, unless they form part of billing records',
             ],
             ['Support messages', '2 years after our last contact with you'],

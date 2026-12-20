@@ -18,6 +18,11 @@ wording for the AI features built but not yet switched on (brand memory, blog
 posts, photo touch-ups, "Searches that matter"), the two new providers they
 need (Google's Gemini API and DataForSEO), and the details UK GDPR Article
 28(3) asks a processor contract to set out (terms s.10).
+On 20/12/2026 the privacy policy gained Recase, Inc. (Autumn), which will keep
+track of plans, free trials and usage and open Stripe's checkout and billing
+portal. Its DPA (https://useautumn.com/dpa) applies by reference under its
+terms, covers UK transfers through the UK Addendum, and gives 10 business days'
+notice of new subprocessors (list: https://trust.useautumn.com/subprocessors).
 
 Pages: `/privacy.html`, `/terms.html`, `/data-deletion.html` (routes in
 `apps/frontend/src/app/(legal)/`). Company facts come from `legal.ts`
