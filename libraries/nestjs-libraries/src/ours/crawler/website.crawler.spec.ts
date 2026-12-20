@@ -9,7 +9,7 @@ import {
   decodeCfEmail,
   REMOVED_INSTRUCTION,
 } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
-import { parseRobots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
+import { parseRobots, robotsPathMatches } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   assertPublicUrl,
   isPrivateAddress,
@@ -118,6 +118,35 @@ describe('page picking and robots.txt', () => {
     expect(parseRobots('User-agent: *\nDisallow: /', 'KanosenaBot').isAllowed('/')).toBe(false);
     expect(parseRobots('', 'KanosenaBot').isAllowed('/')).toBe(true);
   });
+
+  it('matches wildcards and an end anchor as robots.txt defines them', () => {
+    const cases: [string, string, boolean][] = [
+      ['/', '/anything', true],
+      ['/shop', '/shop/hats?x=1', true],
+      ['/shop', '/sho', false],
+      ['/*.pdf$', '/files/menu.pdf', true],
+      ['/*.pdf$', '/files/menu.pdf?x=1', false],
+      ['/*.pdf', '/files/menu.pdf?x=1', true],
+      ['/a*b*c', '/a-x-b-y-c-z', true],
+      ['/a*b*c', '/a-x-c-y-b', false],
+      ['/price$x', '/price$x/1', true],
+      ['/exact$', '/exact', true],
+      ['/exact$', '/exact/', false],
+      ['*', '/', true],
+      ['/a**$', '/a', true],
+    ];
+    for (const [pattern, path, expected] of cases) {
+      expect(robotsPathMatches(pattern, path), `${pattern} ${path}`).toBe(expected);
+    }
+  });
+
+  // robots.txt is untrusted: many wildcards must not slow matching down.
+  it('stays fast on a hostile pattern', () => {
+    const start = Date.now();
+    const robots = parseRobots(`User-agent: *\nDisallow: /${'*a'.repeat(40)}b`, 'KanosenaBot');
+    expect(robots.isAllowed(`/${'a'.repeat(2000)}`)).toBe(true);
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
 });
 
 describe('url safety', () => {
@@ -126,6 +155,21 @@ describe('url safety', () => {
       expect(isPrivateAddress(ip), ip).toBe(true);
     }
     expect(isPrivateAddress('93.184.216.34')).toBe(false);
+  });
+
+  // Every IPv6 form that reaches an IPv4 address is judged by that address.
+  it('blocks private IPv4 addresses inside IPv6 in every form', () => {
+    for (const ip of [
+      '::ffff:7f00:1', '::FFFF:7F00:1', '::ffff:a9fe:a9fe', '0:0:0:0:0:ffff:a00:1', '::ffff:192.168.0.1',
+      '::7f00:1', '::127.0.0.1', '64:ff9b::7f00:1', '64:ff9b::10.0.0.1', '2002:7f00:1::1', '2002:a9fe:a9fe::',
+      '::', '0:0:0:0:0:0:0:1', 'fe80::1%en0', 'fec0::1', 'ff02::1', 'fc00::1',
+    ]) {
+      expect(isPrivateAddress(ip), ip).toBe(true);
+    }
+    for (const ip of ['2606:4700:4700::1111', '::ffff:5db8:d822', '64:ff9b::5db8:d822', '2002:5db8:d822::1']) {
+      expect(isPrivateAddress(ip), ip).toBe(false);
+    }
+    expect(new URL('http://[::ffff:127.0.0.1]/').hostname).toBe('[::ffff:7f00:1]');
   });
 
   it('refuses non-web and local URLs', async () => {
@@ -193,5 +237,22 @@ describe('website crawler', () => {
         fetchImpl: redirecting,
       })
     ).rejects.toThrow(/not a public website/);
+  });
+
+  it('does not follow a redirect to loopback written as IPv4-mapped IPv6', async () => {
+    const fetched: string[] = [];
+    const redirecting = async (url: string) => {
+      fetched.push(url);
+      return url.endsWith('/robots.txt')
+        ? new Response('', { status: 404 })
+        : new Response('', { status: 302, headers: { location: 'http://[::ffff:127.0.0.1]/admin' } });
+    };
+    await expect(
+      new WebsiteCrawler().crawl(new URL('http://93.184.216.34/'), {
+        allowPrivate: false,
+        fetchImpl: redirecting,
+      })
+    ).rejects.toThrow(/not a public website/);
+    expect(fetched.some((u) => u.includes('7f00'))).toBe(false);
   });
 });
