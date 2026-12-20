@@ -8,9 +8,12 @@ importers:
 
   .:
     devDependencies:
+      '@types/node':
+        specifier: 22.10.2
+        version: 22.10.2
       atmn:
-        specifier: 2.0.401
-        version: 2.0.401
+        specifier: 2.0.400
+        version: 2.0.400
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -101,12 +104,15 @@ packages:
     resolution: {integrity: sha512-bLE7BtHrURedCn4Mco3ma9L4Y1GR2SMBuIvjWr7rmQ4/W/4Jy70TIAgZ+0nIlk0xHz1vNP8x8DCns45Sb2XRbg==}
     deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
 
+  '@types/node@22.10.2':
+    resolution: {integrity: sha512-Xxr6BBRCAOQixvonOye19wnzyDiUtTeqldOOmj3CkeblonbccA12PFwlufvRdrpjXxqnmUaeiU5EOA+7s5diUQ==}
+
   arctic@3.7.0:
     resolution: {integrity: sha512-ZMQ+f6VazDgUJOd+qNV+H7GohNSYal1mVjm5kEaZfE2Ifb7Ss70w+Q7xpJC87qZDkMZIXYf0pTIYZA0OPasSbw==}
     deprecated: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
 
-  atmn@2.0.401:
-    resolution: {integrity: sha512-mv3jVZSG2H50+rEXe/tZRbXiq7Ag5xO4cGJ28XUKn5mBj/vPNyFYYUsDeLmDro/PRIM0zd5dMM7IUTO9oKdfhg==}
+  atmn@2.0.400:
+    resolution: {integrity: sha512-mjcgoQciRA1ialzH4WIrXaHm3TZ9TawXDDY/++KcgzX9TpUKOhH9csp4Jj3O5WUKiaOlrFz6xCkUqM/zMVzJ/A==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -171,6 +177,9 @@ packages:
     resolution: {integrity: sha512-Mtq29sKDAEYP7aljRgtPOpTvOfbwRWlS6dPRzwjdE+C0R4brX/GUyhHSecbHMFLNBLcJIPt9nl9yG5TZ1weH+Q==}
     engines: {node: '>=14.17'}
     hasBin: true
+
+  undici-types@6.20.0:
+    resolution: {integrity: sha512-Ny6QZ2Nju20vw1SRHe3d9jVu6gJ+4e3+MMpqu7pqE5HT6WsTSlce++GQmK5UXS8mzV8DSYHrQH+Xrf2jVcuKNg==}
 
   wsl-utils@0.1.0:
     resolution: {integrity: sha512-h3Fbisa2nKGPxCpm89Hk33lBLsnaGBvctQopaBSOW/uIs6FTe1ATyAnKFJrzVs9vpGdsTe73WF3V4lIsk4Gacw==}
@@ -241,13 +250,17 @@ snapshots:
     dependencies:
       '@oslojs/encoding': 0.4.1
 
+  '@types/node@22.10.2':
+    dependencies:
+      undici-types: 6.20.0
+
   arctic@3.7.0:
     dependencies:
       '@oslojs/crypto': 1.0.1
       '@oslojs/encoding': 1.1.0
       '@oslojs/jwt': 0.2.0
 
-  atmn@2.0.401:
+  atmn@2.0.400:
     dependencies:
       '@ast-grep/napi': 0.45.3
       arctic: 3.7.0
@@ -302,6 +315,8 @@ snapshots:
   run-applescript@7.1.0: {}
 
   typescript@5.5.4: {}
+
+  undici-types@6.20.0: {}
 
   wsl-utils@0.1.0:
     dependencies:

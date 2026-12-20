@@ -3,7 +3,7 @@
 `autumn.config.ts` is what Autumn sells for us: the features, the Standard plan
 (29 a month in GBP, EUR and USD, with a 14-day free trial that needs no card
 and stops access when it ends unpaid) and two organisation settings. It is
-pushed to Autumn with Autumn's own CLI, [atmn](https://docs.useautumn.com/cli/getting-started).
+pushed to Autumn with Autumn's own CLI, [atmn](https://docs.useautumn.com/cli/getting-started) 2.0.400 (pinned to a release more than a day old, which pnpm's release-age check requires).
 
 - `catalogue.ts`: what we sell. `catalogue.spec.ts` checks it against the limits
   the app enforces (`scheduler.plans.ts`, `plans.config.ts`) and the currencies
@@ -43,6 +43,12 @@ to them.
 
 Live (production) pushes, `npx atmn push -p`, need Calvin's word at the time:
 they change what real customers are sold.
+
+The old sandbox plans in `legacy.ts` are sent only when the push is certainly
+a test-side one: no live flag and a test key (`am_sk_test_…`). Any other push,
+a live one included, sends Standard alone. On the test side that would delete
+the old plans, so always run `pnpm run preview` first and read its list of
+deletions.
 
 ## State on 20/12/2026
 

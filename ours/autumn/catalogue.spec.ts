@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
 import { trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.api';
-import { MOVED_PLANS } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
+import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
+import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
   STANDARD_CHANNELS,
   STANDARD_CURRENCIES,
@@ -50,6 +51,14 @@ describe('Autumn pricing', () => {
     for (const id of [mirrorTrial, mirrorStandard, 'trial', 'starter', 'growth', 'pro']) expect(ids).toContain(id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(new Set(featureIds).size).toBe(featureIds.length);
+  });
+
+  it('lists the old test tiers exactly as the old sandbox mode checks them', () => {
+    for (const def of [TRIAL_PLAN, ...PAID_PLANS]) {
+      const row = legacyPlans.find((p) => p.planId === def.key);
+      expect(row?.price?.amount ?? null).toBe(def.monthlyPence === null ? null : def.monthlyPence / 100);
+      expect(new Map(row?.items?.map((i) => [i.featureId, i.included]))).toEqual(grants(def));
+    }
   });
 
   it('lets the old sandbox mode run beside Standard: listed as moved, never attached by itself', () => {

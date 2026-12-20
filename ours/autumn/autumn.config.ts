@@ -9,10 +9,13 @@ import { atmn, feature, plan } from 'atmn';
 import { features, standard } from './catalogue';
 import { legacyFeatures, legacyPlans } from './legacy';
 
-// The old sandbox plans exist only on Autumn's test side. A live push
-// (atmn push -p) sends the launch catalogue alone, so they never reach
-// Autumn's production side.
-const live = process.argv.slice(2).some((arg) => arg === '-p' || arg === '--prod');
+// The old sandbox plans exist only on Autumn's test side. They are sent only
+// when the push is certainly a test-side one: no live flag (-p, --prod, or a
+// bundle such as -py) and a test key. Anything else, a live push included,
+// gets the launch catalogue alone, so they never reach Autumn's production side.
+const liveFlag = process.argv.slice(2).some((arg) => arg === '--prod' || /^-[a-z]*p[a-z]*$/i.test(arg));
+const testSide = !liveFlag && (process.env.AUTUMN_SECRET_KEY ?? '').startsWith('am_sk_test_');
+const live = !testSide;
 
 export default atmn({
   features: [...features, ...(live ? [] : legacyFeatures)].map(feature),

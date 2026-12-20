@@ -8,7 +8,8 @@
     "push": "atmn push --yes"
   },
   "devDependencies": {
-    "atmn": "2.0.401",
+    "@types/node": "22.10.2",
+    "atmn": "2.0.400",
     "typescript": "5.5.4"
   }
 }

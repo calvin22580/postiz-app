@@ -45,7 +45,7 @@ export function parse<T extends z.ZodTypeAny>(schema: T, data: unknown): z.outpu
   return result.data;
 }
 
-function grants(plan: PlanDefinition) {
+export function grants(plan: PlanDefinition) {
   const units = credits.get(plan.key);
   check(units);
   const amounts = new Map<string, number>([['ai_credits', units]]);
