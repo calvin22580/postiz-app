@@ -465,15 +465,19 @@ Start from "Rehearsal off" step 2 done, with the review item above fixed.
    `"paidPlans": true` and today's `lastUpdated` in
    `apps/frontend/src/ours/legal/legal.defaults.json` (the terms' paid-plan
    section), update the pinned date in `legal.spec.ts`, run
-   `node ours/site/build-pages.mjs` and commit its output.
-   Merge, then
+   `node ours/site/build-pages.mjs` and commit its output. Check that
+   `NEXT_PUBLIC_LEGAL_PAID_PLANS` is unset or `true` wherever the frontend is
+   built (`false` there overrides `paidPlans`). Merge, deploy the kanosena.com
+   site (`ours/site/README.md`) and check that `https://kanosena.com/terms/`
+   shows the paid-plan section ("renews automatically"), so the public terms
+   are up before checkout opens. Then
 
    ```bash
    STANDARD_LIVE_SALES_CONFIRMED=true pnpm run deploy
    ```
 
-   It must print `Release gate passed: standard-live-sales`. Deploy the
-   kanosena.com site too (`ours/site/README.md`), so its terms match. Then sign in as
+   It must print `Release gate passed: standard-live-sales`. Check that
+   `/terms.html` on the app shows the same paid-plan section. Then sign in as
    a pilot business and open `/plan`: it must offer Standard at 29 in its
    currency with no
    "Test payments" notice. If it shows the notice or no offer, close sales at

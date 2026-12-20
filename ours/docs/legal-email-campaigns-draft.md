@@ -59,7 +59,7 @@ Section 4 or a new section "Email campaigns":
 > bounce or complaint rates suggest people did not agree to your emails.
 
 Section 7 (acceptable use), add: "send emails to people who have not agreed to
-receive them, unless the soft opt-in in section 4 applies".
+receive them, unless the soft opt-in described in these terms applies".
 
 Section 10 (processor terms), extend "Kinds of personal data" with "the names
 and email addresses on your email list, their consent records and delivery
