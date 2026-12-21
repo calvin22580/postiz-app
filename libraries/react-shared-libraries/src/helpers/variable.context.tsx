@@ -30,6 +30,7 @@ interface VariableContextInterface {
   googleLoginHidden?: boolean; // OURS (2026-12-12): our hosted app leaves Google sign-in out until it is switched on (yes/no only)
   registrationClosed?: boolean; // OURS (2026-12-12): sign-up is closed (DISABLE_REGISTRATION)
   publicTrials?: boolean; // OURS (2026-12-12): self-service public trial sign-up is on (yes/no only)
+  aiHelper?: boolean; // OURS (2026-12-21): upstream's OpenAI helpers can answer (OPENAI_API_KEY is set; yes/no only)
   isSecured: boolean;
   disableImageCompression: boolean;
   disableXAnalytics: boolean;

@@ -755,7 +755,7 @@ export const AddProviderComponent: FC<{
                 className={clsx(
                   isMobile
                     ? 'flex-row h-[72px] p-[16px]'
-                    : 'flex-col p-[10px] h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]',
+                    : 'flex-col p-[10px] min-h-[100px] justify-center mobile:text-[13px] mobile:leading-[1.2]', // OURS (2026-12-21): a tile grows for a long name (for example "(limited until review)") instead of overflowing
                   'w-full text-[14px] rounded-[8px] bg-newTableHeader text-textColor relative items-center flex gap-[10px] cursor-pointer'
                 )}
               >

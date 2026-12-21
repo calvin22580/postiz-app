@@ -57,17 +57,16 @@ export class CalendarService {
         try {
           pending.set(post, await this._plans.claim(orgId, 'postsScheduled'));
         } catch (error) {
-          const limited = error instanceof HttpException && error.getStatus() === PLAN_LIMIT_STATUS;
-          if (limited && requested.length) await this._calendar.assertUnsaved(orgId, requested);
-          if (limited && pending.size) {
-            // The earlier reservations will go back, so "you've used all"
-            // would be misleading once the owner sees the message.
-            throw new HttpException(
-              'You don’t have enough scheduled posts left for all these channels. Choose fewer channels or check Plan and usage.',
-              PLAN_LIMIT_STATUS
-            );
-          }
-          throw error;
+          if (!(error instanceof HttpException) || error.getStatus() !== PLAN_LIMIT_STATUS) throw error;
+          if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
+          // The earlier reservations will go back, so "you've used all"
+          // would be misleading once the owner sees the message.
+          const message = pending.size
+            ? 'You don’t have enough scheduled posts left for all these channels. Choose fewer channels or check Plan and usage.'
+            : error.message;
+          // Refused before any channel's write, so the editor may offer a
+          // retry at once even for several channels (calendar.save.ts).
+          throw new HttpException({ statusCode: PLAN_LIMIT_STATUS, message, calendarRefused: true }, PLAN_LIMIT_STATUS);
         }
       }
 
