@@ -13,6 +13,7 @@ import React, {
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
 import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
+import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -48,6 +49,7 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { capitalize, sortBy } from 'lodash';
 import { SelectCustomer } from '@gitroom/frontend/components/launches/select.customer';
 import { CopilotPopup } from '@copilotkit/react-ui';
+import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no chat assistant without OPENAI_API_KEY
 import { DummyCodeComponent } from '@gitroom/frontend/components/new-launch/dummy.code.component';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 import {
@@ -629,10 +631,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               <div className="flex flex-col">
                 <div className="text-[20px] mb-[20px]">
                   {waits ? (
-                    t(
-                      'post_date_passed_post_now_warning',
-                      'The date of this post already passed, so it will be posted now.'
-                    )
+                    <OursPastDateQuestion posts={republishing} /> // OURS (2026-12-21): "Just update" keeps the queued time
                   ) : (
                     <>
                       {t(
@@ -1494,6 +1493,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           />
         </BottomSheet>
       )}
+      {/* OURS (2026-12-21): only when the API can answer it (OursIfAiHelper) */}
+      <OursIfAiHelper>
       <CopilotPopup
         className="mobile:!z-[460] mobile:!bottom-[112px]"
         hitEscapeToClose={false}
@@ -1517,6 +1518,7 @@ After using the addPostFor{num} it will create a new addPostContentFor{num+ 1} f
           ),
         }}
       />
+      </OursIfAiHelper>
     </div>
   );
 };

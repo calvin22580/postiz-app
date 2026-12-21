@@ -13,6 +13,7 @@ import {
   PlatformIcon,
 } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel choices
+import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 
 const PlatformBadge: FC<{ integration: Integrations; inactive?: boolean }> = ({
   integration,
@@ -68,7 +69,7 @@ export const IntegrationListRow: FC<{
           dimParts
         )}
       >
-        {integration.name}
+        <SandboxChannelName name={integration.name} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}
       </div>
       <div className={clsx(dimParts)}>
         <Check onChange={() => {}} value={selected} />

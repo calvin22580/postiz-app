@@ -38,6 +38,7 @@ import copy from 'copy-to-clipboard';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { keyboardButton, keyboardDismiss } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel actions
+import { deleteChannelWarning } from '@gitroom/frontend/ours/calendar/channel.delete'; // OURS (2026-12-21): channel deletion warning
 
 const RenameChannelModal: FC<{
   name: string;
@@ -180,7 +181,7 @@ export const Menu: FC<{
   const deleteChannel = useCallback(async () => {
     if (
       !(await deleteDialog(
-        t('are_you_sure_delete_channel', 'Are you sure you want to delete this channel?'),
+        deleteChannelWarning(t), // OURS (2026-12-21): say which posts deleting a channel removes
         t('delete_channel_title', 'Delete Channel')
       ))
     ) {

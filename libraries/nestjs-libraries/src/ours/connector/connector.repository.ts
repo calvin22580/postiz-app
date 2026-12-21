@@ -35,6 +35,7 @@ const WAITING_SELECT = {
     select: {
       id: true,
       name: true,
+      customName: true,
       picture: true,
       providerIdentifier: true,
       disabled: true,

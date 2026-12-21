@@ -11,6 +11,7 @@ import { FilterIcon } from '@gitroom/frontend/components/ui/icons';
 import { Check } from '@gitroom/frontend/components/launches/tags.component';
 import { IntegrationListRow } from '@gitroom/frontend/components/new-launch/picks.socials.component';
 import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel filter
+import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 
 export const SelectChannels: FC<{
   list?: boolean;
@@ -140,7 +141,7 @@ export const SelectChannels: FC<{
                 src={p.picture || '/no-picture.jpg'}
                 alt=""
               />
-              <div className="truncate">{p.name}</div>
+              <div className="truncate"><SandboxChannelName name={p.name} identifier={p.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}</div>
             </div>
           ))}
         </div>

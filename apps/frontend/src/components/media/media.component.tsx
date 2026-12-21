@@ -55,6 +55,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
 import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media controls
+import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI image button without OPENAI_API_KEY
 const Polonto = dynamic(
   () => import('@gitroom/frontend/components/launches/polonto')
 );
@@ -1002,7 +1003,10 @@ export const MultiMediaComponent: FC<{
 
                 {!!user?.tier?.ai && (
                   <>
-                    <AiImage value={text} onChange={changeMedia} />
+                    {/* OURS (2026-12-21): only when the API can answer it */}
+                    <OursIfAiHelper>
+                      <AiImage value={text} onChange={changeMedia} />
+                    </OursIfAiHelper>
                     {!insertInContent && (
                       <AiVideo value={text} onChange={changeMedia} />
                     )}

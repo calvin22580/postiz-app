@@ -1,6 +1,7 @@
 'use client';
 
 import { needsSaveWarning } from '@gitroom/frontend/ours/autopost/autopost.save'; // OURS (2026-12-16): avoid duplicate save warnings
+import { useAiHelper, OursIfAiHelper, OursAiHelperOffNote } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI choices without OPENAI_API_KEY
 import React, { FC, Fragment, useCallback, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
@@ -173,6 +174,7 @@ export const AddOrEditWebhook: FC<{
   const t = useT();
   const options = getOptions(t);
   const optionsChoose = getOptionsChoose(t);
+  const aiHelper = useAiHelper(); // OURS (2026-12-21): the API refuses AI autoposts without a key
   const [allIntegrations, setAllIntegrations] = useState(
     (JSON.parse(data?.integrations || '[]')?.length || 0) > 0
       ? options[1]
@@ -196,7 +198,7 @@ export const AddOrEditWebhook: FC<{
       // eslint-disable-next-line no-prototype-builtins
       generateContent: data?.hasOwnProperty?.('generateContent')
         ? data?.generateContent
-        : true,
+        : aiHelper, // OURS (2026-12-21): was `true`
       integrations: JSON.parse(data?.integrations || '[]') || [],
     },
   });
@@ -323,6 +325,7 @@ export const AddOrEditWebhook: FC<{
                 </option>
               ))}
             </Select>
+            <OursIfAiHelper orIf={data?.generateContent} fallback={<OursAiHelperOffNote />}>{/* OURS (2026-12-21): AI choices only with an OpenAI key */}
             <Select
               label="Autogenerate content"
               translationKey="label_autogenerate_content"
@@ -336,6 +339,7 @@ export const AddOrEditWebhook: FC<{
                 </option>
               ))}
             </Select>
+            </OursIfAiHelper>
             {!generateContent && (
               <>
                 <div className={`text-[14px] mb-[6px]`}>
@@ -359,6 +363,7 @@ export const AddOrEditWebhook: FC<{
                 />
               </>
             )}
+            <OursIfAiHelper orIf={data?.addPicture}>{/* OURS (2026-12-21): AI choices only with an OpenAI key */}
             <Select
               label="Generate Picture?"
               translationKey="label_generate_picture"
@@ -372,6 +377,7 @@ export const AddOrEditWebhook: FC<{
                 </option>
               ))}
             </Select>
+            </OursIfAiHelper>
             <Select
               value={allIntegrations.value}
               name="integrations"

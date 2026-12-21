@@ -112,6 +112,16 @@ How it works, without editing upstream screens one by one:
   (domains, packages, CLI commands) is never touched, and third-party
   testimonials are excluded so we never put words in real people's mouths.
   Backend emails get the same treatment in `EmailService.sendEmailSync`.
+- **UK English.** The same loader corrects upstream's customer-facing English
+  (US spellings, typos, an unfinished sentence) from the table in
+  `apps/frontend/src/ours/brand/uk.copy.json`: for each upstream file, exact
+  text and its replacement, applied only in that file. Edit visible sentences
+  only, never keys, identifiers, class names or other languages. A form `label`
+  with no `translationKey` is translated under a key made from its English
+  text, so respell it with upstream's key kept (`translationKey="label_…"`), or
+  respell the English locale value instead. `rebrand.spec.ts` fails when an
+  entry no longer matches the real file (for example after an upstream merge)
+  or changes a translation key.
 - **Logo.** Upstream's logo components are swapped for ours by module alias
   (`resolveAlias` in `with-ours.mjs`).
 - **Colour.** `brand.style.tsx` overrides upstream's CSS colour variables.
@@ -359,7 +369,9 @@ The connector lives in
   channel there (plan channel limits still apply); a platform missing from it
   is not offered to this business. Platforms named in
   `OURS_RESTRICTED_PROVIDERS` (live: `threads,tiktok,linkedin-page`) carry a
-  `restriction` note until their review passes. If the extra channel details
+  `restriction` note until their review passes. Add Channel, onboarding and the
+  phone list show the same platforms as "(limited until review)", with that
+  note as the tile's tooltip (`TrialChannelService.offered`, 21/12/2026). If the extra channel details
   can't be read, the channels still list without them. No tool was added or renamed,
   so existing connections keep working without reconnecting.
 - **Complete calendar previews.** `postsListTool` adds each post's
@@ -756,7 +768,12 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
   its replies. Weekly approval uses its own single place. Editing or
   moving a queued post on the same channel is free. So are drafts and
   cancellations. Cancelling does not restore the original place.
-  Scheduling again or retrying a failed publication takes another place.
+  Scheduling a published post again takes another place. A post that
+  fails when it's due keeps its place (we can't always tell whether the
+  platform took it), and scheduling it again on the same channel, from
+  the editor or by moving it, is free while the plan is active
+  (`PlanService.retry`; the scheduler test still claims, as its ledger
+  records every write).
   A calendar save reserves all new places before writing. Each channel
   commits separately. A failed save returns its unused places, while
   channels already saved keep theirs. Connected channels (including
