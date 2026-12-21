@@ -270,8 +270,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                 later payments stay in that currency.
               </li>
               <li>
-                You can cancel at any time from &quot;Card, invoices and
-                cancelling&quot; on the Plan page. Your plan then runs to the
+                You can cancel at any time with &quot;Cancel plan&quot; on the
+                Plan page. Your plan then runs to the
                 end of the month you have paid for, and you will not be
                 charged again.
               </li>

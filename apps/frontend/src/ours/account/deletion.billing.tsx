@@ -62,7 +62,7 @@ export const DeletionBillingHelp = ({ reason, retry }: { reason: Block; retry: (
       </div>
       <p>
         To manage a subscription, select the relevant organisation and open{' '}
-        <a className="underline" href="/plan">Plan and usage</a>. If available, choose “Card, invoices and cancelling”.
+        <a className="underline" href="/plan">Plan and usage</a>. Choose “Cancel plan”, or “Card, invoices and cancelling” if that’s what you see.
       </p>
       <p>
         To request immediate account closure or get help with billing, email{' '}

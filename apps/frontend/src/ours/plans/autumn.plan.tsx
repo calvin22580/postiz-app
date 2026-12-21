@@ -231,12 +231,9 @@ const CurrentPlan: FC<{
         <p className="text-[14px]" data-testid="plan-trial">
           Your free trial ends on {formatDate(trialEndsAt)}
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
-          {pays
-            ? `Then Standard continues at ${price}, paid with ${pays}.`
-            : !data.canManage
-              ? `To keep Standard afterwards, an admin of your team adds a card.`
-              : 'Add a card to keep Standard afterwards. You won’t be charged before your trial ends. ' +
-                'Without a card, new scheduling and channel connections pause when it ends.'}
+          You won’t be charged automatically. When it ends, new scheduling and channel connections pause until{' '}
+          {data.canManage ? 'you choose' : 'an admin of your team chooses'} Standard at {price}. We’ll still try to
+          publish posts you’ve already scheduled unless you cancel them.
         </p>
       )}
       {status === 'active' && periodEnd && (
@@ -272,7 +269,7 @@ const CurrentPlan: FC<{
         <p className="text-[13px] text-textItemBlur">Only an admin of your team can change the plan or see invoices.</p>
       )}
 
-      {can && !data.salesOpen && (status === 'none' || (status === 'trialing' && !pays)) && (
+      {can && !data.salesOpen && (status === 'none' || status === 'trialing') && (
         <p className="text-[14px]" data-testid="plan-sales-closed">
           New plans aren’t available right now. We’ll let you know when they are.
         </p>
@@ -285,11 +282,6 @@ const CurrentPlan: FC<{
               {busy === 'start' || confirming ? 'Opening…' : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
             </Button>
           )}
-          {status === 'trialing' && !pays && data.salesOpen && (
-            <Button primary disabled={!!busy} onClick={() => run('start')} testId="plan-add-card">
-              {busy === 'start' ? 'Opening…' : 'Add a card'}
-            </Button>
-          )}
           {status === 'canceling' && (
             <Button primary disabled={!!busy} onClick={() => run('resume')} testId="plan-resume">
               {busy === 'resume' ? 'Saving…' : 'Keep my plan'}
@@ -300,7 +292,7 @@ const CurrentPlan: FC<{
               {busy === 'billing' ? 'Opening…' : 'Card and billing details'}
             </Button>
           )}
-          {(status === 'active' || (status === 'trialing' && pays)) && (
+          {status === 'active' && (
             <Button disabled={!!busy} onClick={cancel} testId="plan-cancel">
               {busy === 'cancel' ? 'Saving…' : 'Cancel plan'}
             </Button>

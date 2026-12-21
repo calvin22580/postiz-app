@@ -84,7 +84,7 @@ describe('Autumn client: billing pages', () => {
       await expect(autumn.portal(org, 'https://app.example.test/plan')).rejects.toBeInstanceOf(AutumnUnavailable);
     }
     request.mockResolvedValueOnce(reply({ customer_id: 'org-2', url: 'https://billing.stripe.com/p' }));
-    await expect(autumn.setupPayment(org, 'https://app.example.test/plan')).rejects.toBeInstanceOf(AutumnUnavailable);
+    await expect(autumn.portal(org, 'https://app.example.test/plan')).rejects.toBeInstanceOf(AutumnUnavailable);
     request.mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'javascript:alert(1)' }));
     await expect(autumn.checkout(org, 'standard', 'https://x.test')).rejects.toBeInstanceOf(AutumnUnavailable);
     request.mockResolvedValueOnce(reply({ customer_id: 'org-2', payment_url: null }));
@@ -93,15 +93,12 @@ describe('Autumn client: billing pages', () => {
     await expect(autumn.cancel(org, 'standard', 'uncancel')).rejects.toBeInstanceOf(AutumnUnavailable);
   });
 
-  it('sends the documented bodies for the card page, the billing page and cancelling', async () => {
-    request.mockResolvedValueOnce(reply({ customer_id: org, url: 'https://checkout.stripe.com/s/1' }));
+  it('sends the documented bodies for the billing page and cancelling', async () => {
     request.mockResolvedValueOnce(reply({ customer_id: org, url: 'https://billing.stripe.com/p/1' }));
     request.mockResolvedValueOnce(reply({ customer_id: org }));
-    expect(await autumn.setupPayment(org, 'https://a.test/plan')).toBe('https://checkout.stripe.com/s/1');
     expect(await autumn.portal(org, 'https://a.test/plan')).toBe('https://billing.stripe.com/p/1');
     await autumn.cancel(org, 'standard', 'cancel_end_of_cycle');
     expect(calls()).toEqual([
-      { method: 'billing.setup_payment', body: { customer_id: org, success_url: 'https://a.test/plan' } },
       { method: 'billing.open_customer_portal', body: { customer_id: org, return_url: 'https://a.test/plan' } },
       { method: 'billing.update', body: { customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' } },
     ]);
@@ -262,18 +259,15 @@ describe('AutumnSubscription changes', () => {
     expect(await subscription.cancel(org, true)).toMatchObject({ current: false, status: 'active' });
   });
 
-  it('asks for a card during the trial, and never a second time', async () => {
-    const { subscription } = service();
-    request
-      .mockResolvedValueOnce(reply(customer([standard()])))
-      .mockResolvedValueOnce(reply({ customer_id: org, url: 'https://checkout.stripe.com/s/1' }));
-    expect((await subscription.start(org, true)).redirect).toBe('https://checkout.stripe.com/s/1');
-    expect(calls()[1]).toEqual({ method: 'billing.setup_payment', body: {
-      customer_id: org, success_url: 'https://app.example.test/plan?billing=updated',
-    } });
-    request.mockReset().mockResolvedValue(reply(customer([standard()], { payment_methods: [visa] })));
-    await expect(subscription.start(org, true)).rejects.toMatchObject({ status: 409 });
-    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+  it('takes no card and no payment during the trial, even with a card already saved', async () => {
+    for (const payment_methods of [[], [visa]]) {
+      const { subscription } = service();
+      request.mockReset().mockResolvedValue(reply(customer([standard()], { payment_methods })));
+      await expect(subscription.start(org, true, payment_methods.length ? 'card:visa:4242' : null)).rejects.toMatchObject({
+        status: 409, message: 'Your free trial is still running. You can choose Standard when it ends.',
+      });
+      expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    }
   });
 
   it('opens nothing for a plan that is paid, cancelling or unpaid', async () => {

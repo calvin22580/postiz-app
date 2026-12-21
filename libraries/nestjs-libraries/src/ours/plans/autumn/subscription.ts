@@ -95,8 +95,8 @@ export class AutumnSubscription {
     }
   }
 
-  // No plan: Stripe's payment page. In the free trial: Stripe's page for
-  // saving a card, which pays for Standard when the trial ends.
+  // No plan: Stripe's payment page. The free trial never charges (its onEnd
+  // is 'revert', ours/autumn/catalogue.ts), so Standard is chosen after it.
   // paysWith: the payment method the owner was shown (AutumnPlanView), so a
   // card saved elsewhere since is never charged without them seeing it.
   async start(organizationId: string, canManage: boolean, paysWith: string | null = null) {
@@ -115,10 +115,7 @@ export class AutumnSubscription {
           }
           return reply.payment_url ?? undefined;
         }
-        if (plan.status === 'trialing') {
-          if (method) throw refused('Your card is saved. Standard starts when your free trial ends.');
-          return autumn.setupPayment(organizationId, appUrl('/plan?billing=updated'));
-        }
+        if (plan.status === 'trialing') throw refused('Your free trial is still running. You can choose Standard when it ends.');
         if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
         if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
         throw refused('You already have Standard.');

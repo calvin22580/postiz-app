@@ -286,8 +286,7 @@ is set up there and then. Only admins (the same rule as before) see the card
 | The plan is | The screen offers | Which calls Autumn's |
 | --- | --- | --- |
 | No plan (trial over, or never had one) | Choose Standard | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
-| In the free trial, no card | Add a card | `billing.setup_payment`: Stripe's page for saving a card |
-| In the free trial, card saved | Cancel, billing page | |
+| In the free trial | Nothing to pay or add (the billing page too, if a card is somehow saved) | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
 | Payment failed | Billing page | |
@@ -313,17 +312,20 @@ pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
 `PUT /ours/plan` (the old checkout) is refused in `autumn` mode, and
 `GET /ours/plan/billing` opens Autumn's billing page instead of ours.
 
-How a free trial turns into a paid plan: the plan's trial is set to `bill`
-when it ends (`ours/autumn/catalogue.ts`). Autumn's documentation says a trial
-with a card saved then charges, and one without just ends. A trial started
-while the plan said `revert` (only test customers made before 20/12/2026)
-keeps reverting. Autumn's guide to trials without a card says the same: "If
-they add a payment method, billing begins automatically when the trial
-ends", and without one the customer loses access. A no-card trial has no
-Stripe subscription behind it (checked on the test side, 20/12/2026). On
-21/12/2026 a trial with a card, ended early, charged 29 GBP, and one without a
-card, cancelled by hand, stopped access. Trials ending by themselves are still
-to be checked ("The rehearsal").
+A free trial never turns into a paid plan by itself (decided 21/12/2026).
+Standard's trial is set to `revert` when it ends (`ours/autumn/catalogue.ts`),
+so access stops and the owner chooses Standard and pays then, on Stripe's page.
+Autumn's default is `bill`, which charges a card saved during the trial; the
+terms, the sign-up form and kanosena.com all promise that won't happen. The
+screen takes no card during a trial, and `POST /ours/plan/subscription/start`
+is refused until it ends. A trial keeps the ending it started with: the test
+customers made on 20 and 21/12/2026 with `bill` would still be charged if they
+had a card. A no-card trial has no Stripe subscription behind it (checked on
+the test side, 20/12/2026).
+
+To bring the automatic charge back later: a reminder email before the charge,
+a test run with a card that works, new wording in all of those places, and
+then `bill`.
 
 ## Bringing in workspaces from before the move
 
@@ -345,7 +347,7 @@ workspace nobody uses is never brought in and never billed.
 The scheduler sandbox workspace (`OURS_SCHEDULER_AUTUMN*`) is never brought in.
 
 The carried trial's end is stored in `carriedTrialEndsAt` and sent to Autumn
-as a custom free trial (`customize.free_trial`, card not required, bills
+as a custom free trial (`customize.free_trial`, card not required, `revert`
 when it ends). Until Autumn has the customer, the row counts as a running
 trial, or as no plan once that end has passed, so nobody waits on the sweep.
 
@@ -514,14 +516,15 @@ aliases of one, so each workspace gets its own trial.
 2. Schedule a post. Within a few minutes every row of `ours_usage_outbox`
    for it is sent, and Autumn shows one scheduled post.
 3. Connect channels up to five. The sixth is refused with the plan message.
-4. Add a card during the trial ("Add a card", Stripe's `4242 4242 4242 4242`).
-   Plan and usage then says the card is saved.
-5. Both trial endings: in Autumn's test dashboard end the trial early (see the
-   tips below) for that workspace (expect a charge and Standard paid) and for a second workspace with no
-   card (expect access to stop and "Choose Standard"). Before opening Plan
-   and usage, check that both rows of `ours_autumn_customer` already changed:
-   that is Autumn's `billing.updated` webhook arriving (its log shows a 200).
-6. Checkout on that second workspace (no plan, no card). Stripe Checkout
+4. During the trial, Plan and usage says "You won’t be charged automatically"
+   and has no payment or card button.
+5. The trial's end: give one workspace a one-day trial and a saved test card
+   (see the tips below) and another a one-day trial with no card. When they
+   end by themselves, expect no charge, no Stripe subscription, access to stop
+   and "Choose Standard" for both. Before opening Plan and usage, check that
+   both rows of `ours_autumn_customer` already changed: that is Autumn's
+   `billing.updated` webhook arriving (its log shows a 200).
+6. Checkout on the workspace with no plan and no card. Stripe Checkout
    shows 29 GBP a month and no promotion code box; after paying, Plan and
    usage shows Standard, paid.
 7. A failed renewal: on a workspace that has paid, put Stripe's card
@@ -554,11 +557,16 @@ aliases of one, so each workspace gets its own trial.
 
 **Part A was run on 21/12/2026** and all 14 steps passed, with two fixes (currency
 conversion at checkout, and a false "renewal not stopped" email after a dispute).
-Not proven there:
+Steps 4 and 5 were then different: a card could be saved during the trial, and
+its end charged it. They were rewritten on 22/12/2026 with the change to
+`revert`. Not proven there:
 
-- A trial ending by itself, with a declining card and with no card. The
-  trials were ended early instead; two set to end on 22/12/2026 are to be read
-  in Autumn's dashboard after 22:05 London.
+- A trial ending by itself. Three on the test side end on 22/12/2026, to be
+  read in Autumn's dashboard: with `revert` and a working card saved
+  (`rehearsal-revert-card`, after 23:02 London; expect no charge), and from
+  before the change with `bill` and no card (after 21:51) or a declining card
+  (after 22:01).
+- Steps 4 and 5 in the app itself, since the change to `revert`.
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing
   about it.
 - A real Facebook Page post by a new trial. New sign-ups are held from Page
@@ -567,10 +575,10 @@ Not proven there:
 
 Tips for running it again:
 
-- To end a trial early, open the customer in Autumn's dashboard, then the
-  plan's menu, Update, and switch Free Trial off (bills the saved card now).
-  The shortest trial Autumn takes is one day. Without a card, cancel it
-  immediately with "No refund" (a total of 0).
+- To end a trial early, open the customer in Autumn's dashboard and cancel the
+  plan immediately with "No refund" (a total of 0). Switching Free Trial off in
+  the plan's menu, Update, charges a saved card at once instead. The shortest
+  trial Autumn takes is one day.
 - Ending a trial early on a card that declines leaves Autumn on "trialing"
   with an unpaid invoice, so it doesn't show step 7. Instead, on a workspace
   that has paid: put the declining card on its Stripe subscription, set the
@@ -587,9 +595,10 @@ app.kanosena.com.
    plans). Check the running trial belongs to us before going on: anything
    else is a real customer and stays out of the rehearsal. Plan and usage
    offers no checkout (trial-only).
-2. On `autumn-test-sales`, with that workspace of ours only: add Stripe's
-   test card `4242 4242 4242 4242`, then end its trial early in Autumn's test
-   dashboard so the card is charged. Autumn's webhook log shows
+2. On `autumn-test-sales`, with that workspace of ours only: end its
+   trial early in Autumn's test dashboard (see the tips above), then choose
+   Standard and pay with Stripe's test card `4242 4242 4242 4242`. Autumn's
+   webhook log shows
    `billing.updated` delivered to app.kanosena.com with a 200. Refund the
    test payment in full in Stripe's test mode: Stripe's webhook log shows
    `charge.refunded` delivered with a 200, and the review email arrives.
