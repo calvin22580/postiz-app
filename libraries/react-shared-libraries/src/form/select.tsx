@@ -11,6 +11,7 @@ import { clsx } from 'clsx';
 import { useFormContext } from 'react-hook-form';
 import { RegisterOptions } from 'react-hook-form/dist/types/validator';
 import { TranslatedLabel } from '../translation/translated-label';
+import { useFieldLabel } from '@gitroom/frontend/ours/a11y/field.label'; // OURS (2026-12-21): the visible label names the field
 
 export const Select: FC<
   DetailedHTMLProps<
@@ -39,6 +40,7 @@ export const Select: FC<
     ...rest
   } = props;
   const form = useFormContext();
+  const named = useFieldLabel(label, rest); // OURS (2026-12-21): the visible label names the field
   const err = useMemo(() => {
     if (error) return error;
     if (!form || !form.formState.errors[props?.name!]) return;
@@ -46,7 +48,7 @@ export const Select: FC<
   }, [form?.formState?.errors?.[props?.name!]?.message, error]);
   return (
     <div className={clsx('flex flex-col', label ? 'gap-[6px]' : '')}>
-      <div className={`text-[14px]`}>
+      <div className={`text-[14px]`} {...named.label}>{/* OURS (2026-12-21): the label's id */}
         <TranslatedLabel
           label={label}
           translationKey={translationKey}
@@ -56,6 +58,7 @@ export const Select: FC<
       <select
         ref={ref}
         {...(disableForm ? {} : form.register(props.name, extraForm))}
+        {...named.field} // OURS (2026-12-21): announced with its label
         className={clsx(
           'h-[42px] bg-newBgColorInner px-[16px] outline-none border-newTableBorder border rounded-[8px] text-[14px]',
           className

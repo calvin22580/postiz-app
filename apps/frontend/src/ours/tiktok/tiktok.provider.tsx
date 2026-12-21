@@ -75,6 +75,7 @@ const Interaction: FC<{
           className={TICK}
           label={label}
           {...register(name, { value: false })}
+          disabled={disabled}
         />
       </div>
       {disabled && (
@@ -410,6 +411,7 @@ const TikTokSettings: FC<{ values?: any }> = () => {
                 className={TICK}
                 label={t('ours_tiktok_branded_content', 'Branded content')}
                 {...register('brand_content_toggle', { value: false })}
+                disabled={brandedBlocked}
               />
             </div>
             <div className="text-[12px] text-textItemBlur">
