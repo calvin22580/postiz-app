@@ -2,6 +2,7 @@
 
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
 import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
+import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
 import React, {
   FC,
   Fragment,
@@ -76,7 +77,7 @@ import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.ma
 import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
-import { FailedPostName, PhoneMonthPostName } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why
+import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 
 // Extend dayjs with necessary plugins
@@ -1380,7 +1381,7 @@ export const CalendarItem: FC<{
         <div
           className={clsx(
             post?.tags?.[0]?.tag?.color ? 'text-shadow-tags' : '',
-            'group-hover:hidden cursor-pointer'
+            'group-hover:hidden group-has-[:focus-visible]:hidden cursor-pointer' // OURS (2026-12-21): makes way for the actions, as on hover
           )}
         >
           {post.tags.map((p) => p.tag.name).join(', ')}
@@ -1388,10 +1389,11 @@ export const CalendarItem: FC<{
         {copyDebugJson && (
           <div
             className={clsx(
-              'hidden group-hover:block hover:underline cursor-pointer',
+              'sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only hover:underline cursor-pointer', // OURS (2026-12-21): kept in the Tab order, shown on hover or keyboard focus (QA R08-005)
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={copyDebugJson}
+            {...cardAction(t('copy_debug_json', 'Copy Debug JSON'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <CopyDebug />
           </div>
@@ -1401,10 +1403,11 @@ export const CalendarItem: FC<{
           post.releaseURL?.startsWith('http') && (
             <div
               className={clsx(
-                'hidden group-hover:block hover:underline cursor-pointer',
+                'sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only hover:underline cursor-pointer', // OURS (2026-12-21): kept in the Tab order, shown on hover or keyboard focus (QA R08-005)
                 post?.tags?.[0]?.tag?.color && 'mix-blend-difference'
               )}
               onClick={openPost}
+              {...cardAction(t('open_post', 'Open Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
             >
               <OpenPost />
             </div>
@@ -1414,20 +1417,22 @@ export const CalendarItem: FC<{
         ) : post.releaseId === 'missing' && missingRelease ? (
           <div
             className={clsx(
-              'hidden group-hover:block hover:underline cursor-pointer',
+              'sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only hover:underline cursor-pointer', // OURS (2026-12-21): kept in the Tab order, shown on hover or keyboard focus (QA R08-005)
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={missingRelease}
+            {...cardAction(t('post_statistics', 'Post Statistics'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <Statistics />
           </div>
         ) : post.releaseId !== 'missing' ? (
           <div
             className={clsx(
-              'hidden group-hover:block hover:underline cursor-pointer',
+              'sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only hover:underline cursor-pointer', // OURS (2026-12-21): kept in the Tab order, shown on hover or keyboard focus (QA R08-005)
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={statistics}
+            {...cardAction(t('post_statistics', 'Post Statistics'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <Statistics />
           </div>
@@ -1438,29 +1443,32 @@ export const CalendarItem: FC<{
         {canSharePreview(post) && (
           <div
             className={clsx(
-              'hidden group-hover:block hover:underline cursor-pointer',
+              'sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only hover:underline cursor-pointer', // OURS (2026-12-21): kept in the Tab order, shown on hover or keyboard focus (QA R08-005)
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={preview}
+            {...cardAction(t('preview_post', 'Preview Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <Preview />
           </div>
         )}
         <div
           className={clsx(
-            'hidden group-hover:block hover:underline cursor-pointer',
+            'sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only hover:underline cursor-pointer', // OURS (2026-12-21): kept in the Tab order, shown on hover or keyboard focus (QA R08-005)
             post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
           )}
           onClick={duplicatePost}
+          {...cardAction(t('duplicate_post', 'Duplicate Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
         >
           <Duplicate />
         </div>
         <div
           className={clsx(
-            'hidden group-hover:block hover:underline cursor-pointer text-red-500',
+            'sr-only group-hover:not-sr-only group-has-[:focus-visible]:not-sr-only hover:underline cursor-pointer text-red-500', // OURS (2026-12-21): kept in the Tab order, shown on hover or keyboard focus (QA R08-005)
             post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
           )}
           onClick={deletePost}
+          {...cardAction(t('delete_post', 'Delete Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
         >
           <DeletePost />
         </div>
@@ -1528,7 +1536,8 @@ export const CalendarItem: FC<{
             {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. */}
             <div className={clsx('w-full relative', assistant && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
-                {stripHtmlValidation('none', post.content, false, true, false) ||
+                {/* OURS (2026-12-21): a gap between lines, so "unit 2" and "10 mugs left" never read "unit 210" */}
+                {calendarCardText(post.content) ||
                   t('no_content', 'no content')}
               </div>
             </div>

@@ -48,6 +48,7 @@ import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
+import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 
 export const SVGLine = () => {
   return (
@@ -510,7 +511,7 @@ export const LaunchesComponent = () => {
   const [channelsOpen, setChannelsOpen] = useState(false);
   const oursChannelsSheet = useOursPhoneSheetProps(channelsOpen, t('channels', 'Channels'), () => setChannelsOpen(false)); // OURS (2026-12-21): the phone Channels sheet's props, following the screen size
   const [mode] = useCookie('mode', 'dark');
-  const { isLoading, data: integrations, mutate } = useIntegrationList();
+  const { isLoading, data: integrations, mutate } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
 
   const totalNonDisabledChannels = useMemo(() => {
     return (

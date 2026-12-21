@@ -38,6 +38,11 @@ import { Select } from '@gitroom/react/form/select';
 import { Textarea } from '@gitroom/react/form/textarea';
 import { fieldLabelProps } from './field.label';
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
+
+// a calendar card's own button, named by its text, not one of its hover
+// actions, which are named after the same channel and post (R08-005)
+const postButton = (name: RegExp) =>
+  screen.getByRole('button', { name: (text, el) => name.test(text) && !el.hasAttribute('aria-label') });
 import { postExcerpt } from './calendar.card';
 import { DatePicker, DatePickerPanel } from '@gitroom/frontend/components/launches/helpers/date.picker';
 import { newDayjs, setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
@@ -358,8 +363,8 @@ describe('List cards (R05-013)', () => {
       display: 'day', showTime: true, post: p,
     } as any);
     render(h(DndProvider, { backend: HTML5Backend, children: h('div', null, card(post('a', 'Kite A')), card(post('b', 'Kite B'))) }));
-    expect(screen.getByRole('button', { name: /Kite A.*Trial pair 1/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Kite B.*Trial pair 1/ })).toBeTruthy();
+    expect(postButton(/Kite A.*Trial pair 1/)).toBeTruthy();
+    expect(postButton(/Kite B.*Trial pair 1/)).toBeTruthy();
   });
 });
 
@@ -391,7 +396,7 @@ describe('calendar cards after a rename, and on the phone Month view (R06-002, R
 
   it.each(['day', 'week', 'month'])('names the %s card after the channel as it is called now', (display) => {
     renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T11:40:00.000Z'), display, '2026-12-22 11:40:00'));
-    const button = screen.getByRole('button', { name: /Blue Kiln/ });
+    const button = postButton(/Blue Kiln/);
     expect(button.textContent).not.toContain('Plum A');
     expect(screen.getByRole('img', { name: 'Blue Kiln' })).toBeTruthy();
   });
@@ -458,7 +463,7 @@ describe('failed posts say so, with the reason (R07-002)', () => {
 
   it.each(['day', 'week', 'month'])("starts the %s card's name with Failed and the hover's reason", (display) => {
     renderCard(card(post('ERROR', reason), display));
-    const button = screen.getByRole('button', { name: /Blue Loom/ });
+    const button = postButton(/Blue Loom/);
     // what a screen reader says (the computed name), not only the page's text
     expect(screen.getByRole('button', { name: (name) => name.startsWith(`Failed: ${reason} `) })).toBe(button);
     expect(button.textContent!.startsWith(`Failed: ${reason} `)).toBe(true);
@@ -479,7 +484,7 @@ describe('failed posts say so, with the reason (R07-002)', () => {
   it('adds nothing to a post that has not failed', () => {
     renderCard(card(post('QUEUE', null)));
     expect(screen.queryByTestId('failed-post-name')).toBeNull();
-    expect(screen.getByRole('button', { name: /Blue Loom/ }).textContent).not.toContain('Failed');
+    expect(postButton(/Blue Loom/).textContent).not.toContain('Failed');
   });
 });
 
