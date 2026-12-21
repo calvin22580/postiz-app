@@ -172,7 +172,7 @@ The other outcomes:
   (`renewal-not-stopped`, `cancel-failed`) and Stripe sends the event again.
   A later try that works closes that entry (`stopped-on-retry`). Stripe
   sends a dispute's `created` and `funds_withdrawn` together, so one
-  workspace's events are handled one at a time.
+  workspace's renewal stops run one at a time.
 - A partial refund, an inquiry and a won dispute are recorded only.
 
 ### Ending access by hand
@@ -319,9 +319,10 @@ while the plan said `revert` (only test customers made before 20/12/2026)
 keeps reverting. Autumn's guide to trials without a card says the same: "If
 they add a payment method, billing begins automatically when the trial
 ends", and without one the customer loses access. A no-card trial has no
-Stripe subscription behind it (checked on the test side, 20/12/2026). Both
-endings were rehearsed on 21/12/2026 by ending trials early: with a card, 29
-GBP was charged; without one, access stopped.
+Stripe subscription behind it (checked on the test side, 20/12/2026). On
+21/12/2026 a trial with a card, ended early, charged 29 GBP, and one without a
+card, cancelled by hand, stopped access. Trials ending by themselves are still
+to be checked ("The rehearsal").
 
 ## Bringing in workspaces from before the move
 
@@ -514,19 +515,19 @@ aliases of one, so each workspace gets its own trial.
 3. Connect channels up to five. The sixth is refused with the plan message.
 4. Add a card during the trial ("Add a card", Stripe's `4242 4242 4242 4242`).
    Plan and usage then says the card is saved.
-5. Both trial endings: in Autumn's test dashboard end the trial early (if it
-   can't, ask Autumn how to end a test trial early) for that workspace
-   (expect a charge and Standard paid) and for a second workspace with no
+5. Both trial endings: in Autumn's test dashboard end the trial early (see the
+   tips below) for that workspace (expect a charge and Standard paid) and for a second workspace with no
    card (expect access to stop and "Choose Standard"). Before opening Plan
    and usage, check that both rows of `ours_autumn_customer` already changed:
    that is Autumn's `billing.updated` webhook arriving (its log shows a 200).
 6. Checkout on that second workspace (no plan, no card). Stripe Checkout
    shows 29 GBP a month and no promotion code box; after paying, Plan and
    usage shows Standard, paid.
-7. A failed renewal: a third workspace saves Stripe's card
-   `4000 0000 0000 0341` (it saves, then every charge fails) and its trial
-   is ended early. Expect `past_due`, the plan's limits stopped, and the
-   "Update your card" message.
+7. A failed renewal: on a workspace that has paid, put Stripe's card
+   `4000 0000 0000 0341` (it saves, then every charge fails) on the
+   subscription and bring the renewal forward (see the tips below). Expect
+   `past_due`, the plan's limits stopped, and the "Update your card"
+   message.
 8. Cancel from Plan and usage (ends at the period end, access until then),
    then resume (renews again).
 9. A partial refund in Stripe: the billing review email arrives and the plan
