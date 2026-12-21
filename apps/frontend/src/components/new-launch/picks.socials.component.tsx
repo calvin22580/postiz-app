@@ -12,6 +12,7 @@ import {
   isBrandMark,
   PlatformIcon,
 } from '@gitroom/frontend/components/ui/platform.icon.component';
+import { SandboxChannelMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 
 const PlatformBadge: FC<{ integration: Integrations; inactive?: boolean }> = ({
   integration,
@@ -66,6 +67,7 @@ export const IntegrationListRow: FC<{
         )}
       >
         {integration.name}
+        <SandboxChannelMarker identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}
       </div>
       <div className={clsx(dimParts)}>
         <Check onChange={() => {}} value={selected} />

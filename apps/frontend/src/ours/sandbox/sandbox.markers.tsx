@@ -1,7 +1,8 @@
 // OURS: the Sandbox label on upstream surfaces that show a post (calendar
-// rows, the post preview and the post editor's preview), so a test post is
-// never presented as one that will go out. Each is called from upstream by
-// one marked line and renders nothing for any other channel.
+// rows, the post preview and the post editor's preview) or a channel (the
+// channel lists), so a test post is never presented as one that will go out.
+// Each is called from upstream by one marked line and renders nothing for any
+// other channel.
 import { FC } from 'react';
 import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
 
@@ -21,6 +22,17 @@ export const SandboxCalendarMarker: FC<{ identifier?: string; display: string }>
       ) : (
         <SandboxNotice compact title="Sandbox: test only, never publishes" />
       )}
+    </div>
+  ) : null;
+
+// Channel lists (the calendar's channel sidebar and the phone channel
+// picker): a Sandbox channel's name says "Sandbox" until the owner renames it,
+// so the label can't live in the name. A line of its own under the name keeps
+// the name's full width and its ellipsis.
+export const SandboxChannelMarker: FC<{ identifier?: string }> = ({ identifier }) =>
+  isSandboxChannel(identifier) ? (
+    <div className="mt-[2px] leading-none" data-testid="sandbox-channel-marker">
+      <SandboxNotice compact label="Test only" title="Sandbox: test only, never publishes" />
     </div>
   ) : null;
 

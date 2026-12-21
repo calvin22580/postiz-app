@@ -1,10 +1,12 @@
 // OURS: the Sandbox label shows wherever a Sandbox post does (QA pass
-// 10/12/2026: the week and month cells and a new post's preview had none).
+// 10/12/2026: the week and month cells and a new post's preview had none),
+// and on the channel lists after a rename (Codex QA round 1, R01-003).
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   SandboxCalendarMarker,
+  SandboxChannelMarker,
   SandboxEditorMarker,
 } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 
@@ -24,6 +26,20 @@ describe('SandboxCalendarMarker', () => {
 
   it('shows nothing for other channels', () => {
     expect(html(createElement(SandboxCalendarMarker, { identifier: 'facebook', display: 'week' }))).toBe('');
+  });
+});
+
+describe('SandboxChannelMarker', () => {
+  it('labels a Sandbox channel whatever it is called', () => {
+    const marker = html(createElement(SandboxChannelMarker, { identifier: 'sandbox' }));
+    expect(marker).toContain('Test only');
+    expect(marker).toContain('title="Sandbox: test only, never publishes"');
+    expect(marker).toContain('aria-label="Sandbox: test only, never publishes"');
+  });
+
+  it('shows nothing for other channels', () => {
+    expect(html(createElement(SandboxChannelMarker, { identifier: 'facebook' }))).toBe('');
+    expect(html(createElement(SandboxChannelMarker, {}))).toBe('');
   });
 });
 
