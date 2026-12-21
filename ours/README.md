@@ -112,6 +112,12 @@ How it works, without editing upstream screens one by one:
   (domains, packages, CLI commands) is never touched, and third-party
   testimonials are excluded so we never put words in real people's mouths.
   Backend emails get the same treatment in `EmailService.sendEmailSync`.
+- **UK English.** The same loader corrects upstream's customer-facing English
+  (US spellings, typos, an unfinished sentence) from the table in
+  `apps/frontend/src/ours/brand/uk.copy.json`: for each upstream file, exact
+  text and its replacement, applied only in that file. Edit visible sentences
+  only, never keys, identifiers or class names. `rebrand.spec.ts` fails when an
+  entry no longer matches the real file (for example after an upstream merge).
 - **Logo.** Upstream's logo components are swapped for ours by module alias
   (`resolveAlias` in `with-ours.mjs`).
 - **Colour.** `brand.style.tsx` overrides upstream's CSS colour variables.
