@@ -47,6 +47,7 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { capitalize, sortBy } from 'lodash';
 import { SelectCustomer } from '@gitroom/frontend/components/launches/select.customer';
 import { CopilotPopup } from '@copilotkit/react-ui';
+import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no chat assistant without OPENAI_API_KEY
 import { DummyCodeComponent } from '@gitroom/frontend/components/new-launch/dummy.code.component';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 import {
@@ -1484,6 +1485,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           />
         </BottomSheet>
       )}
+      {/* OURS (2026-12-21): only when the API can answer it (OursIfAiHelper) */}
+      <OursIfAiHelper>
       <CopilotPopup
         className="mobile:!z-[460] mobile:!bottom-[112px]"
         hitEscapeToClose={false}
@@ -1507,6 +1510,7 @@ After using the addPostFor{num} it will create a new addPostContentFor{num+ 1} f
           ),
         }}
       />
+      </OursIfAiHelper>
     </div>
   );
 };
