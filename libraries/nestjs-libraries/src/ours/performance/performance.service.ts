@@ -35,6 +35,17 @@ const RECHECK_MEASURED_MS = 6 * HOUR;
 const SETTLED_AFTER_MS = 30 * DAY;
 // platform calls per visit to the results screen; the rest wait for the next
 const MAX_CHECKS_PER_VISIT = 10;
+// how long the results screen waits for fresh numbers before showing what it
+// has; the checks still running finish in the background for the next visit
+const OVERVIEW_WAIT_MS = 4000;
+// a platform that hasn't answered after this is asked again on a later
+// visit (its late answer is ignored), and the round moves on to other
+// platforms; a round starts no new check after ROUND_LIMIT_MS, so it ends
+// within about 90 seconds, and one still running after ROUND_STALE_MS no
+// longer blocks a new one
+const CHECK_TIMEOUT_MS = 30 * 1000;
+const ROUND_LIMIT_MS = 60 * 1000;
+const ROUND_STALE_MS = 2 * ROUND_LIMIT_MS;
 
 type ApprovedPost = Awaited<ReturnType<PerformanceRepository['approvedPosts']>>[number];
 
@@ -50,14 +61,42 @@ export interface CalendarPost {
 export class PerformanceService {
   private _logger = new Logger(PerformanceService.name);
 
+  // One round of checks per organisation at a time, shared by every visit.
+  // Kept in this process: the backend runs as one process.
+  private _collecting = new Map<string, { run: Promise<void>; startedAt: number }>();
+  // Platform calls given up on but not yet ended, by organisation and
+  // platform: that platform is left alone until they end.
+  private _waiting = new Map<string, number>();
+
   constructor(
     private _performanceRepository: PerformanceRepository,
     private _postsService: PostsService
   ) {}
 
-  // The results screen: fetch what is due, then summarise.
-  async overview(orgId: string) {
-    await this.collect(orgId);
+  // The results screen: fetch what is due, for up to a few seconds, then
+  // summarise.
+  async overview(orgId: string, waitMs = OVERVIEW_WAIT_MS) {
+    let round = this._collecting.get(orgId);
+    if (!round || Date.now() - round.startedAt >= ROUND_STALE_MS) {
+      const started = { startedAt: Date.now() } as { run: Promise<void>; startedAt: number };
+      started.run = this.collect(orgId)
+        .catch((e) => {
+          this._logger.error(`Could not check post results for org=${orgId}: ${(e as Error)?.message}`);
+        })
+        .finally(() => {
+          if (this._collecting.get(orgId) === started) {
+            this._collecting.delete(orgId);
+          }
+        });
+      this._collecting.set(orgId, started);
+      round = started;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([round.run, new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+    } finally {
+      clearTimeout(timer);
+    }
     return this.summary(orgId);
   }
 
@@ -107,6 +146,7 @@ export class PerformanceService {
   }
 
   async collect(orgId: string, now = Date.now()) {
+    const started = Date.now();
     const posts = await this._performanceRepository.approvedPosts(orgId, new Date(now - LOOK_BACK_MS));
     if (!posts.length) {
       return;
@@ -139,16 +179,53 @@ export class PerformanceService {
       )
       .slice(0, MAX_CHECKS_PER_VISIT);
 
-    // one at a time, to stay well inside platform rate limits
+    // one at a time, to stay well inside platform rate limits (some channels
+    // share one account's limits); what is left after the round's time is
+    // up waits for the next visit
+    const notAnswering = new Set<string>();
     for (const post of due) {
-      await this.check(orgId, post);
+      if (Date.now() - started >= ROUND_LIMIT_MS) {
+        break;
+      }
+      if (notAnswering.has(post.platform) || this._waiting.has(`${orgId}:${post.platform}`)) {
+        continue;
+      }
+      if ((await this.check(orgId, post)) === 'timeout') {
+        notAnswering.add(post.platform);
+      }
     }
   }
 
-  private async check(orgId: string, post: ApprovedPost) {
+  // Asks a platform about one post. Never throws.
+  private async check(orgId: string, post: ApprovedPost): Promise<'timeout' | void> {
     const postId = post.postId!;
+    let timer: NodeJS.Timeout | undefined;
     try {
-      const data = await this._postsService.checkPostAnalytics(orgId, postId, ANALYTICS_DAYS);
+      const asked = this._postsService.checkPostAnalytics(orgId, postId, ANALYTICS_DAYS);
+      // a late failure is already logged below as a timeout
+      asked.catch(() => undefined);
+      const data = await Promise.race([
+        asked,
+        new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), CHECK_TIMEOUT_MS))),
+      ]);
+      if (data === 'timeout') {
+        this._logger.warn(`No answer about results for post=${postId} org=${orgId} after ${CHECK_TIMEOUT_MS / 1000}s`);
+        const key = `${orgId}:${post.platform}`;
+        this._waiting.set(key, (this._waiting.get(key) || 0) + 1);
+        asked
+          .catch(() => undefined)
+          .finally(() => {
+            const left = (this._waiting.get(key) || 1) - 1;
+            if (left) this._waiting.set(key, left);
+            else this._waiting.delete(key);
+          });
+        try {
+          await this._performanceRepository.markChecked(orgId, post.id, postId);
+        } catch {
+          // checked again on a later visit
+        }
+        return 'timeout';
+      }
       const metrics = Array.isArray(data) ? readMetrics(data) : null;
       if (!metrics) {
         // not published yet, deleted, or nothing reported so far
@@ -163,6 +240,8 @@ export class PerformanceService {
       } catch {
         // checked again on the next visit
       }
+    } finally {
+      clearTimeout(timer);
     }
   }
 
