@@ -23,6 +23,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { loadVars } from '@gitroom/react/helpers/variable.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { useAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI Img tab without OPENAI_API_KEY
 const store = createStore({
   get key() {
     return loadVars().plontoKey;
@@ -102,12 +103,13 @@ const Polonto: FC<{
   }, []);
 
   const user = useUser();
+  const aiHelper = useAiHelper(); // OURS (2026-12-21): the API refuses AI images without a key
   const features = useMemo(() => {
     return [
       ...DEFAULT_SECTIONS,
-      ...(user?.tier?.image_generator ? [PictureGeneratorSection] : []),
+      ...(user?.tier?.image_generator && aiHelper ? [PictureGeneratorSection] : []),
     ] as any[];
-  }, [user?.tier?.image_generator]);
+  }, [user?.tier?.image_generator, aiHelper]);
   useEffect(() => {
     store.addPage({
       width: props.width || 540,

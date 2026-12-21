@@ -237,11 +237,13 @@ describe('CalendarService with Autumn', () => {
       existing: vi.fn().mockResolvedValue(new Map()), assertUnsaved: vi.fn(), pages: vi.fn().mockResolvedValue(new Map()),
       member: vi.fn(), save: vi.fn().mockResolvedValue({ posts: [{ id: 'p1' }] }),
     };
-    const plans = { claim: vi.fn().mockResolvedValue(ticket), confirm: vi.fn(), giveBack: vi.fn() };
+    const plans = {
+      claim: vi.fn().mockResolvedValue(ticket), retry: vi.fn().mockResolvedValue(undefined), confirm: vi.fn(), giveBack: vi.fn(),
+    };
     return { posts, calendar, plans, service: new CalendarService(posts as never, calendar as never, plans as never) };
   };
   const body = (type: string) => ({
-    type, date: '2026-12-22T10:00:00', tags: [], shortLink: false,
+    type, date: '2099-08-01T10:00:00', tags: [], shortLink: false,
     posts: [{ integration: { id: 'c1' }, group: 'g1', settings: {}, value: [{ id: 'v1', content: 'Hi', image: [] }] }],
   });
 
@@ -257,15 +259,22 @@ describe('CalendarService with Autumn', () => {
     expect(calendar.save.mock.calls[0][7]).toBeUndefined();
   });
 
-  it('counts a failed or published post given a new date, and not a move of a queued one', async () => {
+  it('counts a published post given a new date, and not a retry of a failed one or a move of a queued one', async () => {
     const { service, calendar, plans, posts } = make();
+    const stored = (state: string) => async (_o: string, _i: string, _d: string, _a: string, each: (p: unknown, w: unknown) => unknown) =>
+      each({ id: 'p1', state, parentPostId: null, integrationId: 'c1', creationMethod: 'WEB' }, vi.fn());
+    posts.changeDate.mockImplementationOnce(stored('PUBLISHED'));
     await service.changeDate(org, 'p1', '2026-12-23T10:00:00', 'schedule');
     expect(calendar.save.mock.calls[0][7]).toBe(ticket.track);
-    posts.changeDate.mockImplementationOnce(async (_o, _i, _d, _a, each) =>
-      each({ id: 'p1', state: 'QUEUE', parentPostId: null, integrationId: 'c1', creationMethod: 'WEB' }, vi.fn()));
     plans.claim.mockClear();
+    // A failed post used its place when it was first scheduled.
+    await service.changeDate(org, 'p1', '2026-12-23T10:00:00', 'schedule');
+    expect(plans.retry).toHaveBeenCalledExactlyOnceWith(org);
+    expect(calendar.save.mock.calls[1][7]).toBeUndefined();
+    posts.changeDate.mockImplementationOnce(stored('QUEUE'));
     await service.changeDate(org, 'p1', '2026-12-24T10:00:00', 'schedule');
     expect(plans.claim).not.toHaveBeenCalled();
+    expect(plans.retry).toHaveBeenCalledOnce();
   });
 });
 

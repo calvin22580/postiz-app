@@ -410,6 +410,7 @@ export const DecisionEverywhere: FC = () => {
   const decision = useDecisionModal();
   useEffect(() => {
     decisionModalEmitter.on('open', decision.open);
+    return () => { decisionModalEmitter.off('open', decision.open); }; // OURS (2026-12-21): stop listening when unmounted, so a remounted layout asks once and the signed-out dialog knows a modal manager is mounted
   }, []);
   return null;
 };
