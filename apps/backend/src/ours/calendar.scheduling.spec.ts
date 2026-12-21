@@ -1,6 +1,7 @@
 // OURS: run the signed-in routes, validation, scheduling loop and Prisma
 // repositories. Only the database, providers and background work are fakes.
 import 'reflect-metadata';
+import { HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import type { Organization, State } from '@prisma/client';
@@ -350,13 +351,38 @@ describe('signed-in calendar scheduling', () => {
 
   it('refunds a partly reserved batch before saving anything when only one slot is left', async () => {
     const app = setup(limit - 1);
+    // The marker lets the editor offer a retry with fewer channels at once.
     await expect(app.save(body('schedule', channel('one'), channel('two', 'b')))).rejects.toMatchObject({
-      status: 403, message: expect.stringContaining('fewer channels'),
+      status: 403, message: expect.stringContaining('fewer channels'), response: { calendarRefused: true },
     });
     expect(app.refund).toHaveBeenCalledExactlyOnceWith(org.id, { metric: 'postsScheduled', period: 'trial' });
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
     expect(app.used()).toBe(limit - 1);
+  });
+
+  it('marks a limit refusal before any write, with a free queued edit first or a single channel', async () => {
+    const app = setup(limit, stored('queued', 'QUEUE'));
+    for (const request of [body('schedule', channel('queued'), channel('new', 'b')), body('schedule', channel())]) {
+      await expect(app.save(request)).rejects.toMatchObject({
+        status: 403, message: expect.stringContaining('free trial'), response: { calendarRefused: true },
+      });
+    }
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.used()).toBe(limit);
+  });
+
+  it('never marks a refusal that follows another channel’s write', async () => {
+    const app = setup();
+    app.onWrite.mockImplementation((id) => {
+      if (id === 'two') throw new HttpException('Your plan allows two channel connections.', 403);
+    });
+    const failure = await app.save(body('schedule', channel('one'), channel('two', 'b'))).catch((error) => error);
+    expect(failure).toBeInstanceOf(HttpException);
+    expect(failure.getStatus()).toBe(403);
+    expect(failure.getResponse()).not.toMatchObject({ calendarRefused: true });
+    expect(app.rows.size).toBe(1);
   });
 
   it('rolls back the failing channel at a reply, keeps the committed channel and returns unused tickets', async () => {

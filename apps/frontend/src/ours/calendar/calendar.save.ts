@@ -92,6 +92,11 @@ export async function sendChannels(
           return { status: 'earlier', ids } as const;
         }
       }
+      // The server marks a plan limit refusal made before any write, which is
+      // safe to retry for any number of channels (calendar.service.ts).
+      if (response.status === 403 && result?.calendarRefused === true) {
+        return { status: 'refused', message: typeof result.message === 'string' ? result.message : '' } as const;
+      }
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.
       // The server marks a refusal made before any write (a time that has
