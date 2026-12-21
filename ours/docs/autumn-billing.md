@@ -21,6 +21,7 @@ All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
   invoices, and checkout, adding a card, cancelling and the billing page.
 - `outbox.ts`: usage on its way to Autumn.
 - `webhooks.ts`: Autumn's webhooks (step 6).
+- `reversals.ts`: refunds and disputes from Stripe's webhook (step 6).
 - `autumn.repository.ts`: the two tables below.
 
 ## A workspace's Autumn customer
@@ -94,8 +95,59 @@ To set it up on a side (test or live), add the endpoint in Autumn's dashboard
 as `OURS_AUTUMN_WEBHOOK_SECRET`. Send an example event from the endpoint's
 Testing tab to check it arrives.
 
-Refunds and disputes still come from Stripe's own webhook; making it end
-access through Autumn is the next part of step 6.
+## Refunds and disputes
+
+Autumn handles Stripe's subscription and invoice events itself. In `autumn`
+mode our Stripe webhook (`POST <backend>/ours/stripe/webhook`, signed with
+`OURS_STRIPE_WEBHOOK_SECRET`) only acts on `charge.refunded` and
+`charge.dispute.created`, `.funds_withdrawn` and `.closed`; other events are
+acknowledged and ignored. It reads Stripe with `OURS_STRIPE_SECRET_KEY`, which
+must be on the same side (test or live) as Autumn's key; a live Stripe key also
+needs `OURS_STRIPE_ALLOW_LIVE=true`. Without the webhook secret, or with keys
+on different sides, events are refused with a 500 so Stripe sends them again
+once it's fixed.
+
+Each event is traced, all read fresh from Stripe, from the charge to its Stripe
+customer and the invoice it paid. Autumn tags its Stripe customers with our
+organisation's id as `autumn_id`. Charges of other customers, or of workspaces
+without an `ours_autumn_customer` row, are ignored. A charge of a Stripe
+customer that has been deleted has lost that tag, so it is logged as an error
+("Billing review needed") for a person to check in Stripe. Each one is
+recorded once in `ours_billing_review` with provider `autumn`, the Stripe
+customer id as `externalId`, and emailed to `OURS_BILLING_REVIEW_EMAIL` (kinds
+as in `stripe-rollout.md`, "Billing review entries"). The entry is kept up to
+date: a second partial refund updates the amount, a dispute's new status
+updates the reason and is emailed again, a dispute lost after its entry was
+closed opens it again, and a won dispute closes the open dispute entry.
+
+After a full refund, or a dispute closed as lost, of the payment for
+Standard's current period (an invoice Autumn lists for Standard whose period
+ends when the plan's current period does, outside a trial), Standard is set to
+end at the close of that period (`cancel_end_of_cycle`), so the customer isn't
+charged again. Nothing here moves money. Autumn's immediate cancel would
+refund the unused part on top of the refund already made, so the customer
+keeps access until the period ends, unless the person who reads the review
+ends it sooner. Until step 7 brings limits to Autumn, there is no automatic
+hold on access. While that review entry is open, "Keep my plan" is refused.
+Stripe's own billing page can still take a cancellation back, so the person
+reviewing checks the plan in Autumn.
+
+The other outcomes:
+
+- Already ending, or no plan: nothing more to do.
+- Money for an earlier period: the plan is left alone and a person decides
+  (`renewal-not-stopped`, `earlier-period`, or `period-unknown` when the
+  invoice shows no period).
+- Not an invoice Autumn lists for Standard: a person decides (`unapplied`,
+  `not-a-standard-invoice`).
+- Autumn can't be read or won't cancel: a person is asked
+  (`renewal-not-stopped`, `cancel-failed`) and Stripe sends the event again.
+  A later try that works closes that entry (`stopped-on-retry`).
+- A partial refund, an inquiry, an open dispute and a won one are recorded
+  only.
+
+In Stripe, the webhook endpoint for this side then needs only those four
+events.
 
 ## The usage outbox
 
@@ -156,5 +208,5 @@ both endings in the rehearsal before going live.
 
 ## Not yet
 
-Refunds and disputes through Autumn (the rest of step 6), the switch of limits and paid AI to Autumn (step 7) and
+The switch of limits and paid AI to Autumn (step 7) and
 importing existing workspaces (step 8).

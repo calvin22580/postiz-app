@@ -483,11 +483,13 @@ describe('AutumnRepository', () => {
       updateMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0),
     };
     const organization = { findFirst: vi.fn() };
+    const reviews = { count: vi.fn().mockResolvedValue(0) };
     const repository = new AutumnRepository(
       { model: { oursAutumnCustomer: customers } } as never,
       { model: { oursUsageOutbox: outbox } } as never,
-      { model: { organization } } as never);
-    return { repository, customers, outbox, organization };
+      { model: { organization } } as never,
+      { model: { oursBillingReview: reviews } } as never);
+    return { repository, customers, outbox, organization, reviews };
   }
 
   it('never lets an older read of Autumn replace a newer one', async () => {

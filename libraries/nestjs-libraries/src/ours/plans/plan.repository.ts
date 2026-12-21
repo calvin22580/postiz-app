@@ -1030,6 +1030,51 @@ export class PlanRepository {
     return billingRevision;
   }
 
+  // OURS (2026-12-21): a refund or dispute while Autumn bills
+  // (autumn/reversals.ts). Kept once per provider object, as noteBillingReview,
+  // and brought up to date as it moves on: a second partial refund's running
+  // total, a dispute's new status (moved: announce it again), and a won
+  // dispute closes the open entry for it.
+  recordAutumnReversal(paymentProvider: string, note: BillingReviewNote, eventId?: string, now = new Date()) {
+    const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency } = note;
+    return this._transaction.model.$transaction(async (tx) => {
+      if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false };
+      const about = { organizationId: orgId, paymentProvider, externalId };
+      const { count: created } = await tx.oursBillingReview.createMany({
+        data: [{ ...about, kind, reference, reason, invoiceId, amount, currency, eventId }],
+        skipDuplicates: true,
+      });
+      await tx.oursBillingReview.updateMany({
+        where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
+      });
+      // A dispute lost after its entry was closed (evidence sent, say) opens
+      // it again: someone has to see it.
+      const { count: reopened } = kind === 'dispute' && reason === 'lost' ? await tx.oursBillingReview.updateMany({
+        where: { ...about, kind, reference, NOT: { reason } }, data: { reason, resolvedAt: null, resolution: null },
+      }) : { count: 0 };
+      const { count: moved } = await tx.oursBillingReview.updateMany({
+        where: { ...about, kind, reference, resolvedAt: null, NOT: { reason } }, data: { reason },
+      });
+      if (kind === 'dispute-won') {
+        await tx.oursBillingReview.updateMany({
+          where: { ...about, kind: 'dispute', reference, resolvedAt: null },
+          data: { resolvedAt: now, resolution: 'dispute-won' },
+        });
+      }
+      return { added: created === 1, moved: moved + reopened > 0 };
+    });
+  }
+
+  // OURS (2026-12-21): closes an open entry that has since been dealt with
+  // by the app itself (a renewal stopped on a later try).
+  async resolveBillingReview(paymentProvider: string, orgId: string, kind: string, reference: string,
+    reason: string, resolution: string, now = new Date()) {
+    await this._transaction.model.$transaction((tx) => tx.oursBillingReview.updateMany({
+      where: { organizationId: orgId, paymentProvider, kind, reference, reason, resolvedAt: null },
+      data: { resolvedAt: now, resolution },
+    }));
+  }
+
   // OURS (2026-12-18): keeps something a person must look at, once per
   // provider object (a repeat changes nothing). Only for an organisation
   // that has a plan row, and never under another organisation's entry.

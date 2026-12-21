@@ -42,6 +42,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     find: vi.fn().mockResolvedValue(row && { organizationId: org, planId: null, status: 'none', trialEndsAt: null,
       periodEnd: null, currency: 'gbp', trialFingerprint: null, ...row }),
     save: vi.fn().mockResolvedValue(undefined),
+    reversalHold: vi.fn().mockResolvedValue(false),
   };
   const customers = { create: vi.fn().mockResolvedValue(false) };
   return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
@@ -295,6 +296,15 @@ describe('AutumnSubscription changes', () => {
     await expect(subscription.cancel(org, true)).rejects.toMatchObject({ status: 409 });
     request.mockResolvedValue(reply(customer([paid()])));
     await expect(subscription.resume(org, true)).rejects.toMatchObject({ status: 409 });
+    expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+  });
+
+  it('won’t keep a plan that was set to end after a refund or a lost dispute', async () => {
+    const { subscription, repository } = service();
+    repository.reversalHold.mockResolvedValue(true);
+    request.mockResolvedValue(reply(customer([standard({ trial_ends_at: null, canceled_at: now })])));
+    await expect(subscription.resume(org, true)).rejects.toMatchObject({ status: 409 });
+    expect(repository.reversalHold).toHaveBeenCalledWith(org);
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });
 

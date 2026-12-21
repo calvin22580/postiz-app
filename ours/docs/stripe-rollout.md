@@ -335,6 +335,13 @@ the log line are still there.
 | `refund`, `partial-refund`, `dispute`, `dispute-inquiry`, `dispute-won` | Money going back, as recorded. | For information; a won dispute closes itself (`dispute-won`). |
 | `renewal-not-stopped` | After a full refund or lost dispute the subscription couldn't be cancelled (`cancel-failed`) or the money was for an earlier month (`earlier-period`). | Cancel the subscription in Stripe if it shouldn't renew. |
 
+While Autumn bills (`OURS_BILLING_MODE=autumn`), refunds and disputes are
+recorded the same way with provider `autumn` and the Stripe customer id
+(`cus_…`) in place of the subscription ([`autumn-billing.md`](autumn-billing.md),
+"Refunds and disputes"). There `renewal-not-stopped` means Autumn couldn't
+set Standard to end, and `unapplied` with `not-a-standard-invoice` means the
+money wasn't for a Standard invoice Autumn lists.
+
 To close an entry once handled, set `resolvedAt` to now and `resolution` to a
 short code saying what you did (for example `refunded`, `granted`,
 `cancelled-by-hand`, `no-action`), with Prisma Studio or a one-off Prisma
