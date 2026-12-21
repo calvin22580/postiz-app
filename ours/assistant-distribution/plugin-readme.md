@@ -8,7 +8,7 @@ The **kanosena-start** skill helps you review one draft at a time. This private 
 
 ## If you want to connect
 
-Use an invited account with AI assistants enabled. Check privately for an existing connection first. Stop on conflicting addresses or requests for client credentials. Sign in yourself. Check the domain, requesting app, return address, account and business. Only accept a local return if you just started connecting from that app on this computer. Keep confirmation prompts on. Never send passwords, keys, codes, tokens or settings to an assistant.
+Use a Kanosena account with AI assistants enabled. Check privately for an existing connection first. Stop on conflicting addresses or requests for client credentials. Sign in yourself. Check the domain, requesting app, return address, account and business. Only accept a local return if you just started connecting from that app on this computer. Keep confirmation prompts on. Never send passwords, keys, codes, tokens or settings to an assistant.
 
 Your assistant may request read and write access together. You choose what this connection gets. Check **Your choice** before you approve.
 
@@ -25,7 +25,7 @@ Earlier draft access needs fresh sign-in and explicit consent. Unchanged read-on
 
 If approval is uncertain or before reconnecting, open [AI assistants](https://app.kanosena.com/connect-claude) for this business. Under **Connected apps**, compare **Ref** and recorded permissions for entries with the same name. They don’t prove the connection works. Choose **Disconnect** for unwanted entries for this app. If they’re indistinguishable, disconnect all of those. Remove stale connections in the assistant too. Removing them there alone does not revoke access. Other connections, drafts and media remain. The app may retain shared data and work already started may finish.
 
-After approval, start a new session and refresh the tool list. Only `saveDraftsForReview` can save this draft. Never try an older tool or a scheduling tool instead. If it’s missing, sign-in fails, you decline, access is read-only, tools differ from your choices or there’s no suitable connected channel or active plan or trial, keep the draft in chat with tools off.
+After approval, start a new session and refresh the tool list. Only `saveDraftsForReview` can save this draft. Never use another Kanosena tool in its place. If it’s missing, sign-in fails, you decline, access is read-only, tools differ from your choices or there’s no suitable connected channel or the account can’t save now, keep the draft in chat with tools off.
 
 ## Review one draft
 

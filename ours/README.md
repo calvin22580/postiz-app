@@ -316,7 +316,7 @@ below, switches upstream's MCP routes off while it is on).
 
 <!-- OURS (2026-12-15): private connector 2 and plugin migration. -->
 
-[Private packages 0.1.5](assistant-distribution/README.md) require connector 2.0.0
+[Private packages 0.1.6](assistant-distribution/README.md) require connector 2.0.0
 for connected use. A package version or installed name does not establish access.
 Check the server, skill and fresh tool list together. If the save tool is missing,
 use supplied facts to leave a complete post in chat. Never try an older tool or

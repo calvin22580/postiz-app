@@ -13,7 +13,7 @@ For a first post, ask just what’s missing in one question, for example “What
 
 ## Explain access one step at a time, only on request
 
-Connected use requires Kanosena connector 2.0.0 and an invited account with AI assistants enabled. Never rely on an app name alone.
+Connected use requires Kanosena connector 2.0.0 and a Kanosena account with AI assistants enabled. Never rely on an app name alone.
 
 Use only `https://app.kanosena.com/api/connector` for the authorised business. Check for an existing or inherited match privately. Reuse only a verified match with the intended permissions. Stop on conflicts. Never install anything, start login, change settings or callbacks, use a relay, request or handle credentials or share configuration.
 
@@ -23,13 +23,13 @@ Use only `https://app.kanosena.com/api/connector` for the authorised business. C
 
 Earlier draft access needs fresh sign-in and explicit consent. Unchanged read-only access can continue. Reconnecting can add a connection and leave earlier permissions active. Each member manages their own connections. If uncertain or before reconnecting, check **AI assistants → Connected apps** for this business. For entries with the same name, compare **Ref** and recorded permissions. These don’t prove the connection works. Have the owner disconnect unwanted entries for this app, including all its indistinguishable entries if unsure. Remove stale connections in the assistant too. Other connections, drafts and media remain. The app may retain shared data and work already started may finish.
 
-After approval, start a new session and refresh the tool list. Check the actual tools against the owner’s choices. For saves alone, stop if `uploadFromUrlTool` or `deleteWaitingAssistantDraft` appears. Never infer permission from requested scopes. Only `saveDraftsForReview` can save this draft. Never try an older tool or a scheduling tool instead. If setup is unsupported, consent fails or is declined, access is read-only or unclear, tools differ or are missing, or there is no suitable connected channel or active plan or trial, keep the draft in chat. Say it was not saved. Use supplied facts only, without further calls or destination lookups.
+After approval, start a new session and refresh the tool list. Check the actual tools against the owner’s choices. For saves alone, stop if `uploadFromUrlTool` or `deleteWaitingAssistantDraft` appears. Never infer permission from requested scopes. Only `saveDraftsForReview` can save this draft. Never use another Kanosena tool in its place. If setup is unsupported, consent fails or is declined, access is read-only or unclear, tools differ or are missing, or there is no suitable connected channel or the account cannot save now, keep the draft in chat. Say it was not saved. Use supplied facts only, without further calls or destination lookups.
 
 ## Check before offering a save
 
 1. Use `integrationList` to verify the account and channel. Check `integrationSchema` with the returned platform for settings, length and required media. Local rules do not verify live posting permissions.
 2. Get permission before contacting a platform. For a required destination use only `listDiscordChannels` or `listPinterestBoards` where available, with the selected integration ID. Confirm the exact channel or board and ID. Never guess. Stop in chat if any requirement cannot be verified.
-3. Only on request, use `postsListTool` with UTC bounds for calendar previews or `mediaListTool` for existing files. Previews omit replies and attachments. A filename does not show image contents. Never upload, import or delete.
+3. Only on request, use `postsListTool` with UTC bounds for calendar previews with their attachments and replies, or `mediaListTool` for existing files. Previews can differ from the editor. A filename does not show image contents. Never upload, import or delete.
 4. Explain the effects before confirmation. Even without import, checks may fetch attachment URLs more than once. Shortening can send eligible URLs and the business ID to a configured service and create redirects that cannot be undone here, even on failure. Keep shortening off. Channel rules can still remove links. Saving can stop a running workflow with the saved post ID. It starts no publishing workflow.
 5. Show the exact wording, business, account, channel, destination, links and media (state none where absent), settings and suggested local date and time with time zone. Resolve ambiguity. Ask for explicit confirmation to save this one draft for review. Wait for the answer. Setup, consent and the initial request are separate from confirmation. Ask again after any change or new session.
 

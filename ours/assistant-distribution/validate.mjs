@@ -19,7 +19,7 @@ const { draftHandle } = require('../../apps/frontend/src/ours/connector/draft.li
 const firstRequest =
   'Write one useful social post in plain UK English. Show me the whole post in chat first.';
 const freshConsent = 'Earlier draft access needs fresh sign-in and explicit consent';
-const noFallback = 'Never try an older tool or a scheduling tool instead';
+const noFallback = 'Never use another Kanosena tool in its place';
 const oldNames = /integrationSchedulePostTool|deletePostTool/i;
 const url = 'https://app.kanosena.com/api/connector';
 const review = 'https://app.kanosena.com/connect-claude';
@@ -80,13 +80,13 @@ function checkListing(plugin) {
   for (const [key, max] of Object.entries({
     displayName: 30,
     shortDescription: 30,
-    longDescription: 4000,
+    longDescription: 2000, // OpenAI allows 4,000, Claude 2,000
     developerName: 80,
     category: 80,
   })) {
     assert.ok(ui[key]?.trim() && ui[key].length <= max, key);
   }
-  checkAccess(ui.longDescription);
+  checkPublicText(ui.longDescription);
   assert.equal(ui.developerName, plugin.author.name);
   assert.equal(ui.logo, './assets/kanosena.png');
   assert.equal(ui.composerIcon, ui.logo);
@@ -110,6 +110,8 @@ function checkListing(plugin) {
     'Chat only. Write one UK post using public facts I supply. No setup, tools or saves.'
   );
   const { onboardingSkill, publication, review } = plugin.extensions['com.openai'];
+  assert.equal(review.commerce, false);
+  assert.doesNotMatch(JSON.stringify(review), /\btrial\b/i);
   assert.equal(onboardingSkill, './skills/kanosena-start/SKILL.md');
   assert.ok(publication.release_notes.startsWith(plugin.version + ' '));
   for (const phrase of [
@@ -182,7 +184,23 @@ function checkListing(plugin) {
   checkReview(save);
 }
 
-// All three surfaces must describe the same permissions and recovery steps.
+// The directory page is read by people deciding whether to connect.
+function checkPublicText(text) {
+  for (const phrase of [
+    'With no ticks the connection is read-only',
+    'Saving drafts needs its own tick',
+    'each with a separate tick',
+    'cannot approve, schedule or publish',
+    'you need a Kanosena account',
+    'unpublished posts',
+    'disconnect at any time',
+  ])
+    assert.ok(text.includes(phrase), phrase);
+  // Neither directory wants offers, and OpenAI refuses prices and trials.
+  assert.doesNotMatch(text, /[£$€]|\b(?:trial|discount|free|price|pricing|subscribe|subscription|upgrade|MCP)\b/i);
+}
+
+// The skill and the readme must describe the same permissions and recovery steps.
 function checkAccess(text) {
   text = text.replaceAll('**', '').replaceAll('`', '');
   for (const phrase of [
@@ -358,7 +376,7 @@ export function checkFormats(files, validate) {
   });
   for (const plugin of [claude, portable, codex]) {
     assert.equal(plugin.name, 'kanosena');
-    assert.equal(plugin.version, '0.1.5');
+    assert.equal(plugin.version, '0.1.6');
     assert.equal(plugin.homepage, guide);
     assert.deepEqual(plugin.author, author);
     assert.equal(plugin.license, 'AGPL-3.0-only');

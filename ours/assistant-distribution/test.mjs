@@ -33,7 +33,7 @@ test('unexpected files and links never become part of the release', (t) => {
   writeFileSync(extra, 'surprise');
   assert.throws(() => verify(output, validators), /Unexpected file/);
   rmSync(extra);
-  writeFileSync(join(output, 'archives/kanosena-codex-0.1.5.zip'), 'changed');
+  writeFileSync(join(output, 'archives/kanosena-codex-0.1.6.zip'), 'changed');
   assert.throws(() => verify(output, validators), /Different content/);
 });
 
@@ -67,11 +67,11 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => value.extensions['com.openai'].review.test_cases.negative.pop(),
   ],
-  ['stale Codex release', manifest, (value) => (value.version = '0.1.4')],
+  ['stale Codex release', manifest, (value) => (value.version = '0.1.5')],
   [
     'stale Claude release',
     claude + '.claude-plugin/plugin.json',
-    (value) => (value.version = '0.1.4'),
+    (value) => (value.version = '0.1.5'),
   ],
   [
     'exclusive scheduling claim',
@@ -81,16 +81,30 @@ for (const [scenario, file, mutate] of [
         'Only the owner can schedule.'),
   ],
   [
-    'combined draft access in listing',
+    'missing read-only choice in listing',
     manifest,
     (value) =>
       (value.interface.longDescription = value.interface.longDescription.replace(
-        'Leave both optional extras off',
-        'Turn on all permissions'
+        'With no ticks the connection is read-only',
+        'Allow everything'
       )),
   ],
+  [
+    'publishing claim in listing',
+    manifest,
+    (value) =>
+      (value.interface.longDescription = value.interface.longDescription.replace(
+        'cannot approve, schedule or publish',
+        'can publish'
+      )),
+  ],
+  [
+    'trial offer in listing',
+    manifest,
+    (value) => (value.interface.longDescription += ' Start your free trial.'),
+  ],
   ['wrong portable release', portable + 'plugin.json', (value) => (value.version = '1.0.0')],
-  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.5')],
+  ['plugin version on server', 'registry/server.json', (value) => (value.version = '0.1.6')],
   ['altered Registry icon', 'registry/server.json', (value) => (value.icons[0].src += '?other')],
   ['wrong Registry guide', 'registry/server.json', (value) => (value.websiteUrl += '#private')],
   ['wrong portable guide', portable + 'plugin.json', (value) => (value.homepage += 'other/')],
@@ -151,7 +165,7 @@ for (const [scenario, file, mutate] of [
   ],
   ['wrong namespace', 'registry/server.json', (value) => (value.name = 'com.example/kanosena')],
   ['previous server version', 'registry/server.json', (value) => (value.version = '1.0.0')],
-  ['old portable package', portable + 'plugin.json', (value) => (value.version = '0.1.4')],
+  ['old portable package', portable + 'plugin.json', (value) => (value.version = '0.1.5')],
   [
     'obsolete save alias',
     manifest,
@@ -206,7 +220,7 @@ for (const [scenario, base, path, original, replacement] of [
     'call `saveDraftsForReview` once',
     'call another tool',
   ],
-  ['unsafe fallback', portable, 'README.md', 'Never try an older tool', 'Try an older tool'],
+  ['unsafe fallback', portable, 'README.md', 'Never use another Kanosena tool', 'Try another Kanosena tool'],
   [
     'incorrect deletion permission',
     claude,
