@@ -45,6 +45,7 @@ const body = (type: string, ...posts: ReturnType<typeof channel>[]) =>
 const stored = (id: string, state: State, parentPostId: string | null = null) => ({
   id, organizationId: org.id, state, group: id + '-group', integrationId: 'a', parentPostId, deletedAt: null as Date | null,
   creationMethod: 'WEB', updatedAt: new Date(0), integration: { providerIdentifier: 'sandbox' }, batchId: '',
+  publishDate: undefined as Date | undefined, // set by `dated`, and by saves
 });
 
 function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
