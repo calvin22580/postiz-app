@@ -40,7 +40,7 @@ it('publishes each guide with its own search details and links it from the site'
   expect(html('/channels/discord/').querySelector(`main a[href="${SCHEDULE_PATH}"]`)).toBeNull();
 });
 
-it('keeps the frozen app page and legal pages out of this change', () => {
+it('adds no guide links to the frozen app page or the legal pages', () => {
   for (const path of ['/app/', '/privacy/', '/terms/', '/data-deletion/']) {
     expect(read(path + 'index.html'), path).not.toContain('/guides/');
   }
@@ -59,6 +59,7 @@ it('lists the dates in order and works out the moving ones from their rules', ()
     }
   }
   const easter = on('Easter Sunday');
+  expect(easter).toBe('2027-03-28');
   expect(on('Pancake Day')).toBe(after(easter, -47));
   expect(on('Mothering Sunday')).toBe(after(easter, -21));
   expect(on('Good Friday')).toBe(after(easter, -2));
@@ -67,6 +68,25 @@ it('lists the dates in order and works out the moving ones from their rules', ()
   expect(['2027-05-03', '2027-05-31', '2027-08-02', '2027-08-30'].map(weekday)).toEqual([1, 1, 1, 1]);
   expect([on('Father’s Day'), on('Remembrance Sunday'), on('Small Business Saturday')]).toEqual(['2027-06-20', '2027-11-14', '2027-12-04']);
   expect([weekday(on('Father’s Day')), weekday(on('Remembrance Sunday')), weekday(on('Small Business Saturday'))]).toEqual([0, 0, 6]);
+});
+
+it('marks the bank holidays GOV.UK lists for each nation', () => {
+  const holidays = (nation: string) =>
+    days
+      .filter(({ where = '' }) => where === 'Bank holiday' || where === `Bank holiday in ${nation}` || (where === 'Bank holiday except in Scotland' && nation !== 'Scotland'))
+      .map((day) => day.iso.slice(5));
+  const england = ['01-01', '03-26', '03-29', '05-03', '05-31', '08-30', '12-27', '12-28'];
+  expect(holidays('England')).toEqual(england);
+  expect(holidays('Scotland')).toEqual(['01-01', '01-04', '03-26', '05-03', '05-31', '08-02', '11-30', '12-27', '12-28']);
+  expect(holidays('Northern Ireland')).toEqual([...england, '03-17', '07-12'].sort());
+  const spoken = england.map((day) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`2027-${day}`)));
+  const answer = html(CALENDAR_PATH).querySelector('#questions')!.textContent;
+  expect(answer).toContain(`they are ${spoken.slice(0, -1).join(', ')} and ${spoken.at(-1)}.`);
+});
+
+it('sends the bare guides address to the hub', () => {
+  expect(read('_redirects')).toMatch(/^\/guides \/social-media-for\/ 302$/m);
+  expect(read('_redirects')).toMatch(/^\/guides\/ \/social-media-for\/ 302$/m);
 });
 
 it('gives the same dates in the page, the calendar file and the spreadsheet', () => {

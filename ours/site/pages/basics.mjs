@@ -22,7 +22,7 @@ export const CALENDAR_FILE = 'uk-social-media-dates-2027';
 
 // Cards on the guides hub, in this order.
 export const basics = [
-  { path: CALENDAR_PATH, name: 'UK social media calendar 2027', short: 'Bank holidays, big days and tax deadlines, with a post idea for each. Free to download.' },
+  { path: CALENDAR_PATH, name: 'UK social media calendar 2027', short: 'Bank holidays, big days and key tax dates, with a post idea for each. Free to download.' },
   { path: SCHEDULE_PATH, name: 'How to schedule Facebook and Instagram posts', short: 'The free ways to do it, step by step, and the limits to know about.' },
   { path: TIMES_PATH, name: 'Best time to post in the UK', short: 'What three big studies say, where they disagree and how to find your own time.' },
 ];
@@ -72,7 +72,7 @@ export const months = [
     name: 'April',
     intro: 'Longer evenings and the new tax year. A good month for gardens, decorating and getting outdoor work booked in.',
     dates: [
-      { iso: '2027-04-06', name: 'New tax year', idea: 'Making Tax Digital for Income Tax now covers sole traders and landlords with qualifying income over £30,000. Bookkeepers can explain who’s affected.' },
+      { iso: '2027-04-06', name: 'New tax year', idea: 'Making Tax Digital for Income Tax now covers sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year. Bookkeepers can explain who’s affected.' },
       { iso: '2027-04-14', name: 'Vaisakhi', idea: 'Local processions can change parking and opening hours. Wish customers well if you’re part of it.' },
       { iso: '2027-04-21', name: 'Passover begins (evening)', idea: 'Food businesses can post what they’re making and their last order date.' },
       { iso: '2027-04-23', name: 'St George’s Day', where: 'England', idea: 'It’s a Friday. A themed special or a local event is enough.' },
@@ -109,7 +109,7 @@ export const months = [
   },
   {
     name: 'August',
-    intro: 'Holiday cover matters as much as offers. Tell people when you’re away and who to call.',
+    intro: 'Holiday cover matters as much as offers. Tell people when you’re away and who to call. Scotland’s exam results come out on a separate day.',
     dates: [
       { iso: '2027-08-02', name: 'Summer bank holiday', where: 'Bank holiday in Scotland', idea: 'Four weeks before the rest of the UK. Say so if you serve customers on both sides of the border.' },
       { iso: '2027-08-12', name: 'A level results day', where: 'England, Wales and Northern Ireland', idea: 'Congratulate a team member, or offer a table for the family. Ask before naming anyone.' },
@@ -224,8 +224,8 @@ export function calendarCsv() {
   const uk = (iso) => iso.split('-').reverse().join('/');
   const cell = (s) => `"${s.replace(/"/g, '""')}"`;
   return '\ufeff' + [
-    ['Date', 'Ends', 'What', 'Where', 'Post idea', 'Your post'],
-    ...days.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', d.name + (d.day ? ' (expected)' : ''), d.where ?? 'UK', d.idea, '']),
+    ['Date', 'Ends', 'What', 'Bank holiday or nation', 'Post idea', 'Your post'],
+    ...days.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', d.name + (d.day ? ' (expected)' : ''), d.where ?? '', d.idea, '']),
   ].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
@@ -267,7 +267,7 @@ function calendarPage(esc, { hubPath }) {
     path: CALENDAR_PATH,
     name: 'UK social media calendar 2027',
     title: 'UK social media calendar 2027: free download | Kanosena',
-    description: 'Every UK bank holiday, big day and tax deadline in 2027, with a post idea for each. Free calendar and spreadsheet for small businesses. No sign-up.',
+    description: 'Every UK bank holiday in 2027, plus big days and key Self Assessment dates, with a post idea for each. Free calendar and spreadsheet, no sign-up.',
     heroContent: `${hero(esc, {
       eyebrow: 'Free UK guide',
       h1Html: 'UK social media <span class="hl">calendar 2027</span>',
@@ -302,7 +302,7 @@ function calendarPage(esc, { hubPath }) {
         <h3>${m.name}</h3>
         <p>${esc(m.intro)}</p>${m.dates.length ? `
         <dl>
-          ${m.dates.map((d) => `<dt>${d.day ? '' : `<time datetime="${d.iso}">`}${esc(printed(d))}${d.day ? '' : '</time>'}</dt><dd><b>${esc(d.name)}</b>${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}<br>${esc(d.idea)}</dd>`).join('\n          ')}
+          ${m.dates.map((d) => `<dt>${d.day || d.end ? esc(printed(d)) : `<time datetime="${d.iso}">${esc(printed(d))}</time>`}</dt><dd><b>${esc(d.name)}</b>${d.where ? ` <span class="where">${esc(d.where)}</span>` : ''}<br>${esc(d.idea)}</dd>`).join('\n          ')}
         </dl>` : ''}
       </div>`).join('\n      ')}
       </div>
@@ -348,7 +348,7 @@ function schedulePage(esc, { accountsPath }) {
         <p>Start with the account you have. A personal Facebook profile is the one that trips people up.</p>
       </div>
       ${table(esc, 'Ways to schedule Facebook and Instagram posts', ['Option', 'Posts to', 'You need', 'How far ahead'], [
-        ['Meta Business Suite', 'Facebook Pages and Instagram', 'A Facebook Page. For Instagram, a business or creator account connected to it', 'From 20 minutes to about 29 days'],
+        ['Meta Business Suite', 'Facebook Pages and Instagram', 'A Facebook Page. For Instagram, a business or creator account connected to it', 'From 20 minutes to at least 29 days'],
         ['Instagram app', 'Instagram only', 'A public account', 'Up to 30 days, and 25 posts a day'],
         ['A scheduling tool', 'Facebook, Instagram and other platforms', 'A Facebook Page. For Instagram, a business or creator account', 'Depends on the tool'],
       ])}
@@ -356,9 +356,10 @@ function schedulePage(esc, { accountsPath }) {
         ['Schedule in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
         ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],
         ['Scheduling with Meta One (Meta)', 'https://www.meta.com/help/subscriptions/1931535524918664/'],
+        ['Business Suite’s 75-day limit (OneUp)', 'https://www.oneupapp.io/blog/schedule-facebook-and-instagram-posts-more-than-29-days-into-future'],
         ['Schedule Facebook posts (Hootsuite)', 'https://blog.hootsuite.com/how-to-schedule-facebook-posts/'],
         ['Schedule Instagram posts (Hootsuite)', 'https://blog.hootsuite.com/how-to-schedule-instagram-posts/'],
-      ])}. Meta’s paid Meta One plans can schedule further ahead in the Instagram app. Your own account shows the exact limit when you pick a date.</p>
+      ])}. Guides disagree on Business Suite’s limit: most say 29 days and some say 75. Some of Meta’s paid Meta One plans can schedule further ahead. Your own account shows the exact limit when you pick a date.</p>
     </div>
   </section>
 
@@ -428,11 +429,11 @@ function timesPage(esc, { hubPath }) {
     path: TIMES_PATH,
     name: 'Best time to post in the UK',
     title: 'Best time to post on Instagram and Facebook in the UK',
-    description: 'On Instagram, start with weekdays from 5pm to 7pm. For Facebook, the big studies disagree. Compare them by day and find your own best time.',
+    description: 'On Instagram, start with Monday to Wednesday, 5pm to 7pm. For Facebook, the big studies disagree. Compare them by day and find your own best time.',
     heroContent: `${hero(esc, {
       eyebrow: 'Free UK guide',
       h1Html: 'Best time to post on <span class="hl">Instagram and Facebook</span> in the UK',
-      lede: 'For Instagram, start with weekdays between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 6pm, because the big studies don’t agree. Then let your own customers settle it.',
+      lede: 'For Instagram, start with Monday to Wednesday between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 6pm, because the big studies don’t agree. Then let your own customers settle it.',
       ctas: `<a class="btn btn-butter" href="#instagram">See the times by day</a>
         <a class="btn btn-ghost" href="#test">Find your own time</a>`,
       small: `Studies checked on ${BASICS_CHECKED}.`,
@@ -441,7 +442,7 @@ function timesPage(esc, { hubPath }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Instagram, <span class="hl">day by day</span></h2>
-        <p>Early evening is where the studies overlap most, from Monday to Wednesday above all. Only Sprout Social’s figures are for the UK alone.</p>
+        <p>Early evening from Monday to Wednesday is where the studies overlap most. Later in the week they drift apart. Only Sprout Social’s figures are for the UK alone.</p>
       </div>
       ${table(esc, 'Best times to post on Instagram, by study', ['Day', 'Sprout Social (UK)', 'Buffer (worldwide)', 'Hootsuite (worldwide)'], [
         ['Monday', '5pm to 11pm', '7pm, 6pm, 8pm', '3pm to 9pm'],
@@ -476,7 +477,7 @@ function timesPage(esc, { hubPath }) {
         ['Buffer, Facebook', 'https://buffer.com/resources/best-time-to-post-on-facebook/'],
         ['Hootsuite, Instagram', 'https://blog.hootsuite.com/best-time-to-post-on-instagram'],
         ['Hootsuite, Facebook', 'https://blog.hootsuite.com/best-time-to-post-on-facebook/'],
-      ])}. Buffer and Hootsuite adjust their times so they apply in your local time. Sprout Social lists GMT and suggests BST in summer, so use the time on your clock. Each company studied posts linked to its own customers or tools, so yours may differ.</p>
+      ])}. Buffer and Hootsuite adjust their times so they apply in your local time. Sprout Social lists GMT and suggests BST in summer, so use the time on your clock. Each study has its own mix of businesses, so yours may differ.</p>
     </div>
   </section>
 
@@ -484,7 +485,7 @@ function timesPage(esc, { hubPath }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Start with <span class="hl">what you want</span></h2>
-        <p>These studies count likes, comments and shares. You probably want bookings and calls. These starting points are our suggestions, based on when people make each choice.</p>
+        <p>These studies measure engagement, such as likes, comments and shares. You probably want bookings and calls. These starting points are our suggestions, based on when people make each choice.</p>
       </div>
       <ul class="helps">
         <li><b>Today’s lunch or a free slot</b><span>Mid-morning, while people can still change their plans.</span></li>
