@@ -43,6 +43,12 @@ describe('dialogs (R05-011)', () => {
     await open(h('p', null, 'Add Channel'), { askClose: false });
     expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
   });
+
+  it('draws a ring round the close button when the keyboard reaches it (R06 retest)', async () => {
+    await open(h('p', null, 'Add Channel'), { askClose: false });
+    // global.scss removes every outline, a ring is a box shadow
+    expect(screen.getByRole('button', { name: 'Close' }).className).toContain('focus-visible:ring-2');
+  });
 });
 
 describe('the desktop date picker in Create Post (R05-007)', () => {

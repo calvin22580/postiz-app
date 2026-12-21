@@ -1,0 +1,53 @@
+// OURS (2026-12-21): what a screen reader says for a post on the phone's Month
+// view (QA R06-001). There the card (components/launches/calendar.tsx) shows
+// only the channel's picture, its text is hidden, so two posts on one channel
+// sounded the same. This adds, for screen readers only and only where that
+// text is hidden, a short excerpt with the post's day and time in the owner's
+// time zone and clock. Every other view already reads the card's own text.
+import { FC } from 'react';
+import type { Dayjs } from 'dayjs';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
+import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
+
+// enough words to tell two posts apart, short enough to listen to
+const EXCERPT_LENGTH = 40;
+
+// the post's text without markup, cut at a word near the limit; counted in
+// characters as people see them, so an emoji or an accent is never split
+export const postExcerpt = (content: string, max = EXCERPT_LENGTH) => {
+  const text = stripHtmlValidation('none', content || '', false, true, false)
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(text);
+  if (chars.length <= max) {
+    return text;
+  }
+  const cut = chars.slice(0, max).join('');
+  const space = cut.lastIndexOf(' ');
+  return (space > cut.length / 2 ? cut.slice(0, space) : cut).trimEnd() + '…';
+};
+
+export const PhoneMonthPostName: FC<{
+  display: string;
+  // the day of the Month cell the card is in: a repeating post's own day
+  date: Dayjs;
+  post: { content: string; publishDate: string | Date; state?: string };
+}> = ({ display, date, post }) => {
+  const t = useT();
+  if (display !== 'month') {
+    return null;
+  }
+  const us = isUSCitizen();
+  const excerpt = postExcerpt(post.content) || t('no_content', 'no content');
+  const day = date.format(us ? 'dddd, MMMM D' : 'dddd D MMMM');
+  const time = fromUtc(post.publishDate).format(us ? 'hh:mm A' : 'HH:mm');
+  return (
+    // hidden where the card's own text shows (desktop), read but not drawn
+    // where it doesn't (phones)
+    <span className="sr-only hidden mobile:block" data-testid="phone-month-post-name">
+      {`${post.state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}${excerpt}, ${day}, ${time}`}
+    </span>
+  );
+};

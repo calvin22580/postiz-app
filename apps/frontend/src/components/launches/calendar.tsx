@@ -75,6 +75,7 @@ import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.ma
 import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
+import { PhoneMonthPostName } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -1483,7 +1484,7 @@ export const CalendarItem: FC<{
               isBeforeNow && brandMark && '!grayscale'
             )}
             src={post.integration.picture! || '/no-picture.jpg'}
-            alt={post.integration.name} // OURS (2026-12-21): the channel's name is part of the post's name (QA R05-013)
+            alt={channel?.name || post.integration.name} // OURS (2026-12-21): the channel's current name is part of the post's name (QA R05-013, R06-002)
           />
           <PlatformIcon
             identifier={post.integration?.providerIdentifier}
@@ -1499,6 +1500,7 @@ export const CalendarItem: FC<{
             )}
           />
         </div>
+        <PhoneMonthPostName display={display} date={date} post={post} />{/* OURS (2026-12-21): an excerpt, day and time where only the picture shows (QA R06-001) */}
         <div
           className={clsx(
             'w-full flex-1 flex flex-col min-h-[40px]',

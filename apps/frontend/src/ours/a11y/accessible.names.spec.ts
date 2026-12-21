@@ -37,7 +37,7 @@ import { Textarea } from '@gitroom/react/form/textarea';
 import { fieldLabelProps } from './field.label';
 import { oursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
 import { DatePicker, DatePickerPanel } from '@gitroom/frontend/components/launches/helpers/date.picker';
-import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { newDayjs, setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import EmailNotificationsComponent from '@gitroom/frontend/components/settings/email-notifications.component';
 import { UpDownArrow } from '@gitroom/frontend/components/launches/up.down.arrow';
 import { TagsComponentInner } from '@gitroom/frontend/components/launches/tags.component';
@@ -46,6 +46,7 @@ import { SelectCurrent } from '@gitroom/frontend/components/new-launch/select.cu
 import { MediaSettingsSection } from '@gitroom/frontend/components/new-launch/media.settings.section';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { CalendarItem } from '@gitroom/frontend/components/launches/calendar';
+import { OnboardingModal } from '@gitroom/frontend/components/onboarding/onboarding.modal';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
@@ -334,5 +335,79 @@ describe('List cards (R05-013)', () => {
     render(h(DndProvider, { backend: HTML5Backend, children: h('div', null, card(post('a', 'Kite A')), card(post('b', 'Kite B'))) }));
     expect(screen.getByRole('button', { name: /Kite A.*Trial pair 1/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Kite B.*Trial pair 1/ })).toBeTruthy();
+  });
+});
+
+describe('calendar cards after a rename, and on the phone Month view (R06-002, R06-001)', () => {
+  beforeEach(() => {
+    storage();
+    // the owner's own time zone, not the machine's: Kathmandu is UTC+5:45
+    setUserTimezone('Asia/Kathmandu');
+  });
+  afterEach(() => {
+    setUserTimezone(null);
+    vi.unstubAllGlobals();
+  });
+  // the post keeps the name the channel had when it was connected; the
+  // channel list has the owner's current name for it
+  const post = (id: string, content: string, publishDate: string) => ({
+    id, group: id, content, publishDate, state: 'QUEUE', tags: [], creationMethod: 'UNKNOWN',
+    intervalInDays: null, releaseURL: null, releaseId: null,
+    integration: { id: 'kite', name: 'Sandbox · Plum A', providerIdentifier: 'sandbox', picture: '' },
+  }) as any;
+  const channels = [{ id: 'kite', name: 'Blue Kiln', identifier: 'sandbox', picture: '', time: [] }] as any;
+  const card = (p: any, display: string, date: string, integrations = channels) => h(CalendarItem, {
+    date: newDayjs(date), isBeforeNow: false, editPost: vi.fn(), duplicatePost: vi.fn(),
+    deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), integrations, state: p.state,
+    display, showTime: display === 'day', post: p,
+  } as any);
+  const renderCards = (...cards: any[]) =>
+    render(h(DndProvider, { backend: HTML5Backend, children: h('div', null, ...cards) }));
+
+  it.each(['day', 'week', 'month'])('names the %s card after the channel as it is called now', (display) => {
+    renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T11:40:00.000Z'), display, '2026-12-22 11:40:00'));
+    const button = screen.getByRole('button', { name: /Blue Kiln/ });
+    expect(button.textContent).not.toContain('Plum A');
+    expect(screen.getByRole('img', { name: 'Blue Kiln' })).toBeTruthy();
+  });
+
+  it('keeps the stored name when the channel is not in the list', () => {
+    renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T11:40:00.000Z'), 'day', '2026-12-22 11:40:00', []));
+    expect(screen.getByRole('img', { name: 'Sandbox · Plum A' })).toBeTruthy();
+  });
+
+  it('gives two Month posts on one channel an excerpt, day and time each', () => {
+    renderCards(
+      card(post('p1', '<p>Blue 🌊 مرحبا</p>', '2026-12-22T02:00:00.000Z'), 'month', '2026-12-22 00:00:00'),
+      card({ ...post('p2', '<p>Nepal midnight 🌑 and a much longer caption that goes on</p>', '2026-12-23T18:25:00.000Z'), state: 'DRAFT' }, 'month', '2026-12-24 00:00:00'));
+    const names = screen.getAllByTestId('phone-month-post-name').map((el) => el.textContent);
+    expect(names).toEqual([
+      'Blue 🌊 مرحبا, Tuesday 22 December, 07:45',
+      'Draft: Nepal midnight 🌑 and a much longer…, Thursday 24 December, 00:10',
+    ]);
+    // read on phones only, where the card's text is hidden
+    expect(screen.getAllByTestId('phone-month-post-name')[0].className).toBe('sr-only hidden mobile:block');
+    expect(screen.getByRole('button', { name: /Blue Kiln.*Blue 🌊 مرحبا, Tuesday 22 December, 07:45/ })).toBeTruthy();
+  });
+
+  it('adds nothing outside the Month view, which reads the card\'s own text', () => {
+    renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T11:40:00.000Z'), 'week', '2026-12-22 11:00:00'));
+    expect(screen.queryByTestId('phone-month-post-name')).toBeNull();
+  });
+
+  it('uses the 12-hour clock for an owner who chose it', () => {
+    localStorage.setItem('isUS', 'US');
+    setUserTimezone('Europe/London');
+    renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T19:05:00.000Z'), 'month', '2026-12-22 00:00:00'));
+    expect(screen.getByTestId('phone-month-post-name').textContent).toBe('Name check, Tuesday, December 22, 07:05 PM');
+  });
+});
+
+describe('the first Connect Channels dialog (R05-011)', () => {
+  it('names its close button and gives it a visible keyboard focus', async () => {
+    render(h(OnboardingModal, { onClose: vi.fn() }));
+    const close = screen.getAllByRole('button')[0];
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    expect(close.className).toContain('focus-visible:ring-2');
   });
 });

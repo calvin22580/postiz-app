@@ -231,7 +231,7 @@ export const Component: FC<{
                 modal.withCloseButton ? (
                   <div className="cursor-pointer">
                     <button
-                      className="outline-none absolute end-[20px] top-[20px] mobile:end-[12px] mobile:top-[12px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa"
+                      className="outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary absolute end-[20px] top-[20px] mobile:end-[12px] mobile:top-[12px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa" // OURS (2026-12-21): a visible keyboard focus (QA R05-011)
                       type="button"
                       onClick={closeModalFunction}
                       aria-label={t('close', 'Close')} // OURS (2026-12-21): named for screen readers (QA R05-011)
