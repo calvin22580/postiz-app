@@ -91,6 +91,7 @@ const reply = () => ({ cookie: vi.fn() }) as never;
 
 beforeEach(() => {
   vi.stubEnv('OURS_PUBLIC_TRIAL_X', undefined);
+  vi.stubEnv('OURS_RESTRICTED_PROVIDERS', '');
 });
 
 afterEach(() => {
