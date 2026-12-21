@@ -135,7 +135,7 @@ describe('AutumnSubscription.overview', () => {
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
     expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19' });
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
   });
 
   it('never shows the card or invoices to someone who is not an admin', async () => {

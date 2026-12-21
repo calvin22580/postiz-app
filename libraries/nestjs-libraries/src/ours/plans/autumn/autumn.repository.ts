@@ -84,14 +84,34 @@ export class AutumnRepository {
     }
   }
 
-  async save(organizationId: string, plan: AutumnPlanState, now = new Date()) {
+  // readAt: when Autumn was read. The plan screen, a webhook and the daily
+  // check can read Autumn at the same moment, so an older read never
+  // replaces a newer one, whichever is saved last.
+  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()) {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
-      periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: now, attempts: 0,
+      periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt, attempts: 0,
     };
-    await this.customers.model.oursAutumnCustomer.upsert({
-      where: { organizationId }, create: { organizationId, ...data }, update: data, select: { id: true },
+    const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
     });
+    if (count) return;
+    try {
+      await this.customers.model.oursAutumnCustomer.create({ data: { organizationId, ...data }, select: { id: true } });
+    } catch (e) {
+      // the row exists and holds a newer read
+      if (!isUniqueClash(e)) throw e;
+    }
+  }
+
+  // Ready workspaces not read from Autumn since `before`, oldest first: the
+  // daily check catches anything a webhook missed.
+  async staleReady(before: Date, take = 20) {
+    const rows = await this.customers.model.oursAutumnCustomer.findMany({
+      where: { state: 'ready', syncedAt: { lt: before } },
+      orderBy: { syncedAt: 'asc' }, take, select: { organizationId: true },
+    });
+    return rows.map((row) => row.organizationId);
   }
 
   // The business name and the owner's email address: what the privacy

@@ -4,7 +4,7 @@ Kanosena is moving checkout, plans, free trials and usage to
 [Autumn](https://useautumn.com), with Stripe still taking the money. The plan
 of 20/12/2026 does it in steps, each behind `OURS_BILLING_MODE=autumn`, which
 is off on the live site until the switch. This page describes what exists so
-far (steps 4 and 5). The pricing itself is in `ours/autumn/` (step 3).
+far (steps 4 to 6). The pricing itself is in `ours/autumn/` (step 3).
 
 ## What runs
 
@@ -20,6 +20,7 @@ All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
 - `subscription.ts`: the plan screen (step 5): the plan, the saved card,
   invoices, and checkout, adding a card, cancelling and the billing page.
 - `outbox.ts`: usage on its way to Autumn.
+- `webhooks.ts`: Autumn's webhooks (step 6).
 - `autumn.repository.ts`: the two tables below.
 
 ## A workspace's Autumn customer
@@ -57,8 +58,40 @@ their row later in the move (the plan screen, and the import of step 8).
 (`trialing`, `active`, `past_due`, `canceling` or `none`), trial end, period
 end, currency and each feature's granted and remaining balance. Autumn is the
 source of truth; the copy lets posting carry on when Autumn can't be reached.
-`AutumnCustomers.sync` refreshes it; later steps call it from the plan
-screen, Autumn's webhooks and a nightly check.
+`AutumnCustomers.sync` refreshes it. The plan screen, Autumn's webhooks and
+the daily check call it.
+
+Each save records when Autumn was read (`syncedAt`). A save from an older
+read than the one already saved is dropped, so two reads at the same moment
+can't leave the older plan in the copy.
+
+The daily check is part of the minute sweep: up to 20 ready workspaces a
+minute whose copy is over a day old are read again, so a missed webhook is
+put right within a day.
+
+## Autumn's webhooks
+
+Autumn sends `billing.updated`, `balances.limit_reached` and
+`balances.limit_restored` to `POST <backend>/ours/autumn/webhook` (public app
+path `https://app.kanosena.com/api/ours/autumn/webhook`). No sign-in: each
+delivery is signed through Svix, and checked against
+`OURS_AUTUMN_WEBHOOK_SECRET` (the endpoint's `whsec_…` signing secret) using
+Svix's documented method, within 5 minutes of its timestamp.
+
+An event only says which workspace changed. Its plan is then read from Autumn
+itself, so a replayed, late or out-of-order event can't put an old plan in
+the copy. Events for customers that aren't ready workspaces of ours, and other
+event types, are acknowledged and ignored. If Autumn can't be read, the
+answer is 500 and Autumn (Svix) sends the event again later. Outside
+`autumn` mode the route answers 404.
+
+To set it up on a side (test or live), add the endpoint in Autumn's dashboard
+(Developer, Webhooks) with those three events, then store its signing secret
+as `OURS_AUTUMN_WEBHOOK_SECRET`. Send an example event from the endpoint's
+Testing tab to check it arrives.
+
+Refunds and disputes still come from Stripe's own webhook; making it end
+access through Autumn is the next part of step 6.
 
 ## The usage outbox
 
@@ -119,5 +152,5 @@ both endings in the rehearsal before going live.
 
 ## Not yet
 
-Autumn's webhooks (step 6), the switch of limits and paid AI to Autumn (step 7) and
+Refunds and disputes through Autumn (the rest of step 6), the switch of limits and paid AI to Autumn (step 7) and
 importing existing workspaces (step 8).

@@ -21,6 +21,7 @@ import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasona
 import { SeasonalRepository } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.repository';
 import { PlanController } from '@gitroom/backend/ours/plan.controller';
 import { StripeWebhookController } from '@gitroom/backend/ours/stripe.webhook.controller';
+import { AutumnWebhookController } from '@gitroom/backend/ours/autumn.webhook.controller';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { ChannelLimitGuard } from '@gitroom/backend/ours/channel.limit.guard';
 import { PerformanceController } from '@gitroom/backend/ours/performance.controller';
@@ -37,6 +38,7 @@ import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/cus
 import { AutumnOutbox } from '@gitroom/nestjs-libraries/ours/plans/autumn/outbox';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
+import { AutumnWebhooks } from '@gitroom/nestjs-libraries/ours/plans/autumn/webhooks';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
@@ -78,10 +80,11 @@ const authenticatedController = [
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
-// No sign-in: callers prove who they are another way (Stripe signs its
-// webhooks)
+// No sign-in: callers prove who they are another way (Stripe and Autumn sign
+// their webhooks)
 const publicController = [
   StripeWebhookController,
+  AutumnWebhookController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -120,6 +123,7 @@ const publicController = [
     AutumnOutbox,
     AutumnRepository,
     AutumnSubscription,
+    AutumnWebhooks,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,

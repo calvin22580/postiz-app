@@ -159,10 +159,11 @@ export class AutumnSubscription {
     try {
       const row = await this.repository.find(organizationId);
       if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
+      const readAt = new Date();
       const customer = await autumn.billingCustomer(organizationId);
       const redirect = await work(customer, planState(customer));
       // Off to Stripe: nothing has changed yet, so no second read.
-      if (redirect) return { ...(await this.fresh(organizationId, canManage, customer)), redirect };
+      if (redirect) return { ...(await this.fresh(organizationId, canManage, { customer, readAt })), redirect };
       try {
         return await this.fresh(organizationId, canManage);
       } catch (e) {
@@ -178,12 +179,13 @@ export class AutumnSubscription {
   // Reads Autumn (unless just read) and saves the plan to the local copy.
   // Cards and invoices are only read for admins.
   private async fresh(
-    organizationId: string, canManage: boolean, read?: AutumnBillingCustomer
+    organizationId: string, canManage: boolean, read?: { customer: AutumnBillingCustomer; readAt: Date }
   ): Promise<AutumnPlanView> {
+    const readAt = read?.readAt ?? new Date();
     const customer: AutumnCustomer | AutumnBillingCustomer =
-      read ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
+      read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const plan = planState(customer);
-    await this.repository.save(organizationId, plan);
+    await this.repository.save(organizationId, plan, readAt);
     const view = this.view(organizationId, canManage, plan.status, plan);
     view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
     if (canManage && 'payment_methods' in customer) {
