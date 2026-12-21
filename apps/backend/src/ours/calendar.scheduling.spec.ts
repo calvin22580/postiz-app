@@ -276,13 +276,11 @@ describe('signed-in calendar scheduling', () => {
     for (const request of [
       body('schedule', channel()), body('schedule', channel('editor-id')), body('now', channel()),
       body('update', channel('unsaved')), body('schedule', channel('draft')),
-      body('now', channel('failed')), body('schedule', channel('live')),
+      body('schedule', channel('live')), body('schedule', channel('failed', 'b')),
     ]) {
       await expect(app.save(request)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('free trial') });
     }
-    for (const id of ['failed', 'live']) {
-      await expect(app.move(id)).rejects.toMatchObject({ status: 403, response: { planLimit: 'calendar-retry' } });
-    }
+    await expect(app.move('live')).rejects.toMatchObject({ status: 403, response: { planLimit: 'calendar-retry' } });
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
     expect(app.used()).toBe(limit);
@@ -363,14 +361,43 @@ describe('signed-in calendar scheduling', () => {
     expect(app.used()).toBe(type === 'draft' ? 1 : 2);
   });
 
-  it('counts draft approval and genuine retries once, then treats a second move as a queued edit', async () => {
+  it('counts draft approval and republishing once, then treats a second move as a queued edit', async () => {
     const app = setup(0, stored('draft', 'DRAFT'), stored('error', 'ERROR'), stored('published', 'PUBLISHED'));
     await app.save(body('schedule', channel('draft')));
     await app.save(body('now', channel('error')));
     await app.move('published');
     await app.move('published');
-    expect(app.used()).toBe(3);
+    expect(app.used()).toBe(2);
     expect([...app.rows.values()].every((p) => p.state === 'QUEUE')).toBe(true);
+  });
+
+  it('retries a failed post on the same channel without using another place, even at the limit', async () => {
+    const app = setup(limit, stored('failed', 'ERROR'), stored('moved', 'ERROR'), stored('again', 'ERROR'));
+    await app.save(body('schedule', channel('failed', 'a', 'new-comment')));
+    await app.move('moved');
+    await app.save(body('now', channel('again')));
+    expect(['failed', 'moved', 'again'].map((id) => app.rows.get(id)?.state)).toEqual(['QUEUE', 'QUEUE', 'QUEUE']);
+    expect(app.workflow).toHaveBeenCalledTimes(3);
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.used()).toBe(limit);
+  });
+
+  it('still counts a failed post moved to another channel and refuses failed retries once the trial ends', async () => {
+    const app = setup(0, stored('failed', 'ERROR'), stored('moved', 'ERROR'));
+    await app.save(body('schedule', channel('failed', 'b')));
+    expect(app.used()).toBe(1);
+    // The trial ends after the guard has let the retry through.
+    const validate = app.posts.validatePosts.bind(app.posts);
+    vi.spyOn(app.posts, 'validatePosts').mockImplementationOnce(async (...args) => {
+      app.plan.trialEndsAt = new Date(0);
+      return validate(...args);
+    });
+    await expect(app.save(body('schedule', channel('moved')))).rejects.toThrow('free trial ended');
+    expect(app.onWrite).toHaveBeenCalledTimes(1);
+    await expect(app.move('moved')).rejects.toMatchObject({ status: 403, response: { planLimit: 'calendar-retry' } });
+    await expect(app.save(body('schedule', channel('moved')))).rejects.toThrow('free trial ended');
+    expect(app.rows.get('moved')?.state).toBe('ERROR');
+    expect(app.used()).toBe(1);
   });
 
   it('does not mistake another channel, a reply or another organisation for a queued edit', async () => {
@@ -431,8 +458,8 @@ describe('signed-in calendar scheduling', () => {
     expect(app.used()).toBe(1);
   });
 
-  it('never refunds a committed retry if the following comment cleanup fails', async () => {
-    const app = setup(0, stored('failed', 'ERROR'));
+  it('never refunds a committed republish if the following comment cleanup fails', async () => {
+    const app = setup(0, stored('failed', 'PUBLISHED'));
     vi.spyOn(app.posts, 'detachStaleAnchors').mockRejectedValueOnce(new Error('cleanup failed'));
     await expect(app.save(body('schedule', channel('failed'), channel('two', 'b')))).rejects.toThrow('cleanup failed');
     expect(app.rows.get('failed')?.state).toBe('QUEUE');
@@ -440,15 +467,16 @@ describe('signed-in calendar scheduling', () => {
     expect(app.refund).toHaveBeenCalledTimes(1);
   });
 
-  it('does not claim for bad input and refunds a retry whose date write fails', async () => {
-    const app = setup(0, stored('failed', 'ERROR'));
+  it('does not claim for bad input and refunds a republish whose date write fails', async () => {
+    const app = setup(0, stored('failed', 'PUBLISHED'));
     const invalid = body('schedule', channel());
     invalid.posts[0].value[0].content = '';
     await expect(app.save(invalid)).rejects.toMatchObject({ status: 400 });
     expect(app.usage.updateMany).not.toHaveBeenCalled();
     app.onWrite.mockImplementationOnce(() => { throw new Error('date failed'); });
     await expect(app.move('failed')).rejects.toThrow('date failed');
-    expect(app.rows.get('failed')?.state).toBe('ERROR');
+    expect(app.rows.get('failed')?.state).toBe('PUBLISHED');
+    expect(app.refund).toHaveBeenCalledOnce();
     expect(app.used()).toBe(0);
     expect(app.workflow).not.toHaveBeenCalled();
   });
@@ -508,7 +536,7 @@ describe('signed-in calendar scheduling', () => {
   });
 
   it('allows only one of several concurrent attempts for the last slot', async () => {
-    const app = setup(limit - 1, stored('retry', 'ERROR'));
+    const app = setup(limit - 1, stored('retry', 'PUBLISHED'));
     const results = await Promise.allSettled([
       app.save(body('schedule', channel('one'))), app.save(body('now', channel('two'))), app.move('retry'),
     ]);
@@ -538,7 +566,7 @@ describe('signed-in calendar scheduling', () => {
   });
 
   it('returns the ticket when a concurrent write aborts the channel transaction', async () => {
-    const app = setup(0, stored('failed', 'ERROR'));
+    const app = setup(0, stored('failed', 'PUBLISHED'));
     app.onWrite.mockImplementationOnce(() => { throw Object.assign(new Error('write conflict'), { code: 'P2034' }); });
     await expect(app.move('failed')).rejects.toMatchObject({ status: 409 });
     expect(app.refund).toHaveBeenCalledOnce();
