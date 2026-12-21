@@ -44,6 +44,7 @@ import { ReviewAskBanner } from '@gitroom/frontend/components/launches/review.as
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
+import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 
 export const SVGLine = () => {
   return (
@@ -472,7 +473,7 @@ export const MenuComponent: FC<
           integration.disabled && 'opacity-50'
         )}
       >
-        {integration.name}
+        <SandboxChannelName name={integration.name} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}
       </div>
       <Menu
         canChangeProfilePicture={integration.changeProfilePicture}
