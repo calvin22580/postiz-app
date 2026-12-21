@@ -1,6 +1,6 @@
 // OURS: Cloudflare Worker that fronts the app container.
 //
-// - Every request goes to one container instance (named "app") through its
+// - Every request goes to one container instance, in the EU, through its
 //   Durable Object.
 // - Requests to any host other than FRONTEND_URL's are redirected to it.
 // - The visitor's address reaches the app only as Cloudflare saw it
@@ -21,10 +21,13 @@ import { withSecurityHeaders } from './headers';
 import { containerUrl, isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
 
-// Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
-// instance without a container (ctx.container undefined) even after
-// redeploys, so the app now runs in a fresh instance.
-const INSTANCE_NAME = 'app-2';
+// OURS (2026-12-21): an instance stays where it was first created, and 'app-2'
+// was created in the US while the database is in London, so every query crossed
+// the Atlantic (about 75 ms). 'app-3' is created in the EU jurisdiction, which
+// its container follows. `wrangler dev` has no jurisdictions, so it can't run this.
+// ('app' was dropped on 20/11/2026: a settings-API edit left it without a container.)
+const INSTANCE_NAME = 'app-3';
+const OLD_INSTANCE_NAME = 'app-2';
 const PORT = 5000;
 // Longer than the 1-minute cron, so the container never idles out between ticks.
 const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
@@ -96,8 +99,8 @@ export class AppContainer extends DurableObject<Env> {
     }
   }
 
-  // Called every minute by the cron trigger.
-  async keepAlive(): Promise<void> {
+  // Called every minute by the cron trigger. True once the app answers.
+  async keepAlive(): Promise<boolean> {
     const container = this.ctx.container;
     if (!container) {
       throw new Error('No container is attached to this Durable Object instance');
@@ -106,15 +109,31 @@ export class AppContainer extends DurableObject<Env> {
     const startedWith = await this.ctx.storage.get<string>('fingerprint');
     if (container.running && startedWith !== current) {
       console.log('New image or settings deployed, replacing the running container');
-      this.stopping ??= this.stop(container).finally(() => {
-        this.stopping = undefined;
-      });
-      await this.stopping;
+      await this.retire();
     }
     // Start (or confirm) in the background, so the cron call returns quickly.
     this.ctx.waitUntil(
       this.ensureReady().catch((err: unknown) => console.error('Keep-alive start failed', err))
     );
+    return this.ready;
+  }
+
+  isReady(): boolean {
+    return this.ready && !!this.ctx.container?.running;
+  }
+
+  isRunning(): boolean {
+    return !!this.ctx.container?.running;
+  }
+
+  // Stops the container, if one is running.
+  async retire(): Promise<void> {
+    const container = this.ctx.container;
+    if (!container?.running) return;
+    this.stopping ??= this.stop(container).finally(() => {
+      this.stopping = undefined;
+    });
+    await this.stopping;
   }
 
   // Asks the app to stop and lets posts it is publishing finish. A publish cut
@@ -256,6 +275,27 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
   });
 }
 
+const currentApp = (env: Env) =>
+  env.APP.jurisdiction('eu').getByName(INSTANCE_NAME, { locationHint: 'weur' });
+const oldApp = (env: Env) => env.APP.getByName(OLD_INSTANCE_NAME);
+
+// The old instance serves visitors until the one in the EU is ready, which each
+// Worker isolate asks about until it has seen it once. This, OLD_INSTANCE_NAME
+// and the retiring in scheduled() can go once 'app-2' has stopped.
+let moved = false;
+async function servingApp(env: Env) {
+  moved ||= await currentApp(env).isReady();
+  return !moved && (await oldApp(env).isRunning()) ? oldApp(env) : currentApp(env);
+}
+
+async function tick(env: Env): Promise<void> {
+  // Asked first, because the call also keeps the old container awake, and the
+  // posts it sends on time, for as long as the new one can't start.
+  const oldRunning = await oldApp(env).isRunning();
+  const ready = await currentApp(env).keepAlive();
+  if (oldRunning && ready) await oldApp(env).retire();
+}
+
 // Any other host on this Worker (the old app.steadylamp.com address) gets a
 // permanent redirect to the same path on FRONTEND_URL. 308 keeps the method.
 function redirectToCanonical(request: Request, env: Env): Response | undefined {
@@ -306,12 +346,12 @@ export default {
         (isHiddenPath(request) ? notFound() : undefined) ??
         (await cachedAsset(
           request,
-          () => env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request))),
+          async () => (await servingApp(env)).fetch(withVisitorAddress(withCountry(request))),
           (promise) => ctx.waitUntil(promise)
         ))
     );
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(env.APP.getByName(INSTANCE_NAME).keepAlive());
+    ctx.waitUntil(tick(env));
   },
 } satisfies ExportedHandler<Env>;
