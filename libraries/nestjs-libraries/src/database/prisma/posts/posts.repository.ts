@@ -438,6 +438,7 @@ export class PostsRepository {
           releaseURL: true,
           releaseId: true,
           state: true,
+          error: true, // OURS (2026-12-21): List gives a failed post's reason (QA R07-002), curated below
           intervalInDays: true,
           group: true,
           creationMethod: true,
@@ -465,7 +466,7 @@ export class PostsRepository {
     ]);
 
     return {
-      posts,
+      posts: posts.map((row) => ({ ...row, error: row.state === 'ERROR' ? this.curatedError(row.error, row.integration) : null })), // OURS (2026-12-21): only the curated text, as on the calendar
       total,
       page,
       limit,

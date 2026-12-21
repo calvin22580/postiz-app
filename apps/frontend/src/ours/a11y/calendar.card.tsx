@@ -51,3 +51,36 @@ export const PhoneMonthPostName: FC<{
     </span>
   );
 };
+
+// OURS (2026-12-21): a failed post says so in its name, with the reason (QA
+// R07-002). The card shows the failure only as a red ring and a "!" whose
+// reason appears on hover, which a keyboard or screen reader never reaches.
+// The reason is the same curated text as that hover (the server sends only
+// curated text, never the raw failure), read first so it isn't missed.
+export const failedPostName = (
+  t: ReturnType<typeof useT>,
+  error?: string | null
+) => {
+  const reason = (
+    error ||
+    t('post_failed_reason', 'An error occurred while publishing this post')
+  ).trim();
+  return `${t('post_failed', 'Failed')}: ${reason}${
+    /[.!?]$/.test(reason) ? '' : '.'
+  }`;
+};
+
+export const FailedPostName: FC<{ state?: string; error?: string | null }> = ({
+  state,
+  error,
+}) => {
+  const t = useT();
+  if (state !== 'ERROR') {
+    return null;
+  }
+  return (
+    <span className="sr-only" data-testid="failed-post-name">
+      {failedPostName(t, error) + ' '}
+    </span>
+  );
+};

@@ -75,7 +75,7 @@ import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.ma
 import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
-import { PhoneMonthPostName } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are
+import { FailedPostName, PhoneMonthPostName } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -1467,6 +1467,7 @@ export const CalendarItem: FC<{
           isBeforeNow && !brandMark && '!grayscale'
         )}
       >
+        <FailedPostName state={state} error={post.error} />{/* OURS (2026-12-21): a failed post's name starts with "Failed" and the reason (QA R07-002) */}
         {/* a past post is grayed out as a whole, a brand mark can't be: its
             avatar, text and time are instead (see isBrandMark). It is also
             bigger than this avatar, so it sits under it and not on it (above

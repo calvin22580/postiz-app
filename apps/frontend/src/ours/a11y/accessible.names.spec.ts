@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // OURS (2026-12-21): accessible names and keyboard access from QA round 5
 // (R05-001, 002, 003, 006, 007, 008, 010, 011, 012, 013), on the real components.
+// OURS (2026-12-21): and the failed state of a calendar card (R07-002).
 import { createElement as h } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -422,6 +423,45 @@ describe('calendar cards after a rename, and on the phone Month view (R06-002, R
     setUserTimezone('Europe/London');
     renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T19:05:00.000Z'), 'month', '2026-12-22 00:00:00'));
     expect(screen.getByTestId('phone-month-post-name').textContent).toBe('Name check, Tuesday, December 22, 07:05 PM');
+  });
+});
+
+describe('failed posts say so, with the reason (R07-002)', () => {
+  beforeEach(storage);
+  afterEach(() => vi.unstubAllGlobals());
+  const reason = "We couldn't post to Sandbox because your Blue Loom channel is disabled.";
+  const post = (state: string, error: string | null) => ({
+    id: 'p1', group: 'p1', content: '<p>Loom test retry</p>', publishDate: '2026-12-22T16:07:00.000Z',
+    state, error, tags: [], creationMethod: 'UNKNOWN', intervalInDays: null, releaseURL: null, releaseId: null,
+    integration: { id: 'loom', name: 'Blue Loom', providerIdentifier: 'sandbox', picture: '' },
+  }) as any;
+  const card = (p: any, display = 'day') => h(CalendarItem, {
+    date: newDayjs('2026-12-22 16:07:00'), isBeforeNow: false, editPost: vi.fn(), duplicatePost: vi.fn(),
+    deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), integrations: [], state: p.state,
+    display, showTime: display === 'day', post: p,
+  } as any);
+  const renderCard = (c: any) => render(h(DndProvider, { backend: HTML5Backend, children: c }));
+
+  it.each(['day', 'week', 'month'])("starts the %s card's name with Failed and the hover's reason", (display) => {
+    renderCard(card(post('ERROR', reason), display));
+    const button = screen.getByRole('button', { name: /Blue Loom/ });
+    expect(button.textContent!.startsWith(`Failed: ${reason} `)).toBe(true);
+    // the same text as the "!" badge's hover
+    expect(document.querySelector('[data-tooltip-content]')!.getAttribute('data-tooltip-content')).toBe(reason);
+  });
+
+  it('says it failed when there is no curated reason, ending the sentence once', () => {
+    renderCard(card(post('ERROR', null)));
+    expect(screen.getByTestId('failed-post-name').textContent).toBe('Failed: An error occurred while publishing this post. ');
+    cleanup();
+    renderCard(card(post('ERROR', 'Text is too long')));
+    expect(screen.getByTestId('failed-post-name').textContent).toBe('Failed: Text is too long. ');
+  });
+
+  it('adds nothing to a post that has not failed', () => {
+    renderCard(card(post('QUEUE', null)));
+    expect(screen.queryByTestId('failed-post-name')).toBeNull();
+    expect(screen.getByRole('button', { name: /Blue Loom/ }).textContent).not.toContain('Failed');
   });
 });
 
