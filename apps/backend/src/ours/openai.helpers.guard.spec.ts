@@ -1,6 +1,7 @@
 // OURS: OpenAiHelpersGuard against the real NestJS route metadata of
-// upstream's CopilotController, MediaController, PostsController and
-// PublicIntegrationsController. Offline
+// upstream's CopilotController, MediaController, PostsController,
+// PublicIntegrationsController, AutopostController, ThirdPartyController and
+// ClippingController. Offline
 // only: no database, OpenAI or network calls. The keys below are made up.
 import 'reflect-metadata';
 import { HttpException, type Type } from '@nestjs/common';
@@ -38,11 +39,24 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => (
 vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
 vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
 vi.mock('sharp', () => ({ default: vi.fn() }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service', () => ({
+  AutopostService: class {},
+}));
+vi.mock('@gitroom/backend/services/auth/permissions/permissions.service', () => ({
+  PermissionsService: class {},
+}));
+vi.mock('@gitroom/nestjs-libraries/3rdparties/thirdparty.manager', () => ({ ThirdPartyManager: class {} }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/clipping/clipping.service', () => ({
+  ClippingService: class {},
+}));
 
 import { CopilotController } from '@gitroom/backend/api/routes/copilot.controller';
 import { MediaController } from '@gitroom/backend/api/routes/media.controller';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PublicIntegrationsController } from '@gitroom/backend/public-api/routes/v1/public.integrations.controller';
+import { AutopostController } from '@gitroom/backend/api/routes/autopost.controller';
+import { ThirdPartyController } from '@gitroom/backend/api/routes/third-party.controller';
+import { ClippingController } from '@gitroom/backend/api/routes/clipping.controller';
 import {
   OPENAI_HELPERS_OFF_MESSAGE,
   openAiHelpersOn,
@@ -55,8 +69,9 @@ const ctx = (
   controller: Type<unknown>,
   handler: (...args: any[]) => unknown,
   method = 'POST',
-  body?: Record<string, unknown>
-) => new ExecutionContextHost([{ method, body }], controller, handler);
+  body?: Record<string, unknown>,
+  params?: Record<string, string>
+) => new ExecutionContextHost([{ method, body, params }], controller, handler);
 
 const refusal = (context: ExecutionContextHost) => {
   try {
@@ -71,6 +86,9 @@ const copilot = CopilotController.prototype;
 const media = MediaController.prototype;
 const posts = PostsController.prototype;
 const publicApi = PublicIntegrationsController.prototype;
+const autopost = AutopostController.prototype;
+const thirdParty = ThirdPartyController.prototype;
+const clipping = ClippingController.prototype;
 
 // Both routes that start a video, in the app and in the public API
 const videoRoutes: [string, Type<unknown>, (...args: any[]) => unknown][] = [
@@ -87,7 +105,27 @@ const openAiRoutes: [string, Type<unknown>, (...args: any[]) => unknown][] = [
   ['POST /media/generate-image-with-prompt', MediaController, media.generateImageFromText],
   ['POST /posts/generator', PostsController, posts.generatePosts],
   ['POST /posts/separate-posts', PostsController, posts.separatePosts],
+  ['POST /clipping', ClippingController, clipping.startClipping],
+  ['POST /public/v1/clipping', PublicIntegrationsController, publicApi.startClipping],
 ];
+
+// Saving an autopost: creating (POST) and editing (PUT)
+const autopostRoutes: [string, (...args: any[]) => unknown, string][] = [
+  ['POST /autopost', autopost.createAutopost, 'POST'],
+  ['PUT /autopost/:id', autopost.updateAutopost, 'PUT'],
+];
+const autopostBody = (generateContent: boolean, addPicture: boolean) => ({
+  title: 'Blog',
+  url: 'https://example.com/feed.xml',
+  content: 'New on the blog',
+  onSlot: true,
+  syncLast: false,
+  active: true,
+  generateContent,
+  addPicture,
+  integrations: [],
+});
+const voice = { id: 'made-up-id', functionName: 'generateVoice' };
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -127,6 +165,65 @@ describe('OpenAiHelpersGuard', () => {
     expect(guard.canActivate(ctx(MediaController, media.getMedia, 'GET'))).toBe(true);
     expect(guard.canActivate(ctx(PostsController, posts.createPost))).toBe(true);
     expect(guard.canActivate(ctx(PostsController, posts.deletePost, 'DELETE'))).toBe(true);
+    // listing clips
+    expect(guard.canActivate(ctx(ClippingController, clipping.getClippings, 'GET'))).toBe(true);
+    expect(guard.canActivate(ctx(PublicIntegrationsController, publicApi.getClippings, 'GET'))).toBe(true);
+  });
+
+  it.each(autopostRoutes)('answers 503 for %s with an AI option without a key', (_name, handler, method) => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    for (const body of [autopostBody(true, false), autopostBody(false, true), autopostBody(true, true)]) {
+      const error = refusal(ctx(AutopostController, handler, method, body));
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(503);
+      expect((error as HttpException).message).toBe(OPENAI_HELPERS_OFF_MESSAGE);
+    }
+  });
+
+  it.each(autopostRoutes)('leaves %s with both AI options off alone without a key', (_name, handler, method) => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    expect(guard.canActivate(ctx(AutopostController, handler, method, autopostBody(false, false)))).toBe(true);
+  });
+
+  it.each(autopostRoutes)('leaves %s with an AI option to upstream with a key', (_name, handler, method) => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-made-up');
+    expect(guard.canActivate(ctx(AutopostController, handler, method, autopostBody(true, true)))).toBe(true);
+  });
+
+  it('leaves the other Auto Post routes alone without a key', () => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    const body = autopostBody(true, true);
+    expect(guard.canActivate(ctx(AutopostController, autopost.getAutoposts, 'GET'))).toBe(true);
+    expect(guard.canActivate(ctx(AutopostController, autopost.deleteAutopost, 'DELETE'))).toBe(true);
+    expect(guard.canActivate(ctx(AutopostController, autopost.changeActive, 'POST', { active: true }))).toBe(true);
+    expect(guard.canActivate(ctx(AutopostController, autopost.sendWebhook))).toBe(true);
+    // the AI fields on a route that is not saving an autopost
+    expect(guard.canActivate(ctx(PostsController, posts.createPost, 'POST', body))).toBe(true);
+    expect(guard.canActivate(ctx(AutopostController, autopost.createAutopost, 'PUT', body))).toBe(true);
+  });
+
+  it('answers 503 for HeyGen\'s Generate Voice without a key', () => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    const error = refusal(ctx(ThirdPartyController, thirdParty.callFunction, 'POST', { text: 'Hello' }, voice));
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(503);
+    expect((error as HttpException).message).toBe(OPENAI_HELPERS_OFF_MESSAGE);
+  });
+
+  it('leaves HeyGen\'s Generate Voice to upstream with a key', () => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-made-up');
+    expect(guard.canActivate(ctx(ThirdPartyController, thirdParty.callFunction, 'POST', { text: 'Hello' }, voice))).toBe(true);
+  });
+
+  it('leaves the other third-party functions and routes alone without a key', () => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    for (const functionName of ['voices', 'avatars', 'listMedia']) {
+      expect(
+        guard.canActivate(ctx(ThirdPartyController, thirdParty.callFunction, 'POST', {}, { id: 'made-up-id', functionName }))
+      ).toBe(true);
+    }
+    expect(guard.canActivate(ctx(ThirdPartyController, thirdParty.generate, 'POST', {}, { id: 'made-up-id' }))).toBe(true);
+    expect(guard.canActivate(ctx(ThirdPartyController, thirdParty.getThirdPartyList, 'GET'))).toBe(true);
   });
 
   it('ignores a matching path under another method or controller', () => {

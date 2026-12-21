@@ -1,6 +1,7 @@
 'use client';
 
 import { needsSaveWarning } from '@gitroom/frontend/ours/autopost/autopost.save'; // OURS (2026-12-16): avoid duplicate save warnings
+import { useAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI content by default without OPENAI_API_KEY
 import React, { FC, Fragment, useCallback, useMemo, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import useSWR from 'swr';
@@ -173,6 +174,7 @@ export const AddOrEditWebhook: FC<{
   const t = useT();
   const options = getOptions(t);
   const optionsChoose = getOptionsChoose(t);
+  const aiHelper = useAiHelper(); // OURS (2026-12-21): the API refuses AI autoposts without a key
   const [allIntegrations, setAllIntegrations] = useState(
     (JSON.parse(data?.integrations || '[]')?.length || 0) > 0
       ? options[1]
@@ -196,7 +198,7 @@ export const AddOrEditWebhook: FC<{
       // eslint-disable-next-line no-prototype-builtins
       generateContent: data?.hasOwnProperty?.('generateContent')
         ? data?.generateContent
-        : true,
+        : aiHelper, // OURS (2026-12-21): was `true`
       integrations: JSON.parse(data?.integrations || '[]') || [],
     },
   });

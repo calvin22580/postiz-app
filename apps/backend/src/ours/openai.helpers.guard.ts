@@ -4,7 +4,8 @@
 // image routes sent the owner's prompt to OpenAI with a dummy key, which
 // failed. Registered as a global guard in ours.module.ts, so no upstream file
 // changes. With a key set, every route keeps upstream's behaviour. The video
-// routes are refused only for the one video type that calls OpenAI.
+// routes, Auto Post and the HeyGen functions are refused only for the request
+// that calls OpenAI.
 import {
   CanActivate,
   ExecutionContext,
@@ -28,6 +29,10 @@ const OPENAI_ROUTES: Record<string, string[]> = {
   '/media': ['/generate-image', '/generate-image-with-prompt'],
   // the post generator and "separate posts"
   '/posts': ['/generator', '/separate-posts'],
+  // clipping, whose clips are picked by OpenAI. Upstream's clippingEnabled()
+  // counts a key of only spaces as set; this keeps it off like the rest.
+  '/clipping': ['/'],
+  '/public/v1': ['/clipping'],
 };
 
 // "Image Text Slides" writes its slides with OpenAI (images.slides.ts). Its
@@ -39,6 +44,17 @@ const VIDEO_ROUTES: Record<string, string[]> = {
   '/public/v1': ['/generate-video'],
 };
 
+// Auto Post's "Autogenerate content" and "Generate Picture?" options: once
+// saved, the autopost writes its posts and pictures with OpenAI in the
+// background (autopost.service.ts), so saving one is refused. An autopost
+// with both options off passes. Creating is a POST, editing a PUT.
+const AUTOPOST_ROUTES: Record<string, string> = { POST: '/', PUT: '/:id' };
+
+// HeyGen's "Generate Voice From My Post Text" reads the post's text out with
+// OpenAI (heygen.provider.ts). HeyGen's other functions pass.
+const THIRD_PARTY_FUNCTION = '/function/:id/:functionName';
+const OPENAI_FUNCTIONS = ['generateVoice'];
+
 @Injectable()
 export class OpenAiHelpersGuard implements CanActivate {
   constructor(private _reflector: Reflector) {}
@@ -48,15 +64,21 @@ export class OpenAiHelpersGuard implements CanActivate {
       return true;
     }
     const request: Request = context.switchToHttp().getRequest();
-    if (request.method !== 'POST') {
-      return true;
-    }
     const controller = this._reflector.get(PATH_METADATA, context.getClass());
     const route = this._reflector.get(PATH_METADATA, context.getHandler());
+    const post = request.method === 'POST';
     const callsOpenAi =
-      OPENAI_ROUTES[controller]?.includes(route) ||
-      (request.body?.type === OPENAI_VIDEO_TYPE &&
-        VIDEO_ROUTES[controller]?.includes(route));
+      (post && OPENAI_ROUTES[controller]?.includes(route)) ||
+      (post &&
+        request.body?.type === OPENAI_VIDEO_TYPE &&
+        VIDEO_ROUTES[controller]?.includes(route)) ||
+      (post &&
+        controller === '/third-party' &&
+        route === THIRD_PARTY_FUNCTION &&
+        OPENAI_FUNCTIONS.includes(request.params?.functionName)) ||
+      (controller === '/autopost' &&
+        AUTOPOST_ROUTES[request.method] === route &&
+        Boolean(request.body?.generateContent || request.body?.addPicture));
     if (callsOpenAi && !openAiHelpersOn()) {
       throw new ServiceUnavailableException(OPENAI_HELPERS_OFF_MESSAGE);
     }
