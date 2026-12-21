@@ -1,6 +1,7 @@
 'use client';
 
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
+import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
 import React, {
   FC,
   Fragment,
@@ -860,6 +861,8 @@ export const CalendarColumn: FC<{
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
       if (post?.creationMethod === 'MCP') return; // OURS (2026-12-15): only the editor checks the opened version
+      const dropDate = () => calendarDropDate(props.getDate, display, post && postDates.get(post)); // OURS (2026-12-21): a month cell keeps the post's time of day
+      let getDate = dropDate(); // OURS (2026-12-21)
       let action: 'schedule' | 'update' = 'schedule';
 
       // Check if post is already published or queued in the past
@@ -927,6 +930,9 @@ export const CalendarColumn: FC<{
           return;
         }
         action = whatToDo;
+        const checked = await recheckDropDate(getDate, dropDate, display, t); // OURS (2026-12-21): a kept time may pass while the question is open
+        if (!checked) return; // OURS (2026-12-21)
+        getDate = checked; // OURS (2026-12-21)
       }
 
       if (!item.interval && action === 'update') { // OURS (2026-12-12): wait for the saved date before showing a reschedule

@@ -14,6 +14,7 @@ const ui = vi.hoisted(() => ({
   request: vi.fn(),
   reload: vi.fn(),
   move: vi.fn(),
+  display: 'week',
   rows: [] as { id: string; state: string; publishDate: string; creationMethod?: string }[],
 }));
 vi.mock('react-dnd', () => ({
@@ -25,7 +26,7 @@ vi.mock('react-dnd', () => ({
 vi.mock('@gitroom/frontend/components/launches/calendar.context', () => ({
   useCalendar: () => ({
     integrations: [] as never[],
-    display: 'week',
+    display: ui.display,
     posts: ui.rows,
     currentHour: dayjs.utc('2030-01-01'),
     postDates: new Map(ui.rows.map((p) => [p, dayjs.utc(p.publishDate)])),
@@ -63,6 +64,7 @@ const original = '2030-01-10T10:00:00';
 const destination = dayjs.utc('2030-01-12T11:00:00');
 beforeEach(() => {
   vi.clearAllMocks();
+  ui.display = 'week';
   ui.reload.mockImplementation(() => ui.rows);
 });
 afterEach(cleanup);
@@ -107,4 +109,15 @@ it('ignores a stale assistant drop before showing a move or calling the date rou
   expect(ui.request).not.toHaveBeenCalled();
   expect(ui.move).not.toHaveBeenCalled();
   expect(ui.reload).not.toHaveBeenCalled();
+});
+
+it('keeps the time of day when a post moves to another day of the month view', async () => {
+  ui.display = 'month';
+  ui.rows = [{ id: 'post', state: 'QUEUE', publishDate: original }];
+  ui.request.mockResolvedValue({ status: 200 });
+  render(createElement(CalendarColumn, { getDate: dayjs.utc('2030-01-12').endOf('day') }));
+  await ui.drop({ id: 'post' });
+  expect(ui.request).toHaveBeenCalledWith('/posts/post/date', {
+    method: 'PUT', body: JSON.stringify({ date: '2030-01-12T10:00:00', action: 'schedule' }),
+  });
 });

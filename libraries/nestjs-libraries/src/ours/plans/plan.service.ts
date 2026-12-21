@@ -453,6 +453,15 @@ export class PlanService {
     }
   }
 
+  // Scheduling a failed post again. It used its place when it was first
+  // scheduled, so only check that the plan still allows new posts. The
+  // scheduler test records every write in its own ledger, so it claims.
+  async retry(orgId: string, now: Date = new Date()): Promise<UsageTicket | undefined> {
+    if (selected(orgId)) return this.claim(orgId, 'postsScheduled', now);
+    await this.assertActive(orgId, now);
+    return undefined;
+  }
+
   private async claimUnit(orgId: string, metric: MeteredKey, now: Date): Promise<UsageTicket> {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);

@@ -1,0 +1,67 @@
+{
+  "libraries/react-shared-libraries/src/translation/locales/en/translation.json": [
+    ["publishing, and analyzing — all in one place.", "publishing, and analysing — all in one place."],
+    ["We have send you an email with a link to reset your password.", "We have sent you an email with a link to reset your password."],
+    ["We successfully reset your password. You can now login with your", "Your password has been changed. You can now log in with your new password."],
+    ["Your video will be labeled", "Your video will be labelled"],
+    ["Your subscription will be canceled at", "Your subscription will be cancelled at"],
+    ["Tag Color", "Tag Colour"],
+    ["Enable color picker", "Enable colour picker"],
+    ["Cancel the color picker", "Cancel the colour picker"],
+    ["will lose access to your organization until you move", "will lose access to your organisation until you move"],
+    ["exit global editing and customize the post for this channel", "exit global editing and customise the post for this channel"],
+    ["Please ask an admin of your organization.", "Please ask an admin of your organisation."],
+    ["\"label_select_organization\": \"Select organization\"", "\"label_select_organization\": \"Select organisation\""],
+    ["\"organization\": \"Organization\"", "\"organization\": \"Organisation\""]
+  ],
+  "apps/frontend/src/components/approved-apps/approved-apps.component.tsx": [
+    ["Applications you have authorized to access your Postiz account.", "Applications you have authorised to access your Postiz account."],
+    ["'Authorized on'", "'Authorised on'"]
+  ],
+  "apps/frontend/src/components/settings/delete-account.component.tsx": [
+    ["Your account, organizations, channels and posts will be deleted and the additional team members will be removed from your organization.", "Your account, organisations, channels and posts will be deleted and the additional team members will be removed from your organisation."],
+    ["Your account, organizations, channels and posts will be deleted. This action", "Your account, organisations, channels and posts will be deleted. This action"],
+    ["Your account, organizations and channels will be deleted permanently", "Your account, organisations and channels will be deleted permanently"]
+  ],
+  "apps/frontend/src/components/billing/faq.component.tsx": [
+    ["including all your organizations, channels and posts.", "including all your organisations, channels and posts."]
+  ],
+  "apps/frontend/src/components/billing/main.billing.component.tsx": [
+    ["'Subscription set to canceled successfully'", "'Subscription set to cancelled successfully'"]
+  ],
+  "apps/frontend/src/components/layout/layout.context.tsx": [
+    ["the super admin of the organization can end the trial and pay.", "the super admin of the organisation can end the trial and pay."],
+    ["Please ask an admin of your organization.", "Please ask an admin of your organisation."]
+  ],
+  "apps/frontend/src/components/layout/pre-condition.component.tsx": [
+    ["the super admin of the organization can end the trial", "the super admin of the organisation can end the trial"]
+  ],
+  "apps/frontend/src/components/new-launch/providers/facebook/facebook.provider.tsx": [
+    ["Unofficial list: the colors shown are approximate", "Unofficial list: the colours shown are approximate"]
+  ],
+  "apps/frontend/src/components/new-launch/providers/instagram/instagram.audio.tsx": [
+    ["are labeled \"Original audio\" under your account.", "are labelled \"Original audio\" under your account."]
+  ],
+  "apps/frontend/src/components/new-launch/providers/pinterest/pinterest.provider.tsx": [
+    ["label=\"Select Pin Color\"", "translationKey=\"label_select_pin_color\" label=\"Select Pin Colour\""]
+  ],
+  "apps/frontend/src/components/new-launch/providers/twitch/twitch.provider.tsx": [
+    ["label=\"Announcement Color\"", "translationKey=\"label_announcement_color\" label=\"Announcement Colour\""]
+  ],
+  "apps/frontend/src/components/media/new.uploader.tsx": [
+    ["'Could not optimize the file, the original will be used'", "'Could not optimise the file, the original will be used'"]
+  ],
+  "apps/frontend/src/components/oauth/authorize.component.tsx": [
+    ["'Failed to process authorization'", "'Failed to process authorisation'"],
+    ["Authorization Error", "Authorisation Error"],
+    ["Access will be granted to the organization{' '}", "Access will be granted to the organisation{' '}"],
+    ["Authorize\n                  </button>", "Authorise\n                  </button>"]
+  ],
+  "apps/frontend/src/components/developer/developer.component.tsx": [
+    ["revoke all user authorizations. This action cannot be undone.", "revoke all user authorisations. This action cannot be undone."],
+    ["let other Postiz users authorize your product to post on their behalf.", "let other Postiz users authorise your product to post on their behalf."]
+  ],
+  "apps/frontend/src/components/public-api/public.component.tsx": [
+    ["Your users will authorize your app via OAuth2,", "Your users will authorise your app via OAuth2,"]
+  ]
+}
