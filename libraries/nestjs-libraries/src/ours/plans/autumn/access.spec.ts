@@ -206,10 +206,10 @@ describe('CalendarRepository.save', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
 
-  it('replays the count with a transaction that is retried', async () => {
+  it('counts nothing when a save without a member clashes, and doesn’t replay it', async () => {
     const { Prisma } = await import('@prisma/client');
     const clash = new Prisma.PrismaClientKnownRequestError('retry', { code: 'P2034', clientVersion: 'test' });
-    // the retry path needs a member and an edit; without them a clash is a conflict, and nothing is counted
+    // the count is written in the rolled-back transaction, so it goes with it
     let runs = 0;
     const repo = new CalendarRepository(null as never, {
       model: { $transaction: async (work: (t: unknown) => unknown) => { runs++; await work({}); throw clash; } },
@@ -284,7 +284,10 @@ describe('Writes checked again as they commit, with Autumn', () => {
         update: vi.fn().mockResolvedValue(row),
       },
       oursPlanSubscription: { findUnique: vi.fn().mockResolvedValue(null) },
-      integration: { count: vi.fn().mockResolvedValue(channels), findFirst: vi.fn().mockResolvedValue(null) },
+      integration: {
+        count: vi.fn().mockResolvedValue(channels), findFirst: vi.fn().mockResolvedValue(null),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
       post: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
       $transaction: vi.fn(async (work: (t: unknown) => unknown) => work(tx)),
     };
@@ -318,6 +321,40 @@ describe('Writes checked again as they commit, with Autumn', () => {
     expect(store.oursAutumnCustomer.update).toHaveBeenCalled();
     const room = db(copy({ balances: { channels: { granted: 2, remaining: 0, resetsAt: null } } }), 2);
     await expect(standardConnection(room as never, org, null, vi.fn().mockResolvedValue('ok'))).resolves.toBe('ok');
+  });
+
+  it('runs its own transaction when given none: Repeatable Read for a schedule, the default for a connection', async () => {
+    const store = db(copy());
+    await standardSchedule(store as never, undefined, org, schedule as never, vi.fn());
+    expect(store.$transaction).toHaveBeenLastCalledWith(expect.any(Function), { isolationLevel: 'RepeatableRead' });
+    await standardConnection(store as never, org, null, vi.fn());
+    expect(store.$transaction).toHaveBeenLastCalledWith(expect.any(Function));
+  });
+
+  it('refuses a new channel for a paused plan, in the shape the connect buttons show', async () => {
+    for (const row of [copy({ planId: null, status: 'none' }), copy({ status: 'past_due', trialEndsAt: null })]) {
+      const store = db(row);
+      const write = vi.fn();
+      const error = await standardConnection(store as never, org, null, write).then(() => null, (e) => e as HttpException);
+      expect(error?.getStatus()).toBe(403);
+      expect(error?.getResponse()).toMatchObject({ statusCode: 403, planLimit: 'channels' });
+      expect(write).not.toHaveBeenCalled();
+    }
+  });
+
+  it('lets a paused plan reconnect a channel it still has, and nothing else', async () => {
+    const existing = { internalId: 'acc-1', providerIdentifier: 'x' };
+    const store = db(copy({ planId: null, status: 'none' }), 9);
+    store.integration.findFirst.mockResolvedValue({ id: 'c1', updatedAt: at(-1) });
+    await expect(standardConnection(store as never, org, existing, vi.fn().mockResolvedValue('ok'))).resolves.toBe('ok');
+    // deleted or never there: refused
+    const gone = db(copy({ planId: null, status: 'none' }));
+    await expect(standardConnection(gone as never, org, existing, vi.fn())).rejects.toThrow(HttpException);
+    // there, but changed by someone else meanwhile: refused
+    const moved = db(copy({ planId: null, status: 'none' }));
+    moved.integration.findFirst.mockResolvedValue({ id: 'c1', updatedAt: at(-1) });
+    moved.integration.updateMany.mockResolvedValue({ count: 0 });
+    await expect(standardConnection(moved as never, org, existing, vi.fn())).rejects.toThrow(HttpException);
   });
 
   it('leaves a workspace not yet in Autumn to the check from before the move', async () => {

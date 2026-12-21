@@ -85,7 +85,11 @@ async function guardedAutumn<T>(
       : await client.oursAutumnCustomer.findUniqueOrThrow({ where: { organizationId } });
     const { row, plan, status } = autumnPlan(copy, new Date());
     const free = await exempt(client);
-    if (!free && status === 'ended') throw new HttpException(autumnStopped(row.billedBy), 403);
+    if (!free && status === 'ended') {
+      const message = autumnStopped(row.billedBy);
+      // planLimit: 'channels' lets the app's connect buttons show the message
+      throw new HttpException(channels ? { statusCode: 403, message, planLimit: 'channels' } : message, 403);
+    }
     const result = await write(client);
     if (channels && !free &&
         await client.integration.count({ where: { organizationId, deletedAt: null } }) > plan.limits.channels) {
