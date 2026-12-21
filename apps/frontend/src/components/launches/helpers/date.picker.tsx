@@ -16,6 +16,7 @@ import {
   ChevronRightIcon,
   DropdownArrowIcon,
 } from '@gitroom/frontend/components/ui/icons';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable date and time
 
 // one part of the time in the mobile sheet, typed or stepped with the arrows
 const TimeField: FC<{
@@ -291,6 +292,7 @@ export const DatePicker: FC<{
     <div
       className="px-[16px] border border-newTextColor/10 mobile:border-newTextColor/[0.08] rounded-[8px] mobile:rounded-[6px] justify-center flex gap-[8px] items-center relative h-[44px] mobile:h-[34px] text-[15px] mobile:text-[13px] whitespace-nowrap font-[600] ml-[7px] mobile:ml-0 select-none flex-1 mobile:min-w-0"
       onClick={onOpen || changeShow}
+      {...keyboardButton({ label: `${t('date_and_time', 'Date and time')}: ${date.format(isUSCitizen() ? 'MM/DD/YYYY hh:mm A' : 'DD/MM/YYYY HH:mm')}` })} // OURS (2026-12-21): Tab reaches it, Space or Enter opens the picker
       ref={ref}
     >
       <div className="cursor-pointer">

@@ -13,6 +13,7 @@ import { BottomSheet } from '@gitroom/frontend/components/ui/bottom.sheet.compon
 import { FilterIcon, SearchIcon } from '@gitroom/frontend/components/ui/icons';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { SearchPostsModal } from '@gitroom/frontend/components/launches/search.posts.modal';
+import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable calendar controls
 
 // Helper function to get start and end dates based on display type
 function getDateRange(
@@ -313,6 +314,7 @@ export const Filters = () => {
           <div className="border h-[42px] border-newTableBorder bg-newTableBorder gap-[1px] flex items-center rounded-[8px] overflow-hidden mobile:flex-1 mobile:min-w-0">
             <div
               onClick={previous}
+              {...keyboardButton({ label: t('previous', 'Previous') })} // OURS (2026-12-21): reachable with Tab
               className="cursor-pointer text-textColor rtl:rotate-180 px-[9px] mobile:px-0 mobile:w-[36px] bg-newBgColorInner h-full flex items-center justify-center hover:text-textItemFocused hover:bg-boxFocused"
             >
               <svg
@@ -341,6 +343,7 @@ export const Filters = () => {
             </div>
             <div
               onClick={next}
+              {...keyboardButton({ label: t('next', 'Next') })} // OURS (2026-12-21): reachable with Tab
               className="cursor-pointer text-textColor rtl:rotate-180 px-[9px] mobile:px-0 mobile:w-[36px] bg-newBgColorInner h-full flex items-center justify-center hover:text-textItemFocused hover:bg-boxFocused"
             >
               <svg
@@ -364,6 +367,7 @@ export const Filters = () => {
             <div className="text-center flex h-[42px]">
               <div
                 onClick={setToday}
+                {...keyboardButton()} // OURS (2026-12-21): reachable with Tab
                 className="hover:text-textItemFocused hover:bg-boxFocused py-[3px] px-[9px] flex justify-center items-center rounded-[8px] transition-all cursor-pointer text-[14px] bg-newBgColorInner border border-newTableBorder"
               >
                 {t('today', 'Today')}
@@ -382,6 +386,7 @@ export const Filters = () => {
           >
             <div
               onClick={previousPage}
+              {...keyboardButton({ label: t('previous_page', 'Previous page'), disabled: calendar.listPage <= 0 })} // OURS (2026-12-21): reachable with Tab
               className={clsx(
                 'text-textColor rtl:rotate-180 px-[9px] mobile:px-0 mobile:w-[36px] bg-newBgColorInner h-full flex items-center justify-center',
                 calendar.listPage > 0
@@ -412,6 +417,7 @@ export const Filters = () => {
             </div>
             <div
               onClick={nextPage}
+              {...keyboardButton({ label: t('next_page', 'Next page'), disabled: calendar.listPage >= calendar.listTotalPages - 1 })} // OURS (2026-12-21): reachable with Tab
               className={clsx(
                 'text-textColor rtl:rotate-180 px-[9px] mobile:px-0 mobile:w-[36px] bg-newBgColorInner h-full flex items-center justify-center',
                 calendar.listPage < calendar.listTotalPages - 1
@@ -441,6 +447,7 @@ export const Filters = () => {
               <div
                 key={option.value}
                 onClick={setListStateFilter(option.value)}
+                {...keyboardChoice(calendar.listState === option.value)} // OURS (2026-12-21): Tab, Space and Enter pick the filter
                 className={clsx(
                   'pt-[6px] pb-[5px] cursor-pointer min-w-[80px] px-[12px] text-center rounded-[6px] mobile:flex-1 mobile:min-w-fit mobile:px-[8px] mobile:whitespace-nowrap',
                   calendar.listState === option.value &&
@@ -467,6 +474,7 @@ export const Filters = () => {
         data-tooltip-id="tooltip"
         data-tooltip-content={t('search_posts', 'Search posts')}
         onClick={openSearch}
+        {...keyboardButton({ label: t('search_posts', 'Search posts') })} // OURS (2026-12-21): reachable with Tab
         className="mobile:order-2 w-[42px] h-[42px] rounded-[8px] border border-newTableBorder flex justify-center items-center cursor-pointer hover:text-textItemFocused hover:bg-boxFocused"
       >
         <SearchIcon />
@@ -474,6 +482,7 @@ export const Filters = () => {
       {calendar.integrations.length > 1 && (
         <div
           onClick={() => setFiltersOpen(true)}
+          {...keyboardButton({ label: t('select_channels', 'Select Channels') })} // OURS (2026-12-21): reachable with Tab
           className={clsx(
             'hidden mobile:flex mobile:order-2 relative w-[42px] h-[42px] rounded-[8px] border justify-center items-center cursor-pointer',
             calendar.selectedChannels
@@ -499,6 +508,7 @@ export const Filters = () => {
             calendar.display === 'day' && 'text-textItemFocused bg-boxFocused'
           )}
           onClick={setDay}
+          {...keyboardChoice(calendar.display === 'day')} // OURS (2026-12-21): Tab, Space and Enter switch the view
         >
           {t('day', 'Day')}
         </div>
@@ -508,6 +518,7 @@ export const Filters = () => {
             calendar.display === 'week' && 'text-textItemFocused bg-boxFocused'
           )}
           onClick={setWeek}
+          {...keyboardChoice(calendar.display === 'week')} // OURS (2026-12-21): Tab, Space and Enter switch the view
         >
           {t('week', 'Week')}
         </div>
@@ -517,6 +528,7 @@ export const Filters = () => {
             calendar.display === 'month' && 'text-textItemFocused bg-boxFocused'
           )}
           onClick={setMonth}
+          {...keyboardChoice(calendar.display === 'month')} // OURS (2026-12-21): Tab, Space and Enter switch the view
         >
           {t('month', 'Month')}
         </div>
@@ -527,6 +539,7 @@ export const Filters = () => {
             isListView && 'text-textItemFocused bg-boxFocused'
           )}
           onClick={setList}
+          {...keyboardChoice(isListView)} // OURS (2026-12-21): Tab, Space and Enter switch the view
         >
           {t('list', 'List')}
         </div>
@@ -534,6 +547,7 @@ export const Filters = () => {
       <div className="flex flex-row p-[4px] border border-newTableBorder rounded-[8px] text-[14px] font-[500] mobile:hidden">
         <div
           onClick={setCalendarView}
+          {...keyboardChoice(!isListView, { label: t('calendar', 'Calendar') })} // OURS (2026-12-21): Tab, Space and Enter switch the view
           className={clsx(
             'pt-[6px] pb-[5px] cursor-pointer flex justify-center items-center w-[34px] text-center rounded-[6px]',
             !isListView && 'text-textItemFocused bg-boxFocused'
@@ -558,6 +572,7 @@ export const Filters = () => {
         </div>
         <div
           onClick={setList}
+          {...keyboardChoice(isListView, { label: t('list', 'List') })} // OURS (2026-12-21): Tab, Space and Enter switch the view
           className={clsx(
             'pt-[6px] pb-[5px] flex justify-center items-center cursor-pointer w-[34px] text-center rounded-[6px]',
             isListView && 'text-textItemFocused bg-boxFocused'

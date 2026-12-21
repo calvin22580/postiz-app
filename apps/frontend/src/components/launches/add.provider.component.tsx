@@ -21,6 +21,7 @@ import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.comp
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link'; // OURS (2026-12-17): validate ordinary OAuth links before copying or opening them
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel tiles
 
 const resolver = classValidatorResolver(ApiKeyDto);
 
@@ -746,6 +747,7 @@ export const AddProviderComponent: FC<{
                   item.isChromeExtension,
                   item.customFields
                 )}
+                {...keyboardButton({ label: item.name })} // OURS (2026-12-21): Tab reaches the tile, Space or Enter opens it
                 {...(!!item.toolTip
                   ? {
                       'data-tooltip-id': 'tooltip',

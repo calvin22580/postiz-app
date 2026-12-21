@@ -11,7 +11,7 @@ import React, {
   useState,
 } from 'react';
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
-import { keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks
+import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -1013,6 +1013,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const settingsButton = !dummy && (
     <div
       onClick={() => setMobileSheet('settings')}
+      {...keyboardButton({ label: t('settings', 'Settings') })} // OURS (2026-12-21): reachable with Tab
       className="hidden mobile:flex shrink-0 w-[32px] h-[44px] justify-end items-center cursor-pointer text-[#A3A3A3]"
     >
       <SettingsOutlineIcon />
@@ -1023,6 +1024,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const previewButton = (
     <div
       onClick={() => setMobileTab(mobileTab === 'preview' ? 'edit' : 'preview')}
+      {...keyboardChoice(mobileTab === 'preview', { label: t('preview', 'Preview') })} // OURS (2026-12-21): Tab, Space and Enter switch to the preview
       className={clsx(
         'hidden mobile:flex shrink-0 w-[32px] h-[44px] justify-end items-center cursor-pointer',
         mobileTab === 'preview' ? 'text-[#FC69FF]' : 'text-[#A3A3A3]'
@@ -1120,6 +1122,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                         <>
                           <div
                             onClick={() => setMobileSheet('channels')}
+                            {...keyboardButton({ label: t('select_channels', 'Select Channels') })} // OURS (2026-12-21): Tab reaches it, Space or Enter opens the channels
                             className="hidden mobile:flex shrink-0 w-[44px] h-[44px] rounded-[8px] bg-btnSimple justify-center items-center cursor-pointer"
                           >
                             <PlusIcon size={24} />
@@ -1421,6 +1424,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             {existingData?.integration && (
               <div
                 onClick={deletePost}
+                {...keyboardButton()} // OURS (2026-12-21): reachable with Tab
                 className="flex items-center gap-[12px] py-[8px] cursor-pointer text-[#FF3F3F]"
               >
                 <TrashIcon size={24} />

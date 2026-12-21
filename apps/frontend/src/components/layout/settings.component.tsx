@@ -35,6 +35,7 @@ import { AppsComponent } from '@gitroom/frontend/components/settings/apps.compon
 import { ThirdPartyComponent } from '@gitroom/frontend/components/third-parties/third-party.component';
 import { Plugs } from '@gitroom/frontend/components/plugs/plugs';
 import { customerSettingsTabs, showDeveloperTools } from '@gitroom/frontend/ours/developer-tools/developer.tools'; // OURS (2026-11-15): hide developer screens
+import { keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable section tabs
 export const SettingsPopup: FC<{
   getRef?: Ref<any>;
 }> = (props) => {
@@ -142,6 +143,7 @@ export const SettingsPopup: FC<{
                 tabKey === tab && 'bg-boxHover'
               )}
               onClick={() => setTab(tabKey)}
+              {...keyboardChoice(tabKey === tab)} // OURS (2026-12-21): Tab, Space and Enter open the section
             >
               <div
                 className={clsx(

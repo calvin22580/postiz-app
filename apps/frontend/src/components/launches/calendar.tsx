@@ -74,6 +74,7 @@ import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-11-21): Sandbox label on calendar rows
 import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -1112,6 +1113,7 @@ export const CalendarColumn: FC<{
             <div
               className="text-center hover:underline py-[5px] text-textColor"
               onClick={showAllFunc}
+              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter shows the rest
             >
               <span className={clsx(display === 'month' && 'mobile:hidden')}>
                 {t('show_more', '+ Show more')} ({postList.length - 3})
@@ -1127,6 +1129,7 @@ export const CalendarColumn: FC<{
             <div
               className="text-center hover:underline py-[5px]"
               onClick={showLessFunc}
+              {...keyboardButton({ label: t('show_less', '- Show less') })} // OURS (2026-12-21): reachable with Tab, named on phones too
             >
               <span className={clsx(display === 'month' && 'mobile:hidden')}>
                 {t('show_less', '- Show less')}
@@ -1454,6 +1457,7 @@ export const CalendarItem: FC<{
       </div>
       <div
         onClick={editPost}
+        {...keyboardButton()} // OURS (2026-12-21): Tab reaches the post, Space or Enter opens the editor
         className={clsx(
           'gap-[5px] w-full flex h-full flex-1 rounded-br-[10px] rounded-bl-[10px] p-[8px] text-[14px] bg-newColColor',
           'relative',

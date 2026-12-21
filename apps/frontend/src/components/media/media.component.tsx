@@ -643,11 +643,12 @@ export const MediaBox: FC<{
                     ) : (
                       <DeleteCircleIcon
                         className={clsx(
-                          'cursor-pointer hidden z-[100] group-hover:block absolute -top-[5px] -end-[5px]',
+                          'cursor-pointer hidden z-[100] group-hover:block group-focus-within:block absolute -top-[5px] -end-[5px]', // OURS (2026-12-21): shown while the tile has keyboard focus
                           // the picker deletes the selected media on phones
                           !standalone && 'mobile:!hidden'
                         )}
                         onClick={deleteImage(media)}
+                        {...keyboardButton({ label: t('delete', 'Delete') })} // OURS (2026-12-21): reachable with Tab after the tile
                       />
                     )}
                     <div
@@ -662,8 +663,9 @@ export const MediaBox: FC<{
                       <div className="absolute z-[20] left-[50%] top-[50%] -translate-x-[50%] -translate-y-[50%]">
                         <div
                           onClick={maximize(media)}
+                          {...keyboardButton({ label: t('preview', 'Preview') })} // OURS (2026-12-21): reachable with Tab after the tile
                           className={clsx(
-                            'cursor-pointer p-[4px] bg-black/40 hidden group-hover:block hover:scale-150 transition-all',
+                            'cursor-pointer p-[4px] bg-black/40 hidden group-hover:block group-focus-within:block hover:scale-150 transition-all', // OURS (2026-12-21): shown while the tile has keyboard focus
                             !standalone && 'mobile:!hidden'
                           )}
                         >
@@ -926,7 +928,8 @@ export const MultiMediaComponent: FC<{
                             ),
                           });
                         }}
-                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 transition-opacity z-[9]"
+                        {...keyboardButton({ label: t('media_settings', 'Media Settings') })} // OURS (2026-12-21): reachable with Tab
+                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-[9]" // OURS (2026-12-21): shown while focused
                       >
                         <MediaSettingsIcon className="cursor-pointer relative z-[200]" />
                       </div>
@@ -942,6 +945,7 @@ export const MultiMediaComponent: FC<{
 
                     <CloseCircleIcon
                       onClick={clearMedia(index)}
+                      {...keyboardButton({ label: t('remove', 'Remove') })} // OURS (2026-12-21): reachable with Tab
                       className="absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] mobile:w-[24px] mobile:h-[24px] z-[20] rounded-full bg-white"
                     />
                   </div>

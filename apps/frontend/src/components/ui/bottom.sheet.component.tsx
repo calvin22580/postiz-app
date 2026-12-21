@@ -5,11 +5,14 @@ import {
   ChevronRightIcon,
   CloseIcon,
 } from '@gitroom/frontend/components/ui/icons';
+import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
+import { focusOnOpen, keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable sheet controls
 
 export const BottomSheetHeader: FC<{
   title: ReactNode;
   onClose: () => void;
 }> = ({ title, onClose }) => {
+  const t = useT(); // OURS (2026-12-21): names the close button
   return (
     <>
       <div className="self-center w-[33px] h-[4px] mb-[8px] rounded-[2px] bg-newSep" />
@@ -17,6 +20,7 @@ export const BottomSheetHeader: FC<{
         <div className="flex-1 text-[20px] font-[600]">{title}</div>
         <div
           onClick={onClose}
+          {...keyboardButton({ label: t('close', 'Close') })} // OURS (2026-12-21): reachable with Tab
           className="w-[32px] h-[32px] flex justify-end items-center cursor-pointer text-[#A3A3A3]"
         >
           <CloseIcon />
@@ -66,7 +70,7 @@ export const BottomSheet: FC<{
         onClick={onClose}
         className="absolute inset-0 bg-popup backdrop-blur-[8px] animate-fadeIn touch-none"
       />
-      <div className="relative max-h-[90%] flex flex-col bg-newBgColorInner rounded-t-[24px] pt-[8px] pb-[24px] animate-fade">
+      <div ref={focusOnOpen} /* OURS (2026-12-21): Tab starts inside the sheet */ className="relative max-h-[90%] flex flex-col bg-newBgColorInner rounded-t-[24px] pt-[8px] pb-[24px] animate-fade">
         <BottomSheetHeader title={title} onClose={onClose} />
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-[16px] scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner">
           {children}
@@ -85,6 +89,7 @@ export const BottomSheetRow: FC<{
   return (
     <div
       onClick={onClick}
+      {...keyboardButton()} // OURS (2026-12-21): reachable with Tab
       className="flex items-center gap-[12px] py-[8px] cursor-pointer select-none"
     >
       <div className="text-[#A3A3A3]">{icon}</div>
