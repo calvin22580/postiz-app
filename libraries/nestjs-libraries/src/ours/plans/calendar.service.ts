@@ -71,6 +71,8 @@ export class CalendarService {
         }
       }
 
+      // A pilot submission must name a future time, which it has pinned.
+      if (!pilot) keepQueuedDates(body, existing);
       return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
         const before = existing.get(rootId(post));
         const ticket = pending.get(post);
@@ -123,5 +125,20 @@ export class CalendarService {
         throw error;
       }
     });
+  }
+}
+
+// "Just update the post details" saves a queued channel as an update, which
+// never restarts its workflow (PostsService.createPost): the post still goes
+// out at the stored time. A new date would only move it in the calendar, so
+// a queued root keeps the time it will really be posted at.
+type QueuedRoot = { state: string; integrationId: string; parentPostId: string | null; deletedAt: Date | null; publishDate: Date };
+export function keepQueuedDates(body: CreatePostDto, existing: Map<string, QueuedRoot>) {
+  if (body.type !== 'update') return;
+  for (const post of body.posts) {
+    const root = existing.get(post.value[0]?.id);
+    if (root?.state === 'QUEUE' && !root.deletedAt && !root.parentPostId && root.integrationId === post.integration.id) {
+      post.date = root.publishDate.toISOString();
+    }
   }
 }
