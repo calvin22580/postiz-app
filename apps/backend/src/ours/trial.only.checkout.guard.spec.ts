@@ -77,6 +77,16 @@ describe('TrialOnlyCheckoutGuard', () => {
     expect(guard.canActivate(ctx(StripeWebhookController, StripeWebhookController.prototype.webhook, 'POST'))).toBe(true);
   });
 
+  // OURS (2026-12-21): Autumn sells Standard; upstream checkout stays shut.
+  it('keeps upstream checkout closed while Autumn bills, and its own checkout open with sales on', () => {
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    expectBlocked(ctx(BillingController, BillingController.prototype.subscribe, 'POST'));
+    expectBlocked(ctx(BillingController, BillingController.prototype.embedded, 'POST'));
+    expect(guard.canActivate(ctx(PlanController, PlanController.prototype.startSubscription, 'POST'))).toBe(true);
+    expect(guard.canActivate(ctx(StripeWebhookController, StripeWebhookController.prototype.webhook, 'POST'))).toBe(true);
+  });
+
   it('isolates Autumn from payment routes, provider webhooks and upstream grants', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'autumn-sandbox');
     const blocked: RouteSpec[] = [

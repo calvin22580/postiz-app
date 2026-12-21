@@ -33,7 +33,9 @@ export const registrationClosed = (env: Env = process.env) =>
 const hasPublicTrialTriple = (env: Env) =>
   env.OURS_PUBLIC_TRIALS === 'true' &&
   (env.OURS_TRIAL_ONLY === 'true' ||
-    (env.OURS_STANDARD_TEST_SALES === 'true') !== (env.OURS_STANDARD_LIVE_SALES === 'true')) &&
+    (env.OURS_STANDARD_TEST_SALES === 'true') !== (env.OURS_STANDARD_LIVE_SALES === 'true') ||
+    // OURS (2026-12-21): and while Autumn bills, which only sells Standard
+    env.OURS_BILLING_MODE === 'autumn') &&
   env.DISABLE_REGISTRATION === 'true';
 
 // Whether the sign-in screens offer the self-service trial, and whether

@@ -20,7 +20,8 @@ COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # is in today. test_committed_config checks the file itself.
 CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
     "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
-    "OURS_TRIAL_CODE_CAP"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0", "OURS_TRIAL_ONLY": "true"}}
+    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
+    "OURS_TRIAL_ONLY": "true", "OURS_BILLING_MODE": "stripe"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
 DIGEST = "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256"
@@ -802,10 +803,12 @@ esac
             # Secrets and never-on-hosted names stay out of vars.
             autumn(AUTUMN_SECRET_KEY="am_sk_test_fixture"), autumn(OURS_AUTUMN_WEBHOOK_SECRET="whsec_fixture"),
             *[autumn(**{name: "x"}) for name in AUTUMN_NEVER + list(AUTUMN_LOCKS.values())],
-            first_five(AUTUMN_TEST), first_five(AUTUMN_TEST_SALES), first_five(AUTUMN_LIVE, OURS_TRIAL_ONLY="false"),
+            first_five(AUTUMN_TEST), first_five(AUTUMN_TEST_SALES),
+            first_five(AUTUMN_LIVE, OURS_AUTUMN_ALLOW_LIVE="false"),
         ]
         for index, cfg in enumerate(bad):
-            for env in [CLOSED, AUTUMN_TEST_OK, AUTUMN_LIVE_OK, PUBLIC, {**PUBLIC, **AUTUMN_LIVE_OK}]:
+            for env in [CLOSED, AUTUMN_TEST_OK, AUTUMN_LIVE_OK, PUBLIC, {**AUTUMN_TEST_OK, "FIRST_FIVE_CONFIRMED": "true"},
+                        {**AUTUMN_LIVE_OK, "FIRST_FIVE_CONFIRMED": "true"}]:
                 with self.subTest(index=index, env=sorted(k for k, v in env.items() if v == "true")):
                     self.check(cfg, env, autumn_stored("test"), refused=re.compile(
                         r"\A(Controlled trial configuration refused|Deployment blocked)"))
@@ -815,7 +818,7 @@ esac
     def test_autumn_alternate_sources(self):
         for name, cfg, env, side in [("closed", CONFIG, CLOSED, None), *AUTUMN_STAGES]:
             with self.subTest(stage=name):
-                for key in ["OURS_AUTUMN_ALLOW_LIVE", *AUTUMN_NEVER, *AUTUMN_LOCKS.values()]:
+                for key in ["OURS_AUTUMN_ALLOW_LIVE", "OURS_BILLING_MODE", *AUTUMN_NEVER, *AUTUMN_LOCKS.values()]:
                     self.check(cfg, {**env, key: ""}, INVENTORY)
                     self.check(cfg, {**env, "WORKER_" + key: "x"}, INVENTORY)
                     self.check({**cfg, "secrets": {"required": [*CONFIG["secrets"]["required"], key]}}, env, INVENTORY)

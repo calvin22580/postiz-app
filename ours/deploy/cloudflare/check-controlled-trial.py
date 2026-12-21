@@ -120,12 +120,12 @@ def billing_stage(settings):
         refuse()
     review_email(settings)
     side = autumn_side(settings)
-    key = os.environ.get("WORKER_OURS_STRIPE_SECRET_KEY", "").strip()
-    if key and not key.startswith(KEY_PREFIXES[side]):
-        refuse()
-    key = os.environ.get("WORKER_AUTUMN_SECRET_KEY", "").strip()
-    if key and not key.startswith(AUTUMN_KEY_PREFIXES[side]):
-        refuse()
+    for name, prefixes in [("WORKER_OURS_STRIPE_SECRET_KEY", KEY_PREFIXES[side]),
+                           ("WORKER_AUTUMN_SECRET_KEY", AUTUMN_KEY_PREFIXES[side])]:
+        raw = os.environ.get(name, "")
+        # an empty slot sends nothing; a blank one would be sent as it is
+        if raw and not raw.strip().startswith(prefixes):
+            refuse()
     return stages[0]
 
 def review_email(settings):
@@ -150,7 +150,7 @@ def standard_stage(settings):
 # OURS (2026-12-19): the stored secret names, on every stage and both paths.
 def check_locks(settings):
     stored = set(read_inventory())
-    stored |= {k[len("WORKER_"):] for k, v in os.environ.items() if k.startswith("WORKER_") and v}
+    stored |= {k[len("WORKER_"):] for k, v in os.environ.items() if k.startswith("WORKER_") and v.strip()}
     if stored & SHADOWED:
         refuse()
     # An empty or partial list must not read as "no lock held".
@@ -313,8 +313,9 @@ try:
     for name, variable in SALES_CONFIRMED.items():
         confirmed = os.environ.get(variable, "false")
         if confirmed not in {"true", "false"} or (confirmed == "true") != (stage == name):
+            doc = "autumn-billing.md" if name.startswith("autumn") else "stripe-rollout.md"
             sys.exit(f"Deployment blocked. {variable}=true is needed exactly when the settings open "
-                     f"{name}, and refused otherwise. See ours/docs/stripe-rollout.md.")
+                     f"{name}, and refused otherwise. See ours/docs/{doc}.")
     # The workflow ran the full check, with the secret inventory, just before.
     # OURS (2026-12-19): pnpm run deploy runs the same full check for first-five.
     if MODE == ["--build"] and trial:
@@ -326,12 +327,12 @@ try:
     # Reject alternate sources even when an input is empty or the var absent.
     if any(k in os.environ for k in (CODE_CAP, HOSTED_GUARD, STANDARD, "WORKER_" + CODE_CAP,
                                       *RETIRED, *STANDARD_SETTINGS, *NEVER, *LOCKS.values(),
-                                      *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values())):
+                                      *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(), "OURS_BILLING_MODE")):
         refuse()
     if MODE != ["--build"] and "OURS_DEPLOY_STAGE" in os.environ:
         refuse()
     if any(k in cfg["secrets"]["required"] for k in (CODE_CAP, HOSTED_GUARD, *RETIRED, *STANDARD_SETTINGS, *NEVER,
-                                                     *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values())):
+                                                     *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(), "OURS_BILLING_MODE")):
         refuse()
     if first_five != "true" and CODE_CAP in settings:
         refuse()

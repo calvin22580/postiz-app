@@ -167,6 +167,18 @@ describe('publicTrialsEnabled', () => {
     }
   });
 
+  // OURS (2026-12-21): Autumn sales need OURS_TRIAL_ONLY=false too.
+  it('stays on while Autumn bills, as the backend does', () => {
+    const selling: Env = { OURS_PUBLIC_TRIALS: 'true', OURS_TRIAL_ONLY: 'false', DISABLE_REGISTRATION: 'true' };
+    expect(publicTrialsEnabled({ ...selling, OURS_BILLING_MODE: 'autumn' })).toBe(true);
+    for (const mode of [undefined, 'stripe', 'Autumn', 'autumn-sandbox']) {
+      expect(publicTrialsEnabled({ ...selling, OURS_BILLING_MODE: mode })).toBe(false);
+    }
+    for (const key of ['OURS_PUBLIC_TRIALS', 'DISABLE_REGISTRATION']) {
+      expect(publicTrialsEnabled({ ...selling, OURS_BILLING_MODE: 'autumn', [key]: 'false' })).toBe(false);
+    }
+  });
+
   // OURS (2026-12-19): hosted Standard sales need OURS_TRIAL_ONLY=false.
   it('stays on with exactly one hosted Standard sales switch in place of trial-only', () => {
     const selling: Env = { OURS_PUBLIC_TRIALS: 'true', OURS_TRIAL_ONLY: 'false', DISABLE_REGISTRATION: 'true',

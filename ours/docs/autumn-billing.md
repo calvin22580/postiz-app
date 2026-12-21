@@ -442,9 +442,12 @@ on with sales open, as it did for hosted Standard (`publicTrialsOn`).
    `AUTUMN_TEST_SALES_CONFIRMED=true`. Then go back to `autumn-test`.
 5. Going live. Autumn's test-side customers can't be used on the live side
    (the client refuses a customer from the other side), so:
-   1. clear the local copy (`ours_autumn_customer`, `ours_usage_outbox`);
-   2. delete `OURS_AUTUMN_LOCK_TEST`;
-   3. store the live keys and webhooks and `OURS_AUTUMN_LOCK_LIVE`;
+   1. store the live keys and webhooks, delete `OURS_AUTUMN_LOCK_TEST` and
+      store `OURS_AUTUMN_LOCK_LIVE`, back to back. Until `autumn-live` is
+      deployed the app has a live key without `OURS_AUTUMN_ALLOW_LIVE`, so it
+      refuses to call Autumn and creates no new test-side rows;
+   2. wait for the container to restart with the new keys;
+   3. clear the local copy (`ours_autumn_customer`, `ours_usage_outbox`);
    4. commit `autumn-live` and deploy.
 
    Clearing deletes data, so it needs Calvin's word. Workspaces from before
