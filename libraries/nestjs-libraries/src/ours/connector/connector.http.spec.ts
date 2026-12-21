@@ -728,7 +728,7 @@ async function checkCatalogue(
       'Media checks can fetch URLs', 'shortLink is false unless the owner explicitly agrees', 'eligible URLs and the business ID',
       'redirects that this connector cannot undo, even if saving fails', 'running workflows with the saved post ID',
       'can stop a match', 'starts no publishing workflow', 'status waiting_for_review', 'output.errors',
-      'reviewAt is the exact link', 'schedule it only there'],
+      'Only items with status waiting_for_review', 'already_in_calendar', 'some drafts may already be saved', 'reviewAt is the exact link', 'schedule it only there'],
     deleteWaitingAssistantDraft: ['Delete an assistant draft', 'owner has confirmed the exact draft, channel and permanent removal',
       'any connected assistant in this workspace', 'main post from postsListTool', 'together with its replies',
       'does not remove imported media or reverse link shortening', 'cannot delete scheduled or published posts', 'cannot be undone'],

@@ -83,11 +83,12 @@ describe('assistant connector tool guidance', () => {
     for (const bad of ['not a date', '', '2027-02-30', '2027-06-08T25:00:00']) {
       expect(await read(bad)).toMatchObject({ error: true, message: expect.stringContaining('Use a valid UTC date and time') });
     }
-    expect(await read('2027-07-08', '2027-06-08')).toMatchObject({ error: true, message: expect.stringContaining('Use an end after the start') });
+    expect(await read('2027-07-08', '2027-06-08')).toMatchObject({ error: true, message: expect.stringContaining('Use an end that is not before the start') });
     expect(getPosts).not.toHaveBeenCalled();
     expect(standardSchemaToJSONSchema(list.inputSchema!, { io: 'input' })).toMatchObject({
       type: 'object', required: ['startDate', 'endDate'], properties: { startDate: { type: 'string' }, endDate: { type: 'string' } },
     });
+    expect((await read('2027-06-08T10:00:00', '2027-06-08T10:00:00')).output.posts).toHaveLength(POSTS_SHOWN);
     for (const good of ['2027-06-08', '2027-06-08T00:00:00', '2027-06-08T00:00:00Z', '2027-06-08T01:00:00+01:00']) {
       const { output } = await read(good);
       expect(output.posts).toHaveLength(POSTS_SHOWN);
@@ -233,7 +234,7 @@ describe('assistant draft inputs', () => {
   it('passes on the writer’s own explanation and hides anything internal', async () => {
     const { posts, execute } = setup();
     posts.validatePosts.mockRejectedValueOnce(new BadRequestException('Integration with id sample-week not found'));
-    expect(await execute([post])).toEqual({ output: { errors: expect.stringMatching(/^Integration with id sample-week not found/) } });
+    expect(await execute([post])).toEqual({ output: { errors: expect.stringMatching(/^Nothing was saved\. Integration with id sample-week not found/) } });
     posts.createPost.mockRejectedValueOnce(new Error('Invalid `prisma.post.upsert()` invocation'));
     expect(await execute([post])).toEqual({ output: { errors: expect.stringMatching(/^Saving stopped before it finished\. Some drafts may/) } });
   });

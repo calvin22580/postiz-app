@@ -20,7 +20,7 @@
 // paid services, and not allowed in Claude's directory), connecting channels,
 // changing scheduled posts, customer groups and the in-app agent.
 import { reviewHandle } from './connector.review';
-import { HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 import type { ToolReturn } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
@@ -87,8 +87,15 @@ const businessSchema = z.object({
 const NO_ORG = 'This connection is not linked to a business. Connect again.';
 
 // OURS (2026-12-21): only messages written for people reach the assistant.
-// Database, network and code errors stay out of its reply.
-const ownerMessage = (e: unknown, otherwise: string) => e instanceof HttpException ? e.message : otherwise;
+// Database, network and code errors stay out of its reply and go to our log.
+const ownerMessage = (e: unknown, otherwise: string) => {
+  if (e instanceof HttpException) return e.message;
+  Logger.error(`Assistant connector: ${(e as Error)?.stack || String(e)}`, 'Connector');
+  return otherwise;
+};
+// Upstream puts some thrown errors straight into its answers.
+const internalText = (text: string) =>
+  /\bE(?:CONN\w*|NOTFOUND|TIMEDOUT|PIPE|HOSTUNREACH|AI_AGAIN)\b|prisma|invocation:|database server|fetch failed|cannot read propert|is not (?:a function|defined|iterable)/i.test(text);
 const READ_FAILED = 'These details could not be read just now. Try again shortly.';
 
 // What the owner will have to fix before a saved post can be scheduled, in the
@@ -121,7 +128,9 @@ export const draftWarnings = async (
     if (!validation.valid) {
       warnings.push(`${validation.name}: ${validation.settingsError || 'Please fix your settings'}`);
     } else if (validation.errors !== true) {
-      warnings.push(`${validation.name}: ${validation.errors}`);
+      warnings.push(`${validation.name}: ${internalText(validation.errors)
+        ? ownerMessage(new Error(validation.errors), 'The media could not be checked. Check it in the calendar editor.')
+        : validation.errors}`);
     } else if (validation.tooLong) {
       warnings.push(`${validation.name}: The maximum characters is ${validation.maximumCharacters}`);
     }
@@ -219,7 +228,7 @@ ${SAVE_GUIDANCE}
 This tool cannot publish, schedule, update or delete posts. integrationSchema gives each channel's rules and settings.
 Saving needs a business that can save now (saving.allowed in integrationList). ${SAVE_EFFECTS}
 Takes one socialPost item per independent draft per channel, with a suggested UTC date and time, and exactly one post in postsAndComments with attachments (an empty array for text only).
-Returns each saved item with status waiting_for_review and, when an identical post already existed, alreadySaved. output.errors says why nothing was saved and warnings list what to fix before scheduling. reviewAt is the exact link, including its fragment, that opens the draft in ${name}, where the owner checks the business and chooses “Open in calendar”. Several drafts each have their own reviewAt. ${REVIEW_GUIDANCE}
+Only items with status waiting_for_review are drafts waiting for the owner. alreadySaved means an identical post existed and no copy was made, and already_in_calendar that it is already scheduled or published. output.errors explains a failure and says if some drafts may already be saved. warnings list what to fix before scheduling. reviewAt is the exact link, including its fragment, that opens the draft in ${name}, where the owner checks the business and chooses “Open in calendar”. Several drafts each have their own reviewAt. ${REVIEW_GUIDANCE}
 `,
     mcp: {
       annotations: {
@@ -274,8 +283,8 @@ Returns each saved item with status waiting_for_review and, when an identical po
         content: p.postsAndComments[0]?.content || '',
         attachments: (p.postsAndComments[0]?.attachments || []).map((a) => toMedia(a).path),
         settings: (p.settings || []).reduce((acc, s) => ({ ...acc, [s.key]: s.value }), {} as Record<string, unknown>),
-      }))).catch(() => undefined);
-      if (!copies) return { output: { errors: NOT_CHECKED } };
+      }))).catch((e) => ({ errors: ownerMessage(e, NOT_CHECKED) }));
+      if (!Array.isArray(copies)) return { output: copies };
       const fresh = socialPost.filter((_, i) => !copies[i]);
       let result: any = { output: [] };
       try {
@@ -286,7 +295,11 @@ Returns each saved item with status waiting_for_review and, when an identical po
           );
         }
       } catch (e) {
-        // The writer saves one draft at a time, so earlier ones may exist.
+        // The writer checks every channel before it saves any draft.
+        if (e instanceof BadRequestException && /^Integration with id .* not found$/.test(e.message)) {
+          return { output: { errors: `Nothing was saved. ${e.message}. Check the channel in integrationList.` } };
+        }
+        // It then saves one draft at a time, so earlier ones may exist.
         return { output: { errors: `${ownerMessage(e, 'Saving stopped before it finished').replace(/[.\s]+$/, '')}. ${SAVE_STOPPED}` } };
       }
       if (!Array.isArray(result?.output)) {
@@ -297,7 +310,7 @@ Returns each saved item with status waiting_for_review and, when an identical po
       }
       // The drafts are saved by now, so a failed check must not hide them.
       const warnings = await draftWarnings(deps.postsService, organizationId, socialPost)
-        .catch(() => ['These drafts were saved but could not be checked. Check them in the calendar editor.']);
+        .catch((e) => [ownerMessage(e, 'These posts could not be checked. Check them in the calendar editor.')]);
       const overview = reviewUrl(deps.env);
       const link = (id: string) => overview + '#draft=' + reviewHandle(id);
       const saved = result.output.map((p: any) => ({ postId: p.postId, integration: p.integration, waiting: true, alreadySaved: false }));
@@ -387,12 +400,22 @@ export const ownWords = (text: string, name: string) =>
     )
     .replace(/\bPostiz\b/g, name);
 
-// Some upstream tools return whatever was thrown, database text included.
-const internalText = (text: string) => /prisma|invocation:/i.test(text);
+// The media tools answer with whatever was thrown. Keep the reasons upstream
+// wrote for people, without the cause it adds in brackets, and log the rest.
+const MEDIA_REASON = /^(?:Media status lookup failed: Media not found|Failed to upload media from URL: (?:Failed to fetch URL|Failed to read file|File is too large|Unsupported file type))/;
+const mediaError = (error: string, name: string) => {
+  const reason = error.match(MEDIA_REASON)?.[0];
+  if (!reason) {
+    return ownerMessage(new Error(error), error.startsWith('Failed to upload')
+      ? 'The media could not be imported just now. Check the media library before trying again.' : READ_FAILED);
+  }
+  const help = error.indexOf('. Only public');
+  return ownWords(reason + (help < 0 ? '' : error.slice(help)), name);
+};
 
 const withOwnErrors = (result: any, name: string) => {
   if (typeof result?.error === 'string') {
-    return { ...result, error: internalText(result.error) ? READ_FAILED : ownWords(result.error, name) };
+    return { ...result, error: mediaError(result.error, name) };
   }
   if (typeof result?.output?.errors === 'string') {
     return { ...result, output: { ...result.output, errors: ownWords(result.output.errors, name) } };
@@ -584,8 +607,8 @@ const businessProfileTool = (deps: ConnectorToolDeps) => {
       }
       try {
         return await deps.connectorService.businessFacts(organizationId);
-      } catch {
-        throw new Error(READ_FAILED);
+      } catch (e) {
+        throw new Error(ownerMessage(e, READ_FAILED));
       }
     },
   });
@@ -610,9 +633,9 @@ const withMore = (
       if (!business) return result;
       try {
         return await more(result, business);
-      } catch {
+      } catch (e) {
         // Database or provider text stays out of the assistant's reply.
-        throw new Error(READ_FAILED);
+        throw new Error(ownerMessage(e, READ_FAILED));
       }
     },
   });
@@ -709,11 +732,11 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
         : key === 'postsListTool' && schema.shape.startDate && schema.shape.endDate
         ? schema.extend({
             startDate: calendarTime('Start of the window (UTC), for example 2026-07-20T00:00:00'),
-            endDate: calendarTime('End of the window (UTC), after the start, for example 2026-08-20T00:00:00'),
+            endDate: calendarTime('End of the window (UTC), for example 2026-08-20T00:00:00. A date alone means the start of that day.'),
           }).refine(
             // an unreadable date already has its own message
-            ({ startDate, endDate }) => !(calendarMoment(startDate) >= calendarMoment(endDate)),
-            { path: ['endDate'], message: 'Use an end after the start.' }
+            ({ startDate, endDate }) => !(calendarMoment(startDate) > calendarMoment(endDate)),
+            { path: ['endDate'], message: 'Use an end that is not before the start.' }
           )
         : undefined;
       const own = inOwnWords(tool, name, { description: descriptions[key], inputSchema });

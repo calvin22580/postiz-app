@@ -67,7 +67,7 @@ const firstImage = (image: string | null) => mediaOf(image)[0]?.path || null;
 // with a space around each block, closed or not, so the same words match
 // whether they were sent as plain text or as editor paragraphs.
 const plainWords = (html: string) =>
-  stripHtmlValidation('none', (html || '').replace(/<\/?(?:p|li|ul|ol|h[1-6]|div|br)\b[^>]*>/gi, ' $& '))
+  stripHtmlValidation('none', (html || '').replace(/<\/?(?:p|li|ul|ol|h[1-6]|div|br)\b[^<>]*>/gi, ' $& '))
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\s+/g, ' ')
     .trim();

@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
-import { HttpException } from '@nestjs/common';
+import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import { runWithContext } from '@gitroom/nestjs-libraries/chat/async.storage';
 import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
@@ -131,7 +131,7 @@ const upstreamTools = () => ({
     id: 'mediaStatusTool',
     description: 'using the media id returned by uploadFromUrlTool or the Postiz CLI (postiz upload)',
     inputSchema: z.object({}),
-    execute: async () => ({ error: 'Media status lookup failed: not found' }),
+    execute: async () => ({ error: 'Media status lookup failed: Media not found' }),
   }),
   groupList: fakeTool('groupList'),
   integrationConnectTool: fakeTool('integrationConnectTool'),
@@ -147,7 +147,7 @@ const upstreamTools = () => ({
       input.url.includes('private')
         ? {
             error:
-              'Failed to upload media from URL: blocked. Only public http(s) URLs work: upload local or private files with the Postiz CLI (postiz upload, https://docs.postiz.com/cli/introduction) or the public API',
+              'Failed to upload media from URL: Failed to fetch URL (fetch failed: connect ECONNREFUSED 10.1.2.3:80). Only public http(s) URLs work: upload local or private files with the Postiz CLI (postiz upload, https://docs.postiz.com/cli/introduction) or the public API',
           }
         : { id: 'm1', path: input.url, status: 'ready' },
   }),
@@ -278,14 +278,14 @@ describe('connector tools', () => {
     expect(tools).not.toHaveProperty('triggerTool');
     const upload = await tools.uploadFromUrlTool.execute({ url: 'https://private.example/a.png' }, {});
     expect(upload.error).toBe(
-      'Failed to upload media from URL: blocked. Only public http(s) URLs work: the owner can upload local or private files to the media library in Kanosena'
+      'Failed to upload media from URL: Failed to fetch URL. Only public http(s) URLs work: the owner can upload local or private files to the media library in Kanosena'
     );
     expect(await tools.uploadFromUrlTool.execute({ url: 'https://example.com/a.png' }, {})).toEqual({
       id: 'm1',
       path: 'https://example.com/a.png',
       status: 'ready',
     });
-    expect(await tools.mediaStatusTool.execute({}, {})).toEqual({ error: 'Media status lookup failed: not found' });
+    expect(await tools.mediaStatusTool.execute({}, {})).toEqual({ error: 'Media status lookup failed: Media not found' });
   });
 
   it('does not offer a choice of post type', () => {
@@ -420,27 +420,41 @@ describe('connector tools', () => {
     expect((await save()).output.errors).toMatch(/^Nothing was saved\. Saving could not be checked/);
     upstreamSchedule.mockRejectedValueOnce(leak());
     expect((await save()).output.errors).toMatch(/^Saving stopped before it finished.*Check the calendar/);
-    upstreamSchedule.mockRejectedValueOnce(new HttpException('Integration with id int-1 not found', 400));
-    expect((await save()).output.errors).toMatch(/^Integration with id int-1 not found\. Some drafts may already be in the calendar/);
+    upstreamSchedule.mockRejectedValueOnce(new BadRequestException('Integration with id int-1 not found'));
+    expect((await save()).output.errors).toBe('Nothing was saved. Integration with id int-1 not found. Check the channel in integrationList.');
+    upstreamSchedule.mockRejectedValueOnce(new HttpException('The plan has no posts left', 402));
+    expect((await save()).output.errors).toBe('The plan has no posts left. Some drafts may already be in the calendar. Check the calendar before trying again.');
     deps.postsService.validatePosts = vi.fn(async () => { throw leak(); }) as any;
     const saved = await save();
     expect(saved.output).toMatchObject([{ postId: 'post-0', status: 'waiting_for_review' }]);
-    expect(saved.warnings).toEqual([expect.stringMatching(/^These drafts were saved but could not be checked/)]);
+    expect(saved.warnings).toEqual([expect.stringMatching(/^These posts could not be checked\./)]);
+    deps.postsService.validatePosts = vi.fn(async () => [{ name: 'X', valid: true, errors: 'connect ECONNREFUSED 10.1.2.3' }]) as any;
+    expect((await save()).warnings).toEqual(['X: The media could not be checked. Check it in the calendar editor.']);
   });
 
-  it('keeps internal text out of every read and the delete', async () => {
+  it('keeps internal text out of the reads, the import and the delete', async () => {
+    const log = vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
     const deps = toolDeps();
     const run = (name: string, input = {}) => asOrg(() => (connectorTools(deps) as any)[name].execute(input, ctx()));
     deps.upstream.mediaListTool.execute = async () => { throw leak(); };
     await expect(run('mediaListTool')).rejects.toThrow('These details could not be read just now. Try again shortly.');
     deps.upstream.mediaListTool.execute = async () => { throw new HttpException('Ask in Postiz.', 400); };
     await expect(run('mediaListTool')).rejects.toThrow('Ask in Kanosena.');
-    deps.upstream.mediaStatusTool.execute = async () => ({ error: 'Media status lookup failed: ' + leak().message });
-    expect(await run('mediaStatusTool')).toEqual({ error: 'These details could not be read just now. Try again shortly.' });
+    for (const text of [leak().message, "Can't reach database server at db.internal:5432", "Cannot read properties of null (reading 'status')"]) {
+      deps.upstream.mediaStatusTool.execute = async () => ({ error: 'Media status lookup failed: ' + text });
+      expect(await run('mediaStatusTool')).toEqual({ error: 'These details could not be read just now. Try again shortly.' });
+      deps.upstream.uploadFromUrlTool.execute = async () => ({ error: `Failed to upload media from URL: ${text}. Only public http(s) URLs work` });
+      expect(await run('uploadFromUrlTool', { url: 'https://example.com/a.png' })).toEqual({
+        error: 'The media could not be imported just now. Check the media library before trying again.',
+      });
+    }
+    // the original goes to our log instead
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('db.internal'), 'Connector');
     deps.connectorService.businessFacts.mockRejectedValueOnce(leak());
     await expect(run('businessProfileTool')).rejects.toThrow('These details could not be read just now.');
     deps.connectorService.deleteWaiting.mockRejectedValueOnce(leak());
     expect((await run('deleteWaitingAssistantDraft', { id: 'p1' })).output.errors).toMatch(/^The draft could not be deleted just now/);
+    log.mockRestore();
   });
 
   it('deletes only through the waiting check, by group', async () => {
@@ -689,6 +703,10 @@ describe('ConnectorService', () => {
     expect(await service.savedCopy('org-1', {
       ...draft, content: '<p><strong>Roof checks</strong> this week.</p><p>Book: https://example.test/book</p>',
     })).toMatchObject({ id: 'match' });
+    // a long run of unfinished tags is read in one pass
+    const started = Date.now();
+    await service.savedCopy('org-1', { ...draft, content: '<p '.repeat(80000) });
+    expect(Date.now() - started).toBeLessThan(2000);
     // paragraphs left unclosed are still separate words
     expect(await service.savedCopy('org-1', {
       ...draft, content: '<p>Roof checks this week.<p>Book: https://example.test/book',
