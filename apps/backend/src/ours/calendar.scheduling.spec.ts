@@ -9,7 +9,7 @@ import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
-import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { CalendarService, PAST_SCHEDULE_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { allowancePeriod, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -197,6 +197,27 @@ describe('signed-in calendar scheduling', () => {
     expect(app.usage.updateMany).not.toHaveBeenCalled();
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('refuses to schedule a new post in the past, which would publish at once', async () => {
+    const app = setup(0, stored('queued', 'QUEUE'), stored('draft', 'DRAFT'));
+    const at = (type: string, when: Date, ...posts: ReturnType<typeof channel>[]) =>
+      ({ ...body(type, ...posts), date: when.toISOString().slice(0, 19) });
+    const past = new Date(Date.now() - 60 * 60 * 1000);
+    const ownDate = { ...channel('own', 'b'), date: past.toISOString().slice(0, 19) };
+    for (const request of [at('schedule', past, channel()), at('schedule', past, channel('new-id')), body('schedule', ownDate)]) {
+      await expect(app.save(request)).rejects.toMatchObject({ status: 400, message: PAST_SCHEDULE_MESSAGE });
+    }
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    // "Post now", drafts, a slow save of "now" and saved posts are left alone.
+    await app.save(at('now', past, channel()));
+    await app.save(at('draft', past, channel('later-draft')));
+    await app.save(at('schedule', new Date(Date.now() - 30 * 1000), channel('just-now')));
+    await app.save(at('schedule', past, channel('queued')));
+    expect(app.workflow).toHaveBeenCalled();
+    expect(app.used()).toBe(2);
   });
 
   it('enforces the same trial allowance as weekly approvals on every new queue entry', async () => {

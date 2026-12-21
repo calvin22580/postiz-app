@@ -2,7 +2,9 @@
 // OURS (2026-12-17): bind the reservation to its paid period through commit.
 // OURS: only the signed-in calendar calls this service. Weekly approvals
 // already claim their own place before calling PostsService directly.
-import { ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { prepareSubmission } from '../publishing/calendar.intent'; // OURS (2026-12-17): authenticated Calendar only
@@ -10,6 +12,27 @@ import { calendarAttempts } from './calendar.attempt';
 import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
+
+dayjs.extend(utc);
+
+// A new post scheduled for a time that has already passed would publish at
+// once (the workflow sleeps for zero). Only "Post now" may do that, so the
+// owner chooses it knowingly. A short grace covers a slow save of "now-ish".
+export const PAST_SCHEDULE_GRACE_MS = 2 * 60 * 1000;
+export const PAST_SCHEDULE_MESSAGE =
+  'That time has already passed. Choose a later time, or use Post now to publish straight away.';
+
+export function assertNotInPast(body: CreatePostDto, isNew: (post: Post) => boolean, now = Date.now()) {
+  if (body.type !== 'schedule') return;
+  for (const post of body.posts) {
+    if (!isNew(post)) continue;
+    // The editor sends UTC without an offset (manage.modal.tsx).
+    const when = dayjs.utc(post.date || body.date);
+    if (when.isValid() && when.valueOf() < now - PAST_SCHEDULE_GRACE_MS) {
+      throw new BadRequestException(PAST_SCHEDULE_MESSAGE);
+    }
+  }
+}
 
 @Injectable()
 export class CalendarService {
@@ -35,6 +58,8 @@ export class CalendarService {
     const attempts = calendarAttempts(body.posts);
     const requested = [...attempts.values()];
     const existing = await this._calendar.existing(orgId, body.posts);
+    // Saved posts keep upstream's own "already passed, post now?" dialog.
+    assertNotInPast(body, post => !existing.has(rootId(post)));
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
     if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
