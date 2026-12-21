@@ -222,6 +222,7 @@ export class PostActivity {
     if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
       return [];
     }
+    if (getPosts[0].state === 'DRAFT') return []; // OURS (2026-12-21): never send a post put back to draft while its run slept
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments
