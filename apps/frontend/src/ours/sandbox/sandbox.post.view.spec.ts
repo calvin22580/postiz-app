@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // OURS (2026-12-21): the Sandbox post page names a renamed channel as the
-// calendar does (QA round 7). Offline render checks only, no network requests.
+// calendar does (QA round 7), with the calendar's label for a channel that
+// shares its name (QA R10-002). Offline render checks only, no network requests.
 import { createElement } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,6 +41,26 @@ describe('SandboxPostView', () => {
       { id: 'int-1', name: 'Blue Loom' },
     ]);
     expect(await screen.findByText('Channel: Blue Loom')).toBeTruthy();
+  });
+
+  // QA R10-002: the second of two Sandbox channels called Fog Blue is
+  // "Fog Blue (2)" on the calendar, and once a channel is literally named
+  // "Fog Blue (2)", "Fog Blue (3)"
+  it('names the second of two channels of the same name by its calendar label', async () => {
+    show([
+      { id: 'int-0', name: 'Fog Blue', identifier: 'sandbox', display: 'sandbox' },
+      { id: 'int-1', name: 'Fog Blue', identifier: 'sandbox', display: 'sandbox' },
+    ]);
+    expect(await screen.findByText('Channel: Fog Blue (2)')).toBeTruthy();
+  });
+
+  it('skips a label another channel already has as its name', async () => {
+    show([
+      { id: 'int-0', name: 'Fog Blue', identifier: 'sandbox', display: 'sandbox' },
+      { id: 'int-1', name: 'Fog Blue', identifier: 'sandbox', display: 'sandbox' },
+      { id: 'int-2', name: 'Fog Blue (2)', identifier: 'sandbox', display: 'sandbox' },
+    ]);
+    expect(await screen.findByText('Channel: Fog Blue (3)')).toBeTruthy();
   });
 
   it('keeps the recorded name when the channel is no longer listed', async () => {

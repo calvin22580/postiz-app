@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
+import { channelLabel, NamedChannel } from '@gitroom/frontend/ours/channels/channel.label';
 
 type Recorded = {
   content: string;
@@ -56,12 +57,12 @@ export const SandboxPostView: FC<{ id: string }> = ({ id }) => {
   const { data: post, isLoading, error } = useSandboxPost(id);
   const status = isLoading ? 'loading' : post && !error ? 'ready' : 'missing';
   // the post names the channel as first connected; the channel list names it
-  // as the owner renamed it, as in the calendar
+  // as the owner renamed it, as in the calendar, and tells it apart from
+  // another channel of the same name with the calendar's label (QA R10-002)
   const { data: channels } = useIntegrationList();
-  const channelName =
-    (Array.isArray(channels) &&
-      channels.find((c: { id?: string }) => !!post?.integration?.id && c?.id === post.integration.id)?.name) ||
-    post?.integration?.name;
+  const listed: NamedChannel[] = Array.isArray(channels) ? channels : [];
+  const channel = listed.find((c) => !!post?.integration?.id && c?.id === post.integration.id);
+  const channelName = (channel && channelLabel(listed, channel)) || post?.integration?.name;
 
   return (
     <div className="flex-1 bg-newBgColorInner p-[32px] mobile:p-[16px]">
