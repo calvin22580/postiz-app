@@ -36,6 +36,11 @@ export const TRIAL_CAP_MAX = 2_147_483_647;
 
 const CANONICAL_CAP = /^(0|[1-9]\d*)$/;
 
+// OURS (2026-12-21): the fewest places a hosted opening may have. The release
+// gate has the same minimum and asks for a larger number by name
+// (check-controlled-trial.py, PLACES).
+const HOSTED_PLACES = 6;
+
 // Absent: no cap (null, never reads or writes the durable counter).
 // Explicitly configured: only a canonical base-10 non-negative integer within
 // Prisma Int range; 0 pauses new sign-ups. Anything else fails closed 503.
@@ -60,7 +65,7 @@ function trialCodeCap(cap: number | null): number | null {
   if (hosted !== undefined && hosted !== 'true') throw new ServiceUnavailableException();
   if (raw === undefined && hosted === undefined) return null;
   if (
-    cap !== 6 || typeof raw !== 'string' || !CANONICAL_CAP.test(raw) ||
+    cap === null || cap < HOSTED_PLACES || typeof raw !== 'string' || !CANONICAL_CAP.test(raw) ||
     Number(raw) < 1 || Number(raw) > TRIAL_CAP_MAX
   ) throw new ServiceUnavailableException();
   return Number(raw);
@@ -84,7 +89,7 @@ export class TrialSignupService {
     const cap = trialWorkspaceCap();
     if (process.env.DISALLOW_PLUS && email?.includes('+')) throw new BadRequestException();
     // Wave codes already sent remain valid if only the wave mail cap is removed.
-    const codeCap = completing && cap === 6 ? null : trialCodeCap(cap);
+    const codeCap = completing && cap !== null && cap >= HOSTED_PLACES ? null : trialCodeCap(cap);
     return { cap, codeCap };
   }
 
