@@ -53,9 +53,14 @@ export class CalendarService {
         if (body.type === 'draft') continue;
         // An update preserves existing states, but inserts default to QUEUE.
         if (body.type === 'update' && root && root.state !== 'QUEUE') continue;
-        if (root?.state === 'QUEUE' && !root.parentPostId && root.integrationId === post.integration.id) continue;
+        const sameRoot = !!root && !root.parentPostId && root.integrationId === post.integration.id;
+        if (sameRoot && root.state === 'QUEUE') continue;
         try {
-          pending.set(post, await this._plans.claim(orgId, 'postsScheduled'));
+          // A failed post on the same channel already used its place.
+          const ticket = sameRoot && root.state === 'ERROR'
+            ? await this._plans.retry(orgId)
+            : await this._plans.claim(orgId, 'postsScheduled');
+          if (ticket) pending.set(post, ticket);
         } catch (error) {
           const limited = error instanceof HttpException && error.getStatus() === PLAN_LIMIT_STATUS;
           if (limited && requested.length) await this._calendar.assertUnsaved(orgId, requested);
@@ -104,13 +109,16 @@ export class CalendarService {
       if (action !== 'schedule' || post.state === 'DRAFT' || post.state === 'QUEUE') {
         return this._calendar.save(orgId, post, write);
       }
-      let ticket: UsageTicket;
+      let ticket: UsageTicket | undefined;
       try {
-        ticket = await this._plans.claim(orgId, 'postsScheduled');
+        // A failed post already used its place when it was first scheduled.
+        ticket = post.state === 'ERROR'
+          ? await this._plans.retry(orgId)
+          : await this._plans.claim(orgId, 'postsScheduled');
         const result = await this._calendar.save(
-          orgId, post, write, undefined, undefined, ticket.standardReservation, ticket.schedulerHold, ticket.track
+          orgId, post, write, undefined, undefined, ticket?.standardReservation, ticket?.schedulerHold, ticket?.track
         );
-        if (ticket.period === null) await this._plans.confirm(orgId, ticket);
+        if (ticket?.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       } catch (error) {
         if (ticket) await this._plans.giveBack(orgId, ticket);

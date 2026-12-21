@@ -756,7 +756,12 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
   its replies. Weekly approval uses its own single place. Editing or
   moving a queued post on the same channel is free. So are drafts and
   cancellations. Cancelling does not restore the original place.
-  Scheduling again or retrying a failed publication takes another place.
+  Scheduling a published post again takes another place. A post that
+  fails when it's due keeps its place (we can't always tell whether the
+  platform took it), and scheduling it again on the same channel, from
+  the editor or by moving it, is free while the plan is active
+  (`PlanService.retry`; the scheduler test still claims, as its ledger
+  records every write).
   A calendar save reserves all new places before writing. Each channel
   commits separately. A failed save returns its unused places, while
   channels already saved keep theirs. Connected channels (including
