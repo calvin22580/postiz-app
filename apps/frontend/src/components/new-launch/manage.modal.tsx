@@ -188,7 +188,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     const state = p.posts?.[0]?.state;
     return {
       id: p.integration,
-      name: integration?.name,
+      name: integration && channelLabel(integration), // OURS (2026-12-21): the channels dialogs tell apart channels of the same name (QA R09-001)
       picture: integration?.picture,
       identifier: integration?.identifier,
       status:
@@ -388,7 +388,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       return;
     }
     return remove([existingData]);
-  }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t]);
+  }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t, channelLabel]); // OURS (2026-12-21): channelLabel names the channels (QA R09-001)
 
   // OURS (2026-12-15): one retry history and submit lock per open editor.
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
