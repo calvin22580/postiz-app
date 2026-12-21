@@ -4,7 +4,7 @@ import { createElement as h } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { keyboardButton, keyboardChoice } from './keyboard.choice';
+import { keyboardButton, keyboardChoice, keyboardPressed } from './keyboard.choice';
 
 // the editor's existing post: empty for a new post, `integration` set when editing
 const existing = vi.hoisted(() => ({ data: {} as { integration?: string } }));
@@ -87,6 +87,28 @@ describe('keyboardChoice', () => {
     const button = screen.getByRole('button', { name: 'Insert Media' });
     expect(button.hasAttribute('aria-checked')).toBe(false);
     fireEvent.keyDown(button, { key: 'Enter' });
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the ring inside an element whose parent would cut it off', () => {
+    render(h('div', null,
+      h('div', keyboardButton({ label: 'Next' })),
+      h('div', keyboardButton({ label: 'Previous', inset: true }))));
+    const next = screen.getByRole('button', { name: 'Next' });
+    const previous = screen.getByRole('button', { name: 'Previous' });
+    act(() => next.focus());
+    expect(next.style.getPropertyValue('outline-offset')).toBe('2px');
+    act(() => previous.focus());
+    expect(previous.style.getPropertyValue('outline-offset')).toBe('-2px');
+  });
+
+  it('announces one-of-a-set choices as pressed buttons, not checkboxes', () => {
+    const onClick = vi.fn();
+    render(h('div', { onClick, ...keyboardPressed(true, { label: 'Week' }) }));
+    const week = screen.getByRole('button', { name: 'Week', pressed: true });
+    expect(week.hasAttribute('aria-checked')).toBe(false);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.keyDown(week, { key: ' ' });
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

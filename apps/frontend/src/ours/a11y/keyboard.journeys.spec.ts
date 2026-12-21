@@ -91,6 +91,31 @@ describe('icons and sheets', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('keeps Tab inside a sheet on a page, and Escape closes it even with focus outside', async () => {
+    const onClose = vi.fn();
+    render(h('div', null,
+      h('button', { type: 'button' }, 'Calendar behind'),
+      h(BottomSheet, { title: 'Select Channels', onClose }, h('button', null, 'Done'))));
+    const close = await screen.findByRole('button', { name: 'Close' });
+    const done = screen.getByRole('button', { name: 'Done' });
+    act(() => done.focus());
+    fireEvent.keyDown(done, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(done);
+    // from the sheet itself, Shift+Tab goes to its last control, not the page
+    const sheet = screen.getByRole('dialog', { name: 'Select Channels' });
+    act(() => sheet.focus());
+    fireEvent.keyDown(sheet, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(done);
+    // focus lost to the page's body still closes the sheet, once
+    act(() => (document.activeElement as HTMLElement).blur());
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(done, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it('starts Tab in the phone settings sheet and reaches every row and Close (R04-006)', async () => {
     const onClose = vi.fn();
     const tag = vi.fn();
@@ -156,8 +181,8 @@ describe('calendar controls (R04-005)', () => {
   it('reaches the List filters and pages from the keyboard', () => {
     const value = calendar({ display: 'list' });
     render(h(CalendarContext.Provider, { value, children: h(Filters) }));
-    const scheduled = screen.getByRole('checkbox', { name: 'Scheduled' });
-    expect(screen.getByRole('checkbox', { name: 'All' }).getAttribute('aria-checked')).toBe('true');
+    const scheduled = screen.getByRole('button', { name: 'Scheduled' });
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
     expect(scheduled.tabIndex).toBe(0);
     fireEvent.keyDown(scheduled, { key: 'Enter' });
     expect(value.setListState).toHaveBeenCalledWith('scheduled');
@@ -172,9 +197,9 @@ describe('calendar controls (R04-005)', () => {
     // an earlier week, so Today has somewhere to go back to
     const value = calendar({ startDate: '2026-11-30', endDate: '2026-12-06' });
     render(h(CalendarContext.Provider, { value, children: h(Filters) }));
-    expect(screen.getByRole('checkbox', { name: 'Week' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('checkbox', { name: 'Calendar' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Month' }), { key: 'Enter' });
+    expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Calendar' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Month' }), { key: 'Enter' });
     expect(value.setFilters).toHaveBeenLastCalledWith(expect.objectContaining({ display: 'month' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'Next' }), { key: 'Enter' });
     expect(value.setFilters).toHaveBeenLastCalledWith(expect.objectContaining({ display: 'week', startDate: '2026-12-07' }));
@@ -225,6 +250,11 @@ describe('Create Post date and time (R04-002)', () => {
     expect(opener.tabIndex).toBe(0);
     expect(screen.queryByText('Close')).toBeNull();
     act(() => { fireEvent.keyDown(opener, { key: 'Enter' }); });
+    // the open picker is beside the button, so its own controls stay reachable
+    expect(opener.contains(screen.getByText('Close'))).toBe(false);
+    expect(opener.contains(screen.getByLabelText('Pick time'))).toBe(false);
+    // and a click inside the picker leaves it open
+    fireEvent.click(screen.getByLabelText('Pick time'));
     expect(screen.getByText('Close')).toBeTruthy();
   });
 
@@ -237,11 +267,11 @@ describe('Create Post date and time (R04-002)', () => {
 });
 
 describe('Repeat Post (R04-006)', () => {
-  it('makes each interval in the phone list a choice', () => {
+  it('makes each interval in the phone list a pressed button', () => {
     const onChange = vi.fn();
     render(h(RepeatComponent, { repeat: null as any, onChange, list: true }));
-    expect(screen.getByRole('checkbox', { name: 'Do Not Repeat' }).getAttribute('aria-checked')).toBe('true');
-    const week = screen.getByRole('checkbox', { name: 'Week' });
+    expect(screen.getByRole('button', { name: 'Do Not Repeat' }).getAttribute('aria-pressed')).toBe('true');
+    const week = screen.getByRole('button', { name: 'Week' });
     expect(week.tabIndex).toBe(0);
     fireEvent.keyDown(week, { key: ' ' });
     expect(onChange).toHaveBeenCalledWith(7);
@@ -251,10 +281,10 @@ describe('Repeat Post (R04-006)', () => {
     const onChange = vi.fn();
     render(h(RepeatComponent, { repeat: 7, onChange }));
     act(() => { fireEvent.keyDown(screen.getByRole('button', { name: /Repeat Post Every/ }), { key: 'Enter' }); });
-    expect(screen.getByRole('checkbox', { name: 'Week' }).getAttribute('aria-checked')).toBe('true');
-    act(() => { fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Month' }), { key: 'Enter' }); });
+    expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('true');
+    act(() => { fireEvent.keyDown(screen.getByRole('button', { name: 'Month' }), { key: 'Enter' }); });
     expect(onChange).toHaveBeenCalledWith(30);
-    expect(screen.queryByRole('checkbox', { name: 'Month' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Month' })).toBeNull();
   });
 });
 
@@ -309,16 +339,16 @@ describe('Settings sections (R04-004)', () => {
 
   it('makes every section a Tab stop that Space or Enter opens', () => {
     render(h(UserContext.Provider, { value: user, children: h(SettingsPopup) }));
-    const teams = screen.getByRole('checkbox', { name: 'Teams' });
+    const teams = screen.getByRole('button', { name: 'Teams' });
     expect(teams.tabIndex).toBe(0);
-    expect(screen.getByRole('checkbox', { name: 'Global Settings' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Global Settings' }).getAttribute('aria-pressed')).toBe('true');
     for (const name of ['Auto Post', 'Sets', 'Signatures']) {
-      expect(screen.getByRole('checkbox', { name }).tabIndex).toBe(0);
+      expect(screen.getByRole('button', { name }).tabIndex).toBe(0);
     }
     act(() => { fireEvent.keyDown(teams, { key: 'Enter' }); });
     expect(screen.getByText('Teams section')).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: 'Teams' }).getAttribute('aria-checked')).toBe('true');
-    act(() => { fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Auto Post' }), { key: ' ' }); });
+    expect(screen.getByRole('button', { name: 'Teams' }).getAttribute('aria-pressed')).toBe('true');
+    act(() => { fireEvent.keyDown(screen.getByRole('button', { name: 'Auto Post' }), { key: ' ' }); });
     expect(screen.getByText('Auto Post section')).toBeTruthy();
   });
 });
@@ -333,19 +363,28 @@ describe('media tiles', () => {
     fetched.media = [{ id: 'm1', name: 'menu.jpg', originalName: 'menu.jpg', path: '/menu.jpg' }];
     render(h(MediaBox, { setMedia: vi.fn(), type: 'image' } as any));
     const tile = await screen.findByRole('checkbox', { name: 'menu.jpg' });
-    const remove = within(tile).getByRole('button', { name: 'Delete' });
-    const enlarge = within(tile).getByRole('button', { name: 'Preview' });
+    const remove = screen.getByRole('button', { name: 'Delete' });
+    const enlarge = screen.getByRole('button', { name: 'Preview' });
+    // the icons sit beside the tile's checkbox, not inside it, and come after it
+    expect(tile.contains(remove) || tile.contains(enlarge)).toBe(false);
+    expect(tile.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(remove.getAttribute('tabindex')).toBe('0');
     expect(enlarge.tabIndex).toBe(0);
-    // shown while the tile has focus, as they are on hover
-    expect(remove.getAttribute('class')).toContain('group-focus-within:block');
-    expect(enlarge.className).toContain('group-focus-within:block');
+    // shown while the tile has keyboard focus, as they are on hover, but a
+    // mouse click (focus without :focus-visible) doesn't leave them showing
+    for (const icon of [remove.getAttribute('class'), enlarge.className]) {
+      expect(icon).toContain('group-has-[:focus-visible]:block');
+      expect(icon).not.toContain('group-focus-within');
+    }
     await act(async () => { fireEvent.keyDown(remove, { key: 'Enter' }); });
     expect(confirm.asked).toBe(1);
     act(() => { fireEvent.keyDown(enlarge, { key: 'Enter' }); });
     expect(modals.openModal).toHaveBeenCalledTimes(1);
     // the icons' own keys don't pick the tile
     expect(tile.getAttribute('aria-checked')).toBe('false');
+    // Space on the tile picks it, through the tile's own click
+    act(() => { fireEvent.keyDown(tile, { key: ' ' }); });
+    expect(screen.getByRole('checkbox', { name: 'menu.jpg' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it("removes attached media and opens its settings from the keyboard", () => {
@@ -356,6 +395,9 @@ describe('media tiles', () => {
     }));
     const settings = screen.getAllByRole('button', { name: 'Media Settings' });
     expect(settings).toHaveLength(2);
+    // shown while it has keyboard focus, not left showing after a mouse click
+    expect(settings[0].className).toContain('focus-visible:opacity-100');
+    expect(settings[0].className).not.toContain('group-focus-within');
     act(() => { fireEvent.keyDown(settings[0], { key: 'Enter' }); });
     expect(modals.openModal).toHaveBeenCalledTimes(1);
     act(() => { fireEvent.keyDown(screen.getAllByRole('button', { name: 'Remove' })[0], { key: 'Enter' }); });

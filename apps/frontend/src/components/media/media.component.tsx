@@ -634,8 +634,8 @@ export const MediaBox: FC<{
                         : 'border-transparent'
                     )}
                     onClick={addRemoveSelected(media)}
-                    {...(standalone ? {} : keyboardChoice(!!selected.find((p) => p.id === media.id), { label: media.originalName || media.name }))} // OURS (2026-12-21): Tab, Space and Enter pick the media
                   >
+                    {!standalone && <div className="absolute inset-0 rounded-[6px]" {...keyboardChoice(!!selected.find((p) => p.id === media.id), { label: media.originalName || media.name })} />}{/* OURS (2026-12-21): Tab, Space and Enter pick the media; a sibling of its icons, its click reaches the tile */}
                     {!!selected.find((p: any) => p.id === media.id) ? (
                       <div className="text-white flex z-[101] justify-center items-center text-[14px] font-[500] w-[24px] h-[24px] rounded-full bg-[#612BD3] absolute -bottom-[10px] -end-[10px]">
                         {selected.findIndex((z: any) => z.id === media.id) + 1}
@@ -643,7 +643,7 @@ export const MediaBox: FC<{
                     ) : (
                       <DeleteCircleIcon
                         className={clsx(
-                          'cursor-pointer hidden z-[100] group-hover:block group-focus-within:block absolute -top-[5px] -end-[5px]', // OURS (2026-12-21): shown while the tile has keyboard focus
+                          'cursor-pointer hidden z-[100] group-hover:block group-has-[:focus-visible]:block absolute -top-[5px] -end-[5px]', // OURS (2026-12-21): shown while the tile has keyboard focus
                           // the picker deletes the selected media on phones
                           !standalone && 'mobile:!hidden'
                         )}
@@ -665,7 +665,7 @@ export const MediaBox: FC<{
                           onClick={maximize(media)}
                           {...keyboardButton({ label: t('preview', 'Preview') })} // OURS (2026-12-21): reachable with Tab after the tile
                           className={clsx(
-                            'cursor-pointer p-[4px] bg-black/40 hidden group-hover:block group-focus-within:block hover:scale-150 transition-all', // OURS (2026-12-21): shown while the tile has keyboard focus
+                            'cursor-pointer p-[4px] bg-black/40 hidden group-hover:block group-has-[:focus-visible]:block hover:scale-150 transition-all', // OURS (2026-12-21): shown while the tile has keyboard focus
                             !standalone && 'mobile:!hidden'
                           )}
                         >
@@ -929,7 +929,7 @@ export const MultiMediaComponent: FC<{
                           });
                         }}
                         {...keyboardButton({ label: t('media_settings', 'Media Settings') })} // OURS (2026-12-21): reachable with Tab
-                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity z-[9]" // OURS (2026-12-21): shown while focused
+                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity z-[9]" // OURS (2026-12-21): shown while it has keyboard focus
                       >
                         <MediaSettingsIcon className="cursor-pointer relative z-[200]" />
                       </div>

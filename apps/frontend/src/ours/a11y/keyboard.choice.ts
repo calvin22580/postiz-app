@@ -20,6 +20,9 @@ type Options = {
   disabled?: boolean;
   // the element's own blur handler, called after the ring is removed
   onBlur?: (event: FocusEvent<Target>) => void;
+  // draw the ring inside the element, where a parent with overflow hidden
+  // would cut off a ring drawn outside it
+  inset?: boolean;
 };
 
 const press = (event: KeyboardEvent<Target>) => {
@@ -35,7 +38,7 @@ const press = (event: KeyboardEvent<Target>) => {
 
 // global.scss removes every outline with !important, so the ring is set inline
 // with the same priority, in the theme's text colour like our captions page.
-const showRing = ({ currentTarget }: FocusEvent<Target>) => {
+const showRing = (inset: boolean) => ({ currentTarget }: FocusEvent<Target>) => {
   let visible = true;
   try {
     visible = currentTarget.matches(':focus-visible');
@@ -44,7 +47,7 @@ const showRing = ({ currentTarget }: FocusEvent<Target>) => {
   }
   if (!visible) return;
   currentTarget.style.setProperty('outline', '2px solid var(--new-btn-text)', 'important');
-  currentTarget.style.setProperty('outline-offset', '2px', 'important');
+  currentTarget.style.setProperty('outline-offset', inset ? '-2px' : '2px', 'important');
 };
 
 const hideRing = ({ currentTarget }: FocusEvent<Target>) => {
@@ -52,20 +55,21 @@ const hideRing = ({ currentTarget }: FocusEvent<Target>) => {
   currentTarget.style.removeProperty('outline-offset');
 };
 
-const control = (role: 'checkbox' | 'button', { label, disabled, onBlur }: Options) => ({
+const control = (role: 'checkbox' | 'button', { label, disabled, onBlur, inset }: Options) => ({
   role,
   tabIndex: disabled ? -1 : 0,
   ...(label ? { 'aria-label': label } : {}),
   ...(disabled ? { 'aria-disabled': true, onClick: undefined } : {}),
   onKeyDown: disabled ? undefined : press,
-  onFocus: showRing,
+  onFocus: showRing(!!inset),
   onBlur: (event: FocusEvent<Target>) => {
     hideRing(event);
     onBlur?.(event);
   },
 });
 
-// a choice that is ticked or not: a channel, a checkbox, a media tile
+// a choice that is ticked or not, alongside others that can be ticked too: a
+// channel, a checkbox, a media tile
 export const keyboardChoice = (checked: boolean, options: Options = {}) => ({
   ...control('checkbox', options),
   'aria-checked': checked,
@@ -73,3 +77,10 @@ export const keyboardChoice = (checked: boolean, options: Options = {}) => ({
 
 // an action drawn as a div or an icon
 export const keyboardButton = (options: Options = {}) => control('button', options);
+
+// one of a set where only one is on at a time (a view, a tab, a filter), or a
+// switch: a button announced as pressed or not, rather than a checkbox
+export const keyboardPressed = (pressed: boolean, options: Options = {}) => ({
+  ...control('button', options),
+  'aria-pressed': pressed,
+});

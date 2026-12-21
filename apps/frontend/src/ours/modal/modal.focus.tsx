@@ -15,8 +15,9 @@
 // while it is open: focus moves into it, Tab wraps inside it, Escape closes
 // just the sheet, and focus goes back into the modal when it closes.
 // A sheet opened on a page with no modal (the calendar's phone filters) gets
-// the same start and end from `oursSheetProps` itself: focus moves into it
-// when it opens and back to the control that opened it when it closes.
+// the same from `oursSheetProps` itself: focus moves into it when it opens,
+// Tab wraps inside it, Escape closes it, and focus goes back to the control
+// that opened it when it closes.
 //
 // Focus is only ever pulled back from places we know are behind the topmost
 // layer: the rest of the modal under an open sheet, a modal underneath it, or
@@ -203,16 +204,45 @@ const focusOn = (el: HTMLElement | null | undefined) => {
 };
 
 // A sheet outside any modal: OursModalFocus only watches inside the topmost
-// modal, so the sheet's own ref moves focus in and, when it closes with focus
-// still in it, back to the opener. Inside a modal it does nothing. One
-// function for every render, so React attaches it once (React 19 runs the
-// returned cleanup when the sheet unmounts).
+// modal, so the sheet's own ref moves focus in, keeps Tab and Shift+Tab inside
+// it, and, when it closes with focus still in it, gives focus back to the
+// opener. Escape pressed while focus is somewhere else (the page's body, after
+// the focused control was removed) still reaches the sheet. Inside a modal it
+// does nothing, and it steps aside while a modal is open above it. One function
+// for every render, so React attaches it once (React 19 runs the returned
+// cleanup when the sheet unmounts).
 const sheetFocus = (sheet: HTMLElement | null) => {
   if (!sheet || sheet.parentElement?.closest('[aria-modal="true"]')) return;
   const doc = sheet.ownerDocument;
   const opener = doc.activeElement as HTMLElement | null;
   if (!sheet.contains(opener)) focusOn(sheet);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented) return;
+    const above = Array.from(doc.querySelectorAll('[aria-modal="true"]')).some(
+      (el) => el !== sheet && !sheet.contains(el)
+    );
+    if (above) return;
+    const active = doc.activeElement;
+    if (event.key === 'Tab') {
+      const items = tabbable(sheet);
+      const target = wrapTarget(items, sheet, active, event.shiftKey);
+      if (target && moveFocus(items, sheet, target, event.shiftKey)) {
+        event.preventDefault();
+      }
+      return;
+    }
+    // inside the sheet, its own onKeyDown already has the key
+    const from = event.target as Node | null;
+    if (event.key === 'Escape' && !sheet.contains(active) && !(from && sheet.contains(from))) {
+      const Key = doc.defaultView?.KeyboardEvent;
+      if (!Key) return;
+      event.preventDefault();
+      sheet.dispatchEvent(new Key('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }
+  };
+  doc.addEventListener('keydown', onKeyDown);
   return () => {
+    doc.removeEventListener('keydown', onKeyDown);
     const current = doc.activeElement;
     const lost = !current || current === doc.body || sheet.contains(current);
     if (lost && opener && opener !== doc.body && !sheet.contains(opener)) {

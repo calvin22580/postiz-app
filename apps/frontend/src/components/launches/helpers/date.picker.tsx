@@ -292,9 +292,9 @@ export const DatePicker: FC<{
     <div
       className="px-[16px] border border-newTextColor/10 mobile:border-newTextColor/[0.08] rounded-[8px] mobile:rounded-[6px] justify-center flex gap-[8px] items-center relative h-[44px] mobile:h-[34px] text-[15px] mobile:text-[13px] whitespace-nowrap font-[600] ml-[7px] mobile:ml-0 select-none flex-1 mobile:min-w-0"
       onClick={onOpen || changeShow}
-      {...keyboardButton({ label: `${t('date_and_time', 'Date and time')}: ${date.format(isUSCitizen() ? 'MM/DD/YYYY hh:mm A' : 'DD/MM/YYYY HH:mm')}` })} // OURS (2026-12-21): Tab reaches it, Space or Enter opens the picker
       ref={ref}
     >
+      <div className="flex gap-[8px] items-center min-w-0" {...keyboardButton({ label: `${t('date_and_time', 'Date and time')}: ${date.format(isUSCitizen() ? 'MM/DD/YYYY hh:mm A' : 'DD/MM/YYYY HH:mm')}` })}>{/* OURS (2026-12-21): the date is a Tab stop that Space or Enter opens; the picker below stays outside it */}
       <div className="cursor-pointer">
         <CalendarIcon />
       </div>
@@ -304,6 +304,7 @@ export const DatePicker: FC<{
       <div className="cursor-pointer hidden mobile:block truncate">
         {date.format(isUSCitizen() ? 'MMM D, h:mm A' : 'D MMM, HH:mm')}
       </div>
+      </div>{/* OURS (2026-12-21): end of the date's Tab stop */}
       {open && (
         <div
           onClick={(e) => e.stopPropagation()}

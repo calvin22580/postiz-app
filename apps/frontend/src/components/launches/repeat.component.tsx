@@ -7,7 +7,7 @@ import { useClickOutside } from '@mantine/hooks';
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import clsx from 'clsx';
 import { RepeatIcon, DropdownArrowIcon } from '@gitroom/frontend/components/ui/icons';
-import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable repeat choices
+import { keyboardButton, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable repeat choices
 const getList = (t: (key: string, fallback: string) => string) => [
   {
     value: 1,
@@ -87,7 +87,7 @@ export const RepeatComponent: FC<{
           return (
             <div
               onClick={() => props.onChange(Number(p.value))}
-              {...keyboardChoice(selected)} // OURS (2026-12-21): Tab, Space and Enter pick the interval
+              {...keyboardPressed(selected)} // OURS (2026-12-21): Tab, Space and Enter pick the interval
               key={p.label}
               className="min-h-[48px] px-[12px] flex items-center justify-between gap-[12px] cursor-pointer select-none"
             >
@@ -144,7 +144,7 @@ export const RepeatComponent: FC<{
                 props.onChange(Number(p.value));
                 setIsOpen(false);
               }}
-              {...(p.value ? keyboardChoice(repeat === p.value) : keyboardButton())} // OURS (2026-12-21): Tab, Space and Enter pick the interval or cancel
+              {...(p.value ? keyboardPressed(repeat === p.value) : keyboardButton())} // OURS (2026-12-21): Tab, Space and Enter pick the interval or cancel
               key={p.label}
               className="h-[40px] py-[8px] px-[20px] -mx-[12px] hover:bg-newBgColor"
             >
