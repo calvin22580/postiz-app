@@ -150,6 +150,14 @@ export class AutumnRepository {
     return null;
   }
 
+  // A pending row of a business that closed before it reached Autumn: out of
+  // the sweep for good ('closed' is neither pending nor ready).
+  async setAsideClosed(organizationId: string) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, state: 'pending' }, data: { state: 'closed' },
+    });
+  }
+
   async duePending(now = new Date(), take = 20) {
     const rows = await this.customers.model.oursAutumnCustomer.findMany({
       where: { state: 'pending', nextAttemptAt: { lte: now } },

@@ -29,8 +29,8 @@ import { randomUUID } from 'crypto';
 import dayjs from 'dayjs';
 import type { AccountClosure, ClosureBilling, PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { autumnMode, LOCAL_PAYMENT_PROVIDERS, TRIAL_PLAN_KEY, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { autumn, AutumnUnavailable, STANDARD_PLAN_ID } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
-import { planState } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
+import { AutumnUnavailable } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { autumnClosureBlock } from '@gitroom/nestjs-libraries/ours/plans/autumn/closure';
 
 // most important first: the one the owner is told about
 const REASONS = ['subscription', 'pending', 'owner', 'unverified'] as const;
@@ -59,8 +59,9 @@ const asRefusal = (e: unknown) => (e instanceof HttpException && !(e instanceof 
 const blockFor = ({ plan, subscriptions, openCheckouts, autumn: billed }: ClosureBilling): Reason | null => {
   // OURS (2026-12-21): billed by Autumn (step 8). A paid plan, or an unpaid
   // renewal, is ended by the owner in Plan and usage first; a free trial is
-  // ended by the closure itself (endAutumnTrials), and a plan set to end
-  // charges nothing more.
+  // ended by the closure itself (checkAutumn), and a plan set to end
+  // charges nothing more. Checked in every mode: Autumn would keep charging
+  // a paid plan even with OURS_BILLING_MODE switched off.
   if (billed && (billed.status === 'active' || billed.status === 'past_due')) return 'subscription';
   // live, unpaid or paused: it can still take a payment or come back. That
   // includes one a newer subscription replaced before its end was on record
@@ -180,6 +181,10 @@ export async function checkedDeletionOrgs<T extends { id: string }>(
       closure = NOTHING_OWNED;
       assertClosable(closure, expected);
     } else if (close) {
+      // OURS (2026-12-21): Autumn again, read afresh, before they close: a
+      // plan started meanwhile refuses (only in autumn mode, so the Stripe
+      // path is unchanged)
+      if (autumnMode()) await checkAutumn(await plans.accountClosure(userId, ids), false);
       // only reads billing, closes the ones that go and takes the user out of
       // the rest: never starts a trial for one that has a plan row, and makes
       // the one a first visit would for one that doesn't (nobody can use a
@@ -227,25 +232,13 @@ async function holdFor<T extends { id: string }>(
 }
 
 // OURS (2026-12-21): the businesses that go and that Autumn bills (step 8),
-// while this attempt holds them, so no plan can be started or kept meanwhile.
-// Reads each afresh from Autumn, since the local copy can lag: a paid plan or
-// an unpaid renewal refuses, as in the preview; a free trial is set to end
-// with its trial (never "cancel now", so nothing is refunded or charged),
-// then read again to be sure. Anything else, Autumn not answering included,
-// refuses before any of upstream's cancellations. Only while Autumn bills
-// (OURS_BILLING_MODE=autumn): its client refuses to run otherwise.
-async function endAutumnTrials(closure: AccountClosure) {
-  if (!autumnMode()) return;
-  for (const { organizationId, autumn: billed } of closure.sole) {
-    if (billed?.state !== 'ready') continue;
-    let plan = planState(await autumn.getCustomer(organizationId));
-    if (plan.status === 'active' || plan.status === 'past_due') throw refusal('subscription');
-    if (plan.status === 'trialing') {
-      await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
-      plan = planState(await autumn.getCustomer(organizationId));
-    }
-    if (plan.status !== 'none' && plan.status !== 'canceling') throw refusal('unverified');
-  }
+// read afresh from Autumn (ours/plans/autumn/closure.ts). endTrials: while
+// this attempt holds them and before upstream's cancellations, a free trial
+// is set to end; the last check only makes sure none is still running.
+async function checkAutumn(closure: AccountClosure, endTrials: boolean) {
+  const ids = closure.sole.filter(({ autumn: billed }) => billed?.state === 'ready').map(({ organizationId }) => organizationId);
+  const reason = await autumnClosureBlock(ids, endTrials);
+  if (reason) throw refusal(reason);
 }
 
 // The check right before upstream's cancellation (UsersController). owned:
@@ -266,7 +259,7 @@ export async function holdDeletionOrgs<T extends { id: string }>(
   try {
     const until = dayjs().add(CLOSURE_HOLD_MINUTES, 'minute').toDate();
     const closure = await holdFor(userId, plans, owned, hold, until, { checked, owners: true, attempt: hold.attempt });
-    await endAutumnTrials(closure);
+    await checkAutumn(closure, true);
     return hold;
   } catch (e) {
     // a new token: nothing it might have taken is anyone else's

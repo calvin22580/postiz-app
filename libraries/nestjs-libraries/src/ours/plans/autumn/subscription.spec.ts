@@ -365,6 +365,20 @@ describe('AutumnSubscription while a business is being closed', () => {
       await expect(subscription.resume(org, true)).rejects.toThrow(/being closed/);
       expect(calls().map((c) => c.method)).not.toContain('billing.attach');
       expect(calls().map((c) => c.method)).not.toContain('billing.update');
+      await expect(subscription.portal(org, true)).rejects.toThrow(/being closed/);
+      expect(calls().map((c) => c.method)).not.toContain('billing.open_customer_portal');
     }
+  });
+
+  it('still cancels a plan while the business is being closed', async () => {
+    const { subscription, repository } = service();
+    repository.closure.mockResolvedValue('closing');
+    request.mockResolvedValueOnce(reply(customer([standard()])))
+      .mockResolvedValueOnce(reply({ customer_id: org }))
+      .mockResolvedValue(reply(customer([standard({ canceled_at: now })])));
+    await subscription.cancel(org, true);
+    expect(calls().find((c) => c.method === 'billing.update')?.body).toEqual({
+      customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle',
+    });
   });
 });

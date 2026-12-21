@@ -212,6 +212,7 @@ function fakeRepository() {
     retryStale: vi.fn().mockResolvedValue(undefined),
     importReport: vi.fn().mockResolvedValue({ inTrial: 0, trialOver: 0, forAPerson: [], more: false }),
     closure: vi.fn().mockResolvedValue(null),
+    setAsideClosed: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -678,13 +679,24 @@ describe('AutumnCustomers and a closed business', () => {
     return { repository, customers, warn };
   };
 
-  it('starts no trial for a business that has closed', async () => {
+  it('sends nothing to Autumn for a business that has closed, and sets it aside for good', async () => {
     const { repository, customers } = setup();
     repository.closure.mockResolvedValue('closed');
-    request.mockResolvedValueOnce(reply(customer()));
-    expect(await customers.create(org)).toBe(true);
-    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none' }), expect.any(Date));
+    expect(await customers.create(org)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(repository.owner).not.toHaveBeenCalled();
+    expect(repository.claimTrial).not.toHaveBeenCalled();
+    expect(repository.setAsideClosed).toHaveBeenCalledWith(org);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('waits while a business is being closed, in case the closure stops', async () => {
+    const { repository, customers } = setup();
+    repository.closure.mockResolvedValue('closing');
+    expect(await customers.create(org)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(repository.retryPending).toHaveBeenCalledWith(org, lease(1), expect.any(Date));
+    expect(repository.setAsideClosed).not.toHaveBeenCalled();
   });
 
   it('flags a closed business that has a plan in Autumn, and only that', async () => {

@@ -150,6 +150,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const claim = await this.repository.claimPending(organizationId, new Date());
     if (!claim) return false;
     try {
+      // OURS (2026-12-21): account closure (step 8). Nothing is sent to
+      // Autumn for a business being closed (tried again later, in case the
+      // closure stops) or closed (set aside for good)
+      const closure = await this.repository.closure(organizationId);
+      if (closure === 'closed') {
+        await this.repository.setAsideClosed(organizationId);
+        return false;
+      }
+      if (closure === 'closing') throw new Error('Being closed');
       const owner = await this.repository.owner(organizationId);
       if (!owner) throw new Error('No owner yet');
       const fingerprint = trialFingerprint(owner.email);
@@ -172,9 +181,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
       const claimed = !hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint));
-      // a business closed with its owner's account gets no trial
-      const closed = (await this.repository.closure(organizationId)) === 'closed';
-      const startTrial = !closed && (daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0);
+      const startTrial = daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0;
       if (startTrial) {
         const { payment_url } = await autumn.attach(organizationId, STANDARD_PLAN_ID, daysLeft);
         // The free trial needs no card: a payment page means the plan in

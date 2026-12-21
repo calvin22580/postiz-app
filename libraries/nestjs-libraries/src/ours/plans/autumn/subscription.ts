@@ -161,6 +161,8 @@ export class AutumnSubscription {
     if (!canManage) throw new HttpException('Only an admin of your team can manage billing.', 403);
     const row = await this.repository.find(organizationId);
     if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
+    // cards and "keep my plan" are on Stripe's page too
+    await this.notClosing(organizationId);
     return { url: await autumn.portal(organizationId, appUrl('/plan?billing=updated')) };
   }
 
