@@ -149,7 +149,7 @@ const SAVE_GUIDANCE = [
   'It is not for requests only to publish, skip approval or change a scheduled post.',
   'Each draft can contain one post only. The owner can add replies in the calendar editor where supported, so a reply is never saved as a separate post.',
   'businessId is the business ID from integrationList and stops a draft reaching another business.',
-  'Once the first attempt has finished, repeating an identical save (same channel, time, words, attachments and settings) returns the existing post with alreadySaved instead of a copy. Links, alt text and thumbnails are not compared, so a change to only those is made in the calendar editor. Any other changed retry saves a new draft, so check the calendar before retrying an uncertain or partial save.',
+  'Once the first attempt has finished, repeating an identical save (same channel, time, words, attachments and settings) returns the existing post with alreadySaved instead of a copy. Formatting, links, alt text and thumbnails are not compared, so a change to only those is made in the calendar editor. Any other changed retry saves a new draft, so check the calendar before retrying an uncertain or partial save.',
 ].join(' ');
 
 const SAVE_EFFECTS =
