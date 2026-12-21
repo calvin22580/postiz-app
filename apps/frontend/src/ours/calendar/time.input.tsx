@@ -7,9 +7,17 @@
 // Mantine opens it on the current month: a post on 14/01/2027 opened on
 // December 2026, and picking 15 there moved it to 15/12/2026 (QA R07-003).
 // Our Calendar opens on the selected date's month and moves to it whenever
-// the selected date moves to another month (a day picked in the next or
-// previous month's cells); the arrows still move it freely in between. A
-// calendar given its own month (the phone sheet) is Mantine's, unchanged.
+// the selected date moves to a day of a month that isn't shown (a day picked
+// in the next or previous month's cells, even after the arrows moved away
+// from the selected month); the arrows still move it freely, and a time
+// change leaves the shown month alone. A calendar given its own month (the
+// phone sheet) is Mantine's, unchanged.
+//
+// Mantine keeps the year of its month and year selector from when it was
+// drawn, so after moving into another year (December to January) the month
+// selector still offered the old year. Our Calendar draws Mantine's afresh
+// whenever the shown year changes, and gives focus back to the button that
+// had it (the arrow, or the selected day after a day was picked).
 //
 // Mantine 5's TimeInput reports a time on the first digit of the hour, so it
 // cannot simply be controlled: a time the spring clock change skips (01:30 on
@@ -31,7 +39,15 @@
 // does the same. Keeping the browser from moving the caret on such a click
 // leaves Mantine's selection in place; a click on a field without focus is
 // left alone, so it still takes focus as before.
-import { FC, FocusEvent, MouseEvent, useEffect, useRef, useState } from 'react';
+import {
+  FC,
+  FocusEvent,
+  MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Calendar as MantineCalendar,
   CalendarProps,
@@ -41,31 +57,73 @@ import {
 
 const monthOf = (date?: Date | null) =>
   date ? `${date.getFullYear()}-${date.getMonth()}` : '';
+const dayOf = (date?: Date | null) =>
+  date ? `${monthOf(date)}-${date.getDate()}` : '';
 
 const FollowingCalendar: FC<CalendarProps> = ({
   value,
   onMonthChange,
   ...props
 }) => {
+  const root = useRef<HTMLDivElement>(null);
+  // which button had focus when the shown year changed, to give it back
+  const refocus = useRef<{ day: boolean; index: number } | null>(null);
   const [shown, setShown] = useState(() => ({
-    of: monthOf(value),
+    of: dayOf(value),
     month: value || new Date(),
   }));
-  // the selected date moved to another month: show that month (set while
-  // rendering, so the old month is never drawn with the new date)
-  if (shown.of !== monthOf(value)) {
-    setShown({ of: monthOf(value), month: value || shown.month });
+  const show = (month: Date) => {
+    if (month.getFullYear() !== shown.month.getFullYear()) {
+      const buttons = Array.from(root.current?.querySelectorAll('button') || []);
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      // a day: the selected day; the header's arrows and month name: the
+      // same button; anything else (a month in the month selector) is left
+      // to Mantine, as before
+      const day = index >= 0 && !!buttons[index].closest('table');
+      refocus.current = day || (index >= 0 && index < 3) ? { day, index } : null;
+    }
+    return month;
+  };
+  // the selected date moved to another day: show its month if another month
+  // is shown (set while rendering, so the old month is never drawn with the
+  // new date); a time change keeps the same day and the month shown
+  if (shown.of !== dayOf(value)) {
+    setShown({
+      of: dayOf(value),
+      month:
+        value && monthOf(value) !== monthOf(shown.month)
+          ? show(value)
+          : shown.month,
+    });
   }
+  const year = shown.month.getFullYear();
+  useLayoutEffect(() => {
+    const target = refocus.current;
+    refocus.current = null;
+    if (!target || !root.current) {
+      return;
+    }
+    const button = target.day
+      ? root.current.querySelector<HTMLButtonElement>('button[data-selected]')
+      : root.current.querySelectorAll('button')[target.index];
+    button?.focus();
+  }, [year]);
+  // `contents`: the wrapper only finds the buttons, the layout is Mantine's
   return (
-    <MantineCalendar
-      {...props}
-      value={value}
-      month={shown.month}
-      onMonthChange={(month) => {
-        setShown((current) => ({ ...current, month }));
-        onMonthChange?.(month);
-      }}
-    />
+    <div ref={root} className="contents">
+      <MantineCalendar
+        {...props}
+        // drawn afresh in a new year, so its month selector offers that year
+        key={year}
+        value={value}
+        month={shown.month}
+        onMonthChange={(month) => {
+          show(month);
+          setShown((current) => ({ ...current, month }));
+          onMonthChange?.(month);
+        }}
+      />
+    </div>
   );
 };
 

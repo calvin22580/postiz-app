@@ -349,6 +349,56 @@ describe('desktop calendar month', () => {
     expect(queued()).toBe('15/01/2027 10:30');
   });
 
+  // the header's previous and next month buttons are the ones without text
+  const arrows = (view: ReturnType<typeof render>) =>
+    Array.from(view.container.querySelectorAll('button')).filter((node) => !node.textContent);
+
+  // QA round 8: with a January post, Previous month then a trailing 2 of
+  // January in December's grid set 02/01/2027 but left the heading on December
+  it("follows a day picked in the next month's cells after the arrows left the post's month", () => {
+    const view = render(createElement(Editor, { start: '2027-01-14 10:30:00' }));
+    click(view.getByText('14/01/2027 10:30'));
+    click(arrows(view)[0]);
+    expect(view.getByText('December 2026')).toBeTruthy();
+    click(button(view, '2', true));
+    expect(queued()).toBe('02/01/2027 10:30');
+    expect(view.getByText('January 2027')).toBeTruthy();
+    expect(view.queryByText('December 2026')).toBeNull();
+  });
+
+  // Mantine kept its month selector on the year it was first drawn in
+  it('offers the followed year in the month selector', () => {
+    const view = render(createElement(Editor, { start: '2026-12-14 10:30:00' }));
+    click(view.getByText('14/12/2026 10:30'));
+    // a click focuses the day first, as in a browser
+    const first = button(view, '1', true);
+    act(() => first.focus());
+    click(first);
+    expect(queued()).toBe('01/01/2027 10:30');
+    // the selected day keeps focus after the calendar moved into 2027
+    expect(document.activeElement).toBe(button(view, '1'));
+    click(view.getByText('January 2027'));
+    expect(view.getByText('2027')).toBeTruthy();
+    click(view.getByText('Mar'));
+    expect(view.getByText('March 2027')).toBeTruthy();
+    click(button(view, '3'));
+    expect(queued()).toBe('03/03/2027 10:30');
+  });
+
+  it('keeps focus on the arrow and offers the new year after the arrows cross a year', () => {
+    const view = render(createElement(Editor, { start: '2027-01-14 10:30:00' }));
+    click(view.getByText('14/01/2027 10:30'));
+    const previous = arrows(view)[0];
+    act(() => previous.focus());
+    click(previous);
+    expect(view.getByText('December 2026')).toBeTruthy();
+    expect(document.activeElement).toBe(arrows(view)[0]);
+    click(view.getByText('December 2026'));
+    expect(view.getByText('2026')).toBeTruthy();
+    click(view.getByText('Nov'));
+    expect(view.getByText('November 2026')).toBeTruthy();
+  });
+
   it('still moves freely with the arrows, and a time change keeps the month shown', () => {
     const picker = open('2027-01-14 10:30:00');
     picker.showMonth('March 2027');
