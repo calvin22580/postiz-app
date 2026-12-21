@@ -1,6 +1,7 @@
 'use client';
 
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
+import { calendarDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
 import React, {
   FC,
   Fragment,
@@ -857,6 +858,7 @@ export const CalendarColumn: FC<{
       // Find the post to check its state
       const post = posts.find((p) => p.id === item.id);
       if (post?.creationMethod === 'MCP') return; // OURS (2026-12-15): only the editor checks the opened version
+      const getDate = calendarDropDate(props.getDate, display, post && postDates.get(post)); // OURS (2026-12-21): a month cell keeps the post's time of day
       let action: 'schedule' | 'update' = 'schedule';
 
       // Check if post is already published or queued in the past
