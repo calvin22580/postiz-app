@@ -16,6 +16,7 @@ import { useHotkeys } from 'react-hotkeys-hook';
 import clsx from 'clsx';
 import { EventEmitter } from 'events';
 import { OursModalFocus } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): keyboard focus in modals
+import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
 
 interface OpenModalInterface {
   title?: any;
@@ -104,6 +105,7 @@ export const Component: FC<{
   modal: { id: string } & OpenModalInterface;
 }> = memo(({ isLast, modal, closeModal, zIndex }) => {
   const decision = useDecisionModal();
+  const t = useT(); // OURS (2026-12-21): names the close button
   const closeModalFunction = useCallback(async () => {
     if (modal.askClose) {
       const open = await decision.open();
@@ -232,6 +234,7 @@ export const Component: FC<{
                       className="outline-none absolute end-[20px] top-[20px] mobile:end-[12px] mobile:top-[12px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa"
                       type="button"
                       onClick={closeModalFunction}
+                      aria-label={t('close', 'Close')} // OURS (2026-12-21): named for screen readers (QA R05-011)
                     >
                       <svg
                         viewBox="0 0 15 15"

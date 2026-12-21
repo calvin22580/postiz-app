@@ -1,0 +1,338 @@
+// @vitest-environment jsdom
+// OURS (2026-12-21): accessible names and keyboard access from QA round 5
+// (R05-001, 002, 003, 006, 007, 008, 010, 011, 012, 013), on the real components.
+import { createElement as h } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const modals = vi.hoisted(() => ({ openModal: vi.fn(), closeAll: vi.fn(), closeCurrent: vi.fn() }));
+vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({
+  useModals: () => modals,
+  useDecisionModal: () => ({ open: async () => true }),
+}));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock('@gitroom/frontend/components/launches/web3/web3.list', () => ({ web3List: [] }));
+vi.mock('@gitroom/frontend/components/launches/search.posts.modal', () => ({ SearchPostsModal: () => null }));
+vi.mock('@copilotkit/react-textarea', () => ({ CopilotTextarea: () => null }));
+const posted = vi.hoisted(() => ({ bodies: [] as any[] }));
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
+  useFetch: () => async (path: string, init?: any) => {
+    if (init?.body) posted.bodies.push(JSON.parse(init.body));
+    return {
+      status: 200,
+      json: async () =>
+        path === '/user/email-notifications'
+          ? { sendSuccessEmails: true, sendFailureEmails: false, sendStreakEmails: true, sendInfoEmails: true }
+          : [],
+    };
+  },
+}));
+
+import { Input } from '@gitroom/react/form/input';
+import { Select } from '@gitroom/react/form/select';
+import { Textarea } from '@gitroom/react/form/textarea';
+import { fieldLabelProps } from './field.label';
+import { oursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
+import { DatePicker, DatePickerPanel } from '@gitroom/frontend/components/launches/helpers/date.picker';
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import EmailNotificationsComponent from '@gitroom/frontend/components/settings/email-notifications.component';
+import { UpDownArrow } from '@gitroom/frontend/components/launches/up.down.arrow';
+import { TagsComponentInner } from '@gitroom/frontend/components/launches/tags.component';
+import { AddProviderButton, CustomVariables } from '@gitroom/frontend/components/launches/add.provider.component';
+import { SelectCurrent } from '@gitroom/frontend/components/new-launch/select.current';
+import { MediaSettingsSection } from '@gitroom/frontend/components/new-launch/media.settings.section';
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { CalendarItem } from '@gitroom/frontend/components/launches/calendar';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  posted.bodies = [];
+});
+
+// isUSCitizen reads the clock preference from localStorage
+const storage = () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => store.delete(key),
+  });
+};
+
+describe('shared form fields (R05-001)', () => {
+  it('names an input, a select and a textarea after the label shown above them', () => {
+    render(h('div', null,
+      h(Input, { label: 'Title', name: 'title', disableForm: true }),
+      h(Select, { label: 'Role', name: 'role', disableForm: true }, h('option', { value: '' }, 'Select Role')),
+      h(Textarea, { label: 'Notes', name: 'notes', disableForm: true })));
+    expect(screen.getByRole('textbox', { name: 'Title' }).tagName).toBe('INPUT');
+    expect(screen.getByRole('combobox', { name: 'Role' })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Notes' }).tagName).toBe('TEXTAREA');
+  });
+
+  it('keeps the name after the owner has typed, and a placeholder stays a placeholder', () => {
+    render(h(Input, { label: 'Email', name: 'email', placeholder: 'Enter email', disableForm: true }));
+    const field = screen.getByRole('textbox', { name: 'Email' }) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'owner@example.com' } });
+    expect(screen.getByRole('textbox', { name: 'Email' })).toBe(field);
+  });
+
+  it("leaves a field with no label, or with the screen's own name, as it was", () => {
+    render(h('div', null,
+      h(Input, { label: '', name: 'bare', disableForm: true }),
+      h(Select, { label: 'Hidden', 'aria-label': 'Timezone', name: 'tz', disableForm: true })));
+    const bare = screen.getByRole('textbox');
+    expect(bare.hasAttribute('aria-labelledby')).toBe(false);
+    const select = screen.getByRole('combobox', { name: 'Timezone' });
+    expect(select.hasAttribute('aria-labelledby')).toBe(false);
+  });
+
+  it('gives the label an id only when it names something', () => {
+    expect(fieldLabelProps('x', 'Title')).toEqual({ label: { id: 'x' }, field: { 'aria-labelledby': 'x' } });
+    expect(fieldLabelProps('x', '  ')).toEqual({ label: {}, field: {} });
+    expect(fieldLabelProps('x', 'Title', { 'aria-labelledby': 'y' })).toEqual({ label: {}, field: {} });
+  });
+
+  it('names the Sandbox channel name field, shown beside its hint', () => {
+    render(h(CustomVariables, {
+      identifier: 'sandbox',
+      gotoUrl: vi.fn(),
+      variables: [{ key: 'name', label: 'Sandbox channel name', defaultValue: 'Test channel', validation: '/^.{1,60}$/', type: 'text', hint: 'Only used for testing.' }],
+    }));
+    const field = screen.getByRole('textbox', { name: 'Sandbox channel name' }) as HTMLInputElement;
+    expect(field.value).toBe('Test channel');
+  });
+});
+
+describe('date and time (R05-002, R05-007)', () => {
+  beforeEach(storage);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('names the month arrows and the hour and minute fields of the desktop picker', () => {
+    render(h(DatePicker, { date: newDayjs('2026-12-22 14:00:00'), onChange: vi.fn() }));
+    act(() => { fireEvent.keyDown(screen.getByRole('button', { name: /Date and time/ }), { key: 'Enter' }); });
+    const picker = screen.getByRole('dialog', { name: 'Date and time' });
+    expect(within(picker).getByRole('button', { name: 'Previous month' })).toBeTruthy();
+    expect(within(picker).getByRole('button', { name: 'Next month' })).toBeTruthy();
+    expect(within(picker).getByRole('textbox', { name: 'Hour' })).toBeTruthy();
+    expect(within(picker).getByRole('textbox', { name: 'Minutes' })).toBeTruthy();
+  });
+
+  it('closes only the picker on Escape and on Close, and gives focus back to the date', async () => {
+    render(h(DatePicker, { date: newDayjs('2026-12-22 14:00:00'), onChange: vi.fn() }));
+    const opener = screen.getByRole('button', { name: /Date and time/ });
+    opener.focus();
+    act(() => { fireEvent.keyDown(opener, { key: 'Enter' }); });
+    const picker = screen.getByRole('dialog', { name: 'Date and time' });
+    expect(picker.contains(document.activeElement)).toBe(true);
+
+    // Escape from the month arrow, as in the report
+    const arrow = within(picker).getByRole('button', { name: 'Next month' });
+    arrow.focus();
+    act(() => { fireEvent.keyDown(arrow, { key: 'Escape' }); });
+    expect(screen.queryByRole('dialog', { name: 'Date and time' })).toBeNull();
+    expect(document.activeElement).toBe(opener);
+
+    act(() => { fireEvent.keyDown(opener, { key: 'Enter' }); });
+    const close = within(screen.getByRole('dialog', { name: 'Date and time' })).getByText('Close');
+    close.focus();
+    act(() => { fireEvent.click(close); });
+    expect(screen.queryByRole('dialog', { name: 'Date and time' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it("makes the phone sheet's month arrows Tab stops and names its time fields", () => {
+    const onChange = vi.fn();
+    render(h(DatePickerPanel, { date: newDayjs('2026-12-22 02:00:00'), onChange, sheet: true }));
+    const next = screen.getByRole('button', { name: 'Next month' });
+    expect(next.tabIndex).toBe(0);
+    expect(screen.getByText('December, 2026')).toBeTruthy();
+    act(() => { fireEvent.keyDown(next, { key: 'Enter' }); });
+    expect(screen.getByText('January, 2027')).toBeTruthy();
+    act(() => { fireEvent.keyDown(screen.getByRole('button', { name: 'Previous month' }), { key: ' ' }); });
+    expect(screen.getByText('December, 2026')).toBeTruthy();
+
+    const hour = screen.getByRole('textbox', { name: 'Hour' });
+    expect(screen.getByRole('textbox', { name: 'Minutes' })).toBeTruthy();
+    fireEvent.focus(hour);
+    fireEvent.change(hour, { target: { value: '16' } });
+    // still named Hour, not after its old placeholder
+    expect(screen.getByRole('textbox', { name: 'Hour' })).toBe(hour);
+    fireEvent.blur(hour);
+    expect(onChange.mock.calls[0][0].format('HH:mm')).toBe('16:00');
+  });
+});
+
+describe('phone sheets (R05-005, R05-008, R05-009)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is a named, focus-keeping dialog only while open on a phone', () => {
+    const close = vi.fn();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 1025px)' }));
+    expect(oursPhoneSheetProps(false, 'Menu', close)).toEqual({});
+    const open = oursPhoneSheetProps(true, 'Menu', close) as any;
+    expect(open).toMatchObject({ role: 'dialog', 'aria-modal': true, 'aria-label': 'Menu', tabIndex: -1 });
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    expect(oursPhoneSheetProps(true, 'Menu', close)).toEqual({});
+  });
+
+  it('moves focus into an open phone menu, keeps Tab in it and closes on Escape', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const Page = ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+      h('div', null,
+        h('button', { id: 'opener' }, 'Open menu'),
+        h('div', { id: 'drawer', ...oursPhoneSheetProps(open, 'Menu', onClose) },
+          h('a', { href: '/launches' }, 'Calendar'),
+          h('a', { href: '/settings' }, 'Settings')),
+        h('button', null, 'Create Post'));
+    const onClose = vi.fn();
+    const opener = () => document.getElementById('opener')!;
+    const { rerender } = render(h(Page, { open: false, onClose }));
+    opener().focus();
+    rerender(h(Page, { open: true, onClose }));
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+    expect(document.activeElement).toBe(menu);
+    const settings = screen.getByRole('link', { name: 'Settings' });
+    settings.focus();
+    fireEvent.keyDown(settings, { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Calendar' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    rerender(h(Page, { open: false, onClose }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // the drawer stays in the page, hidden: focus goes back once React is done
+    await waitFor(() => expect(document.activeElement).toBe(opener()));
+  });
+});
+
+describe('Global Settings switches (R05-003)', () => {
+  it('names each email switch after its row, with its state', async () => {
+    render(h(EmailNotificationsComponent));
+    const success = await screen.findByRole('switch', { name: 'Success Emails' });
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Failure Emails' }).getAttribute('aria-checked')).toBe('false'));
+    expect(success.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Streak Reminder Emails' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Channel Status Emails' })).toBeTruthy();
+    await act(async () => { fireEvent.keyDown(screen.getByRole('switch', { name: 'Failure Emails' }), { key: ' ' }); });
+    expect(posted.bodies.at(-1)).toMatchObject({ sendFailureEmails: true });
+  });
+});
+
+describe('icon buttons (R05-008, R05-011)', () => {
+  it('names the invite button next to Add Channel', () => {
+    render(h(AddProviderButton, {}));
+    expect(screen.getByRole('button', { name: 'Send Invite Link to a customer to add channel' })).toBeTruthy();
+  });
+
+  it('names the reorder arrows and takes an arrow that cannot move out of the Tab order', () => {
+    const onChange = vi.fn();
+    render(h(UpDownArrow, { isUp: false, isDown: true, onChange }));
+    const up = screen.getByRole('button', { name: 'Move up' }) as HTMLButtonElement;
+    const down = screen.getByRole('button', { name: 'Move down' }) as HTMLButtonElement;
+    expect(up.disabled).toBe(true);
+    expect(down.disabled).toBe(false);
+    expect(down.className).toContain('focus-visible:ring-2');
+    fireEvent.click(down);
+    expect(onChange).toHaveBeenCalledWith('down');
+  });
+});
+
+describe('tags in the composer (R05-012)', () => {
+  const tags = { tags: [{ id: 't1', name: 'Offers', color: '#942828' }] };
+  const props = (list: boolean) => ({
+    name: 'tags', initial: [], onChange: vi.fn(), mutate: vi.fn(async () => tags), allTags: tags, list,
+  });
+
+  it('opens the tag menu and reaches each tag and Add New Tag from the keyboard', () => {
+    const p = props(false);
+    render(h(TagsComponentInner, p as any));
+    const opener = screen.getByRole('button', { name: 'Add New Tag' });
+    expect(opener.tabIndex).toBe(0);
+    act(() => { fireEvent.keyDown(opener, { key: 'Enter' }); });
+    const offers = screen.getByRole('checkbox', { name: 'Offers' });
+    expect(offers.getAttribute('aria-checked')).toBe('false');
+    act(() => { fireEvent.keyDown(offers, { key: ' ' }); });
+    expect(p.onChange).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Edit Tag Offers' }).tabIndex).toBe(0);
+    const add = screen.getAllByRole('button', { name: 'Add New Tag' }).find((el) => el !== opener)!;
+    act(() => { fireEvent.keyDown(add, { key: 'Enter' }); });
+    expect(modals.openModal).toHaveBeenCalledWith(expect.objectContaining({ title: 'Add New Tag' }));
+  });
+
+  it('reaches Add New Tag in the phone sheet', () => {
+    render(h(TagsComponentInner, props(true) as any));
+    expect(screen.getByRole('checkbox', { name: 'Offers' }).tabIndex).toBe(0);
+    act(() => { fireEvent.keyDown(screen.getByRole('button', { name: 'Add New Tag' }), { key: 'Enter' }); });
+    expect(modals.openModal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a post's channel versions and media (R05-006, R05-010)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const kiteA = { id: 'a', name: 'Kite A', identifier: 'sandbox', picture: '' };
+  const kiteB = { id: 'b', name: 'Kite B', identifier: 'sandbox', picture: '' };
+  beforeEach(() => {
+    // the version strip watches its own width
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    useLaunchStore.setState({
+      selectedIntegrations: [{ integration: kiteA }, { integration: kiteB }] as any,
+      current: 'global',
+      locked: false,
+      internal: [],
+      global: [{ id: 'v1', content: '', media: [{ id: 'm1', path: 'https://cdn.example.com/uploads/shop-front.png' }] }] as any,
+    });
+  });
+
+  it("makes each version a pressed button named after its channel that Enter switches to", () => {
+    render(h(SelectCurrent));
+    const all = screen.getByRole('button', { name: 'All channels' });
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    const b = screen.getByRole('button', { name: 'Kite B' });
+    expect(b.tabIndex).toBe(0);
+    act(() => { fireEvent.keyDown(b, { key: 'Enter' }); });
+    expect(useLaunchStore.getState().current).toBe('b');
+    expect(screen.getByRole('button', { name: 'Kite B' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('skips the versions while the editor is locked', () => {
+    useLaunchStore.setState({ locked: true });
+    render(h(SelectCurrent));
+    const a = screen.getByRole('button', { name: 'Kite A' });
+    expect(a.tabIndex).toBe(-1);
+    expect(a.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('opens the alt text settings of a photo from the keyboard', () => {
+    render(h(MediaSettingsSection));
+    const tile = screen.getByRole('button', { name: 'Media Settings: shop-front.png' });
+    expect(tile.tabIndex).toBe(0);
+    act(() => { fireEvent.keyDown(tile, { key: 'Enter' }); });
+    expect(modals.openModal).toHaveBeenCalledWith(expect.objectContaining({ title: 'Media Settings' }));
+  });
+});
+
+describe('List cards (R05-013)', () => {
+  beforeEach(storage);
+  afterEach(() => vi.unstubAllGlobals());
+  it('names each copy of a post with its channel', () => {
+    const post = (id: string, name: string) => ({
+      id, group: 'g1', content: '<p>Trial pair 1</p>', publishDate: '2026-12-22T02:00:00.000Z',
+      state: 'QUEUE', tags: [], creationMethod: 'UNKNOWN', intervalInDays: null, releaseURL: null, releaseId: null,
+      integration: { id, name, providerIdentifier: 'sandbox', picture: '' },
+    }) as any;
+    const card = (p: any) => h(CalendarItem, {
+      date: newDayjs('2026-12-22 02:00:00'), isBeforeNow: false, editPost: vi.fn(), duplicatePost: vi.fn(),
+      deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), integrations: [], state: 'QUEUE',
+      display: 'day', showTime: true, post: p,
+    } as any);
+    render(h(DndProvider, { backend: HTML5Backend, children: h('div', null, card(post('a', 'Kite A')), card(post('b', 'Kite B'))) }));
+    expect(screen.getByRole('button', { name: /Kite A.*Trial pair 1/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Kite B.*Trial pair 1/ })).toBeTruthy();
+  });
+});

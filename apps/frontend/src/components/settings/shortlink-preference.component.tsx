@@ -92,6 +92,7 @@ const ShortlinkPreferenceComponent = () => {
           <Select
             name="shortlink"
             label=""
+            aria-label={t('shortlink_preference', 'Shortlink Preference')} // OURS (2026-12-21): named after the text beside it (QA R05-003)
             disableForm={true}
             hideErrors={true}
             value={localValue}

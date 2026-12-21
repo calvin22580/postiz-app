@@ -1483,6 +1483,7 @@ export const CalendarItem: FC<{
               isBeforeNow && brandMark && '!grayscale'
             )}
             src={post.integration.picture! || '/no-picture.jpg'}
+            alt={post.integration.name} // OURS (2026-12-21): the channel's name is part of the post's name (QA R05-013)
           />
           <PlatformIcon
             identifier={post.integration?.providerIdentifier}

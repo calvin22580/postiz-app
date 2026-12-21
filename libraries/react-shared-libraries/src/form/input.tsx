@@ -11,6 +11,7 @@ import {
 import { clsx } from 'clsx';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { TranslatedLabel } from '../translation/translated-label';
+import { useFieldLabel } from '@gitroom/frontend/ours/a11y/field.label'; // OURS (2026-12-21): the visible label names the field
 
 export const Input: FC<
   DetailedHTMLProps<InputHTMLAttributes<HTMLInputElement>, HTMLInputElement> & {
@@ -43,6 +44,7 @@ export const Input: FC<
     if (!form || !form.formState.errors[props?.name!]) return;
     return form?.formState?.errors?.[props?.name!]?.message! as string;
   }, [form?.formState?.errors?.[props?.name!]?.message, error]);
+  const named = useFieldLabel(label, rest); // OURS (2026-12-21): the visible label names the field
   const watch = customUpdate ? form?.watch(props.name) : null;
   useEffect(() => {
     if (customUpdate) {
@@ -52,7 +54,7 @@ export const Input: FC<
   return (
     <div className="flex flex-col gap-[6px]">
       {!!label && (
-        <div className={`text-[14px]`}>
+        <div className={`text-[14px]`} {...named.label}>{/* OURS (2026-12-21): the label's id */}
           <TranslatedLabel
             label={label}
             translationKey={translationKey}
@@ -73,6 +75,7 @@ export const Input: FC<
             icon ? 'pl-[8px] pe-[16px]' : 'px-[16px]'
           )}
           {...(disableForm ? {} : form.register(props.name))}
+          {...named.field} // OURS (2026-12-21): announced with its label
           {...rest}
         />
       </div>

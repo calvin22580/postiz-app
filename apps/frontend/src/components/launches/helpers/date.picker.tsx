@@ -16,7 +16,9 @@ import {
   ChevronRightIcon,
   DropdownArrowIcon,
 } from '@gitroom/frontend/components/ui/icons';
-import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable date and time
+import { keyboardButton, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable date and time
+import { calendarLabels, timeLabels } from '@gitroom/frontend/ours/a11y/date.labels'; // OURS (2026-12-21): named month arrows and time fields
+import { oursSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the picker keeps focus and closes on Escape
 
 // one part of the time in the mobile sheet, typed or stepped with the arrows
 const TimeField: FC<{
@@ -24,8 +26,9 @@ const TimeField: FC<{
   min: number;
   max: number;
   pad?: boolean;
+  label?: string; // OURS (2026-12-21): names the field (QA R05-002)
   onChange: (value: number) => void;
-}> = ({ value, min, max, pad, onChange }) => {
+}> = ({ value, min, max, pad, label, onChange }) => { // OURS (2026-12-21): label
   const [text, setText] = useState<string | null>(null);
   const format = (num: number) =>
     pad ? String(num).padStart(2, '0') : String(num);
@@ -43,6 +46,7 @@ const TimeField: FC<{
         value={text ?? format(value)}
         placeholder={format(value)}
         inputMode="numeric"
+        aria-label={label} // OURS (2026-12-21): named, not read as its placeholder
         maxLength={2}
         onFocus={() => setText('')}
         onChange={(e) => setText(e.target.value.replace(/\D/g, ''))}
@@ -122,6 +126,7 @@ export const DatePickerPanel: FC<{
               onClick={() =>
                 setMonth(dayjs(month).subtract(1, 'month').toDate())
               }
+              {...keyboardButton({ label: t('previous_month', 'Previous month') })} // OURS (2026-12-21): reachable with Tab (QA R05-002)
               className="w-[32px] h-[32px] flex justify-center items-center cursor-pointer text-textItemBlur"
             >
               <ChevronLeftIcon
@@ -132,6 +137,7 @@ export const DatePickerPanel: FC<{
             </div>
             <div
               onClick={() => setMonth(dayjs(month).add(1, 'month').toDate())}
+              {...keyboardButton({ label: t('next_month', 'Next month') })} // OURS (2026-12-21): reachable with Tab (QA R05-002)
               className="w-[32px] h-[32px] flex justify-center items-center cursor-pointer text-textItemBlur"
             >
               <ChevronRightIcon
@@ -180,6 +186,7 @@ export const DatePickerPanel: FC<{
             <div className="flex rtl:flex-row-reverse items-center gap-[4px] min-w-0">
               {twelveHours ? (
                 <TimeField
+                  label={t('hour', 'Hour')} // OURS (2026-12-21)
                   value={date.hour() % 12 || 12}
                   min={1}
                   max={12}
@@ -189,6 +196,7 @@ export const DatePickerPanel: FC<{
                 />
               ) : (
                 <TimeField
+                  label={t('hour', 'Hour')} // OURS (2026-12-21)
                   value={date.hour()}
                   min={0}
                   max={23}
@@ -198,6 +206,7 @@ export const DatePickerPanel: FC<{
               )}
               <div className="text-[14px] font-[600]">:</div>
               <TimeField
+                label={t('minutes', 'Minutes')} // OURS (2026-12-21)
                 value={date.minute()}
                 min={0}
                 max={59}
@@ -210,6 +219,7 @@ export const DatePickerPanel: FC<{
                 {[false, true].map((isPm) => (
                   <div
                     key={String(isPm)}
+                    {...keyboardPressed(isPm === pm)} // OURS (2026-12-21): Tab, Space and Enter pick am or pm
                     onClick={() =>
                       changeTime(
                         (date.hour() % 12) + (isPm ? 12 : 0),
@@ -237,6 +247,7 @@ export const DatePickerPanel: FC<{
   return (
     <>
       <Calendar
+        {...calendarLabels(t)} // OURS (2026-12-21): named month arrows (QA R05-002)
         onChange={changeDate('date')}
         value={toPickerDate(date)}
         dayClassName={(date, modifiers) => {
@@ -261,6 +272,7 @@ export const DatePickerPanel: FC<{
         onChange={changeDate('time')}
         format={isUSCitizen() ? '12' : '24'}
         label="Pick time"
+        {...timeLabels(t)} // OURS (2026-12-21): named hour and minute fields (QA R05-002)
         classNames={{
           label: 'text-textColor py-[12px]',
           input:
@@ -307,6 +319,7 @@ export const DatePicker: FC<{
       </div>{/* OURS (2026-12-21): end of the date's Tab stop */}
       {open && (
         <div
+          {...oursSheetProps(t('date_and_time', 'Date and time'), () => setOpen(false))} // OURS (2026-12-21): focus stays in the picker, Escape and Close return it to the date (QA R05-007)
           onClick={(e) => e.stopPropagation()}
           className="animate-fadeIn absolute bottom-[100%] mb-[16px] start-[50%] -translate-x-[50%] bg-sixth border border-tableBorder text-textColor rounded-[16px] z-[300] p-[16px] flex flex-col"
         >

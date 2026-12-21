@@ -12,6 +12,7 @@ import React, {
 } from 'react';
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
 import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
+import { oursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -1163,6 +1164,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 )}
                 <div
                   id="wrapper-settings"
+                  {...oursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false))} // OURS (2026-12-21): on phones a sheet that takes focus, keeps Tab and closes on Escape (QA R05-009)
                   className={clsx(
                     'pb-[20px] px-[20px] select-none',
                     showSettings &&

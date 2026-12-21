@@ -241,13 +241,21 @@ const sheetFocus = (sheet: HTMLElement | null) => {
     }
   };
   doc.addEventListener('keydown', onKeyDown);
-  return () => {
-    doc.removeEventListener('keydown', onKeyDown);
+  const giveBack = () => {
     const current = doc.activeElement;
     const lost = !current || current === doc.body || sheet.contains(current);
     if (lost && opener && opener !== doc.body && !sheet.contains(opener)) {
       focusOn(opener);
     }
+  };
+  return () => {
+    doc.removeEventListener('keydown', onKeyDown);
+    giveBack();
+    // A panel that stays in the page when it stops being a sheet (the phone
+    // menu drawer, hidden by a class) is detached from this ref while React
+    // commits, and React then puts focus back on what had it before the
+    // commit if that is still in the page. Check again once that is done.
+    if (sheet.isConnected) queueMicrotask(giveBack);
   };
 };
 
@@ -280,6 +288,21 @@ export const oursSheetProps = (title: string, onClose: () => void) => ({
     onClose();
   },
 });
+
+// Upstream's phone layout (tailwind's `mobile` screen in tailwind.config.cjs).
+const phone = () =>
+  typeof window !== 'undefined' &&
+  !!window.matchMedia?.('(max-width: 1025px)').matches;
+
+// The same sheet, for a panel that is a sheet only on phones and part of the
+// page on larger screens (the main menu drawer, the Channels list, a post's
+// channel settings): `oursSheetProps` while it is open on a phone, nothing
+// otherwise, so the desktop layout keeps its own Tab order.
+export const oursPhoneSheetProps = (
+  open: boolean,
+  title: string,
+  onClose: () => void
+) => (open && phone() ? oursSheetProps(title, onClose) : {});
 
 // Focus `target` or, when it cannot take focus, the next item after it in
 // the direction of travel, and the modal root as a last resort.

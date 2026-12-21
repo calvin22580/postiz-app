@@ -11,6 +11,7 @@ import { uniqBy } from 'lodash';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useClickOutside } from '@mantine/hooks';
 import clsx from 'clsx';
+import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable tags
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import {
   TagIcon,
@@ -238,6 +239,7 @@ export const TagsComponentInner: FC<{
         {(data?.tags || []).map((p: any) => (
           <div
             onClick={toggleTag(p)}
+            {...keyboardChoice(!!tagValue.find((a) => a.id === p.id), { label: p.name })} // OURS (2026-12-21): Tab, Space and Enter tick the tag
             key={p.name}
             className="min-h-[40px] flex gap-[8px] items-center cursor-pointer select-none"
           >
@@ -257,6 +259,7 @@ export const TagsComponentInner: FC<{
         ))}
         <div
           onClick={addTag}
+          {...keyboardButton()} // OURS (2026-12-21): reachable with Tab (QA R05-012)
           className="cursor-pointer gap-[8px] flex w-full h-[44px] rounded-[8px] px-[16px] justify-center items-center bg-[#D82D7E] text-white select-none"
         >
           <PlusIcon size={20} />
@@ -278,6 +281,7 @@ export const TagsComponentInner: FC<{
     >
       <div
         onClick={() => setIsOpen(!isOpen)}
+        {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter opens the tags (QA R05-012)
         className="px-[16px] justify-center flex gap-[8px] items-center h-full select-none flex-1"
       >
         <div className="cursor-pointer">
@@ -309,6 +313,7 @@ export const TagsComponentInner: FC<{
           {(data?.tags || []).map((p: any) => (
             <div
               onClick={toggleTag(p)}
+              {...keyboardChoice(!!tagValue.find((a) => a.id === p.id), { label: p.name, inset: true })} // OURS (2026-12-21): Tab, Space and Enter tick the tag
               key={p.name}
               className="min-h-[40px] py-[8px] px-[20px] -mx-[12px] flex gap-[8px] items-center group"
             >
@@ -326,6 +331,7 @@ export const TagsComponentInner: FC<{
               </div>
               <div
                 onClick={(e) => editTag(p, e)}
+                {...keyboardButton({ label: `${t('edit_tag', 'Edit Tag')} ${p.name}` })} // OURS (2026-12-21): reachable with Tab
                 className="ms-auto me-[12px] transition-opacity cursor-pointer opacity-60 hover:opacity-100"
               >
                 <PencilIcon size={12} />
@@ -333,6 +339,7 @@ export const TagsComponentInner: FC<{
               {!tagValue.find((a) => a.id === p.id) && (
                 <div
                   onClick={(e) => deleteTag(p, e)}
+                  {...keyboardButton({ label: `${t('delete', 'Delete')} ${p.name}` })} // OURS (2026-12-21): reachable with Tab
                   className="transition-opacity cursor-pointer text-red-500 text-[14px] font-[600]"
                 >
                   ×
@@ -342,6 +349,7 @@ export const TagsComponentInner: FC<{
           ))}
           <div
             onClick={addTag}
+            {...keyboardButton()} // OURS (2026-12-21): reachable with Tab (QA R05-012)
             className="cursor-pointer gap-[8px] flex w-full h-[34px] rounded-[8px] mt-[12px] px-[16px] justify-center items-center bg-[#612BD3] text-white"
           >
             <div>
