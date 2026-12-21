@@ -15,6 +15,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { object, string } from 'zod';
 import { Select } from '@gitroom/react/form/select';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
+import { useAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no Generate Voice without OPENAI_API_KEY
 
 const aspectRatio = [
   { key: 'portrait', value: 'Portrait' },
@@ -101,7 +102,8 @@ const HeygenProviderComponent = () => {
   const { data } = useThirdPartyFunctionSWR('LOAD_ONCE', 'avatars');
   const { data: voices } = useThirdPartyFunctionSWR('LOAD_ONCE', 'voices');
   const send = useThirdPartySubmit();
-  const [hideVoiceGenerator, setHideVoiceGenerator] = useState(false);
+  const aiHelper = useAiHelper(); // OURS (2026-12-21): the API refuses Generate Voice without a key
+  const [hideVoiceGenerator, setHideVoiceGenerator] = useState(!aiHelper); // OURS (2026-12-21): was `false`
   const [voiceLoading, setVoiceLoading] = useState(false);
 
   const form = useForm({

@@ -448,7 +448,7 @@ describe('Autumn holds at feature commit boundaries', () => {
     expect(settled()).toEqual([[1, 'release'], [2, 'confirm']]);
   });
 
-  it('reserves all channels first, confirms only committed roots, then settles calendar retries', async () => {
+  it('reserves all channels first, confirms only committed roots, then settles calendar republishing', async () => {
     const { plans, provider, posts, calendar, settled } = features();
     const service = new CalendarService(posts as never, calendar as never, plans);
     const body = { type: 'schedule', posts: ['a', 'b', 'c'].map((id) => ({ value: [{ id }], integration: { id } })) };
@@ -459,12 +459,19 @@ describe('Autumn holds at feature commit boundaries', () => {
     });
     await expect(service.createPost(org, body as never)).rejects.toThrow('rolled back');
     expect(settled()).toEqual([[1, 'confirm'], [2, 'release'], [3, 'release']]);
-    posts.changeDate.mockImplementation((_org, _id, _date, _action, save) => save({ state: 'ERROR' }, vi.fn()));
+    let state = 'PUBLISHED';
+    posts.changeDate.mockImplementation((_org, _id, _date, _action, save) => save({ state }, vi.fn()));
     calendar.save.mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce(new Date());
     const retry = () => service.changeDate(org, 'post', '2099-08-01', 'schedule');
     await expect(retry()).rejects.toThrow('failed');
     await retry();
     expect(settled().slice(3)).toEqual([[4, 'release'], [5, 'confirm']]);
+    // A failed post already used its place when it was first scheduled.
+    state = 'ERROR';
+    calendar.save.mockResolvedValueOnce(new Date());
+    await retry();
+    expect(provider.reserve).toHaveBeenCalledTimes(5);
+    expect(settled()).toHaveLength(5);
   });
 
   it('releases earlier reservations without writing if a channel cannot be reserved', async () => {
