@@ -439,9 +439,9 @@ on with sales open, as it did for hosted Standard (`publicTrialsOn`).
 3. Commit `autumn-test` and deploy. Existing workspaces come over as they are
    used ("Bringing in workspaces from before the move"). Check the import line
    in the logs.
-4. The rehearsal: commit `autumn-test-sales` and deploy with
-   `AUTUMN_TEST_SALES_CONFIRMED=true`, work through "The rehearsal" below,
-   then go back to `autumn-test`.
+4. The live check: commit `autumn-test-sales` and deploy with
+   `AUTUMN_TEST_SALES_CONFIRMED=true`, do "The rehearsal", part B, then go
+   back to `autumn-test`. Part A, on a local copy, comes before step 2.
 5. Going live. Autumn's test-side customers can't be used on the live side
    (the client refuses a customer from the other side), so:
    1. store the live keys and webhooks, delete `OURS_AUTUMN_LOCK_TEST` and
@@ -459,58 +459,92 @@ on with sales open, as it did for hosted Standard (`publicTrialsOn`).
    `AUTUMN_LIVE_SALES_CONFIRMED=true`.
 
 The old Standard stages stay in the gate until step 9 removes the old path.
-Step 9 waits until Autumn is live and one renewal has gone through cleanly:
-until then the old path is the way back (delete the Autumn lock, store the
-Standard one and deploy `standard-recognise`; the import never changes
-`ours_plan_subscription`).
+Step 9 waits until Autumn is live: it is the largest change in the move, and
+the start-up import line on the live site shows whether anything still needs
+the old path. The way back is not the same before and after the first real
+payment:
+
+- Before any live payment or saved live card, go back to `standard-recognise`:
+  delete the Autumn lock, store the Standard one, put back Stripe's own
+  webhook events, and deploy. The import never changes
+  `ours_plan_subscription`, so every workspace is as it was.
+- After that, `standard-recognise` would strand the customers Autumn bills
+  (it ignores `ours_autumn_customer`, and Autumn's webhooks would 404). Close
+  sales instead (`autumn-live`, trial-only) and fix forward.
 
 ### The rehearsal
 
 There is no browser test for `autumn` mode, so this list stands in for one.
-All of it is on Autumn's and Stripe's test sides, with Stripe's test cards.
-Each step says what to expect; stop at the first that doesn't match.
+All of it uses Autumn's and Stripe's test sides and Stripe's test cards. Each
+step says what to expect; stop at the first that doesn't match.
 
-On `autumn-test`:
+**Part A, on a local copy.** The live site can't make new workspaces on the
+test side (sign-up runs only beside the live side, and owner invites never
+run hosted), so the full flow runs locally. Run the stack with
+`OURS_BILLING_MODE=autumn`, `OURS_TRIAL_ONLY=false`, Autumn's test key,
+Stripe's test key, an Autumn sandbox webhook and `stripe listen` forwarding
+the refund and dispute events, through a tunnel to the local backend. Push
+the pricing to the test side first (`pnpm run push` in `ours/autumn`), so
+`blockOverdueEntitlements` is on. Use separate sign-up addresses, not
+aliases of one, so each workspace gets its own trial.
 
-1. The start-up import line. On 21/12/2026 the live database held one
-   running free trial (comes in with its days left) and two of our own test
-   workspaces with old test-mode subscriptions (left for a person; they keep
-   their old plans). Anything else: find out why before going on.
-2. A new workspace (owner invite, since sign-up runs only beside the live
-   side). Plan and usage shows the 14-day free trial; within a minute the
-   workspace is a customer in Autumn's test dashboard with Standard trialing,
-   and Autumn's `trials_used` lists it with its `customer_id`.
-3. Schedule a post. Within a few minutes every row of `ours_usage_outbox`
-   for that workspace is sent, and Autumn shows one scheduled post.
-4. Connect channels up to five. The sixth is refused with the plan message.
-5. The imported trial: Plan and usage shows the days it had left, and its
-   Autumn trial was started with `customize.free_trial` and gave no
-   `payment_url`.
-
-On `autumn-test-sales`:
-
-6. Checkout from Plan and usage with Stripe's card `4242 4242 4242 4242`.
-   Stripe Checkout shows 29 GBP a month and no promotion code box; after
-   paying, Plan and usage shows Standard, paid, within a minute (Autumn's
-   webhook), and the customer portal opens.
-7. Both trial endings: in Autumn's test dashboard end the trial early for one
-   trialing workspace with a card saved (expect a charge and Standard paid)
-   and one without (expect access to stop, "Choose Standard").
+1. Sign up a workspace. Plan and usage shows the 14-day free trial; within a
+   minute it is a customer in Autumn's test dashboard with Standard
+   trialing, and Autumn's `trials_used` lists it with its `customer_id`.
+2. Schedule a post. Within a few minutes every row of `ours_usage_outbox`
+   for it is sent, and Autumn shows one scheduled post.
+3. Connect channels up to five. The sixth is refused with the plan message.
+4. Add a card during the trial ("Add a card", Stripe's `4242 4242 4242 4242`).
+   Plan and usage then says the card is saved.
+5. Both trial endings: in Autumn's test dashboard end the trial early (if it
+   can't, ask Autumn how to end a test trial early) for that workspace (expect a charge and Standard paid) and for a second
+   workspace with no card (expect access to stop and "Choose Standard").
+6. Checkout on that second workspace (no plan, no card). Stripe Checkout
+   shows 29 GBP a month and no promotion code box; after paying, Plan and
+   usage shows Standard, paid. Autumn's webhook log shows `billing.updated`
+   delivered with a 200, and the local copy (`ours_autumn_customer`) changed
+   without the plan screen being opened.
+7. A failed renewal: a third workspace saves Stripe's card
+   `4000 0000 0000 0341` (it saves, then every charge fails) and its trial
+   is ended early. Expect `past_due`, the plan's limits stopped, and the
+   "Update your card" message.
 8. Cancel from Plan and usage (ends at the period end, access until then),
    then resume (renews again).
-9. A refund: refund part of the test payment in Stripe. The billing review
-   email arrives, and the plan stops renewing.
-10. A dispute: pay with Stripe's dispute card `4000 0000 0000 0259`. Renewal
-    stops at once and the review email arrives.
-11. Ending access by hand (above): in Stripe, cancel a paid test subscription
-    **Immediately** with **No refund**. Autumn ends the plan straight away,
-    and Autumn's preview of a cancel with proration off shows no refund.
-12. Account closure: refused while the workspace has a paid plan; with only a
-    trial, the trial is ended in Autumn and the account closes.
-13. `ours_usage_outbox` has nothing left unsent, and the logs show no
-    `AutumnUnavailable` or webhook errors.
+9. A partial refund in Stripe: the billing review email arrives and the plan
+   keeps renewing. Then refund the rest: the plan stops renewing.
+10. A dispute: a fourth workspace with no plan checks out with Stripe's
+    dispute card `4000 0000 0000 0259`. Renewal stops at once and the review
+    email arrives.
+11. Ending access by hand: first preview a cancel with proration off in
+    Autumn (it should show no refund), then in Stripe cancel a paid
+    subscription **Immediately** with **No refund**. Autumn ends the plan
+    straight away.
+12. Account closure: refused while the workspace has a paid plan. With only a
+    trial, Autumn shows the trial set to end (`canceling`) and the account
+    closes.
+13. Autumn unreachable: run with a wrong Autumn key for a few minutes. A
+    scheduled post still publishes, Plan and usage says "Billing could not be
+    reached", and once the key is right again the outbox sends what waited.
+14. `ours_usage_outbox` has nothing left unsent, and the logs show no
+    "Autumn customers:", "Autumn usage:", "Autumn webhook" or "Stripe … could
+    not be read" warnings beyond the step 13 ones.
 
-Then go back to `autumn-test` (no sales) until going live.
+**Part B, on the live site's test side.** This checks what a local copy
+can't: the deployed Worker, its secrets, and webhooks reaching
+app.kanosena.com.
+
+1. On `autumn-test`: the start-up import line. On 21/12/2026 the live
+   database held one running free trial and two of our own test workspaces
+   with old test-mode subscriptions (left for a person; they keep their old
+   plans). Check the running trial belongs to us before going on: anything
+   else is a real customer and stays out of the rehearsal. Plan and usage
+   offers no checkout (trial-only).
+2. On `autumn-test-sales`, with that workspace of ours only: add a test card.
+   Autumn's webhook log and Stripe's show deliveries to app.kanosena.com
+   answered with a 200.
+3. Back on `autumn-test`. Clearing the test side's local copy before going
+   live (step 5) also removes this workspace's test-side customer; delete
+   any `ours_billing_review` rows the rehearsal made, with Calvin's word.
 
 ## Not yet
 
