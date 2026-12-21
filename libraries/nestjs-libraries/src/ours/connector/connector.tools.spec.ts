@@ -84,6 +84,7 @@ describe('assistant connector tool guidance', () => {
       expect(await read(bad)).toMatchObject({ error: true, message: expect.stringContaining('Use a valid UTC date and time') });
     }
     expect(await read('2027-07-08', '2027-06-08')).toMatchObject({ error: true, message: expect.stringContaining('Use an end that is not before the start') });
+    expect(await read('2027-06-08', '2028-06-10')).toMatchObject({ error: true, message: expect.stringContaining('Use a window of a year or less') });
     expect(getPosts).not.toHaveBeenCalled();
     expect(standardSchemaToJSONSchema(list.inputSchema!, { io: 'input' })).toMatchObject({
       type: 'object', required: ['startDate', 'endDate'], properties: { startDate: { type: 'string' }, endDate: { type: 'string' } },

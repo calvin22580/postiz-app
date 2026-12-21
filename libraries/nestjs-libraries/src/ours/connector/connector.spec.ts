@@ -422,6 +422,11 @@ describe('connector tools', () => {
     expect((await save()).output.errors).toMatch(/^Saving stopped before it finished.*Check the calendar/);
     upstreamSchedule.mockRejectedValueOnce(new BadRequestException('Integration with id int-1 not found'));
     expect((await save()).output.errors).toBe('Nothing was saved. Integration with id int-1 not found. Check the channel in integrationList.');
+    // a long made-up message is read in one pass
+    const started = Date.now();
+    upstreamSchedule.mockRejectedValueOnce(new HttpException('.'.repeat(80000) + 'x', 400));
+    expect((await save()).output.errors).toContain('Some drafts may already be in the calendar');
+    expect(Date.now() - started).toBeLessThan(2000);
     upstreamSchedule.mockRejectedValueOnce(new HttpException('The plan has no posts left', 402));
     expect((await save()).output.errors).toBe('The plan has no posts left. Some drafts may already be in the calendar. Check the calendar before trying again.');
     deps.postsService.validatePosts = vi.fn(async () => { throw leak(); }) as any;
@@ -430,6 +435,12 @@ describe('connector tools', () => {
     expect(saved.warnings).toEqual([expect.stringMatching(/^These posts could not be checked\./)]);
     deps.postsService.validatePosts = vi.fn(async () => [{ name: 'X', valid: true, errors: 'connect ECONNREFUSED 10.1.2.3' }]) as any;
     expect((await save()).warnings).toEqual(['X: The media could not be checked. Check it in the calendar editor.']);
+    for (const errors of ['socket hang up', 'Request failed with status code 403', 'Input buffer contains unsupported image format']) {
+      deps.postsService.validatePosts = vi.fn(async () => [{ name: 'X', valid: true, errors }]) as any;
+      expect((await save()).warnings).toEqual(['X: The media could not be checked. Check it in the calendar editor.']);
+    }
+    deps.postsService.validatePosts = vi.fn(async () => [{ name: 'X', valid: true, errors: 'There can be maximum 4 pictures in a post.' }]) as any;
+    expect((await save()).warnings).toEqual(['X: There can be maximum 4 pictures in a post.']);
   });
 
   it('keeps internal text out of the reads, the import and the delete', async () => {
@@ -448,7 +459,15 @@ describe('connector tools', () => {
         error: 'The media could not be imported just now. Check the media library before trying again.',
       });
     }
-    // the original goes to our log instead
+    // a file that will never work says so
+    const failed = { id: 'm1', path: 'https://example.com/a.mov', status: 'failed', error: 'Processing failed and the original file cannot be used' };
+    deps.upstream.mediaStatusTool.execute = async () => failed;
+    expect(await run('mediaStatusTool')).toEqual(failed);
+    // the original goes to our log instead, without the words of a post
+    deps.connectorService.businessFacts.mockRejectedValueOnce(new Error('Invalid `prisma.post.create()` invocation:\n{ content: "Our words" }\nExpected a DateTime.'));
+    await expect(run('businessProfileTool')).rejects.toThrow('These details could not be read just now.');
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining('Expected a DateTime.'), 'Connector');
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining('Our words'), 'Connector');
     expect(log).toHaveBeenCalledWith(expect.stringContaining('db.internal'), 'Connector');
     deps.connectorService.businessFacts.mockRejectedValueOnce(leak());
     await expect(run('businessProfileTool')).rejects.toThrow('These details could not be read just now.');

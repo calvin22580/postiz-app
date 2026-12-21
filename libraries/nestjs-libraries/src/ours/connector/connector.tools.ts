@@ -88,14 +88,18 @@ const NO_ORG = 'This connection is not linked to a business. Connect again.';
 
 // OURS (2026-12-21): only messages written for people reach the assistant.
 // Database, network and code errors stay out of its reply and go to our log.
+// Prisma quotes the whole query, post text included, so only its last line is kept.
 const ownerMessage = (e: unknown, otherwise: string) => {
   if (e instanceof HttpException) return e.message;
-  Logger.error(`Assistant connector: ${(e as Error)?.stack || String(e)}`, 'Connector');
+  const { name, message, stack } = e instanceof Error ? e : new Error(String(e));
+  const reason = (/prisma/i.test(name + message) ? message.slice(message.lastIndexOf('\n') + 1) : message).slice(0, 300);
+  const frames = (stack || '').split('\n').filter((line) => line.startsWith('    at ')).slice(0, 8);
+  Logger.error([`Assistant connector: ${name}: ${reason}`, ...frames].join('\n'), 'Connector');
   return otherwise;
 };
 // Upstream puts some thrown errors straight into its answers.
 const internalText = (text: string) =>
-  /\bE(?:CONN\w*|NOTFOUND|TIMEDOUT|PIPE|HOSTUNREACH|AI_AGAIN)\b|prisma|invocation:|database server|fetch failed|cannot read propert|is not (?:a function|defined|iterable)/i.test(text);
+  /\bE(?:CONN\w*|NOTFOUND|TIMEDOUT|PIPE|HOSTUNREACH|AI_AGAIN)\b|prisma|invocation:|database server|fetch failed|cannot read propert|is not (?:a function|defined|iterable)|socket hang up|certificate|aborted|status code \d|input buffer|ENOENT/i.test(text);
 const READ_FAILED = 'These details could not be read just now. Try again shortly.';
 
 // What the owner will have to fix before a saved post can be scheduled, in the
@@ -145,7 +149,7 @@ const SAVE_GUIDANCE = [
   'It is not for requests only to publish, skip approval or change a scheduled post.',
   'Each draft can contain one post only. The owner can add replies in the calendar editor where supported, so a reply is never saved as a separate post.',
   'businessId is the business ID from integrationList and stops a draft reaching another business.',
-  'Once the first attempt has finished, repeating an identical save (same channel, time, words, attachments and settings) returns the existing post with alreadySaved instead of a copy. A changed retry saves a new draft, so check the calendar before retrying an uncertain or partial save.',
+  'Once the first attempt has finished, repeating an identical save (same channel, time, words, attachments and settings) returns the existing post with alreadySaved instead of a copy. Links, alt text and thumbnails are not compared, so a change to only those is made in the calendar editor. Any other changed retry saves a new draft, so check the calendar before retrying an uncertain or partial save.',
 ].join(' ');
 
 const SAVE_EFFECTS =
@@ -190,7 +194,7 @@ const saveDraftTool = (deps: ConnectorToolDeps) => {
   const item = (shape.socialPost as z.ZodArray<z.AnyZodObject>).element;
   const part = (item.shape.postsAndComments as z.ZodArray<z.AnyZodObject>).element;
   const draft = item.omit({ type: true }).extend({
-    integrationId: item.shape.integrationId.describe('Connected channel ID from integrationList'),
+    integrationId: (item.shape.integrationId as z.ZodString).max(200).describe('Connected channel ID from integrationList'),
     isPremium: z.boolean().describe('True only for a confirmed X Premium account. Otherwise use false.'),
     shortLink: z.boolean().describe('Use false to skip shortening. True requires explicit owner consent to share eligible URLs and potentially the business ID with a shortener and create redirects that may persist after deletion.'),
     settings: z.array(z.object({
@@ -228,7 +232,7 @@ ${SAVE_GUIDANCE}
 This tool cannot publish, schedule, update or delete posts. integrationSchema gives each channel's rules and settings.
 Saving needs a business that can save now (saving.allowed in integrationList). ${SAVE_EFFECTS}
 Takes one socialPost item per independent draft per channel, with a suggested UTC date and time, and exactly one post in postsAndComments with attachments (an empty array for text only).
-Only items with status waiting_for_review are drafts waiting for the owner. alreadySaved means an identical post existed and no copy was made, and already_in_calendar that it is already scheduled or published. output.errors explains a failure and says if some drafts may already be saved. warnings list what to fix before scheduling. reviewAt is the exact link, including its fragment, that opens the draft in ${name}, where the owner checks the business and chooses “Open in calendar”. Several drafts each have their own reviewAt. ${REVIEW_GUIDANCE}
+Only items with status waiting_for_review are drafts waiting for the owner. alreadySaved means an identical post existed and no copy was made, and already_in_calendar that it is already scheduled or published. output.errors explains a failure and says if some drafts may already be saved. warnings list what to fix before scheduling. For one waiting draft, reviewAt is the exact link, including its fragment, that opens it in ${name}, where the owner checks the business and chooses “Open in calendar”. Several drafts each have their own reviewAt, and the one beside output then opens the AI assistants page. ${REVIEW_GUIDANCE}
 `,
     mcp: {
       annotations: {
@@ -296,11 +300,12 @@ Only items with status waiting_for_review are drafts waiting for the owner. alre
         }
       } catch (e) {
         // The writer checks every channel before it saves any draft.
-        if (e instanceof BadRequestException && /^Integration with id .* not found$/.test(e.message)) {
+        if (e instanceof BadRequestException && e.message.startsWith('Integration with id ')) {
           return { output: { errors: `Nothing was saved. ${e.message}. Check the channel in integrationList.` } };
         }
         // It then saves one draft at a time, so earlier ones may exist.
-        return { output: { errors: `${ownerMessage(e, 'Saving stopped before it finished').replace(/[.\s]+$/, '')}. ${SAVE_STOPPED}` } };
+        const reason = ownerMessage(e, 'Saving stopped before it finished.');
+        return { output: { errors: `${reason}${reason.endsWith('.') ? '' : '.'} ${SAVE_STOPPED}` } };
       }
       if (!Array.isArray(result?.output)) {
         // upstream's own error ({ output: { errors } }) or a validation message
@@ -404,6 +409,10 @@ export const ownWords = (text: string, name: string) =>
 // wrote for people, without the cause it adds in brackets, and log the rest.
 const MEDIA_REASON = /^(?:Media status lookup failed: Media not found|Failed to upload media from URL: (?:Failed to fetch URL|Failed to read file|File is too large|Unsupported file type))/;
 const mediaError = (error: string, name: string) => {
+  // Upstream's own sentences, such as a file that could not be processed.
+  if (!/^(?:Media status lookup failed|Failed to upload media from URL): /.test(error) && !internalText(error)) {
+    return ownWords(error, name);
+  }
   const reason = error.match(MEDIA_REASON)?.[0];
   if (!reason) {
     return ownerMessage(new Error(error), error.startsWith('Failed to upload')
@@ -732,11 +741,15 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
         : key === 'postsListTool' && schema.shape.startDate && schema.shape.endDate
         ? schema.extend({
             startDate: calendarTime('Start of the window (UTC), for example 2026-07-20T00:00:00'),
-            endDate: calendarTime('End of the window (UTC), for example 2026-08-20T00:00:00. A date alone means the start of that day.'),
+            endDate: calendarTime('End of the window (UTC), for example 2026-08-20T00:00:00. A date alone means the start of that day. At most a year after the start.'),
           }).refine(
             // an unreadable date already has its own message
             ({ startDate, endDate }) => !(calendarMoment(String(startDate)) > calendarMoment(String(endDate))),
             { path: ['endDate'], message: 'Use an end that is not before the start.' }
+          ).refine(
+            // repeating posts are worked out for the whole window
+            ({ startDate, endDate }) => !(calendarMoment(String(endDate)) - calendarMoment(String(startDate)) > 366 * 24 * 60 * 60 * 1000),
+            { path: ['endDate'], message: 'Use a window of a year or less.' }
           )
         : undefined;
       const own = inOwnWords(tool, name, { description: descriptions[key], inputSchema });
