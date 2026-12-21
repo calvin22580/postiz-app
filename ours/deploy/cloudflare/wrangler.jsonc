@@ -73,6 +73,12 @@
     // ours/README.md "Assistant connector".
     "OURS_MCP_CONNECTOR": "true",
     "DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai",
+    // OURS (2026-12-20): platforms shown below (not in HIDDEN_PROVIDERS) that a
+    // platform review still limits. The connector's integrationList says so
+    // instead of calling them ready. Take one out when its review passes, in
+    // the same pull request that updates kanosena.com's connected-accounts page
+    // (ours/site/pages/company.mjs).
+    "OURS_RESTRICTED_PROVIDERS": "threads,tiktok,linkedin-page",
     // Brand memory and "What we've learned": the Memory keeper learns from the
     // owner's changes how they like posts written, and /learned shows every
     // lesson so they can change, switch off or delete it. On from 11/12/2026

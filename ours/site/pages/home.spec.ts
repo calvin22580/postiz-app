@@ -39,7 +39,15 @@ it('has a complete static sample and limits new connections to supported account
   }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual(['Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Tumblr']);
-  expect(accounts.querySelector('#earlier h3')?.textContent).toBe('X');
+  // OURS (2026-12-20): every platform the app shows outside the public list,
+  // with those a review still limits last and labelled.
+  expect(Array.from(accounts.querySelectorAll('#earlier h3'), (el) => el.textContent))
+    .toEqual(['Bluesky', 'X', 'Telegram channels and groups', 'TikTok', 'Threads']);
+  expect(Array.from(accounts.querySelectorAll('#earlier .stk'), (el) => el.textContent))
+    .toEqual(['Check access', 'Check access', 'Check access', 'Limited until review', 'Limited until review']);
+  for (const name of ['TikTok', 'Threads', 'Bluesky', 'Telegram channels and groups', 'X']) {
+    expect(Array.from(accounts.querySelectorAll('#next h3'), (el) => el.textContent)).not.toContain(name);
+  }
   expect(home.querySelector('footer [href="/app/"]')).toBeNull();
   expect(home.querySelector('footer [href="/connected-accounts/"]')?.textContent).toBe('Account eligibility');
   expect(home.querySelector('[href="/connected-accounts/#earlier"]')?.textContent).toBe('Can I connect X?');

@@ -38,11 +38,11 @@ const channelPaths = available.map(channelPath);
 const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-15',
+  '/': '2026-12-20',
   '/sample-week/': '2026-12-15',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-15'])),
-  [ACCOUNTS_PATH]: '2026-12-15',
-  [UPDATES_PATH]: '2026-12-15',
+  [ACCOUNTS_PATH]: '2026-12-20',
+  [UPDATES_PATH]: '2026-12-20',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-15'])),
   [AI_PATH]: '2026-12-15',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-15'])),
@@ -58,6 +58,10 @@ const lastModified = (path) => ({
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
 // identical while Google's OAuth branding human review (submitted 10/12/2026) is open.
 const APP_REVIEW_CTA = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena';
+// OURS (2026-12-20): the platform sentence as it stood when that review was
+// submitted. The connected-accounts page carries the current list.
+const APP_REVIEW_PLATFORMS =
+  'You can connect Facebook Pages, Instagram professional accounts, X, Discord servers and Tumblr today. LinkedIn Pages, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky, Telegram channels and groups, Mastodon, Twitch, Kick, Dribbble, MeWe, Whop, DEV, WordPress and Listmonk are on the way: we switch each one on once the platform has approved our app and we have tested it.';
 const CLOSING_LINE =
   `For early access, email ${COMPANY.email}. Tell us what you do and where you work. A website is optional.`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
@@ -700,7 +704,9 @@ function aboutPage() {
 }
 
 function platformCard(p) {
-  const sticker = p.limitedAccess
+  const sticker = p.review
+    ? '<span class="stk wait">Limited until review</span>'
+    : p.limitedAccess
     ? '<span class="stk wait">Check access</span>'
     : p.status === 'now'
       ? '<span class="stk ok">Available now</span>'
@@ -715,7 +721,8 @@ function platformCard(p) {
 }
 
 function accountsPage() {
-  const earlier = platforms.filter((p) => p.limitedAccess);
+  // Fully working platforms first, then those still limited by a review.
+  const earlier = platforms.filter((p) => p.limitedAccess).sort((a, b) => Number(!!a.review) - Number(!!b.review));
   const next = platforms.filter((p) => p.status === 'next');
   const body = `<section id="promises">
     <div class="wrap">
@@ -743,7 +750,10 @@ function accountsPage() {
 
   <section id="earlier">
     <div class="wrap">
-      <div class="section-head"><h2>Available in some workspaces</h2></div>
+      <div class="section-head">
+        <h2>Available in some workspaces</h2>
+        <p>Check Add Channel in your calendar to see which of these you can connect. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
+      </div>
       <ul class="accts">
         ${earlier.map(platformCard).join('\n        ')}
       </ul>
@@ -781,7 +791,7 @@ function accountsPage() {
     path: ACCOUNTS_PATH,
     name: 'Connected accounts',
     title: 'What we do with the accounts you connect | Kanosena',
-    description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, Tumblr and Discord now. LinkedIn, Google Business Profile, YouTube, TikTok, Pinterest, Threads, Bluesky and more on the way.',
+    description: 'Which social media accounts you can connect to Kanosena, what each one lets us see, what we do with it, and how to disconnect. Facebook, Instagram, Tumblr and Discord now. X, Bluesky, Telegram, Threads and TikTok in some workspaces. LinkedIn, Google Business Profile, YouTube, Pinterest and more on the way.',
     eyebrow: 'Connected accounts',
     h1Html: 'What we do with <span class="hl">your accounts</span>',
     lede: 'Kanosena publishes to the social media accounts you connect. Here is what each one lets us see, what we do with it, and how to take that access away.',
@@ -794,12 +804,6 @@ function accountsPage() {
 // "App home page" (Google asks for a page that says what the app is for and
 // how it uses Google data). Keep it true to the privacy policy.
 function appPage() {
-  const list = (status) =>
-    platforms
-      .filter((p) => p.status === status)
-      .map((p) => esc(p.name))
-      .join(', ')
-      .replace(/, ([^,]*)$/, ' and $1');
   const body = `<section id="what">
     <div class="wrap narrow prose">
       <h2>What Kanosena does</h2>
@@ -810,7 +814,7 @@ function appPage() {
         <li><strong>You review each draft.</strong> Approve, edit, reject or ask for a new version.</li>
         <li><strong>You choose when to share.</strong> Approving a weekly draft doesn’t schedule it. Copy its words into your calendar, choose a connected account and set a time.</li>
       </ol>
-      <p>You can connect ${list('now')} today. ${list('next')} are on the way: we switch each one on once the platform has approved our app and we have tested it.</p>
+      <p>${esc(APP_REVIEW_PLATFORMS)}</p>
     </div>
   </section>
 

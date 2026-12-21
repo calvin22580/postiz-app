@@ -39,6 +39,7 @@ const setup = () => {
     connectorService: {
       assertCanSave, deleteWaiting: vi.fn(), businessFacts: vi.fn(),
       channelRules: vi.fn(), supportsLookup: () => false, discordChannels: vi.fn(), pinterestBoards: vi.fn(),
+      channelAvailability: vi.fn(), savingAllowed: vi.fn(), savedCopy: vi.fn(async () => null), postDetails: vi.fn(),
     },
     postsService: { validatePosts: posts.validatePosts, getPostsRecursively: vi.fn() } as never,
     profileOn: false, access: 'draft', allowDelete: true,
@@ -71,8 +72,10 @@ describe('assistant connector tool guidance', () => {
       expect(text).toContain('text, business, account, channel, destination, channel settings, links, media');
       expect(text).toContain('local date, time and time zone for each draft');
       expect(text).toMatch(/confirm all these details explicitly before saving.*again after any change or in a new session/);
-      expect(text).toMatch(/duplicate drafts.*calendar before retrying/i);
-      expect(text).toContain('Previews are partial');
+      expect(text).toMatch(/identical save .*returns the existing post with alreadySaved instead of a copy/i);
+      expect(text).toMatch(/changed retry saves a new draft.*calendar before retrying/i);
+      expect(text).toContain('businessId');
+      expect(text).toContain('Previews can differ from the editor');
       expect(text).toMatch(/calendar editor.*words, replies, links, media, destination and time/);
       expect(text).not.toContain('approveAt');
     }

@@ -37,6 +37,25 @@ describe('assistant drafts', () => {
     }
   });
 
+  // OURS (2026-12-20)
+  it('looks for earlier copies and post parts only in the current organisation', async () => {
+    const post = { findMany: vi.fn(async () => []) };
+    const repo = new ConnectorRepository({ model: { post } } as never, null as never, null as never);
+    const date = new Date('2027-06-08T10:00:00Z');
+    await repo.sameSlot('business', 'channel', date);
+    expect(post.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: {
+        organizationId: 'business', integrationId: 'channel', publishDate: date, deletedAt: null, parentPostId: null,
+        OR: [{ state: 'DRAFT', creationMethod: 'MCP' }, { state: { in: ['QUEUE', 'PUBLISHED'] } }],
+        integration: { organizationId: 'business', deletedAt: null },
+      },
+    }));
+    await repo.groupParts('business', ['g1']);
+    expect(post.findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { organizationId: 'business', group: { in: ['g1'] }, deletedAt: null },
+    }));
+  });
+
   it('scopes the read and pins the assistant draft and its existing replies at the write', async () => {
     const { post, remove } = setup([reply, root]);
     expect(await remove()).toEqual({ id: root.id });
