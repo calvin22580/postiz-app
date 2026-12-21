@@ -51,6 +51,7 @@ import { AnalyticsData } from '@gitroom/nestjs-libraries/integrations/social/soc
 import { assertDirectPostingAllowed } from '@gitroom/nestjs-libraries/ours/approval/direct.posting'; // OURS (2026-11-16): approval gate, see UPSTREAM_PATCHES.md
 import type { CalendarWrite } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository'; // OURS (2026-12-12): calendar write boundary
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): calendar write boundary
+import { ownMedia } from '@gitroom/nestjs-libraries/ours/media/own.media'; // OURS (2026-12-21): media refresh scope
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { RefreshToken } from '@gitroom/nestjs-libraries/integrations/social.abstract';
@@ -631,12 +632,12 @@ export class PostsService {
 
               if (!p.path) {
                 imageUpdateNeeded = true;
-                return this._mediaService.getMediaById(p.id);
+                return ownMedia(await this._mediaService.getMediaById(p.id), orgId); // OURS (2026-12-21): this organisation's media only
               }
 
               // the normalizer may have replaced the file after the post was
               // composed; a record still processing publishes the original
-              const fresh = await this._mediaService.getMediaById(p.id);
+              const fresh = ownMedia(await this._mediaService.getMediaById(p.id), orgId); // OURS (2026-12-21): this organisation's media only
               if (fresh?.status === 'ready' && fresh.path !== p.path) {
                 imageUpdateNeeded = true;
                 return { ...p, name: fresh.name, path: fresh.path };
@@ -646,7 +647,7 @@ export class PostsService {
             })
           )
         )
-          .filter((m) => this.isAllowedMediaPath(m?.path))
+          .filter((m) => m && this.isAllowedMediaPath(m.path)) // OURS (2026-12-21): a record not found is left out, the rest still refresh
           .map((m) => {
             return {
               ...m,
@@ -719,7 +720,7 @@ export class PostsService {
           })
       );
 
-      if (imageUpdateNeeded && persist) { // OURS (2026-12-15): keep the version read by the editor
+      if (imageUpdateNeeded && persist && orgId) { // OURS (2026-12-15, 2026-12-21): keep the version read by the editor; save only for a known organisation
         await this._postRepository.updateImages(
           id,
           JSON.stringify(getImageList), orgId // OURS (2026-12-17): protect an approved photo
