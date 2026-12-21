@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 // OURS (2026-12-21): a 401 while the editor holds text asks before sign-in.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, render } from '@testing-library/react';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { decisionModalEmitter } from '@gitroom/frontend/components/layout/new-modal';
-import { stayWithUnsavedText, unsavedText } from './signed.out';
+import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
+import { afterSignedOut, unsavedText } from './signed.out';
 
 const channel = (id: string, name = id) => ({ id, name } as any);
 const selected = (...ids: string[]) => ids.map((id) => ({ integration: channel(id) }));
@@ -14,10 +17,20 @@ const host = () => undefined;
 beforeEach(() => {
   decisionModalEmitter.on('open', host);
 });
+let location: { href: string; pathname: string };
+beforeEach(() => {
+  location = { href: 'https://app.test/launches?week=51', pathname: '/launches' };
+  vi.stubGlobal('location', location);
+});
 afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
   decisionModalEmitter.removeListener('open', host);
   useLaunchStore.getState().reset();
 });
+
+const unauthorised = { status: 401 } as Response;
+const signInUrl = '/auth/login?returnUrl=' + encodeURIComponent('https://app.test/launches?week=51');
 
 describe('unsavedText', () => {
   it('turns the editor HTML into plain text, with replies and channel versions', () => {
@@ -52,46 +65,80 @@ describe('unsavedText', () => {
   });
 });
 
-describe('stayWithUnsavedText', () => {
+describe('afterSignedOut', () => {
   it('leaves upstream behaviour alone when the editor holds no text', async () => {
     const open = vi.fn();
-    expect(await stayWithUnsavedText(open)).toBe(false);
+    expect(await afterSignedOut(unauthorised, open)).toBeUndefined();
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('keeps the redirect where no modal manager is mounted (the browser extension)', async () => {
+  it('leaves a deliberate sign-out alone (200 with the logout header)', async () => {
+    useLaunchStore.getState().addGlobalValue(0, [value('<p>Half-written post</p>')]);
+    const open = vi.fn();
+    expect(await afterSignedOut({ status: 200 } as Response, open)).toBeUndefined();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps the redirect where no modal manager is mounted', async () => {
     decisionModalEmitter.removeListener('open', host);
     useLaunchStore.getState().addGlobalValue(0, [value('<p>Half-written post</p>')]);
     const open = vi.fn();
-    expect(await stayWithUnsavedText(open)).toBe(false);
+    expect(await afterSignedOut(unauthorised, open)).toBeUndefined();
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('asks once for requests that fail together, then follows the owner’s choice', async () => {
+  it('keeps the redirect in the browser extension’s editor, which has a modal manager', async () => {
+    location.pathname = '/modal/dark/x';
+    useLaunchStore.getState().addGlobalValue(0, [value('<p>Half-written post</p>')]);
+    const open = vi.fn();
+    expect(await afterSignedOut(unauthorised, open)).toBeUndefined();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('knows a modal manager is gone once it unmounts', async () => {
+    decisionModalEmitter.removeListener('open', host);
+    const before = decisionModalEmitter.listenerCount('open');
+    const { unmount } = render(createElement(MantineWrapper, null, 'Page'));
+    expect(decisionModalEmitter.listenerCount('open')).toBe(before + 1);
+    unmount();
+    expect(decisionModalEmitter.listenerCount('open')).toBe(before);
+    useLaunchStore.getState().addGlobalValue(0, [value('<p>Half-written post</p>')]);
+    const open = vi.fn();
+    expect(await afterSignedOut(unauthorised, open)).toBeUndefined();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('asks once for requests that fail together; Sign in again goes to the sign-in page', async () => {
     useLaunchStore.getState().addGlobalValue(0, [value('<p>Half-written post</p>')]);
     let answer: (signIn: boolean) => void = () => undefined;
     const open = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
-    const first = stayWithUnsavedText(open);
-    const second = stayWithUnsavedText(open);
+    const first = afterSignedOut(unauthorised, open);
+    const second = afterSignedOut(unauthorised, open);
     expect(open).toHaveBeenCalledOnce();
     expect(open.mock.calls[0][0]).toMatchObject({
       title: 'You’ve been signed out', approveLabel: 'Sign in again', cancelLabel: 'Stay on this page',
     });
     expect((open.mock.calls[0][0] as any).description.props.text).toBe('Half-written post');
     answer(true);
+    // Both requests wait while the browser goes to sign-in, back to this page after.
     expect(await first).toBe(false);
     expect(await second).toBe(false);
+    expect(location.href).toBe(signInUrl);
+  });
 
-    // Staying (or closing the dialog) keeps the page; a later 401 asks again.
-    open.mockImplementationOnce(() => Promise.resolve(false));
-    expect(await stayWithUnsavedText(open)).toBe(true);
+  it('stays on the page when the owner asks, and asks again on a later 401', async () => {
+    useLaunchStore.getState().addGlobalValue(0, [value('<p>Half-written post</p>')]);
+    const open = vi.fn(() => Promise.resolve(false));
+    expect(await afterSignedOut(unauthorised, open)).toBe(true);
+    expect(await afterSignedOut(unauthorised, open)).toBe(true);
     expect(open).toHaveBeenCalledTimes(2);
+    expect(location.href).toBe('https://app.test/launches?week=51');
   });
 
   it('never stores the text', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     useLaunchStore.getState().addGlobalValue(0, [value('<p>Private draft</p>')]);
-    await stayWithUnsavedText(() => Promise.resolve(true));
+    await afterSignedOut(unauthorised, () => Promise.resolve(true));
     expect(setItem).not.toHaveBeenCalled();
     setItem.mockRestore();
   });

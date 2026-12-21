@@ -87,27 +87,47 @@ const SignedOutText = ({ text }: { text: string }) => {
 };
 
 // Several requests can fail together. They share one question.
-let asking: Promise<boolean> | null = null;
+let asking: Promise<boolean | undefined> | null = null;
 
-// The dialog shows only where a modal manager is mounted (MantineWrapper,
-// which also listens for decisions). The browser extension's editor page has
-// none, so there the old redirect to sign-in stays.
-const canAsk = () => decisionModalEmitter.listenerCount('open') > 0;
+// The dialog shows only where a modal manager is mounted: MantineWrapper's
+// DecisionEverywhere listens for decisions while it is mounted (and, with our
+// marked cleanup in new-modal.tsx, stops when it unmounts). The browser
+// extension's editor (/modal/...) does mount one, but draws the editor outside
+// the modal stack, so its popovers could cover the dialog: there the old
+// redirect stays.
+const canAsk = () =>
+  !window.location.pathname.startsWith('/modal/') &&
+  decisionModalEmitter.listenerCount('open') > 0;
 
-// True when the owner chose to stay with their text, so the caller must not
-// send them to sign-in. False when there is no text, nowhere to ask, or they
-// chose to sign in.
-export function stayWithUnsavedText(open: Inform) {
+// The sign-in page itself, coming back to this page afterwards (the same
+// returnUrl upstream's authorize and delete-account pages pass). The home
+// page shows Sign up to a signed-out visitor, one click further away.
+const signIn = () => {
+  window.location.href = `/auth/login?returnUrl=${encodeURIComponent(window.location.href)}`;
+};
+
+// What upstream's afterRequest should return after a 401, or undefined to carry
+// on with its own redirect (no text in the editor, nowhere to ask, or a
+// deliberate sign-out, which answers 200 with the logout header). True when the
+// owner stays with their text: the request's caller gets the 401 and says the
+// save failed. False when they chose "Sign in again": we go to sign-in and
+// the caller waits, as upstream's other redirects do.
+export function afterSignedOut(response: Response, open: Inform) {
+  if (response.status !== 401) return Promise.resolve(undefined);
   if (asking) return asking;
   const text = unsavedText(useLaunchStore.getState());
-  if (!text || !canAsk()) return Promise.resolve(false);
+  if (!text || !canAsk()) return Promise.resolve(undefined);
   asking = open({
     title: 'You’ve been signed out',
     description: <SignedOutText text={text} />,
     approveLabel: 'Sign in again',
     cancelLabel: 'Stay on this page',
   })
-    .then((signIn) => !signIn)
+    .then((goToSignIn) => {
+      if (!goToSignIn) return true;
+      signIn();
+      return false;
+    })
     .finally(() => {
       asking = null;
     });
