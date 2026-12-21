@@ -297,10 +297,11 @@ the screen sends it back with "Choose Standard" (`paysWith`), and the server
 refuses (409) if Autumn now holds a different one. A declined saved card is
 reported, not retried. Checkout turns Stripe's promotion codes off, and its
 currency conversion too: left on, Stripe showed a customer abroad 36.01 EUR
-with a 4% fee instead of 29 GBP (21/12/2026). Pressing "Choose Standard" again,
-or in a second tab, opens the same payment page while it is unpaid, and Autumn
-expires it if it makes a different one, so there is only ever one to pay
-(checked 21/12/2026). Every
+with a 4% fee instead of 29 GBP (21/12/2026). In the
+rehearsal, pressing "Choose Standard" again, or in a second tab, opened the
+same payment page while it was unpaid, and Autumn expired the old page when it
+made a different one. That is what Autumn did on 21/12/2026: its documentation
+doesn't promise it, and our code doesn't add a check of its own. Every
 page a button opens must be Stripe's (or Autumn's) over https. With the
 sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers no checkout and no
 card page, and `POST /ours/plan/subscription/start` is refused; cancelling,
@@ -532,7 +533,7 @@ aliases of one, so each workspace gets its own trial.
    then resume (renews again).
 9. A partial refund in Stripe: the billing review email arrives and the plan
    keeps renewing. Then refund the rest: the plan stops renewing.
-10. A dispute: a fourth workspace with no plan checks out with Stripe's
+10. A dispute: another workspace with no plan checks out with Stripe's
     dispute card `4000 0000 0000 0259`. Renewal stops at once and the review
     email arrives.
 11. Ending access by hand: first preview a cancel with proration off in
