@@ -61,6 +61,7 @@ import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/o
 import { TrialSignupController } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
 import { TrialSignupService } from '@gitroom/backend/ours/trial-signup/trial.signup.service';
 import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { RecoveryLimitService } from '@gitroom/nestjs-libraries/ours/trial-signup/recovery.limit.service';
 import { TrialRecoveryInterceptor } from '@gitroom/backend/ours/trial-signup/trial.recovery.interceptor';
 import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit.interceptor';
 import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
@@ -99,6 +100,7 @@ const publicController = [
     ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
     ...(publicTrialsOn() ? [TrialSignupService] : []),
     TrialSignupRepository,
+    RecoveryLimitService,
     BusinessProfileService,
     BusinessProfileRepository,
     AiUsageService,

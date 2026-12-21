@@ -66,23 +66,6 @@ function trialCodeCap(cap: number | null): number | null {
   return Number(raw);
 }
 
-// Upstream's password reset or activation resend: one attempt on counters
-// of their own, whether or not sign-up is on.
-export async function countRecovery(
-  trials: TrialSignupRepository,
-  kind: Exclude<TrialAttemptKind, 'code'>,
-  email: unknown,
-  source: string
-) {
-  // Upstream's validation checks the address exactly as sent, untrimmed,
-  // and refuses anything else before sending: nothing to count.
-  if (typeof email !== 'string' || !isEmail(email)) return;
-  // Upstream finds the account whatever the letter case.
-  if (!(await trials.attempt(kind, source, email.toLowerCase()))) {
-    throw new ThrottlerException('Too many attempts. Please try again later.');
-  }
-}
-
 @Injectable()
 export class TrialSignupService {
   constructor(
@@ -262,13 +245,11 @@ export class TrialSignupService {
   }
 
   // Upstream's password reset and activation resend, while sign-up is on:
-  // the same readiness check and limits as step one, on counters of their
-  // own. TrialRecoveryInterceptor then lets upstream's handler run and gives
-  // one answer for every account state.
-  async limitUpstream(kind: Exclude<TrialAttemptKind, 'code'>, email: unknown, source: string) {
+  // the same readiness check as step one, before anything counts. An address
+  // upstream's validation would refuse is left to it.
+  assertRecoveryReady(email: unknown) {
     if (typeof email !== 'string' || !isEmail(email)) return;
     if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
-    await countRecovery(this.trials, kind, email, source);
   }
 
   // Not sendEmailSync: it retries for seconds and cannot tell its caller

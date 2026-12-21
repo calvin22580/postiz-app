@@ -16,8 +16,8 @@ import { map, Observable } from 'rxjs';
 import { publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { checkRequest } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { trialSourceOf } from './trial.signup.controller';
-import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
-import { countRecovery, TrialSignupService } from './trial.signup.service';
+import { RecoveryLimitService } from '@gitroom/nestjs-libraries/ours/trial-signup/recovery.limit.service';
+import { TrialSignupService } from './trial.signup.service';
 
 // Upstream's routes on its '/auth' controller: their counters, the fields
 // its app sends, and the one answer.
@@ -30,7 +30,7 @@ const ROUTES = new Map<string, { kind: 'forgot' | 'resend'; fields: string[]; an
 export class TrialRecoveryInterceptor implements NestInterceptor {
   constructor(
     private _reflector: Reflector,
-    private _attempts: TrialSignupRepository,
+    private _limits: RecoveryLimitService,
     // Provided only while the public trial sign-up is on.
     @Optional() private _trials?: TrialSignupService
   ) {}
@@ -43,10 +43,9 @@ export class TrialRecoveryInterceptor implements NestInterceptor {
     if (publicTrialsOn() && this._trials) {
       // Our app's own forms only, refused before anything counts.
       checkRequest(request, route.fields);
-      await this._trials.limitUpstream(route.kind, request.body.email, source);
-    } else {
-      await countRecovery(this._attempts, route.kind, request.body?.email, source);
+      this._trials.assertRecoveryReady(request.body.email);
     }
+    await this._limits.count(route.kind, request.body?.email, source);
     // "User not found", "already activated", a sent email and a failed one
     // look the same. Upstream's validation errors (400) pass through
     // unchanged.
