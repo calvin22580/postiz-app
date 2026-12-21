@@ -2860,6 +2860,9 @@ model OursAutumnCustomer {
   trialFingerprint String? @unique
   // lowercase ISO 4217, once Autumn knows it
   currency       String?
+  // a workspace from before the move (step 8): when its free trial ends,
+  // carried into Autumn when the customer is made. Null: Standard's own trial
+  carriedTrialEndsAt DateTime?
   // feature id -> { granted, remaining, resetsAt }, as Autumn last said
   balances       Json?
   attempts       Int       @default(0)

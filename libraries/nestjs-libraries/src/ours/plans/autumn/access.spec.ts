@@ -29,7 +29,10 @@ const setup = (row: ReturnType<typeof copy> | null = copy(), channels = 0) => {
     getIntegrationsList: vi.fn().mockResolvedValue(Array.from({ length: channels }, (_, i) => ({ id: `c${i}` }))),
     getIntegrationByInternalId: vi.fn(), getIntegrationById: vi.fn(),
   };
-  const autumn = { find: vi.fn().mockResolvedValue(row), recordUsage: vi.fn().mockResolvedValue(undefined) };
+  const autumn = {
+    find: vi.fn().mockResolvedValue(row), importLegacy: vi.fn().mockResolvedValue(null),
+    recordUsage: vi.fn().mockResolvedValue(undefined),
+  };
   const service = new PlanService(plans as never, integrations as never, undefined, autumn as never);
   return { service, plans, autumn };
 };

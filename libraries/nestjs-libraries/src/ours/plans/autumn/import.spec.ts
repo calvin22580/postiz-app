@@ -1,0 +1,194 @@
+// OURS (2026-12-21): bringing workspaces from before the move into Autumn
+// (step 8): a free trial keeps the days it had left, one that is over gets
+// none, and anything else is left for a person. No network: fake replies.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Prisma } from '@prisma/client';
+import { autumn } from './client';
+import { AutumnCustomers, trialFingerprint } from './customers';
+import { AutumnOutbox } from './outbox';
+import { AutumnRepository, carriedTrial } from './autumn.repository';
+import { autumnPlan, autumnStopped } from './access';
+import { PlanService } from '../plan.service';
+
+const api = 'https://api.useautumn.com/v1/';
+const request = vi.fn<typeof fetch>();
+const reply = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
+const calls = () => request.mock.calls.map(([url, options]) => ({
+  method: String(url).slice(api.length), body: JSON.parse(String(options?.body)),
+}));
+const now = Date.UTC(2026, 11, 21, 12);
+const day = 86_400_000;
+const at = (offset: number) => new Date(now + offset);
+const org = 'org-1';
+
+const trial = (over: Record<string, unknown> = {}) => ({
+  plan: 'trial', trialEndsAt: at(5 * day), paymentProvider: 'none', hostedScope: null, closedAt: null, ...over,
+});
+const customer = (subscriptions: unknown[] = []) => ({
+  id: org, env: 'sandbox', currency: 'gbp', subscriptions, balances: {}, trials_used: [],
+});
+const standard = (trialEndsAt: number) => ({
+  plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
+  trial_ends_at: trialEndsAt, started_at: now, current_period_end: trialEndsAt,
+});
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', request.mockReset());
+  vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_x');
+  vi.stubEnv('JWT_SECRET', 'secret');
+  vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+  vi.useFakeTimers({ now, toFake: ['Date'] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('carriedTrial', () => {
+  it('carries a plain free trial and leaves anything else for a person', () => {
+    expect(carriedTrial(null)).toBeNull();
+    expect(carriedTrial(trial())).toEqual(at(5 * day));
+    expect(carriedTrial(trial({ trialEndsAt: at(-day) }))).toEqual(at(-day));
+    expect(carriedTrial(trial({ trialEndsAt: null }))).toBeNull();
+    for (const over of [
+      { plan: 'scheduler-standard' }, { paymentProvider: 'stripe' }, { hostedScope: 'pilot' }, { closedAt: at(-day) },
+    ]) {
+      expect(carriedTrial(trial(over))).toBeUndefined();
+    }
+  });
+});
+
+describe('AutumnRepository import', () => {
+  const setup = () => {
+    const customers = { create: vi.fn(), findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) };
+    const plans = { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) };
+    const repository = new AutumnRepository(
+      { model: { oursAutumnCustomer: customers } } as never, {} as never, {} as never, {} as never,
+      { model: { oursPlanSubscription: plans } } as never);
+    return { repository, customers, plans };
+  };
+
+  it('adds a pending row carrying the trial, and leaves a paid plan alone', async () => {
+    const { repository, customers, plans } = setup();
+    plans.findUnique.mockResolvedValueOnce(trial());
+    customers.findUnique.mockResolvedValueOnce({ organizationId: org, state: 'pending' });
+    expect(await repository.importLegacy(org)).toEqual({ organizationId: org, state: 'pending' });
+    expect(plans.findUnique.mock.calls[0][0].where).toEqual({ organizationId: org });
+    expect(customers.create).toHaveBeenCalledWith({
+      data: { organizationId: org, carriedTrialEndsAt: at(5 * day) }, select: { id: true },
+    });
+    plans.findUnique.mockResolvedValueOnce(trial({ paymentProvider: 'stripe', plan: 'scheduler-standard' }));
+    expect(await repository.importLegacy(org)).toBeNull();
+    expect(customers.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a workspace with no plan yet Standard’s own trial, and is safe to run twice', async () => {
+    const { repository, customers, plans } = setup();
+    plans.findUnique.mockResolvedValueOnce(null);
+    customers.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('clash', { code: 'P2002', clientVersion: 'test' }));
+    customers.findUnique.mockResolvedValueOnce({ organizationId: org, state: 'ready' });
+    expect(await repository.importLegacy(org)).toEqual({ organizationId: org, state: 'ready' });
+    expect(customers.create.mock.calls[0][0].data).toEqual({ organizationId: org, carriedTrialEndsAt: null });
+  });
+
+  it('reports what is still to come, naming only the workspaces left for a person', async () => {
+    const { repository, customers, plans } = setup();
+    plans.findMany.mockResolvedValueOnce([
+      { organizationId: 'a', ...trial() },
+      { organizationId: 'b', ...trial({ trialEndsAt: at(-day) }) },
+      { organizationId: 'c', ...trial({ paymentProvider: 'stripe' }) },
+      { organizationId: 'd', ...trial({ closedAt: at(-day) }) },
+      { organizationId: 'e', ...trial() },
+    ]);
+    customers.findMany.mockResolvedValueOnce([{ organizationId: 'e' }]);
+    expect(await repository.importReport(at(0))).toEqual({ inTrial: 1, trialOver: 1, forAPerson: ['c'] });
+  });
+
+  it('hands the carried trial to the worker that claims the row', async () => {
+    const { repository, customers } = setup();
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    Object.assign(customers, { updateMany });
+    customers.findUnique.mockResolvedValueOnce({ attempts: 1, carriedTrialEndsAt: at(5 * day) });
+    expect(await repository.claimPending(org, at(0))).toMatchObject({ attempts: 1, carriedTrialEndsAt: at(5 * day) });
+  });
+});
+
+describe('AutumnCustomers with a carried trial', () => {
+  const setup = (carriedTrialEndsAt: Date, claimTrial = true) => {
+    const repository = {
+      claimPending: vi.fn().mockResolvedValue({ attempts: 1, lease: at(120_000), carriedTrialEndsAt }),
+      claimTrial: vi.fn().mockResolvedValue(claimTrial),
+      owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
+      save: vi.fn(), retryPending: vi.fn(),
+    };
+    return { repository, customers: new AutumnCustomers(repository as never, new AutumnOutbox(repository as never)) };
+  };
+
+  it('starts the trial with the days it had left, rounded up and never more than Standard’s', async () => {
+    for (const [ends, days] of [[5 * day - 3_600_000, 5], [30 * day, 14]] as const) {
+      request.mockReset();
+      const { repository, customers } = setup(at(ends));
+      request.mockResolvedValueOnce(reply(customer()))
+        .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+        .mockResolvedValueOnce(reply(customer([standard(now + days * day)])));
+      expect(await customers.create(org)).toBe(true);
+      expect(calls()[1].body).toEqual({
+        customer_id: org, plan_id: 'standard', redirect_mode: 'if_required',
+        customize: { free_trial: { duration_length: days, duration_type: 'day', card_required: false, on_end: 'bill' } },
+      });
+      expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
+    }
+  });
+
+  it('keeps a trial given before the move even when the address had another', async () => {
+    const { repository, customers } = setup(at(3 * day), false);
+    request.mockResolvedValueOnce(reply(customer()))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+      .mockResolvedValueOnce(reply(customer([standard(now + 3 * day)])));
+    expect(await customers.create(org)).toBe(true);
+    expect(calls()[1].body.customize.free_trial.duration_length).toBe(3);
+    expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
+  });
+
+  it('gives a trial that is over no new one, and records its address', async () => {
+    const { repository, customers } = setup(at(-day));
+    request.mockResolvedValueOnce(reply(customer()));
+    expect(await customers.create(org)).toBe(true);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+    expect(repository.claimTrial).toHaveBeenCalled();
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
+  });
+
+  it('sends no trial settings for a new sign-up', async () => {
+    request.mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }));
+    await autumn.attach(org, 'standard');
+    expect(calls()[0].body).toEqual({ customer_id: org, plan_id: 'standard', redirect_mode: 'if_required' });
+  });
+});
+
+describe('access while the import is under way', () => {
+  const row = (over: Record<string, unknown>) => ({
+    organizationId: org, state: 'pending', planId: null, status: 'none', trialEndsAt: null, periodEnd: null,
+    currency: null, balances: null, createdAt: at(-day), carriedTrialEndsAt: null, ...over,
+  }) as never;
+
+  it('keeps a carried trial running and pauses one that is over, without waiting for Autumn', () => {
+    expect(autumnPlan(row({ carriedTrialEndsAt: at(3 * day) }), at(0)).status).toBe('trial');
+    const over = autumnPlan(row({ carriedTrialEndsAt: at(-1) }), at(0));
+    expect(over.status).toBe('ended');
+    expect(autumnStopped(over.row.billedBy, false)).toMatch(/free trial or plan has ended/);
+  });
+
+  it('brings a workspace in the first time its plan is read', async () => {
+    const autumnRows = { find: vi.fn().mockResolvedValue(null), importLegacy: vi.fn().mockResolvedValue(row({ carriedTrialEndsAt: at(3 * day) })) };
+    const plans = { getPlan: vi.fn() };
+    const service = new PlanService(plans as never, {} as never, undefined, autumnRows as never);
+    const current = await service.current(org);
+    expect(autumnRows.importLegacy).toHaveBeenCalledWith(org);
+    expect(current.status).toBe('trial');
+    expect(plans.getPlan).not.toHaveBeenCalled();
+  });
+});

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
 import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.api';
 import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
-import { STANDARD_PLAN_ID } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { STANDARD_MONTHLY_MINOR } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
@@ -43,6 +43,7 @@ describe('Autumn pricing', () => {
 
   it('gives the same free trial as today: no card, and access stops when it ends unpaid', () => {
     expect(TRIAL_DAYS).toBe(trialDays({}));
+    expect(STANDARD_TRIAL_DAYS).toBe(TRIAL_DAYS);
     expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: false, onEnd: 'bill' });
     expect(standard.autoEnable).toBe(false);
   });

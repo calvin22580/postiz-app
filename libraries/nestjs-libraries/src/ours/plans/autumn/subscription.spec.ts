@@ -43,6 +43,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
       periodEnd: null, currency: 'gbp', trialFingerprint: null, ...row }),
     save: vi.fn().mockResolvedValue(undefined),
     reversalHold: vi.fn().mockResolvedValue(false),
+    importLegacy: vi.fn().mockResolvedValue(null),
   };
   const customers = { create: vi.fn().mockResolvedValue(false) };
   return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
@@ -167,11 +168,19 @@ describe('AutumnSubscription.overview', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('says a workspace without an Autumn customer is not set up, and creates nothing', async () => {
-    const { subscription, customers } = service(null);
+  it('says a workspace left for a person is not set up, and creates nothing', async () => {
+    const { subscription, customers, repository } = service(null);
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'unavailable' });
+    expect(repository.importLegacy).toHaveBeenCalledWith(org);
     expect(customers.create).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('brings in a workspace from before the move and sets it up straight away', async () => {
+    const { subscription, customers, repository } = service(null);
+    repository.importLegacy.mockResolvedValueOnce({ organizationId: org, state: 'pending' });
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'setting-up' });
+    expect(customers.create).toHaveBeenCalledWith(org);
   });
 });
 

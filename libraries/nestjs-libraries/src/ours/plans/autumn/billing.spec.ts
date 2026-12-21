@@ -488,7 +488,8 @@ describe('AutumnRepository', () => {
       { model: { oursAutumnCustomer: customers } } as never,
       { model: { oursUsageOutbox: outbox } } as never,
       { model: { organization } } as never,
-      { model: { oursBillingReview: reviews } } as never);
+      { model: { oursBillingReview: reviews } } as never,
+      { model: { oursPlanSubscription: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) } } } as never);
     return { repository, customers, outbox, organization, reviews };
   }
 

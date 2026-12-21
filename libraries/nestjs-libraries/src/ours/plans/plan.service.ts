@@ -409,7 +409,9 @@ export class PlanService {
     }
     // OURS (2026-12-21): billed by Autumn once the workspace has its row in
     // the local copy; until then (made before the move) the plan below.
-    const copy = autumnMode() ? await this._autumn?.find(orgId) : null;
+    const copy = autumnMode() && this._autumn
+      ? (await this._autumn.find(orgId)) ?? (selected(orgId) ? null : await this._autumn.importLegacy(orgId))
+      : null;
     if (copy) return autumnPlan(copy, now) as CurrentPlan;
     const existing = await this._planRepository.getPlan(orgId);
     // OURS (2026-12-17): the scheduler marker alone restricts the trial.
