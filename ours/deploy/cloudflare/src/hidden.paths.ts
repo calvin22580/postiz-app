@@ -41,10 +41,19 @@ export function containerPath(pathname: string): string {
     : pathname;
 }
 
+// The address the Worker asks the container for. The path is set on its own,
+// so a path starting with "//" stays a path and is never read as a host.
+export function containerUrl(incoming: URL): URL {
+  const target = new URL(`http://${incoming.host}`);
+  target.pathname = containerPath(incoming.pathname);
+  target.search = incoming.search;
+  return target;
+}
+
 export function isHiddenPath(request: Request): boolean {
-  const pathname = new URL(request.url).pathname;
+  const incoming = new URL(request.url);
   // as the visitor sent it, and as the container will receive it
-  return [pathname, containerPath(pathname)].some((path) => {
+  return [incoming.pathname, containerUrl(incoming).pathname].some((path) => {
     const seen = normalisePath(path).toLowerCase();
     return HIDDEN.some((prefix) => seen === prefix || seen.startsWith(prefix + '/') || seen.startsWith(prefix + '-'));
   });

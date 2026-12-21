@@ -18,7 +18,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { withSecurityHeaders } from './headers';
-import { containerPath, isHiddenPath, notFound } from './hidden.paths';
+import { containerUrl, isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
 
 // Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
@@ -79,7 +79,7 @@ export class AppContainer extends DurableObject<Env> {
     headers.set('Host', incoming.host);
     headers.set('X-Forwarded-Proto', 'https');
     headers.set('X-Forwarded-Host', incoming.host);
-    const target = new URL(containerPath(incoming.pathname) + incoming.search, `http://${incoming.host}`);
+    const target = containerUrl(incoming);
     try {
       return await this.ctx.container!
         .getTcpPort(PORT)

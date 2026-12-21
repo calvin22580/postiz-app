@@ -1,7 +1,7 @@
 // OURS: the API reference is not served to visitors, read the way the
 // container's nginx reads a path.
 import { describe, expect, it } from 'vitest';
-import { containerPath, isHiddenPath, normalisePath, notFound } from '../src/hidden.paths';
+import { containerPath, containerUrl, isHiddenPath, normalisePath, notFound } from '../src/hidden.paths';
 
 const at = (path: string, method = 'GET') => new Request(`https://app.kanosena.com${path}`, { method });
 
@@ -76,5 +76,24 @@ describe('containerPath', () => {
     }
     // and one written to land under /api is hidden as usual
     expect(isHiddenPath(at('/.well-known/oauth-authorization-server/..%2f..%2fapi/docs'))).toBe(true);
+  });
+});
+
+describe('containerUrl', () => {
+  const url = (path: string) => containerUrl(new URL(`https://app.kanosena.com${path}`));
+
+  it('keeps a path that starts with "//" as a path, on our own host', () => {
+    for (const path of ['//x/api/docs', '///x/api/docs', '/\\x/api/docs', '//']) {
+      const target = url(path);
+      expect(target.host, path).toBe('app.kanosena.com');
+      expect(target.pathname.startsWith('//'), path).toBe(true);
+      expect(normalisePath(target.pathname).startsWith('/api/'), path).toBe(false);
+    }
+  });
+
+  it('moves the discovery documents under /api and keeps the query', () => {
+    expect(url('/.well-known/oauth-authorization-server?a=1').href)
+      .toBe('http://app.kanosena.com/api/.well-known/oauth-authorization-server?a=1');
+    expect(url('/launches?week=1').href).toBe('http://app.kanosena.com/launches?week=1');
   });
 });
