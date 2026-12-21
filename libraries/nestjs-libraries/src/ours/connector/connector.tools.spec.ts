@@ -1,13 +1,15 @@
 // OURS (2026-12-12): exercise our descriptions and validation against the
 // actual upstream tool schemas. Channel lookups and writes stay in memory.
 import { describe, expect, it, vi } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
 import dayjs from 'dayjs';
 import { standardSchemaToJSONSchema } from '@mastra/core/schema';
 import type { z } from 'zod';
 import { runWithContext } from '@gitroom/nestjs-libraries/chat/async.storage';
 import { IntegrationListTool } from '@gitroom/nestjs-libraries/chat/tools/integration.list.tool';
+import { PostsListTool } from '@gitroom/nestjs-libraries/chat/tools/posts.list.tool';
 import { IntegrationSchedulePostTool } from '@gitroom/nestjs-libraries/chat/tools/integration.schedule.post';
-import { connectorInstructions, connectorTools } from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
+import { connectorInstructions, connectorTools, POSTS_SHOWN } from '@gitroom/nestjs-libraries/ours/connector/connector.tools';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.service', () => ({ IntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
@@ -63,15 +65,46 @@ describe('assistant connector tool guidance', () => {
     expect(schema.parse({ group: 'customer-1' })).toEqual({ group: 'customer-1' });
   });
 
+  // OURS (2026-12-21): a bad date used to return the database query.
+  it('checks calendar dates before reading and lists the earliest posts first, up to the cap', async () => {
+    const getPosts = vi.fn(async () => Array.from({ length: POSTS_SHOWN + 3 }, (_, i) => ({
+      id: `p${i}`, group: `g${i}`, content: '', state: 'DRAFT', settings: '{}',
+      publishDate: new Date(Date.UTC(2027, 5, 8, 0, POSTS_SHOWN + 3 - i)),
+      integration: { id: 'c', providerIdentifier: 'sandbox', name: 'Sample week' },
+    })));
+    const list = connectorTools({
+      upstream: { postsListTool: new PostsListTool({ getPosts } as never).run() },
+      connectorService: { postDetails: vi.fn(async () => ({})) } as never,
+      postsService: {} as never, profileOn: false, access: 'read',
+    }).postsListTool;
+    const read = (startDate: string, endDate = '2027-07-08') =>
+      runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
+        list.execute!({ startDate, endDate }, { requestContext: new Map() } as never)) as Promise<any>;
+    for (const bad of ['not a date', '', '2027-02-30', '2027-06-08T25:00:00']) {
+      expect(await read(bad)).toMatchObject({ error: true, message: expect.stringContaining('Use a valid UTC date and time') });
+    }
+    expect(await read('2027-07-08', '2027-06-08')).toMatchObject({ error: true, message: expect.stringContaining('Use an end after the start') });
+    expect(getPosts).not.toHaveBeenCalled();
+    expect(standardSchemaToJSONSchema(list.inputSchema!, { io: 'input' })).toMatchObject({
+      type: 'object', required: ['startDate', 'endDate'], properties: { startDate: { type: 'string' }, endDate: { type: 'string' } },
+    });
+    for (const good of ['2027-06-08', '2027-06-08T00:00:00', '2027-06-08T00:00:00Z', '2027-06-08T01:00:00+01:00']) {
+      const { output } = await read(good);
+      expect(output.posts).toHaveLength(POSTS_SHOWN);
+      expect(output.notShown).toBe(3);
+      expect(output.posts[0].id).toBe(`p${POSTS_SHOWN + 2}`);
+    }
+  });
+
   it('explains when to avoid saving, how to supply plain text and which drafts can be deleted', () => {
     const { tools, schema } = setup();
     for (const text of [connectorInstructions(tools), tools.saveDraftsForReview.description]) {
-      expect(text).toMatch(/do not call .*only to publish, skip approval or change a scheduled post/i);
+      expect(text).toMatch(/not for requests only to publish, skip approval or change a scheduled post/i);
       expect(text).toContain('one post only');
       expect(text).toMatch(/owner asks to save/i);
       expect(text).toContain('text, business, account, channel, destination, channel settings, links, media');
-      expect(text).toContain('local date, time and time zone for each draft');
-      expect(text).toMatch(/confirm all these details explicitly before saving.*again after any change or in a new session/);
+      expect(text).toContain('local date, time and time zone the owner has seen');
+      expect(text).toMatch(/explicitly confirmed in this session\. Any change needs a new confirmation/);
       expect(text).toMatch(/identical save .*returns the existing post with alreadySaved instead of a copy/i);
       expect(text).toMatch(/changed retry saves a new draft.*calendar before retrying/i);
       expect(text).toContain('businessId');
@@ -194,6 +227,15 @@ describe('assistant draft inputs', () => {
         'MCP'
       );
     });
+  });
+
+  // OURS (2026-12-21)
+  it('passes on the writer’s own explanation and hides anything internal', async () => {
+    const { posts, execute } = setup();
+    posts.validatePosts.mockRejectedValueOnce(new BadRequestException('Integration with id sample-week not found'));
+    expect(await execute([post])).toEqual({ output: { errors: expect.stringMatching(/^Integration with id sample-week not found/) } });
+    posts.createPost.mockRejectedValueOnce(new Error('Invalid `prisma.post.upsert()` invocation'));
+    expect(await execute([post])).toEqual({ output: { errors: expect.stringMatching(/^Saving stopped before it finished\. Some drafts may/) } });
   });
 
   it('still requires attachments and validates their paths even on drafts', () => {

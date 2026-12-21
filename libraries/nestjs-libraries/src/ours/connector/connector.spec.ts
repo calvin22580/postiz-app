@@ -242,7 +242,7 @@ describe('connector tools', () => {
     expect(Object.keys(tools)).toEqual(Object.keys(connectorTools(toolDeps({ access: 'read' }))));
     const instructions = connectorInstructions(tools);
     expect(instructions).toContain('keep the draft in chat');
-    expect(instructions).toContain('Never use a scheduling tool');
+    expect(instructions).toContain('This connector has no scheduling tool.');
     expect(tools.mediaStatusTool.description).not.toContain('uploadFromUrlTool');
     expect(tools.mediaListTool.description).not.toContain('draft attachment');
   });
@@ -400,6 +400,47 @@ describe('connector tools', () => {
     const result = await asOrg(() => tool.execute({ socialPost: [post('draft')] }, ctx()));
     expect(result.output.errors).toMatch(/free trial ended/);
     expect(upstreamSchedule).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-21): database and code errors never reach the assistant.
+  const leak = () => new Error('Invalid `prisma.post.findMany()` invocation: organizationId: "org-1"');
+
+  it('saves nothing, in plain words, when the check for an earlier copy fails', async () => {
+    const deps = toolDeps();
+    deps.connectorService.savedCopy.mockRejectedValue(leak());
+    const result = await asOrg(() => (connectorTools(deps).saveDraftsForReview as any).execute({ socialPost: [post('draft')] }, ctx()));
+    expect(result).toEqual({ output: { errors: 'Nothing was saved. Saving could not be checked just now. Try again shortly.' } });
+    expect(upstreamSchedule).not.toHaveBeenCalled();
+  });
+
+  it('explains a plan check, a write or a draft check that fails without its internal text', async () => {
+    const deps = toolDeps();
+    const save = () => asOrg(() => (connectorTools(deps).saveDraftsForReview as any).execute({ socialPost: [post('draft')] }, ctx()));
+    deps.connectorService.assertCanSave.mockRejectedValueOnce(leak());
+    expect((await save()).output.errors).toMatch(/^Nothing was saved\. Saving could not be checked/);
+    upstreamSchedule.mockRejectedValueOnce(leak());
+    expect((await save()).output.errors).toMatch(/^Saving stopped before it finished.*Check the calendar/);
+    upstreamSchedule.mockRejectedValueOnce(new HttpException('Integration with id int-1 not found', 400));
+    expect((await save()).output.errors).toMatch(/^Integration with id int-1 not found\. Some drafts may already be in the calendar/);
+    deps.postsService.validatePosts = vi.fn(async () => { throw leak(); }) as any;
+    const saved = await save();
+    expect(saved.output).toMatchObject([{ postId: 'post-0', status: 'waiting_for_review' }]);
+    expect(saved.warnings).toEqual([expect.stringMatching(/^These drafts were saved but could not be checked/)]);
+  });
+
+  it('keeps internal text out of every read and the delete', async () => {
+    const deps = toolDeps();
+    const run = (name: string, input = {}) => asOrg(() => (connectorTools(deps) as any)[name].execute(input, ctx()));
+    deps.upstream.mediaListTool.execute = async () => { throw leak(); };
+    await expect(run('mediaListTool')).rejects.toThrow('These details could not be read just now. Try again shortly.');
+    deps.upstream.mediaListTool.execute = async () => { throw new HttpException('Ask in Postiz.', 400); };
+    await expect(run('mediaListTool')).rejects.toThrow('Ask in Kanosena.');
+    deps.upstream.mediaStatusTool.execute = async () => ({ error: 'Media status lookup failed: ' + leak().message });
+    expect(await run('mediaStatusTool')).toEqual({ error: 'These details could not be read just now. Try again shortly.' });
+    deps.connectorService.businessFacts.mockRejectedValueOnce(leak());
+    await expect(run('businessProfileTool')).rejects.toThrow('These details could not be read just now.');
+    deps.connectorService.deleteWaiting.mockRejectedValueOnce(leak());
+    expect((await run('deleteWaitingAssistantDraft', { id: 'p1' })).output.errors).toMatch(/^The draft could not be deleted just now/);
   });
 
   it('deletes only through the waiting check, by group', async () => {
@@ -592,7 +633,7 @@ describe('ConnectorService', () => {
       (integrations as any).needsPageSelection = vi.fn((row: { id: string }, provider: unknown) => row.id === 'e' && provider === pageProvider);
       trialChannels.available.mockResolvedValue({ social: [
         { identifier: 'facebook', name: 'Facebook Page' }, { identifier: 'tiktok', name: 'TikTok' },
-        { identifier: 'tumblr', name: 'Tumblr' },
+        { identifier: 'tumblr', name: 'Tumblr' }, { identifier: 'instagram', name: 'Instagram\n(Facebook Business)' },
       ] });
       const result = await service.channelAvailability('org-1');
       expect(trialChannels.available).toHaveBeenCalledWith('org-1');
@@ -608,6 +649,7 @@ describe('ConnectorService', () => {
         { platform: 'facebook', name: 'Facebook Page', alreadyConnected: true },
         { platform: 'tiktok', name: 'TikTok', alreadyConnected: false, restriction: expect.stringContaining('review') },
         { platform: 'tumblr', name: 'Tumblr', alreadyConnected: false },
+        { platform: 'instagram', name: 'Instagram (Facebook Business)', alreadyConnected: true },
       ]);
     } finally {
       delete process.env.OURS_RESTRICTED_PROVIDERS;
@@ -647,6 +689,10 @@ describe('ConnectorService', () => {
     expect(await service.savedCopy('org-1', {
       ...draft, content: '<p><strong>Roof checks</strong> this week.</p><p>Book: https://example.test/book</p>',
     })).toMatchObject({ id: 'match' });
+    // paragraphs left unclosed are still separate words
+    expect(await service.savedCopy('org-1', {
+      ...draft, content: '<p>Roof checks this week.<p>Book: https://example.test/book',
+    })).toMatchObject({ id: 'match' });
     (repo as any).sameSlot.mockResolvedValueOnce([{
       id: 'plain', state: 'DRAFT', content: 'Roof checks this week. Book: &amp; more', image: '[]', settings: '{}',
     }]);
@@ -680,7 +726,7 @@ describe('ConnectorService', () => {
       { id: 'r1', parentPostId: 'r2', content: 'Loop', image: null },
     ]);
     const looped = await service.postDetails('org-1', ['g1']);
-    expect(looped.p1.replies.length).toBeLessThanOrEqual(4);
+    expect(looped.p1.replies.map((reply) => reply.content)).toEqual(['One', 'Two']);
   });
 
   it('gives the assistant only checked facts, never a demo profile', async () => {
