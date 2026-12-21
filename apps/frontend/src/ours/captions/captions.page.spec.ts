@@ -106,6 +106,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-12T12:00:00.000Z'));
   setUserTimezone('Europe/London');
   mocks.serverFetch.mockReset();
+  mocks.brandKit.mockReset().mockReturnValue({});
+  mocks.graphic.mockClear();
   mocks.profile.mockReturnValue({
     data: { profile: { status: 'READY' } },
     error: undefined,
@@ -669,23 +671,25 @@ describe('graphic previews', () => {
       isLoading: false,
       mutate: vi.fn(),
     });
+  const kit = { colour: '#123456', chosen: true, hasLogo: false, updatedAt: '2026-12-01' };
 
-  afterEach(() => {
-    mocks.brandKit.mockReset().mockReturnValue({});
-    mocks.graphic.mockClear();
-  });
-
-  it('wait for the brand kit, so each preview is fetched once', () => {
+  it('wait for the brand kit, then use it', () => {
     withWeek();
-    render(createElement(CaptionsPage));
+    const view = render(createElement(CaptionsPage));
     expect(shown().length).toBeGreaterThan(0);
     expect(new Set(shown())).toEqual(new Set([null]));
+    mocks.graphic.mockClear();
+    // a new business's kit has no date yet
+    mocks.brandKit.mockReturnValue({ data: { ...kit, colour: '#2F3B45', chosen: false, updatedAt: null } });
+    view.rerender(createElement(CaptionsPage));
+    expect(new Set(shown())).toEqual(new Set(['#2F3B45-null']));
   });
 
-  it('use the brand kit once it has loaded', () => {
+  it('keep the loaded brand kit when a later refresh fails', () => {
     withWeek();
-    mocks.brandKit.mockReturnValue({ data: { colour: '#123456', chosen: true, hasLogo: false, updatedAt: '2026-12-01' } });
+    mocks.brandKit.mockReturnValue({ data: kit, error: new Error('refresh failed') });
     render(createElement(CaptionsPage));
+    expect(shown().length).toBeGreaterThan(0);
     expect(new Set(shown())).toEqual(new Set(['#123456-2026-12-01']));
   });
 
@@ -693,6 +697,7 @@ describe('graphic previews', () => {
     withWeek();
     mocks.brandKit.mockReturnValue({ error: new Error('load failed') });
     render(createElement(CaptionsPage));
+    expect(shown().length).toBeGreaterThan(0);
     expect(new Set(shown())).toEqual(new Set(['default']));
   });
 });
