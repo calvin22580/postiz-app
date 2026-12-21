@@ -55,8 +55,8 @@ deletions.
 
 Kanosena launches in GBP only (Calvin's decision, 21/12/2026). Autumn's
 multi-currency is a preview it switches on per organisation on request, and
-until it is on, Autumn refuses EUR and USD prices. A push sends GBP alone, with
-`multiCurrency` off, unless it is run with the switch:
+until it is on, Autumn refuses EUR and USD prices. A push sends GBP alone, leaving
+`multiCurrency` as it is, unless it is run with the switch:
 
 ```bash
 OURS_AUTUMN_CURRENCIES=gbp,eur,usd pnpm run preview
