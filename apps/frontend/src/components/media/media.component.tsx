@@ -643,7 +643,7 @@ export const MediaBox: FC<{
                     ) : (
                       <DeleteCircleIcon
                         className={clsx(
-                          'cursor-pointer hidden z-[100] group-hover:block group-has-[:focus-visible]:block absolute -top-[5px] -end-[5px]', // OURS (2026-12-21): shown while the tile has keyboard focus
+                          'cursor-pointer opacity-0 pointer-events-none z-[100] group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto absolute -top-[5px] -end-[5px]', // OURS (2026-12-21): see-through rather than display:none, so it stays focusable (Shift+Tab, focus returning from Delete); shown while the tile has keyboard focus
                           // the picker deletes the selected media on phones
                           !standalone && 'mobile:!hidden'
                         )}
@@ -665,7 +665,7 @@ export const MediaBox: FC<{
                           onClick={maximize(media)}
                           {...keyboardButton({ label: t('preview', 'Preview') })} // OURS (2026-12-21): reachable with Tab after the tile
                           className={clsx(
-                            'cursor-pointer p-[4px] bg-black/40 hidden group-hover:block group-has-[:focus-visible]:block hover:scale-150 transition-all', // OURS (2026-12-21): shown while the tile has keyboard focus
+                            'cursor-pointer p-[4px] bg-black/40 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto hover:scale-150 transition-all', // OURS (2026-12-21): see-through rather than display:none, so it stays focusable (Shift+Tab, focus returning from Preview); shown while the tile has keyboard focus
                             !standalone && 'mobile:!hidden'
                           )}
                         >

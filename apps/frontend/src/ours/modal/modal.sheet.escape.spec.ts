@@ -69,6 +69,21 @@ describe('bottom sheet Escape with React rooted on document', () => {
       expect(dialogs()).toHaveLength(1);
       expect(document.body.textContent).not.toContain('Are you sure');
 
+      // focus falls to the page's body while the sheet is open (the focused
+      // control inside it was removed): Escape still closes just the sheet
+      byId('cog').focus();
+      await act(async () => fireEvent.click(byId('cog')));
+      await waitFor(() => expect(sheet()).not.toBeNull());
+      await tick();
+      act(() => (document.activeElement as HTMLElement).blur());
+      expect(document.activeElement).toBe(document.body);
+      await act(async () => escape());
+      await tick();
+      expect(sheet()).toBeNull();
+      expect(heard).toEqual([]);
+      expect(dialogs()).toHaveLength(1);
+      expect(document.body.textContent).not.toContain('Are you sure');
+
       // with the sheet gone, upstream's hook on document hears Escape again
       await act(async () => escape());
       expect(heard).toEqual(['Escape']);
