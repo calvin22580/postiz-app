@@ -236,13 +236,14 @@ describe('AutumnCustomers', () => {
   it('saves the new customer as of the last read of Autumn', async () => {
     const { repository, customers } = setup();
     request.mockResolvedValueOnce(reply(customer()))
-      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockImplementationOnce(async () => {
-        const read = reply(customer([standard()]));
+        vi.setSystemTime(now + 1_000);
+        return reply({ customer_id: org, payment_url: null });
+      })
+      .mockImplementationOnce(async () => {
         vi.setSystemTime(now + 5_000);
-        return read;
+        return reply(customer([standard()]));
       });
-    vi.setSystemTime(now + 1_000);
     await customers.create(org);
     // after the trial started (now + 1 s), before the reply (now + 5 s)
     expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now + 1_000));
