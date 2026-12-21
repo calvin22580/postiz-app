@@ -7,6 +7,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
+import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
@@ -16,7 +17,7 @@ const signedOut = 'You’ve been signed out, so these changes weren’t saved. C
 
 export function useCalendarSave(
   opened: Loaded & { siblings?: Loaded[] },
-  integrations: { id: string; name: string }[],
+  integrations: NamedChannel[],
   setLoading: (value: boolean) => void,
   mutate: () => void,
   readValues: () => Promise<unknown>,
@@ -27,6 +28,7 @@ export function useCalendarSave(
   const toast = useToaster();
   const decision = useDecisionModal();
   const user = useUser();
+  const label = useChannelLabel(integrations);
   // Chat prefills ExistingData with temporary IDs. Its mutate callback
   // advances the chat on success, so never use it to refresh after a failure.
   const temporary = prefilled && !!opened.integration && !opened.siblings?.length &&
@@ -60,9 +62,12 @@ export function useCalendarSave(
     return () => { edit.active = false; };
   }, [identity, edit, setLoading]);
 
-  const names = (ids: Iterable<string>) => Array.from(ids, id =>
-    integrations.find(item => item.id === id)?.name || 'Unknown channel'
-  ).join(', ');
+  // Channels named as the channel picker labels them, so two channels called
+  // the same are told apart (QA R10-003).
+  const names = (ids: Iterable<string>) => Array.from(ids, id => {
+    const channel = integrations.find(item => item.id === id);
+    return channel ? label(channel) : 'Unknown channel';
+  }).join(', ');
   const describe = (id: string, type: Action) => names([id]) + ' (' + actions[type] + ')';
   const warn = (message: string, described: readonly string[] = []) => {
     if (!edit.active) return;
