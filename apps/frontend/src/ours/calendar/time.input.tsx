@@ -1,6 +1,15 @@
 // OURS (2026-12-21): the desktop "Pick time" box shows the time that will be
-// queued. Upstream's date picker imports Calendar and TimeInput from here in
-// one marked line; Calendar is Mantine's, passed through unchanged.
+// queued, and the desktop calendar shows the month of the post's date.
+// Upstream's date picker imports Calendar and TimeInput from here in one
+// marked line.
+//
+// Upstream's desktop calendar is given the selected date but not a month, so
+// Mantine opens it on the current month: a post on 14/01/2027 opened on
+// December 2026, and picking 15 there moved it to 15/12/2026 (QA R07-003).
+// Our Calendar opens on the selected date's month and moves to it whenever
+// the selected date moves to another month (a day picked in the next or
+// previous month's cells); the arrows still move it freely in between. A
+// calendar given its own month (the phone sheet) is Mantine's, unchanged.
 //
 // Mantine 5's TimeInput reports a time on the first digit of the hour, so it
 // cannot simply be controlled: a time the spring clock change skips (01:30 on
@@ -24,11 +33,48 @@
 // left alone, so it still takes focus as before.
 import { FC, FocusEvent, MouseEvent, useEffect, useRef, useState } from 'react';
 import {
+  Calendar as MantineCalendar,
+  CalendarProps,
   TimeInput as MantineTimeInput,
   TimeInputProps,
 } from '@mantine/dates';
 
-export { Calendar } from '@mantine/dates';
+const monthOf = (date?: Date | null) =>
+  date ? `${date.getFullYear()}-${date.getMonth()}` : '';
+
+const FollowingCalendar: FC<CalendarProps> = ({
+  value,
+  onMonthChange,
+  ...props
+}) => {
+  const [shown, setShown] = useState(() => ({
+    of: monthOf(value),
+    month: value || new Date(),
+  }));
+  // the selected date moved to another month: show that month (set while
+  // rendering, so the old month is never drawn with the new date)
+  if (shown.of !== monthOf(value)) {
+    setShown({ of: monthOf(value), month: value || shown.month });
+  }
+  return (
+    <MantineCalendar
+      {...props}
+      value={value}
+      month={shown.month}
+      onMonthChange={(month) => {
+        setShown((current) => ({ ...current, month }));
+        onMonthChange?.(month);
+      }}
+    />
+  );
+};
+
+export const Calendar: FC<CalendarProps> = (props) =>
+  props.month || props.initialMonth ? (
+    <MantineCalendar {...props} />
+  ) : (
+    <FollowingCalendar {...props} />
+  );
 
 const pad = (value: number) => String(value).padStart(2, '0');
 

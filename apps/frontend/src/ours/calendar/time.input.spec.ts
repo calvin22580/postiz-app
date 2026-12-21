@@ -22,7 +22,7 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, text: string) => text,
 }));
 
-import { DatePickerPanel } from '@gitroom/frontend/components/launches/helpers/date.picker';
+import { DatePicker, DatePickerPanel } from '@gitroom/frontend/components/launches/helpers/date.picker';
 import { newDayjs, setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 
 let stored: Dayjs;
@@ -59,7 +59,7 @@ const open = (start: string) => {
       fireEvent.keyDown(focused(), { key: name });
     });
   const leave = () => act(() => view.getByText('Elsewhere').focus());
-  // the desktop calendar opens on the current month; its header has the
+  // the desktop calendar opens on the post's month; its header has the
   // previous and next month buttons (arrows, no text) and the month name
   const showMonth = (name: string) => {
     for (let step = 0; step < 36 && !view.queryByText(name); step++) {
@@ -298,3 +298,68 @@ describe('Pick time box', () => {
   });
 });
 
+// QA R07-003: a post on 14/01/2027 opened the desktop calendar on December
+// 2026, the month of "today", and picking 15 there gave 15/12/2026
+describe('desktop calendar month', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-21T12:00:00Z'));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
+  // the editor's date button: the panel opens on a click and closes with Close
+  const Editor = ({ start }: { start: string }) => {
+    const [date, setDate] = useState(() => newDayjs(start));
+    stored = date;
+    return createElement(DatePicker, { date, onChange: setDate });
+  };
+  const button = (view: ReturnType<typeof render>, text: string, outside = false) =>
+    view
+      .getAllByText(text)
+      .map((node) => node.closest('button')!)
+      .find((node) => node && node.hasAttribute('data-outside') === outside)!;
+  const click = (target: Element) =>
+    act(() => {
+      fireEvent.click(target);
+    });
+  const queued = () => stored.format('DD/MM/YYYY HH:mm');
+
+  it("opens on the post's month, so picking 15 keeps the post in January", () => {
+    const picker = open('2027-01-14 10:30:00');
+    expect(document.body.textContent).toContain('January 2027');
+    expect(document.body.textContent).not.toContain('December 2026');
+    picker.pickDay('15');
+    expect(picker.queued()).toBe('15/01/2027 10:30');
+  });
+
+  it("follows a day picked in the next month's cells, and reopens on it", () => {
+    const view = render(createElement(Editor, { start: '2026-12-14 10:30:00' }));
+    click(view.getByText('14/12/2026 10:30'));
+    expect(view.getByText('December 2026')).toBeTruthy();
+    // 1 January, drawn after 31 December in December's grid
+    click(button(view, '1', true));
+    expect(queued()).toBe('01/01/2027 10:30');
+    expect(view.getByText('January 2027')).toBeTruthy();
+    click(view.getByText('Close'));
+    click(view.getByText('01/01/2027 10:30'));
+    expect(view.getByText('January 2027')).toBeTruthy();
+    click(button(view, '15'));
+    expect(queued()).toBe('15/01/2027 10:30');
+  });
+
+  it('still moves freely with the arrows, and a time change keeps the month shown', () => {
+    const picker = open('2027-01-14 10:30:00');
+    picker.showMonth('March 2027');
+    picker.focusHours();
+    picker.key('1');
+    picker.key('1');
+    picker.leave();
+    expect(picker.queued()).toBe('14/01/2027 11:30');
+    expect(document.body.textContent).toContain('March 2027');
+    picker.pickDay('2');
+    expect(picker.queued()).toBe('02/03/2027 11:30');
+    expect(document.body.textContent).toContain('March 2027');
+  });
+});
