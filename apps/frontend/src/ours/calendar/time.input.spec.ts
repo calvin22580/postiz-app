@@ -192,4 +192,72 @@ describe('Pick time box', () => {
     expect(picker.queued()).toBe('29/03/2027 02:30');
     expect(picker.box()).toBe('02 30');
   });
+
+  // Edits inside Mantine's fields that it may show without reporting a time:
+  // once focus leaves, the box always matches the time that will be queued.
+  it('matches the queued time after a 12-hour leading zero is left half-typed', () => {
+    twelveHours = true;
+    const picker = open('2027-01-15 10:15:00');
+    picker.focusHours();
+    picker.key('0');
+    expect(picker.box()).toBe('00 15 am');
+    picker.leave();
+    // Mantine takes the lone 0 as 12 am when focus leaves
+    expect(picker.queued()).toBe('15/01/2027 00:15');
+    expect(picker.box()).toBe('12 15 am');
+  });
+
+  it.each([false, true])('matches the queued time after a field is cleared and left (12-hour: %s)', (twelve) => {
+    twelveHours = twelve;
+    const picker = open('2027-01-15 10:15:00');
+    for (const field of [0, 1]) {
+      act(() => picker.fields()[field].focus());
+      act(() => {
+        fireEvent.change(picker.focused(), { target: { value: '' } });
+      });
+      picker.leave();
+      expect(picker.box()).toBe(twelve ? '10 15 am' : '10 15');
+      expect(picker.queued()).toBe('15/01/2027 10:15');
+    }
+  });
+
+  describe('with the browser in London', () => {
+    beforeAll(() => {
+      process.env.TZ = 'Europe/London';
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    afterAll(() => {
+      process.env.TZ = 'UTC';
+    });
+
+    // QA round 3 on an earlier version: typing 14:45 for 28/03/2027 gave 02:45 or 02:59
+    it('types 14:45 for the clock-change day', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-21T12:00:00Z'));
+      const picker = open('2027-03-28 10:00:00');
+      picker.focusHours();
+      for (const digit of '1445') picker.key(digit);
+      expect(picker.box()).toBe('14 45');
+      expect(picker.queued()).toBe('28/03/2027 14:45');
+      picker.leave();
+      expect(picker.box()).toBe('14 45');
+      expect(picker.queued()).toBe('28/03/2027 14:45');
+    });
+
+    // Mantine builds each typed time on the browser's own date, so on the day
+    // the browser's clocks go forward 01:30 is 02:30 as soon as it is typed
+    it('matches the queued time after 01:30 is typed on the browser\'s own clock-change day', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2027-03-28T09:00:00Z'));
+      const picker = open('2027-03-28 10:00:00');
+      picker.focusHours();
+      for (const digit of '0130') picker.key(digit);
+      picker.leave();
+      expect(picker.queued()).toBe('28/03/2027 02:30');
+      expect(picker.box()).toBe('02 30');
+    });
+  });
 });
+

@@ -7,9 +7,12 @@
 // the last Sunday of March in London) is stored as 02:30 straight away, and a
 // controlled box would replace the half-typed hour (typing 14 would become
 // 23). So the box stays uncontrolled while the owner types or steps with the
-// arrow keys, and is redrawn from the stored time (its defaultValue) once
-// focus leaves it, or when the stored time changes from outside (a day picked
-// in the calendar), whenever the two differ.
+// arrow keys. Once focus leaves it, or when the stored time changes from
+// outside (a day picked in the calendar), the fields the box actually shows
+// are compared with the stored time (its defaultValue), and the box is
+// redrawn from the stored time whenever they differ. Reading the fields
+// themselves, rather than the times Mantine reported, also covers edits
+// Mantine shows without reporting.
 import { FC, FocusEvent, useEffect, useRef, useState } from 'react';
 import {
   TimeInput as MantineTimeInput,
@@ -18,29 +21,54 @@ import {
 
 export { Calendar } from '@mantine/dates';
 
-// the hours and minutes the box shows (it has no seconds)
-const boxTime = (date?: Date | null) =>
-  date ? `${date.getHours()}:${date.getMinutes()}` : '';
+const pad = (value: number) => String(value).padStart(2, '0');
+
+// the fields Mantine draws for a time: hours, minutes, then seconds and
+// am/pm when it has them (as its own getTimeValues formats them)
+const boxFields = (
+  date: Date | null | undefined,
+  { format, withSeconds, amLabel = 'am', pmLabel = 'pm' }: TimeInputProps
+) => {
+  const twelve = format === '12';
+  if (!date) {
+    return ['', '', ...(withSeconds ? [''] : []), ...(twelve ? [''] : [])];
+  }
+  const hours = date.getHours();
+  return [
+    pad(twelve ? hours % 12 || 12 : hours),
+    pad(date.getMinutes()),
+    ...(withSeconds ? [pad(date.getSeconds())] : []),
+    ...(twelve ? [hours >= 12 ? pmLabel : amLabel] : []),
+  ];
+};
 
 export const TimeInput: FC<Omit<TimeInputProps, 'value'>> = ({
   defaultValue,
-  onChange,
   ...props
 }) => {
-  const stored = boxTime(defaultValue);
-  const shown = useRef(stored);
+  const box = useRef<HTMLDivElement>(null);
   const [typing, setTyping] = useState(false);
   const [version, setVersion] = useState(0);
+  const stored = boxFields(defaultValue, props).join(' ');
 
   useEffect(() => {
-    if (!typing && shown.current !== stored) {
-      shown.current = stored;
+    if (typing || !box.current) {
+      return;
+    }
+    const shown = Array.from(
+      box.current.querySelectorAll('input'),
+      (field) => field.value
+    ).join(' ');
+    if (shown !== stored) {
       setVersion((current) => current + 1);
     }
+    // only when focus leaves or the stored time changes, so a box that still
+    // differs after one redraw is never redrawn again in a loop
   }, [typing, stored]);
 
   return (
     <div
+      ref={box}
       onFocus={() => setTyping(true)}
       onBlur={(event: FocusEvent<HTMLDivElement>) => {
         // moving between the hour and minute fields is still typing
@@ -49,15 +77,7 @@ export const TimeInput: FC<Omit<TimeInputProps, 'value'>> = ({
         }
       }}
     >
-      <MantineTimeInput
-        key={version}
-        {...props}
-        defaultValue={defaultValue}
-        onChange={(date) => {
-          shown.current = boxTime(date);
-          onChange?.(date);
-        }}
-      />
+      <MantineTimeInput key={version} {...props} defaultValue={defaultValue} />
     </div>
   );
 };
