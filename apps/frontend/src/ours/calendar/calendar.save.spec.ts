@@ -150,6 +150,27 @@ describe('Calendar retry', () => {
     expect(retry).toEqual(initial);
   });
 
+  it.each(['together', 'split'] as const)('treats a sign-out on a %s save as refused, asks nothing more and lets the owner retry', async mode => {
+    // The auth middleware refuses a 401 before any channel is written, with an empty body.
+    const ui = editor();
+    const signedOut = () => new Response(null, { status: 401, headers: { logout: 'true' } });
+    if (mode === 'split') request.mockResolvedValueOnce(success('first'));
+    request.mockResolvedValueOnce(signedOut());
+    expect(await ui.save(input(), mode === 'split' ? split : () => 'schedule')).toBe(false);
+    expect(ui.refresh).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledOnce();
+    expect(toast.mock.calls[0][0]).toMatch(/^You’ve been signed out, so these changes weren’t saved\./);
+    expect(toast.mock.calls[0][0]).not.toContain('may already be saved');
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).not.toContain('Unconfirmed');
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    request.mockResolvedValueOnce(success(...(mode === 'split' ? ['second'] : ['first', 'second'])));
+    expect(await ui.save(input(), mode === 'split' ? split : () => 'schedule')).toBe(true);
+    expect(writes()).toHaveLength(mode === 'split' ? 3 : 2);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('lets the owner retry with fewer channels at once after a plan limit refusal made before any write', async () => {
     const ui = editor({ integration: '', posts: [] });
     const message = 'You don’t have enough scheduled posts left for all these channels. Choose fewer channels or check Plan and usage.';
@@ -322,6 +343,18 @@ describe('Calendar retry', () => {
     expect(writes()[0].posts[0].calendarCheck).toBe(assistant ? 'first-check' : undefined);
     expect(writes()[2].posts[0].calendarCheck).toBe(assistant ? undefined : 'second-check');
     expect(writes()[2].posts[0].value[0].content).toBe('New text');
+  });
+
+  it('lets the owner pick another time at once after a refusal the server made before any write', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    request.mockResolvedValueOnce(Response.json({ message: 'That time has already passed.', calendarRefused: true }, { status: 400 }))
+      .mockResolvedValueOnce(success('first', 'second'));
+    expect(await ui.save({ ...input(), date: '2020-01-01T10:00:00' }, () => 'schedule')).toBe(false);
+    const notice = render(ui.result.current.notice);
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    expect(writes().map(w => w.date)).toEqual(['2020-01-01T10:00:00', '2099-01-01T10:00:00']);
   });
 
   it('checks the original version after a pre-write 503, without replaying on check', async () => {
