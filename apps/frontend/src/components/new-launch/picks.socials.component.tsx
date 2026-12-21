@@ -12,7 +12,9 @@ import {
   isBrandMark,
   PlatformIcon,
 } from '@gitroom/frontend/components/ui/platform.icon.component';
+import { keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel choices
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
+import { useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
 
 const PlatformBadge: FC<{ integration: Integrations; inactive?: boolean }> = ({
   integration,
@@ -37,13 +39,16 @@ export const IntegrationListRow: FC<{
   selected: boolean;
   onClick: () => void;
   dimmed?: boolean;
-}> = ({ integration, selected, onClick, dimmed }) => {
+  disabled?: boolean; // OURS (2026-12-21): can't change, without dimming (a channel of an existing post)
+  label?: string; // OURS (2026-12-21): told apart from a channel of the same name (QA R08-003)
+}> = ({ integration, selected, onClick, dimmed, disabled, label }) => { // OURS (2026-12-21): disabled, label
   // a brand mark can't be dimmed with its row (see isBrandMark)
   const dimParts =
     isBrandMark(integration.identifier) && dimmed && 'opacity-50';
   return (
     <div
       onClick={onClick}
+      {...keyboardChoice(selected, { label: label ?? integration.name, disabled: disabled ?? dimmed })} // OURS (2026-12-21): Tab, Space and Enter choose the channel; named apart from a channel of the same name
       className={clsx(
         'flex items-center gap-[12px] py-[8px] cursor-pointer select-none',
         !isBrandMark(integration.identifier) && dimmed && 'opacity-50'
@@ -66,7 +71,7 @@ export const IntegrationListRow: FC<{
           dimParts
         )}
       >
-        <SandboxChannelName name={integration.name} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}
+        <SandboxChannelName name={label ?? integration.name} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename; named apart from a channel of the same name */}
       </div>
       <div className={clsx(dimParts)}>
         <Check onChange={() => {}} value={selected} />
@@ -94,6 +99,7 @@ export const PicksSocialsComponent: FC<{
       locked: state.locked,
     }))
   );
+  const channelLabel = useChannelLabel(integrations); // OURS (2026-12-21): labels over all the channels, as in the Calendar (QA R08-003)
 
   const availableIntegrations = integrations.filter((f) => {
     if (exising.integration) {
@@ -129,6 +135,8 @@ export const PicksSocialsComponent: FC<{
             )}
             onClick={toggleIntegration(integration)}
             dimmed={locked}
+            disabled={locked || !!exising.integration} // OURS (2026-12-21): an existing post's channel can't change
+            label={channelLabel(integration)} // OURS (2026-12-21): told apart from a channel of the same name (QA R08-003)
           />
         ))}
       </div>
@@ -156,11 +164,12 @@ export const PicksSocialsComponent: FC<{
                 className="flex gap-[8px] items-center"
                 {...(toolTip && {
                   'data-tooltip-id': 'tooltip',
-                  'data-tooltip-content': integration.name,
+                  'data-tooltip-content': channelLabel(integration), // OURS (2026-12-21): told apart from a channel of the same name (QA R08-003)
                 })}
               >
                 <div
                   onClick={toggleIntegration(integration)}
+                  {...keyboardChoice(selectedIntegrations.some((p) => p.integration.id === integration.id), { label: channelLabel(integration), disabled: locked || !!exising.integration })} // OURS (2026-12-21): Tab, Space and Enter choose the channel; named apart from a channel of the same name
                   className={clsx(
                     'cursor-pointer border-[2px] relative rounded-full flex justify-center items-center bg-fifth filter transition-all duration-500',
                     selectedIntegrations.findIndex(

@@ -5,11 +5,15 @@ import {
   ChevronRightIcon,
   CloseIcon,
 } from '@gitroom/frontend/components/ui/icons';
+import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable sheet controls
+import { oursSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): sheets take focus and close on Escape
 
 export const BottomSheetHeader: FC<{
   title: ReactNode;
   onClose: () => void;
 }> = ({ title, onClose }) => {
+  const t = useT(); // OURS (2026-12-21): names the close button
   return (
     <>
       <div className="self-center w-[33px] h-[4px] mb-[8px] rounded-[2px] bg-newSep" />
@@ -17,6 +21,7 @@ export const BottomSheetHeader: FC<{
         <div className="flex-1 text-[20px] font-[600]">{title}</div>
         <div
           onClick={onClose}
+          {...keyboardButton({ label: t('close', 'Close') })} // OURS (2026-12-21): reachable with Tab
           className="w-[32px] h-[32px] flex justify-end items-center cursor-pointer text-[#A3A3A3]"
         >
           <CloseIcon />
@@ -61,7 +66,7 @@ export const BottomSheet: FC<{
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[600] flex flex-col justify-end">
+    <div className="fixed inset-0 z-[600] flex flex-col justify-end" {...oursSheetProps(title, onClose)}>{/* OURS (2026-12-21): sheets take focus and close on Escape */}
       <div
         onClick={onClose}
         className="absolute inset-0 bg-popup backdrop-blur-[8px] animate-fadeIn touch-none"
@@ -85,6 +90,7 @@ export const BottomSheetRow: FC<{
   return (
     <div
       onClick={onClick}
+      {...keyboardButton()} // OURS (2026-12-21): reachable with Tab
       className="flex items-center gap-[12px] py-[8px] cursor-pointer select-none"
     >
       <div className="text-[#A3A3A3]">{icon}</div>

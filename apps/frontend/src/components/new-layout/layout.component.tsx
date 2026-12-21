@@ -45,6 +45,8 @@ import { FirstBillingComponent } from '@gitroom/frontend/components/billing/firs
 import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component';
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
+import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the phone menu
+import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone menu takes focus and closes on Escape
 
 export const LayoutComponent = ({ children }: { children: ReactNode }) => {
   const fetch = useFetch();
@@ -55,6 +57,8 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const t = useT(); // OURS (2026-12-21): names the phone menu
+  const oursMenuSheet = useOursPhoneSheetProps(menuOpen, t('menu', 'Menu'), () => setMenuOpen(false)); // OURS (2026-12-21): the phone menu's sheet props, following the screen size
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
@@ -125,6 +129,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                         !menuOpen && 'mobile:hidden'
                       )}
                       onClick={() => setMenuOpen(false)}
+                      {...oursMenuSheet} // OURS (2026-12-21): on phones Tab stays in the menu and Escape closes it (QA R05-005)
                     >
                       <div
                         id="left-menu"

@@ -214,6 +214,11 @@ export interface CaptionChannel {
   id: string;
   name: string;
   picture?: string | null;
+  // what tells it apart from a channel of the same name on the same platform
+  // (its account handle, or a number), worked out by the server over all the
+  // organisation's channels as the Calendar does; null when no other channel
+  // shares its name (QA R08-003)
+  suffix?: string | null;
   identifier: string;
   // the platform it posts to, or null for a Sandbox channel, which takes
   // posts for any platform
@@ -228,6 +233,7 @@ const validChannel = (channel: CaptionChannel, sandbox: boolean, real: boolean) 
   !!channel.id &&
   typeof channel.name === 'string' &&
   typeof channel.identifier === 'string' &&
+  (channel.suffix == null || typeof channel.suffix === 'string') &&
   (channel.identifier === 'sandbox'
     ? sandbox && channel.platform === null
     : real && typeof channel.platform === 'string' && !!channel.platform) &&

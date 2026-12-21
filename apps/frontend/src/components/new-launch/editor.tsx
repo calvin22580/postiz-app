@@ -1353,6 +1353,7 @@ export const OnlyEditor = forwardRef<
     shouldRerenderOnTransaction: true,
     immediatelyRender: false,
     editorProps: {
+      attributes: { 'aria-label': t('post_content', 'Post content') }, // OURS (2026-12-21): the writing area is named for screen readers (QA R05-001)
       // a blank line copied from code editors is a <br> between line divs (or
       // a div holding only a <br>), keep it as one empty paragraph
       transformPastedHTML: (html) =>

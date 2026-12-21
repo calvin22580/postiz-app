@@ -14,6 +14,7 @@ import {
 import { useShallow } from 'zustand/react/shallow';
 import { GlobalIcon } from '@gitroom/frontend/components/ui/icons';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel versions
 import { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
 import { useExistingData } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import {
@@ -57,6 +58,7 @@ export function useHasScroll(ref: RefObject<HTMLElement | null>): boolean {
 
 export const SelectCurrent: FC = () => {
   const modals = useDecisionModal();
+  const t = useT(); // OURS (2026-12-21): names the global version
   const existingData = useExistingData();
   const {
     selectedIntegrations,
@@ -115,6 +117,7 @@ export const SelectCurrent: FC = () => {
                 setHide(true);
                 setCurrent('global');
               }}
+              {...keyboardPressed(current === 'global', { label: t('global_edit', 'All channels'), disabled: locked, inset: true })} // OURS (2026-12-21): Tab, Space and Enter edit the version for every channel (QA R05-006)
               className={clsx(
                 'cursor-pointer flex gap-[8px] rounded-[8px] w-[40px] h-[40px] mobile:w-[44px] mobile:h-[44px] mobile:shrink-0 justify-center items-center bg-newBgLineColor mobile:bg-newSettings',
                 current !== 'global'
@@ -137,6 +140,7 @@ export const SelectCurrent: FC = () => {
                 setHide(true);
                 setCurrent(integration.id);
               }}
+              {...keyboardPressed(current === integration.id, { label: integration.name, disabled: locked, inset: true })} // OURS (2026-12-21): Tab, Space and Enter edit this channel's version (QA R05-006)
               key={integration.id}
               className={clsx(
                 'border mobile:border-[1.5px] cursor-pointer relative flex gap-[8px] h-[40px] mobile:h-[44px] mobile:shrink-0 rounded-[8px] items-center bg-newBgLineColor mobile:bg-newSettings justify-center',

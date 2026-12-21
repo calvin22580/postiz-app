@@ -7,7 +7,7 @@ import {
 } from '@gitroom/frontend/components/launches/add.provider.component';
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { capitalize, groupBy, orderBy } from 'lodash';
-import { CalendarWeekProvider } from '@gitroom/frontend/components/launches/calendar.context';
+import { CalendarWeekProvider, useCalendar } from '@gitroom/frontend/components/launches/calendar.context'; // OURS (2026-12-21): useCalendar, for the channel list
 import { Filters } from '@gitroom/frontend/components/launches/filters';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
@@ -39,12 +39,16 @@ import { useIntegrationList } from '@gitroom/frontend/components/launches/helper
 import useCookie from 'react-use-cookie';
 import { Onboarding } from '@gitroom/frontend/components/onboarding/onboarding';
 import { ChannelsAfterPayment } from '@gitroom/frontend/components/layout/check.payment';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable Channels on phones
+import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone Channels sheet takes focus and closes on Escape
 import { HubspotInstalled } from '@gitroom/frontend/components/launches/hubspot.installed';
 import { ReviewAskBanner } from '@gitroom/frontend/components/launches/review.ask.banner';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
+import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
+import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 
 export const SVGLine = () => {
   return (
@@ -356,6 +360,7 @@ export const MenuComponent: FC<
   const user = useUser();
   const t = useT();
   const reconnectSuggested = useReconnectSuggested('calendar');
+  const { integrations: allChannels } = useCalendar(); // OURS (2026-12-21): to tell apart channels of the same name (QA R08-003)
   const [collected, drag, dragPreview] = useDrag(() => ({
     type: 'menu',
     item: {
@@ -377,7 +382,7 @@ export const MenuComponent: FC<
       {...(collapsed
         ? {
             'data-tooltip-id': 'tooltip',
-            'data-tooltip-content': integration.name,
+            'data-tooltip-content': channelLabel(allChannels, integration), // OURS (2026-12-21): told apart from a channel of the same name (QA R08-003)
           }
         : {})}
       className={clsx(
@@ -473,7 +478,7 @@ export const MenuComponent: FC<
           integration.disabled && 'opacity-50'
         )}
       >
-        <SandboxChannelName name={integration.name} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}
+        <SandboxChannelName name={channelLabel(allChannels, integration)} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename; named apart from a channel of the same name */}
       </div>
       <Menu
         canChangeProfilePicture={integration.changeProfilePicture}
@@ -504,8 +509,9 @@ export const LaunchesComponent = () => {
   const [reload, setReload] = useState(false);
   const [collapseMenu, setCollapseMenu] = useCookie('collapseMenu', '0');
   const [channelsOpen, setChannelsOpen] = useState(false);
+  const oursChannelsSheet = useOursPhoneSheetProps(channelsOpen, t('channels', 'Channels'), () => setChannelsOpen(false)); // OURS (2026-12-21): the phone Channels sheet's props, following the screen size
   const [mode] = useCookie('mode', 'dark');
-  const { isLoading, data: integrations, mutate } = useIntegrationList();
+  const { isLoading, data: integrations, mutate } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
 
   const totalNonDisabledChannels = useMemo(() => {
     return (
@@ -690,6 +696,7 @@ export const LaunchesComponent = () => {
               ? 'mobile:fixed mobile:inset-x-0 mobile:bottom-0 mobile:z-[150] mobile:w-full mobile:max-h-[80vh] mobile:rounded-t-[16px] mobile:overflow-hidden'
               : 'mobile:hidden'
           )}
+          {...oursChannelsSheet} // OURS (2026-12-21): a sheet on phones
         >
           <div
             className={clsx(
@@ -702,6 +709,7 @@ export const LaunchesComponent = () => {
               </h2>
               <div
                 onClick={() => setChannelsOpen(false)}
+                {...keyboardButton({ label: t('close', 'Close') })} // OURS (2026-12-21): reachable with Tab
                 className="hidden mobile:flex text-btnText bg-btnSimple rounded-[6px] w-[28px] h-[28px] items-center justify-center cursor-pointer select-none"
               >
                 <svg
@@ -804,6 +812,7 @@ export const LaunchesComponent = () => {
           <div className="hidden mobile:flex gap-[8px]">
             <div
               onClick={() => setChannelsOpen(true)}
+              {...keyboardButton({ label: `${t('channels', 'Channels')}: ${sortedIntegrations.length}` })} // OURS (2026-12-21): reachable with Tab, Space or Enter opens the Channels sheet
               className="cursor-pointer h-[44px] px-[12px] bg-btnSimple text-btnText rounded-[8px] flex items-center gap-[8px] select-none"
             >
               <div className="flex -space-x-[10px] rtl:space-x-reverse">

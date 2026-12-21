@@ -640,12 +640,38 @@ describe('CaptionService.approve', () => {
     await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('Blue Loom can’t take this post: too many hashtags');
   });
 
+  // QA R08-003: the suffix is worked out over all the organisation's
+  // channels, as the Calendar does, so channels this list leaves out still
+  // count and "(2)" means the same channel on every screen
+  it('tells apart channels of the same name on one platform with the numbers the Calendar shows, when listing and refusing', async () => {
+    const { service, repo, posts, integrations } = makeService();
+    const channel = (id: string, over: Record<string, unknown> = {}) => ({
+      id, name: 'Sandbox · Spool', customName: 'Fog Blue', profile: 'sandbox', providerIdentifier: 'sandbox',
+      disabled: false, inBetweenSteps: false, refreshNeeded: false, ...over,
+    });
+    integrations.getIntegrationsList.mockResolvedValue([
+      channel('sbx-c'),
+      // left out of the list: disabled, but still the Calendar's "Fog Blue"
+      channel('sbx-a', { disabled: true }),
+      channel('sbx-b'),
+      // another platform, and left out while real posts are off: no clash
+      channel('fb-0', { providerIdentifier: 'facebook', profile: 'fogblue' }),
+    ] as never);
+    expect((await service.getChannels('org-1')).channels.map(({ id, name, suffix }) => ({ id, name, suffix }))).toEqual([
+      { id: 'sbx-c', name: 'Fog Blue', suffix: '3' },
+      { id: 'sbx-b', name: 'Fog Blue', suffix: '2' },
+    ]);
+    repo.getDraft.mockResolvedValue(draft());
+    posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: 'too many hashtags', tooLong: false, emptyContent: false }] as never);
+    await expect(service.approve('org-1', 'd1', 'sbx-c')).rejects.toThrow('Fog Blue (3) can’t take this post: too many hashtags');
+  });
+
   it('lists only Sandbox channels, without tokens', async () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({
       sandboxEnabled: true,
       realEnabled: false,
-      channels: [{ id: 'sbx', name: 'Sandbox · Cafe', identifier: 'sandbox', platform: null, choose: null }],
+      channels: [{ id: 'sbx', name: 'Sandbox · Cafe', suffix: null, identifier: 'sandbox', platform: null, choose: null }],
     });
   });
 });
@@ -2188,7 +2214,7 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
       ['dc', 'discord'],
       ['pin', 'pinterest'],
     ]);
-    expect(channels[1]).toEqual({ id: 'fb', name: 'fb channel', picture: 'https://example.com/fb.png', identifier: 'facebook', platform: 'facebook', choose: null });
+    expect(channels[1]).toEqual({ id: 'fb', name: 'fb channel', suffix: null, picture: 'https://example.com/fb.png', identifier: 'facebook', platform: 'facebook', choose: null });
     expect(channels[4].choose).toEqual({ setting: 'channel', list: 'channels', label: 'Discord channel' });
     expect(JSON.stringify(channels)).not.toContain('secret');
   });

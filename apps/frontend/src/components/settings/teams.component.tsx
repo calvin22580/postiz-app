@@ -17,6 +17,8 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import copy from 'copy-to-clipboard';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { teamRemoveQuestion, teamRoleLabel, teamRoleQuestion } from '@gitroom/frontend/ours/a11y/team.member'; // OURS (2026-12-21): name the member in the role select and confirmations
+import { TeamMemberName } from '@gitroom/frontend/ours/a11y/team.member.name'; // OURS (2026-12-21): the row shows the address where two names match (QA R08-002)
 
 const roles = [
   {
@@ -111,7 +113,10 @@ export const AddMember = () => {
           </Select>
           <div className="flex gap-[5px]">
             <div>
-              <Checkbox name="sendEmail" />
+              <Checkbox
+                name="sendEmail"
+                aria-label={t('send_invitation_via_email', 'Send invitation via email?')} // OURS (2026-12-21): name the box for screen readers
+              />
             </div>
             <div>
               {t('send_invitation_via_email', 'Send invitation via email?')}
@@ -167,6 +172,7 @@ export const TeamsComponent = () => {
         role: 'SUPERADMIN' | 'ADMIN' | 'USER';
         user: {
           id: string;
+          email: string; // OURS (2026-12-21): named in the confirmation
         };
       }) =>
       async (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -176,10 +182,7 @@ export const TeamsComponent = () => {
         }
         if (
           !(await deleteDialog(
-            t(
-              'are_you_sure_change_member_role',
-              'Are you sure you want to change this team member role?'
-            ),
+            teamRoleQuestion(t, member.user.email, role, data), // OURS (2026-12-21): who gets which role (QA R07-005), with the address where two names match (R08-002)
             t('yes_change_it', 'Yes, change it!')
           ))
         ) {
@@ -212,18 +215,19 @@ export const TeamsComponent = () => {
         }
         await mutate();
       },
-    [t]
+    [t, data] // OURS (2026-12-21): the confirmation reads the current team (QA R08-002)
   );
   const remove = useCallback(
     (toRemove: {
         user: {
           id: string;
+          email: string; // OURS (2026-12-21): named in the confirmation
         };
       }) =>
       async () => {
         if (
           !(await deleteDialog(
-            t('are_you_sure_remove_team_member', 'Are you sure you want to remove this team member?')
+            teamRemoveQuestion(t, toRemove.user.email, data) // OURS (2026-12-21): who is removed (QA R07-005), with the address where two names match (R08-002)
           ))
         ) {
           return;
@@ -233,7 +237,7 @@ export const TeamsComponent = () => {
         });
         await mutate();
       },
-    [t]
+    [t, data] // OURS (2026-12-21): the confirmation reads the current team (QA R08-002)
   );
 
   return (
@@ -250,7 +254,7 @@ export const TeamsComponent = () => {
           {(data || []).map((p) => (
             <div key={p.user.id} className="flex items-center">
               <div className="flex-1">
-                {capitalize(p.user.email.split('@')[0]).split('.')[0]}
+                <TeamMemberName email={p.user.email} team={data} />{/* OURS (2026-12-21): with the address where two names match (QA R08-002) */}
               </div>
               <div className="flex-1">
                 {+myLevel === 2 && +getLevel(p.role) < 2 ? (
@@ -260,6 +264,7 @@ export const TeamsComponent = () => {
                     disableForm={true}
                     hideErrors={true}
                     value={p.role}
+                    aria-label={teamRoleLabel(t, p.user.email, data)} // OURS (2026-12-21): named after the member (QA R07-005), with the address where two names match (R08-002)
                     onChange={changeRole(p)}
                   >
                     <option value="USER">{t('user', 'User')}</option>

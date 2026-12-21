@@ -1,0 +1,98 @@
+// OURS (2026-12-21): two connected channels can share a name (one renamed
+// like the other, or two accounts called the same), and then the Calendar's
+// channel actions, the composer's channel picker and the weekly approval
+// showed and announced them identically (QA R08-003). Where two channels on
+// the same platform share a name, each gets a short suffix: its account
+// handle when every one of them has a different handle, otherwise a number.
+// Channels on different platforms never clash (a business's Facebook Page,
+// Instagram and LinkedIn usually share its name), because the platform is
+// already shown beside the name.
+//
+// The suffixes are worked out over all of the organisation's channels (the
+// channel list's channels), with numbers following the channels' ids, so a
+// channel has the same label on every screen, including the weekly approval,
+// whose server works them out over the same list. A name no other channel on
+// its platform shares is shown as it is. Only the label changes: choices and
+// routing stay by id.
+// Shared by the frontend and the server, so both label a channel the same.
+
+export interface NamedChannel {
+  id: string;
+  name: string;
+  // the platform it posts to (the channel list's `identifier`)
+  identifier?: string | null;
+  // the account's handle on its platform (the channel list's `display`)
+  display?: string | null;
+}
+
+// Variants of one platform (a LinkedIn profile and a LinkedIn Page, Instagram
+// through Facebook and Instagram on its own, and so on) show the same icon,
+// so they count as one platform here.
+const PLATFORM_VARIANTS: Record<string, string> = {
+  'linkedin-page': 'linkedin',
+  'instagram-standalone': 'instagram',
+  'mastodon-custom': 'mastodon',
+  'tiktok-business': 'tiktok',
+};
+const platformOf = (identifier?: string | null) =>
+  PLATFORM_VARIANTS[identifier || ''] || identifier || '';
+
+const clashKey = (channel: NamedChannel) =>
+  `${platformOf(channel.identifier)}\n${(channel.name || '').trim().toLowerCase()}`;
+
+const byId = (a: NamedChannel, b: NamedChannel) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+// What tells each channel apart from another of the same name on the same
+// platform: its handle, or its number ('2', '3'; the first keeps the bare
+// name). A channel without a clash isn't in the map.
+export const channelSuffixes = (channels: readonly NamedChannel[] = []) => {
+  const groups = new Map<string, NamedChannel[]>();
+  const seen = new Set<string>();
+  for (const channel of channels) {
+    if (!channel?.id || seen.has(channel.id)) continue;
+    seen.add(channel.id);
+    const key = clashKey(channel);
+    groups.set(key, [...(groups.get(key) || []), channel]);
+  }
+
+  const suffixes = new Map<string, string>();
+  for (const group of groups.values()) {
+    if (group.length === 1) continue;
+    const handles = group.map((channel) =>
+      typeof channel.display === 'string' ? channel.display.trim() : ''
+    );
+    const distinct =
+      handles.every(Boolean) &&
+      new Set(handles.map((handle) => handle.toLowerCase())).size === group.length;
+    if (distinct) {
+      group.forEach((channel, i) => suffixes.set(channel.id, handles[i]));
+      continue;
+    }
+    [...group].sort(byId).forEach((channel, i) => {
+      if (i) suffixes.set(channel.id, String(i + 1));
+    });
+  }
+  return suffixes;
+};
+
+// A channel's name with what tells it apart and any note ("test only") in
+// one pair of brackets: "Fog Blue (2, test only)".
+export const labelText = (name: string, suffix?: string | null, note?: string) => {
+  const extra = [suffix, note].filter(Boolean).join(', ');
+  return extra ? `${(name || '').trim()} (${extra})` : name;
+};
+
+export const channelLabels = (channels: readonly NamedChannel[] = []) => {
+  const suffixes = channelSuffixes(channels);
+  const labels = new Map<string, string>();
+  for (const channel of channels) {
+    if (channel?.id) labels.set(channel.id, labelText(channel.name, suffixes.get(channel.id)));
+  }
+  return labels;
+};
+
+// one channel's label among all the organisation's channels
+export const channelLabel = (
+  channels: readonly NamedChannel[] | undefined,
+  channel: NamedChannel
+) => channelLabels(channels).get(channel.id) ?? channel.name;
