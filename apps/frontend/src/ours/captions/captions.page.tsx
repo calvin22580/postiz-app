@@ -35,7 +35,7 @@ import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
-import { channelLabels } from '@gitroom/frontend/ours/channels/channel.label';
+import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import {
   aPlatform,
   CaptionCard,
@@ -156,13 +156,12 @@ const LoadingState = () => (
 const SELECT_CLASS =
   'h-[34px] max-w-full rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px]';
 
-// Channel names, told apart where two channels share one (QA R08-003)
-type Labels = ReturnType<typeof channelLabels>;
-const nameOf = (labels: Labels, c: CaptionChannel) => labels.get(c.id) ?? c.name;
+// A channel's name, told apart from another of the same name on the same
+// platform as on every other screen (QA R08-003)
+const nameOf = (c: CaptionChannel) => labelText(c.name, c.suffix);
 
 // What a Sandbox channel is called in a list of real ones
-const channelLabel = (c: CaptionChannel, labels: Labels) =>
-  c.platform ? nameOf(labels, c) : `${nameOf(labels, c)} (test only)`;
+const channelLabel = (c: CaptionChannel) => (c.platform ? nameOf(c) : labelText(c.name, c.suffix, 'test only'));
 
 // The channels a platform's posts can go to: its own, then Sandbox ones
 const channelsFor = (channels: CaptionChannel[], platform: Caption['platform']) => [
@@ -180,13 +179,11 @@ const selectedChannel = (options: CaptionChannel[], picked?: { id: string }) =>
 // boards) before its posts can be approved.
 const ChoiceSelect: FC<{
   channel: CaptionChannel;
-  // the channel's name, told apart from another of the same name
-  channelName: string;
   choose: { list: string; label: string };
   platform: Caption['platform'];
   checkingChannels: boolean;
   report: ReportChoice;
-}> = ({ channel, channelName, choose, platform, checkingChannels, report }) => {
+}> = ({ channel, choose, platform, checkingChannels, report }) => {
   const [choice, setChoice] = useState<{ id: string; name: string }>();
   const { data, error, isLoading, isValidating, mutate } = useChannelChoices(channel.id, choose.list, platform);
   const status = useRef<HTMLSpanElement>(null);
@@ -219,7 +216,7 @@ const ChoiceSelect: FC<{
   const notice = loading ? 'Loading…'
     : !options ? `We couldn’t load the ${choose.label} list.`
     : !options.length ? `No ${choose.label} is available.`
-    : !selected ? `Choose a ${choose.label} for ${channelName}.` : '';
+    : !selected ? `Choose a ${choose.label} for ${nameOf(channel)}.` : '';
   return (
     <>
       <span ref={status} role="status" tabIndex={-1} className={options?.length ? 'sr-only' : 'text-textItemBlur'}>
@@ -231,7 +228,7 @@ const ChoiceSelect: FC<{
             ref={retry}
             type="button"
             className="underline"
-            aria-label={`Try again to load the ${choose.label} list for ${channelName}`}
+            aria-label={`Try again to load the ${choose.label} list for ${nameOf(channel)}`}
             onClick={() => {
               status.current?.focus();
               void mutate();
@@ -239,7 +236,7 @@ const ChoiceSelect: FC<{
           >
             Try again
           </button>{' '}
-          or reconnect {channelName} from{' '}
+          or reconnect {nameOf(channel)} from{' '}
           <Link href="/launches" className="underline">
             your calendar
           </Link>
@@ -248,7 +245,7 @@ const ChoiceSelect: FC<{
       ) : (
         <select
           ref={picker}
-          aria-label={`${channelName}: ${choose.label}`}
+          aria-label={`${nameOf(channel)}: ${choose.label}`}
           value={selected || ''}
           onChange={(e) => setChoice(options.find((option) => option.id === e.target.value))}
           className={SELECT_CLASS}
@@ -274,71 +271,67 @@ const RealChannelBar: FC<{
   pick: (platform: Caption['platform'], channelId: string) => void;
   checkingChannels: boolean;
   report: ReportChoice;
-}> = ({ platforms, channels, picked, pick, checkingChannels, report }) => {
-  const labels = channelLabels(channels);
-  return (
-    <Notice testId="captions-channel-note">
-      <div className="flex flex-col gap-[10px]">
-        <span className="font-[600]">Where posts go</span>
-        {platforms.map((platform) => {
-          const options = channelsFor(channels, platform);
-          const channel = selectedChannel(options, picked[platform]);
-          return (
-            <div
-              key={platform}
-              className="flex flex-wrap items-center gap-[10px]"
-              data-testid={`captions-destination-${platform}`}
-            >
-              <span className="w-[180px] mobile:w-full">{PLATFORMS[platform].label}</span>
-              {options.length ? (
-                <select
-                  aria-label={`${PLATFORMS[platform].label} posts go to`}
-                  value={channel?.id || ''}
-                  onChange={(e) => pick(platform, e.target.value)}
-                  className={SELECT_CLASS}
-                >
-                  {!channel && <option value="">Choose a channel</option>}
-                  {options.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {channelLabel(c, labels)}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <span className="text-textItemBlur">
-                  Connect {aPlatform(platform)} channel from{' '}
-                  <Link href="/launches" className="underline">
-                    your calendar
-                  </Link>{' '}
-                  to schedule these posts.
-                </span>
-              )}
-              {options.length > 0 && !options.some((c) => c.platform) && (
-                <span className="text-textItemBlur">
-                  Test only until you connect {aPlatform(platform)} channel.
-                </span>
-              )}
-              {channel?.choose && (
-                <ChoiceSelect
-                  key={JSON.stringify([channel.id, channel.name, channel.choose.list])}
-                  channel={channel}
-                  channelName={nameOf(labels, channel)}
-                  choose={channel.choose}
-                  platform={platform}
-                  checkingChannels={checkingChannels}
-                  report={report}
-                />
-              )}
-            </div>
-          );
-        })}
-        <span className="text-textItemBlur">
-          Posts you approve on your own accounts are published for real at the times shown.
-        </span>
-      </div>
-    </Notice>
-  );
-};
+}> = ({ platforms, channels, picked, pick, checkingChannels, report }) => (
+  <Notice testId="captions-channel-note">
+    <div className="flex flex-col gap-[10px]">
+      <span className="font-[600]">Where posts go</span>
+      {platforms.map((platform) => {
+        const options = channelsFor(channels, platform);
+        const channel = selectedChannel(options, picked[platform]);
+        return (
+          <div
+            key={platform}
+            className="flex flex-wrap items-center gap-[10px]"
+            data-testid={`captions-destination-${platform}`}
+          >
+            <span className="w-[180px] mobile:w-full">{PLATFORMS[platform].label}</span>
+            {options.length ? (
+              <select
+                aria-label={`${PLATFORMS[platform].label} posts go to`}
+                value={channel?.id || ''}
+                onChange={(e) => pick(platform, e.target.value)}
+                className={SELECT_CLASS}
+              >
+                {!channel && <option value="">Choose a channel</option>}
+                {options.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {channelLabel(c)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-textItemBlur">
+                Connect {aPlatform(platform)} channel from{' '}
+                <Link href="/launches" className="underline">
+                  your calendar
+                </Link>{' '}
+                to schedule these posts.
+              </span>
+            )}
+            {options.length > 0 && !options.some((c) => c.platform) && (
+              <span className="text-textItemBlur">
+                Test only until you connect {aPlatform(platform)} channel.
+              </span>
+            )}
+            {channel?.choose && (
+              <ChoiceSelect
+                key={JSON.stringify([channel.id, channel.name, channel.choose.list])}
+                channel={channel}
+                choose={channel.choose}
+                platform={platform}
+                checkingChannels={checkingChannels}
+                report={report}
+              />
+            )}
+          </div>
+        );
+      })}
+      <span className="text-textItemBlur">
+        Posts you approve on your own accounts are published for real at the times shown.
+      </span>
+    </div>
+  </Notice>
+);
 
 const manualSummary = (total: number, waiting: number, approvedCount: number) => {
   if (!total) return 'No drafts saved for this week.';
@@ -370,7 +363,6 @@ const SandboxChannelBar: FC<{
   channelId: string | null;
   setChannelId: (id: string) => void;
 }> = ({ channels, channelId, setChannelId }) => {
-  const labels = channelLabels(channels);
   return (
     <Notice testId="captions-channel-note">
       <label className="flex flex-wrap items-center gap-[10px]">
@@ -382,7 +374,7 @@ const SandboxChannelBar: FC<{
         >
           {channels.map((c) => (
             <option key={c.id} value={c.id}>
-              {nameOf(labels, c)}
+              {nameOf(c)}
             </option>
           ))}
         </select>
@@ -712,16 +704,15 @@ const WeekList: FC<{
       return { ...all, [platform]: { id, choice } };
     });
   }, []);
-  const labels = channelLabels(channels?.channels);
   const destinationFor = (caption: Caption): Destination | null => {
     if (!channels || manualOnly) return null;
-    if (!realMode) return sandbox ? { channelId: sandbox.id, channelName: nameOf(labels, sandbox), real: false } : null;
+    if (!realMode) return sandbox ? { channelId: sandbox.id, channelName: nameOf(sandbox), real: false } : null;
     const selection = picked[caption.platform];
     const channel = selectedChannel(channelsFor(channels.channels, caption.platform), selection);
     if (!channel) return null;
     return {
       channelId: channel.id,
-      channelName: nameOf(labels, channel),
+      channelName: nameOf(channel),
       real: !!channel.platform,
       chooseLabel: channel.choose?.label,
       choice: channel.choose && !availability.isValidating ? selection?.choice : undefined,

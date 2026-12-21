@@ -396,46 +396,52 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/captions/c-1/text', expect.objectContaining({ method: 'PUT' }));
   });
 
-  // QA R08-003: two channels renamed to the same name looked identical
-  it('tells apart two channels of the same name in the picker, the approve button and the Approve all question', () => {
+  // QA R08-003: two channels renamed to the same name looked identical. The
+  // server works out the suffix over all the organisation's channels, as the
+  // Calendar does, so the page shows it as sent rather than renumbering the
+  // channels it was given.
+  it("shows the server's suffix for two channels of the same name in the picker, the approve button and the Approve all question", () => {
     const captions = [makeCaption('c-1', 'facebook', '2026-12-14'), makeCaption('c-2', 'facebook', '2026-12-15')];
     renderWeek(captions, { data: {
       sandboxEnabled: true, realEnabled: false,
       channels: [
-        { ...SANDBOX_CHANNEL, id: 'sandbox-b', name: 'Fog Blue', display: 'sandbox' },
-        { ...SANDBOX_CHANNEL, id: 'sandbox-a', name: 'Fog Blue', display: 'sandbox' },
+        // '3': a disabled channel of the same name, left out here, is '2'
+        { ...SANDBOX_CHANNEL, id: 'sandbox-c', name: 'Fog Blue', suffix: '3' },
+        { ...SANDBOX_CHANNEL, id: 'sandbox-a', name: 'Fog Blue', suffix: null },
       ],
     } });
     const picker = screen.getByRole('combobox') as HTMLSelectElement;
-    // numbered by id, not by list order, so each keeps its number everywhere
     expect(Array.from(picker.options).map((o) => [o.value, o.textContent])).toEqual([
-      ['sandbox-b', 'Fog Blue (2)'],
+      ['sandbox-c', 'Fog Blue (3)'],
       ['sandbox-a', 'Fog Blue'],
     ]);
-    expect(screen.getAllByTestId('caption-approve')[0].textContent).toBe('Approve and schedule on Fog Blue (2)');
+    expect(screen.getAllByTestId('caption-approve')[0].textContent).toBe('Approve and schedule on Fog Blue (3)');
     fireEvent.change(picker, { target: { value: 'sandbox-a' } });
     expect(screen.getAllByTestId('caption-approve').map((b) => b.textContent)).toEqual([
       'Approve and schedule on Fog Blue', 'Approve and schedule on Fog Blue',
     ]);
-    fireEvent.change(picker, { target: { value: 'sandbox-b' } });
+    fireEvent.change(picker, { target: { value: 'sandbox-c' } });
     fireEvent.click(screen.getByTestId('captions-approve-all'));
-    expect(screen.getByTestId('captions-approve-all-confirm').textContent).toContain('Schedule 2 posts on Fog Blue (2)?');
+    expect(screen.getByTestId('captions-approve-all-confirm').textContent).toContain('Schedule 2 posts on Fog Blue (3)?');
     // routing stays by id
     expect(mocks.serverFetch).not.toHaveBeenCalled();
   });
 
-  it('names two real channels of the same name by their account handles', () => {
+  it('names two real channels of the same name by their suffixes, and a Sandbox one in the same brackets as "test only"', () => {
     const captions = [makeCaption('c-1', 'facebook', '2026-12-14')];
     renderWeek(captions, { data: {
-      sandboxEnabled: false, realEnabled: true,
+      sandboxEnabled: true, realEnabled: true,
       channels: [
-        { ...FACEBOOK_CHANNEL, id: 'fb-1', display: 'harbourlane' },
-        { ...FACEBOOK_CHANNEL, id: 'fb-2', display: 'harbourlanecafe' },
+        { ...FACEBOOK_CHANNEL, id: 'fb-1', suffix: 'harbourlane' },
+        { ...FACEBOOK_CHANNEL, id: 'fb-2', suffix: 'harbourlanecafe' },
+        { ...SANDBOX_CHANNEL, id: 'sbx-2', name: 'Fog Blue', suffix: '2' },
+        { ...SANDBOX_CHANNEL, id: 'sbx-1', name: 'Harbour Lane Page', suffix: null },
       ],
     } });
     const picker = screen.getByRole('combobox', { name: 'Facebook posts go to' }) as HTMLSelectElement;
     expect(Array.from(picker.options).map((o) => o.textContent)).toEqual([
       'Harbour Lane Page (harbourlane)', 'Harbour Lane Page (harbourlanecafe)',
+      'Fog Blue (2, test only)', 'Harbour Lane Page (test only)',
     ]);
     fireEvent.change(picker, { target: { value: 'fb-2' } });
     expect(screen.getByTestId('caption-approve').textContent).toBe('Approve and schedule on Harbour Lane Page (harbourlanecafe)');
