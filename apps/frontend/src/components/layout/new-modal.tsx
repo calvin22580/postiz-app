@@ -410,6 +410,7 @@ export const DecisionEverywhere: FC = () => {
   const decision = useDecisionModal();
   useEffect(() => {
     decisionModalEmitter.on('open', decision.open);
+    return () => { decisionModalEmitter.off('open', decision.open); }; // OURS (2026-12-21): a remounted layout opened every "Are you sure?" twice
   }, []);
   return null;
 };
