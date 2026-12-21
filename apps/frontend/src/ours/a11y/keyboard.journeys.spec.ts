@@ -438,6 +438,55 @@ describe('calendar posts (R04-005)', () => {
     expect(remove.style.getPropertyValue('outline')).toBe('2px solid #fff');
     vi.restoreAllMocks();
   });
+
+  // QA R09-003: the tooltip's icon inside each action was a second, unnamed
+  // Tab stop (its focus listeners make an SVG focusable in Chromium), and
+  // Enter there did nothing
+  it('gives each action one Tab stop, its icon out of the Tab order, and Enter or Space on the icon runs it', () => {
+    const actions = { duplicatePost: vi.fn(), openPost: vi.fn(), statistics: vi.fn(), deletePost: vi.fn() };
+    vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(published(actions));
+    const names = ['Open Post', 'Post Statistics', 'Preview Post', 'Duplicate Post', 'Delete Post'];
+    for (const name of names) {
+      const icon = screen.getByRole('button', { name: `${name}: Corner Café, Winter menu is out` }).querySelector('svg')!;
+      expect(icon.getAttribute('tabindex')).toBe('-1');
+      // the tooltip still names it on hover
+      expect(icon.getAttribute('data-tooltip-content')).toBe(name);
+    }
+    const iconOf = (name: string) =>
+      screen.getByRole('button', { name: `${name}: Corner Café, Winter menu is out` }).querySelector('svg')!;
+    fireEvent.keyDown(iconOf('Open Post'), { key: 'Enter' });
+    expect(actions.openPost).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(iconOf('Duplicate Post'), { key: ' ' });
+    expect(actions.duplicatePost).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(iconOf('Preview Post'), { key: 'Enter' });
+    expect(window.open).toHaveBeenCalledWith('/p/p1?share=true', '_blank');
+    // a held key runs it once, other keys not at all
+    fireEvent.keyDown(iconOf('Delete Post'), { key: 'Enter', repeat: true });
+    fireEvent.keyDown(iconOf('Delete Post'), { key: 'a' });
+    expect(actions.deletePost).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  // QA R09-002: the actions' excerpt joined "unit 2" and "10 mugs left" across
+  // a paragraph break, so Delete read "unit 210 mugs left"
+  it('names the actions with the same spaced excerpt as the card', () => {
+    render(published({}));
+    for (const name of ['Open Post', 'Preview Post', 'Duplicate Post', 'Delete Post']) {
+      expect(screen.getByRole('button', { name: `${name}: Corner Café, Winter menu is out` })).toBeTruthy();
+    }
+    cleanup();
+    render(h(DndProvider, { backend: HTML5Backend, children: h(CalendarItem, {
+      date: newDayjs('2026-12-22 14:00:00'), isBeforeNow: false, editPost: vi.fn(), duplicatePost: vi.fn(),
+      deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), integrations: [], state: 'QUEUE', display: 'week',
+      post: { ...post, content: '<p>Collect from unit 2</p><p>10 mugs left</p>' },
+    } as any) }));
+    for (const name of ['Preview Post', 'Duplicate Post', 'Delete Post']) {
+      expect(screen.getByRole('button', { name: `${name}: Corner Café, Collect from unit 2 10 mugs left` })).toBeTruthy();
+    }
+    // the card's own text reads the same
+    expect(screen.getByText('Collect from unit 2 10 mugs left')).toBeTruthy();
+  });
 });
 
 describe('Settings sections (R04-004)', () => {

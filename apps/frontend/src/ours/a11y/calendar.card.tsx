@@ -4,10 +4,10 @@
 // sounded the same. This adds, for screen readers only and only where that
 // text is hidden, a short excerpt with the post's day and time in the owner's
 // time zone and clock. Every other view already reads the card's own text.
-import { FC } from 'react';
+import { FC, KeyboardEvent } from 'react';
 import type { Dayjs } from 'dayjs';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice';
@@ -35,12 +35,12 @@ const graphemes = (text: string) => {
     : Array.from(text);
 };
 
-// the post's text without markup, cut at a word near the limit; counted in
-// characters as people see them, so an emoji or an accent is never split
+// the post's text as the card shows it (a space between lines and
+// paragraphs, so "unit 2" and "10 mugs left" never read "unit 210": QA
+// R09-002), cut at a word near the limit; counted in characters as people
+// see them, so an emoji or an accent is never split
 export const postExcerpt = (content: string, max = EXCERPT_LENGTH) => {
-  const text = stripHtmlValidation('none', content || '', false, true, false)
-    .replace(/\s+/g, ' ')
-    .trim();
+  const text = calendarCardText(content);
   const chars = graphemes(text);
   if (chars.length <= max) {
     return text;
@@ -115,6 +115,14 @@ export const FailedPostName: FC<{ state?: string; error?: string | null }> = ({
 // card's own name. The card keeps them out of sight until hover or keyboard
 // focus, so the mouse sees what it always did. They sit on the card's
 // coloured header, whose text is white, so their focus ring is white too.
+//
+// One Tab stop each (QA R09-003): the icon inside carries the hover tooltip,
+// whose focus listeners make an SVG a Tab stop of its own in Chromium, with
+// no name and no keys. The icon is taken out of the Tab order, and Space or
+// Enter pressed while it has focus anyway (after a click) runs the action.
+const iconsOutOfTabOrder = (action: Element | null) =>
+  action?.querySelectorAll('svg').forEach((icon) => icon.setAttribute('tabindex', '-1'));
+
 export const cardAction = (
   action: string,
   post: { content: string; integration?: { name?: string } | null },
@@ -123,8 +131,21 @@ export const cardAction = (
   const about = [channel?.name || post.integration?.name, postExcerpt(post.content)]
     .filter(Boolean)
     .join(', ');
-  return keyboardButton({
+  const button = keyboardButton({
     label: about ? `${action}: ${about}` : action,
     ringColor: '#fff',
   });
+  return {
+    ...button,
+    ref: iconsOutOfTabOrder,
+    onKeyDown: (event: KeyboardEvent<HTMLElement | SVGElement>) => {
+      const icon = event.target instanceof SVGElement && event.target !== event.currentTarget;
+      if (icon && (event.key === ' ' || event.key === 'Enter')) {
+        event.preventDefault();
+        if (!event.repeat) (event.currentTarget as HTMLElement).click();
+        return;
+      }
+      button.onKeyDown?.(event);
+    },
+  };
 };
