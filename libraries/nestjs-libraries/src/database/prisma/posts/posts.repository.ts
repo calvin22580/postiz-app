@@ -2,6 +2,7 @@ import { pageHoldMessage, assertEditable, cancelIntent, prepareCalendarWrite } f
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
+import { listDateWindow } from '@gitroom/nestjs-libraries/ours/publishing/list.window'; // OURS (2026-12-21): list view keeps past drafts
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
 import { Injectable } from '@nestjs/common';
@@ -400,9 +401,7 @@ export class PostsRepository {
       ...stateAndDate,
       // Published posts were already posted (publishDate in the past), so fetch
       // all of them; everything else stays upcoming. Ordering handles the rest.
-      ...(stateFilter === 'published'
-        ? {}
-        : { publishDate: { gte: dayjs.utc().toDate() } }),
+      ...listDateWindow(stateFilter, dayjs.utc().toDate()), // OURS (2026-12-21): drafts show whatever their date
       deletedAt: null as Date | null,
       parentPostId: null as string | null,
       intervalInDays: null as number | null,
@@ -438,7 +437,7 @@ export class PostsRepository {
           releaseURL: true,
           releaseId: true,
           state: true,
-          error: true, // OURS (2026-12-21): List gives a failed post's reason (QA R07-002), curated below
+          error: true, // OURS (2026-12-21): failed posts in the list show their reason, as in Month
           intervalInDays: true,
           group: true,
           creationMethod: true,
@@ -466,7 +465,7 @@ export class PostsRepository {
     ]);
 
     return {
-      posts: posts.map((row) => ({ ...row, error: row.state === 'ERROR' ? this.curatedError(row.error, row.integration) : null })), // OURS (2026-12-21): only the curated text, as on the calendar
+      posts: posts.map((row) => ({ ...row, error: row.state === State.ERROR ? this.curatedError(row.error, row.integration) : null })), // OURS (2026-12-21): only a failed post's curated reason, as in Month
       total,
       page,
       limit,

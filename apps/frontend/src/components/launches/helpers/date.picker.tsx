@@ -1,7 +1,7 @@
 import { FC, useCallback, useState } from 'react';
 import dayjs from 'dayjs';
 import clsx from 'clsx';
-import { Calendar, TimeInput } from '@mantine/dates';
+import { Calendar, TimeInput } from '@gitroom/frontend/ours/calendar/time.input'; // OURS (2026-12-21): the time box shows the time that will be queued once focus leaves it
 import { useClickOutside } from '@mantine/hooks';
 import { Button } from '@gitroom/react/form/button';
 import { isUSCitizen } from './isuscitizen.utils';

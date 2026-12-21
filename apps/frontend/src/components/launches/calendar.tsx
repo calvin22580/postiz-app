@@ -77,6 +77,7 @@ import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/previe
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
 import { FailedPostName, PhoneMonthPostName } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why
+import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -733,6 +734,7 @@ export const ListView = () => {
     return (
       <div className="flex flex-col flex-1 items-center justify-center">
         <div className="text-textColor text-[16px]">{emptyMessage}</div>
+        <ListFilterNote state={listState} />{/* OURS (2026-12-21): what All includes */}
       </div>
     );
   }
@@ -740,6 +742,7 @@ export const ListView = () => {
   return (
     <div className="flex flex-col gap-[10px] flex-1 relative">
       <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
+        <ListFilterNote state={listState} />{/* OURS (2026-12-21): what All includes */}
         {groupedPosts.map(([dateKey, datePosts]) => (
           <Fragment key={dateKey}>
             <div className="text-center text-[14px] min-h-[21px] text-textColor font-[500] mt-[10px]">
