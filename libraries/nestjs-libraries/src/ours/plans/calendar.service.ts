@@ -15,22 +15,37 @@ import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
 
-// A new post scheduled for a time that has already passed would publish at
-// once (the workflow sleeps for zero). Only "Post now" may do that, so the
-// owner chooses it knowingly. A short grace covers a slow save of "now-ish".
+// A post put in the queue for a time that has already passed publishes at
+// once (the workflow sleeps for zero, and the hourly sweep picks up queued
+// rows it missed). Only "Post now" may do that, so the owner chooses it
+// knowingly. A short grace covers a slow save of "now-ish".
 export const PAST_SCHEDULE_GRACE_MS = 2 * 60 * 1000;
 export const PAST_SCHEDULE_MESSAGE =
   'That time has already passed. Choose a later time, or use Post now to publish straight away.';
+type SavedRoot = { state: string; integrationId: string; parentPostId: string | null; deletedAt: Date | null };
 
-export function assertNotInPast(body: CreatePostDto, isNew: (post: Post) => boolean, now = Date.now()) {
-  if (body.type !== 'schedule') return;
+export function isPast(date: string | undefined, now = Date.now()) {
+  // The editor sends UTC without an offset (manage.modal.tsx, calendar.tsx).
+  const when = dayjs.utc(date);
+  return !!date && when.isValid() && when.valueOf() < now - PAST_SCHEDULE_GRACE_MS;
+}
+
+// Refused before any write, so the editor may offer a retry at once even for
+// several channels (calendar.save.ts).
+export function pastScheduleRefusal() {
+  return new BadRequestException({ statusCode: 400, message: PAST_SCHEDULE_MESSAGE, calendarRefused: true });
+}
+
+export function assertNotInPast(body: CreatePostDto, existing: Map<string, SavedRoot>, now = Date.now()) {
+  if (body.type !== 'schedule' && body.type !== 'update') return;
   for (const post of body.posts) {
-    if (!isNew(post)) continue;
-    // The editor sends UTC without an offset (manage.modal.tsx).
-    const when = dayjs.utc(post.date || body.date);
-    if (when.isValid() && when.valueOf() < now - PAST_SCHEDULE_GRACE_MS) {
-      throw new BadRequestException(PAST_SCHEDULE_MESSAGE);
-    }
+    const root = existing.get(post.value[0].id);
+    const same = !!root && !root.deletedAt && !root.parentPostId && root.integrationId === post.integration.id;
+    // An update keeps a stored root's state. Upstream asks "already passed,
+    // post now?" only for queued and published roots, never for a draft or
+    // a failed post (assistant drafts included).
+    const kept = body.type === 'update' ? same : same && (root.state === 'QUEUE' || root.state === 'PUBLISHED');
+    if (!kept && isPast(post.date || body.date, now)) throw pastScheduleRefusal();
   }
 }
 
@@ -61,9 +76,6 @@ export class CalendarService {
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
     if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
-    // Saved posts keep upstream's own "already passed, post now?" dialog. A
-    // committed retry is recognised above, before its date can have passed.
-    assertNotInPast(body, post => !existing.has(rootId(post)));
     const checks = await this._calendar.pages(orgId, [
       ...body.posts.map(p => p.integration.id), ...Array.from(existing.values(), row => row.integrationId),
     ], session);
@@ -71,6 +83,9 @@ export class CalendarService {
     const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
     const member = assistant || pilot ? await this._calendar.member(orgId, session) : undefined;
     checkCalendarEdits(body.posts, existing, session, member, checks);
+    // After every check that recognises a committed retry or a stale edit,
+    // and before any reservation or write.
+    assertNotInPast(body, existing);
     const pending = new Map<Post, UsageTicket>();
     try {
       // Reserve the entire request before starting any channel's workflow.
@@ -125,6 +140,9 @@ export class CalendarService {
       if (post.creationMethod === 'MCP' || (await this._calendar.pages(orgId, [post.integrationId])).size) {
         throw new ConflictException('Open this post in the Calendar editor to change its date or time.');
       }
+      // Rescheduling a queued, failed or published post into the past would
+      // publish it at once. A draft stays a draft.
+      if (action === 'schedule' && post.state !== 'DRAFT' && isPast(date)) throw pastScheduleRefusal();
       // Dragging a draft leaves it a draft. Only a failed or published
       // post gets a new schedule here.
       if (action !== 'schedule' || post.state === 'DRAFT' || post.state === 'QUEUE') {

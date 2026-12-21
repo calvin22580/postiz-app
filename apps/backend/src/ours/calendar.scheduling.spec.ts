@@ -176,10 +176,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.createPost));
     return controller.createPost(org, input);
   };
-  const move = async (id: string, action: 'schedule' | 'update' = 'schedule') => {
-    const request = { method: 'PUT', org, params: { id }, body: { action, date } };
+  const move = async (id: string, action: 'schedule' | 'update' = 'schedule', when = date) => {
+    const request = { method: 'PUT', org, params: { id }, body: { action, date: when } };
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
-    return controller.changeDate(org, id, date, action);
+    return controller.changeDate(org, id, when, action);
   };
   return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
 }
@@ -199,24 +199,37 @@ describe('signed-in calendar scheduling', () => {
     expect(app.workflow).not.toHaveBeenCalled();
   });
 
-  it('refuses to schedule a new post in the past, which would publish at once', async () => {
-    const app = setup(0, stored('queued', 'QUEUE'), stored('draft', 'DRAFT'));
-    const at = (type: string, when: Date, ...posts: ReturnType<typeof channel>[]) =>
-      ({ ...body(type, ...posts), date: when.toISOString().slice(0, 19) });
-    const past = new Date(Date.now() - 60 * 60 * 1000);
-    const ownDate = { ...channel('own', 'b'), date: past.toISOString().slice(0, 19) };
-    for (const request of [at('schedule', past, channel()), at('schedule', past, channel('new-id')), body('schedule', ownDate)]) {
-      await expect(app.save(request)).rejects.toMatchObject({ status: 400, message: PAST_SCHEDULE_MESSAGE });
+  it('refuses to queue a post for a time that has passed, which would publish at once', async () => {
+    const app = setup(0, stored('queued', 'QUEUE'), stored('live', 'PUBLISHED'), stored('draft', 'DRAFT'),
+      stored('failed', 'ERROR'), stored('reply', 'QUEUE', 'queued'));
+    const past = new Date(Date.now() - 60 * 60 * 1000).toISOString().slice(0, 19);
+    const at = (type: string, when: string, ...posts: ReturnType<typeof channel>[]) => ({ ...body(type, ...posts), date: when });
+    const refused = { status: 400, message: PAST_SCHEDULE_MESSAGE, response: { calendarRefused: true } };
+    for (const request of [
+      at('schedule', past, channel()), at('schedule', past, channel('new-id')), body('schedule', { ...channel('own', 'b'), date: past }),
+      // No "already passed" dialog upstream for a draft (assistant drafts too) or a failed post.
+      at('schedule', past, channel('draft')), at('schedule', past, channel('failed')),
+      // A stored reply promoted to a root, or a post moved to another channel.
+      at('schedule', past, channel('reply')), at('schedule', past, channel('queued', 'b')),
+      // An update that adds a channel inserts a queued root the hourly sweep would publish.
+      at('update', past, channel('added', 'b')),
+    ]) {
+      await expect(app.save(request)).rejects.toMatchObject(refused);
     }
+    for (const id of ['queued', 'failed', 'live']) await expect(app.move(id, 'schedule', past)).rejects.toMatchObject(refused);
     expect(app.usage.updateMany).not.toHaveBeenCalled();
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
-    // "Post now", drafts, a slow save of "now" and saved posts are left alone.
+    // "Post now", drafts, a slow save of "now", queued and published posts
+    // (upstream asks first) and updates of stored posts are left alone.
     await app.save(at('now', past, channel()));
     await app.save(at('draft', past, channel('later-draft')));
-    await app.save(at('schedule', new Date(Date.now() - 30 * 1000), channel('just-now')));
+    await app.save(at('schedule', new Date(Date.now() - 30 * 1000).toISOString().slice(0, 19), channel('just-now')));
     await app.save(at('schedule', past, channel('queued')));
-    expect(app.workflow).toHaveBeenCalled();
+    await app.save(at('update', past, channel('live')));
+    await app.move('draft', 'schedule', past);
+    await app.move('live', 'update', past);
+    expect(app.rows.get('draft')?.state).toBe('DRAFT');
     expect(app.used()).toBe(2);
   });
 
