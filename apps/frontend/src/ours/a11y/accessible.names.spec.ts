@@ -2,7 +2,7 @@
 // OURS (2026-12-21): accessible names and keyboard access from QA round 5
 // (R05-001, 002, 003, 006, 007, 008, 010, 011, 012, 013), on the real components.
 import { createElement as h } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const modals = vi.hoisted(() => ({ openModal: vi.fn(), closeAll: vi.fn(), closeCurrent: vi.fn() }));
@@ -35,7 +35,7 @@ import { Input } from '@gitroom/react/form/input';
 import { Select } from '@gitroom/react/form/select';
 import { Textarea } from '@gitroom/react/form/textarea';
 import { fieldLabelProps } from './field.label';
-import { oursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
+import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
 import { DatePicker, DatePickerPanel } from '@gitroom/frontend/components/launches/helpers/date.picker';
 import { newDayjs, setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import EmailNotificationsComponent from '@gitroom/frontend/components/settings/email-notifications.component';
@@ -43,6 +43,8 @@ import { UpDownArrow } from '@gitroom/frontend/components/launches/up.down.arrow
 import { TagsComponentInner } from '@gitroom/frontend/components/launches/tags.component';
 import { AddProviderButton, CustomVariables } from '@gitroom/frontend/components/launches/add.provider.component';
 import { SelectCurrent } from '@gitroom/frontend/components/new-launch/select.current';
+import { Menu } from '@gitroom/frontend/components/launches/menu/menu';
+import { CalendarContext } from '@gitroom/frontend/components/launches/calendar.context';
 import { MediaSettingsSection } from '@gitroom/frontend/components/new-launch/media.settings.section';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { CalendarItem } from '@gitroom/frontend/components/launches/calendar';
@@ -173,14 +175,28 @@ describe('date and time (R05-002, R05-007)', () => {
 describe('phone sheets (R05-005, R05-008, R05-009)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('is a named, focus-keeping dialog only while open on a phone', () => {
+  it('is a named, focus-keeping dialog only while open on a phone, following the screen size', () => {
     const close = vi.fn();
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 1025px)' }));
-    expect(oursPhoneSheetProps(false, 'Menu', close)).toEqual({});
-    const open = oursPhoneSheetProps(true, 'Menu', close) as any;
-    expect(open).toMatchObject({ role: 'dialog', 'aria-modal': true, 'aria-label': 'Menu', tabIndex: -1 });
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    expect(oursPhoneSheetProps(true, 'Menu', close)).toEqual({});
+    // a screen that can cross the breakpoint, like a tablet being rotated
+    let phone = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() { return query === '(max-width: 1025px)' && phone; },
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    }));
+    const resize = (to: boolean) => act(() => { phone = to; listeners.forEach((fn) => fn()); });
+    const { result, rerender } = renderHook(
+      ({ open }) => useOursPhoneSheetProps(open, 'Menu', close),
+      { initialProps: { open: false } }
+    );
+    expect(result.current).toEqual({});
+    rerender({ open: true });
+    expect(result.current).toMatchObject({ role: 'dialog', 'aria-modal': true, 'aria-label': 'Menu', tabIndex: -1 });
+    resize(false);
+    expect(result.current).toEqual({});
+    resize(true);
+    expect(result.current).toMatchObject({ role: 'dialog', 'aria-modal': true });
   });
 
   it('moves focus into an open phone menu, keeps Tab in it and closes on Escape', async () => {
@@ -188,7 +204,7 @@ describe('phone sheets (R05-005, R05-008, R05-009)', () => {
     const Page = ({ open, onClose }: { open: boolean; onClose: () => void }) =>
       h('div', null,
         h('button', { id: 'opener' }, 'Open menu'),
-        h('div', { id: 'drawer', ...oursPhoneSheetProps(open, 'Menu', onClose) },
+        h('div', { id: 'drawer', ...useOursPhoneSheetProps(open, 'Menu', onClose) },
           h('a', { href: '/launches' }, 'Calendar'),
           h('a', { href: '/settings' }, 'Settings')),
         h('button', null, 'Create Post'));
@@ -258,9 +274,15 @@ describe('tags in the composer (R05-012)', () => {
     act(() => { fireEvent.keyDown(opener, { key: 'Enter' }); });
     const offers = screen.getByRole('checkbox', { name: 'Offers' });
     expect(offers.getAttribute('aria-checked')).toBe('false');
+    const edit = screen.getByRole('button', { name: 'Edit Tag Offers' });
+    const remove = screen.getByRole('button', { name: 'Delete Offers' });
+    // the tick is the checkbox, beside Edit Tag and Delete rather than around
+    // them (a checkbox's children are presentational to screen readers)
+    expect(offers.contains(edit) || offers.contains(remove)).toBe(false);
+    expect(edit.tabIndex).toBe(0);
+    expect(remove.tabIndex).toBe(0);
     act(() => { fireEvent.keyDown(offers, { key: ' ' }); });
     expect(p.onChange).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Edit Tag Offers' }).tabIndex).toBe(0);
     const add = screen.getAllByRole('button', { name: 'Add New Tag' }).find((el) => el !== opener)!;
     act(() => { fireEvent.keyDown(add, { key: 'Enter' }); });
     expect(modals.openModal).toHaveBeenCalledWith(expect.objectContaining({ title: 'Add New Tag' }));
@@ -409,5 +431,41 @@ describe('the first Connect Channels dialog (R05-011)', () => {
     const close = screen.getAllByRole('button')[0];
     expect(close.getAttribute('aria-label')).toBe('Close');
     expect(close.className).toContain('focus-visible:ring-2');
+  });
+});
+
+describe("a channel's actions menu (R05 review)", () => {
+  const integrations = [
+    { id: 'i1', name: 'Kite A', identifier: 'x', picture: '', disabled: false },
+    { id: 'i2', name: 'Kite B', identifier: 'x', picture: '', disabled: false },
+  ];
+  const menu = (id: string) => h(Menu, {
+    id, canEnable: false, canDisable: true, canChangeProfilePicture: false, canChangeNickName: false,
+    refreshChannel: () => () => {}, mutate: vi.fn(), onChange: vi.fn(),
+  } as any);
+
+  it("names each channel's three dots after the channel", () => {
+    render(h(CalendarContext.Provider, { value: { integrations, reloadCalendarView: vi.fn() } as any,
+      children: h('div', null, menu('i1'), menu('i2')) }));
+    expect(screen.getByRole('button', { name: 'Channel actions: Kite A' }).tabIndex).toBe(0);
+    expect(screen.getByRole('button', { name: 'Channel actions: Kite B' })).toBeTruthy();
+  });
+
+  it('closes the open menu on Escape before the sheet around it, with focus back on the dots', () => {
+    const sheetEscape = vi.fn();
+    render(h(CalendarContext.Provider, { value: { integrations, reloadCalendarView: vi.fn() } as any,
+      children: h('div', { onKeyDown: (e: any) => e.key === 'Escape' && sheetEscape() }, menu('i1')) }));
+    const dots = screen.getByRole('button', { name: 'Channel actions: Kite A' });
+    act(() => { fireEvent.keyDown(dots, { key: 'Enter' }); });
+    const items = screen.getAllByRole('button').filter((el) => el !== dots);
+    expect(items.length).toBeGreaterThan(0);
+    items[0].focus();
+    act(() => { fireEvent.keyDown(items[0], { key: 'Escape' }); });
+    expect(screen.getAllByRole('button')).toEqual([dots]);
+    expect(document.activeElement).toBe(dots);
+    expect(sheetEscape).not.toHaveBeenCalled();
+    // with the menu closed, Escape is the sheet's again
+    fireEvent.keyDown(dots, { key: 'Escape' });
+    expect(sheetEscape).toHaveBeenCalledTimes(1);
   });
 });

@@ -84,3 +84,17 @@ export const keyboardPressed = (pressed: boolean, options: Options = {}) => ({
   ...control('button', options),
   'aria-pressed': pressed,
 });
+
+// For the wrapper of a menu that opens below its button (the button is the
+// wrapper's first child): Escape pressed in the open menu or on its button
+// closes the menu before anything around it (the phone Channels sheet) sees
+// the key, and gives focus back to the button.
+export const keyboardDismiss =
+  (open: boolean, close: () => void) => (event: KeyboardEvent<HTMLElement>) => {
+    if (!open || event.key !== 'Escape' || event.defaultPrevented) return;
+    event.stopPropagation();
+    event.nativeEvent.stopImmediatePropagation?.();
+    const button = event.currentTarget.firstElementChild as HTMLElement | SVGElement | null;
+    close();
+    button?.focus?.();
+  };

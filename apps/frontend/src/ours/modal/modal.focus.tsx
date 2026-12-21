@@ -29,7 +29,7 @@
 // outside the modal manager (pickers and menus at the end of <body>) and any
 // focus that a mouse or touch press caused, so mouse behaviour is the same as
 // upstream's.
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 
 const focusable = [
   'a[href]',
@@ -292,19 +292,30 @@ export const oursSheetProps = (title: string, onClose: () => void) => ({
 });
 
 // Upstream's phone layout (tailwind's `mobile` screen in tailwind.config.cjs).
-const phone = () =>
-  typeof window !== 'undefined' &&
-  !!window.matchMedia?.('(max-width: 1025px)').matches;
+const phoneQuery = '(max-width: 1025px)';
+const phoneList = () =>
+  typeof window === 'undefined' ? undefined : window.matchMedia?.(phoneQuery);
+const phone = () => !!phoneList()?.matches;
+const watchPhone = (change: () => void) => {
+  const list = phoneList();
+  list?.addEventListener?.('change', change);
+  return () => list?.removeEventListener?.('change', change);
+};
 
 // The same sheet, for a panel that is a sheet only on phones and part of the
 // page on larger screens (the main menu drawer, the Channels list, a post's
 // channel settings): `oursSheetProps` while it is open on a phone, nothing
-// otherwise, so the desktop layout keeps its own Tab order.
-export const oursPhoneSheetProps = (
+// otherwise, so the desktop layout keeps its own Tab order. A hook, so the
+// panel follows the screen across the breakpoint (a tablet rotated, a window
+// resized) while it is open.
+export const useOursPhoneSheetProps = (
   open: boolean,
   title: string,
   onClose: () => void
-) => (open && phone() ? oursSheetProps(title, onClose) : {});
+) => {
+  const onPhone = useSyncExternalStore(watchPhone, phone, () => false);
+  return open && onPhone ? oursSheetProps(title, onClose) : {};
+};
 
 // Focus `target` or, when it cannot take focus, the next item after it in
 // the direction of travel, and the modal root as a last resort.
@@ -443,7 +454,14 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       const Observer = doc.defaultView?.MutationObserver;
       if (root && Observer) {
         const observer = new Observer(checkSheet);
-        observer.observe(root, { childList: true, subtree: true });
+        // a panel that becomes a sheet (or stops being one) without mounting
+        // changes only its aria-modal
+        observer.observe(root, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['aria-modal'],
+        });
         watched.current = { root, observer };
       }
     }

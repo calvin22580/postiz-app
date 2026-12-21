@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModalManager, useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { DatePicker } from '@gitroom/frontend/components/launches/helpers/date.picker';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { oursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
+import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
 
 let modals: ReturnType<typeof useModals>;
 const Grab = () => {
@@ -76,6 +76,23 @@ describe('the desktop date picker in Create Post (R05-007)', () => {
     expect(document.body.textContent).toContain('Are you sure you want to close this modal?');
   });
 
+  it("closes only the picker on Escape after focus fell to the page's body", async () => {
+    // clicking a month or year, or a day outside the month, removes the
+    // focused button, and focus falls to the page's body
+    await open(editor());
+    const date = screen.getByRole('button', { name: /Date and time/ });
+    date.focus();
+    act(() => { fireEvent.keyDown(date, { key: 'Enter' }); });
+    await tick();
+    expect(screen.getByRole('dialog', { name: 'Date and time' })).toBeTruthy();
+    act(() => active().blur());
+    expect(active()).toBe(document.body);
+    await act(async () => escape());
+    await tick();
+    expect(screen.queryByRole('dialog', { name: 'Date and time' })).toBeNull();
+    expect(document.body.textContent).not.toContain('Are you sure');
+  });
+
   it('keeps Tab in the open picker and Close returns focus to the date, not the page', async () => {
     await open(editor());
     const date = screen.getByRole('button', { name: /Date and time/ });
@@ -99,10 +116,11 @@ describe('a panel that is a sheet only on phones (R05-009)', () => {
   // like the editor's channel settings: one panel, a bottom sheet on phones
   const Editor = () => {
     const [show, setShow] = useState(false);
+    const sheet = useOursPhoneSheetProps(show, 'Kite A Settings', () => setShow(false));
     return h('div', null,
       h('button', { id: 'cog', onClick: () => setShow(true) }, 'Settings'),
       show && h('div', { className: 'backdrop' }),
-      h('div', { id: 'panel', ...oursPhoneSheetProps(show, 'Kite A Settings', () => setShow(false)) },
+      h('div', { id: 'panel', ...sheet },
         show && h('button', { id: 'alt' }, 'Media Settings'),
         h('button', { id: 'done', onClick: () => setShow(false) }, 'Done')),
       h('button', { id: 'post' }, 'Post'));
@@ -126,6 +144,41 @@ describe('a panel that is a sheet only on phones (R05-009)', () => {
     expect(screen.queryByRole('dialog', { name: 'Kite A Settings' })).toBeNull();
     expect(document.body.textContent).not.toContain('Are you sure');
     expect(active()).toBe(cog);
+  });
+
+  it('becomes a sheet, and stops being one, when the screen crosses the breakpoint while open', async () => {
+    let phone = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() { return phone; },
+      addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+      removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+    }));
+    const resize = async (to: boolean) => {
+      await act(async () => { phone = to; listeners.forEach((fn) => fn()); });
+      await tick();
+    };
+    await open(h(Editor));
+    const cog = document.getElementById('cog')!;
+    cog.focus();
+    await act(async () => fireEvent.click(cog));
+    await tick();
+    expect(screen.queryByRole('dialog', { name: 'Kite A Settings' })).toBeNull();
+    // narrowed to a phone with the settings open: only aria-modal changes,
+    // no element mounts, and the panel still becomes the top layer
+    await resize(true);
+    const sheet = screen.getByRole('dialog', { name: 'Kite A Settings' });
+    expect(active()).toBe(sheet);
+    const done = document.getElementById('done')!;
+    done.focus();
+    fireEvent.keyDown(done, { key: 'Tab', code: 'Tab' });
+    expect(active().id).toBe('alt');
+    // widened again: the panel is part of the editor and Tab leaves it
+    await resize(false);
+    expect(screen.queryByRole('dialog', { name: 'Kite A Settings' })).toBeNull();
+    done.focus();
+    fireEvent.keyDown(done, { key: 'Tab', code: 'Tab' });
+    expect(active().id).toBe('done');
   });
 
   it('stays part of the editor on larger screens', async () => {

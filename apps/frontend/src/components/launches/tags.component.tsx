@@ -313,14 +313,15 @@ export const TagsComponentInner: FC<{
           {(data?.tags || []).map((p: any) => (
             <div
               onClick={toggleTag(p)}
-              {...keyboardChoice(!!tagValue.find((a) => a.id === p.id), { label: p.name, inset: true })} // OURS (2026-12-21): Tab, Space and Enter tick the tag
               key={p.name}
               className="min-h-[40px] py-[8px] px-[20px] -mx-[12px] flex gap-[8px] items-center group"
             >
+              <div className="rounded-[6px]" {...keyboardChoice(!!tagValue.find((a) => a.id === p.id), { label: p.name })}>{/* OURS (2026-12-21): the tick is the tag's checkbox for Tab, Space and Enter, beside Edit Tag and Delete rather than around them; its click reaches the row */}
               <Check
                 onChange={() => {}}
                 value={!!tagValue.find((a) => a.id === p.id)}
               />
+              </div>{/* OURS (2026-12-21): end of the tick's checkbox */}
               <div className="h-full flex items-center flex-1 break-all">
                 <span
                   className="text-[#fff] px-[8px] rounded-[8px] text-shadow-tags"
