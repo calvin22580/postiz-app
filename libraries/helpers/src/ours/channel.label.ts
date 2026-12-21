@@ -38,7 +38,7 @@ const platformOf = (identifier?: string | null) =>
   PLATFORM_VARIANTS[identifier || ''] || identifier || '';
 
 const clashKey = (channel: NamedChannel) =>
-  `${platformOf(channel.identifier)}\n${(channel.name || '').trim().toLocaleLowerCase()}`;
+  `${platformOf(channel.identifier)}\n${(channel.name || '').trim().toLowerCase()}`;
 
 const byId = (a: NamedChannel, b: NamedChannel) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -63,7 +63,7 @@ export const channelSuffixes = (channels: readonly NamedChannel[] = []) => {
     );
     const distinct =
       handles.every(Boolean) &&
-      new Set(handles.map((handle) => handle.toLocaleLowerCase())).size === group.length;
+      new Set(handles.map((handle) => handle.toLowerCase())).size === group.length;
     if (distinct) {
       group.forEach((channel, i) => suffixes.set(channel.id, handles[i]));
       continue;
