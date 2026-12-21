@@ -6,10 +6,11 @@
 // customer (Autumn tags it with our organisation's id as `autumn_id`) and its
 // invoice, all read fresh, and recorded for a person (ours_billing_review,
 // emailed to OURS_BILLING_REVIEW_EMAIL). After a full refund or a lost
-// dispute of a Standard payment, Standard is set to end at the close of the
-// period, so the customer isn't charged again. Nothing here moves money:
-// Autumn's immediate cancel would refund again on top, so ending access
-// sooner is left to the person who reads the review.
+// dispute of the payment for Standard's current period, Standard is set to
+// end at the close of that period, so the customer isn't charged again, and
+// "Keep my plan" is refused while the entry is open. Nothing here moves
+// money: Autumn's immediate cancel would refund again on top, so ending
+// access sooner is left to the person who reads the review.
 import { Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import { autumnMode, stripeKeyUsable, stripeTestKey } from '../plans.config';
@@ -20,6 +21,8 @@ import { autumn, autumnKey, STANDARD_PLAN_ID } from './client';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnCustomers, planState } from './customers';
 
+const HOUR = 3_600_000;
+
 // Recorded as the provider of these review entries: Autumn billed them.
 export const AUTUMN_PROVIDER = 'autumn';
 
@@ -29,7 +32,12 @@ const reason = (status: unknown) => (typeof status === 'string' && /^[a-z_]{1,40
 export type AutumnReversal = BillingReviewNote & {
   // a full refund, or a dispute closed as lost: Standard must not renew
   stopsRenewal: boolean;
+  // the end of the period the invoice paid for (its subscription lines)
+  paidThrough?: Date;
 };
+
+// Logged when a charge can't be tied to a workspace: a person may need to look.
+export class UntracedReversal extends Error {}
 
 // What the event is about, read fresh from Stripe. Null when it isn't money
 // going back on a payment by one of Autumn's customers.
@@ -44,16 +52,28 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
   const intent = id(charge.payment_intent);
   if (charge.object !== 'charge' || charge.id !== chargeId || charge.livemode !== live || !customerId) return null;
   const customer = await stripe.customers.retrieve(customerId);
-  const owner = customer.deleted ? null : (customer as Stripe.Customer);
-  const orgId = owner?.id === customerId && owner.livemode === live ? owner.metadata?.autumn_id : undefined;
+  // A deleted Stripe customer has lost its tag: nothing to tie it to.
+  if (customer.deleted) throw new UntracedReversal(`${event.type} for deleted Stripe customer ${customerId}, charge ${chargeId}`);
+  const owner = customer as Stripe.Customer;
+  const orgId = owner.id === customerId && owner.livemode === live ? owner.metadata?.autumn_id : undefined;
   if (typeof orgId !== 'string' || !orgId) return null;
-  // the invoice the charge paid, when it paid exactly one
+  // the invoice the charge paid, when it paid exactly one, and the end of
+  // the period it paid for
   let invoiceId: string | undefined;
+  let paidThrough: Date | undefined;
   if (intent) {
     const paid = await stripe.invoicePayments.list({ payment: { type: 'payment_intent', payment_intent: intent }, limit: 2 });
     if (paid.has_more === false && paid.data.length === 1 && paid.data[0].livemode === live) invoiceId = id(paid.data[0].invoice);
   }
-  const about = { orgId, externalId: customerId, invoiceId, currency: charge.currency };
+  if (invoiceId) {
+    const invoice = await stripe.invoices.retrieve(invoiceId);
+    const ends = (invoice.id === invoiceId ? invoice.lines?.data ?? [] : [])
+      .filter((line) => line.amount > 0 && line.parent?.type === 'subscription_item_details' &&
+        line.parent.subscription_item_details?.proration === false && Number.isSafeInteger(line.period?.end))
+      .map((line) => line.period.end * 1000);
+    if (ends.length) paidThrough = new Date(Math.max(...ends));
+  }
+  const about = { orgId, externalId: customerId, invoiceId, currency: charge.currency, ...(paidThrough && { paidThrough }) };
   if (object.object === 'charge') {
     const refunded = charge.amount_refunded;
     if (!Number.isSafeInteger(refunded) || refunded <= 0) return null;
@@ -71,7 +91,7 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
   const kind = dispute.status === 'won' ? 'dispute-won'
     : String(dispute.status).startsWith('warning_') ? 'dispute-inquiry' : 'dispute';
   return {
-    ...about, kind, reference: dispute.id, reason: reason(dispute.status),
+    ...about, kind, reference: dispute.id, reason: reason(dispute.status), currency: dispute.currency || charge.currency,
     amount: dispute.amount, stopsRenewal: dispute.status === 'lost',
   };
 }
@@ -101,51 +121,78 @@ export class AutumnReversals {
       this.logger.error('A Stripe webhook arrived, but OURS_STRIPE_SECRET_KEY is missing or on the other side from Autumn.');
       return { ok: false, retry: true };
     }
+    if (!(process.env.OURS_STRIPE_WEBHOOK_SECRET || '').trim()) {
+      this.logger.error('A Stripe webhook arrived, but OURS_STRIPE_WEBHOOK_SECRET is not set.');
+      return { ok: false, retry: true };
+    }
     const event = this.parse(rawBody, signature);
     if (!event) return { ok: false, retry: false };
     if (!STRIPE_REVERSAL_EVENTS.includes(event.type)) return { ok: true, retry: false };
     try {
       const reversal = await readReversal(event, stripeClient(), live);
       if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
-      const { stopsRenewal, ...note } = reversal;
-      await this.plans.noteReview(AUTUMN_PROVIDER, note, event.id);
+      const { stopsRenewal, paidThrough, ...note } = reversal;
+      await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
       if (stopsRenewal && !(await this.stopRenewal(reversal, event.id))) return { ok: false, retry: true };
       return { ok: true, retry: false };
-    } catch {
+    } catch (e) {
+      if (e instanceof UntracedReversal) {
+        this.logger.error(`Billing review needed: ${e.message}. Check it in Stripe by hand.`);
+        return { ok: true, retry: false };
+      }
       this.logger.warn(`Stripe ${event.type} could not be read; Stripe will send it again.`);
       return { ok: false, retry: true };
     }
   }
 
   // Sets Standard to end at the close of the period, when the money was for
-  // Standard and it's still renewing. False: try again later (a person has
-  // been asked to look as well).
+  // Standard's current period and it's still renewing. A payment for an
+  // earlier period, or one that isn't Standard's, leaves the plan alone and
+  // asks a person. False: try again later (a person has been asked too).
   private async stopRenewal(reversal: AutumnReversal, eventId: string) {
-    const { orgId } = reversal;
+    const { orgId, reference } = reversal;
     const review = (kind: BillingReviewNote['kind'], why: string) => this.plans.noteReview(AUTUMN_PROVIDER, {
-      orgId, externalId: reversal.externalId, kind, reference: reversal.reference, reason: why,
+      orgId, externalId: reversal.externalId, kind, reference, reason: why,
       invoiceId: reversal.invoiceId, amount: reversal.amount, currency: reversal.currency,
     }, eventId);
+    let customer: Awaited<ReturnType<typeof autumn.billingCustomer>>;
     try {
-      const customer = await autumn.billingCustomer(orgId);
-      const invoice = customer.invoices.find((i) => i.stripe_id === reversal.invoiceId);
-      // Not a Standard payment we can find (an add-on, or too old to list):
-      // a person decides.
-      if (!invoice?.plan_ids.includes(STANDARD_PLAN_ID)) {
-        await review('unapplied', 'not-a-standard-invoice');
-        return true;
-      }
-      const { status } = planState(customer);
-      if (status === 'trialing' || status === 'active' || status === 'past_due') {
-        await autumn.cancel(orgId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
-        this.logger.error(`org=${orgId}: ${reversal.kind} ${reversal.reference}, so Standard won't renew.`);
-      }
-      await this.customers.sync(orgId).catch(() => undefined);
-      return true;
+      customer = await autumn.billingCustomer(orgId);
+      planState(customer);
     } catch {
-      await review('renewal-not-stopped', 'cancel-failed').catch(() => undefined);
+      await review('renewal-not-stopped', 'cancel-failed');
       return false;
     }
+    const invoice = customer.invoices.find((i) => i.stripe_id === reversal.invoiceId);
+    // Not a Standard payment we can find (an add-on, or too old to list).
+    if (!invoice?.plan_ids.includes(STANDARD_PLAN_ID)) {
+      await review('unapplied', 'not-a-standard-invoice');
+      return true;
+    }
+    const sub = customer.subscriptions.find((s) =>
+      s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
+    // Already ending, or gone: nothing renews.
+    if (!sub || sub.canceled_at != null) return true;
+    // Money for an earlier period (or a period we can't read) leaves the
+    // period being paid for now alone.
+    const current = !!reversal.paidThrough && sub.current_period_end != null &&
+      (sub.trial_ends_at == null || sub.trial_ends_at <= Date.now()) &&
+      Math.abs(+reversal.paidThrough - sub.current_period_end) <= HOUR;
+    if (!current) {
+      await review('renewal-not-stopped', reversal.paidThrough ? 'earlier-period' : 'period-unknown');
+      return true;
+    }
+    try {
+      await autumn.cancel(orgId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+    } catch {
+      await review('renewal-not-stopped', 'cancel-failed');
+      return false;
+    }
+    this.logger.error(`org=${orgId}: ${reversal.kind} ${reference}, so Standard won't renew.`);
+    // a failed earlier try asked a person; this one worked
+    await this.plans.resolveReview(AUTUMN_PROVIDER, orgId, 'renewal-not-stopped', reference, 'stopped-on-retry');
+    await this.customers.sync(orgId).catch(() => undefined);
+    return true;
   }
 
   private parse(rawBody: Buffer | undefined, signature: string | undefined): Stripe.Event | null {

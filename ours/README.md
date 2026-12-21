@@ -736,7 +736,7 @@ Settings (all optional):
 | `OURS_AUTUMN_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of Autumn's webhook endpoint, `POST <backend>/ours/autumn/webhook` ([`docs/autumn-billing.md`](docs/autumn-billing.md)). Without it, Autumn's webhooks are refused and Autumn sends them again later. |
 | `OURS_AUTUMN_ALLOW_LIVE` | | Must be `true` for `autumn` mode to use a live Autumn key (`am_sk_live_`). Without it only a test key (`am_sk_test_`) works. |
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
-| `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
+| `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. In `autumn` mode the same endpoint takes only refunds and disputes (`ours/docs/autumn-billing.md`). |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
 | `OURS_STRIPE_PORTAL_CONFIGURATION` | | Verify a separate `bpc_…` ID before offering plan switches. Management always checks the default portal separately. |
 | `OURS_SCHEDULER_STANDARD_MODE` | | `live` or `test`, matching the key. On hosted it makes the app recognise Standard subscriptions (renewals, refunds, disputes, cancellations). Keep it set while anyone subscribes. See [Hosted Standard sales](docs/stripe-rollout.md#hosted-standard-sales). |

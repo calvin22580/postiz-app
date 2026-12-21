@@ -2,12 +2,14 @@
 // Fake Stripe reads and Autumn replies; real Stripe signatures.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Stripe from 'stripe';
+import { PlanRepository } from '../plan.repository';
 
 const stripe = {
   webhooks: new Stripe('sk_test_fake').webhooks,
   charges: { retrieve: vi.fn() },
   customers: { retrieve: vi.fn() },
   invoicePayments: { list: vi.fn() },
+  invoices: { retrieve: vi.fn() },
   disputes: { retrieve: vi.fn() },
 };
 vi.mock('../plan.stripe', async (original) => ({
@@ -22,6 +24,8 @@ const calls = () => request.mock.calls.map(([url, options]) => ({
   method: String(url).slice(api.length), body: JSON.parse(String(options?.body)),
 }));
 const now = Date.UTC(2026, 11, 21, 12);
+const day = 86_400_000;
+const periodEnd = now + 20 * day;
 const org = 'org-1';
 const secret = 'whsec_test_secret';
 
@@ -29,28 +33,40 @@ const charge = (overrides: Record<string, unknown> = {}) => ({
   object: 'charge', id: 'ch_1', livemode: false, customer: 'cus_1', payment_intent: 'pi_1',
   amount: 2900, amount_refunded: 2900, refunded: true, currency: 'gbp', ...overrides,
 });
+const stripeInvoice = (end = periodEnd) => ({
+  id: 'in_1', lines: { data: [{
+    amount: 2900, period: { start: (end - 30 * day) / 1000, end: end / 1000 },
+    parent: { type: 'subscription_item_details', subscription_item_details: { subscription: 'sub_1', proration: false } },
+  }] },
+});
 const billingCustomer = (status: Record<string, unknown> = {}, invoices = [{ stripe_id: 'in_1', plan_ids: ['standard'] }]) => ({
   id: org, env: 'sandbox', currency: 'gbp',
   subscriptions: [{
     plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
-    trial_ends_at: null, current_period_end: now + 20 * 86_400_000, ...status,
+    trial_ends_at: null, current_period_end: periodEnd, ...status,
   }],
   balances: {}, trials_used: [], payment_methods: [],
   invoices: invoices.map((i) => ({ status: 'paid', total: 29, currency: 'gbp', created_at: now, hosted_invoice_url: null, ...i })),
 });
+const lostDispute = (overrides: Record<string, unknown> = {}) =>
+  ({ object: 'dispute', id: 'dp_1', livemode: false, charge: 'ch_1', status: 'lost', amount: 2900, currency: 'gbp', ...overrides });
 
-const signed = (type: string, object: unknown) => {
-  const body = JSON.stringify({ id: 'evt_1', object: 'event', type, livemode: false, data: { object } });
+const signed = (type: string, object: unknown, livemode = false) => {
+  const body = JSON.stringify({ id: 'evt_1', object: 'event', type, livemode, data: { object } });
   return { body: Buffer.from(body), signature: stripe.webhooks.generateTestHeaderString({ payload: body, secret }) };
 };
 
 function setup(row: unknown = { state: 'ready' }) {
-  const plans = { noteReview: vi.fn().mockResolvedValue(true) };
+  const plans = {
+    noteAutumnReversal: vi.fn().mockResolvedValue(undefined),
+    noteReview: vi.fn().mockResolvedValue(true),
+    resolveReview: vi.fn().mockResolvedValue(undefined),
+  };
   const repository = { find: vi.fn().mockResolvedValue(row) };
   const customers = { sync: vi.fn().mockResolvedValue({}) };
   const reversals = new AutumnReversals(plans as never, repository as never, customers as never);
-  const deliver = (type: string, object: unknown) => {
-    const { body, signature } = signed(type, object);
+  const deliver = (type: string, object: unknown, livemode = false) => {
+    const { body, signature } = signed(type, object, livemode);
     return reversals.receive(body, signature);
   };
   return { plans, repository, customers, deliver, reversals };
@@ -62,27 +78,32 @@ beforeEach(() => {
   vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_fake');
   vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_test_fake');
   vi.stubEnv('OURS_STRIPE_WEBHOOK_SECRET', secret);
+  vi.useFakeTimers({ now, toFake: ['Date'] });
   stripe.charges.retrieve.mockReset().mockResolvedValue(charge());
   stripe.customers.retrieve.mockReset().mockResolvedValue({ id: 'cus_1', livemode: false, metadata: { autumn_id: org } });
   stripe.invoicePayments.list.mockReset().mockResolvedValue({ has_more: false, data: [{ invoice: 'in_1', livemode: false }] });
+  stripe.invoices.retrieve.mockReset().mockResolvedValue(stripeInvoice());
   stripe.disputes.retrieve.mockReset();
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
 
 describe('AutumnReversals', () => {
-  it('after a full refund of a Standard payment, records it and stops Standard renewing, moving no money', async () => {
+  it('after a full refund of this period’s Standard payment, records it and stops Standard renewing, moving no money', async () => {
     const { deliver, plans, customers } = setup();
     request.mockResolvedValueOnce(reply(billingCustomer())).mockResolvedValueOnce(reply({ customer_id: org }));
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
-    expect(plans.noteReview).toHaveBeenCalledWith('autumn', {
+    expect(plans.noteAutumnReversal).toHaveBeenCalledWith('autumn', {
       orgId: org, externalId: 'cus_1', invoiceId: 'in_1', currency: 'gbp', kind: 'refund', reference: 'ch_1',
       reason: 'full-refund', amount: 2900,
     }, 'evt_1');
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
     expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
+    expect(plans.resolveReview).toHaveBeenCalledWith('autumn', org, 'renewal-not-stopped', 'ch_1', 'stopped-on-retry');
+    expect(plans.noteReview).not.toHaveBeenCalled();
     expect(customers.sync).toHaveBeenCalledWith(org);
   });
 
@@ -90,24 +111,44 @@ describe('AutumnReversals', () => {
     const { deliver, plans } = setup();
     stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }));
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
-    expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ kind: 'partial-refund', amount: 1000 }), 'evt_1');
+    expect(plans.noteAutumnReversal).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ kind: 'partial-refund', amount: 1000 }), 'evt_1');
     for (const [status, kind] of [['warning_needs_response', 'dispute-inquiry'], ['needs_response', 'dispute'], ['won', 'dispute-won']]) {
-      stripe.disputes.retrieve.mockResolvedValueOnce({ object: 'dispute', id: 'dp_1', livemode: false, charge: 'ch_1', status, amount: 2900 });
+      stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute({ status, currency: 'eur' }));
       expect(await deliver('charge.dispute.created', { object: 'dispute', id: 'dp_1', charge: 'ch_1' })).toEqual({ ok: true, retry: false });
-      expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ kind, reference: 'dp_1', reason: status }), 'evt_1');
+      expect(plans.noteAutumnReversal).toHaveBeenLastCalledWith('autumn',
+        expect.objectContaining({ kind, reference: 'dp_1', reason: status, currency: 'eur' }), 'evt_1');
     }
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('stops renewal after a lost dispute, unless Standard already ends', async () => {
+  it('stops renewal after a lost dispute, unless Standard already ends (also while unpaid)', async () => {
     const { deliver } = setup();
-    const lost = { object: 'dispute', id: 'dp_1', livemode: false, charge: 'ch_1', status: 'lost', amount: 2900 };
-    stripe.disputes.retrieve.mockResolvedValue(lost);
-    request.mockResolvedValueOnce(reply(billingCustomer())).mockResolvedValueOnce(reply({ customer_id: org }));
-    expect(await deliver('charge.dispute.closed', { object: 'dispute', id: 'dp_1', charge: 'ch_1' })).toEqual({ ok: true, retry: false });
+    stripe.disputes.retrieve.mockResolvedValue(lostDispute());
+    const event = { object: 'dispute', id: 'dp_1', charge: 'ch_1' };
+    request.mockResolvedValueOnce(reply(billingCustomer({ past_due: true }))).mockResolvedValueOnce(reply({ customer_id: org }));
+    expect(await deliver('charge.dispute.closed', event)).toEqual({ ok: true, retry: false });
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
-    request.mockReset().mockResolvedValueOnce(reply(billingCustomer({ canceled_at: now })));
-    expect(await deliver('charge.dispute.closed', { object: 'dispute', id: 'dp_1', charge: 'ch_1' })).toEqual({ ok: true, retry: false });
+    request.mockReset().mockResolvedValueOnce(reply(billingCustomer({ past_due: true, canceled_at: now })));
+    expect(await deliver('charge.dispute.closed', event)).toEqual({ ok: true, retry: false });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+  });
+
+  it('leaves a later period alone when the money was for an earlier one, and asks a person', async () => {
+    const { deliver, plans } = setup();
+    stripe.invoices.retrieve.mockResolvedValueOnce(stripeInvoice(periodEnd - 30 * day));
+    request.mockResolvedValueOnce(reply(billingCustomer()));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ kind: 'renewal-not-stopped', reason: 'earlier-period' }), 'evt_1');
+    // still in its trial: no payment of this period to take back
+    request.mockReset().mockResolvedValueOnce(reply(billingCustomer({ trial_ends_at: periodEnd })));
+    stripe.invoices.retrieve.mockResolvedValueOnce(stripeInvoice());
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    // no period on the invoice
+    request.mockReset().mockResolvedValueOnce(reply(billingCustomer()));
+    stripe.invoices.retrieve.mockResolvedValueOnce({ id: 'in_1', lines: { data: [] } });
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ reason: 'period-unknown' }), 'evt_1');
     expect(calls().map((c) => c.method)).toEqual(['customers.get']);
   });
 
@@ -124,35 +165,107 @@ describe('AutumnReversals', () => {
     request.mockResolvedValueOnce(reply(billingCustomer())).mockResolvedValueOnce(reply({}, 500));
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
     expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ kind: 'renewal-not-stopped', reason: 'cancel-failed' }), 'evt_1');
+    expect(plans.resolveReview).not.toHaveBeenCalled();
+    // Autumn can't be read at all
+    request.mockReset().mockResolvedValueOnce(reply({}, 500));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
+    // a database failure asks Stripe again too, never throws
+    plans.noteAutumnReversal.mockRejectedValueOnce(new Error('database away'));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
+    request.mockReset().mockResolvedValueOnce(reply(billingCustomer({}, [])));
+    plans.noteReview.mockRejectedValueOnce(new Error('database away'));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
   });
 
-  it('ignores charges that aren’t Autumn customers of ours, and other events', async () => {
-    const { deliver, plans, repository } = setup();
+  it('logs a charge of a deleted Stripe customer for a person, and ignores ones that aren’t ours', async () => {
+    const { deliver, plans, repository, reversals } = setup();
+    const logged = vi.spyOn((reversals as unknown as { logger: { error: () => void } }).logger, 'error').mockImplementation(() => undefined);
+    stripe.customers.retrieve.mockResolvedValueOnce({ id: 'cus_1', deleted: true });
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('Billing review needed'));
     stripe.customers.retrieve.mockResolvedValueOnce({ id: 'cus_1', livemode: false, metadata: {} });
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
     repository.find.mockResolvedValueOnce(null);
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
-    stripe.customers.retrieve.mockResolvedValueOnce({ id: 'cus_1', deleted: true });
-    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
     expect(await deliver('invoice.paid', { object: 'invoice', id: 'in_1' })).toEqual({ ok: true, retry: false });
     // a live event while Autumn is on its test side
-    const body = JSON.stringify({ id: 'evt_2', object: 'event', type: 'charge.refunded', livemode: true, data: { object: charge() } });
-    expect(await setup().reversals.receive(Buffer.from(body), stripe.webhooks.generateTestHeaderString({ payload: body, secret })))
-      .toEqual({ ok: true, retry: false });
-    expect(plans.noteReview).not.toHaveBeenCalled();
+    expect(await deliver('charge.refunded', charge(), true)).toEqual({ ok: true, retry: false });
+    expect(plans.noteAutumnReversal).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('refuses unsigned events, and asks again later when Stripe can’t be read or keys don’t match', async () => {
+  it('works on the live side when both keys are live', async () => {
+    vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_live_fake');
+    vi.stubEnv('OURS_AUTUMN_ALLOW_LIVE', 'true');
+    vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_live_fake');
+    vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', 'true');
+    const { deliver, plans } = setup();
+    stripe.charges.retrieve.mockResolvedValueOnce(charge({ livemode: true, amount_refunded: 500, refunded: false }));
+    stripe.customers.retrieve.mockResolvedValueOnce({ id: 'cus_1', livemode: true, metadata: { autumn_id: org } });
+    stripe.invoicePayments.list.mockResolvedValueOnce({ has_more: false, data: [{ invoice: 'in_1', livemode: true }] });
+    expect(await deliver('charge.refunded', charge(), true)).toEqual({ ok: true, retry: false });
+    expect(plans.noteAutumnReversal).toHaveBeenCalledWith('autumn', expect.objectContaining({ kind: 'partial-refund' }), 'evt_1');
+    // a test event on the live side is ignored
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(plans.noteAutumnReversal).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses unsigned events, and asks again later when it isn’t set up or keys don’t match', async () => {
     const { deliver, reversals, plans } = setup();
     expect(await reversals.receive(Buffer.from('{}'), 't=1,v1=bad')).toEqual({ ok: false, retry: false });
     stripe.charges.retrieve.mockRejectedValueOnce(new Error('Stripe away'));
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
+    const { body, signature } = signed('charge.refunded', charge());
+    vi.stubEnv('OURS_STRIPE_WEBHOOK_SECRET', '');
+    expect(await reversals.receive(body, signature)).toEqual({ ok: false, retry: true });
+    vi.stubEnv('OURS_STRIPE_WEBHOOK_SECRET', secret);
     vi.stubEnv('OURS_STRIPE_SECRET_KEY', 'sk_live_fake');
     vi.stubEnv('OURS_STRIPE_ALLOW_LIVE', 'true');
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
     vi.stubEnv('OURS_BILLING_MODE', 'stripe');
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: false });
-    expect(plans.noteReview).not.toHaveBeenCalled();
+    expect(plans.noteAutumnReversal).not.toHaveBeenCalled();
+  });
+});
+
+describe('PlanRepository.recordAutumnReversal', () => {
+  function setupRepository(created = 1, moved = 0) {
+    const reviews = {
+      createMany: vi.fn().mockResolvedValue({ count: created }),
+      updateMany: vi.fn().mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: moved }).mockResolvedValue({ count: 1 }),
+    };
+    const tx = { organization: { count: vi.fn().mockResolvedValue(1) }, oursBillingReview: reviews };
+    const model = { $transaction: vi.fn((work: (t: typeof tx) => unknown) => work(tx)) };
+    const repository = new PlanRepository({} as never, {} as never, {} as never, { model } as never);
+    return { repository, reviews, tx };
+  }
+  const note = { orgId: org, externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', reason: 'lost', amount: 2900, currency: 'gbp' } as const;
+
+  it('keeps an entry once and brings it up to date as the dispute moves on', async () => {
+    const { repository, reviews } = setupRepository(0, 1);
+    expect(await repository.recordAutumnReversal('autumn', note, 'evt_2')).toEqual({ added: false, moved: true });
+    expect(reviews.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
+    const about = { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1' };
+    expect(reviews.updateMany).toHaveBeenNthCalledWith(1, {
+      where: { ...about, kind: 'dispute', reference: 'dp_1', resolvedAt: null, NOT: { amount: 2900 } }, data: { amount: 2900 },
+    });
+    expect(reviews.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { ...about, kind: 'dispute', reference: 'dp_1', resolvedAt: null, NOT: { reason: 'lost' } }, data: { reason: 'lost' },
+    });
+  });
+
+  it('closes the open dispute entry when the dispute is won, and records nothing for an unknown workspace', async () => {
+    const { repository, reviews, tx } = setupRepository();
+    const when = new Date(now);
+    expect(await repository.recordAutumnReversal('autumn', { ...note, kind: 'dispute-won', reason: 'won' }, 'evt_3', when))
+      .toEqual({ added: true, moved: false });
+    expect(reviews.updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', resolvedAt: null },
+      data: { resolvedAt: when, resolution: 'dispute-won' },
+    });
+    tx.organization.count.mockResolvedValueOnce(0);
+    reviews.createMany.mockClear();
+    expect(await repository.recordAutumnReversal('autumn', note)).toEqual({ added: false, moved: false });
+    expect(reviews.createMany).not.toHaveBeenCalled();
   });
 });

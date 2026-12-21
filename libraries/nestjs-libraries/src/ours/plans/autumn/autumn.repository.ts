@@ -28,8 +28,21 @@ export class AutumnRepository {
   constructor(
     private customers: PrismaRepository<'oursAutumnCustomer'>,
     private outbox: PrismaRepository<'oursUsageOutbox'>,
-    private organisations: PrismaRepository<'organization'>
+    private organisations: PrismaRepository<'organization'>,
+    private reviews: PrismaRepository<'oursBillingReview'>
   ) {}
+
+  // A full refund or a lost dispute still open for review: the plan was set
+  // to end because of it, so it can't simply be kept (autumn/reversals.ts).
+  async reversalHold(organizationId: string) {
+    const count = await this.reviews.model.oursBillingReview.count({
+      where: {
+        organizationId, paymentProvider: 'autumn', resolvedAt: null,
+        OR: [{ kind: 'refund' }, { kind: 'dispute', reason: 'lost' }],
+      },
+    });
+    return count > 0;
+  }
 
   // For a workspace made some other way (an owner invite): same row, later.
   async ensurePending(organizationId: string) {

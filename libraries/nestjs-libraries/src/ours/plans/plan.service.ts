@@ -918,6 +918,17 @@ export class PlanService {
   // OURS (2026-12-18): keeps what a person must look at. A new entry is
   // announced once: in the log, at error level, and by email to the operator
   // when OURS_BILLING_REVIEW_EMAIL names one. Identifiers only.
+  // OURS (2026-12-21): Autumn's refunds and disputes (autumn/reversals.ts):
+  // announced when new, and again when a dispute moves on (to lost, say).
+  async noteAutumnReversal(providerName: string, note: BillingReviewNote, eventId?: string) {
+    const { added, moved } = await this._planRepository.recordAutumnReversal(providerName, note, eventId);
+    if (added || moved) await this.announceReview(providerName, note);
+  }
+
+  async resolveReview(providerName: string, orgId: string, kind: string, reference: string, resolution: string) {
+    await this._planRepository.resolveBillingReview(providerName, orgId, kind, reference, resolution);
+  }
+
   // OURS (2026-12-21): also for Autumn's refunds and disputes (autumn/reversals.ts).
   async noteReview(providerName: string, note: BillingReviewNote, eventId?: string) {
     const added = await this._planRepository.noteBillingReview(providerName, note, eventId);
