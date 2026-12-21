@@ -177,7 +177,9 @@ const CurrentPlan: FC<{
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
   // set to end during the free trial (an account closure that didn't finish)
-  const trialEnding = status === 'canceling' && !!trialEndsAt && remaining > 0;
+  const trialEnding = status === 'canceling' && !!trialEndsAt;
+  // the price: what is being paid, or what can be bought
+  const priced = status === 'active' || status === 'past_due' || (status === 'canceling' && !trialEnding) || data.salesOpen;
 
   const cancel = async () => {
     if (running.current) return;
@@ -213,10 +215,12 @@ const CurrentPlan: FC<{
             {data.channels ? `, with up to ${data.channels} connected channels` : ''}.
           </p>
         </div>
-        <span className="text-[15px]">
-          <span className="text-[24px] font-[600] tabular-nums">{money(data.price.minor, data.price.currency, data.pricing.locale)}</span>
-          {data.pricing.vatRegistered ? ' + VAT a month' : ' a month'}
-        </span>
+        {priced && (
+          <span className="text-[15px]" data-testid="plan-price">
+            <span className="text-[24px] font-[600] tabular-nums">{money(data.price.minor, data.price.currency, data.pricing.locale)}</span>
+            {data.pricing.vatRegistered ? ' + VAT a month' : ' a month'}
+          </span>
+        )}
       </div>
 
       {status === 'setting-up' && (
@@ -274,7 +278,7 @@ const CurrentPlan: FC<{
         <p className="text-[13px] text-textItemBlur">Only an admin of your team can change the plan or see invoices.</p>
       )}
 
-      {!data.salesOpen && (status === 'none' || status === 'trialing') && (
+      {!data.salesOpen && (status === 'none' || status === 'trialing' || trialEnding) && (
         <p className="text-[14px]" data-testid="plan-sales-closed">
           New plans aren’t available right now. We’ll let you know when they are.
         </p>
@@ -338,8 +342,8 @@ const Invoices: FC<{ data: AutumnPlan }> = ({ data }) => (
   </Card>
 );
 
-// returned: 'success' back from paying, 'updated' back from saving a card
-// or the billing page, as the plan screen read them from the address.
+// returned: 'success' back from paying, 'updated' back from the
+// billing page, as the plan screen read them from the address.
 export const AutumnPlanScreen: FC<{
   orgId: string;
   viewerId?: string;

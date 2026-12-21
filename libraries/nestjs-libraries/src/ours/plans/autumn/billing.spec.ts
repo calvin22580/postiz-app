@@ -185,7 +185,7 @@ describe('planState', () => {
     expect(parse({ trial_ends_at: now - day }).status).toBe('active');
     // a trial that is over but still listed: no plan, never "paid"
     for (const over of [{}, { current_period_end: null }, { canceled_at: now - day }]) {
-      expect(parse({ trial_ends_at: now, current_period_end: now, ...over })).toMatchObject({ planId: null, status: 'none', trialEndsAt: null });
+      expect(parse({ trial_ends_at: now, current_period_end: now, ...over })).toMatchObject({ planId: null, status: 'none', trialEndsAt: null, balances: {} });
     }
     const both = [standard({ trial_ends_at: now, current_period_end: now }), standard({ trial_ends_at: null })];
     expect(planState(customer(both) as never, now).status).toBe('active');

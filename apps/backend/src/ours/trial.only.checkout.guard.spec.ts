@@ -128,9 +128,9 @@ describe('TrialOnlyCheckoutGuard', () => {
     expectBlocked(ctx(BillingController, BillingController.prototype.prorate, 'POST'));
   });
 
-  // OURS (2026-12-20): Autumn's checkout and card saving, but not cancelling,
+  // OURS (2026-12-20): Autumn's checkout, but not cancelling,
   // keeping a plan or the billing page.
-  it('closes Autumn checkout and card saving when OURS_TRIAL_ONLY=true', () => {
+  it('closes Autumn checkout when OURS_TRIAL_ONLY=true', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'autumn');
     expect(guard.canActivate(ctx(PlanController, PlanController.prototype.startSubscription, 'POST'))).toBe(true);
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');

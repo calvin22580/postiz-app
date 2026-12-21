@@ -20,7 +20,7 @@ import { stripeClient, STRIPE_REVERSAL_EVENTS } from '../plan.stripe';
 import type { BillingReviewNote } from '../plan.payment';
 import { autumn, autumnKey, STANDARD_PLAN_ID } from './client';
 import { AutumnRepository } from './autumn.repository';
-import { AutumnCustomers, planState } from './customers';
+import { AutumnCustomers, standardPlan } from './customers';
 
 const HOUR = 3_600_000;
 
@@ -180,9 +180,10 @@ export class AutumnReversals {
       invoiceId: reversal.invoiceId, amount: reversal.amount, currency: reversal.currency,
     }, eventId);
     let customer: Awaited<ReturnType<typeof autumn.billingCustomer>>;
+    let sub: ReturnType<typeof standardPlan>;
     try {
       customer = await autumn.billingCustomer(orgId);
-      planState(customer);
+      sub = standardPlan(customer);
     } catch {
       await review('renewal-not-stopped', 'cancel-failed');
       return false;
@@ -195,8 +196,6 @@ export class AutumnReversals {
       await review('unapplied', 'not-a-standard-invoice');
       return true;
     }
-    const sub = customer.subscriptions.find((s) =>
-      s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
     // Already ending, or gone: nothing renews. (A try that timed out may
     // have set it to end: close what that try asked a person.)
     if (!sub || sub.canceled_at != null) return this.stopped(orgId, reference);

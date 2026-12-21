@@ -121,6 +121,7 @@ describe('Autumn plan screen', () => {
     mount();
     expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
     expect(text(screen.getByTestId('plan-trial'))).toContain('channel connections pause. We’ll still try');
+    expect(screen.queryByTestId('plan-price')).toBeNull();
   });
 
   it('offers nothing to buy after the trial while new plans are off, to an admin or anyone else', async () => {
@@ -129,15 +130,17 @@ describe('Autumn plan screen', () => {
       mount();
       expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
       expect(text(screen.getByTestId('plan-none'))).not.toContain('Standard');
+      expect(screen.queryByTestId('plan-price')).toBeNull();
       expect(screen.queryByTestId('plan-start')).toBeNull();
       cleanup();
     }
   });
 
   it('shows a trial that was set to end as a trial, not as a plan that was paid for', async () => {
-    request.mockResolvedValueOnce(reply(plan({ status: 'canceling' })));
+    // on its last day too
+    request.mockResolvedValueOnce(reply(plan({ status: 'canceling', trialEndsAt: '2026-12-20', periodEnd: '2026-12-20' })));
     mount();
-    expect(text(await screen.findByTestId('plan-canceling'))).toBe('Your free trial ends on 03/01/2027 and you won’t be charged.');
+    expect(text(await screen.findByTestId('plan-canceling'))).toBe('Your free trial ends on 20/12/2026 and you won’t be charged.');
     expect(text(screen.getByTestId('plan-current-name'))).toBe('Standard, free trial');
     for (const button of ['plan-resume', 'plan-manage-billing', 'plan-cancel']) expect(screen.queryByTestId(button)).toBeNull();
   });

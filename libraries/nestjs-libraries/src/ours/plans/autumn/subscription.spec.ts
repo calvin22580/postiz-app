@@ -165,7 +165,7 @@ describe('AutumnSubscription.overview', () => {
     request.mockRejectedValue(new Error('offline'));
     for (const status of ['trialing', 'canceling']) {
       const { subscription } = service({ state: 'ready', planId: 'standard', status, trialEndsAt: new Date(now - 1), periodEnd: new Date(now - 1) });
-      expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', current: false });
+      expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', current: false, trialEndsAt: null, periodEnd: null });
     }
   });
 
@@ -310,12 +310,24 @@ describe('AutumnSubscription changes', () => {
     expect(calls()[1].body.cancel_action).toBe('uncancel');
   });
 
+  it('leaves a trial that is set to end alone, up to its last minute', async () => {
+    const { subscription } = service();
+    request.mockImplementation(async () => reply(customer([standard({ canceled_at: now, trial_ends_at: now + 60_000, current_period_end: now + 60_000 })])));
+    await expect(subscription.start(org, true)).rejects.toMatchObject({ message: expect.stringContaining('still running') });
+    await expect(subscription.resume(org, true)).rejects.toMatchObject({ message: expect.stringContaining('ends by itself') });
+    expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'canceling', trialEndsAt: '2026-12-20' });
+    // a plan that was paid for never shows an old trial's date
+    request.mockResolvedValue(reply(customer([standard({ canceled_at: now, trial_ends_at: now - day })])));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'canceling', trialEndsAt: null });
+  });
+
   it('refuses to cancel nothing or resume a plan that is not ending', async () => {
     const { subscription } = service();
     request.mockResolvedValue(reply(customer()));
     await expect(subscription.cancel(org, true)).rejects.toMatchObject({ status: 409 });
     request.mockResolvedValue(reply(customer([standard()])));
-    await expect(subscription.cancel(org, true)).rejects.toMatchObject({ message: expect.stringContaining('nothing to cancel') });
+    await expect(subscription.cancel(org, true)).rejects.toMatchObject({ message: expect.stringContaining('ends by itself') });
     request.mockResolvedValue(reply(customer([paid()])));
     await expect(subscription.resume(org, true)).rejects.toMatchObject({ status: 409 });
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);

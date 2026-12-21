@@ -271,7 +271,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
               </li>
               <li>
                 You can cancel at any time with &quot;Cancel plan&quot; on the
-                Plan page. Your plan then runs to the
+                Plan page, or from &quot;Card and billing details&quot; there
+                if a payment has failed. Your plan then runs to the
                 end of the month you have paid for, and you will not be
                 charged again.
               </li>

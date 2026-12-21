@@ -36,7 +36,8 @@ export type AutumnPlanView = {
   salesOpen: boolean;
   // false: Autumn couldn't be reached, so this is the last saved copy
   current: boolean;
-  // calendar dates (YYYY-MM-DD) in the app's time zone
+  // calendar dates (YYYY-MM-DD) in the app's time zone; trialEndsAt only
+  // while the free trial is running
   trialEndsAt: string | null;
   periodEnd: string | null;
   trialUsed: boolean;
@@ -69,6 +70,10 @@ const savedMethod = (customer: AutumnBillingCustomer) => {
     card: method.card ? { brand: method.card.brand, last4: method.card.last4 } : null,
   };
 };
+// a free trial, also one set to end (an account closure that didn't finish)
+const inTrial = (plan: AutumnPlanState) => plan.status === 'trialing' ||
+  (plan.status === 'canceling' && !!plan.trialEndsAt && +plan.trialEndsAt > Date.now());
+const TRIAL_ENDS = 'Your free trial ends by itself and won’t charge you, so there’s nothing to change.';
 const CHANGED = 'Your payment details have changed. Check them below and try again.';
 
 @Injectable()
@@ -117,7 +122,7 @@ export class AutumnSubscription {
           }
           return reply.payment_url ?? undefined;
         }
-        if (plan.status === 'trialing') throw refused('Your free trial is still running. You can choose Standard when it ends.');
+        if (inTrial(plan)) throw refused('Your free trial is still running. You can choose Standard when it ends.');
         if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
         if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
         throw refused('You already have Standard.');
@@ -129,7 +134,7 @@ export class AutumnSubscription {
   // by itself, with nothing to cancel.
   async cancel(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
-      if (plan.status === 'trialing') throw refused('Your free trial ends by itself and won’t charge you, so there’s nothing to cancel.');
+      if (plan.status === 'trialing') throw refused(TRIAL_ENDS);
       if (plan.status !== 'active') throw refused('There’s no plan to cancel.');
       await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
       return undefined;
@@ -140,6 +145,7 @@ export class AutumnSubscription {
   async resume(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (plan.status !== 'canceling') throw refused('Your plan isn’t set to end.');
+      if (inTrial(plan)) throw refused(TRIAL_ENDS);
       return this.fenced(organizationId, async () => {
         // set to end after a refund or a dispute (autumn/reversals.ts)
         if (await this.repository.reversalHold(organizationId)) {
@@ -254,9 +260,9 @@ export class AutumnSubscription {
     // over since it was saved: shown as ended, as access has it (access.ts)
     const over = ranOut(row, new Date());
     const plan: AutumnPlanState = {
-      planId: over ? null : row.planId, status: over ? 'none' : row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
-      periodEnd: row.periodEnd, currency: row.currency,
-      balances: (row.balances ?? {}) as AutumnPlanState['balances'],
+      planId: over ? null : row.planId, status: over ? 'none' : row.status as AutumnPlanState['status'],
+      trialEndsAt: over ? null : row.trialEndsAt, periodEnd: over ? null : row.periodEnd, currency: row.currency,
+      balances: (over ? {} : row.balances ?? {}) as AutumnPlanState['balances'],
     };
     return { ...this.view(organizationId, canManage, plan.status, plan), current: false, trialUsed: !!row.trialFingerprint };
   }
@@ -279,7 +285,7 @@ export class AutumnSubscription {
       status,
       salesOpen: !trialOnlyMode(),
       current: true,
-      trialEndsAt: day(plan?.trialEndsAt ?? null),
+      trialEndsAt: day(plan && inTrial(plan) ? plan.trialEndsAt : null),
       periodEnd: day(plan?.periodEnd ?? null),
       trialUsed: false,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },

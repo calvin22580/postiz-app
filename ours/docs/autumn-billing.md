@@ -230,7 +230,7 @@ A paid period whose end has passed carries on until Autumn is read again a
 minute later (the daily check), so a renewal is never cut off. A free trial and
 a cancelled plan stop at their end without waiting for that read: neither
 becomes a paid plan by itself. For the same reason a trial that is over but
-that Autumn still lists is read as no plan (`planState`), never as a paid one.
+that Autumn still lists is read as no plan (`standardPlan`), never as a paid one.
 
 Paused means the same as an ended plan before the move: no new posts or
 channels, while posts already waiting still go out and can be edited or
@@ -326,7 +326,9 @@ the test side, 20/12/2026).
 
 To bring the automatic charge back later: a reminder email before the charge,
 a test run with a card that works, new wording in all of those places, and
-then `bill`.
+then `bill`. The code also takes it that a trial never becomes a paid plan by
+itself: `standardPlan` (`customers.ts`) and `ranOut` (`access.ts`) end it at its
+end date, so they would need changing first.
 
 ## Bringing in workspaces from before the move
 
@@ -382,8 +384,8 @@ with Autumn's plan added to each business that would go with the account:
 
   Autumn not answering, or the trial not showing as ending, refuses with "We
   couldn't check billing" and lets the businesses go again. A trial ended
-  this way by a closure that then fails at a later step can be kept again
-  with "Keep my plan".
+  this way by a closure that then fails at a later step simply ends on
+  the day it would have ended anyway.
 - **Before the businesses close**, after upstream's cancellations, Autumn is
   read once more. A plan started in the meantime refuses closure.
 - **While held or closed**, Plan and usage won't start or keep a plan, or
