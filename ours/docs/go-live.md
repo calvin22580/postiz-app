@@ -15,8 +15,8 @@ The live site bills through the old Stripe path in test mode
 | | Item | State on 21/12/2026 |
 |---|---|---|
 | 1 | The rehearsal's fixes are merged (checkout currency, dispute email) | Merged 21/12/2026 (PR 207), not deployed |
-| 2 | **A trial never charges by itself** (PR 213): it ends, and the owner chooses Standard and pays then. The terms, the sign-up form and the site already promise this, so their wording stays | Built, waiting for Calvin. Must be deployed, and pushed to Autumn, before sales open |
-| 2a | **The other public wording is up to date** (below) | Being written. Published with D1 |
+| 2 | **A trial never charges by itself** (PR 213): it ends, and the owner chooses Standard and pays then. The terms, the sign-up form and the site already promise this, so their wording stays | Built, waiting for Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3: a trial keeps the ending it started with |
+| 2a | **The other public wording is up to date** (below) | Being written. Published in D7, once sign-up is open |
 | 3 | The three trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026, the last after 23:02 London |
 | 4 | Calvin has answered the four questions below | Open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
@@ -116,8 +116,9 @@ afterwards, every charge failed with "No such product".
 
 ## B. The live site on the test side (no real money)
 
-0. Push the pricing to Autumn's test side (`pnpm run push` in `ours/autumn`), so
-   its Standard trial says "Revert" too.
+0. Push the pricing to Autumn's test side, so its Standard trial says "Revert"
+   too. In `ours/autumn`: `pnpm run preview` first, which must delete nothing,
+   then `pnpm run push`, which applies without asking.
 1. Check Stripe's test mode lists no Standard subscription from the old path.
    Note which Stripe test account the site uses today: going back needs that
    account's key and webhook secret again, and Stripe shows a key only once.
@@ -139,13 +140,16 @@ afterwards, every charge failed with "No such product".
 4. **Deploy `autumn-test-sales`**: also `OURS_TRIAL_ONLY=false`.
    `AUTUMN_TEST_SALES_CONFIRMED=true pnpm run deploy`. With our own workspace
    only, end its trial in Autumn's test side (cancel immediately, "No refund"),
-   then these three in turn. Between them remove the saved card on "Card and
-   billing details", or the next one charges it without a payment page.
+   then these in turn. Before the last two, remove the saved card on "Card and
+   billing details", or they charge it without a payment page.
    - **pay and refund:** choose Standard and pay with `4242 4242 4242 4242`.
      Autumn's notice is answered 200. Refund it in full: Stripe's notice is
      answered 200, the review email arrives as a `refund`, and the plan is set
      to end. End the subscription in Stripe (Immediately, No refund) and see
      Standard gone in Autumn;
+   - **a saved card:** choose Standard again with that card still saved. The
+     button names the card, and it is charged with no payment page. End it the
+     same way;
    - **two tabs, with a bank check:** open "Choose Standard" in two tabs. Pay in
      one with a card that asks for approval (`4000 0025 0000 3155`), then at once
      press it in the other. Expect one subscription in Stripe. End it the same
@@ -176,8 +180,8 @@ afterwards, every charge failed with "No such product".
 ## D. Open sales to ourselves, then to everyone
 
 1. Publish the terms first: `"paidPlans": true` and today's date in
-   `legal.defaults.json`, with item 2a's wording, as in `stripe-rollout.md`
-   ("Live on", step 4). Run `node ours/site/build-pages.mjs` and commit what it
+   `legal.defaults.json`, as in `stripe-rollout.md` ("Live on", step 4). Not item 2a's
+   wording yet: sign-up is still closed. Run `node ours/site/build-pages.mjs` and commit what it
    changes. Deploy kanosena.com and see the paid-plan section at
    kanosena.com/terms/.
 2. **Deploy `autumn-live-sales`** with sign-up still closed:
@@ -195,7 +199,8 @@ afterwards, every charge failed with "No such product".
    (Immediately, No refund), see Standard gone in Autumn, and close the review
    entry.
 5. **Open sign-up**: `OURS_PUBLIC_TRIALS=true`, `OURS_PUBLIC_TRIAL_CAP=6`
-   (or Calvin's number, named again on the command: question 1),
+   (six is the lowest the app and the gate accept; only a higher number is named
+   again on the command, question 1),
    `OURS_TRIAL_CODE_CAP`, then
    `FIRST_FIVE_CONFIRMED=true AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`.
    It must print `first-five+autumn-live-sales`.
@@ -205,6 +210,8 @@ afterwards, every charge failed with "No such product".
    channel connects, a post goes out. If the answer to question 2 is yes, this
    workspace makes the supervised post on Kanosena's own Page, with Calvin's
    word for the post. If anything is wrong, close sign-up again.
+7. Publish item 2a's wording: merge it, run `node ours/site/build-pages.mjs`,
+   deploy kanosena.com and read the homepage.
 
 Watch daily for the first week:
 
@@ -234,15 +241,15 @@ Watch daily for the first week:
    Standard.
 3. End any subscription of ours in Stripe (Immediately, No refund) and see
    Standard gone in Autumn.
-4. Merge the old `vars` by pull request. If the terms were published in D1, the
-   same pull request puts `"paidPlans": false` back, with the output of
-   `node ours/site/build-pages.mjs`.
+4. Merge the old `vars` by pull request. The same pull request undoes what was
+   published: `"paidPlans": false` if D1 was done, and the old site wording if
+   D7 was, with the output of `node ours/site/build-pages.mjs`.
 5. In one window, back to back: delete `AUTUMN_SECRET_KEY`,
    `OURS_AUTUMN_WEBHOOK_SECRET` and the Autumn lock (`OURS_AUTUMN_LOCK_TEST` in
    B, `OURS_AUTUMN_LOCK_LIVE` in C and D); store the Stripe **test** key and
    webhook secret the site used before B, and `OURS_STANDARD_LOCK_TEST`. Then
-   `pnpm run deploy`. It prints `standard-recognise`. If the terms were
-   published, deploy kanosena.com too.
+   `pnpm run deploy`. It prints `standard-recognise`. If the terms or
+   the wording were published, deploy kanosena.com too.
 6. After the change-over, clear `ours_autumn_customer`, `ours_usage_outbox` and
    our own rows in `ours_billing_review` (deletes data: Calvin's word, and a
    finished backup). Earlier, the running app would only fill them again. Left
@@ -280,6 +287,10 @@ proved:
   Pressing "Choose Standard" just after paying in the other tab wasn't tried:
   it needs Calvin at the Mac, or B4. A double payment would show in Stripe as two
   subscriptions for one customer and could be refunded.
+- **Bringing a workspace from before the move into Autumn** with the trial days it
+  had left. Tested with a stand-in for Autumn only: B3 is the first real one.
+- **Choosing Standard with a card already saved**, which charges it with no
+  payment page. B4.
 - **A card that asks for the bank's approval** (3D Secure), usual in the UK. B4.
 - **The dispute email fix.** It has an automated test but wasn't tried against
   Stripe.
