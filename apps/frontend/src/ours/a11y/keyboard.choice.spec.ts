@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // OURS (2026-12-21): channel circles and custom checkboxes work from the keyboard.
-import { createElement as h } from 'react';
+import { createElement as h, useState } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -100,6 +100,55 @@ describe('keyboardChoice', () => {
     expect(next.style.getPropertyValue('outline-offset')).toBe('2px');
     act(() => previous.focus());
     expect(previous.style.getPropertyValue('outline-offset')).toBe('-2px');
+  });
+
+  it('cancels a held Space, so it never scrolls, but clicks only once', () => {
+    const onClick = vi.fn();
+    render(h(Choice, { checked: false, onClick }));
+    const box = screen.getByRole('checkbox');
+    expect(fireEvent.keyDown(box, { key: ' ' })).toBe(false);
+    // fireEvent returns false when the default (scrolling) was prevented
+    expect(fireEvent.keyDown(box, { key: ' ', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(box, { key: ' ', repeat: true })).toBe(false);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    // keys in a nested control are still left to it
+    expect(fireEvent.keyDown(screen.getByText('inner'), { key: ' ', repeat: true })).toBe(true);
+  });
+
+  it('shows the ring when a choice focused by a click is then used from the keyboard', () => {
+    render(h(Choice, { checked: false, onClick: () => {} }));
+    const box = screen.getByRole('checkbox');
+    // a click focuses it without :focus-visible, so no ring
+    let keyboard = false;
+    box.matches = ((selector: string) => selector === ':focus-visible' && keyboard) as typeof box.matches;
+    act(() => box.focus());
+    expect(box.style.getPropertyValue('outline')).toBe('');
+    // a key press makes the browser show focus (:focus-visible now matches)
+    keyboard = true;
+    fireEvent.keyDown(box, { key: ' ' });
+    expect(box.style.getPropertyValue('outline')).toContain('var(--new-btn-text)');
+    act(() => box.blur());
+    expect(box.style.getPropertyValue('outline')).toBe('');
+  });
+
+  it("gives focus back to the menu's button before a menu action's click removes the action", () => {
+    const Menu = () => {
+      const [open, setOpen] = useState(true);
+      return h('div', null,
+        h('div', { 'data-testid': 'menu-button', ...keyboardButton({ label: 'Channel actions' }) }),
+        open && h('div', {
+          onClick: () => setOpen(false),
+          ...keyboardButton({ label: 'Copy Channel ID', returnTo: () => screen.getByTestId('menu-button') }),
+        }));
+    };
+    render(h(Menu));
+    const action = screen.getByRole('button', { name: 'Copy Channel ID' });
+    act(() => action.focus());
+    act(() => {
+      fireEvent.keyDown(action, { key: 'Enter' });
+    });
+    expect(screen.queryByRole('button', { name: 'Copy Channel ID' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Channel actions' }));
   });
 
   it('announces one-of-a-set choices as pressed buttons, not checkboxes', () => {

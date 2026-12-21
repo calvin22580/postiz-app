@@ -14,13 +14,33 @@ import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isusc
 // enough words to tell two posts apart, short enough to listen to
 const EXCERPT_LENGTH = 40;
 
+// characters as people see them: a letter with its accent, a whole emoji
+// (flags, families and skin tones included). Code points where the browser
+// can't segment text.
+// (Intl.Segmenter is not in this project's TypeScript lib, hence the type.)
+type GraphemeSegmenter = new (
+  locale: undefined,
+  options: { granularity: 'grapheme' }
+) => { segment: (text: string) => Iterable<{ segment: string }> };
+const graphemes = (text: string) => {
+  const Segmenter = (
+    globalThis.Intl as unknown as { Segmenter?: GraphemeSegmenter } | undefined
+  )?.Segmenter;
+  return Segmenter
+    ? Array.from(
+        new Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
+        (part) => part.segment
+      )
+    : Array.from(text);
+};
+
 // the post's text without markup, cut at a word near the limit; counted in
 // characters as people see them, so an emoji or an accent is never split
 export const postExcerpt = (content: string, max = EXCERPT_LENGTH) => {
   const text = stripHtmlValidation('none', content || '', false, true, false)
     .replace(/\s+/g, ' ')
     .trim();
-  const chars = Array.from(text);
+  const chars = graphemes(text);
   if (chars.length <= max) {
     return text;
   }

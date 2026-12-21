@@ -23,48 +23,64 @@ type Options = {
   // draw the ring inside the element, where a parent with overflow hidden
   // would cut off a ring drawn outside it
   inset?: boolean;
-};
-
-const press = (event: KeyboardEvent<Target>) => {
-  // keys pressed in a nested control belong to that control
-  if (event.target !== event.currentTarget || event.repeat) return;
-  if (event.key !== ' ' && event.key !== 'Enter') return;
-  event.preventDefault();
-  const target = event.currentTarget;
-  // an SVG has no click(), so it gets the same click event a mouse would send
-  if ('click' in target) target.click();
-  else target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  // for an action in a menu that its click closes (removing the focused
+  // action): the menu's button, given focus back before the click, so focus
+  // isn't lost with the action and a dialog the action opens returns it there
+  returnTo?: () => Element | null | undefined;
 };
 
 // global.scss removes every outline with !important, so the ring is set inline
 // with the same priority, in the theme's text colour like our captions page.
-const showRing = (inset: boolean) => ({ currentTarget }: FocusEvent<Target>) => {
+const ring = (el: Target, inset: boolean) => {
   let visible = true;
   try {
-    visible = currentTarget.matches(':focus-visible');
+    visible = el.matches(':focus-visible');
   } catch {
     // a browser without :focus-visible shows the ring on every focus
   }
   if (!visible) return;
-  currentTarget.style.setProperty('outline', '2px solid var(--new-btn-text)', 'important');
-  currentTarget.style.setProperty('outline-offset', inset ? '-2px' : '2px', 'important');
+  el.style.setProperty('outline', '2px solid var(--new-btn-text)', 'important');
+  el.style.setProperty('outline-offset', inset ? '-2px' : '2px', 'important');
 };
+
+const showRing = (inset: boolean) => ({ currentTarget }: FocusEvent<Target>) =>
+  ring(currentTarget, inset);
 
 const hideRing = ({ currentTarget }: FocusEvent<Target>) => {
   currentTarget.style.removeProperty('outline');
   currentTarget.style.removeProperty('outline-offset');
 };
 
-const control = (role: 'checkbox' | 'button', { label, disabled, onBlur, inset }: Options) => ({
+const press =
+  ({ inset, returnTo }: Options) =>
+  (event: KeyboardEvent<Target>) => {
+    // keys pressed in a nested control belong to that control
+    if (event.target !== event.currentTarget) return;
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    // also for a held key, so a held Space never scrolls the page or sheet
+    event.preventDefault();
+    const target = event.currentTarget;
+    // focused by a click, then used from the keyboard: the browser now shows
+    // where focus is, and so does the ring
+    ring(target, !!inset);
+    if (event.repeat) return;
+    const back = returnTo?.();
+    if (back instanceof HTMLElement || back instanceof SVGElement) back.focus();
+    // an SVG has no click(), so it gets the same click event a mouse would send
+    if ('click' in target) target.click();
+    else target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  };
+
+const control = (role: 'checkbox' | 'button', options: Options) => ({
   role,
-  tabIndex: disabled ? -1 : 0,
-  ...(label ? { 'aria-label': label } : {}),
-  ...(disabled ? { 'aria-disabled': true, onClick: undefined } : {}),
-  onKeyDown: disabled ? undefined : press,
-  onFocus: showRing(!!inset),
+  tabIndex: options.disabled ? -1 : 0,
+  ...(options.label ? { 'aria-label': options.label } : {}),
+  ...(options.disabled ? { 'aria-disabled': true, onClick: undefined } : {}),
+  onKeyDown: options.disabled ? undefined : press(options),
+  onFocus: showRing(!!options.inset),
   onBlur: (event: FocusEvent<Target>) => {
     hideRing(event);
-    onBlur?.(event);
+    options.onBlur?.(event);
   },
 });
 

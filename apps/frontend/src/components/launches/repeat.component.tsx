@@ -144,7 +144,7 @@ export const RepeatComponent: FC<{
                 props.onChange(Number(p.value));
                 setIsOpen(false);
               }}
-              {...(p.value ? keyboardPressed(repeat === p.value) : keyboardButton())} // OURS (2026-12-21): Tab, Space and Enter pick the interval or cancel
+              {...(p.value ? keyboardPressed(repeat === p.value, { returnTo: () => ref.current?.firstElementChild }) : keyboardButton({ returnTo: () => ref.current?.firstElementChild }))} // OURS (2026-12-21): Tab, Space and Enter pick the interval or cancel, focus back on the opener
               key={p.label}
               className="h-[40px] py-[8px] px-[20px] -mx-[12px] hover:bg-newBgColor"
             >

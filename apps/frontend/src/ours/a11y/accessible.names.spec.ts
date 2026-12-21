@@ -16,6 +16,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock('@gitroom/frontend/components/launches/web3/web3.list', () => ({ web3List: [] }));
+vi.mock('copy-to-clipboard', () => ({ default: vi.fn() }));
 vi.mock('@gitroom/frontend/components/launches/search.posts.modal', () => ({ SearchPostsModal: () => null }));
 vi.mock('@copilotkit/react-textarea', () => ({ CopilotTextarea: () => null }));
 const posted = vi.hoisted(() => ({ bodies: [] as any[] }));
@@ -37,6 +38,7 @@ import { Select } from '@gitroom/react/form/select';
 import { Textarea } from '@gitroom/react/form/textarea';
 import { fieldLabelProps } from './field.label';
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
+import { postExcerpt } from './calendar.card';
 import { DatePicker, DatePickerPanel } from '@gitroom/frontend/components/launches/helpers/date.picker';
 import { newDayjs, setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import EmailNotificationsComponent from '@gitroom/frontend/components/settings/email-notifications.component';
@@ -413,6 +415,18 @@ describe('calendar cards after a rename, and on the phone Month view (R06-002, R
     expect(screen.getByRole('button', { name: /Blue Kiln.*Blue 🌊 مرحبا, Tuesday 22 December, 07:45/ })).toBeTruthy();
   });
 
+  it('counts characters as people see them, so an accent or a whole emoji is never cut', () => {
+    // 40 letters, the last with a combining accent: nothing to cut
+    const accented = 'a'.repeat(39) + 'e\u0301';
+    expect(postExcerpt(accented)).toBe(accented);
+    // a family emoji is one character of seven code points: kept whole
+    const family = 'b'.repeat(38) + ' \u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    expect(postExcerpt(family)).toBe(family);
+    // over the limit, the cut never lands inside a flag
+    const flags = '\u{1F1EC}\u{1F1E7}'.repeat(41);
+    expect(postExcerpt(flags)).toBe('\u{1F1EC}\u{1F1E7}'.repeat(40) + '…');
+  });
+
   it('adds nothing outside the Month view, which reads the card\'s own text', () => {
     renderCards(card(post('p1', '<p>Name check</p>', '2026-12-22T11:40:00.000Z'), 'week', '2026-12-22 11:00:00'));
     expect(screen.queryByTestId('phone-month-post-name')).toBeNull();
@@ -445,6 +459,8 @@ describe('failed posts say so, with the reason (R07-002)', () => {
   it.each(['day', 'week', 'month'])("starts the %s card's name with Failed and the hover's reason", (display) => {
     renderCard(card(post('ERROR', reason), display));
     const button = screen.getByRole('button', { name: /Blue Loom/ });
+    // what a screen reader says (the computed name), not only the page's text
+    expect(screen.getByRole('button', { name: (name) => name.startsWith(`Failed: ${reason} `) })).toBe(button);
     expect(button.textContent!.startsWith(`Failed: ${reason} `)).toBe(true);
     // the same text as the "!" badge's hover
     expect(document.querySelector('[data-tooltip-content]')!.getAttribute('data-tooltip-content')).toBe(reason);
@@ -452,9 +468,11 @@ describe('failed posts say so, with the reason (R07-002)', () => {
 
   it('says it failed when there is no curated reason, ending the sentence once', () => {
     renderCard(card(post('ERROR', null)));
+    expect(screen.getByRole('button', { name: /^Failed: An error occurred while publishing this post\. .*Blue Loom/ })).toBeTruthy();
     expect(screen.getByTestId('failed-post-name').textContent).toBe('Failed: An error occurred while publishing this post. ');
     cleanup();
     renderCard(card(post('ERROR', 'Text is too long')));
+    expect(screen.getByRole('button', { name: /^Failed: Text is too long\. .*Blue Loom/ })).toBeTruthy();
     expect(screen.getByTestId('failed-post-name').textContent).toBe('Failed: Text is too long. ');
   });
 
@@ -507,5 +525,17 @@ describe("a channel's actions menu (R05 review)", () => {
     // with the menu closed, Escape is the sheet's again
     fireEvent.keyDown(dots, { key: 'Escape' });
     expect(sheetEscape).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives focus back to the dots when an action chosen from the keyboard closes the menu', async () => {
+    render(h(CalendarContext.Provider, { value: { integrations, reloadCalendarView: vi.fn() } as any,
+      children: menu('i1') }));
+    const dots = screen.getByRole('button', { name: 'Channel actions: Kite A' });
+    act(() => { fireEvent.keyDown(dots, { key: 'Enter' }); });
+    const copyId = screen.getByRole('button', { name: /Copy Channel ID/ });
+    act(() => copyId.focus());
+    await act(async () => { fireEvent.keyDown(copyId, { key: 'Enter' }); });
+    expect(screen.queryByRole('button', { name: /Copy Channel ID/ })).toBeNull();
+    expect(document.activeElement).toBe(dots);
   });
 });

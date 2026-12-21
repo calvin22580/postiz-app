@@ -130,6 +130,7 @@ export const Component: FC<{
         closeModalFunction();
       }
     },
+    { enableOnFormTags: ['select'] }, // OURS (2026-12-21): Escape from a focused select (the Time Table's Hour and Minutes) closes the modal too, as before QA R03-006
     [isLast, closeModalFunction]
   );
 
@@ -224,7 +225,7 @@ export const Component: FC<{
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center">
-                <div className="text-[24px] mobile:text-[20px] mobile:pe-[28px] font-[600] flex-1">
+                <div className="text-[24px] mobile:text-[20px] mobile:pe-[28px] font-[600] flex-1" data-ours-modal-title>{/* OURS (2026-12-21): the dialog's name (OursModalFocus links it) */}
                   {modal.title}
                 </div>
                 {typeof modal.withCloseButton === 'undefined' ||

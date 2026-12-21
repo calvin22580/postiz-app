@@ -282,9 +282,24 @@ describe('Repeat Post (R04-006)', () => {
     render(h(RepeatComponent, { repeat: 7, onChange }));
     act(() => { fireEvent.keyDown(screen.getByRole('button', { name: /Repeat Post Every/ }), { key: 'Enter' }); });
     expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('true');
-    act(() => { fireEvent.keyDown(screen.getByRole('button', { name: 'Month' }), { key: 'Enter' }); });
+    const month = screen.getByRole('button', { name: 'Month' });
+    act(() => month.focus());
+    act(() => { fireEvent.keyDown(month, { key: 'Enter' }); });
     expect(onChange).toHaveBeenCalledWith(30);
     expect(screen.queryByRole('button', { name: 'Month' })).toBeNull();
+    // the picked interval closed the menu: focus is back on its opener
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Repeat Post Every/ }));
+  });
+
+  it('gives focus back to the opener after Cancel too', () => {
+    render(h(RepeatComponent, { repeat: 7, onChange: vi.fn() }));
+    const opener = screen.getByRole('button', { name: /Repeat Post Every/ });
+    act(() => { fireEvent.keyDown(opener, { key: 'Enter' }); });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    act(() => cancel.focus());
+    act(() => { fireEvent.keyDown(cancel, { key: 'Enter' }); });
+    expect(screen.queryByRole('button', { name: 'Week' })).toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 });
 

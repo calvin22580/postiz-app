@@ -455,7 +455,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={createPost(findIntegration!)}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div>
                 <svg
@@ -479,7 +479,7 @@ export const Menu: FC<{
           <div
             className="flex gap-[12px] items-center py-[8px] px-[10px]"
             onClick={copyChannelId(findIntegration)}
-            {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+            {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
           >
             <div>
               <svg
@@ -509,7 +509,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={suggestReconnect}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div className="w-[18px] h-[18px] rounded-full bg-amber-600 text-white font-bold text-[11px] flex justify-center items-center">
                 ↻
@@ -525,7 +525,7 @@ export const Menu: FC<{
               <div
                 className="flex gap-[12px] items-center py-[8px] px-[10px]"
                 onClick={refreshChannel(findIntegration!)}
-                {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+                {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
               >
                 <div>
                   <svg
@@ -550,7 +550,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={updateCredentials}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div>
                 <svg
@@ -575,7 +575,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={additionalSettings}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div>
                 <svg
@@ -600,7 +600,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={changeBotPicture}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div>
                 <svg
@@ -630,7 +630,7 @@ export const Menu: FC<{
           <div
             className="flex gap-[12px] items-center py-[8px] px-[10px]"
             onClick={renameChannel}
-            {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+            {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
           >
             <div>
               <svg
@@ -654,7 +654,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={resetChannelName}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div>
                 <svg
@@ -678,7 +678,7 @@ export const Menu: FC<{
           <div
             className="flex gap-[12px] items-center py-[8px] px-[10px]"
             onClick={addToCustomer}
-            {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+            {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
           >
             <div>
               <svg
@@ -701,7 +701,7 @@ export const Menu: FC<{
           <div
             className="flex gap-[12px] items-center py-[8px] px-[10px]"
             onClick={editTimeTable}
-            {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+            {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
           >
             <div>
               <svg
@@ -725,7 +725,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={enableChannel}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div>
                 <svg
@@ -751,7 +751,7 @@ export const Menu: FC<{
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"
               onClick={disableChannel}
-              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+              {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
             >
               <div>
                 <svg
@@ -776,7 +776,7 @@ export const Menu: FC<{
           <div
             className="flex gap-[12px] items-center py-[8px] px-[10px]"
             onClick={deleteChannel}
-            {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it
+            {...keyboardButton({ returnTo: () => ref.current?.firstElementChild })} // OURS (2026-12-21): reachable with Tab, Space or Enter chooses it, focus back on the menu's button
           >
             <div>
               <svg

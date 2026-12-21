@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModalManager, useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { DatePicker } from '@gitroom/frontend/components/launches/helpers/date.picker';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
+import { tabbable, useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus';
 
 let modals: ReturnType<typeof useModals>;
 const Grab = () => {
@@ -48,6 +48,46 @@ describe('dialogs (R05-011)', () => {
     await open(h('p', null, 'Add Channel'), { askClose: false });
     // global.scss removes every outline, a ring is a box shadow
     expect(screen.getByRole('button', { name: 'Close' }).className).toContain('focus-visible:ring-2');
+  });
+
+  it('names each dialog after its visible title, also when one is stacked on another', async () => {
+    await open(h('p', null, 'Kite A'), { askClose: false, title: 'Rename channel' });
+    expect(screen.getByRole('dialog', { name: 'Rename channel' })).toBeTruthy();
+    await act(() => modals.openModal({ id: 'confirm', title: 'Are you sure?', children: h('p', null, 'Rename it?') }));
+    expect(screen.getByRole('dialog', { name: 'Are you sure?' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Rename channel', hidden: true })).toBeTruthy();
+    // the name is the visible title itself, not a copy of it
+    const title = document.getElementById(screen.getByRole('dialog', { name: 'Are you sure?' }).getAttribute('aria-labelledby')!)!;
+    expect(title.textContent).toBe('Are you sure?');
+  });
+
+  it('names a dialog without the title line after its heading, or as a dialog', async () => {
+    await open(h('h2', null, 'Edit post'), { askClose: false, title: undefined, removeLayout: true });
+    expect(screen.getByRole('dialog', { name: 'Edit post' })).toBeTruthy();
+    act(() => modals.closeAll());
+    await open(h('p', null, 'Channel preferences'), { askClose: false, title: undefined });
+    expect(screen.getByRole('dialog', { name: 'Dialog' })).toBeTruthy();
+  });
+
+  // the Time Table's Hour and Minutes are selects; its own Escape listener
+  // was removed so Escape asks once, through the modal
+  it('closes through the modal on Escape from a focused select', async () => {
+    await open(h('select', { 'aria-label': 'Hour' }, h('option', null, '09')), { askClose: false, title: 'Time Table' });
+    const hour = screen.getByRole('combobox', { name: 'Hour' });
+    act(() => hour.focus());
+    await act(async () => { fireEvent.keyDown(hour, { key: 'Escape', code: 'Escape' }); });
+    await tick();
+    expect(screen.queryByRole('combobox', { name: 'Hour' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('still leaves Escape in a text field alone', async () => {
+    await open(h('input', { 'aria-label': 'Name' }), { askClose: false, title: 'Rename channel' });
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    act(() => name.focus());
+    await act(async () => { fireEvent.keyDown(name, { key: 'Escape', code: 'Escape' }); });
+    await tick();
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeTruthy();
   });
 });
 
@@ -101,9 +141,13 @@ describe('the desktop date picker in Create Post (R05-007)', () => {
     await tick();
     const picker = screen.getByRole('dialog', { name: 'Date and time' });
     const close = within(picker).getByText('Close');
-    close.focus();
-    fireEvent.keyDown(close, { key: 'Tab', code: 'Tab' });
-    expect(picker.contains(active())).toBe(true);
+    // Close is the picker's last control: Tab wraps to its first
+    const items = tabbable(picker);
+    expect(items[items.length - 1]).toBe(close.closest('button'));
+    act(() => close.closest('button')!.focus());
+    fireEvent.keyDown(active(), { key: 'Tab', code: 'Tab' });
+    expect(active()).toBe(items[0]);
+    expect(active()).not.toBe(close.closest('button'));
     close.focus();
     await act(async () => fireEvent.click(close));
     await tick();

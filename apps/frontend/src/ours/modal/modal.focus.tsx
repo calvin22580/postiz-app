@@ -5,7 +5,9 @@
 // siblings of our hidden marker are the modal roots, topmost last.
 //
 // When a modal opens, focus moves to its root (a tabIndex -1 dialog) unless
-// something inside it already took focus. Tab and Shift+Tab wrap inside the
+// something inside it already took focus. Each root is named by its visible
+// title (upstream's modal marks it `data-ours-modal-title`), or, for a modal
+// without one (removeLayout, or no title), by its first heading, or "Dialog". Tab and Shift+Tab wrap inside the
 // topmost modal. When a modal closes, focus returns to the element that had
 // it when the modal opened. Escape is left to upstream: its modal asks
 // "Are you sure?" first wherever closing could lose work.
@@ -30,6 +32,7 @@
 // focus that a mouse or touch press caused, so mouse behaviour is the same as
 // upstream's.
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 const focusable = [
   'a[href]',
@@ -335,7 +338,33 @@ export const moveFocus = (
 type Open = { root: HTMLElement; opener: HTMLElement | null };
 type Sheet = { layer: HTMLElement; opener: HTMLElement | null };
 
+// Names a modal root (role dialog) after its visible title: upstream's title
+// line, else the first heading inside it, through aria-labelledby, so the name
+// follows the title as it changes. A modal with neither gets `fallback`. The
+// title nearest the root wins, so a dialog stacked on top is named by its own.
+let titleIds = 0;
+export const nameDialog = (root: HTMLElement, fallback: string) => {
+  const title = [
+    ...Array.from(root.querySelectorAll<HTMLElement>('[data-ours-modal-title]')),
+    ...Array.from(root.querySelectorAll<HTMLElement>('h1, h2, h3, [role="heading"]')),
+  ].find((el) => el.textContent?.trim());
+  if (title) {
+    if (!title.id) title.id = `ours-dialog-title-${++titleIds}`;
+    if (root.getAttribute('aria-labelledby') !== title.id) {
+      root.setAttribute('aria-labelledby', title.id);
+    }
+    root.removeAttribute('aria-label');
+    return;
+  }
+  root.removeAttribute('aria-labelledby');
+  if (root.getAttribute('aria-label') !== fallback) {
+    root.setAttribute('aria-label', fallback);
+  }
+};
+
 export const OursModalFocus = ({ count }: { count: number }) => {
+  const t = useT();
+  const unnamed = t('dialog', 'Dialog');
   const marker = useRef<HTMLSpanElement>(null);
   const open = useRef<Open[]>([]);
   const lastInside = useRef(new WeakMap<HTMLElement, HTMLElement>());
@@ -441,6 +470,8 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       root.style.outline = 'none';
       kept.push({ root, opener: opener() });
     }
+    // every render, so a title that changes or loads later names it again
+    for (const r of roots) nameDialog(r, unnamed);
     // keep the list in on-screen order (the order upstream renders them)
     open.current = roots
       .map((r) => kept.find((m) => m.root === r))
@@ -453,7 +484,11 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       watched.current = null;
       const Observer = doc.defaultView?.MutationObserver;
       if (root && Observer) {
-        const observer = new Observer(checkSheet);
+        const observer = new Observer(() => {
+          // a title drawn after the modal opened (content that loads)
+          nameDialog(root, unnamed);
+          checkSheet();
+        });
         // a panel that becomes a sheet (or stops being one) without mounting
         // changes only its aria-modal
         observer.observe(root, {
