@@ -150,6 +150,27 @@ describe('Calendar retry', () => {
     expect(retry).toEqual(initial);
   });
 
+  it.each(['together', 'split'] as const)('treats a sign-out on a %s save as refused, asks nothing more and lets the owner retry', async mode => {
+    // The auth middleware refuses a 401 before any channel is written, with an empty body.
+    const ui = editor();
+    const signedOut = () => new Response(null, { status: 401, headers: { logout: 'true' } });
+    if (mode === 'split') request.mockResolvedValueOnce(success('first'));
+    request.mockResolvedValueOnce(signedOut());
+    expect(await ui.save(input(), mode === 'split' ? split : () => 'schedule')).toBe(false);
+    expect(ui.refresh).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledOnce();
+    expect(toast.mock.calls[0][0]).toMatch(/^You’ve been signed out, so these changes weren’t saved\./);
+    expect(toast.mock.calls[0][0]).not.toContain('may already be saved');
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).not.toContain('Unconfirmed');
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    request.mockResolvedValueOnce(success(...(mode === 'split' ? ['second'] : ['first', 'second'])));
+    expect(await ui.save(input(), mode === 'split' ? split : () => 'schedule')).toBe(true);
+    expect(writes()).toHaveLength(mode === 'split' ? 3 : 2);
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('keeps a new pair linked on retry and accepts complete receipts in either order', async () => {
     const ui = editor({ integration: '', posts: [] });
     request.mockResolvedValueOnce(failure(503)).mockResolvedValueOnce(success('second', 'first'));

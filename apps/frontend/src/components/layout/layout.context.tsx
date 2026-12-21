@@ -59,6 +59,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
         setCookie('auth', '', -10);
         setCookie('showorg', '', -10);
         setCookie('impersonate', '', -10);
+        if (await stayWithUnsavedText(decision.open)) return true; // OURS (2026-12-21): the same question when NOT_SECURED is set
         window.location.href = '/';
         return true;
       }

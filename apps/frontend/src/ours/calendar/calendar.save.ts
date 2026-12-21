@@ -94,10 +94,13 @@ export async function sendChannels(
       }
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.
-      const refused = channels.length === 1 && [400, 401, 402, 403, 404, 422].includes(response.status);
+      // A 401 comes from the auth middleware, before any channel is written.
+      const signedOut = response.status === 401;
+      const refused = signedOut || (channels.length === 1 && [400, 402, 403, 404, 422].includes(response.status));
       return {
         status: refused ? 'refused' : 'uncertain',
         message: typeof result?.message === 'string' ? result.message : '',
+        signedOut,
       } as const;
     }
     // A resolved request can return [] instead of the expected receipts.

@@ -8,10 +8,12 @@ import { ReactNode, useRef, useState } from 'react';
 import { Button } from '@gitroom/react/form/button';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { decisionModalEmitter } from '@gitroom/frontend/components/layout/new-modal';
 
 type EditorValues = {
   global: { content: string }[];
-  internal: { integration: { name: string }; integrationValue: { content: string }[] }[];
+  internal: { integration: { id: string; name: string }; integrationValue: { content: string }[] }[];
+  selectedIntegrations: { integration: { id: string } }[];
 };
 
 type Inform = (options: {
@@ -21,12 +23,21 @@ type Inform = (options: {
 const plain = (content: string) =>
   stripHtmlValidation('normal', content || '', false, true).trim();
 
-// The words in the open editor as plain text: the shared post and its
-// replies, then any channel's own version, named. Empty when nothing is typed
+// The words the open editor would save, as plain text: the shared post and
+// its replies, then each selected channel's own version, named. A selected
+// channel with its own values uses them instead of the shared ones (as in
+// high.order.provider), so the shared text shows only while a selected
+// channel uses it, or before any channel is chosen. Versions kept for
+// channels that were deselected are left out. Empty when nothing is typed
 // (the editor is closed, or only holds its blank first value).
-export function unsavedText({ global, internal }: EditorValues) {
-  const parts = global.map((value) => plain(value.content)).filter(Boolean);
-  for (const { integration, integrationValue } of internal) {
+export function unsavedText({ global, internal, selectedIntegrations }: EditorValues) {
+  const own = selectedIntegrations.flatMap(({ integration }) =>
+    internal.filter((item) => item.integration.id === integration.id && item.integrationValue.length)
+  );
+  const parts = own.length < selectedIntegrations.length || !selectedIntegrations.length
+    ? global.map((value) => plain(value.content)).filter(Boolean)
+    : [];
+  for (const { integration, integrationValue } of own) {
     const text = integrationValue.map((value) => plain(value.content)).filter(Boolean);
     if (text.length) parts.push(`${integration.name}:\n${text.join('\n\n')}`);
   }
@@ -49,7 +60,7 @@ const SignedOutText = ({ text }: { text: string }) => {
   return (
     <div className="flex flex-col gap-[12px]">
       <div>
-        Your post hasn’t been saved. Copy your text, then sign in again and paste it into a new post.
+        Your latest changes in the editor haven’t been saved. Copy your text before you sign in again.
       </div>
       <textarea
         ref={box}
@@ -78,12 +89,18 @@ const SignedOutText = ({ text }: { text: string }) => {
 // Several requests can fail together. They share one question.
 let asking: Promise<boolean> | null = null;
 
+// The dialog shows only where a modal manager is mounted (MantineWrapper,
+// which also listens for decisions). The browser extension's editor page has
+// none, so there the old redirect to sign-in stays.
+const canAsk = () => decisionModalEmitter.listenerCount('open') > 0;
+
 // True when the owner chose to stay with their text, so the caller must not
-// send them to sign-in. False when there is no text, or they chose to sign in.
+// send them to sign-in. False when there is no text, nowhere to ask, or they
+// chose to sign in.
 export function stayWithUnsavedText(open: Inform) {
   if (asking) return asking;
   const text = unsavedText(useLaunchStore.getState());
-  if (!text) return Promise.resolve(false);
+  if (!text || !canAsk()) return Promise.resolve(false);
   asking = open({
     title: 'You’ve been signed out',
     description: <SignedOutText text={text} />,
