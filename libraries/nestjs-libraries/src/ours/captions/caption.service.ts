@@ -478,7 +478,8 @@ export class CaptionService {
         .filter((i) => !i.disabled && !i.inBetweenSteps && !i.refreshNeeded)
         .map((i) => ({
           id: i.id,
-          name: i.name,
+          // the name the owner sees in the calendar: a rename wins
+          name: i.customName || i.name,
           picture: i.picture,
           identifier: i.providerIdentifier,
           platform: platformForProvider(i.providerIdentifier)?.key || null,
