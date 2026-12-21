@@ -4,7 +4,7 @@
 import { createElement as h } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { focusOnOpen, keyboardButton } from './keyboard.choice';
+import { keyboardButton } from './keyboard.choice';
 
 const modals = vi.hoisted(() => ({ openModal: vi.fn(), closeAll: vi.fn(), closeCurrent: vi.fn() }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => modals }));
@@ -71,29 +71,37 @@ describe('icons and sheets', () => {
     expect(onClick).toHaveBeenCalledTimes(2);
   });
 
-  it('moves focus into a sheet when it opens and back to its opener when it closes', () => {
+  it('moves focus into a sheet on a page when it opens and back to its opener when it closes', async () => {
+    // the calendar's phone filters: a sheet with no modal around it
     const Page = ({ open }: { open: boolean }) =>
       h('div', null,
-        h('button', { type: 'button' }, 'Settings'),
-        open && h('div', { ref: focusOnOpen }, h('div', keyboardButton({ label: 'Close' })), h('button', null, 'Done')));
+        h('button', { type: 'button' }, 'Filters'),
+        open && h(BottomSheet, { title: 'Select Channels', onClose: () => {} }, h('button', null, 'Done')));
     const { rerender } = render(h(Page, { open: false }));
-    const opener = screen.getByRole('button', { name: 'Settings' });
+    const opener = screen.getByRole('button', { name: 'Filters' });
     act(() => opener.focus());
     rerender(h(Page, { open: true }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+    // the sheet's Close loads its translation first
+    expect(document.activeElement).toBe(await screen.findByRole('dialog', { name: 'Select Channels' }));
+    // a re-render while it is open keeps focus where it is
+    act(() => screen.getByRole('button', { name: 'Done' }).focus());
+    rerender(h(Page, { open: true }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }));
     rerender(h(Page, { open: false }));
     expect(document.activeElement).toBe(opener);
   });
 
-  it('starts Tab in the phone settings sheet and reaches every row and Close (R04-006)', () => {
+  it('starts Tab in the phone settings sheet and reaches every row and Close (R04-006)', async () => {
     const onClose = vi.fn();
     const tag = vi.fn();
     render(h(BottomSheet, { title: 'Settings', onClose, children: [
       h(BottomSheetRow, { key: 'tag', icon: null, label: 'Add Tag', onClick: tag }),
       h(BottomSheetRow, { key: 'repeat', icon: null, label: 'Repeat Post', onClick: () => {} }),
     ] }));
-    const close = screen.getByRole('button', { name: 'Close' });
-    expect(document.activeElement).toBe(close);
+    const close = await screen.findByRole('button', { name: 'Close' });
+    // focus starts on the sheet itself, so the next Tab is its Close
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Settings' }));
+    expect(close.tabIndex).toBe(0);
     expect(screen.getByRole('button', { name: 'Add Tag' }).tabIndex).toBe(0);
     expect(screen.getByRole('button', { name: 'Repeat Post' }).tabIndex).toBe(0);
     fireEvent.keyDown(screen.getByRole('button', { name: 'Add Tag' }), { key: 'Enter' });

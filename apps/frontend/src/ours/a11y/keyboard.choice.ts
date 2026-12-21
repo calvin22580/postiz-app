@@ -73,18 +73,3 @@ export const keyboardChoice = (checked: boolean, options: Options = {}) => ({
 
 // an action drawn as a div or an icon
 export const keyboardButton = (options: Options = {}) => control('button', options);
-
-// a sheet drawn with divs: its ref moves focus to its first control when it
-// opens, so Tab starts inside it rather than behind the backdrop, and back to
-// the control that opened it when it closes (React 19 runs the returned cleanup).
-// A pointer user sees no change: a focus that follows a tap shows no ring.
-export const focusOnOpen = (sheet: HTMLElement | null) => {
-  if (!sheet) return;
-  const opener = document.activeElement;
-  sheet
-    .querySelector<HTMLElement>('button:not([disabled]), input, [tabindex="0"]')
-    ?.focus();
-  return () => {
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-  };
-};

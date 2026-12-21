@@ -6,7 +6,8 @@ import {
   CloseIcon,
 } from '@gitroom/frontend/components/ui/icons';
 import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
-import { focusOnOpen, keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable sheet controls
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable sheet controls
+import { oursSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): sheets take focus and close on Escape
 
 export const BottomSheetHeader: FC<{
   title: ReactNode;
@@ -65,12 +66,12 @@ export const BottomSheet: FC<{
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[600] flex flex-col justify-end">
+    <div className="fixed inset-0 z-[600] flex flex-col justify-end" {...oursSheetProps(title, onClose)}>{/* OURS (2026-12-21): sheets take focus and close on Escape */}
       <div
         onClick={onClose}
         className="absolute inset-0 bg-popup backdrop-blur-[8px] animate-fadeIn touch-none"
       />
-      <div ref={focusOnOpen} /* OURS (2026-12-21): Tab starts inside the sheet */ className="relative max-h-[90%] flex flex-col bg-newBgColorInner rounded-t-[24px] pt-[8px] pb-[24px] animate-fade">
+      <div className="relative max-h-[90%] flex flex-col bg-newBgColorInner rounded-t-[24px] pt-[8px] pb-[24px] animate-fade">
         <BottomSheetHeader title={title} onClose={onClose} />
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-[16px] scrollbar scrollbar-thumb-newColColor scrollbar-track-newBgColorInner">
           {children}

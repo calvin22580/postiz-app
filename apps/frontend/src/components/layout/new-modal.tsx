@@ -15,6 +15,7 @@ import { Button } from '@gitroom/react/form/button';
 import { useHotkeys } from 'react-hotkeys-hook';
 import clsx from 'clsx';
 import { EventEmitter } from 'events';
+import { OursModalFocus } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): keyboard focus in modals
 
 interface OpenModalInterface {
   title?: any;
@@ -295,6 +296,7 @@ export const ModalManagerInner: FC = () => {
   return (
     <>
       <style>{`body, html { overflow: hidden !important; }`}</style>
+      <OursModalFocus count={modalManager.length} />{/* OURS (2026-12-21): keyboard focus in modals */}
       {modalManager.map((modal, index) => (
         <Component
           isLast={modalManager.length - 1 === index}
