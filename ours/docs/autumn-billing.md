@@ -327,8 +327,8 @@ workspace nobody uses is never brought in and never billed.
 | None (an owner invite, or never opened) | Standard's own 14-day free trial, with the one-trial-per-address rule |
 | Free trial, still running | Standard with a no-card free trial of the days it had left, rounded up, at most 14. Kept even if the address had another trial, since it was already given (only this workspace's own trial in Autumn counts); the address is recorded so it gets no further one |
 | Free trial, over | No plan (paused, "Choose Standard"). No new trial; the address is recorded |
-| A paid plan, a hosted pilot, or any trace of a payment provider (a payment id, a billing decision applied) | Left for a person. It keeps the plan it had and is named in the start-up report |
-| Closed, or being closed | Left alone and not reported |
+| A paid plan, a hosted pilot, any trace of a payment provider (a payment id, a billing decision applied), or an account closure under way | Left for a person. It keeps the plan it had and is named in the start-up report |
+| Closed | Left alone and not reported |
 
 The scheduler sandbox workspace (`OURS_SCHEDULER_AUTUMN*`) is never brought in.
 
