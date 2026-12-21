@@ -323,16 +323,42 @@ describe('PerformanceService', () => {
     // p1 timed out and is marked checked; p2 (same platform) waits; p3 is asked
     expect(posts.checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['p1', 'p3']);
     expect(repo.markChecked).toHaveBeenCalledWith('org-1', 'd1', 'p1');
+    // while p1's call is still open, facebook is left alone on the next visit
+    await service.collect('org-1', NOW);
+    expect(posts.checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['p1', 'p3', 'p3']);
     late(simulatedAnalytics('p1', '2026-12-01'));
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
     expect(repo.saveResult).not.toHaveBeenCalledWith('org-1', 'd1', 'p1', expect.anything());
+    // once it ends, facebook is asked again (this test's results never
+    // change, so every post is still due)
+    await service.collect('org-1', NOW);
+    expect(posts.checkPostAnalytics.mock.calls.slice(3).map((c) => c[1])).toEqual(['p1', 'p2', 'p3']);
+  });
+
+  it('ignores a platform call that fails after it was given up on', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { service, posts } = make([approved(1)]);
+    let fail!: (e: Error) => void;
+    posts.checkPostAnalytics.mockImplementationOnce(() => new Promise((_r, reject) => (fail = reject)));
+    const run = service.collect('org-1', NOW);
+    await vi.advanceTimersByTimeAsync(30 * 1000);
+    await run;
+    fail(new Error('socket hang up'));
+    await vi.advanceTimersByTimeAsync(0);
+    await service.collect('org-1', NOW);
+    expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(2);
   });
 
   describe('the results screen', () => {
     // these use the real clock, so the posts are two days before today
     const recent = (i: number) => ({ ...approved(i), scheduledFor: new Date(Date.now() - 2 * 24 * HOUR) });
+    // every slow check is answered before the next test, so no timer is left
+    const unanswered: ((v: unknown) => void)[] = [];
+    afterEach(() => {
+      unanswered.splice(0).forEach((resolve) => resolve({ missing: true }));
+    });
     const slow = (posts: { checkPostAnalytics: ReturnType<typeof vi.fn> }) => {
-      const pending: ((v: unknown) => void)[] = [];
+      const pending: ((v: unknown) => void)[] = unanswered;
       posts.checkPostAnalytics.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
       return { pending };
     };
