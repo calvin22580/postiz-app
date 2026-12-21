@@ -221,6 +221,8 @@ describe('PerformanceService', () => {
   };
   afterEach(() => {
     delete process.env.SANDBOX_CHANNEL_ENABLED;
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('doesn’t ask about posts deleted, back in drafts or failed in the calendar', async () => {
@@ -309,18 +311,34 @@ describe('PerformanceService', () => {
     expect(posts.checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['p1', 'p2']);
   });
 
+  it('gives up on a platform that does not answer in 30 seconds, ignores its late answer and moves on', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const on = (i: number, platform: string) => ({ ...approved(i), platform });
+    const { service, repo, posts } = make([on(1, 'facebook'), on(2, 'facebook'), on(3, 'linkedin')]);
+    let late!: (v: unknown) => void;
+    posts.checkPostAnalytics.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)));
+    const run = service.collect('org-1', NOW);
+    await vi.advanceTimersByTimeAsync(30 * 1000);
+    await run;
+    // p1 timed out and is marked checked; p2 (same platform) waits; p3 is asked
+    expect(posts.checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['p1', 'p3']);
+    expect(repo.markChecked).toHaveBeenCalledWith('org-1', 'd1', 'p1');
+    late(simulatedAnalytics('p1', '2026-12-01'));
+    await Promise.resolve();
+    expect(repo.saveResult).not.toHaveBeenCalledWith('org-1', 'd1', 'p1', expect.anything());
+  });
+
   describe('the results screen', () => {
+    // these use the real clock, so the posts are two days before today
+    const recent = (i: number) => ({ ...approved(i), scheduledFor: new Date(Date.now() - 2 * 24 * HOUR) });
     const slow = (posts: { checkPostAnalytics: ReturnType<typeof vi.fn> }) => {
       const pending: ((v: unknown) => void)[] = [];
-      const failing: ((e: Error) => void)[] = [];
-      posts.checkPostAnalytics.mockImplementation(
-        () => new Promise((resolve, reject) => { pending.push(resolve); failing.push(reject); })
-      );
-      return { pending, failing };
+      posts.checkPostAnalytics.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+      return { pending };
     };
 
     it('answers straight away when the checks are quick, with the new numbers', async () => {
-      const { service, repo } = make([approved(1)]);
+      const { service, repo } = make([recent(1)]);
       repo.saveResult.mockImplementation(async () => {
         repo.results.mockResolvedValue([measured(1, true)] as never);
       });
@@ -331,7 +349,7 @@ describe('PerformanceService', () => {
     });
 
     it('answers after a short wait while slow checks finish in the background, one round per organisation', async () => {
-      const { service, repo, posts } = make([approved(1)]);
+      const { service, repo, posts } = make([recent(1)]);
       const { pending } = slow(posts);
       const [a, b] = await Promise.all([service.overview('org-1', 20), service.overview('org-1', 20)]);
       expect(a).toMatchObject({ approvedPosts: 1 });
@@ -352,7 +370,7 @@ describe('PerformanceService', () => {
 
     it('logs a round that fails after the screen has answered, and starts afresh next time', async () => {
       const errors = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-      const { service, repo, posts } = make([approved(1)]);
+      const { service, repo, posts } = make([recent(1)]);
       let fail!: (e: Error) => void;
       // the round's own read fails late; the summary's read works
       repo.approvedPosts.mockImplementationOnce(() => new Promise((_r, reject) => (fail = reject)));
@@ -366,18 +384,23 @@ describe('PerformanceService', () => {
       errors.mockRestore();
     });
 
-    it('stops waiting for a round that never ends after two minutes', async () => {
-      const { service, posts } = make([approved(1)]);
-      slow(posts);
-      const clock = vi.spyOn(Date, 'now');
-      clock.mockReturnValue(NOW);
+    it('stops waiting for a round that never ends after two minutes, and the old round cannot end the new one', async () => {
+      const { service, repo, posts } = make([recent(1)]);
+      const { pending } = slow(posts);
+      const t0 = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(t0);
       await service.overview('org-1', 5);
-      clock.mockReturnValue(NOW + 119 * 1000);
+      clock.mockReturnValue(t0 + 119 * 1000);
       await service.overview('org-1', 5);
       expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(1);
-      clock.mockReturnValue(NOW + 121 * 1000);
+      clock.mockReturnValue(t0 + 121 * 1000);
       await service.overview('org-1', 5);
-      clock.mockRestore();
+      expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(2);
+      // the old round ends; the new one is still the one running
+      pending[0]({ missing: true });
+      await vi.waitFor(() => expect(repo.markChecked).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 10));
+      await service.overview('org-1', 5);
       expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(2);
     });
   });

@@ -38,8 +38,12 @@ const MAX_CHECKS_PER_VISIT = 10;
 // how long the results screen waits for fresh numbers before showing what it
 // has; the checks still running finish in the background for the next visit
 const OVERVIEW_WAIT_MS = 4000;
-// a round starts no new check after this, and a round still running after
-// ROUND_STALE_MS (a platform that never answers) no longer blocks a new one
+// a platform that hasn't answered after this is asked again on a later
+// visit (its late answer is ignored), and the round moves on to other
+// platforms; a round starts no new check after ROUND_LIMIT_MS, so it ends
+// within about 90 seconds, and one still running after ROUND_STALE_MS no
+// longer blocks a new one
+const CHECK_TIMEOUT_MS = 30 * 1000;
 const ROUND_LIMIT_MS = 60 * 1000;
 const ROUND_STALE_MS = 2 * ROUND_LIMIT_MS;
 
@@ -175,18 +179,37 @@ export class PerformanceService {
     // share one account's limits); what is left after the round's time is
     // up waits for the next visit
     const started = Date.now();
+    const notAnswering = new Set<string>();
     for (const post of due) {
       if (Date.now() - started >= ROUND_LIMIT_MS) {
         break;
       }
-      await this.check(orgId, post);
+      if (notAnswering.has(post.platform)) {
+        continue;
+      }
+      if ((await this.check(orgId, post)) === 'timeout') {
+        notAnswering.add(post.platform);
+      }
     }
   }
 
-  private async check(orgId: string, post: ApprovedPost) {
+  // Asks a platform about one post. Never throws.
+  private async check(orgId: string, post: ApprovedPost): Promise<'timeout' | void> {
     const postId = post.postId!;
+    let timer: NodeJS.Timeout | undefined;
     try {
-      const data = await this._postsService.checkPostAnalytics(orgId, postId, ANALYTICS_DAYS);
+      const asked = this._postsService.checkPostAnalytics(orgId, postId, ANALYTICS_DAYS);
+      // a late failure is already logged below as a timeout
+      asked.catch(() => undefined);
+      const data = await Promise.race([
+        asked,
+        new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), CHECK_TIMEOUT_MS))),
+      ]);
+      if (data === 'timeout') {
+        this._logger.warn(`No answer about results for post=${postId} org=${orgId} after ${CHECK_TIMEOUT_MS / 1000}s`);
+        await this._performanceRepository.markChecked(orgId, post.id, postId);
+        return 'timeout';
+      }
       const metrics = Array.isArray(data) ? readMetrics(data) : null;
       if (!metrics) {
         // not published yet, deleted, or nothing reported so far
@@ -201,6 +224,8 @@ export class PerformanceService {
       } catch {
         // checked again on the next visit
       }
+    } finally {
+      clearTimeout(timer);
     }
   }
 
