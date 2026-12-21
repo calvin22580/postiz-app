@@ -150,6 +150,31 @@ pnpm exec wrangler secret delete OURS_STANDARD_LOCK_TEST        # only when no s
 pnpm exec wrangler secret list                                  # names only
 ```
 
+<!-- OURS (2026-12-21): Autumn billing. -->
+### Autumn stages
+
+Billing through Autumn (`OURS_BILLING_MODE=autumn`) has its own four stages. The order and what each step checks are in `ours/docs/autumn-billing.md` ("Switching on"). Each stage also needs what `closed` needs apart from `OURS_BILLING_MODE`, and none of the Standard settings (`OURS_SCHEDULER_STANDARD_MODE`, `OURS_STANDARD_TEST_SALES`, `OURS_STANDARD_LIVE_SALES`).
+
+| Stage | `vars` in `wrangler.jsonc` | Confirmation at deploy | Stored on the Worker (names) |
+|---|---|---|---|
+| `autumn-test` | `OURS_BILLING_MODE=autumn`; `OURS_TRIAL_ONLY=true` | none | `OURS_AUTUMN_LOCK_TEST` only, Autumn and Stripe secrets, review email |
+| `autumn-test-sales` | `OURS_BILLING_MODE=autumn`; `OURS_TRIAL_ONLY=false` | `AUTUMN_TEST_SALES_CONFIRMED=true` | as `autumn-test` |
+| `autumn-live` | `OURS_BILLING_MODE=autumn`, `OURS_AUTUMN_ALLOW_LIVE=true`, `OURS_STRIPE_ALLOW_LIVE=true`; `OURS_TRIAL_ONLY=true` | none | `OURS_AUTUMN_LOCK_LIVE` only, Autumn and Stripe secrets, review email |
+| `autumn-live-sales` | as `autumn-live` but `OURS_TRIAL_ONLY=false` | `AUTUMN_LIVE_SALES_CONFIRMED=true` | as `autumn-live` |
+
+- "Autumn and Stripe secrets" means `AUTUMN_SECRET_KEY`, `OURS_AUTUMN_WEBHOOK_SECRET`, `OURS_STRIPE_SECRET_KEY` and `OURS_STRIPE_WEBHOOK_SECRET`, all stored, all on the stage's side. If a deploy sends `AUTUMN_SECRET_KEY` or `OURS_STRIPE_SECRET_KEY`, the prefix must match that side.
+- `OURS_AUTUMN_LOCK_TEST` and `OURS_AUTUMN_LOCK_LIVE` work like the Standard locks above. While one is stored, every deploy must bill through Autumn on that side. A stored Standard lock refuses every Autumn stage.
+- `first-five` runs beside `autumn-live` (`first-five+autumn-live`) and `autumn-live-sales` (`first-five+autumn-live-sales`) with both confirmations. It never runs beside the test side.
+- Refused in every stage, from every source: `OURS_AUTUMN_ORG_ID` and `OURS_SCHEDULER_AUTUMN*` (the sandbox mirror and scheduler tests). `OURS_AUTUMN_ALLOW_LIVE`, `OURS_BILLING_MODE` and the Autumn locks never come from a `WORKER_*` input, the shell or `secrets.required`. `AUTUMN_SECRET_KEY` and `OURS_AUTUMN_WEBHOOK_SECRET` are refused as `vars`.
+- Locally: `AUTUMN_TEST_SALES_CONFIRMED=true pnpm run deploy` or `AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`. In the workflow: the boxes "Autumn test sales" and "Autumn LIVE sales".
+
+```bash
+pnpm exec wrangler secret put AUTUMN_SECRET_KEY             # am_sk_ key of the stage's side
+pnpm exec wrangler secret put OURS_AUTUMN_WEBHOOK_SECRET    # whsec_ of Autumn's webhook on that side
+pnpm exec wrangler secret put OURS_AUTUMN_LOCK_TEST         # or _LIVE
+pnpm exec wrangler secret delete OURS_AUTUMN_LOCK_TEST      # only once the test side's copy is cleared (autumn-billing.md)
+```
+
 Limits of the gate:
 
 - It sees secret names, never values. It cannot tell whether the stored `OURS_STRIPE_SECRET_KEY` is a test or a live key, or whether the webhook secret belongs to the right endpoint. A key in the wrong mode fails safe for sales (the app closes checkout) but also stops recognition, so put the key in the order `stripe-rollout.md` gives.
