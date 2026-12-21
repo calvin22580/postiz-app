@@ -720,7 +720,7 @@ export class PostsService {
           })
       );
 
-      if (imageUpdateNeeded && persist) { // OURS (2026-12-15): keep the version read by the editor
+      if (imageUpdateNeeded && persist && orgId) { // OURS (2026-12-15, 2026-12-21): keep the version read by the editor; save only for a known organisation
         await this._postRepository.updateImages(
           id,
           JSON.stringify(getImageList), orgId // OURS (2026-12-17): protect an approved photo

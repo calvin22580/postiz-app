@@ -2,6 +2,7 @@
 // media records.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { ownMedia } from './own.media';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -48,7 +49,8 @@ describe('PostsService.updateMedia', () => {
   it('never takes another organisation’s file, with or without a path', async () => {
     const { posts, updateImages } = service({ m1: record('org-2') });
     const withPath = await posts.updateMedia('post-1', [{ id: 'm1', name: 'mine.jpg', path: '/mine.jpg' }], false, true, 'org-1');
-    expect(paths(withPath)).toEqual(['/srv/uploads/mine.jpg']);
+    expect(withPath).toMatchObject([{ name: 'mine.jpg', path: '/srv/uploads/mine.jpg' }]);
+    expect(updateImages).not.toHaveBeenCalled();
     const withoutPath = await posts.updateMedia('post-1', [{ id: 'm1' }], false, true, 'org-1');
     expect(withoutPath).toEqual([]);
     expect(JSON.stringify(updateImages.mock.calls)).not.toContain('fresh.jpg');
@@ -84,10 +86,17 @@ describe('PostsService.updateMedia', () => {
     // the arguments of each call (one level of nested brackets, as in JSON.parse(...))
     const calls = (file: string) =>
       [...readFileSync(join(root, file), 'utf8').matchAll(/\.updateMedia\(((?:[^()]|\([^()]*\))*)\)/g)].map((m) => m[1]);
-    const activity = calls('apps/orchestrator/src/activities/post.activity.ts');
-    const service = calls('libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts');
-    expect(activity).toHaveLength(2);
-    expect(service).toHaveLength(1);
-    for (const args of [...activity, ...service]) expect(args).toMatch(/organizationId/);
+    // every file that calls it, found with git so a new caller after an
+    // upstream sync is checked too
+    const files = execFileSync('git', ['grep', '-l', '\\.updateMedia(', '--', 'apps', 'libraries'], { cwd: root, encoding: 'utf8' })
+      .split('\n')
+      .filter((f) => f && !f.endsWith('.spec.ts'));
+    expect(files.sort()).toEqual([
+      'apps/orchestrator/src/activities/post.activity.ts',
+      'libraries/nestjs-libraries/src/database/prisma/posts/posts.service.ts',
+    ]);
+    const args = files.flatMap(calls);
+    expect(args).toHaveLength(3);
+    for (const call of args) expect(call).toMatch(/organizationId/);
   });
 });
