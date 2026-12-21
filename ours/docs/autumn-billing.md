@@ -170,21 +170,22 @@ The other outcomes:
   (`unapplied`, `not-a-standard-invoice`).
 - Autumn can't be read or won't cancel: a person is asked
   (`renewal-not-stopped`, `cancel-failed`) and Stripe sends the event again.
-  A later try that works closes that entry (`stopped-on-retry`).
+  A later try that works closes that entry (`stopped-on-retry`). Stripe
+  sends a dispute's `created` and `funds_withdrawn` together, so one
+  workspace's events are handled one at a time.
 - A partial refund, an inquiry and a won dispute are recorded only.
 
 ### Ending access by hand
 
-Never use Autumn's "cancel now" (`cancel_immediately`, in the dashboard or
-the API) for this. It refunds the unused part of the period by default, on
-top of any refund or chargeback, and Autumn offers no "no refund" choice for
-it. Turning proration off was checked with Autumn's preview on its test side
-on 21/12/2026: it showed nothing either way, because the test customers were
-all still in their trial with nothing paid. Recheck it during the test-mode
-rehearsal with a paid test customer before relying on it. Until then, end it
-in Stripe, which does offer "no refund". That Autumn then ends the plan
-straight away is also to be confirmed in the rehearsal, with a paid test
-customer.
+End it in Stripe, as below. Checked in the rehearsal on 21/12/2026 with a paid
+test customer: Stripe's **Immediately** with **No refund** took nothing back,
+and Autumn ended the plan within seconds.
+
+Don't use Autumn's "Cancel immediately" for this. Its dashboard starts on
+"Invoice credits", whose preview for another paid test customer credited the
+unused time, on top of any refund or chargeback. It does have a "No refund"
+choice (the preview then showed a total of 0), but one missed click there
+moves money. Our code never calls `cancel_immediately`.
 
 1. In Stripe's dashboard (the same side, test or live, as the event), open
    Customers, find the customer by the `cus_…` id in the review entry, and
@@ -294,7 +295,12 @@ is set up there and then. Only admins (the same rule as before) see the card
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server
 refuses (409) if Autumn now holds a different one. A declined saved card is
-reported, not retried. Checkout turns Stripe's promotion codes off, and every
+reported, not retried. Checkout turns Stripe's promotion codes off, and its
+currency conversion too: left on, Stripe showed a customer abroad 36.01 EUR
+with a 4% fee instead of 29 GBP (21/12/2026). Pressing "Choose Standard" again,
+or in a second tab, opens the same payment page while it is unpaid, and Autumn
+expires it if it makes a different one, so there is only ever one to pay
+(checked 21/12/2026). Every
 page a button opens must be Stripe's (or Autumn's) over https. With the
 sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers no checkout and no
 card page, and `POST /ours/plan/subscription/start` is refused; cancelling,
@@ -313,8 +319,9 @@ while the plan said `revert` (only test customers made before 20/12/2026)
 keeps reverting. Autumn's guide to trials without a card says the same: "If
 they add a payment method, billing begins automatically when the trial
 ends", and without one the customer loses access. A no-card trial has no
-Stripe subscription behind it (checked on the test side, 20/12/2026). Check
-both endings in the rehearsal before going live.
+Stripe subscription behind it (checked on the test side, 20/12/2026). Both
+endings were rehearsed on 21/12/2026 by ending trials early: with a card, 29
+GBP was charged; without one, access stopped.
 
 ## Bringing in workspaces from before the move
 
@@ -446,6 +453,13 @@ on with sales open, as it did for hosted Standard (`publicTrialsOn`).
 4. The live check: commit `autumn-test-sales` and deploy with
    `AUTUMN_TEST_SALES_CONFIRMED=true` and do part B, step 2. Then deploy
    `autumn-test` again and do part B, step 3.
+   Before step 5, connect Autumn's live side to the live Stripe account
+   **before** pushing the plans to it, then check Autumn's Settings, Stripe:
+   Standard must not show a missing Stripe product. Autumn keeps the product
+   ids of the account it was connected to when the plans were pushed, so on
+   the test side every charge failed with "No such product" after the account
+   was changed, until Standard was set to "No Stripe product" and Autumn made
+   a new one (21/12/2026).
 5. Going live. Autumn's test-side customers can't be used on the live side
    (the client refuses a customer from the other side), so:
    1. store the live keys and webhooks, delete `OURS_AUTUMN_LOCK_TEST` and
@@ -535,6 +549,31 @@ aliases of one, so each workspace gets its own trial.
 14. `ours_usage_outbox` has nothing left unsent, and the logs show no
     "Autumn customers:", "Autumn usage:", "Autumn webhook" or "Stripe … could
     not be read" warnings beyond the step 13 ones.
+
+**Part A was run on 21/12/2026** and all 14 steps passed, with two fixes (currency
+conversion at checkout, and a false "renewal not stopped" email after a dispute).
+Not proven there:
+
+- A trial ending by itself, with a declining card and with no card. The
+  trials were ended early instead; two set to end on 22/12/2026 are to be read
+  in Autumn's dashboard after 22:05 London.
+- Pressing "Choose Standard" in the seconds between paying and Autumn hearing
+  about it.
+- A real Facebook Page post by a new trial. New sign-ups are held from Page
+  posting while hosted Standard is recognised, and not in `autumn` mode
+  (checked with the sign-up and hold code on a local database, nothing posted).
+
+Tips for running it again:
+
+- To end a trial early, open the customer in Autumn's dashboard, then the
+  plan's menu, Update, and switch Free Trial off (bills the saved card now).
+  The shortest trial Autumn takes is one day. Without a card, cancel it
+  immediately with "No refund" (a total of 0).
+- Ending a trial early on a card that declines leaves Autumn on "trialing"
+  with an unpaid invoice, so it doesn't show step 7. Instead, on a workspace
+  that has paid: put the declining card on its Stripe subscription, set the
+  subscription's `trial_end` a minute ahead, then finalise and pay the draft
+  renewal invoice. Paying it with a good card brings the plan back.
 
 **Part B, on the live site's test side.** This checks what a local copy
 can't: the deployed Worker, its secrets, and webhooks reaching

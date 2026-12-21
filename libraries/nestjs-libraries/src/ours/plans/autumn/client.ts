@@ -162,7 +162,9 @@ export const autumn = {
       customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', success_url: successUrl,
       free_trial: null,
       // Stripe Checkout offers promotion codes unless told not to; we have none.
-      checkout_session_params: { allow_promotion_codes: false },
+      // It also converts the price for customers abroad (29 GBP became 36.01
+      // EUR with a 4% fee, 21/12/2026): charge what the plan screen shows.
+      checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
     }, z.object({
       customer_id: z.literal(customerId),
       payment_url: https.nullish(),

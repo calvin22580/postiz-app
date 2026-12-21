@@ -74,7 +74,7 @@ describe('Autumn client: billing pages', () => {
     expect(calls()[0]).toEqual({ method: 'billing.attach', body: {
       customer_id: org, plan_id: 'standard', redirect_mode: 'if_required',
       success_url: 'https://app.example.test/plan?checkout=success', free_trial: null,
-      checkout_session_params: { allow_promotion_codes: false },
+      checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
     } });
   });
 
