@@ -4,6 +4,7 @@
 import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
 import { listDateWindow } from './list.window';
+import { LIST_ALL_NOTE } from '@gitroom/frontend/ours/calendar/list.filter.note';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({ PrismaRepository: class {}, PrismaTransaction: class {} }));
@@ -99,6 +100,18 @@ describe('Calendar list date window', () => {
 
   it('never returns the error left on a post that later published', async () => {
     expect((await list('published')).errors).toEqual({ published: null });
+  });
+
+  it('moves a failed post that was retried and delivered from All to Published, as the List note says', async () => {
+    const retried = post('retried', 'PUBLISHED', '2026-12-21T08:52:00Z', { error: 'Channel disabled' });
+    rows.push(retried);
+    try {
+      expect((await list('all')).ids).not.toContain('retried');
+      expect((await list('published')).ids).toContain('retried');
+      expect(LIST_ALL_NOTE).toMatch(/Posts that have gone out are under Published/);
+    } finally {
+      rows.splice(rows.indexOf(retried), 1);
+    }
   });
 
   it('Scheduled stays upcoming and Published stays every published post', async () => {
