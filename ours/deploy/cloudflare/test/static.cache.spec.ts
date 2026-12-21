@@ -30,6 +30,7 @@ describe('edge cache for built files', () => {
     expect(await first.res.text()).toBe('chunk');
     const [key] = cache.put.mock.calls[0] as [Request];
     expect([key.method, key.url, [...key.headers.keys()]]).toEqual(['GET', url, []]);
+    expect(cache.match.mock.calls[0][0]).toBe(key);
     const second = await run(url, cache, () => asset(), { headers: { cookie: 'auth=x' } });
     expect(second.app).not.toHaveBeenCalled();
     expect(await second.res.text()).toBe('chunk');
@@ -61,6 +62,7 @@ describe('edge cache for built files', () => {
     expect(isShareableAsset(asset({ Vary: 'Accept-Encoding' }))).toBe(true);
     for (const headers of [
       { 'Cache-Control': 'public, max-age=600, x-immutable' },
+      { 'Cache-Control': 'max-age=31536000, immutable' },
       { 'Cache-Control': 'private, max-age=31536000, immutable' },
       { 'Cache-Control': 'no-store, immutable' },
       { 'Cache-Control': 'no-cache, immutable' },

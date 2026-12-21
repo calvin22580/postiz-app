@@ -29,7 +29,7 @@ export function isShareableAsset(response: Response): boolean {
   const directives = (response.headers.get('Cache-Control') || '')
     .split(',')
     .map((part) => part.trim().split('=')[0].trim().toLowerCase());
-  if (!directives.includes('immutable')) return false;
+  if (!directives.includes('public') || !directives.includes('immutable')) return false;
   if (directives.some((d) => d === 'private' || d === 'no-store' || d === 'no-cache')) return false;
   const vary = (response.headers.get('Vary') || '')
     .split(',')
