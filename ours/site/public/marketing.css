@@ -198,3 +198,8 @@ header [popover] a:hover, #menu summary:hover { background: var(--k-cloud); text
 @media (max-width: 359px) {
   .bar .brand span { display: none }
 }
+
+/* OURS (2026-12-16): distinguish the slot from the example copy. */
+.week .wh { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--k-violet-deep) }
+.week .wh img { border-radius: 5px }
+.week .cp { font-size: 16px }

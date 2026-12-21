@@ -1,29 +1,29 @@
 <!doctype html>
-<!-- OURS (2026-12-15): home template in ours/site/pages/home.html. -->
+<!-- OURS (2026-12-16): home template in ours/site/pages/home.html. -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
-<title>Kanosena | Create and schedule social posts for your UK small business</title>
-<meta name="description" content="Explore weekly social media drafts and branded graphics for UK small businesses. Try editing five posts without an account or request early access.">
+<title>Kanosena | Social media scheduler for UK small businesses</title>
+<meta name="description" content="Try a weekly calendar in an offline demo. In Kanosena, connect a channel, create a post and choose when to share it. Kanosena early access is by invitation.">
 <link rel="canonical" href="https://kanosena.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Kanosena | We draft. You decide.">
-<meta property="og:description" content="Weekly social media drafts for UK small businesses, written from your business details (website optional). Try a sample week without an account or request early access by email.">
+<meta property="og:title" content="Kanosena | Plan your week of social posts">
+<meta property="og:description" content="Try a weekly calendar in an offline demo. In Kanosena, connect a channel, create a post and choose when to share it. Kanosena early access is by invitation.">
 <meta property="og:url" content="https://kanosena.com/">
 <meta property="og:image" content="https://kanosena.com/share-home.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Kanosena. We draft. You decide. Weekly social posts for UK small businesses.">
+<meta property="og:image:alt" content="Kanosena. Your posts. Your week. A social media scheduler for UK small businesses.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://kanosena.com/share-home.png">
-<meta name="twitter:image:alt" content="Kanosena. We draft. You decide. Weekly social posts for UK small businesses.">
+<meta name="twitter:image:alt" content="Kanosena. Your posts. Your week. A social media scheduler for UK small businesses.">
 <meta name="theme-color" content="#6B3BFF">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
@@ -45,17 +45,7 @@
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
-      <button class="nav-trigger" popovertarget="assistants-menu">AI assistants</button>
-      <div popover class="nav-panel" id="assistants-menu">
-        <a href="/ai-assistants/">AI assistants overview</a>
-        <a href="/ai-assistants/#request">Connection prompt</a>
-        <a href="/ai-assistants/claude/">Claude</a>
-        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
-        <a href="/ai-assistants/codex/">Codex CLI</a>
-        <a href="/ai-assistants/claude-code/">Claude Code</a>
-        <a href="/ai-assistants/mcp/">Other MCP apps</a>
-        <a href="/ai-assistants/#review">Review a draft</a>
-      </div>
+      <a href="/#try">Try the calendar</a>
       <a href="/#how">How it works</a>
       <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
       <div popover class="nav-panel" id="channels-menu">
@@ -74,17 +64,8 @@
       <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
+        <a href="/#try">Try the calendar</a>
         <a href="/#how">How it works</a>
-        <details><summary>AI assistants</summary>
-          <a href="/ai-assistants/">AI assistants overview</a>
-          <a href="/ai-assistants/#request">Connection prompt</a>
-        <a href="/ai-assistants/claude/">Claude</a>
-        <a href="/ai-assistants/chatgpt/">ChatGPT</a>
-        <a href="/ai-assistants/codex/">Codex CLI</a>
-        <a href="/ai-assistants/claude-code/">Claude Code</a>
-        <a href="/ai-assistants/mcp/">Other MCP apps</a>
-        <a href="/ai-assistants/#review">Review a draft</a>
-        </details>
         <details><summary>Channels</summary>
           <a href="/connected-accounts/">All accounts</a>
           <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
@@ -102,182 +83,100 @@
 </header>
 <main id="main">
   <div class="hero home">
-    <div class="wrap intro">
-      <svg class="flourish" viewBox="0 0 204 174" aria-hidden="true">
-        <path d="M-10 8C58 9 99 59 91 100C82 154 22 128 43 92C70 46 156 84 187 154M149 143L189 157L193 116"/>
+    <div class="wrap showcase">
+      <svg class="glints" viewBox="0 0 100 100" aria-hidden="true">
+        <path fill="#ffe15a" d="M55 4Q52 41 22 41Q52 44 55 79Q59 44 89 41Q58 40 55 4Z"/>
+        <path fill="white" d="M22 55Q21 74 5 76Q21 78 22 97Q24 78 40 76Q23 74 22 55Z"/>
       </svg>
-      <svg class="glints" viewBox="0 0 154 160" aria-hidden="true">
-        <path d="M102 8Q94 68 48 71Q94 78 96 132Q102 79 150 73Q103 66 102 8Z"/>
-        <path d="M29 94Q26 121 5 123Q25 127 26 152Q30 128 51 125Q29 122 29 94Z"/>
-      </svg>
-      <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span><span class="outcome">Turn a day’s work<br>into social <em>posts.</em></span></h1>
-      <p class="lede">Get weekly drafts about what you make, fix or deliver. Choose a graphic template in your brand colours. You decide what to schedule.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="#try">Try a sample week<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6m8-12 6 6-6 6" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/></svg></a>
+      <div class="intro">
+        <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span>
+          <span class="outcome">Plan a week<br>of <em>social posts.</em></span></h1>
+        <p class="lede">Bring your own posts. Connect a channel, write or paste your text and schedule each post in one weekly calendar.</p>
+        <div class="ctas">
+          <a class="btn btn-butter" href="#try" id="start">Try the calendar <span aria-hidden="true">→</span></a>
+          <a class="tour" href="#how">How it works</a>
+        </div>
+        <p class="small">Try the offline demo without an account. Nothing gets posted. App access is by invitation.</p>
+        <div class="networks">
+          <ul aria-label="Channel guides"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="Facebook Pages"></a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="Instagram professional accounts"></a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="Discord servers"></a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="Tumblr"></a></li></ul>
+          <a href="/connected-accounts/#now">Check account types</a>
+        </div>
       </div>
-      <p class="small">Try without an account. Nothing goes live.</p>
-      <div class="networks">
-        <ul aria-label="Supported accounts"><li><a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="Facebook Pages"></a></li><li><a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="Instagram professional accounts"></a></li><li><a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="Discord servers"></a></li><li><a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="Tumblr"></a></li></ul>
-        <a href="/connected-accounts/#now">Check account types</a>
+      <div class="planner" id="try" tabindex="-1" role="region" aria-labelledby="demo-title">
+        <div class="demo-top"><h2 id="demo-title">Weekly calendar</h2><span class="stk">Demo</span></div>
+        <p class="demo-note"><strong id="business">Daily Bread</strong> · Fictional example · UK time</p>
+        <p class="demo-note" id="instructions" hidden>Choose a post to edit or a day to add one.</p>
+        <div id="week" hidden role="group" aria-label="Add a post to a day">
+          <button><span>Mon</span><b></b></button>
+          <button><span>Tue</span><b></b></button>
+          <button><span>Wed</span><b></b></button>
+          <button><span>Thu</span><b></b></button>
+          <button><span>Fri</span><b></b></button>
+          <button><span>Sat</span><b></b></button>
+          <button><span>Sun</span><b></b></button>
+        </div>
+        <div id="calendar">
+          <article>
+            <img class="thumbnail" width="88" height="76" src="/loaf.svg" alt="">
+            <div><h3><span>Mon · 08:00</span><img width="18" height="18" alt="" src="/platforms/facebook.png"><span>Facebook</span></h3>
+              <p>Making sandwiches for lunch? Pop in for a loaf of sourdough. We bake it fresh every morning.</p></div>
+            <button hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
+          </article>
+          <article>
+            <img class="thumbnail" width="88" height="76" src="/bun.svg" alt="">
+            <div><h3><span>Wed · 12:30</span><img width="18" height="18" alt="" src="/platforms/instagram.png"><span>Instagram</span></h3>
+              <p>That hint of citrus in our cinnamon buns? It’s the orange zest we grate into the filling.</p></div>
+            <button hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
+          </article>
+          <article>
+            <img class="thumbnail" width="88" height="76" src="/loaf.svg" alt="">
+            <div><h3><span>Fri · 17:00</span><img width="18" height="18" alt="" src="/platforms/facebook.png"><span>Facebook</span></h3>
+              <p>Need a loaf for the weekend? Order today and we’ll put one aside for you to collect on Saturday morning.</p></div>
+            <button hidden><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4"/></svg></button>
+          </article>
+        </div>
+        <div class="demo-actions">
+          <button class="btn btn-violet" id="add" hidden>+ Add a post</button>
+          <button id="reset" hidden>Reset week</button>
+        </div>
+        <p id="feedback" role="status"></p>
+        <p class="demo-note">Simulation only. Nothing is sent or published. Reload to clear edits.</p>
+        <noscript>Turn on JavaScript to edit this example week.</noscript>
+        <dialog id="writer" aria-labelledby="edit-title" aria-describedby="local">
+          <div class="demo-top"><h2 id="edit-title">Edit post</h2><button id="cancel" aria-label="Cancel">×</button></div>
+          <p class="demo-note" id="local">Demo only. Use fictional details. Nothing leaves this page.</p>
+          <label for="caption">Post text</label>
+          <textarea id="caption" rows="4" maxlength="500" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="error" required></textarea>
+          <p id="error" role="alert"></p>
+          <label for="channel">Channel</label>
+          <select id="channel"><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="discord">Discord</option><option value="tumblr">Tumblr</option></select>
+          <p class="demo-note" id="media" hidden>For a real Instagram feed post, attach your own picture.</p>
+          <div class="timing">
+            <label>Day<select id="day"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></label>
+            <label>UK time<input id="time" type="time" required></label>
+          </div>
+          <div class="demo-actions">
+            <button class="btn btn-violet" id="schedule">Schedule in demo</button>
+            <button id="remove">Remove from week</button>
+          </div>
+        </dialog>
+        <template id="examples">{&quot;bakery&quot;:{&quot;name&quot;:&quot;Daily Bread&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;art&quot;:&quot;/loaf.svg&quot;,&quot;copy&quot;:&quot;Making sandwiches for lunch? Pop in for a loaf of sourdough. We bake it fresh every morning.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;art&quot;:&quot;/bun.svg&quot;,&quot;copy&quot;:&quot;That hint of citrus in our cinnamon buns? It’s the orange zest we grate into the filling.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;art&quot;:&quot;/loaf.svg&quot;,&quot;copy&quot;:&quot;Need a loaf for the weekend? Order today and we’ll put one aside for you to collect on Saturday morning.&quot;}]},&quot;facebook&quot;:{&quot;name&quot;:&quot;Towpath Cycles&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.&quot;,&quot;art&quot;:&quot;/channels/facebook/example.svg&quot;}]},&quot;instagram&quot;:{&quot;name&quot;:&quot;Stem &amp; Spool&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Coral tulips, a twist of blue ribbon and a knot you can undo with one hand. Which colour would you pair with coral?&quot;,&quot;art&quot;:&quot;/channels/instagram/example.svg&quot;}]},&quot;discord&quot;:{&quot;name&quot;:&quot;Dice Cup Café&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;discord&quot;,&quot;copy&quot;:&quot;Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.&quot;,&quot;art&quot;:&quot;/channels/discord/example.svg&quot;}]},&quot;tumblr&quot;:{&quot;name&quot;:&quot;Orchard Press&quot;,&quot;posts&quot;:[{&quot;day&quot;:1,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;tumblr&quot;,&quot;copy&quot;:&quot;In the first proof the blackbird looked like a pebble. I cut a few white lines into the wing and pulled another print. Now it looks ready to fly.&quot;,&quot;art&quot;:&quot;/channels/tumblr/example.svg&quot;}]},&quot;restaurants-and-cafes&quot;:{&quot;name&quot;:&quot;Example café&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Mince pies are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We still have tables for Christmas lunch on weekdays in December. Book on our website or give us a ring.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We are open until 9pm every Friday in December. Come in out of the cold.&quot;}]},&quot;hair-and-beauty-salons&quot;:{&quot;name&quot;:&quot;Example salon&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;09:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;December fills up quickly. If you want your hair done for a Christmas do, book now so we can fit you in.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;18:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.&quot;}]},&quot;tradespeople&quot;:{&quot;name&quot;:&quot;Example heating engineer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;07:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Cold mornings are when boilers show they need attention. We still have service slots in December, so give us a call to book yours.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;We are on call for heating and plumbing emergencies over Christmas. Our holiday hours are on our website.&quot;}]},&quot;estate-agents&quot;:{&quot;name&quot;:&quot;Example estate agency&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:30&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Just listed: a three-bedroom semi-detached house close to the station. £325,000, council tax band C, freehold. Full details and viewings on our website.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Renting rules in England are changing. We have written a plain-English guide for landlords on our website, and we are happy to talk it through.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.&quot;}]},&quot;accountants&quot;:{&quot;name&quot;:&quot;Example accountancy firm&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;The online Self Assessment deadline is 31/01/2027. If you would like us to do your return, send us your records before Christmas and we will take it from there.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;16:00&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.&quot;}]},&quot;dental-practices&quot;:{&quot;name&quot;:&quot;Example dental practice&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;12:30&quot;,&quot;channel&quot;:&quot;instagram&quot;,&quot;copy&quot;:&quot;Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;17:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Our Christmas and New Year opening hours are on our website, along with who to call if you need urgent care while we are closed.&quot;}]},&quot;roofers&quot;:{&quot;name&quot;:&quot;Example roofer&quot;,&quot;posts&quot;:[{&quot;day&quot;:0,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Just one slipped slate? We take on small roof repairs in York as well as larger jobs. Send us a private message with your area and what you’ve spotted. No photo needed.&quot;},{&quot;day&quot;:1,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;We’re booking quote visits in Selby and Tadcaster next week. If you’d like us to look at your guttering, message us with your village and a day that suits you. We’ll confirm a time before we visit.&quot;},{&quot;day&quot;:2,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;See the strip of lead where the little roof meets the brick wall? That’s the flashing. On this kitchen extension we replaced the worn flashing and kept the existing tiles. If you’ve noticed a damp patch near a similar join, message us with when you first spotted it.&quot;},{&quot;day&quot;:3,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;Thinking of replacing a garage roof in York? A useful first message can be as simple as “Single garage in Acomb, flat roof, looking to replace it this summer.” Send it privately and we’ll arrange a look before we price the work.&quot;},{&quot;day&quot;:4,&quot;time&quot;:&quot;08:00&quot;,&quot;channel&quot;:&quot;facebook&quot;,&quot;copy&quot;:&quot;When we quote for new fascia boards, we list the boards, access equipment and removal of the old boards separately. Want a written quote for yours? Message us with your area and whether it’s the front, the back or both.&quot;}]}}</template>
       </div>
-    </div>
-
-    <div class="wrap playground" id="try" tabindex="-1">
-      <div id="workflows" role="group" aria-label="Choose a way to create" hidden>
-        <button aria-pressed="true" aria-controls="week">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4M13 20h8"/></svg>
-          Kanosena drafts
-        </button>
-        <button aria-pressed="false" aria-controls="chat">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H9l-6 4zM8 9h8M8 13h5"/></svg>
-          Your AI assistant
-        </button>
-      </div>
-      <noscript><p><a href="#week">Kanosena drafts</a> · <a href="#chat">Your AI assistant</a></p></noscript>
-      <div id="week" class="studio" tabindex="-1" role="region" aria-labelledby="demo-title">
-        <div class="demo-top">
-          <h2 id="demo-title">Weekly drafts</h2>
-          <span class="stk">Demo</span>
-        </div>
-        <p class="demo-note">Prewritten drafts for a fictional bakery. Nothing will be posted.</p>
-        <div id="choices" hidden role="group" aria-label="Choose a sample draft">
-          <button aria-pressed="true" aria-label="Monday">Mon<span>day</span></button>
-          <button aria-pressed="false" aria-label="Wednesday">Wed<span>nesday</span></button>
-          <button aria-pressed="false" aria-label="Friday">Fri<span>day</span></button>
-        </div>
-        <div class="paper">
-          <div id="posts">
-            <article data-alt="We bake our sourdough every morning. Pop in for a loaf on your way to work.">
-              <h3><span><img src="/platforms/facebook.png" alt="" width="26" height="26">Facebook</span> Monday</h3>
-              <div class="poster"><div><small>DAILY BREAD</small>Morning<br>loaves</div><img src="/loaf.svg" alt="" width="200" height="150"></div>
-              <p>Making sandwiches for lunch? Pop in for a loaf of sourdough. We bake it fresh every morning.</p>
-              <small>Baker’s note · We bake sourdough every morning and sell it in the shop.</small>
-            </article>
-            <article data-alt="Time for a break? Try a cinnamon bun with a little orange zest in the filling.">
-              <h3><span><img src="/platforms/instagram.png" alt="" width="26" height="26">Instagram</span> Wednesday</h3>
-              <div class="poster buns"><div><small>DAILY BREAD</small>Cinnamon<br>buns</div><img src="/bun.svg" alt="" width="200" height="150"></div>
-              <p>That hint of citrus in our cinnamon buns? It’s the orange zest we grate into the filling.</p>
-              <small>Baker’s note · We grate orange zest into the filling before rolling our cinnamon buns.</small>
-            </article>
-            <article data-alt="Planning a slow Saturday breakfast? Order your loaf today and pick it up tomorrow.">
-              <h3><span><img src="/platforms/facebook.png" alt="" width="26" height="26">Facebook</span> Friday</h3>
-              <div class="poster weekend"><div><small>DAILY BREAD</small>Saturday<br>pick-up</div><img src="/loaf.svg" alt="" width="200" height="150"></div>
-              <p>Need a loaf for the weekend? Order today and we’ll put one aside for you to collect on Saturday morning.</p>
-              <small>Baker’s note · We set aside loaves ordered on Friday for collection on Saturday morning.</small>
-            </article>
-          </div>
-          <div id="tools" hidden>
-            <button class="btn btn-line" id="change">Edit</button>
-            <button class="btn btn-line" id="rewrite">Rewrite</button>
-            <button class="btn btn-violet" id="plan">Plan a time</button>
-          </div>
-          <div id="writer" hidden>
-            <label for="caption">Edit this sample</label>
-            <textarea id="caption" aria-describedby="feedback" autocorrect="off" rows="4" maxlength="500" autocomplete="off" spellcheck="false"></textarea>
-            <div class="tools">
-              <button class="btn btn-violet" id="save-copy">Save changes</button>
-              <button class="btn btn-line" id="cancel-copy">Cancel</button>
-            </div>
-          </div>
-          <div id="planner" hidden>
-            <label for="slot">Preview a time on this day (UK)</label>
-            <select id="slot"><option>08:00</option><option>12:30</option><option>17:00</option></select>
-            <div class="tools">
-              <button class="btn btn-violet" id="preview">Preview in calendar</button>
-              <button class="btn btn-line" id="cancel-plan">Cancel</button>
-            </div>
-          </div>
-          <p role="status" id="feedback"></p>
-        </div>
-        <p class="demo-note" id="local" hidden>Rewrite shows another prewritten example. Edits stay on this page.</p>
-      </div>
-      <div id="chat" class="studio" tabindex="-1" role="region" aria-labelledby="chat-title">
-        <div class="demo-top">
-          <h2 id="chat-title">Start in chat</h2>
-          <span class="stk">Demo</span>
-        </div>
-        <p class="demo-note">Try this in a plain chat with tools off. Your assistant and its provider can see what you paste. Leave out personal details.</p>
-        <div class="conversation">
-          <div class="first-request">
-          <p id="first-request" tabindex="0">Ask me about one thing my small business made, fixed or helped with this week. Use only my answers to write a short Facebook post in British English. Show me the draft here. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
-          <button class="btn btn-violet" id="copy-request" hidden>Copy chat prompt</button>
-          <p role="status" id="copy-status"></p>
-        </div>
-          <div class="exchange">
-            <h3>How it could go</h3>
-            <p><strong>Assistant</strong> What did you make this week? What makes it yours?</p>
-            <p><strong>Example baker</strong> Cinnamon buns. We grate orange zest into the filling.</p>
-            <p class="reply"><strong>Sample draft</strong> What’s that hint of citrus in our cinnamon buns? It’s orange zest, grated straight into the filling.</p>
-            <a class="route" href="/ai-assistants/">How to save a draft from chat</a>
-          </div>
-        </div>
-        <p class="demo-note">No Kanosena login needed for chat. Saving needs an enabled account and permission.</p>
-      </div>
-      <p class="another"><a href="/sample-week/">Try a roofer’s five Facebook drafts</a></p>
     </div>
   </div>
 
   <section id="how">
     <div class="wrap">
       <div class="section-head">
-        <h2>From your day job to <span class="hl">a draft</span></h2>
-        <p>Start with the details you already know. What did you make, fix or help someone with this week?</p>
+        <h2>Plan a <span class="hl">reminder</span></h2>
+        <p>Here’s how to schedule your first post in the app. For Saturday collections, a baker might send a reminder on Friday afternoon.</p>
       </div>
-      <div class="split">
-        <div class="workbench">
-          <img src="/sample-week/porch.svg" width="360" height="210" alt="Illustrated porch with six replacement tiles">
-          <div class="note-card">
-            <span class="hand">The roofer’s note</span>
-            <p>“Kept 36 tiles on a porch roof. Replaced six cracked ones with matching reclaimed clay tiles.”</p>
-          </div>
-          <div class="result-card">
-            <strong>Sample Facebook draft</strong>
-            <p>Can you replace six cracked tiles without leaving an obvious patch? On this porch we matched the old tiles with reclaimed clay ones.</p>
-          </div>
-        </div>
-        <div class="copy">
-          <span class="eyebrow">Create your content</span>
-          <h3>One job gives you more than one story.</h3>
-          <p>Once invited, verify your email and add your business name and a service. A website is optional. Add a detail worth sharing, like how you matched the old tiles. Kanosena drafts posts from your profile.</p>
-          <p>When AI writing is off, templates turn your details into posts. Graphics use templates in your brand colours either way. A short profile can mean fewer drafts covering fewer days.</p>
-          <a class="route" href="/sample-week/">Edit the roofer’s five drafts</a>
-        </div>
-      </div>
-      <div class="split planning">
-        <div class="copy">
-          <span class="eyebrow">Review and schedule</span>
-          <h3>Choose when it goes out.</h3>
-          <p>Change a line, ask for a rewrite where available or set the draft aside. Approving a weekly draft doesn’t schedule it on a real account during the trial. You can copy the text or use the calendar to schedule on supported connected channels.</p>
-          <p>Pick the right account and a time. Plans change? Edit or cancel before the post goes out.</p>
-          <a class="route" href="#week">Try planning a bakery post</a>
-        </div>
-        <div class="calendar" id="calendar" tabindex="-1">
-          <h4>Calendar <span class="stk">Demo</span></h4>
-          <p>Fictional bakery · UK time</p>
-          <ol>
-            <li><b>Mon</b><div><strong>08:00 · Facebook</strong><p>Morning loaves</p></div></li>
-            <li><b>Wed</b><div><strong>12:30 · Instagram</strong><p>Cinnamon buns</p></div></li>
-            <li><b>Fri</b><div><strong>17:00 · Facebook</strong><p>Saturday pick-up</p></div></li>
-          </ol>
-          <p id="calendar-note">Example times only. Nothing scheduled.</p>
-          <div class="calendar-actions">
-            <a href="#week">Back to the drafts</a>
-            <a class="btn btn-butter btn-sm" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request an invitation</a>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="assistant">
-    <div class="wrap split">
-      <div class="copy">
-        <span class="eyebrow">AI assistants</span>
-        <h2>Bring a draft over from chat.</h2>
-        <p>Start with a post in chat. If your account and assistant support draft saves, you can bring it into Kanosena for review. Check what you’ll share before connecting.</p>
-        <a href="/ai-assistants/" class="btn btn-butter">See how to connect</a>
-      </div>
-      <blockquote class="prompt"><span class="hand">Try this in chat</span>“Shorten our Saturday collection reminder for Facebook. Use only the details I give you. Show me the full post in chat for review. Stop there.”</blockquote>
+      <ol class="ideas" role="list">
+        <li><h3>Connect an account</h3><p>Once invited, verify your email and open Calendar. Choose <b>Add Channel</b> to connect a supported account you manage, such as your shop’s Facebook Page.</p></li>
+        <li><h3>Write the reminder</h3><p>Choose <b>Create Post</b> and select your Page. Write or paste your reminder. Include the order deadline and the collection day.</p></li>
+        <li><h3>Set the time</h3><p>Check the wording, Page and local time, then choose <b>Add to Calendar</b>. On a phone, open the <b>Post</b> menu first. Plans changed? Edit or cancel the post before it goes out.</p></li>
+      </ol>
+      <p class="guide-link">Working on site? <a href="/sample-week/">Edit five posts about one roofing job</a> or <a href="/?example=roofers#try">plan a roofer’s week in the demo</a>.</p>
     </div>
   </section>
 
@@ -285,7 +184,7 @@
     <div class="wrap">
       <div class="section-head">
         <h2>What works for <span class="hl">your trade?</span></h2>
-        <p>Find post ideas, dates to plan around and UK advertising rules. <a href="/social-media-for/">Browse all guides</a>.</p>
+        <p>Pick a trade to try its example week, find key dates and check UK advertising rules. <a href="/social-media-for/">Browse all guides</a>.</p>
       </div>
       <ul class="trades">
         <li><a href="/social-media-for/restaurants-and-cafes/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#restaurants-and-cafes"/></svg><h3>Restaurants, cafés and pubs</h3><p>Specials, bookings, events and the drinks advertising rules.</p><span class="go">Read the guide</span></a></li>
@@ -306,8 +205,8 @@
         <p>Steady Lamp Ltd runs Kanosena. See <a href="/about/">who’s behind it</a>, read our <a href="/privacy/">privacy policy</a> or check the <a href="https://github.com/calvin22580/postiz-app">source code</a>.</p>
       </div>
       <ul class="rules">
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Nothing goes out without your yes</h3><p>Every post waits for your approval. You can change or cancel a scheduled post any time before it goes out.</p></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No made-up facts</h3><p>Posts are written from your business details and website if you share one. We don’t invent prices, offers, reviews or claims about your business.</p></div></li>
+        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Review before scheduling</h3><p>Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.</p></div></li>
+        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your words, your call</h3><p>Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.</p></div></li>
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your accounts stay yours</h3><p>You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.</p></div></li>
         <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Your data isn’t for sale</h3><p>We never send messages on your behalf, and never use your platform data for advertising or to train AI models.</p></div></li>
       </ul>
@@ -335,8 +234,9 @@
     <div class="wrap split">
       <h2>How <span class="hl">early access</span> works</h2>
       <div class="copy">
-        <p>Access is by invitation. Email us with what you do and where you work. If we offer you a 14-day free trial, there’s no card needed and no automatic charge.</p>
-        <p>When a trial ends, writing and scheduling new posts pause. Posts already scheduled still go out unless you cancel them. Paid checkout is not open yet.</p>
+        <p>Access is by invitation. If we offer you a 14-day free trial, there’s no card needed. The trial starts when Kanosena first checks your plan.</p>
+        <p>The trial includes 3 channel slots. Disabled channels still take up a slot. You can schedule 15 new posts in total, counting each channel separately. Post now counts too.</p>
+        <p>When the trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them. There’s no automatic charge. Paid checkout is not open yet.</p>
         <a class="route" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
       </div>
     </div>
@@ -346,10 +246,10 @@
     <div class="wrap">
       <div class="section-head"><h2>Questions</h2></div>
       <div class="faq">
-        <details><summary>Do I need a website or have to write from scratch?</summary><p>Neither. Once you have access, verify your email and add your business details. We draft weekly social posts from your profile, and you review, edit or reject every draft before deciding what to copy or schedule.</p></details>
-        <details><summary>What if my website is out of date, or I don’t have one?</summary><p>You can enter your business details directly and edit your business profile at any time. Correct outdated facts there and check each new draft before sharing it.</p></details>
-        <details><summary>Which accounts can I connect?</summary><p>Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Tumblr blogs and Discord servers. Some workspaces can also connect X, Bluesky and Telegram. TikTok and Threads are still reviewing our app: until they finish, TikTok videos we publish stay private (“Only me”) and only our own test accounts can connect Threads. LinkedIn Pages, Google Business Profile, YouTube, Pinterest, Mastodon, WordPress and more are on the way. Personal Facebook profiles aren't supported. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></details>
-        <details><summary>Can I stop at any time?</summary><p>Yes. If you have a trial, there’s no charge when it ends. Writing and scheduling new posts pause, but posts already scheduled still go out. Cancel any you don’t want in the calendar. You can disconnect your accounts and ask us to delete your data. See <a href="/data-deletion/">how to delete your data</a>.</p></details>
+        <details><summary>Can I use posts I’ve already written?</summary><p>Yes. Once invited, verify your email. In Calendar, use Add Channel to connect your account. Choose Create Post and paste your text. Check the account and time before you select Add to Calendar. If you reopen a saved draft, choose Schedule instead. A website is optional.</p></details>
+        <details><summary>Which accounts can I use?</summary><p>Invited workspaces can differ. Check Add Channel in your calendar. Our <a href="/connected-accounts/">account guides</a> cover Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Tumblr blogs and Discord servers. Personal Facebook profiles aren’t supported.</p></details>
+        <details><summary>Do I need an AI assistant?</summary><p>No. You can write and schedule your own posts. If your workspace offers weekly drafts, approving a draft doesn’t schedule it. Our <a href="/ai-assistants/">optional assistant guides</a> explain permissions if access is enabled.</p></details>
+        <details><summary>What happens when my trial ends?</summary><p>When the trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them. There’s no automatic charge. You can disconnect your accounts and <a href="/data-deletion/">ask us to delete your data</a>.</p></details>
         <details><summary>Who is behind Kanosena?</summary><p>Kanosena is run by Steady Lamp Ltd, a company registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>, founded by Calvin Holloway. You can reach us at <a href="mailto:support@kanosena.com">support@kanosena.com</a>. More <a href="/about/">about us</a>.</p></details>
         <details><summary>Is it open source?</summary><p>Yes. Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public.</p></details>
       </div>
@@ -362,7 +262,7 @@
       <p>Email us to request early access. Tell us what your business does and where you work. A website is optional.</p>
       <div class="ctas">
         <a class="btn btn-butter" href="mailto:support@kanosena.com?subject=Early%20access%20to%20Kanosena">Request early access</a>
-        <a class="btn btn-ghost" href="/sample-week/">Try a sample week</a>
+        <a class="btn btn-ghost" href="#try">Try the calendar</a>
       </div>
       <p class="small">Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
     </div>
@@ -377,11 +277,10 @@
         <a href="mailto:support@kanosena.com">support@kanosena.com</a>
       </div>
       <nav aria-label="Product"><strong>Product</strong>
+        <a href="/#try">Try the calendar</a>
         <a href="/#how">How it works</a>
-        <a href="/ai-assistants/">AI assistants</a>
         <a href="/social-media-for/">Guides by trade</a>
         <a href="/connected-accounts/">Account eligibility</a>
-        <a href="/sample-week/">Sample week</a>
         <a href="/#pricing">Early access</a>
       </nav>
       <nav aria-label="Company"><strong>Company</strong>
@@ -392,6 +291,7 @@
       </nav>
       <nav aria-label="Help"><strong>Help</strong>
         <a href="/#questions">Questions</a>
+        <a href="/ai-assistants/">Optional AI guides</a>
         <a href="/privacy/">Privacy policy</a>
         <a href="/terms/">Terms of service</a>
         <a href="/data-deletion/">Data deletion</a>

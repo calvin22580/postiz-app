@@ -1,3 +1,4 @@
+<!-- OURS (2026-12-16): scheduler preview and invitation limits. -->
 # kanosena.com homepage
 
 The public marketing site at `https://kanosena.com` (and `www.kanosena.com`).
@@ -17,9 +18,17 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   handwritten notes.
 - **Early access** is by invitation. Keep the existing `#pricing` link for
   visitors with bookmarks. It explains what happens during and after the
-  invited trial. Leave paid prices and self-service trial links out. Keep
-  these terms aligned with the guides, About and section 8 of the terms.
-- While public sign-up is closed, lead with the sample week and offer
+  invited trial. Leave paid prices and self-service trial links out. The
+  frozen terms in section 8 still say writing pauses. Avoid promising draft access
+  after the trial.
+  The invited 14-day trial begins on first plan read. Disabled connections
+  count towards the three channel slots. The trial allows 15 new schedules
+  in total, counting each channel separately and including Post now.
+  When the trial ends, new scheduling pauses. Queued posts may still
+  publish unless cancelled. There’s no automatic charge.
+  Keep both homepage notices in sync via `TRIAL_EXPIRY`.
+  Check Add Channel for workspace eligibility. Keep public signup closed.
+- While public sign-up is closed, lead with the weekly calendar and offer
   **Request early access** by email. Keep the subject fixed, with no visitor
   data or tracking. Switch to trial links only after verifying admission is
   open on the running app. Log in goes to `https://app.kanosena.com/auth/login`,
@@ -41,13 +50,21 @@ navigation, footer, email links, guide cards and supported account list.
 Use the existing `public/site.css` as the base. Marketing styles live in
 `public/marketing.css` to keep the reviewed app page unchanged.
 
-The homepage's `public/demo.js` switches between prewritten drafts and a
-sample chat. Edits, rewrites and calendar previews are local to the page.
-Keep both examples readable without JavaScript. The homepage’s simple
-request works in chat without connecting an account.
+The homepage's calendar is built by `pages/calendar.mjs`. Its default
+bakery week remains readable without scripts. `public/demo.js` adds a
+local editor with day, time and channel selection. The offline demo
+simulates scheduling without a connection. For a first post in the app,
+use Add Channel in Calendar, then Create Post, then Add to Calendar.
+On phones, open the Post menu to find that action. A reopened draft uses
+Schedule. Each guide links to
+`/?example=<key>#try` using its trade slug or channel icon. Only a known
+example key selects a different sample. Example text comes from the
+existing guides and visitor edits never enter a link or leave the page.
+The five-post review at `/sample-week/` is a separate roofing exercise.
 
 ## AI assistant guides
 
+Keep these optional guides in Help. Assistant access may be unavailable.
 Edit `pages/assistants.mjs` for the public connection prompt at
 `/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
 other MCP guides. Each page includes its full prompt plus a static
@@ -77,8 +94,8 @@ for manual copying if clipboard access fails. The existing signed-in
 The homepage icons, Channels menus and current account cards lead to
 `/channels/<icon>/`. The existing `/connected-accounts/#<icon>` links still
 point to the privacy and permissions cards. Each guide has a fictional
-example, an original local illustration, a short walkthrough and a request
-for drafting in chat without saving. Keep the setup prompts separate.
+example, an original local illustration, a short walkthrough and a link
+to the same example in the simulated calendar.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 copy the matching PNG from `apps/frontend/public/icons/platforms/` into
@@ -92,7 +109,7 @@ requires an example for every current channel open to new connections.
 Keep the sample week’s five fictional drafts readable without JavaScript.
 The shorter alternatives
 live in `data-short`. The script keeps choices in memory only. The email link
-must never include edits or tracking parameters. All pages use the K logo for link previews.
+must never include edits or tracking parameters. See Link previews for card artwork.
 Weekly drafts and calendar scheduling are separate steps.
 
 Update the pages’ dates in `lastModified()` in `build-pages.mjs` when

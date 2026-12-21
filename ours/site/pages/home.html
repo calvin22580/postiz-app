@@ -1,20 +1,20 @@
 <!doctype html>
-<!-- OURS (2026-12-15): home template in ours/site/pages/home.html. -->
+<!-- OURS (2026-12-16): home template in ours/site/pages/home.html. -->
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
-<title>Kanosena | Create and schedule social posts for your UK small business</title>
-<meta name="description" content="Explore weekly social media drafts and branded graphics for UK small businesses. Try editing five posts without an account or request early access.">
+<title>Kanosena | Social media scheduler for UK small businesses</title>
+<meta name="description" content="Try a weekly calendar in an offline demo. In Kanosena, connect a channel, create a post and choose when to share it. Kanosena early access is by invitation.">
 <link rel="canonical" href="https://kanosena.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Kanosena | We draft. You decide.">
-<meta property="og:description" content="Weekly social media drafts for UK small businesses, written from your business details (website optional). Try a sample week without an account or request early access by email.">
+<meta property="og:title" content="Kanosena | Plan your week of social posts">
+<meta property="og:description" content="Try a weekly calendar in an offline demo. In Kanosena, connect a channel, create a post and choose when to share it. Kanosena early access is by invitation.">
 <meta property="og:url" content="https://kanosena.com/">
 <!-- share image -->
 <meta name="theme-color" content="#6B3BFF">
@@ -36,178 +36,41 @@
 <!-- header -->
 <main id="main">
   <div class="hero home">
-    <div class="wrap intro">
-      <svg class="flourish" viewBox="0 0 204 174" aria-hidden="true">
-        <path d="M-10 8C58 9 99 59 91 100C82 154 22 128 43 92C70 46 156 84 187 154M149 143L189 157L193 116"/>
+    <div class="wrap showcase">
+      <svg class="glints" viewBox="0 0 100 100" aria-hidden="true">
+        <path fill="#ffe15a" d="M55 4Q52 41 22 41Q52 44 55 79Q59 44 89 41Q58 40 55 4Z"/>
+        <path fill="white" d="M22 55Q21 74 5 76Q21 78 22 97Q24 78 40 76Q23 74 22 55Z"/>
       </svg>
-      <svg class="glints" viewBox="0 0 154 160" aria-hidden="true">
-        <path d="M102 8Q94 68 48 71Q94 78 96 132Q102 79 150 73Q103 66 102 8Z"/>
-        <path d="M29 94Q26 121 5 123Q25 127 26 152Q30 128 51 125Q29 122 29 94Z"/>
-      </svg>
-      <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span><span class="outcome">Turn a day’s work<br>into social <em>posts.</em></span></h1>
-      <p class="lede">Get weekly drafts about what you make, fix or deliver. Choose a graphic template in your brand colours. You decide what to schedule.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="#try">Try a sample week<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6l6 6-6 6m8-12 6 6-6 6" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/></svg></a>
-      </div>
-      <p class="small">Try without an account. Nothing goes live.</p>
-      <div class="networks">
-        <ul aria-label="Supported accounts"><!-- networks --></ul>
-        <a href="/connected-accounts/#now">Check account types</a>
-      </div>
-    </div>
-
-    <div class="wrap playground" id="try" tabindex="-1">
-      <div id="workflows" role="group" aria-label="Choose a way to create" hidden>
-        <button aria-pressed="true" aria-controls="week">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L17 3q1-1 2 0l2 2q1 1 0 2L9 19zM14 6l4 4M13 20h8"/></svg>
-          Kanosena drafts
-        </button>
-        <button aria-pressed="false" aria-controls="chat">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4H9l-6 4zM8 9h8M8 13h5"/></svg>
-          Your AI assistant
-        </button>
-      </div>
-      <noscript><p><a href="#week">Kanosena drafts</a> · <a href="#chat">Your AI assistant</a></p></noscript>
-      <div id="week" class="studio" tabindex="-1" role="region" aria-labelledby="demo-title">
-        <div class="demo-top">
-          <h2 id="demo-title">Weekly drafts</h2>
-          <span class="stk">Demo</span>
+      <div class="intro">
+        <h1><span class="name">Kanosena</span> <span class="audience">for UK small businesses</span>
+          <span class="outcome">Plan a week<br>of <em>social posts.</em></span></h1>
+        <p class="lede">Bring your own posts. Connect a channel, write or paste your text and schedule each post in one weekly calendar.</p>
+        <div class="ctas">
+          <a class="btn btn-butter" href="#try" id="start">Try the calendar <span aria-hidden="true">→</span></a>
+          <a class="tour" href="#how">How it works</a>
         </div>
-        <p class="demo-note">Prewritten drafts for a fictional bakery. Nothing will be posted.</p>
-        <div id="choices" hidden role="group" aria-label="Choose a sample draft">
-          <button aria-pressed="true" aria-label="Monday">Mon<span>day</span></button>
-          <button aria-pressed="false" aria-label="Wednesday">Wed<span>nesday</span></button>
-          <button aria-pressed="false" aria-label="Friday">Fri<span>day</span></button>
+        <p class="small">Try the offline demo without an account. Nothing gets posted. App access is by invitation.</p>
+        <div class="networks">
+          <ul aria-label="Channel guides"><!-- networks --></ul>
+          <a href="/connected-accounts/#now">Check account types</a>
         </div>
-        <div class="paper">
-          <div id="posts">
-            <article data-alt="We bake our sourdough every morning. Pop in for a loaf on your way to work.">
-              <h3><span><img src="/platforms/facebook.png" alt="" width="26" height="26">Facebook</span> Monday</h3>
-              <div class="poster"><div><small>DAILY BREAD</small>Morning<br>loaves</div><img src="/loaf.svg" alt="" width="200" height="150"></div>
-              <p>Making sandwiches for lunch? Pop in for a loaf of sourdough. We bake it fresh every morning.</p>
-              <small>Baker’s note · We bake sourdough every morning and sell it in the shop.</small>
-            </article>
-            <article data-alt="Time for a break? Try a cinnamon bun with a little orange zest in the filling.">
-              <h3><span><img src="/platforms/instagram.png" alt="" width="26" height="26">Instagram</span> Wednesday</h3>
-              <div class="poster buns"><div><small>DAILY BREAD</small>Cinnamon<br>buns</div><img src="/bun.svg" alt="" width="200" height="150"></div>
-              <p>That hint of citrus in our cinnamon buns? It’s the orange zest we grate into the filling.</p>
-              <small>Baker’s note · We grate orange zest into the filling before rolling our cinnamon buns.</small>
-            </article>
-            <article data-alt="Planning a slow Saturday breakfast? Order your loaf today and pick it up tomorrow.">
-              <h3><span><img src="/platforms/facebook.png" alt="" width="26" height="26">Facebook</span> Friday</h3>
-              <div class="poster weekend"><div><small>DAILY BREAD</small>Saturday<br>pick-up</div><img src="/loaf.svg" alt="" width="200" height="150"></div>
-              <p>Need a loaf for the weekend? Order today and we’ll put one aside for you to collect on Saturday morning.</p>
-              <small>Baker’s note · We set aside loaves ordered on Friday for collection on Saturday morning.</small>
-            </article>
-          </div>
-          <div id="tools" hidden>
-            <button class="btn btn-line" id="change">Edit</button>
-            <button class="btn btn-line" id="rewrite">Rewrite</button>
-            <button class="btn btn-violet" id="plan">Plan a time</button>
-          </div>
-          <div id="writer" hidden>
-            <label for="caption">Edit this sample</label>
-            <textarea id="caption" aria-describedby="feedback" autocorrect="off" rows="4" maxlength="500" autocomplete="off" spellcheck="false"></textarea>
-            <div class="tools">
-              <button class="btn btn-violet" id="save-copy">Save changes</button>
-              <button class="btn btn-line" id="cancel-copy">Cancel</button>
-            </div>
-          </div>
-          <div id="planner" hidden>
-            <label for="slot">Preview a time on this day (UK)</label>
-            <select id="slot"><option>08:00</option><option>12:30</option><option>17:00</option></select>
-            <div class="tools">
-              <button class="btn btn-violet" id="preview">Preview in calendar</button>
-              <button class="btn btn-line" id="cancel-plan">Cancel</button>
-            </div>
-          </div>
-          <p role="status" id="feedback"></p>
-        </div>
-        <p class="demo-note" id="local" hidden>Rewrite shows another prewritten example. Edits stay on this page.</p>
       </div>
-      <div id="chat" class="studio" tabindex="-1" role="region" aria-labelledby="chat-title">
-        <div class="demo-top">
-          <h2 id="chat-title">Start in chat</h2>
-          <span class="stk">Demo</span>
-        </div>
-        <p class="demo-note">Try this in a plain chat with tools off. Your assistant and its provider can see what you paste. Leave out personal details.</p>
-        <div class="conversation">
-          <!-- request -->
-          <div class="exchange">
-            <h3>How it could go</h3>
-            <p><strong>Assistant</strong> What did you make this week? What makes it yours?</p>
-            <p><strong>Example baker</strong> Cinnamon buns. We grate orange zest into the filling.</p>
-            <p class="reply"><strong>Sample draft</strong> What’s that hint of citrus in our cinnamon buns? It’s orange zest, grated straight into the filling.</p>
-            <a class="route" href="/ai-assistants/">How to save a draft from chat</a>
-          </div>
-        </div>
-        <p class="demo-note">No Kanosena login needed for chat. Saving needs an enabled account and permission.</p>
-      </div>
-      <p class="another"><a href="/sample-week/">Try a roofer’s five Facebook drafts</a></p>
+      <!-- calendar -->
     </div>
   </div>
 
   <section id="how">
     <div class="wrap">
       <div class="section-head">
-        <h2>From your day job to <span class="hl">a draft</span></h2>
-        <p>Start with the details you already know. What did you make, fix or help someone with this week?</p>
+        <h2>Plan a <span class="hl">reminder</span></h2>
+        <p>Here’s how to schedule your first post in the app. For Saturday collections, a baker might send a reminder on Friday afternoon.</p>
       </div>
-      <div class="split">
-        <div class="workbench">
-          <img src="/sample-week/porch.svg" width="360" height="210" alt="Illustrated porch with six replacement tiles">
-          <div class="note-card">
-            <span class="hand">The roofer’s note</span>
-            <p>“Kept 36 tiles on a porch roof. Replaced six cracked ones with matching reclaimed clay tiles.”</p>
-          </div>
-          <div class="result-card">
-            <strong>Sample Facebook draft</strong>
-            <p>Can you replace six cracked tiles without leaving an obvious patch? On this porch we matched the old tiles with reclaimed clay ones.</p>
-          </div>
-        </div>
-        <div class="copy">
-          <span class="eyebrow">Create your content</span>
-          <h3>One job gives you more than one story.</h3>
-          <p>Once invited, verify your email and add your business name and a service. A website is optional. Add a detail worth sharing, like how you matched the old tiles. Kanosena drafts posts from your profile.</p>
-          <p>When AI writing is off, templates turn your details into posts. Graphics use templates in your brand colours either way. A short profile can mean fewer drafts covering fewer days.</p>
-          <a class="route" href="/sample-week/">Edit the roofer’s five drafts</a>
-        </div>
-      </div>
-      <div class="split planning">
-        <div class="copy">
-          <span class="eyebrow">Review and schedule</span>
-          <h3>Choose when it goes out.</h3>
-          <p>Change a line, ask for a rewrite where available or set the draft aside. Approving a weekly draft doesn’t schedule it on a real account during the trial. You can copy the text or use the calendar to schedule on supported connected channels.</p>
-          <p>Pick the right account and a time. Plans change? Edit or cancel before the post goes out.</p>
-          <a class="route" href="#week">Try planning a bakery post</a>
-        </div>
-        <div class="calendar" id="calendar" tabindex="-1">
-          <h4>Calendar <span class="stk">Demo</span></h4>
-          <p>Fictional bakery · UK time</p>
-          <ol>
-            <li><b>Mon</b><div><strong>08:00 · Facebook</strong><p>Morning loaves</p></div></li>
-            <li><b>Wed</b><div><strong>12:30 · Instagram</strong><p>Cinnamon buns</p></div></li>
-            <li><b>Fri</b><div><strong>17:00 · Facebook</strong><p>Saturday pick-up</p></div></li>
-          </ol>
-          <p id="calendar-note">Example times only. Nothing scheduled.</p>
-          <div class="calendar-actions">
-            <a href="#week">Back to the drafts</a>
-            <a class="btn btn-butter btn-sm" href="<!-- access -->">Request an invitation</a>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="assistant">
-    <div class="wrap split">
-      <div class="copy">
-        <span class="eyebrow">AI assistants</span>
-        <h2>Bring a draft over from chat.</h2>
-        <p>Start with a post in chat. If your account and assistant support draft saves, you can bring it into Kanosena for review. Check what you’ll share before connecting.</p>
-        <a href="/ai-assistants/" class="btn btn-butter">See how to connect</a>
-      </div>
-      <blockquote class="prompt"><span class="hand">Try this in chat</span>“Shorten our Saturday collection reminder for Facebook. Use only the details I give you. Show me the full post in chat for review. Stop there.”</blockquote>
+      <ol class="ideas" role="list">
+        <li><h3>Connect an account</h3><p>Once invited, verify your email and open Calendar. Choose <b>Add Channel</b> to connect a supported account you manage, such as your shop’s Facebook Page.</p></li>
+        <li><h3>Write the reminder</h3><p>Choose <b>Create Post</b> and select your Page. Write or paste your reminder. Include the order deadline and the collection day.</p></li>
+        <li><h3>Set the time</h3><p>Check the wording, Page and local time, then choose <b>Add to Calendar</b>. On a phone, open the <b>Post</b> menu first. Plans changed? Edit or cancel the post before it goes out.</p></li>
+      </ol>
+      <p class="guide-link">Working on site? <a href="/sample-week/">Edit five posts about one roofing job</a> or <a href="/?example=roofers#try">plan a roofer’s week in the demo</a>.</p>
     </div>
   </section>
 
@@ -215,7 +78,7 @@
     <div class="wrap">
       <div class="section-head">
         <h2>What works for <span class="hl">your trade?</span></h2>
-        <p>Find post ideas, dates to plan around and UK advertising rules. <a href="/social-media-for/">Browse all guides</a>.</p>
+        <p>Pick a trade to try its example week, find key dates and check UK advertising rules. <a href="/social-media-for/">Browse all guides</a>.</p>
       </div>
       <ul class="trades">
         <!-- trades -->
@@ -257,8 +120,9 @@
     <div class="wrap split">
       <h2>How <span class="hl">early access</span> works</h2>
       <div class="copy">
-        <p>Access is by invitation. Email us with what you do and where you work. If we offer you a 14-day free trial, there’s no card needed and no automatic charge.</p>
-        <p>When a trial ends, writing and scheduling new posts pause. Posts already scheduled still go out unless you cancel them. Paid checkout is not open yet.</p>
+        <p>Access is by invitation. If we offer you a 14-day free trial, there’s no card needed. The trial starts when Kanosena first checks your plan.</p>
+        <p>The trial includes 3 channel slots. Disabled channels still take up a slot. You can schedule 15 new posts in total, counting each channel separately. Post now counts too.</p>
+        <p><!-- trial expiry --> Paid checkout is not open yet.</p>
         <a class="route" href="<!-- access -->">Request early access</a>
       </div>
     </div>
@@ -268,10 +132,10 @@
     <div class="wrap">
       <div class="section-head"><h2>Questions</h2></div>
       <div class="faq">
-        <details><summary>Do I need a website or have to write from scratch?</summary><p>Neither. Once you have access, verify your email and add your business details. We draft weekly social posts from your profile, and you review, edit or reject every draft before deciding what to copy or schedule.</p></details>
-        <details><summary>What if my website is out of date, or I don’t have one?</summary><p>You can enter your business details directly and edit your business profile at any time. Correct outdated facts there and check each new draft before sharing it.</p></details>
-        <details><summary>Which accounts can I connect?</summary><p>Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Tumblr blogs and Discord servers. Some workspaces can also connect X, Bluesky and Telegram. TikTok and Threads are still reviewing our app: until they finish, TikTok videos we publish stay private (“Only me”) and only our own test accounts can connect Threads. LinkedIn Pages, Google Business Profile, YouTube, Pinterest, Mastodon, WordPress and more are on the way. Personal Facebook profiles aren't supported. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></details>
-        <details><summary>Can I stop at any time?</summary><p>Yes. If you have a trial, there’s no charge when it ends. Writing and scheduling new posts pause, but posts already scheduled still go out. Cancel any you don’t want in the calendar. You can disconnect your accounts and ask us to delete your data. See <a href="/data-deletion/">how to delete your data</a>.</p></details>
+        <details><summary>Can I use posts I’ve already written?</summary><p>Yes. Once invited, verify your email. In Calendar, use Add Channel to connect your account. Choose Create Post and paste your text. Check the account and time before you select Add to Calendar. If you reopen a saved draft, choose Schedule instead. A website is optional.</p></details>
+        <details><summary>Which accounts can I use?</summary><p>Invited workspaces can differ. Check Add Channel in your calendar. Our <a href="/connected-accounts/">account guides</a> cover Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Tumblr blogs and Discord servers. Personal Facebook profiles aren’t supported.</p></details>
+        <details><summary>Do I need an AI assistant?</summary><p>No. You can write and schedule your own posts. If your workspace offers weekly drafts, approving a draft doesn’t schedule it. Our <a href="/ai-assistants/">optional assistant guides</a> explain permissions if access is enabled.</p></details>
+        <details><summary>What happens when my trial ends?</summary><p><!-- trial expiry --> You can disconnect your accounts and <a href="/data-deletion/">ask us to delete your data</a>.</p></details>
         <details><summary>Who is behind Kanosena?</summary><p>Kanosena is run by Steady Lamp Ltd, a company registered in England and Wales, company number <a href="https://find-and-update.company-information.service.gov.uk/company/17533499">17533499</a>, founded by Calvin Holloway. You can reach us at <a href="mailto:support@kanosena.com">support@kanosena.com</a>. More <a href="/about/">about us</a>.</p></details>
         <details><summary>Is it open source?</summary><p>Yes. Kanosena is built on open-source software under the GNU Affero General Public License, and <a href="https://github.com/calvin22580/postiz-app">our source code</a> is public.</p></details>
       </div>
@@ -284,7 +148,7 @@
       <p>Email us to request early access. Tell us what your business does and where you work. A website is optional.</p>
       <div class="ctas">
         <a class="btn btn-butter" href="<!-- access -->">Request early access</a>
-        <a class="btn btn-ghost" href="/sample-week/">Try a sample week</a>
+        <a class="btn btn-ghost" href="#try">Try the calendar</a>
       </div>
       <p class="small">Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
     </div>
