@@ -18,6 +18,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { withSecurityHeaders } from './headers';
+import { isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
 
 // Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
@@ -285,6 +286,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return withSecurityHeaders(
       redirectToCanonical(request, env) ??
+        (isHiddenPath(request) ? notFound() : undefined) ??
         (await cachedAsset(
           request,
           () => env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request))),
