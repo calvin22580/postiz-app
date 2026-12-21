@@ -376,15 +376,20 @@ describe('AutumnSubscription while a business is being closed', () => {
     const { subscription, repository } = service();
     const order: string[] = [];
     repository.fenceChange.mockImplementation(async () => { order.push('fence'); return new Date(now + 120_000); });
-    repository.closure.mockImplementation(async () => { order.push('closure'); return 'closing'; });
+    repository.closure.mockImplementation(async () => { order.push('closure'); return order.length > 1 ? 'closing' : null; });
     repository.clearChange.mockImplementation(async () => { order.push('clear'); });
     request.mockImplementation(async () => reply(customer()));
     await expect(subscription.start(org, true)).rejects.toThrow(/being closed/);
-    expect(order).toEqual(['fence', 'closure', 'clear']);
+    expect(order).toEqual(['closure', 'fence', 'closure', 'clear']);
+    // a closure already under way: no fence written at all
+    order.length = 0;
+    repository.closure.mockImplementation(async () => { order.push('closure'); return 'closing'; });
+    await expect(subscription.start(org, true)).rejects.toThrow(/being closed/);
+    expect(order).toEqual(['closure']);
     expect(repository.clearChange).toHaveBeenCalledWith(org, new Date(now + 120_000));
     // another change already holds the fence
     repository.fenceChange.mockResolvedValueOnce(null);
-    repository.closure.mockResolvedValue(null);
+    repository.closure.mockReset().mockResolvedValue(null);
     await expect(subscription.start(org, true)).rejects.toThrow(/already changing your plan/);
     expect(calls().map((c) => c.method)).not.toContain('billing.attach');
   });

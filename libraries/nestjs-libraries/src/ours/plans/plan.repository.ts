@@ -1610,6 +1610,12 @@ export class PlanRepository {
             data: { closingBy: null, closingUntil: null },
           });
         }
+        // OURS (2026-12-21): a business that never reached Autumn is set
+        // aside with it, so no later read of Autumn brings it back (step 8)
+        await tx.oursAutumnCustomer.updateMany({
+          where: { organizationId: { in: sole }, state: 'pending' },
+          data: { state: 'closed' },
+        });
       }
       return closure;
     });

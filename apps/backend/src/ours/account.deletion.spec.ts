@@ -281,6 +281,7 @@ const memoryDb = () => {
     snapshot: () => structuredClone(committed),
     seedAutumn: (row: Row) =>
       committed.oursAutumnCustomer.push({ id: randomUUID(), ...DEFAULTS.oursAutumnCustomer(), ...row }),
+    autumn: (organizationId: string) => committed.oursAutumnCustomer.find((r) => r.organizationId === organizationId),
     seedPlan: (row: Row) =>
       committed.oursPlanSubscription.push({ id: randomUUID(), ...DEFAULTS.oursPlanSubscription(), ...row }),
     seedBilling: (row: Row) =>
@@ -1921,5 +1922,7 @@ describe('account closure and Autumn', () => {
     await remove();
     removed();
     expect(autumnCalls).toEqual([]);
+    // set aside with its business, so no later read brings it back
+    expect(store.autumn('sole')).toMatchObject({ state: 'closed' });
   });
 });

@@ -164,6 +164,8 @@ export class AutumnSubscription {
   // either this sees the closure or the closure sees this. Let go of when
   // the work is done; it lapses by itself if the process stops.
   private async fenced(organizationId: string, work: () => Promise<string | undefined>) {
+    // first without the fence, so a closure under way isn't held up by it
+    await this.notClosing(organizationId);
     const until = await this.repository.fenceChange(organizationId);
     if (!until) throw refused('We’re already changing your plan. Please wait a moment.');
     try {

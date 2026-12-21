@@ -545,6 +545,34 @@ describe('AutumnRepository', () => {
     expect(customers.updateMany).toHaveBeenCalledTimes(2);
   });
 
+  it('fences a plan change on a ready row only, lets go of its own fence, and sets aside a pending row', async () => {
+    const { repository, customers } = setup();
+    const until = new Date(now + 120_000);
+    expect(await repository.fenceChange(org, new Date(now))).toEqual(until);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: org, state: 'ready', OR: [{ changingUntil: null }, { changingUntil: { lte: new Date(now) } }] },
+      data: { changingUntil: until },
+    });
+    customers.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await repository.fenceChange(org, new Date(now))).toBeNull();
+    await repository.clearChange(org, until);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({ where: { organizationId: org, changingUntil: until }, data: { changingUntil: null } });
+    await repository.setAsideClosed(org);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({ where: { organizationId: org, state: 'pending' }, data: { state: 'closed' } });
+  });
+
+  it('never brings back a row set aside for a closed business', async () => {
+    const { repository, customers } = setup();
+    const plan = { planId: 'standard', status: 'trialing', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
+    customers.updateMany.mockResolvedValue({ count: 0 });
+    customers.findUnique.mockResolvedValue({ organizationId: org, state: 'closed', syncedAt: null });
+    await repository.save(org, plan, at);
+    // tried twice, both times only where the row isn't closed, and never made afresh
+    expect(customers.updateMany).toHaveBeenCalledTimes(2);
+    for (const [args] of customers.updateMany.mock.calls) expect(args.where.state).toEqual({ not: 'closed' });
+    expect(customers.create).not.toHaveBeenCalled();
+  });
+
   it('reads a plan again a day on, or a minute after its trial or period ends if sooner', () => {
     const plan = { planId: 'standard', status: 'trialing', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
     const hour = 60 * 60_000;
