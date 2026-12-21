@@ -1,0 +1,39 @@
+// OURS: WordPress channel with a connect form an owner can follow safely.
+// WordPress needs no developer app or review: the owner signs in with their
+// username and an application password, which they can revoke on its own at any
+// time. Upstream's form labels that field "Password", which invites an owner
+// to type the one they sign in with (WordPress refuses it, with an error about
+// security plug-ins). This asks for the application password by name and says
+// where to make one. Everything else (login, articles, pictures, categories
+// and tags) is upstream's WordpressProvider, unchanged. Registered in place of
+// upstream's provider by one marked line in integrations/integration.manager.ts.
+import { WordpressProvider } from '@gitroom/nestjs-libraries/integrations/social/wordpress.provider';
+
+export class OursWordpressProvider extends WordpressProvider {
+  toolTip =
+    'Connect with a WordPress application password, not the password you sign in with. Create one in WordPress under Users, Profile, Application Passwords.';
+
+  // Same keys and checks as upstream, so upstream's login code reads them
+  // unchanged. Only the wording the owner sees is ours.
+  override async customFields() {
+    const fields = await super.customFields();
+    const wording: Record<string, { label: string; hint: string }> = {
+      domain: {
+        label: 'Website address',
+        hint: 'Your WordPress site, for example https://yourbusiness.co.uk.',
+      },
+      username: {
+        label: 'WordPress username',
+        hint: 'The name you sign in to WordPress with. It needs to be allowed to publish posts.',
+      },
+      password: {
+        label: 'Application password',
+        hint: 'In WordPress, go to Users, Profile, Application Passwords, and add one for us. You can revoke it there at any time to stop us posting.',
+      },
+    };
+    return fields.map((field) => ({
+      ...field,
+      ...wording[field.key],
+    })) as typeof fields;
+  }
+}

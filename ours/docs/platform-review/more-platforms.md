@@ -34,6 +34,8 @@ UK reach figures: Ofcom Online Nation 2025 (share of UK online adults each month
 
 **Update (11/12/2026):** Calvin asked for every platform in upstream's list, then chose "every one that can work" (08:26). Rows 3b to 16 are now ready in code, deploy wiring and legal wording, each waiting only for its developer app, bot or application and Calvin's go. Everything in "Can't work, or not safe for customers" stays hidden.
 
+**Update (21/12/2026):** "shown on the live site" is not the same as "offered to new customers". A workspace made by public sign-up can connect only the channels listed in `publicChannels` (`libraries/nestjs-libraries/src/ours/trial-channels/trial.channel.service.ts`): Facebook, Instagram, Tumblr and Discord. So each channel needs two switches: out of `HIDDEN_PROVIDERS`, and into `publicChannels`. Bluesky and Telegram have only the first. X stays out of the second on purpose, because each post costs us money.
+
 ### Can't work, or not safe for customers
 
 | Platform | Why not |
@@ -52,7 +54,8 @@ UK reach figures: Ofcom Online Nation 2025 (share of UK online adults each month
 1. **Legal pages:** a bullet in the privacy policy (what we receive from the platform and why), the platform named where we list them, and its removal steps on the data deletion page. YouTube adds YouTube's own wording (see [youtube.md](youtube.md)).
 2. **Deploy secrets:** put each on the Worker (`pnpm exec wrangler secret put <NAME>` in `ours/deploy/cloudflare`), and in the GitHub repository secret of the same name listed in `ours/deploy/cloudflare/README.md`, which the deploy workflow sends once GitHub Actions works again (disabled for this fork since 18/12/2026).
 3. **Unhide:** remove the identifier from `HIDDEN_PROVIDERS` and deploy (`pnpm run deploy`, see `ours/deploy/cloudflare/README.md`), with Calvin's go.
-4. **Check:** connect a channel on the live site with our own account and schedule one post that Calvin has approved. Never publish anything to a real account without his approval.
+4. **Offer it to new customers:** add the identifier to `publicChannels` (see the 21/12/2026 update above), with its test, `ours/docs/trial-signup.md` and the channel's `status` in `ours/site/pages/company.mjs`.
+5. **Check:** connect a channel on the live site with our own account and schedule one post that Calvin has approved. Never publish anything to a real account without his approval.
 
 Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Instagram and LinkedIn, and approving them schedules only to the Sandbox for now. New channels work from the calendar, where the owner writes or approves each post. Adding them to the weekly posts is a separate piece of work.
 
@@ -77,7 +80,7 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
   - Use case: "Kanosena is an AI social media service for UK small businesses (1 to 20 staff), such as local trades, cafés and shops. Owners connect their own accounts, we draft posts from facts on their own website, and nothing is published until the owner approves it. We would like owners to connect their Nextdoor business profile so their approved updates (news, seasonal opening hours, offers they have confirmed) reach their neighbourhood. Posts are published from the owner's own business profile, never from Kanosena's."
   - Countries: United Kingdom first.
   - Redirect URI: `https://app.kanosena.com/integrations/social/nextdoor`. Logo: `assets/app-icon-1024.png`.
-  - Privacy policy: https://app.kanosena.com/privacy.html. Terms: https://app.kanosena.com/terms.html.
+  - Privacy policy: https://kanosena.com/privacy/. Terms: https://kanosena.com/terms/.
 
 ## Telegram
 
@@ -106,8 +109,9 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 ## WordPress
 
 - **Approval:** none. WordPress sites have a built-in REST API.
-- **How it connects:** the owner types their site address, their WordPress username and an **application password** (WordPress 5.6 or later: Users, Profile, Application Passwords; the site must use https). Upstream checks the address against private networks before calling it. Posts go out as articles, with pictures uploaded to the site's media library first. Requests now say `Kanosena/1.0` instead of `Postiz/1.0` (`appUserAgent()` in `ours/brand/brand.ts`), because the user agent shows in the owner's site logs and security plug-ins.
+- **How it connects:** the owner types their site address, their WordPress username and an **application password** (WordPress 5.6 or later: Users, Profile, Application Passwords; the site must use https). Our `OursWordpressProvider` (21/12/2026) asks for it by that name and says where to make one; upstream's form said "Password", and WordPress refuses the one the owner signs in with. Upstream checks the address against private networks before calling it. Posts go out as articles, with pictures uploaded to the site's media library first. Requests now say `Kanosena/1.0` instead of `Postiz/1.0` (`appUserAgent()` in `ours/brand/brand.ts`), because the user agent shows in the owner's site logs and security plug-ins.
 - **Steps:** unhide `wordpress`; deploy (Calvin's go). No secrets.
+- **Tested 21/12/2026** against a real WordPress 7.2 site on a private machine: connecting (right and wrong password, address with and without a final "/"), listing post types, uploading a picture and saving a draft article all worked.
 - **Check:** connect a test WordPress site Calvin owns and send one approved article with the post's status setting on draft or private first (upstream's WordPress settings have a status; the default is publish).
 - **Note:** this is the blog posts plan's step B2. The blog-post writer (B1, `OURS_BLOG_POSTS`) and this channel can go live separately.
 
@@ -121,7 +125,7 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 
 ## DEV (dev.to)
 
-- **Approval:** none. The owner creates an API key in DEV (Settings, Extensions, DEV Community API Keys) and pastes it. We store it encrypted.
+- **Approval:** none. The owner creates an API key in DEV (Settings, Extensions, DEV Community API Keys) and pastes it. We store it encrypted. The connect form says where to make the key (`OursDevToProvider`, 21/12/2026).
 - **Steps:** unhide `devto`; deploy. No secrets.
 - **Check:** connect a test DEV account and publish one approved article. Upstream always publishes straight away (`published: true`), so the test article is public: Calvin approves its text first.
 
@@ -131,14 +135,14 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 - **Twitch app:** dev.twitch.tv/console, Applications, Register Your Application (the Twitch account needs two-factor sign-in turned on first). Name "Kanosena" (must be unique on Twitch, shown on the user's Connections page), OAuth redirect `https://app.kanosena.com/integrations/social/twitch`, category "Website Integration". Manage, copy the Client ID, New Secret. GitHub secrets `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` ([Twitch: register your app](https://dev.twitch.tv/docs/authentication/register-app), checked 11/12/2026).
 - **Kick app:** kick.com/settings/developer: name "Kanosena", description, redirect `https://app.kanosena.com/integrations/social/kick`. Copy the client ID and secret. GitHub secrets `KICK_CLIENT_ID`, `KICK_SECRET`. Check Kick's [OAuth docs](https://docs.kick.com/getting-started/generating-tokens-oauth2-flow) when creating the app (not readable from here).
 - **Steps:** unhide `twitch` and/or `kick`; deploy.
-- **Known gap:** on reconnect, upstream sends `?refresh=...` on the redirect in the token request but not in the sign-in link. If a reconnect fails with a redirect mismatch, add the refresh form of the redirect too, or fix it in our own provider.
+- **Reconnecting:** upstream can add `?refresh=...` to the redirect in the token request, but only when the platform sends the owner back with it, which these three never do (we never put it in the sign-in link). So the one redirect above is enough (checked in the code 21/12/2026).
 
 ## Whop
 
 - **What it does:** posts the owner's approved posts, with replies, to a forum in a community they run on Whop.
 - **App:** Whop developer dashboard (whop.com/dashboard/developer), new app "Kanosena", OAuth section: redirect `https://app.kanosena.com/integrations/social/whop` (exact match), scopes `openid`, `profile`, `email`, `forum:post:create`, `forum:read`, `company:basic:read` (check each exists in "View available scopes"). Copy the client ID (`app_...`). Upstream uses PKCE and no secret ([Whop OAuth guide](https://docs.whop.com/developer/guides/oauth), checked 11/12/2026; no app review mentioned).
 - **Steps:** GitHub secret `WHOP_CLIENT_ID`; unhide `whop`; deploy.
-- **Gaps:** upstream asks for `email`, which it never uses (privacy policy says we don't store it); same reconnect redirect gap as Twitch and Kick.
+- **Gaps:** upstream asks for `email`, which it never uses (privacy policy says we don't store it).
 
 ## Dribbble
 
@@ -149,7 +153,8 @@ Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Insta
 ## Listmonk
 
 - **What it does:** sends the owner's approved email campaigns from their own Listmonk server to a list they pick, and shows sent, views, clicks and bounces.
-- **How it connects:** the owner types their Listmonk address, and the username and token of an API user they create (Listmonk 4: Admin, Users, new user of type API). We never see subscriber details. Our own email campaigns feature (Amazon SES, PR 39) is separate and not live.
+- **How it connects:** the owner types their Listmonk address, and the username and token of an API user they create (Admin, Users, new user of type API). The user's role needs only: `lists:get_all`, `templates:get`, `campaigns:get_all`, `campaigns:manage_all` and `campaigns:send`. We never see subscriber details. Our own email campaigns feature (Amazon SES, PR 39) is separate and not live.
+- **Tested 21/12/2026** against a real Listmonk server on a private machine, with that role: upstream refused the login because it checks it by reading the server's settings, and every call failed when the address ended in "/". `OursListmonkProvider` fixes both; connecting, lists, templates, sending a campaign and its numbers then worked.
 - **Steps:** unhide `listmonk`; deploy. No secrets.
 
 ## MeWe

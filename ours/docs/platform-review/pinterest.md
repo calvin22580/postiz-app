@@ -2,7 +2,7 @@
 
 Everything needed to get Pinterest posting approved for Kanosena and switch the channel on.
 
-- **Checked on:** 09/12/2026, against the Pinterest pages linked below and our fork's code (`libraries/nestjs-libraries/src/integrations/social/pinterest.provider.ts`, upstream v2.26.0 merged up to `820a02f0`).
+- **Checked on:** 09/12/2026, against the Pinterest pages linked below and our fork's code (`libraries/nestjs-libraries/src/integrations/social/pinterest.provider.ts`, upstream v2.26.0 merged up to `820a02f0`). Access tiers and our page addresses checked again on 21/12/2026.
 - **Company:** Steady Lamp Ltd (company number 17533499), trading as Kanosena, support@kanosena.com, https://kanosena.com.
 - Anything only Calvin knows is marked **[FILL IN]**. Never guess these.
 
@@ -13,7 +13,7 @@ Everything needed to get Pinterest posting approved for Kanosena and switch the 
 | Channel code | Done upstream, used unchanged: provider `pinterest` (image, carousel of up to 5 same-size images, or video with cover; board picker, title, link, alt text; pin statistics), API v5 |
 | Hidden on the live site | Yes: `pinterest` is in `HIDDEN_PROVIDERS`. Leave it there until Standard access |
 | Deploy wiring | Done: GitHub secrets `PINTEREST_CLIENT_ID` / `PINTEREST_CLIENT_SECRET` are sent with each deploy once set |
-| Legal wording | In the legal pages PR. Must be live before the Trial request (Pinterest checks the privacy policy) |
+| Legal wording | Done and live (Pinterest checks the privacy policy) |
 | Pinterest business account for Kanosena | Not started |
 | App and Trial access | Not started |
 | Demo video and Standard access | Not started |
@@ -35,7 +35,7 @@ From [Getting started](https://developers.pinterest.com/docs/getting-started/) a
 | App name | `Kanosena` |
 | Company | Steady Lamp Ltd |
 | Website | `https://kanosena.com` |
-| Privacy policy | `https://app.kanosena.com/privacy.html` |
+| Privacy policy | `https://kanosena.com/privacy/` |
 | Redirect URI (Configure tab) | `https://app.kanosena.com/integrations/social/pinterest` (must match exactly) |
 | Scopes upstream asks for | `boards:read`, `boards:write`, `pins:read`, `pins:write`, `user_accounts:read`. Used unchanged: Pinterest's review judges the description and the demo, not each scope, and upstream's scope check is all-or-nothing. `user_accounts:read` reads the owner's name, picture and statistics |
 | Icon | `assets/app-icon-1024.png` |
