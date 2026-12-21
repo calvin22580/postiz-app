@@ -8,6 +8,7 @@ import { escape } from 'lodash';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 
 export const GeneralPreviewComponent: FC<{
   maximumCharacters?: number;
@@ -15,6 +16,7 @@ export const GeneralPreviewComponent: FC<{
   const { value: topValue, integration } = useIntegration();
   const current = useLaunchStore((state) => state.current);
   const mediaDir = useMediaDirectory();
+  const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): as the channel picker names it (QA R09-001)
 
   const renderContent = topValue.map((p) => {
     const newContent = stripHtmlValidation(
@@ -94,7 +96,7 @@ export const GeneralPreviewComponent: FC<{
             <div className="flex-1 flex flex-col gap-[4px]">
               <div className="flex">
                 <div className="h-[22px] text-[15px] font-[700]">
-                  {current === 'global' ? 'Global Edit' : integration?.name}
+                  {current === 'global' ? 'Global Edit' : integration && channelLabel(integration)}{/* OURS (2026-12-21): named apart from a channel of the same name (QA R09-001) */}
                 </div>
                 <div className="text-[15px] text-customColor26 mt-[1px] ms-[2px]">
                   <svg

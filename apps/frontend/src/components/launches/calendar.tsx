@@ -79,6 +79,7 @@ import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
 import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
+import { withChannelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -1272,7 +1273,7 @@ export const CalendarItem: FC<{
   const user = useUser();
   const brandMark = isBrandMark(post.integration?.providerIdentifier);
   const reconnectSuggested = useReconnectSuggested('calendar');
-  const channel = integrations.find((p) => p.id === post.integration?.id);
+  const channel = withChannelLabel(integrations, integrations.find((p) => p.id === post.integration?.id)); // OURS (2026-12-21): the card and its actions name the channel apart from one of the same name (QA R09-001)
   const canReconnect = !!suggestedFeatures('calendar', channel).length;
   const showCreationMethodBadge =
     user?.impersonate &&
