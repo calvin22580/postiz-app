@@ -1,7 +1,7 @@
 import { FC, useCallback, useState } from 'react';
 import dayjs from 'dayjs';
 import clsx from 'clsx';
-import { Calendar, TimeInput } from '@mantine/dates';
+import { Calendar, TimeInput } from '@gitroom/frontend/ours/calendar/time.input'; // OURS (2026-12-21): the time box shows the time that will be queued once focus leaves it
 import { useClickOutside } from '@mantine/hooks';
 import { Button } from '@gitroom/react/form/button';
 import { isUSCitizen } from './isuscitizen.utils';
@@ -265,8 +265,7 @@ export const DatePickerPanel: FC<{
           input:
             'bg-sixth h-[40px] border border-tableBorder text-textColor rounded-[4px] outline-none',
         }}
-        // OURS (2026-12-21): controlled, so the box shows the time that will be queued (clock changes)
-        value={toPickerDate(date)}
+        defaultValue={toPickerDate(date)}
       />
     </>
   );
