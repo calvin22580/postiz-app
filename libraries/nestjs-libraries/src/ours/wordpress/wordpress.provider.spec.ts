@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OursWordpressProvider } from '@gitroom/nestjs-libraries/ours/wordpress/wordpress.provider';
 import { WordpressProvider } from '@gitroom/nestjs-libraries/integrations/social/wordpress.provider';
 import {
@@ -16,7 +16,12 @@ describe('WordPress provider (application password connect form)', () => {
       codeVerifier: 'none',
     });
 
+  beforeEach(() => {
+    vi.stubEnv('DISABLE_SSRF_PROTECTION', '');
+  });
+
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -68,6 +73,15 @@ describe('WordPress provider (application password connect form)', () => {
     expect(await connect('https://example.co.uk/blog')).toMatchObject({
       name: 'example.co.uk/blog',
     });
+  });
+
+  it('refuses an http address before sending anything', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await connect('http://example.co.uk')).toContain(
+      'needs to start with https://'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('passes on upstream explanation when WordPress refuses the login', async () => {

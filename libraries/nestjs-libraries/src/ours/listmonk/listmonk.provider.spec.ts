@@ -24,6 +24,7 @@ describe('Listmonk provider (limited API user)', () => {
 
   beforeEach(() => {
     vi.stubEnv('JWT_SECRET', 'test-secret-for-listmonk');
+    vi.stubEnv('DISABLE_SSRF_PROTECTION', '');
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
   });
@@ -88,6 +89,16 @@ describe('Listmonk provider (limited API user)', () => {
     expect(
       await provider.authenticate({ code, codeVerifier: 'none' })
     ).toContain(message);
+  });
+
+  it('refuses an http address before sending anything', async () => {
+    const http = Buffer.from(
+      JSON.stringify({ ...details, url: 'http://news.example.com' })
+    ).toString('base64');
+    expect(
+      await provider.authenticate({ code: http, codeVerifier: 'none' })
+    ).toContain('needs to start with https://');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('keeps a password typed in the address out of the logs', async () => {

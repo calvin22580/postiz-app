@@ -5,8 +5,10 @@
 // to type the one they sign in with (WordPress refuses it, with an error about
 // security plug-ins). This asks for the application password by name and says
 // where to make one. Upstream also names the channel after the WordPress user,
-// so an owner sees "admin"; we name it after the site. Everything else (login, articles, pictures, categories
-// and tags) is upstream's WordpressProvider, unchanged. Registered in place of
+// so an owner sees "admin"; we name it after the site. And upstream accepts an
+// http:// address, which would send the password unencrypted; we ask for
+// https://. Everything else (login, articles, pictures, categories and tags)
+// is upstream's WordpressProvider, unchanged. Registered in place of
 // upstream's provider by one marked line in integrations/integration.manager.ts.
 import { WordpressProvider } from '@gitroom/nestjs-libraries/integrations/social/wordpress.provider';
 
@@ -43,13 +45,21 @@ export class OursWordpressProvider extends WordpressProvider {
     codeVerifier: string;
     refresh?: string;
   }) {
+    const { domain }: { domain: string } = JSON.parse(
+      Buffer.from(params.code, 'base64').toString()
+    );
+    // Self-hosters on a private network (DISABLE_SSRF_PROTECTION) may use http
+    if (
+      !/^https:\/\//i.test(domain.trim()) &&
+      process.env.DISABLE_SSRF_PROTECTION !== 'true'
+    ) {
+      return 'The website address needs to start with https://, so your password is never sent unencrypted.';
+    }
+
     const auth = await super.authenticate(params);
     if (typeof auth === 'string') {
       return auth;
     }
-    const { domain }: { domain: string } = JSON.parse(
-      Buffer.from(params.code, 'base64').toString()
-    );
     return {
       ...auth,
       name: domain.trim().replace(/^https?:\/\//, '').replace(/\/+$/, ''),

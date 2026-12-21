@@ -9,6 +9,8 @@
 //   server's address.
 // - it adds "/api/..." straight after the address the owner typed, so an
 //   address ending in "/" fails on every call. We tidy the address first.
+// Upstream also accepts an http:// address, which would send the token
+// unencrypted; we ask for https://.
 // The form also says which permissions to give. Everything else (campaign,
 // lists, templates, statistics) is upstream's ListmonkProvider, unchanged.
 // Registered in place of upstream's provider by one marked line in
@@ -57,6 +59,13 @@ export class OursListmonkProvider extends ListmonkProvider {
     const body: { url: string; username: string; password: string } =
       JSON.parse(Buffer.from(params.code, 'base64').toString());
     const url = tidyAddress(body.url);
+    // Self-hosters on a private network (DISABLE_SSRF_PROTECTION) may use http
+    if (
+      !/^https:\/\//i.test(url) &&
+      process.env.DISABLE_SSRF_PROTECTION !== 'true'
+    ) {
+      return 'The Listmonk address needs to start with https://, so your API token is never sent unencrypted.';
+    }
     const basic = Buffer.from(`${body.username}:${body.password}`).toString(
       'base64'
     );
