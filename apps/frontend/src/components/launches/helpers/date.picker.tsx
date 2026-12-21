@@ -265,7 +265,8 @@ export const DatePickerPanel: FC<{
           input:
             'bg-sixth h-[40px] border border-tableBorder text-textColor rounded-[4px] outline-none',
         }}
-        defaultValue={toPickerDate(date)}
+        // OURS (2026-12-21): controlled, so the box shows the time that will be queued (clock changes)
+        value={toPickerDate(date)}
       />
     </>
   );
