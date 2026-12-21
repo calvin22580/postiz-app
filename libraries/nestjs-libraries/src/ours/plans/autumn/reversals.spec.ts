@@ -16,6 +16,7 @@ vi.mock('../plan.stripe', async (original) => ({
   ...(await original<typeof import('../plan.stripe')>()), stripeClient: () => stripe,
 }));
 const { AutumnReversals } = await import('./reversals');
+const { PlanService } = await import('../plan.service');
 
 const api = 'https://api.useautumn.com/v1/';
 const request = vi.fn<typeof fetch>();
@@ -107,18 +108,40 @@ describe('AutumnReversals', () => {
     expect(customers.sync).toHaveBeenCalledWith(org);
   });
 
-  it('only records a partial refund, an inquiry, an open dispute and a won one', async () => {
+  it('only records a partial refund, an inquiry (with advice to head it off) and a won dispute', async () => {
     const { deliver, plans } = setup();
     stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }));
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
     expect(plans.noteAutumnReversal).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ kind: 'partial-refund', amount: 1000 }), 'evt_1');
-    for (const [status, kind] of [['warning_needs_response', 'dispute-inquiry'], ['needs_response', 'dispute'], ['won', 'dispute-won']]) {
+    for (const [status, kind, advice] of [['warning_needs_response', 'dispute-inquiry', 'head-off-dispute'], ['won', 'dispute-won', undefined]]) {
       stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute({ status, currency: 'eur' }));
       expect(await deliver('charge.dispute.created', { object: 'dispute', id: 'dp_1', charge: 'ch_1' })).toEqual({ ok: true, retry: false });
-      expect(plans.noteAutumnReversal).toHaveBeenLastCalledWith('autumn',
-        expect.objectContaining({ kind, reference: 'dp_1', reason: status, currency: 'eur' }), 'evt_1');
+      const note = plans.noteAutumnReversal.mock.lastCall?.[1];
+      expect(note).toMatchObject({ kind, reference: 'dp_1', reason: status, currency: 'eur' });
+      expect(note.advice).toBe(advice);
     }
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('stops renewal as soon as a real dispute opens, whatever it was for, and says to end access today if it’s fraud', async () => {
+    const { deliver, plans } = setup();
+    const event = { object: 'dispute', id: 'dp_1', charge: 'ch_1' };
+    // for an earlier period, of an invoice Autumn doesn't list for Standard
+    stripe.invoices.retrieve.mockResolvedValue(stripeInvoice(periodEnd - 60 * day));
+    stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute({ status: 'needs_response', reason: 'fraudulent' }));
+    request.mockResolvedValueOnce(reply(billingCustomer({}, []))).mockResolvedValueOnce(reply({ customer_id: org }));
+    expect(await deliver('charge.dispute.created', event)).toEqual({ ok: true, retry: false });
+    expect(plans.noteAutumnReversal).toHaveBeenLastCalledWith('autumn',
+      expect.objectContaining({ kind: 'dispute', reason: 'needs_response', advice: 'end-access-today' }), 'evt_1');
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
+    expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
+    expect(plans.noteReview).not.toHaveBeenCalled();
+    // not fraud: no advice; also during a trial
+    request.mockReset().mockResolvedValueOnce(reply(billingCustomer({ trial_ends_at: periodEnd }))).mockResolvedValueOnce(reply({ customer_id: org }));
+    stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute({ status: 'needs_response', reason: 'product_not_received' }));
+    expect(await deliver('charge.dispute.funds_withdrawn', event)).toEqual({ ok: true, retry: false });
+    expect(plans.noteAutumnReversal.mock.lastCall?.[1].advice).toBeUndefined();
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
   });
 
   it('stops renewal after a lost dispute, unless Standard already ends (also while unpaid)', async () => {
@@ -291,5 +314,31 @@ describe('PlanRepository.recordAutumnReversal', () => {
     reviews.createMany.mockClear();
     expect(await repository.recordAutumnReversal('autumn', note)).toEqual({ added: false, moved: false });
     expect(reviews.createMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('PlanService.noteAutumnReversal', () => {
+  const setupService = (result = { added: true, moved: false }) => {
+    const repo = { recordAutumnReversal: vi.fn(async () => result) };
+    const email = { sendEmail: vi.fn(async (..._args: unknown[]): Promise<unknown> => ({ workflowId: 'wf_fixture' })) };
+    return { repo, email, plans: new PlanService(repo as never, {} as never, email as never) };
+  };
+  const dispute = { orgId: org, externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', reason: 'needs_response', amount: 2900, currency: 'gbp' } as const;
+
+  it('emails new entries and moved ones, with the advice for fraud and inquiries', async () => {
+    vi.stubEnv('OURS_BILLING_REVIEW_EMAIL', 'billing@example.test');
+    const fraud = setupService();
+    await fraud.plans.noteAutumnReversal('autumn', { ...dispute, advice: 'end-access-today' }, 'evt_1');
+    expect(fraud.repo.recordAutumnReversal).toHaveBeenCalledWith('autumn', expect.objectContaining({ reference: 'dp_1' }), 'evt_1');
+    expect(fraud.email.sendEmail.mock.calls[0][2]).toContain('End this workspace’s access today');
+    const inquiry = setupService({ added: false, moved: true });
+    await inquiry.plans.noteAutumnReversal('autumn', { ...dispute, kind: 'dispute-inquiry', advice: 'head-off-dispute' });
+    expect(inquiry.email.sendEmail.mock.calls[0][2]).toContain('refunding the payment in full, can stop it becoming one');
+    const plain = setupService();
+    await plain.plans.noteAutumnReversal('autumn', dispute);
+    expect(plain.email.sendEmail.mock.calls[0][2]).not.toContain('<strong>');
+    const repeat = setupService({ added: false, moved: false });
+    await repeat.plans.noteAutumnReversal('autumn', dispute);
+    expect(repeat.email.sendEmail).not.toHaveBeenCalled();
   });
 });

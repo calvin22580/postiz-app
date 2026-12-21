@@ -63,6 +63,11 @@ export interface BillingReviewNote {
   // minor currency units: what was billed, refunded or disputed
   amount?: number;
   currency?: string;
+  // OURS (2026-12-21): what the person should do, said in the review email
+  // only (never stored): end access today after a dispute marked
+  // fraudulent; reply or refund in full to head off a dispute after an
+  // inquiry.
+  advice?: 'end-access-today' | 'head-off-dispute';
 }
 
 // OURS (2026-12-18): money for a paid period went back (a full refund) or is
