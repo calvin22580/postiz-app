@@ -165,6 +165,29 @@ describe('AutumnReversals', () => {
     expect(customers.sync).toHaveBeenCalledWith(org);
   });
 
+  it('stops the renewal once when a dispute’s two notices arrive together, and asks nobody', async () => {
+    const { deliver, plans } = setup();
+    let ending = false;
+    let running = false;
+    request.mockImplementation(async (url: string) => {
+      if (!String(url).endsWith('billing.update')) return reply(billingCustomer(ending ? { canceled_at: Date.now() } : {}));
+      // Autumn refuses a second change while one is running
+      if (running) return reply({}, 409);
+      running = true;
+      await new Promise((resolve) => setImmediate(resolve));
+      running = false;
+      ending = true;
+      return reply({ customer_id: org });
+    });
+    stripe.disputes.retrieve.mockResolvedValue(lostDispute({ status: 'needs_response' }));
+    const dispute = { object: 'dispute', id: 'dp_1', charge: 'ch_1' };
+    expect(await Promise.all([
+      deliver('charge.dispute.created', dispute), deliver('charge.dispute.funds_withdrawn', dispute),
+    ])).toEqual([{ ok: true, retry: false }, { ok: true, retry: false }]);
+    expect(calls().filter((c) => c.method === 'billing.update')).toHaveLength(1);
+    expect(plans.noteReview).not.toHaveBeenCalled();
+  });
+
   it('leaves a later period alone when the money was for an earlier one, and asks a person', async () => {
     const { deliver, plans } = setup();
     stripe.invoices.retrieve.mockResolvedValueOnce(stripeInvoice(periodEnd - 30 * day));
