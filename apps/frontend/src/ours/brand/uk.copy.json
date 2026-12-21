@@ -10,7 +10,9 @@
     ["Cancel the color picker", "Cancel the colour picker"],
     ["will lose access to your organization until you move", "will lose access to your organisation until you move"],
     ["exit global editing and customize the post for this channel", "exit global editing and customise the post for this channel"],
-    ["Please ask an admin of your organization.", "Please ask an admin of your organisation."]
+    ["Please ask an admin of your organization.", "Please ask an admin of your organisation."],
+    ["\"label_select_organization\": \"Select organization\"", "\"label_select_organization\": \"Select organisation\""],
+    ["\"organization\": \"Organization\"", "\"organization\": \"Organisation\""]
   ],
   "apps/frontend/src/components/approved-apps/approved-apps.component.tsx": [
     ["Applications you have authorized to access your Postiz account.", "Applications you have authorised to access your Postiz account."],
@@ -28,7 +30,8 @@
     ["'Subscription set to canceled successfully'", "'Subscription set to cancelled successfully'"]
   ],
   "apps/frontend/src/components/layout/layout.context.tsx": [
-    ["the super admin of the organization can end the trial and pay.", "the super admin of the organisation can end the trial and pay."]
+    ["the super admin of the organization can end the trial and pay.", "the super admin of the organisation can end the trial and pay."],
+    ["Please ask an admin of your organization.", "Please ask an admin of your organisation."]
   ],
   "apps/frontend/src/components/layout/pre-condition.component.tsx": [
     ["the super admin of the organization can end the trial", "the super admin of the organisation can end the trial"]
@@ -40,19 +43,19 @@
     ["are labeled \"Original audio\" under your account.", "are labelled \"Original audio\" under your account."]
   ],
   "apps/frontend/src/components/new-launch/providers/pinterest/pinterest.provider.tsx": [
-    ["label=\"Select Pin Color\"", "label=\"Select Pin Colour\""]
+    ["label=\"Select Pin Color\"", "translationKey=\"label_select_pin_color\" label=\"Select Pin Colour\""]
   ],
   "apps/frontend/src/components/new-launch/providers/twitch/twitch.provider.tsx": [
-    ["label=\"Announcement Color\"", "label=\"Announcement Colour\""]
-  ],
-  "apps/frontend/src/components/new-launch/providers/devto/select.organization.tsx": [
-    ["label=\"Select organization\"", "label=\"Select organisation\""]
+    ["label=\"Announcement Color\"", "translationKey=\"label_announcement_color\" label=\"Announcement Colour\""]
   ],
   "apps/frontend/src/components/media/new.uploader.tsx": [
     ["'Could not optimize the file, the original will be used'", "'Could not optimise the file, the original will be used'"]
   ],
   "apps/frontend/src/components/oauth/authorize.component.tsx": [
-    ["'Failed to process authorization'", "'Failed to process authorisation'"]
+    ["'Failed to process authorization'", "'Failed to process authorisation'"],
+    ["Authorization Error", "Authorisation Error"],
+    ["Access will be granted to the organization{' '}", "Access will be granted to the organisation{' '}"],
+    ["Authorize\n                  </button>", "Authorise\n                  </button>"]
   ],
   "apps/frontend/src/components/developer/developer.component.tsx": [
     ["revoke all user authorizations. This action cannot be undone.", "revoke all user authorisations. This action cannot be undone."],

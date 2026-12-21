@@ -15,6 +15,9 @@
 // so keys, identifiers and code elsewhere are never touched. Upstream's own
 // wording (with its product name) is matched, before the name swap below.
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const NAME_PATTERN = /(?<![@/.\w-])Postiz(?![\w-])/g;
 
 // Files whose text must never be rebranded:
@@ -24,12 +27,22 @@ const EXCLUDE = [/[\\/]helpers[\\/]testomonials\.tsx$/];
 
 const isExcluded = (file) => EXCLUDE.some((re) => re.test(file || ''));
 
-const UK_COPY = require('./uk.copy.json');
+// Read from disk, not require(), and re-read when it changes, so an edit to the
+// table reaches a running dev server as well as a fresh build.
+const UK_COPY_PATH = path.join(__dirname, 'uk.copy.json');
+let ukCopy = { mtimeMs: -1, table: {} };
+const ukCopyTable = () => {
+  const { mtimeMs } = fs.statSync(UK_COPY_PATH);
+  if (mtimeMs !== ukCopy.mtimeMs) {
+    ukCopy = { mtimeMs, table: JSON.parse(fs.readFileSync(UK_COPY_PATH, 'utf8')) };
+  }
+  return ukCopy.table;
+};
 
 const copyFixesFor = (file) => {
   const normalised = String(file || '').replace(/\\/g, '/');
-  return Object.entries(UK_COPY)
-    .filter(([target]) => normalised.endsWith('/' + target))
+  return Object.entries(ukCopyTable())
+    .filter(([target]) => normalised === target || normalised.endsWith('/' + target))
     .flatMap(([, pairs]) => pairs);
 };
 
@@ -62,9 +75,15 @@ const rebrand = (source, file, name, links = {}) => {
 
 module.exports = function rebrandLoader(source) {
   const options = (this.getOptions && this.getOptions()) || {};
+  // Every module's output depends on the table, so the bundler's cache must
+  // be invalidated when it changes (webpack and Turbopack both support this).
+  if (this.addDependency) {
+    this.addDependency(UK_COPY_PATH);
+  }
   return rebrand(source, this.resourcePath, options.name, options.links);
 };
 
 module.exports.rebrand = rebrand;
 module.exports.NAME_PATTERN = NAME_PATTERN;
-module.exports.UK_COPY = UK_COPY;
+module.exports.UK_COPY = ukCopyTable();
+module.exports.UK_COPY_PATH = UK_COPY_PATH;
