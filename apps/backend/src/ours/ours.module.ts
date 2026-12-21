@@ -67,6 +67,8 @@ import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit
 import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
 import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.repository';
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
+import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
+import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
 
 const authenticatedController = [
   BusinessProfileController,
@@ -178,6 +180,11 @@ const publicController = [
     { provide: APP_INTERCEPTOR, useClass: LoginLimitInterceptor },
     // A new password set by upstream's reset follows the sign-up rule
     { provide: APP_INTERCEPTOR, useClass: ResetPasswordRuleInterceptor },
+    // Upstream's public OAuth client registration (AI assistants connecting):
+    // registrations per network and overall are limited, and their size capped
+    ClientRegistrationLimitService,
+    ClientRegistrationLimitRepository,
+    { provide: APP_INTERCEPTOR, useClass: ClientRegistrationInterceptor },
   ],
 })
 export class OursModule implements NestModule {
