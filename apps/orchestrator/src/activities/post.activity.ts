@@ -285,7 +285,8 @@ export class PostActivity {
               media: await this._postService.updateMedia(
                 p.id,
                 JSON.parse(p.image || '[]'),
-                getIntegration?.convertToJPEG || false
+                getIntegration?.convertToJPEG || false,
+                true, integration.organizationId // OURS (2026-12-21): comment media from this organisation only
               ),
             }))
           ),

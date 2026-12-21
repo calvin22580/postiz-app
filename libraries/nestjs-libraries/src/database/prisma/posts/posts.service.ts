@@ -647,7 +647,7 @@ export class PostsService {
             })
           )
         )
-          .filter((m) => this.isAllowedMediaPath(m?.path))
+          .filter((m) => m && this.isAllowedMediaPath(m.path)) // OURS (2026-12-21): a record not found is left out, the rest still refresh
           .map((m) => {
             return {
               ...m,
