@@ -350,8 +350,8 @@ const Usage: FC<{ data: PlanOverview }> = ({ data }) => (
       </h2>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
         {data.scheduler
-          ? 'Scheduling a post on three channels uses three places. Cancelling a post doesn’t restore those places.'
-          : 'A week, website read or post that fails isn’t counted. A new version of a post counts once it’s written, even if we decide not to keep it.'}
+          ? 'Scheduling a post on three channels uses three places. Cancelling a post doesn’t restore those places. Trying a failed post again doesn’t use another.'
+          : 'A week or website read that fails isn’t counted. A post counts when it’s scheduled, even if it later fails to go out, and trying a failed post again doesn’t use another. A new version of a post counts once it’s written, even if we decide not to keep it.'}
       </p>
     </div>
     <ul className="flex flex-col gap-[18px]">

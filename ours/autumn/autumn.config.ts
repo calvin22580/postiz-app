@@ -6,8 +6,7 @@
 // deleted, so on the test side the old sandbox catalogue stays listed in
 // legacy.ts.
 import { atmn, feature, plan } from 'atmn';
-import { features, standard } from './catalogue';
-import { legacyFeatures, legacyPlans } from './legacy';
+import { extraCurrencies, pushContents } from './catalogue';
 
 // The old sandbox plans exist only on Autumn's test side. They are sent only
 // when the push is certainly a test-side one: no live flag (-p, --prod, or a
@@ -15,16 +14,11 @@ import { legacyFeatures, legacyPlans } from './legacy';
 // gets the launch catalogue alone, so they never reach Autumn's production side.
 const liveFlag = process.argv.slice(2).some((arg) => arg === '--prod' || /^-[a-z]*p[a-z]*$/i.test(arg));
 const testSide = !liveFlag && (process.env.AUTUMN_SECRET_KEY ?? '').startsWith('am_sk_test_');
-const live = !testSide;
+// OURS (2026-12-21): GBP only unless OURS_AUTUMN_CURRENCIES adds EUR or USD.
+const contents = pushContents(testSide, extraCurrencies());
 
 export default atmn({
-  features: [...features, ...(live ? [] : legacyFeatures)].map(feature),
-  plans: [standard, ...(live ? [] : legacyPlans)].map(plan),
-  settings: {
-    // GBP, EUR and USD prices on one plan
-    multiCurrency: true,
-    // a renewal that goes unpaid stops the plan's features until it is paid,
-    // as the app's own billing does today
-    blockOverdueEntitlements: true,
-  },
+  features: contents.features.map(feature),
+  plans: contents.plans.map(plan),
+  settings: contents.settings,
 });

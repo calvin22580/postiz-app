@@ -1,13 +1,14 @@
 # Kanosena pricing in Autumn
 
 `autumn.config.ts` is what Autumn sells for us: the features, the Standard plan
-(29 a month in GBP, EUR and USD, with a 14-day free trial that needs no card
-and stops access when it ends unpaid) and two organisation settings. It is
+(29 a month in GBP, with a 14-day free trial that needs no card and stops
+access when it ends unpaid) and two organisation settings. Euros and dollars
+are ready behind a switch (below). It is
 pushed to Autumn with Autumn's own CLI, [atmn](https://docs.useautumn.com/cli/getting-started) 2.0.400 (pinned to a release more than a day old, which pnpm's release-age check requires).
 
 - `catalogue.ts`: what we sell. `catalogue.spec.ts` checks it against the limits
   the app enforces (`scheduler.plans.ts`, `plans.config.ts`) and the currencies
-  the live site offers (`wrangler.jsonc`).
+  that can be added (`wrangler.jsonc`).
 - `legacy.ts`: the sandbox catalogue from before the move, copied unchanged.
   A push makes Autumn match this config exactly and deletes anything left out,
   so these stay listed until the old billing path is removed (step 9 of the
@@ -50,13 +51,45 @@ a live one included, sends Standard alone. On the test side that would delete
 the old plans, so always run `pnpm run preview` first and read its list of
 deletions.
 
+## Euros and dollars
+
+Kanosena launches in GBP only (Calvin's decision, 21/12/2026). Autumn's
+multi-currency is a preview it switches on per organisation on request, and
+until it is on, Autumn refuses EUR and USD prices. A push sends GBP alone, leaving
+`multiCurrency` as it is, unless it is run with the switch:
+
+```bash
+OURS_AUTUMN_CURRENCIES=gbp,eur,usd pnpm run preview
+```
+
+The switch takes `gbp` and, besides it, `eur`, `usd` or both. Anything else
+stops the push. With it, Standard also costs 29 EUR and 29 USD
+(`additionalCurrencies`) and the push turns `multiCurrency` on. Without it the
+push leaves that setting as it is. A customer stays in the currency of their
+first payment.
+
+When Autumn has switched it on for us:
+
+1. Preview, then push, on the test side with the switch.
+2. Make the app choose each new customer's currency. Today every attach uses
+   Autumn's default, GBP. Autumn's attach takes a `currency`; the app's trial
+   attach (`customers.ts`, run from a background sweep) and checkout
+   (`client.ts`) don't pass one yet. The trial attach needs the currency kept
+   at sign-up, since the sweep has no visitor country. `countryCurrency` in
+   `plans.config.ts` maps the UK to GBP and the euro area to EUR and returns
+   nothing elsewhere; decide what nothing means (the old Stripe path used the
+   price's own currency). A small PR, tested on the test side.
+3. Make the switch the default in `catalogue.ts` (`OURS_AUTUMN_CURRENCIES`
+   unset then means gbp,eur,usd). Otherwise a later push without it would
+   delete the EUR and USD prices.
+4. The live push (`npx atmn push -p`), on Calvin's word.
+
 ## State on 20/12/2026
 
 - The Standard plan exists on Autumn's test side, in GBP only, created from
   `catalogue.ts` through Autumn's API (the same request a push sends). The full
   push previewed clean: Standard created, every other plan and feature
   unchanged, nothing deleted.
-- EUR and USD, and the two settings, wait for the first `atmn push` with a key
-  that can change organisation settings. `multiCurrency` may still need Autumn
-  to switch the preview on for us: Autumn refuses EUR and USD prices until it
-  is on.
+- `blockOverdueEntitlements` waits for the first `atmn push` with a key that
+  can change organisation settings. EUR, USD and `multiCurrency` wait for
+  Autumn to switch the preview on for us, then the switch above.

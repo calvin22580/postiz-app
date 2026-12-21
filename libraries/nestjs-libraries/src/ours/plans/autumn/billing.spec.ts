@@ -69,6 +69,12 @@ describe('autumnKey', () => {
     expect(autumnKey().env).toBe('live');
   });
 
+  // OURS (2026-12-21): a test key left in place when the settings say live
+  it('refuses a test key once the settings say live', () => {
+    vi.stubEnv('OURS_AUTUMN_ALLOW_LIVE', 'true');
+    expect(() => autumnKey()).toThrow(AutumnUnavailable);
+  });
+
   it('refuses a missing or malformed key', () => {
     for (const key of ['', 'sk_test_x', 'am_sk_test_', 'am_sk_test_a b']) {
       vi.stubEnv('AUTUMN_SECRET_KEY', key);
@@ -211,6 +217,8 @@ function fakeRepository() {
     claimStale: vi.fn().mockResolvedValue(lease(1)),
     retryStale: vi.fn().mockResolvedValue(undefined),
     importReport: vi.fn().mockResolvedValue({ inTrial: 0, trialOver: 0, forAPerson: [], more: false }),
+    closure: vi.fn().mockResolvedValue(null),
+    setAsideClosed: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -509,7 +517,7 @@ describe('AutumnRepository', () => {
     const plan = { planId: 'standard', status: 'active', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
     await repository.save(org, plan, at);
     expect(customers.updateMany.mock.calls[0][0].where).toEqual({
-      organizationId: org, OR: [{ syncedAt: null }, { syncedAt: { lte: at } }],
+      organizationId: org, state: { not: 'closed' }, OR: [{ syncedAt: null }, { syncedAt: { lte: at } }],
     });
     expect(customers.updateMany.mock.calls[0][0].data).toMatchObject({ state: 'ready', status: 'active', syncedAt: at, nextAttemptAt: new Date(now + day) });
     expect(customers.create).not.toHaveBeenCalled();
@@ -541,6 +549,34 @@ describe('AutumnRepository', () => {
     customers.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: 'test' }));
     await expect(repository.save(org, plan, at)).resolves.toBeUndefined();
     expect(customers.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('fences a plan change on a ready row only, lets go of its own fence, and sets aside a pending row', async () => {
+    const { repository, customers } = setup();
+    const until = new Date(now + 120_000);
+    expect(await repository.fenceChange(org, new Date(now))).toEqual(until);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: org, state: 'ready', OR: [{ changingUntil: null }, { changingUntil: { lte: new Date(now) } }] },
+      data: { changingUntil: until },
+    });
+    customers.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await repository.fenceChange(org, new Date(now))).toBeNull();
+    await repository.clearChange(org, until);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({ where: { organizationId: org, changingUntil: until }, data: { changingUntil: null } });
+    await repository.setAsideClosed(org);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({ where: { organizationId: org, state: 'pending' }, data: { state: 'closed' } });
+  });
+
+  it('never brings back a row set aside for a closed business', async () => {
+    const { repository, customers } = setup();
+    const plan = { planId: 'standard', status: 'trialing', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
+    customers.updateMany.mockResolvedValue({ count: 0 });
+    customers.findUnique.mockResolvedValue({ organizationId: org, state: 'closed', syncedAt: null });
+    await repository.save(org, plan, at);
+    // tried twice, both times only where the row isn't closed, and never made afresh
+    expect(customers.updateMany).toHaveBeenCalledTimes(2);
+    for (const [args] of customers.updateMany.mock.calls) expect(args.where.state).toEqual({ not: 'closed' });
+    expect(customers.create).not.toHaveBeenCalled();
   });
 
   it('reads a plan again a day on, or a minute after its trial or period ends if sooner', () => {
@@ -665,5 +701,63 @@ describe('AutumnRepository', () => {
     const { repository, outbox } = setup();
     await repository.stuckUsage(at);
     expect(outbox.count).toHaveBeenCalledWith({ where: { sentAt: null, createdAt: { lte: new Date(now - USAGE_WINDOW) } } });
+  });
+});
+
+// OURS (2026-12-21): account closure (step 8)
+describe('AutumnCustomers and a closed business', () => {
+  const setup = () => {
+    const repository = fakeRepository();
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never));
+    const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
+    return { repository, customers, warn };
+  };
+
+  it('sends nothing to Autumn for a business that has closed, and sets it aside for good', async () => {
+    const { repository, customers } = setup();
+    repository.closure.mockResolvedValue('closed');
+    expect(await customers.create(org)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(repository.owner).not.toHaveBeenCalled();
+    expect(repository.claimTrial).not.toHaveBeenCalled();
+    expect(repository.setAsideClosed).toHaveBeenCalledWith(org);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('checks the closure again just before the trial, after asking Autumn', async () => {
+    for (const late of ['closed', 'closing'] as const) {
+      const { repository, customers } = setup();
+      repository.closure.mockResolvedValueOnce(null).mockResolvedValueOnce(late);
+      request.mockReset().mockResolvedValueOnce(reply(customer()));
+      expect(await customers.create(org)).toBe(false);
+      expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+      expect(repository.claimTrial).not.toHaveBeenCalled();
+      expect(repository.setAsideClosed).toHaveBeenCalledTimes(late === 'closed' ? 1 : 0);
+      expect(repository.retryPending).toHaveBeenCalledTimes(late === 'closing' ? 1 : 0);
+    }
+  });
+
+  it('waits while a business is being closed, in case the closure stops', async () => {
+    const { repository, customers } = setup();
+    repository.closure.mockResolvedValue('closing');
+    expect(await customers.create(org)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(repository.retryPending).toHaveBeenCalledWith(org, lease(1), expect.any(Date));
+    expect(repository.setAsideClosed).not.toHaveBeenCalled();
+  });
+
+  it('flags a closed business that has a plan in Autumn, and only that', async () => {
+    const { repository, customers, warn } = setup();
+    repository.closure.mockResolvedValue('closed');
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null })])));
+    await customers.sync(org);
+    expect(warn).toHaveBeenCalledWith('Autumn customers: closed business org-1 has a plan (active); a person should check it.');
+    warn.mockClear();
+    request.mockResolvedValueOnce(reply(customer([standard({ canceled_at: now })])));
+    await customers.sync(org);
+    repository.closure.mockResolvedValue(null);
+    request.mockResolvedValueOnce(reply(customer([standard()])));
+    await customers.sync(org);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

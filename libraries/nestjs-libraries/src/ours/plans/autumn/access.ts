@@ -30,9 +30,11 @@ const autumnGranted = (balances: AutumnPlanState['balances'], feature: string, f
 export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const balances = (copy.balances && typeof copy.balances === 'object' ? copy.balances : {}) as AutumnPlanState['balances'];
   // a workspace from before the move whose trial is over has no plan to wait for
-  const carriedOver = copy.state !== 'ready' && !!copy.carriedTrialEndsAt && +copy.carriedTrialEndsAt <= +now;
-  const pending = copy.state !== 'ready' && !carriedOver;
-  const status = pending ? 'pending' : carriedOver ? 'none' : copy.status as AutumnAccess['status'];
+  const carriedOver = copy.state === 'pending' && !!copy.carriedTrialEndsAt && +copy.carriedTrialEndsAt <= +now;
+  const pending = copy.state === 'pending' && !carriedOver;
+  // set aside: the business closed before it reached Autumn
+  const none = carriedOver || copy.state === 'closed';
+  const status = pending ? 'pending' : none ? 'none' : copy.status as AutumnAccess['status'];
   // Autumn reads the plan again just after the trial or period ends (the
   // daily check); until then a running trial or renewal carries on, but a
   // cancelled plan stops when its period does.

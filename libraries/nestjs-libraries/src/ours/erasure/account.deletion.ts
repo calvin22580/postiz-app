@@ -28,7 +28,9 @@ import { HttpException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import dayjs from 'dayjs';
 import type { AccountClosure, ClosureBilling, PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
-import { LOCAL_PAYMENT_PROVIDERS, TRIAL_PLAN_KEY, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { autumnMode, LOCAL_PAYMENT_PROVIDERS, TRIAL_PLAN_KEY, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { AutumnUnavailable } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { autumnClosureBlock } from '@gitroom/nestjs-libraries/ours/plans/autumn/closure';
 
 // most important first: the one the owner is told about
 const REASONS = ['subscription', 'pending', 'owner', 'unverified'] as const;
@@ -50,10 +52,19 @@ const refusal = (reason: Reason) => {
   return new HttpException({ statusCode, deletionBlocked: reason, message: MESSAGES[reason] }, statusCode);
 };
 
-// our own refusals; any other failure means billing wasn't checked
-const asRefusal = (e: unknown) => (e instanceof HttpException ? e : refusal('unverified'));
+// our own refusals; any other failure (Autumn not answering included) means
+// billing wasn't checked
+const asRefusal = (e: unknown) => (e instanceof HttpException && !(e instanceof AutumnUnavailable) ? e : refusal('unverified'));
 
-const blockFor = ({ plan, subscriptions, openCheckouts }: ClosureBilling): Reason | null => {
+const blockFor = ({ plan, subscriptions, openCheckouts, autumn: billed }: ClosureBilling): Reason | null => {
+  // OURS (2026-12-21): billed by Autumn (step 8). A paid plan, or an unpaid
+  // renewal, is ended by the owner in Plan and usage first; a free trial is
+  // ended by the closure itself (checkAutumn), and a plan set to end
+  // charges nothing more. Checked in every mode: Autumn would keep charging
+  // a paid plan even with OURS_BILLING_MODE switched off.
+  if (billed && (billed.status === 'active' || billed.status === 'past_due')) return 'subscription';
+  // the plan screen is starting or keeping a plan right now
+  if (billed?.changingUntil && billed.changingUntil.getTime() > Date.now()) return 'pending';
   // live, unpaid or paused: it can still take a payment or come back. That
   // includes one a newer subscription replaced before its end was on record
   if (subscriptions.some((s) => !s.terminal)) return 'subscription';
@@ -172,6 +183,10 @@ export async function checkedDeletionOrgs<T extends { id: string }>(
       closure = NOTHING_OWNED;
       assertClosable(closure, expected);
     } else if (close) {
+      // OURS (2026-12-21): Autumn again, read afresh, before they close: a
+      // plan started meanwhile refuses (only in autumn mode, so the Stripe
+      // path is unchanged)
+      if (autumnMode()) await checkAutumn(await plans.accountClosure(userId, ids), false);
       // only reads billing, closes the ones that go and takes the user out of
       // the rest: never starts a trial for one that has a plan row, and makes
       // the one a first visit would for one that doesn't (nobody can use a
@@ -211,11 +226,21 @@ async function holdFor<T extends { id: string }>(
   const ids = (await owned()).map(({ id }) => id);
   if (!ids.length) {
     assertClosable(NOTHING_OWNED, expected);
-    return;
+    return NOTHING_OWNED;
   }
-  await plans.holdAccount(userId, hold.attempt, ids, dayjs().add(trialDays(), 'day').toDate(), until, (found) =>
+  return plans.holdAccount(userId, hold.attempt, ids, dayjs().add(trialDays(), 'day').toDate(), until, (found) =>
     assertClosable(found, expected)
   );
+}
+
+// OURS (2026-12-21): the businesses that go and that Autumn bills (step 8),
+// read afresh from Autumn (ours/plans/autumn/closure.ts). endTrials: while
+// this attempt holds them and before upstream's cancellations, a free trial
+// is set to end; the last check only makes sure none is still running.
+async function checkAutumn(closure: AccountClosure, endTrials: boolean) {
+  const ids = closure.sole.filter(({ autumn: billed }) => billed?.state === 'ready').map(({ organizationId }) => organizationId);
+  const reason = await autumnClosureBlock(ids, endTrials);
+  if (reason) throw refusal(reason);
 }
 
 // The check right before upstream's cancellation (UsersController). owned:
@@ -235,7 +260,8 @@ export async function holdDeletionOrgs<T extends { id: string }>(
   const hold: DeletionHold = { attempt: randomUUID(), orgIds: [...new Set(checked)] };
   try {
     const until = dayjs().add(CLOSURE_HOLD_MINUTES, 'minute').toDate();
-    await holdFor(userId, plans, owned, hold, until, { checked, owners: true, attempt: hold.attempt });
+    const closure = await holdFor(userId, plans, owned, hold, until, { checked, owners: true, attempt: hold.attempt });
+    await checkAutumn(closure, true);
     return hold;
   } catch (e) {
     // a new token: nothing it might have taken is anyone else's

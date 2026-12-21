@@ -29,6 +29,17 @@ on:
         type: boolean
         required: false
         default: false
+      # OURS (2026-12-21): the same for sales through Autumn.
+      confirm_autumn_test_sales:
+        description: "Autumn test sales (supervised rehearsal). I followed autumn-billing.md: Autumn and Stripe test keys, both webhooks and OURS_AUTUMN_LOCK_TEST on the Worker."
+        type: boolean
+        required: false
+        default: false
+      confirm_autumn_live_sales:
+        description: "Autumn LIVE sales (real money). I followed autumn-billing.md: rehearsal passed, live keys, both live webhooks and OURS_AUTUMN_LOCK_LIVE on the Worker."
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ours-deploy-cloudflare
@@ -88,6 +99,8 @@ jobs:
                 vars.OURS_TRIAL_TEST_EMAIL_SHA256 != '' }}
           STANDARD_TEST_SALES_CONFIRMED: ${{ inputs.confirm_standard_test_sales }}
           STANDARD_LIVE_SALES_CONFIRMED: ${{ inputs.confirm_standard_live_sales }}
+          AUTUMN_TEST_SALES_CONFIRMED: ${{ inputs.confirm_autumn_test_sales }}
+          AUTUMN_LIVE_SALES_CONFIRMED: ${{ inputs.confirm_autumn_live_sales }}
           WORKER_ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           WORKER_EMAIL_PASS: ${{ secrets.EMAIL_SMTP_TOKEN }}
           WORKER_DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -153,7 +166,8 @@ jobs:
           # OURS (2026-12-19): every stage now checks the stored names (Standard
           # recognition locks). pnpm run deploy (deploy.sh) runs the same checks.
           if [ "$FIRST_FIVE_CONFIRMED" = true ] ||
-             [ "${STANDARD_TEST_SALES_CONFIRMED:-}" = true ] || [ "${STANDARD_LIVE_SALES_CONFIRMED:-}" = true ]; then
+             [ "${STANDARD_TEST_SALES_CONFIRMED:-}" = true ] || [ "${STANDARD_LIVE_SALES_CONFIRMED:-}" = true ] ||
+             [ "${AUTUMN_TEST_SALES_CONFIRMED:-}" = true ] || [ "${AUTUMN_LIVE_SALES_CONFIRMED:-}" = true ]; then
             # A rerun would reuse an old confirmation and checkout, even after closure.
             if [ "$GITHUB_RUN_ATTEMPT" != 1 ]; then
               echo "Recheck the admission prerequisites and start a fresh dispatch."
@@ -172,6 +186,8 @@ jobs:
             closed|first-five|standard-recognise|standard-test-sales|standard-live-sales) ;;
             # OURS (2026-12-19): first-five beside one Standard stage.
             first-five+standard-recognise|first-five+standard-test-sales|first-five+standard-live-sales) ;;
+            # OURS (2026-12-21): the Autumn stages, and first-five beside Autumn live.
+            autumn-test|autumn-test-sales|autumn-live|autumn-live-sales|first-five+autumn-live|first-five+autumn-live-sales) ;;
             *) exit 1 ;;
           esac
           secrets_dir="$(mktemp -d "$RUNNER_TEMP/worker-secrets.XXXXXXXX")"

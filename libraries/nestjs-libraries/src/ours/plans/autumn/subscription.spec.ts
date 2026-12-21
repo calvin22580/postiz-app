@@ -44,6 +44,9 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     save: vi.fn().mockResolvedValue(undefined),
     reversalHold: vi.fn().mockResolvedValue(false),
     importLegacy: vi.fn().mockResolvedValue(null),
+    closure: vi.fn().mockResolvedValue(null),
+    fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
+    clearChange: vi.fn().mockResolvedValue(undefined),
   };
   const customers = { create: vi.fn().mockResolvedValue(false) };
   return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
@@ -349,5 +352,62 @@ describe('AutumnSubscription changes', () => {
     request.mockResolvedValue(reply({ customer_id: org, url: 'https://billing.stripe.com/p/1' }));
     expect(await subscription.portal(org, true)).toEqual({ url: 'https://billing.stripe.com/p/1' });
     expect(calls()[0].body.return_url).toBe('https://app.example.test/plan?billing=updated');
+  });
+});
+
+// OURS (2026-12-21): account closure (step 8)
+describe('AutumnSubscription while a business is being closed', () => {
+  it('starts and keeps no plan, but still lets one be cancelled', async () => {
+    for (const closure of ['closing', 'closed']) {
+      const { subscription, repository } = service();
+      repository.closure.mockResolvedValue(closure);
+      request.mockResolvedValue(reply(customer()));
+      await expect(subscription.start(org, true)).rejects.toThrow(/being closed/);
+      request.mockResolvedValue(reply(customer([standard({ canceled_at: now, trial_ends_at: null })])));
+      await expect(subscription.resume(org, true)).rejects.toThrow(/being closed/);
+      expect(calls().map((c) => c.method)).not.toContain('billing.attach');
+      expect(calls().map((c) => c.method)).not.toContain('billing.update');
+      await expect(subscription.portal(org, true)).rejects.toThrow(/being closed/);
+      expect(calls().map((c) => c.method)).not.toContain('billing.open_customer_portal');
+    }
+  });
+
+  it('fences a plan change against account closure, checks the closure after, and lets go', async () => {
+    const { subscription, repository } = service();
+    const order: string[] = [];
+    repository.fenceChange.mockImplementation(async () => { order.push('fence'); return new Date(now + 120_000); });
+    repository.closure.mockImplementation(async () => { order.push('closure'); return order.length > 1 ? 'closing' : null; });
+    repository.clearChange.mockImplementation(async () => { order.push('clear'); });
+    request.mockImplementation(async () => reply(customer()));
+    await expect(subscription.start(org, true)).rejects.toThrow(/being closed/);
+    expect(order).toEqual(['closure', 'fence', 'closure', 'clear']);
+    // a closure already under way: no fence written at all
+    order.length = 0;
+    repository.closure.mockImplementation(async () => { order.push('closure'); return 'closing'; });
+    await expect(subscription.start(org, true)).rejects.toThrow(/being closed/);
+    expect(order).toEqual(['closure']);
+    expect(repository.clearChange).toHaveBeenCalledWith(org, new Date(now + 120_000));
+    // another change already holds the fence
+    repository.fenceChange.mockResolvedValueOnce(null);
+    repository.closure.mockReset().mockResolvedValue(null);
+    await expect(subscription.start(org, true)).rejects.toThrow(/already changing your plan/);
+    expect(calls().map((c) => c.method)).not.toContain('billing.attach');
+  });
+
+  it('shows a business set aside after closing as unavailable, not as setting up', async () => {
+    const { subscription } = service({ state: 'closed' });
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'unavailable' });
+  });
+
+  it('still cancels a plan while the business is being closed', async () => {
+    const { subscription, repository } = service();
+    repository.closure.mockResolvedValue('closing');
+    request.mockResolvedValueOnce(reply(customer([standard()])))
+      .mockResolvedValueOnce(reply({ customer_id: org }))
+      .mockResolvedValue(reply(customer([standard({ canceled_at: now })])));
+    await subscription.cancel(org, true);
+    expect(calls().find((c) => c.method === 'billing.update')?.body).toEqual({
+      customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle',
+    });
   });
 });

@@ -10,8 +10,11 @@ import { STANDARD_MONTHLY_MINOR } from '@gitroom/nestjs-libraries/ours/plans/aut
 import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
   STANDARD_CHANNELS,
-  STANDARD_CURRENCIES,
+  EXTRA_CURRENCIES,
   STANDARD_MONTHLY,
+  extraCurrencies,
+  pushContents,
+  standardPlan,
   STANDARD_POSTS_PER_MONTH,
   TRIAL_DAYS,
   features,
@@ -27,18 +30,49 @@ describe('Autumn pricing', () => {
     expect(STANDARD_MONTHLY * 100).toBe(SCHEDULER_STANDARD.monthlyPence);
     expect(STANDARD_CHANNELS).toBe(SCHEDULER_STANDARD.limits.channels);
     expect(STANDARD_POSTS_PER_MONTH).toBe(SCHEDULER_STANDARD.limits.postsScheduled);
-    expect(standard.price).toMatchObject({ amount: 29, interval: 'month' });
-    expect(standard.price?.additionalCurrencies).toEqual(
-      STANDARD_CURRENCIES.map((currency) => ({ currency, amount: 29 }))
-    );
-    // the currencies the live site offers Standard in (wrangler.jsonc)
+    expect(standard.price).toEqual({ amount: 29, interval: 'month' });
+    // the old path's currencies (wrangler.jsonc) are the ones Autumn can add
     const wrangler = readFileSync(new URL('../deploy/cloudflare/wrangler.jsonc', import.meta.url), 'utf8');
     const offered = /"OURS_STANDARD_CURRENCIES":\s*"([^"]*)"/.exec(wrangler)?.[1].split(',');
-    expect(['gbp', ...STANDARD_CURRENCIES].sort()).toEqual(offered?.sort());
+    expect(['gbp', ...EXTRA_CURRENCIES].sort()).toEqual(offered?.sort());
     expect(standard.items).toEqual([
       { featureId: 'channels', included: 5 },
       { featureId: 'posts_scheduled', included: 1_000_000, reset: { interval: 'month' } },
     ]);
+  });
+
+  // OURS (2026-12-21): launch in GBP only; EUR and USD only with the switch.
+  it('pushes GBP alone unless OURS_AUTUMN_CURRENCIES adds euros or dollars', () => {
+    expect(extraCurrencies({})).toEqual([]);
+    expect(extraCurrencies({ OURS_AUTUMN_CURRENCIES: 'gbp' })).toEqual([]);
+    expect(extraCurrencies({ OURS_AUTUMN_CURRENCIES: 'gbp,eur,usd' })).toEqual(['eur', 'usd']);
+    expect(extraCurrencies({ OURS_AUTUMN_CURRENCIES: ' USD , gbp ' })).toEqual(['usd']);
+    for (const bad of ['', 'eur', 'gbp,jpy', 'gbp,eur,', 'gbp;eur']) {
+      expect(() => extraCurrencies({ OURS_AUTUMN_CURRENCIES: bad })).toThrow(/OURS_AUTUMN_CURRENCIES/);
+    }
+    expect(standardPlan(['eur', 'usd']).price).toEqual({
+      amount: 29, interval: 'month',
+      additionalCurrencies: [{ currency: 'eur', amount: 29 }, { currency: 'usd', amount: 29 }],
+    });
+    expect({ ...standardPlan(['eur']), price: undefined }).toEqual({ ...standard, price: undefined });
+  });
+
+  it('pushes multi-currency and the old sandbox plans only when asked', () => {
+    const gbp = pushContents(false, []);
+    expect(gbp.plans).toEqual([standard]);
+    expect(gbp.features).toEqual(features);
+    // left out, so a push never turns Autumn's setting off
+    expect(gbp.settings).toEqual({ blockOverdueEntitlements: true });
+    const multi = pushContents(false, ['eur', 'usd']);
+    expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true });
+    expect(multi.plans).toEqual([standardPlan(['eur', 'usd'])]);
+    const test = pushContents(true, []);
+    expect(test.plans).toEqual([standard, ...legacyPlans]);
+    expect(test.features).toEqual([...features, ...legacyFeatures]);
+    // the config file builds the push from these, not by hand
+    const config = readFileSync(new URL('./autumn.config.ts', import.meta.url), 'utf8');
+    expect(config).toContain('pushContents(testSide, extraCurrencies())');
+    expect(config).not.toMatch(/multiCurrency|additionalCurrencies|EXTRA_CURRENCIES/);
   });
 
   it('gives the same free trial as today: no card, and access stops when it ends unpaid', () => {

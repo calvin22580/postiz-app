@@ -20,7 +20,8 @@ COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # is in today. test_committed_config checks the file itself.
 CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
     "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
-    "OURS_TRIAL_CODE_CAP"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0", "OURS_TRIAL_ONLY": "true"}}
+    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
+    "OURS_TRIAL_ONLY": "true", "OURS_BILLING_MODE": "stripe"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
 DIGEST = "WORKER_OURS_TRIAL_TEST_EMAIL_SHA256"
@@ -100,6 +101,41 @@ def first_five(cfg, **settings):
 # OURS (2026-12-19): sign-up never runs beside test sales.
 FIRST_FIVE_STAGES = [("first-five+" + name, first_five(cfg), {**env, "FIRST_FIVE_CONFIRMED": "true"}, mode)
                      for name, cfg, env, mode in STAGES if name != "standard-test-sales"]
+
+
+# OURS (2026-12-21): synthetic Autumn stages (OURS_BILLING_MODE=autumn).
+def autumn(trial_only="true", **settings):
+    return standard(trial_only, **{"OURS_BILLING_MODE": "autumn", **settings})
+
+
+AUTUMN_LIVE_VARS = {"OURS_AUTUMN_ALLOW_LIVE": "true", "OURS_STRIPE_ALLOW_LIVE": "true"}
+AUTUMN_TEST = autumn()
+AUTUMN_TEST_SALES = autumn("false")
+AUTUMN_LIVE = autumn(**AUTUMN_LIVE_VARS)
+AUTUMN_LIVE_SALES = autumn("false", **AUTUMN_LIVE_VARS)
+AUTUMN_TEST_OK = {**CLOSED, "AUTUMN_TEST_SALES_CONFIRMED": "true"}
+AUTUMN_LIVE_OK = {**CLOSED, "AUTUMN_LIVE_SALES_CONFIRMED": "true"}
+AUTUMN_LOCKS = {"test": "OURS_AUTUMN_LOCK_TEST", "live": "OURS_AUTUMN_LOCK_LIVE"}
+AUTUMN_SECRETS = [{"name": "AUTUMN_SECRET_KEY"}, {"name": "OURS_AUTUMN_WEBHOOK_SECRET"}]
+AUTUMN_NEVER = ["OURS_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN", "OURS_SCHEDULER_AUTUMN_ORG_ID",
+                "OURS_SCHEDULER_AUTUMN_SECRET_KEY"]
+AUTUMN_UNCONFIRMED = re.compile(r"\ADeployment blocked\. (AUTUMN|STANDARD)_(TEST|LIVE)_SALES_CONFIRMED=true is needed exactly when ")
+# (stage, configuration, deploy-time confirmation, side)
+AUTUMN_STAGES = [
+    ("autumn-test", AUTUMN_TEST, CLOSED, "test"),
+    ("autumn-test-sales", AUTUMN_TEST_SALES, AUTUMN_TEST_OK, "test"),
+    ("autumn-live", AUTUMN_LIVE, CLOSED, "live"),
+    ("autumn-live-sales", AUTUMN_LIVE_SALES, AUTUMN_LIVE_OK, "live"),
+]
+
+
+def autumn_stored(side):
+    return INVENTORY + STRIPE + AUTUMN_SECRETS + ([{"name": AUTUMN_LOCKS[side]}] if side else [])
+
+
+# Sign-up runs beside Autumn's live side only.
+AUTUMN_FIRST_FIVE = [("first-five+" + name, first_five(cfg), {**env, "FIRST_FIVE_CONFIRMED": "true"}, side)
+                     for name, cfg, env, side in AUTUMN_STAGES if side == "live"]
 
 
 class ReleaseTest(unittest.TestCase):
@@ -342,7 +378,8 @@ class ReleaseTest(unittest.TestCase):
 
     def test_dispatch(self):
         self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
-        for flag in ["confirm_first_five", "confirm_standard_test_sales", "confirm_standard_live_sales"]:
+        for flag in ["confirm_first_five", "confirm_standard_test_sales", "confirm_standard_live_sales",
+                     "confirm_autumn_test_sales", "confirm_autumn_live_sales"]:
             block = WORKFLOW.split("      " + flag + ":\n")[1].split("        default:")[0]
             self.assertIn("type: boolean", block)
             self.assertIn(block + "        default: false", WORKFLOW)
@@ -357,6 +394,8 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn(f"vars.{name} != ''", WORKFLOW)
         self.assertIn("STANDARD_TEST_SALES_CONFIRMED: ${{ inputs.confirm_standard_test_sales }}", WORKFLOW)
         self.assertIn("STANDARD_LIVE_SALES_CONFIRMED: ${{ inputs.confirm_standard_live_sales }}", WORKFLOW)
+        self.assertIn("AUTUMN_TEST_SALES_CONFIRMED: ${{ inputs.confirm_autumn_test_sales }}", WORKFLOW)
+        self.assertIn("AUTUMN_LIVE_SALES_CONFIRMED: ${{ inputs.confirm_autumn_live_sales }}", WORKFLOW)
 
     def test_workflow_shell(self):
         # Only these local programs are on PATH. No package manager or cloud client.
@@ -405,6 +444,8 @@ esac
         for source, flags in [
             (TEST_SALES, {**CLOSED}), (LIVE_SALES, TEST_OK), (LIVE_SALES, {**LIVE_OK, "GITHUB_RUN_ATTEMPT": "2"}),
             (RECOGNISE_TEST, TEST_OK), (CONFIG, LIVE_OK), (TEST_SALES, {**TEST_OK, "STANDARD_LIVE_SALES_CONFIRMED": "true"}),
+            (AUTUMN_TEST_SALES, CLOSED), (AUTUMN_LIVE_SALES, {**AUTUMN_LIVE_OK, "GITHUB_RUN_ATTEMPT": "2"}),
+            (AUTUMN_LIVE_SALES, AUTUMN_TEST_OK),
         ]:
             self.source.write_text(json.dumps(source))
             rejected = subprocess.run(
@@ -434,6 +475,9 @@ esac
             ("read failure with plausible output", config(), PUBLIC, 7, 0, INVENTORY, None),
             ("deploy failure", config(), PUBLIC, 0, 8, INVENTORY, None),
             *[(name, cfg, env, 0, 0, stored(mode), None) for name, cfg, env, mode in STAGES + FIRST_FIVE_STAGES],
+            # OURS (2026-12-21): the Autumn stages, and Standard's lock held into one.
+            *[(name, cfg, env, 0, 0, autumn_stored(side), None) for name, cfg, env, side in AUTUMN_STAGES + AUTUMN_FIRST_FIVE],
+            ("autumn-test", AUTUMN_TEST, CLOSED, 0, 0, autumn_stored("test") + stored("test")[-1:], lock),
             ("closed", SOURCE, CLOSED, 0, 0, stored("test"), lock),
             ("first-five+standard-live-sales", first_five(LIVE_SALES), {**LIVE_OK, "FIRST_FIVE_CONFIRMED": "true"},
              0, 0, stored("test"), lock),
@@ -705,6 +749,122 @@ esac
                             stored(mode) + [{"name": "X", "type": "plain_text"}]]:
                     self.locks(cfg, env, bad, "configuration refused")
 
+    # OURS (2026-12-21): the Autumn stages, each exactly as listed.
+    def test_autumn_stages(self):
+        for name, cfg, env, side in AUTUMN_STAGES + AUTUMN_FIRST_FIVE:
+            with self.subTest(stage=name):
+                inventory = autumn_stored(side)
+                if name.startswith("first-five"):
+                    self.check(cfg, env, inventory, name)
+                    self.check(cfg, env, inventory, "inventory-required", "--before-inventory")
+                    self.check(cfg, {**env, "OURS_DEPLOY_STAGE": name}, "", name, "--build")
+                else:
+                    self.check(cfg, env, "", name)
+                    self.check(cfg, env, "", name, "--before-inventory")
+                    self.check(cfg, {**env, "OURS_DEPLOY_STAGE": name}, "", name, "--build")
+                    email = standard(**{**cfg["vars"], "OURS_BILLING_REVIEW_EMAIL": "billing@kanosena.com"})
+                    self.check(email, env, "", name)
+                    self.locks(email, env, [n for n in inventory if n["name"] != "OURS_BILLING_REVIEW_EMAIL"])
+                self.locks(cfg, env, inventory)
+        # Sign-up never runs while Autumn bills on its test side.
+        for cfg, env in [(AUTUMN_TEST, CLOSED), (AUTUMN_TEST_SALES, AUTUMN_TEST_OK)]:
+            both = {**env, "FIRST_FIVE_CONFIRMED": "true"}
+            self.check(first_five(cfg), both, autumn_stored("test"))
+            self.check(first_five(cfg), both, autumn_stored("test"), None, "--before-inventory")
+
+    def test_autumn_sales_need_their_own_confirmation(self):
+        flags = ["STANDARD_TEST_SALES_CONFIRMED", "STANDARD_LIVE_SALES_CONFIRMED",
+                 "AUTUMN_TEST_SALES_CONFIRMED", "AUTUMN_LIVE_SALES_CONFIRMED"]
+        for name, cfg, env, _ in [("closed", CONFIG, CLOSED, None), *STAGES, *AUTUMN_STAGES]:
+            mine = [k for k, v in env.items() if k in flags and v == "true"]
+            plain = {k: v for k, v in env.items() if k not in flags}
+            with self.subTest(stage=name):
+                if mine:
+                    self.check(cfg, plain, "", refused=AUTUMN_UNCONFIRMED)
+                    self.check(cfg, {**plain, mine[0]: "TRUE"}, "", refused=AUTUMN_UNCONFIRMED)
+                for flag in flags:
+                    if flag not in mine:
+                        self.check(cfg, {**env, flag: "true"}, "", refused=AUTUMN_UNCONFIRMED)
+                        self.check(cfg, {**env, flag: "false"}, "", name)
+                        self.check(cfg, {**env, flag: "yes"}, "", refused=AUTUMN_UNCONFIRMED)
+
+    def test_forbidden_autumn_combinations(self):
+        bad = [
+            *[autumn(OURS_BILLING_MODE=v) for v in ["Autumn", "", "autumn ", "both", "none"]],
+            autumn(None), autumn(""), autumn("TRUE"),
+            autumn(OURS_AUTUMN_ALLOW_LIVE="true"), autumn(OURS_STRIPE_ALLOW_LIVE="true"),
+            autumn(OURS_AUTUMN_ALLOW_LIVE="TRUE", OURS_STRIPE_ALLOW_LIVE="true"),
+            autumn(OURS_AUTUMN_ALLOW_LIVE="false"), autumn("false", OURS_AUTUMN_ALLOW_LIVE="true"),
+            # Standard's settings never ride along with Autumn, nor Autumn's with Stripe.
+            autumn(OURS_SCHEDULER_STANDARD_MODE="test"), autumn("false", OURS_STANDARD_TEST_SALES="true"),
+            autumn(OURS_STANDARD_LIVE_SALES="true", **AUTUMN_LIVE_VARS),
+            standard(OURS_AUTUMN_ALLOW_LIVE="true"), standard(OURS_AUTUMN_ALLOW_LIVE="false"),
+            standard(OURS_SCHEDULER_STANDARD_MODE="test", OURS_AUTUMN_ALLOW_LIVE="true"),
+            # Secrets and never-on-hosted names stay out of vars.
+            autumn(AUTUMN_SECRET_KEY="am_sk_test_fixture"), autumn(OURS_AUTUMN_WEBHOOK_SECRET="whsec_fixture"),
+            *[autumn(**{name: "x"}) for name in AUTUMN_NEVER + list(AUTUMN_LOCKS.values())],
+            first_five(AUTUMN_TEST), first_five(AUTUMN_TEST_SALES),
+            first_five(AUTUMN_LIVE, OURS_AUTUMN_ALLOW_LIVE="false"),
+        ]
+        for index, cfg in enumerate(bad):
+            for env in [CLOSED, AUTUMN_TEST_OK, AUTUMN_LIVE_OK, PUBLIC, {**AUTUMN_TEST_OK, "FIRST_FIVE_CONFIRMED": "true"},
+                        {**AUTUMN_LIVE_OK, "FIRST_FIVE_CONFIRMED": "true"}]:
+                with self.subTest(index=index, env=sorted(k for k, v in env.items() if v == "true")):
+                    self.check(cfg, env, autumn_stored("test"), refused=re.compile(
+                        r"\A(Controlled trial configuration refused|Deployment blocked)"))
+                    result = self.run_check(cfg, env, autumn_stored("test"), "--before-inventory")
+                    self.assertEqual(result.returncode, 1)
+
+    def test_autumn_alternate_sources(self):
+        for name, cfg, env, side in [("closed", CONFIG, CLOSED, None), *AUTUMN_STAGES]:
+            with self.subTest(stage=name):
+                for key in ["OURS_AUTUMN_ALLOW_LIVE", "OURS_BILLING_MODE", *AUTUMN_NEVER, *AUTUMN_LOCKS.values()]:
+                    self.check(cfg, {**env, key: ""}, INVENTORY)
+                    self.check(cfg, {**env, "WORKER_" + key: "x"}, INVENTORY)
+                    self.check({**cfg, "secrets": {"required": [*CONFIG["secrets"]["required"], key]}}, env, INVENTORY)
+                for key in ["OURS_AUTUMN_ALLOW_LIVE", "OURS_BILLING_MODE", *AUTUMN_NEVER]:
+                    self.locks(cfg, env, autumn_stored(side) + [{"name": key}], "configuration refused")
+
+    def test_autumn_keys_when_sent(self):
+        for name, cfg, env, side in AUTUMN_STAGES:
+            other = "live" if side == "test" else "test"
+            for key, good, bad in [("WORKER_AUTUMN_SECRET_KEY", f"am_sk_{side}_fixture", f"am_sk_{other}_fixture"),
+                                   ("WORKER_OURS_STRIPE_SECRET_KEY", f"sk_{side}_fixture", f"rk_{other}_fixture")]:
+                with self.subTest(stage=name, key=key):
+                    self.check(cfg, {**env, key: good}, "", name)
+                    self.check(cfg, {**env, key: f" {good} "}, "", name)
+                    for value in [bad, "fixture", "am_pk_test_fixture"]:
+                        self.check(cfg, {**env, key: value}, INVENTORY)
+                    # A key sent with this deploy counts as stored.
+                    names = [n for n in autumn_stored(side) if "WORKER_" + n["name"] != key]
+                    self.locks(cfg, {**env, key: good}, names)
+
+    # OURS (2026-12-21): Autumn's locks, and the hand-over from Standard's.
+    def test_autumn_locks(self):
+        autumn_lock = "Autumn billing does not match the lock on the Worker"
+        standard_lock = "Standard recognition does not match the lock on the Worker"
+        for name, cfg, env, side in [("closed", CONFIG, CLOSED, None), ("standard-recognise", RECOGNISE_TEST, CLOSED, None),
+                                     *AUTUMN_STAGES]:
+            base = autumn_stored(None) + (stored("test")[-1:] if name == "standard-recognise" else [])
+            for held in [[], ["test"], ["live"], ["live", "test"]]:
+                with self.subTest(stage=name, held=held):
+                    inventory = base + [{"name": AUTUMN_LOCKS[s]} for s in held]
+                    self.locks(cfg, env, inventory, None if held == ([side] if side else []) else autumn_lock)
+        for name, cfg, env, side in AUTUMN_STAGES:
+            with self.subTest(stage=name):
+                # Standard's test lock is given up before Autumn starts.
+                self.locks(cfg, env, autumn_stored(side) + stored("test")[-1:], standard_lock)
+                need = "Autumn needs AUTUMN_SECRET_KEY"
+                for missing in ["AUTUMN_SECRET_KEY", "OURS_AUTUMN_WEBHOOK_SECRET", "OURS_STRIPE_SECRET_KEY",
+                                "OURS_STRIPE_WEBHOOK_SECRET", "OURS_BILLING_REVIEW_EMAIL"]:
+                    self.locks(cfg, env, [n for n in autumn_stored(side) if n["name"] != missing], need)
+                both = standard(**{**cfg["vars"], "OURS_BILLING_REVIEW_EMAIL": "billing@kanosena.com"})
+                self.locks(both, env, autumn_stored(side), need)
+        # First-five beside Autumn live checks the lock in the full check too.
+        for name, cfg, env, side in AUTUMN_FIRST_FIVE:
+            self.check(cfg, env, autumn_stored(side) + [{"name": AUTUMN_LOCKS["test"]}])
+            self.locks(cfg, env, autumn_stored(None), autumn_lock)
+
     def test_build_command_needs_the_gate(self):
         gate = "The release gate did not run"
         build = {**CLOSED, "WRANGLER_COMMAND": "deploy"}
@@ -785,6 +945,7 @@ esac
 
         for name, cfg, env, inventory in [("closed", SOURCE, {}, INVENTORY), ("closed", SOURCE, CLOSED, INVENTORY),
                                           *[(n, c, e, stored(m)) for n, c, e, m in STAGES + FIRST_FIVE_STAGES],
+                                          *[(n, c, e, autumn_stored(m)) for n, c, e, m in AUTUMN_STAGES + AUTUMN_FIRST_FIVE],
                                           # OURS (2026-12-19): only the confirmation is needed on the command line.
                                           ("first-five", config(), {"FIRST_FIVE_CONFIRMED": "true"}, INVENTORY),
                                           ("first-five+standard-live-sales", first_five(LIVE_SALES),
@@ -808,6 +969,8 @@ esac
             (first_five(TEST_SALES), PUBLIC, {}), (first_five(TEST_SALES), TEST_OK, {}),
             (first_five(LIVE_SALES), {**PUBLIC, **TEST_OK}, {}), (first_five(RECOGNISE_TEST, OURS_TRIAL_CODE_CAP="0"), PUBLIC, {}),
             (controlled(), RETIRED_ENV, {}),
+            (AUTUMN_TEST_SALES, CLOSED, {}), (AUTUMN_LIVE_SALES, AUTUMN_TEST_OK, {}), (first_five(AUTUMN_TEST), PUBLIC, {}),
+            (AUTUMN_TEST, CLOSED, {"WORKER_AUTUMN_SECRET_KEY": "am_sk_test_fixture"}),
         ]):
             with self.subTest(refused=index):
                 result = deploy(cfg, env, stored("test"), **extra)
@@ -818,7 +981,9 @@ esac
         for cfg, env, inventory in [(SOURCE, CLOSED, stored("test")), (TEST_SALES, TEST_OK, stored(None)),
                                     (LIVE_SALES, LIVE_OK, stored("test")), (RECOGNISE_LIVE, CLOSED, stored("test")),
                                     (config(), PUBLIC, stored("test")),
-                                    *[(c, e, stored(None)) for _, c, e, _ in FIRST_FIVE_STAGES]]:
+                                    *[(c, e, stored(None)) for _, c, e, _ in FIRST_FIVE_STAGES],
+                                    # OURS (2026-12-21): Standard's test lock held into Autumn
+                                    (AUTUMN_TEST, CLOSED, autumn_stored("test") + stored("test")[-1:])]:
             result = deploy(cfg, env, inventory)
             self.assertEqual(result.returncode, 1)
             self.assertIn(lock, result.stderr)

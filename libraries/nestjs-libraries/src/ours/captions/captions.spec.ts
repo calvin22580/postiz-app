@@ -623,6 +623,23 @@ describe('CaptionService.approve', () => {
     expect(repo.releaseApproval).not.toHaveBeenCalled();
   });
 
+  it('names a renamed channel by its current name, on the list and when refusing a post', async () => {
+    const { service, repo, posts, integrations } = makeService();
+    integrations.getIntegrationsList.mockResolvedValue([
+      { id: 'sbx', name: 'Sandbox · Lark A', customName: 'Blue Loom', providerIdentifier: 'sandbox', disabled: false, inBetweenSteps: false, refreshNeeded: false },
+      { id: 'sbx-2', name: 'Sandbox · Display', customName: 'Sandbox · Lark A', providerIdentifier: 'sandbox', disabled: false, inBetweenSteps: false, refreshNeeded: false },
+      { id: 'sbx-3', name: 'Sandbox · Cafe', customName: null, providerIdentifier: 'sandbox', disabled: false, inBetweenSteps: false, refreshNeeded: false },
+    ] as never);
+    expect((await service.getChannels('org-1')).channels.map(({ id, name }) => ({ id, name }))).toEqual([
+      { id: 'sbx', name: 'Blue Loom' },
+      { id: 'sbx-2', name: 'Sandbox · Lark A' },
+      { id: 'sbx-3', name: 'Sandbox · Cafe' },
+    ]);
+    repo.getDraft.mockResolvedValue(draft());
+    posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: 'too many hashtags', tooLong: false, emptyContent: false }] as never);
+    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('Blue Loom can’t take this post: too many hashtags');
+  });
+
   it('lists only Sandbox channels, without tokens', async () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({

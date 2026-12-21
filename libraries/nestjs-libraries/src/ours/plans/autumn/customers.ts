@@ -150,6 +150,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const claim = await this.repository.claimPending(organizationId, new Date());
     if (!claim) return false;
     try {
+      // OURS (2026-12-21): account closure (step 8). Nothing is sent to
+      // Autumn for a business being closed (tried again later, in case the
+      // closure stops) or closed (set aside for good)
+      const closure = await this.repository.closure(organizationId);
+      if (closure === 'closed') {
+        await this.repository.setAsideClosed(organizationId);
+        return false;
+      }
+      if (closure === 'closing') throw new Error('Being closed');
       const owner = await this.repository.owner(organizationId);
       if (!owner) throw new Error('No owner yet');
       const fingerprint = trialFingerprint(owner.email);
@@ -171,6 +180,13 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // A trial carried over was already given before the move, so it is
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
+      // the closure may have begun while Autumn was asked
+      const closing = await this.repository.closure(organizationId);
+      if (closing === 'closed') {
+        await this.repository.setAsideClosed(organizationId);
+        return false;
+      }
+      if (closing === 'closing') throw new Error('Being closed');
       const claimed = !hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint));
       const startTrial = daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0;
       if (startTrial) {
@@ -201,6 +217,14 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const readAt = new Date();
     const plan = planState(await autumn.getCustomer(organizationId));
     await this.repository.save(organizationId, plan, readAt);
+    // OURS (2026-12-21): a payment page opened before the business closed
+    // can still be paid; a person checks (ours/docs/autumn-billing.md)
+    if (['trialing', 'active', 'past_due'].includes(plan.status)) {
+      const closure = await this.repository.closure(organizationId).catch(() => null);
+      if (closure === 'closed') {
+        this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
+      }
+    }
     return plan;
   }
 }

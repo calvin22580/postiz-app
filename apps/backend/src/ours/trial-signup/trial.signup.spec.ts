@@ -358,6 +358,27 @@ describe('public trial sign-up', () => {
     })) vi.stubEnv(key, value);
   };
 
+  // OURS (2026-12-21): Autumn only sells Standard, so sign-up stays on while
+  // it sells (the deploy gate allows that on Autumn's live side only).
+  it('stays on while Autumn bills, with or without sales, and still needs the other two', () => {
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    expect(publicTrialsOn()).toBe(true);
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    expect(publicTrialsOn()).toBe(true);
+    vi.stubEnv('OURS_TRIAL_ONLY', 'false');
+    for (const [key, value] of [
+      ['OURS_BILLING_MODE', 'stripe'], ['OURS_BILLING_MODE', 'Autumn'],
+      ['OURS_PUBLIC_TRIALS', 'false'], ['DISABLE_REGISTRATION', 'false'],
+    ] as const) {
+      vi.stubEnv(key, value);
+      expect(publicTrialsOn()).toBe(false);
+      vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+      vi.stubEnv('OURS_PUBLIC_TRIALS', 'true');
+      vi.stubEnv('DISABLE_REGISTRATION', 'true');
+    }
+  });
+
   it('stays on while hosted Standard sales stand in for trial-only, and only then', () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'false');
     expect(publicTrialsOn()).toBe(false);

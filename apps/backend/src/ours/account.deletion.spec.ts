@@ -51,6 +51,8 @@ type Tables = {
   userOrganization: Row[];
   // what a person is asked to look at
   oursBillingReview: Row[];
+  // the local copy of Autumn's plans
+  oursAutumnCustomer: Row[];
 };
 
 // Made-up Checkout Session ids shaped like Stripe's test ones
@@ -104,6 +106,7 @@ const UNIQUE: Record<keyof Tables, string[]> = {
   oursCheckoutReservation: ['paymentProvider', 'sessionDigest'],
   userOrganization: ['userId', 'organizationId'],
   oursBillingReview: ['paymentProvider', 'kind', 'reference'],
+  oursAutumnCustomer: ['organizationId'],
 };
 const DEFAULTS: Record<keyof Tables, () => Row> = {
   oursPlanSubscription: () => ({
@@ -127,6 +130,7 @@ const DEFAULTS: Record<keyof Tables, () => Row> = {
   oursCheckoutReservation: () => ({ sessionDigest: null, outcome: null, externalId: null, settledAt: null }),
   userOrganization: () => ({ role: 'USER', disabled: false, user: { activated: true, deletedAt: null } }),
   oursBillingReview: () => ({ resolvedAt: null, resolution: null }),
+  oursAutumnCustomer: () => ({ state: 'ready', status: 'none', planId: null }),
 };
 // as in PostgreSQL, rows that leave part of a unique key empty never clash
 const clash = (name: keyof Tables, rows: Row[], row: Row) =>
@@ -147,6 +151,7 @@ const memoryDb = () => {
     oursCheckoutReservation: [],
     userOrganization: [],
     oursBillingReview: [],
+    oursAutumnCustomer: [],
   };
   let queue: Promise<unknown> = Promise.resolve();
   const exclusive = <T>(run: () => Promise<T>): Promise<T> => {
@@ -231,6 +236,7 @@ const memoryDb = () => {
       oursCheckoutReservation: model('oursCheckoutReservation'),
       userOrganization: model('userOrganization'),
       oursBillingReview: model('oursBillingReview'),
+      oursAutumnCustomer: model('oursAutumnCustomer'),
     };
   };
   const db = {
@@ -273,6 +279,9 @@ const memoryDb = () => {
       );
     },
     snapshot: () => structuredClone(committed),
+    seedAutumn: (row: Row) =>
+      committed.oursAutumnCustomer.push({ id: randomUUID(), ...DEFAULTS.oursAutumnCustomer(), ...row }),
+    autumn: (organizationId: string) => committed.oursAutumnCustomer.find((r) => r.organizationId === organizationId),
     seedPlan: (row: Row) =>
       committed.oursPlanSubscription.push({ id: randomUUID(), ...DEFAULTS.oursPlanSubscription(), ...row }),
     seedBilling: (row: Row) =>
@@ -1715,3 +1724,205 @@ function gate() {
   const opened = new Promise<void>((r) => (open = r));
   return { open, opened };
 }
+
+// OURS (2026-12-21): a business billed by Autumn (step 8). A paid plan or an
+// unpaid renewal stops closure, as a Stripe subscription does; a free trial
+// is set to end in Autumn, while the closure holds the business and before
+// any of upstream's cancellations, so a card saved in the trial is never
+// charged once the account has gone. Autumn is read again before the
+// businesses close. Autumn not answering refuses.
+describe('account closure and Autumn', () => {
+  const api = 'https://api.useautumn.com/v1/';
+  const answer = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
+  const sub = (over: Row = {}) => ({
+    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
+    trial_ends_at: NOW.getTime() + 5 * day, started_at: NOW.getTime() - day, current_period_end: NOW.getTime() + 5 * day, ...over,
+  });
+  const customer = (id: string, subscriptions: Row[]) => ({
+    id, env: 'sandbox', currency: 'gbp', subscriptions, balances: {}, trials_used: [],
+  });
+  const trialing = (id = 'sole') => customer(id, [sub()]);
+  const ending = (id = 'sole') => customer(id, [sub({ canceled_at: NOW.getTime() })]);
+  const paid = (id = 'sole') => customer(id, [sub({ trial_ends_at: null })]);
+  let autumnCalls: { method: string; body: Row }[];
+  // Autumn as each business stands: customers.get answers it, billing.update
+  // ends a trial
+  let state: Record<string, Row>;
+  let down = false;
+
+  beforeEach(() => {
+    process.env.OURS_BILLING_MODE = 'autumn';
+    process.env.AUTUMN_SECRET_KEY = 'am_sk_test_x';
+    autumnCalls = [];
+    state = {};
+    down = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: Row) => {
+      const call = { method: String(url).slice(api.length), body: JSON.parse(String(options.body)) };
+      autumnCalls.push(call);
+      if (down) throw new Error('Autumn is down');
+      if (call.method === 'billing.update') {
+        state[call.body.customer_id] = ending(call.body.customer_id);
+        return answer({ customer_id: call.body.customer_id });
+      }
+      return answer(state[call.body.customer_id]);
+    }));
+  });
+  afterEach(() => {
+    delete process.env.AUTUMN_SECRET_KEY;
+    vi.unstubAllGlobals();
+  });
+  const methods = () => autumnCalls.map((c) => c.method);
+
+  it('ends a free trial in Autumn before upstream cancels, checks again, then closes', async () => {
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+    state.sole = trialing();
+    const { payments, remove, removed } = appOver(store);
+    payments.cancelAllSubscriptions.mockImplementation(async () => {
+      expect(methods()).toEqual(['customers.get', 'billing.update', 'customers.get']);
+    });
+    await remove();
+    expect(autumnCalls[1].body).toEqual({ customer_id: 'sole', plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
+    expect(methods()).toEqual(['customers.get', 'billing.update', 'customers.get', 'customers.get']);
+    removed();
+    expect(store.plan('sole')).toMatchObject({ closedAt: NOW, ...unheld });
+  });
+
+  it('reads every business before ending any trial, and ends each one', async () => {
+    const store = memoryDb();
+    for (const id of ['a', 'b']) store.seedAutumn({ organizationId: id, status: 'trialing', planId: 'standard' });
+    state.a = trialing('a');
+    state.b = paid('b');
+    const { payments, remove, unchanged } = appOver(store, [org('a'), org('b')]);
+    await expect(remove()).rejects.toMatchObject(blocked);
+    expect(methods()).toEqual(['customers.get', 'customers.get']);
+    expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+    unchanged();
+    state.b = trialing('b');
+    autumnCalls = [];
+    const again = appOver(store, [org('a'), org('b')]);
+    await again.remove();
+    expect(autumnCalls.filter((c) => c.method === 'billing.update').map((c) => c.body.customer_id)).toEqual(['a', 'b']);
+  });
+
+  it('refuses a paid plan or an unpaid renewal in the preview, without asking Autumn, in any mode', async () => {
+    for (const [mode, status] of [['autumn', 'active'], ['autumn', 'past_due'], ['stripe', 'active']]) {
+      process.env.OURS_BILLING_MODE = mode;
+      const store = memoryDb();
+      store.seedAutumn({ organizationId: 'sole', status, planId: 'standard' });
+      const { payments, preview, remove, unchanged } = appOver(store);
+      await expect(preview()).rejects.toMatchObject(blocked);
+      await expect(remove()).rejects.toMatchObject(blocked);
+      expect(autumnCalls).toEqual([]);
+      expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+      unchanged();
+    }
+  });
+
+  it('asks Autumn nothing outside autumn mode', async () => {
+    process.env.OURS_BILLING_MODE = 'stripe';
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+    const { remove, removed } = appOver(store);
+    await remove();
+    removed();
+    expect(autumnCalls).toEqual([]);
+  });
+
+  it('refuses a plan paid for, or unpaid, since the copy was saved, and lets the business go again', async () => {
+    for (const fresh of [paid(), customer('sole', [sub({ past_due: true })])]) {
+      const store = memoryDb();
+      store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+      state.sole = fresh;
+      autumnCalls = [];
+      const { payments, remove, unchanged } = appOver(store);
+      await expect(remove()).rejects.toMatchObject(blocked);
+      expect(methods()).toEqual(['customers.get']);
+      expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+      unchanged();
+      expect(store.plan('sole')).toMatchObject({ closedAt: null, ...unheld });
+    }
+  });
+
+  it('refuses a plan started while upstream cancelled, before anything closes', async () => {
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'none' });
+    state.sole = customer('sole', []);
+    const { payments, remove, unchanged } = appOver(store);
+    payments.cancelAllSubscriptions.mockImplementation(async () => {
+      state.sole = paid();
+    });
+    await expect(remove()).rejects.toMatchObject(blocked);
+    unchanged();
+    expect(store.plan('sole')).toMatchObject({ closedAt: null, ...unheld });
+  });
+
+  it('refuses something it can’t explain, Autumn not answering, or a trial that doesn’t end', async () => {
+    const cases: Array<() => void> = [
+      () => { state.sole = customer('sole', [sub(), sub({ plan_id: 'extra-seats', add_on: true })]); },
+      () => { down = true; },
+    ];
+    for (const arrange of cases) {
+      const store = memoryDb();
+      store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+      state.sole = trialing();
+      down = false;
+      arrange();
+      const { payments, remove, unchanged } = appOver(store);
+      await expect(remove()).rejects.toMatchObject(unavailable);
+      expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+      unchanged();
+      expect(store.plan('sole')).toMatchObject({ closedAt: null, ...unheld });
+    }
+    // Autumn takes the call but the trial carries on
+    down = false;
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+    state.sole = trialing();
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: Row) => {
+      const body = JSON.parse(String(options.body));
+      return answer(String(url).endsWith('billing.update') ? { customer_id: body.customer_id } : trialing());
+    }));
+    const { payments, remove, unchanged } = appOver(store);
+    await expect(remove()).rejects.toMatchObject(unavailable);
+    expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+    unchanged();
+  });
+
+  it('waits while the plan screen is starting or keeping a plan, then goes once that is over', async () => {
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'none', changingUntil: new Date(NOW.getTime() + 60_000) });
+    state.sole = customer('sole', []);
+    const { preview, remove, unchanged, removed } = appOver(store);
+    await expect(preview()).rejects.toMatchObject(pending);
+    await expect(remove()).rejects.toMatchObject(pending);
+    expect(autumnCalls).toEqual([]);
+    unchanged();
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
+    await remove();
+    removed();
+  });
+
+  it('only reads a business with no plan there or one set to end, and asks nothing for one being set up', async () => {
+    for (const [row, fresh] of [[{ status: 'none' }, customer('sole', [])], [{ status: 'canceling' }, ending()]] as const) {
+      const store = memoryDb();
+      store.seedAutumn({ organizationId: 'sole', ...row });
+      state.sole = fresh;
+      autumnCalls = [];
+      const { remove, removed } = appOver(store);
+      await remove();
+      removed();
+      // before upstream cancels, and before the business closes
+      expect(methods()).toEqual(['customers.get', 'customers.get']);
+    }
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', state: 'pending' });
+    autumnCalls = [];
+    const { remove, removed } = appOver(store);
+    await remove();
+    removed();
+    expect(autumnCalls).toEqual([]);
+    // set aside with its business, so no later read brings it back
+    expect(store.autumn('sole')).toMatchObject({ state: 'closed' });
+  });
+});

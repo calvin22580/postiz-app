@@ -2,11 +2,24 @@
 // so the app's own tests can check it against the limits the app enforces
 // (catalogue.spec.ts). autumn.config.ts hands it to Autumn's atmn CLI.
 import type { Feature, Plan } from 'atmn';
+import { legacyFeatures, legacyPlans } from './legacy';
 
 // Autumn's default currency for this organisation is GBP; amounts are whole
 // units, not pence. Standard costs 29 in each currency we sell in.
 export const STANDARD_MONTHLY = 29;
-export const STANDARD_CURRENCIES = ['eur', 'usd'] as const;
+// OURS (2026-12-21): launch is in GBP only (Calvin, 21/12/2026). EUR and USD
+// wait for Autumn to switch multi-currency on for us; until then Autumn
+// refuses their prices. They are pushed only when the push is run with
+// OURS_AUTUMN_CURRENCIES=gbp,eur,usd (README.md, "Euros and dollars").
+export const EXTRA_CURRENCIES = ['eur', 'usd'] as const;
+export const extraCurrencies = (env: NodeJS.ProcessEnv = process.env) => {
+  const asked = (env.OURS_AUTUMN_CURRENCIES ?? 'gbp').split(',').map((c) => c.trim().toLowerCase());
+  // anything else is a typo, never something to push
+  if (!asked.includes('gbp') || asked.some((c) => c !== 'gbp' && !(EXTRA_CURRENCIES as readonly string[]).includes(c))) {
+    throw new Error('OURS_AUTUMN_CURRENCIES lists gbp and only eur or usd besides it.');
+  }
+  return EXTRA_CURRENCIES.filter((c) => asked.includes(c));
+};
 
 // The free trial: no card to start. A card saved during the trial pays for
 // Standard when it ends; with no card the trial just ends and access stops
@@ -25,7 +38,7 @@ export const features: Feature[] = [
   { featureId: 'posts_scheduled', name: 'Posts scheduled', type: 'metered', consumable: true },
 ];
 
-export const standard: Plan = {
+export const standardPlan = (currencies: readonly string[] = []): Plan => ({
   planId: 'standard',
   // a new slug for any change that existing subscribers must not get
   versionSlug: 'v1',
@@ -37,11 +50,31 @@ export const standard: Plan = {
   price: {
     amount: STANDARD_MONTHLY,
     interval: 'month',
-    additionalCurrencies: STANDARD_CURRENCIES.map((currency) => ({ currency, amount: STANDARD_MONTHLY })),
+    ...(currencies.length && {
+      additionalCurrencies: currencies.map((currency) => ({ currency, amount: STANDARD_MONTHLY })),
+    }),
   },
   freeTrial: { durationLength: TRIAL_DAYS, durationType: 'day', cardRequired: false, onEnd: 'bill' },
   items: [
     { featureId: 'channels', included: STANDARD_CHANNELS },
     { featureId: 'posts_scheduled', included: STANDARD_POSTS_PER_MONTH, reset: { interval: 'month' } },
   ],
-};
+});
+
+// what a push sends without the switch: GBP only
+export const standard = standardPlan();
+
+// OURS (2026-12-21): everything a push sends, as plain data for the tests.
+// testSide: the old sandbox plans too (autumn.config.ts decides when).
+// multiCurrency is sent only to turn it on: a push without the switch leaves
+// Autumn's setting as it is rather than turning it off.
+export const pushContents = (testSide: boolean, currencies: readonly string[]) => ({
+  features: [...features, ...(testSide ? legacyFeatures : [])],
+  plans: [standardPlan(currencies), ...(testSide ? legacyPlans : [])],
+  settings: {
+    ...(currencies.length > 0 && { multiCurrency: true }),
+    // a renewal that goes unpaid stops the plan's features until it is paid,
+    // as the app's own billing does today
+    blockOverdueEntitlements: true,
+  },
+});

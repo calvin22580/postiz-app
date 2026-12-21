@@ -133,7 +133,7 @@ export class IntegrationsController {
   // OURS (2026-12-14): authenticated catalogue for the active workspace
   @Get('/available')
   availableChannels(@GetOrgFromRequest() org: Organization) {
-    return this._integrationService.trialChannels.available(org.id);
+    return this._integrationService.trialChannels.offered(org.id); // OURS (2026-12-21): platforms limited until review say so
   }
 
   @Get('/list')

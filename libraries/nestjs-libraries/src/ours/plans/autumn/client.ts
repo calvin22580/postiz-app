@@ -21,14 +21,16 @@ const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.
 const VERSION = '2.6.0';
 
-// A test key always; a live key only with OURS_AUTUMN_ALLOW_LIVE=true.
+// A test key without OURS_AUTUMN_ALLOW_LIVE=true; a live key only with it.
+// OURS (2026-12-21): never a test key when the settings say live, so a key
+// left unswapped can't open test-card checkout beside live sign-up (the
+// deploy gate sees secret names only).
 export function autumnKey(env: NodeJS.ProcessEnv = process.env) {
   const key = env.AUTUMN_SECRET_KEY?.trim() ?? '';
+  const live = env.OURS_AUTUMN_ALLOW_LIVE === 'true';
   if (autumnMode(env)) {
-    if (/^am_sk_test_[A-Za-z0-9_-]+$/.test(key)) return { key, env: 'sandbox' as const };
-    if (/^am_sk_live_[A-Za-z0-9_-]+$/.test(key) && env.OURS_AUTUMN_ALLOW_LIVE === 'true') {
-      return { key, env: 'live' as const };
-    }
+    if (!live && /^am_sk_test_[A-Za-z0-9_-]+$/.test(key)) return { key, env: 'sandbox' as const };
+    if (live && /^am_sk_live_[A-Za-z0-9_-]+$/.test(key)) return { key, env: 'live' as const };
   }
   throw new AutumnUnavailable();
 }

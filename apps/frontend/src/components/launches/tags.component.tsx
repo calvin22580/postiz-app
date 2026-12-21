@@ -101,7 +101,7 @@ export const TagsComponentInner: FC<{
       setTagValue(modify);
       onChange({
         target: {
-          value: modify,
+          value: modify.map((p: any) => ({ label: p.name ?? p.label, value: p.name ?? p.value })), // OURS (2026-12-21): the { label, value } pairs the editor saves, as when ticking a tag (QA R06-003)
           name,
         },
       });

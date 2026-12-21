@@ -2903,7 +2903,8 @@ model OursBillingReview {
 model OursAutumnCustomer {
   id             String    @id @default(uuid())
   organizationId String    @unique
-  // "pending" until Autumn has the customer, then "ready"
+  // "pending" until Autumn has the customer, then "ready"; "closed" when its
+  // business closed before that (step 8)
   state          String    @default("pending")
   // the Autumn plan the workspace is on ("standard"), or null for none
   planId         String?
@@ -2920,6 +2921,9 @@ model OursAutumnCustomer {
   // a workspace from before the move (step 8): when its free trial ends,
   // carried into Autumn when the customer is made. Null: Standard's own trial
   carriedTrialEndsAt DateTime?
+  // while the plan screen starts or keeps a plan: account closure waits
+  // until it is let go of or lapses (AutumnSubscription.fenced)
+  changingUntil  DateTime?
   // feature id -> { granted, remaining, resetsAt }, as Autumn last said
   balances       Json?
   attempts       Int       @default(0)

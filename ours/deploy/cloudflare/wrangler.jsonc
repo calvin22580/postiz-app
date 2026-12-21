@@ -75,7 +75,8 @@
     "DCR_VERIFIED_DOMAINS": "claude.ai,claude.com,chatgpt.com,openai.com,mistral.ai",
     // OURS (2026-12-20): platforms shown below (not in HIDDEN_PROVIDERS) that a
     // platform review still limits. The connector's integrationList says so
-    // instead of calling them ready. Take one out when its review passes, in
+    // instead of calling them ready, and Add Channel names them "(limited
+    // until review)" (21/12/2026). Take one out when its review passes, in
     // the same pull request that updates kanosena.com's connected-accounts page
     // (ours/site/pages/company.mjs).
     "OURS_RESTRICTED_PROVIDERS": "threads,tiktok,linkedin-page",
