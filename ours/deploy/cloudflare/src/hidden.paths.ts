@@ -1,19 +1,53 @@
-// OURS: paths of the app that are not for visitors. Upstream's API serves its
-// Swagger reference at /docs (with /docs-json and /docs-yaml), which names
-// Postiz, so the Worker answers "not found" for them before they reach the
-// app. Express matches routes case-insensitively and nginx decodes the path,
-// so the check does the same.
+// OURS: paths of the app that are not for visitors, and the one path rewrite
+// the Worker makes on the way to the container.
+//
+// Upstream's API serves its Swagger reference at /docs (with /docs-json and
+// /docs-yaml), which names Postiz, so the Worker answers "not found" for
+// /api/docs and everything under it before the request reaches the app.
+// The check reads the path the way the container's nginx does: every %XX
+// decoded as a byte (also %2F, and bytes that are not UTF-8), repeated
+// slashes merged, and "." and ".." segments resolved. Express matches routes
+// whatever their letter case, so the check ignores case too.
 const HIDDEN = ['/api/docs'];
 
-export function isHiddenPath(request: Request): boolean {
-  let path = new URL(request.url).pathname;
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // a malformed path is refused by nginx
+const decodeBytes = (pathname: string) =>
+  pathname.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+
+const segments = (pathname: string) => decodeBytes(pathname).split('/');
+
+// The path nginx routes and proxies.
+export function normalisePath(pathname: string): string {
+  const kept: string[] = [];
+  for (const segment of segments(pathname)) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') kept.pop();
+    else kept.push(segment);
   }
-  path = path.toLowerCase().replace(/\/{2,}/g, '/');
-  return HIDDEN.some((prefix) => path.startsWith(prefix));
+  return '/' + kept.join('/');
+}
+
+// OAuth discovery documents live at the root of the site (RFC 8414, RFC 9728),
+// and so does ChatGPT's domain check file, but the backend that serves them is
+// under /api. The assistant connector
+// (libraries/nestjs-libraries/src/ours/connector) answers them there. A path
+// with "." or ".." segments is never rewritten, so it cannot step out of
+// /api/.well-known into another /api route.
+export function containerPath(pathname: string): string {
+  if (segments(pathname).some((segment) => segment === '.' || segment === '..')) return pathname;
+  return pathname.startsWith('/.well-known/oauth-authorization-server') ||
+    pathname.startsWith('/.well-known/oauth-protected-resource') ||
+    pathname === '/.well-known/openai-apps-challenge'
+    ? `/api${pathname}`
+    : pathname;
+}
+
+export function isHiddenPath(request: Request): boolean {
+  const pathname = new URL(request.url).pathname;
+  // as the visitor sent it, and as the container will receive it
+  return [pathname, containerPath(pathname)].some((path) => {
+    const seen = normalisePath(path).toLowerCase();
+    return HIDDEN.some((prefix) => seen === prefix || seen.startsWith(prefix + '/') || seen.startsWith(prefix + '-'));
+  });
 }
 
 export function notFound(): Response {

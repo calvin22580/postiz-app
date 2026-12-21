@@ -18,7 +18,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { withSecurityHeaders } from './headers';
-import { isHiddenPath, notFound } from './hidden.paths';
+import { containerPath, isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
 
 // Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
@@ -225,18 +225,6 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
     status: 503,
     headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '15', 'cache-control': 'no-store' },
   });
-}
-
-// OAuth discovery documents live at the root of the site (RFC 8414, RFC 9728),
-// and so does ChatGPT's domain check file, but the backend that serves them is
-// under /api. The assistant connector
-// (libraries/nestjs-libraries/src/ours/connector) answers them there.
-function containerPath(pathname: string): string {
-  return pathname.startsWith('/.well-known/oauth-authorization-server') ||
-    pathname.startsWith('/.well-known/oauth-protected-resource') ||
-    pathname === '/.well-known/openai-apps-challenge'
-    ? `/api${pathname}`
-    : pathname;
 }
 
 // Any other host on this Worker (the old app.steadylamp.com address) gets a
