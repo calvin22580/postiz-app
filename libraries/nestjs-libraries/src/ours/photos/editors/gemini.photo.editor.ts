@@ -97,7 +97,8 @@ export class GeminiPhotoEditor implements PhotoEditor {
       case 'background':
         return { imageSize: this._size, background: Background.TRANSPARENT };
       case 'sharper':
-        return { imageSize: this._size, task: ImageTask.UPSCALE };
+        // upscaling goes to 2K, 4K or 8K only
+        return { imageSize: this._size === '1K' ? '2K' : this._size, task: ImageTask.UPSCALE };
       default:
         return { imageSize: this._size, background: Background.OPAQUE };
     }
@@ -112,7 +113,8 @@ export class GeminiPhotoEditor implements PhotoEditor {
           {
             role: 'user',
             parts: [
-              { text: editInstruction(input) },
+              // an upscale takes the image alone: a text part is refused
+              ...(input.kind === 'sharper' ? [] : [{ text: editInstruction(input) }]),
               { inlineData: { mimeType: 'image/jpeg', data: input.jpeg.toString('base64') } },
             ],
           },

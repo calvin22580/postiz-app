@@ -494,6 +494,8 @@ const ApproveAll: FC<{
   // render with the same values is fine. Losing and regaining a channel is not.
   const plan = JSON.stringify(waiting.map(({ caption, to }) => [
     caption.id, caption.text, caption.scheduledFor, caption.platform, caption.notInProfile, to,
+    // the picture too: a different graphic or photo version needs a new confirmation
+    caption.graphic.choice, caption.graphic.photo?.id ?? null, caption.graphic.photo?.version ?? null,
   ]));
   if (confirming !== null && confirming !== plan) setConfirming(null);
   const current = useRef<{ running: boolean } | null>(null);

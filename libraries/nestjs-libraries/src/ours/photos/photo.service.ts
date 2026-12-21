@@ -166,7 +166,12 @@ export class PhotoService {
 
   async upload(orgId: string, dataUrl: string) {
     this.assertOn();
-    const parsed = parseDataUrl(dataUrl);
+    let parsed: ReturnType<typeof parseDataUrl> = null;
+    try {
+      parsed = parseDataUrl(dataUrl);
+    } catch {
+      // untrusted input: a malformed data URL is the owner's to fix
+    }
     if (!parsed || !parsed.buffer.length) {
       throw new HttpException('Choose a JPEG, PNG or WebP photo.', 400);
     }
@@ -206,6 +211,8 @@ export class PhotoService {
     const background: PhotoBackground = (PHOTO_BACKGROUNDS as readonly string[]).includes(body.background || '')
       ? (body.background as PhotoBackground)
       : 'white';
+    // one lost to a restart doesn't block this one
+    await this.failStale(orgId);
     const photo = await this._photoRepository.getPhoto(orgId, photoId);
     if (!photo) {
       throw new HttpException('Photo not found', 404);

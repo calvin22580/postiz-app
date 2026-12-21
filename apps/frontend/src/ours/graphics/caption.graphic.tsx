@@ -85,7 +85,7 @@ export const CaptionGraphic: FC<{
         <span className="text-[12px] text-textItemBlur w-[180px] mobile:w-full">
           Attached to the post
           {caption.graphic.madeWithAi && (
-            <span data-testid="caption-graphic-ai-label">. Edited with AI, so it’s labelled “made with AI” where the platform allows</span>
+            <span data-testid="caption-graphic-ai-label">. Touched up, so it’s labelled “made with AI” where the platform allows</span>
           )}
         </span>
       </div>

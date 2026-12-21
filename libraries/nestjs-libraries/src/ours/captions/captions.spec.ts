@@ -778,8 +778,8 @@ describe('CaptionService photos (photo touch-ups)', () => {
   it('attaches the owner’s touched-up photo instead of the graphic, and asks for the “made with AI” label', async () => {
     const { service, repo, posts, graphics, photos } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true });
-    await service.approve('org-1', 'd1', 'sbx');
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 5 });
+    await service.approve('org-1', 'd1', 'sbx', undefined, 5);
 
     expect(photos.photoForPost).toHaveBeenCalledWith('org-1', 'p1');
     expect(graphics.render).not.toHaveBeenCalled();
@@ -792,8 +792,8 @@ describe('CaptionService photos (photo touch-ups)', () => {
   it('asks for no label when the owner chose their original photo', async () => {
     const { service, repo, posts, photos } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: false });
-    await service.approve('org-1', 'd1', 'sbx');
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: false, version: 5 });
+    await service.approve('org-1', 'd1', 'sbx', undefined, 5);
     const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
     expect(body.posts[0].settings).toEqual({ __type: 'sandbox' });
     expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false);
@@ -823,6 +823,19 @@ describe('CaptionService photos (photo touch-ups)', () => {
     photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
     await service.approve('org-1', 'd1', 'sbx', undefined, 2);
     expect(posts.createPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('schedules nothing when a photo was chosen, or taken off, after the owner saw the post', async () => {
+    const { service, repo, posts, photos, graphics } = makeService();
+    // the owner saw only the graphic; a photo was chosen since (another tab)
+    repo.getDraft.mockResolvedValue(draft());
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
+    await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toMatchObject({ status: 409 });
+    // the owner saw a photo that has since been taken off the post
+    repo.getDraft.mockResolvedValue(draft({ photoId: null }));
+    graphics.render.mockResolvedValue({ png: Buffer.from('png'), layout: 'card' });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, 2)).rejects.toThrow('The photo on this post changed');
+    expect(posts.createPost).not.toHaveBeenCalled();
   });
 
   it('goes back to the graphic when photo touch-ups are switched off', async () => {
@@ -2263,8 +2276,8 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
     try {
       const { service, posts, repo, photos, graphics } = setup();
       repo.getDraft.mockResolvedValue(draft({ platform: 'instagram', graphicLayout: 'none', photoId: 'p1' }));
-      photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true });
-      await service.approve('org-1', 'd1', 'ig');
+      photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 7 });
+      await service.approve('org-1', 'd1', 'ig', undefined, 7);
       expect(graphics.render).not.toHaveBeenCalled();
       const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
       expect(body.posts[0].settings).toMatchObject({ __type: 'instagram-standalone', made_with_ai: true });

@@ -96,7 +96,17 @@ const priced = (usages: AiCallUsage[]) => {
   const rows: Row[] = [];
   for (const photo of await photos()) {
     // as the service stores an upload: re-encoded, no metadata, at most 2048 px
-    const clean = await cleanUpload(photo.bytes);
+    let clean;
+    try {
+      clean = await cleanUpload(photo.bytes);
+    } catch (e) {
+      // a photo the app would refuse: recorded, and the rest of the set still runs
+      for (const kind of PHOTO_EDIT_KEYS) {
+        rows.push({ photo: photo.name, kind, status: 'error', model: editor.name, seconds: 0, costUsd: 0, error: `not a usable photo: ${(e as Error).message}` });
+      }
+      console.log(`${photo.name}: not a usable photo (${(e as Error).message})`);
+      continue;
+    }
     writeFileSync(path.join(runDir, `${photo.name}.original.jpg`), clean.jpeg);
     for (const kind of PHOTO_EDIT_KEYS) {
       const started = Date.now();

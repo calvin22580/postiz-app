@@ -579,7 +579,8 @@ export class CaptionService {
       // (or the owner's photo is read, in the version they chose), and saved
       // to the media library so the post carries its own copy
       const image = [] as { id: string; path: string }[];
-      const picture = await this.draftImage(orgId, draft, photoVersion);
+      // null: the owner saw no photo, so a photo chosen since is refused
+      const picture = await this.draftImage(orgId, draft, photoVersion ?? null);
       if (picture) {
         const media = await this._graphicService.saveToMediaLibrary(orgId, picture.image, picture.mime);
         image.push(media);
@@ -952,7 +953,9 @@ export class CaptionService {
   // The picture a post gets: the owner's photo when they chose one (photo
   // touch-ups), otherwise its graphic. A chosen photo that can't be read
   // fails rather than quietly posting something else.
-  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number) {
+  // photoVersion: undefined for a preview; for an approval, the photo
+  // version the owner saw, or null when they saw no photo
+  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number | null) {
     if (draft.photoId && isPhotoEditingEnabled()) {
       const photo = await this._photoService.photoForPost(orgId, draft.photoId);
       if (!photo) {
@@ -962,6 +965,10 @@ export class CaptionService {
         throw new HttpException(PHOTO_CHANGED, 409);
       }
       return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi };
+    }
+    if (photoVersion !== undefined && photoVersion !== null && isPhotoEditingEnabled()) {
+      // the owner saw a photo that this post no longer carries
+      throw new HttpException(PHOTO_CHANGED, 409);
     }
     const graphic = await this.renderDraftGraphic(orgId, draft);
     return graphic ? { image: graphic.png, mime: 'image/png', madeWithAi: false } : null;

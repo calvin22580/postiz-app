@@ -206,6 +206,14 @@ describe('GeminiPhotoEditor', () => {
     expect(cut.cutout).toBe(true);
     await editor.edit(await input('sharper'));
     expect((generate.mock.calls[1] as any[])[0].config.imageConfig).toEqual({ imageSize: '2K', task: ImageTask.UPSCALE });
+    // an upscale sends the image alone, and never below 2K
+    expect((generate.mock.calls[1] as any[])[0].contents[0].parts).toEqual([
+      { inlineData: { mimeType: 'image/jpeg', data: expect.any(String) } },
+    ]);
+    expect((generate.mock.calls[0] as any[])[0].contents[0].parts[0]).toEqual({ text: expect.any(String) });
+    const small = new GeminiPhotoEditor('key', 'gemini-nano-banana-3', '1K', generate);
+    await small.edit(await input('sharper'));
+    expect((generate.mock.calls[2] as any[])[0].config.imageConfig).toEqual({ imageSize: '2K', task: ImageTask.UPSCALE });
   });
 
   it('says plainly when Google’s safety checks refuse, and still reports what was billed', async () => {
@@ -469,6 +477,17 @@ describe('PhotoService', () => {
     await service.runEdit('org-1', { ...row, editStartedAt: lost }, { kind: 'light', note: null }, { metric: 'photoEdits', period: '2026-12' }, failing);
     expect(row).toMatchObject({ editStatus: 'EDITING', editCount: 1 });
     expect(plans.giveBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a malformed photo with the plain message, and fails a lost touch-up before starting another', async () => {
+    const { service, rows, plans } = makeService();
+    await expect(service.upload('org-1', 'data:image/png,%E0%A4%A')).rejects.toThrow('Choose a JPEG');
+    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    Object.assign(rows.get('p1'), { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date(Date.now() - 10 * 60 * 1000), editPeriod: '2026-12' });
+    await service.startEdit('org-1', 'p1', { kind: 'light' });
+    expect(plans.giveBack).toHaveBeenCalledWith('org-1', { metric: 'photoEdits', period: '2026-12' });
+    expect(plans.claim).toHaveBeenCalledWith('org-1', 'photoEdits');
+    await vi.waitFor(() => expect(rows.get('p1').editStatus).toBe('READY'));
   });
 
   it('removes a stored file that never made it onto a row', async () => {
