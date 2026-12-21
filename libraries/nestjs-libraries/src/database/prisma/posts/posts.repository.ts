@@ -437,6 +437,7 @@ export class PostsRepository {
           releaseURL: true,
           releaseId: true,
           state: true,
+          error: true, // OURS (2026-12-21): failed posts in the list show their reason, as in Month
           intervalInDays: true,
           group: true,
           creationMethod: true,

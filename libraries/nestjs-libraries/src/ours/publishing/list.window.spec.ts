@@ -1,5 +1,6 @@
-// OURS (2026-12-21): the Calendar list view keeps drafts whose date has passed
-// (QA finding R02-002) and still leaves out deleted and other teams' posts.
+// OURS (2026-12-21): the Calendar list view keeps drafts (QA finding R02-002)
+// and, under All, failed posts (R03-004) whose date has passed, and still leaves
+// out deleted and other teams' posts.
 import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
 import { listDateWindow } from './list.window';
@@ -39,6 +40,8 @@ const rows = [
   post('past-queue', 'QUEUE', '2026-12-20T10:00:00Z'),
   post('future-queue', 'QUEUE', '2026-12-23T10:00:00Z'),
   post('past-error', 'ERROR', '2026-12-19T10:00:00Z'),
+  post('old-error', 'ERROR', '2026-02-02T10:00:00Z'),
+  post('future-error', 'ERROR', '2026-12-24T10:00:00Z'),
   post('published', 'PUBLISHED', '2026-12-01T10:00:00Z'),
   post('deleted-draft', 'DRAFT', '2026-12-20T10:00:00Z', { deletedAt: new Date('2026-12-20T11:00:00Z') }),
   post('other-team-draft', 'DRAFT', '2026-12-20T10:00:00Z', { organizationId: 'org-b', integration: channel('org-b') }),
@@ -50,13 +53,15 @@ async function list(state: 'all' | 'scheduled' | 'draft' | 'published') {
   vi.useFakeTimers({ now, toFake: ['Date'] });
   try {
     let where: Row = {};
+    let countWhere: Row | undefined;
+    let select: Row = {};
     const db = { model: { post: {
-      findMany: async (args: { where: Row }) => { where = args.where; return rows.filter((row) => matches(row, args.where)); },
-      count: async () => 0,
+      findMany: async (args: { where: Row; select: Row }) => { where = args.where; select = args.select; return rows.filter((row) => matches(row, args.where)); },
+      count: async (args: { where: Row }) => { countWhere = args.where; return rows.filter((row) => matches(row, args.where)).length; },
     } } };
     const repository = new PostsRepository(db as never, db as never, db as never, db as never, db as never, db as never, {} as never);
-    const { posts } = await repository.getPostsList(org, { state, page: 0, limit: 20 });
-    return { ids: posts.map((p: Row) => p.id).sort(), where };
+    const { posts, total } = await repository.getPostsList(org, { state, page: 0, limit: 20 });
+    return { ids: posts.map((p: Row) => p.id).sort(), where, countWhere, total, select };
   } finally {
     vi.useRealTimers();
   }
@@ -67,8 +72,20 @@ describe('Calendar list date window', () => {
     expect((await list('draft')).ids).toEqual(['future-draft', 'old-draft', 'past-draft']);
   });
 
-  it('All adds past drafts to the upcoming posts', async () => {
-    expect((await list('all')).ids).toEqual(['future-draft', 'future-queue', 'old-draft', 'past-draft']);
+  it('All adds past drafts and failed posts of any date to the upcoming posts', async () => {
+    expect((await list('all')).ids).toEqual(['future-draft', 'future-error', 'future-queue', 'old-draft', 'old-error', 'past-draft', 'past-error']);
+  });
+
+  it('counts with the same filter as the page it returns', async () => {
+    for (const state of ['all', 'scheduled', 'draft', 'published'] as const) {
+      const { where, countWhere, ids, total } = await list(state);
+      expect(countWhere).toBe(where);
+      expect(total).toBe(ids.length);
+    }
+  });
+
+  it('returns the failure reason so a failed post shows it as in Month', async () => {
+    expect((await list('all')).select).toMatchObject({ state: true, error: true });
   });
 
   it('Scheduled stays upcoming and Published stays every published post', async () => {
@@ -87,6 +104,6 @@ describe('Calendar list date window', () => {
     expect(listDateWindow('draft', now)).toEqual({});
     expect(listDateWindow('published', now)).toEqual({});
     expect(listDateWindow('scheduled', now)).toEqual({ publishDate: { gte: now } });
-    expect(listDateWindow('all', now)).toEqual({ OR: [{ publishDate: { gte: now } }, { state: 'DRAFT' }] });
+    expect(listDateWindow('all', now)).toEqual({ OR: [{ publishDate: { gte: now } }, { state: { in: ['DRAFT', 'ERROR'] } }] });
   });
 });
