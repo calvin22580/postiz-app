@@ -150,6 +150,34 @@ describe('Calendar retry', () => {
     expect(retry).toEqual(initial);
   });
 
+  it('lets the owner retry with fewer channels at once after a plan limit refusal made before any write', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    const message = 'You don’t have enough scheduled posts left for all these channels. Choose fewer channels or check Plan and usage.';
+    request.mockResolvedValueOnce(Response.json({ statusCode: 403, message, calendarRefused: true }, { status: 403 }))
+      .mockResolvedValueOnce(success('first'));
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain(message);
+    expect(screen.getByRole('alert').textContent).not.toContain('Unconfirmed');
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    const fewer = { ...input(), posts: [post('first')] };
+    expect(await ui.save(fewer, () => 'schedule')).toBe(true);
+    expect(writes().map(w => w.posts.map((p: { integration: { id: string } }) => p.integration.id)))
+      .toEqual([['first', 'second'], ['first']]);
+  });
+
+  it('still asks to check after an unmarked 403 for several channels', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    request.mockResolvedValueOnce(Response.json({ message: 'Refused', calendarRefused: false }, { status: 403 }));
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain('Unconfirmed');
+    expect(screen.getByRole('button', { name: 'Check before retrying' })).toBeTruthy();
+    expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(1);
+  });
+
   it('keeps a new pair linked on retry and accepts complete receipts in either order', async () => {
     const ui = editor({ integration: '', posts: [] });
     request.mockResolvedValueOnce(failure(503)).mockResolvedValueOnce(success('second', 'first'));
