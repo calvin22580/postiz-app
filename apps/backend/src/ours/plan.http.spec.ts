@@ -14,6 +14,8 @@ import { stripeClient } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe';
 import { monthlyPrice, paidSubscription } from '@gitroom/nestjs-libraries/ours/plans/plan.stripe.fixture';
 import { SCHEDULER_PLANS } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
 import { PlanController } from './plan.controller';
+import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
+import { AutumnReversals } from '@gitroom/nestjs-libraries/ours/plans/autumn/reversals';
 import { StripeWebhookController } from './stripe.webhook.controller';
 import { TrialOnlyCheckoutGuard } from './trial.only.checkout.guard';
 
@@ -57,7 +59,9 @@ it.skipIf(!socket)('opens one checkout, expires it and confirms payment by signe
     { getIntegrationsList: async (): Promise<unknown[]> => [] } as never);
   @Module({
     controllers: [PlanController, StripeWebhookController],
-    providers: [{ provide: PlanService, useValue: plans }],
+    // OURS (2026-12-20): the Autumn plan screen's service, unused here
+    providers: [{ provide: PlanService, useValue: plans }, { provide: AutumnSubscription, useValue: {} },
+      { provide: AutumnReversals, useValue: {} }],
   })
   class CheckoutModule {}
   const app = await NestFactory.create(CheckoutModule, { rawBody: true, logger: false, abortOnError: false });

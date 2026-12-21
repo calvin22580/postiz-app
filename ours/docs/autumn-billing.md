@@ -4,7 +4,7 @@ Kanosena is moving checkout, plans, free trials and usage to
 [Autumn](https://useautumn.com), with Stripe still taking the money. The plan
 of 20/12/2026 does it in steps, each behind `OURS_BILLING_MODE=autumn`, which
 is off on the live site until the switch. This page describes what exists so
-far (step 4). The pricing itself is in `ours/autumn/` (step 3).
+far (steps 4 to 8). The pricing itself is in `ours/autumn/` (step 3).
 
 ## What runs
 
@@ -17,7 +17,11 @@ All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
   never shown or logged: callers get "Billing could not be reached" (503).
 - `customers.ts`: each workspace's Autumn customer, its free trial and the
   local copy of its plan.
+- `subscription.ts`: the plan screen (step 5): the plan, the saved card,
+  invoices, and checkout, adding a card, cancelling and the billing page.
 - `outbox.ts`: usage on its way to Autumn.
+- `webhooks.ts`: Autumn's webhooks (step 6).
+- `reversals.ts`: refunds and disputes from Stripe's webhook (step 6).
 - `autumn.repository.ts`: the two tables below.
 
 ## A workspace's Autumn customer
@@ -29,7 +33,7 @@ the workspace. Every minute the backend's sweep picks up pending rows and:
 1. creates the Autumn customer with the business name, the active owner's
    email address and a trial fingerprint (a hash keyed with `JWT_SECRET` of
    the sign-up address, ignoring plus-tags and Gmail's dots);
-2. starts Standard's free trial (14 days, no card, ends by reverting), unless
+2. starts Standard's free trial (14 days, no card), unless
    a customer with the same fingerprint already had one;
 3. saves the plan in the local copy and marks the row `ready`.
 
@@ -47,7 +51,8 @@ Changing `JWT_SECRET` changes every fingerprint, so an earlier sign-up
 address could then get a second trial.
 
 Workspaces created another way (owner invites) and existing workspaces get
-their row later in the move (the plan screen, and the import of step 8).
+their row the first time they are used in `autumn` mode (see "Bringing in
+workspaces from before the move").
 
 ## The local copy
 
@@ -55,15 +60,208 @@ their row later in the move (the plan screen, and the import of step 8).
 (`trialing`, `active`, `past_due`, `canceling` or `none`), trial end, period
 end, currency and each feature's granted and remaining balance. Autumn is the
 source of truth; the copy lets posting carry on when Autumn can't be reached.
-`AutumnCustomers.sync` refreshes it; later steps call it from the plan
-screen, Autumn's webhooks and a nightly check.
+`AutumnCustomers.sync` refreshes it for Autumn's webhooks and the daily
+check. The plan screen saves the copy from its own read of Autumn.
+
+Each save records when Autumn was read (`syncedAt`). A save from an older
+read than the one already saved is dropped, so two reads at the same moment
+can't leave the older plan in the copy.
+
+The daily check is part of the minute sweep: up to 10 ready workspaces a
+minute that are due are read again, so a missed webhook is put right within
+a day. A save sets the row's `nextAttemptAt` a day after the read, or a
+minute after the trial or paid period ends if that is sooner: the moments a
+plan changes by itself (a trial ends or is paid for, a cancelled plan stops,
+a renewal is paid or fails). The check takes due rows, soonest first, and
+claims each one, so containers don't check the same one. A failed read waits 1, 2, 4 … minutes,
+at most an hour, and ends that minute's batch; a row that keeps failing
+goes behind the others.
+
+## Autumn's webhooks
+
+Autumn sends `billing.updated`, `balances.limit_reached` and
+`balances.limit_restored` to `POST <backend>/ours/autumn/webhook` (public app
+path `https://app.kanosena.com/api/ours/autumn/webhook`). No sign-in: each
+delivery is signed through Svix, and checked against
+`OURS_AUTUMN_WEBHOOK_SECRET` (the endpoint's `whsec_…` signing secret) using
+Svix's documented method, within 5 minutes of its timestamp.
+
+An event only says which workspace changed. Its plan is then read from Autumn
+itself, so a replayed, late or out-of-order event can't put an old plan in
+the copy. Events for customers that aren't ready workspaces of ours, and other
+event types, are acknowledged and ignored. If Autumn can't be read, the
+answer is 500 and Autumn (Svix) sends the event again later. Outside
+`autumn` mode the route answers 404.
+
+To set it up on a side (test or live), add the endpoint in Autumn's dashboard
+(Developer, Webhooks) with those three events, then store its signing secret
+as `OURS_AUTUMN_WEBHOOK_SECRET`. Send an example event from the endpoint's
+Testing tab to check it arrives.
+
+## Refunds and disputes
+
+Autumn handles Stripe's subscription and invoice events itself. In `autumn`
+mode our Stripe webhook (`POST <backend>/ours/stripe/webhook`, signed with
+`OURS_STRIPE_WEBHOOK_SECRET`) only acts on `charge.refunded` and
+`charge.dispute.created`, `.funds_withdrawn` and `.closed`; other events are
+acknowledged and ignored. It reads Stripe with `OURS_STRIPE_SECRET_KEY`, which
+must be on the same side (test or live) as Autumn's key; a live Stripe key also
+needs `OURS_STRIPE_ALLOW_LIVE=true`. Without the webhook secret, or with keys
+on different sides, events are refused with a 500 so Stripe sends them again
+once it's fixed.
+
+Each event is traced, all read fresh from Stripe, from the charge to its Stripe
+customer and the invoice it paid. Autumn tags its Stripe customers with our
+organisation's id as `autumn_id`. Charges of other customers, or of workspaces
+without an `ours_autumn_customer` row, are ignored. A charge of a Stripe
+customer that has been deleted has lost that tag, so it is logged as an error
+("Billing review needed") for a person to check in Stripe. Each one is
+recorded once in `ours_billing_review` with provider `autumn`, the Stripe
+customer id as `externalId`, and emailed to `OURS_BILLING_REVIEW_EMAIL` (kinds
+as in `stripe-rollout.md`, "Billing review entries"). The entry is kept up to
+date: a second partial refund updates the amount, a dispute's new status
+updates the reason and is emailed again, a dispute lost after its entry was
+closed opens it again, and a won dispute closes the open dispute entry.
+
+Standard is set to end at the close of its period (`cancel_end_of_cycle`), so
+the customer isn't charged again, after:
+
+- a full refund of the payment for Standard's current period (an invoice
+  Autumn lists for Standard whose period ends when the plan's current period
+  does, outside a trial);
+- a real dispute (a chargeback, not an inquiry) as soon as it opens, whatever
+  payment or month it was for, also during a trial.
+
+Nothing here moves money. Autumn's immediate cancel would refund the unused
+part on top of a refund already made, so the customer keeps access until the
+period ends, unless the person who reads the review ends it sooner (below).
+There is no automatic hold on access either: the plan stays usable (see
+"Limits and access") until Standard ends or a person ends it.
+
+While a `refund` entry or a `dispute` entry (open or lost) is open, "Keep my
+plan" is refused. A won dispute closes its entry, so the plan can be kept
+again: the customer presses "Keep my plan" before the period ends, or a
+person does it for them in Autumn's dashboard. Stripe's own billing page can
+still take a cancellation back, so the person reviewing checks the plan in
+Autumn.
+
+Closing an entry by hand lifts that hold. So don't close an open `dispute`
+entry when you send evidence: leave it open until the dispute closes (a win
+closes it by itself) or you have ended access by hand. A dispute lost after
+its entry was closed opens it again.
+
+The review email adds advice for two cases:
+
+- A dispute the bank marked as fraud (`fraudulent`): "end access today", by
+  hand as below.
+- An inquiry waiting for an answer (`warning_needs_response`): recorded only;
+  replying to the bank with evidence, or refunding in full, can stop it
+  becoming a dispute. Other inquiry statuses (`warning_under_review`,
+  `warning_closed`) are recorded without advice.
+
+The other outcomes:
+
+- Already ending, or no plan: nothing more to do.
+- A refund for an earlier period: the plan is left alone and a person decides
+  (`renewal-not-stopped`, `earlier-period`, or `period-unknown` when the
+  invoice or plan shows no period).
+- A refund not of an invoice Autumn lists for Standard: a person decides
+  (`unapplied`, `not-a-standard-invoice`).
+- Autumn can't be read or won't cancel: a person is asked
+  (`renewal-not-stopped`, `cancel-failed`) and Stripe sends the event again.
+  A later try that works closes that entry (`stopped-on-retry`).
+- A partial refund, an inquiry and a won dispute are recorded only.
+
+### Ending access by hand
+
+Never use Autumn's "cancel now" (`cancel_immediately`, in the dashboard or
+the API) for this. It refunds the unused part of the period by default, on
+top of any refund or chargeback, and Autumn offers no "no refund" choice for
+it. Turning proration off was checked with Autumn's preview on its test side
+on 21/12/2026: it showed nothing either way, because the test customers were
+all still in their trial with nothing paid. Recheck it during the test-mode
+rehearsal with a paid test customer before relying on it. Until then, end it
+in Stripe, which does offer "no refund". That Autumn then ends the plan
+straight away is also to be confirmed in the rehearsal, with a paid test
+customer.
+
+1. In Stripe's dashboard (the same side, test or live, as the event), open
+   Customers, find the customer by the `cus_…` id in the review entry, and
+   open its Standard subscription.
+2. Choose Cancel subscription, then **Immediately**, then **No refund**. Check
+   the summary shows no refund and no credit before confirming.
+3. In Autumn's dashboard (same side), open the customer whose id is the
+   workspace's organisation id (`organizationId` in the review entry, "Organisation" in the email) and check Standard
+   has ended. The plan screen reads Autumn directly, so it then shows no plan.
+   If Standard is still there, Autumn hasn't ended it: our copy can't fix
+   that, so ask Autumn's support before doing anything else in Autumn.
+4. Close the review entry (`resolvedAt` now, `resolution` saying what you
+   did), as in `stripe-rollout.md`, "Billing review entries".
+
+A workspace still in its free trial without a card has no Stripe
+subscription, and nothing has been paid, so there is nothing to refund.
+There, Autumn's cancel now is safe: its preview on 21/12/2026 showed a total
+of 0 for such a trial.
+
+In Stripe, the webhook endpoint for this side then needs only those four
+events.
+
+## Limits and access
+
+In `autumn` mode, a workspace with a row in `ours_autumn_customer` gets its
+access and limits from that row (`PlanService`, `autumnPlan`). Autumn itself
+is never asked on the way, so scheduling, the calendar and connecting
+channels carry on while Autumn can't be reached. A workspace with no row yet
+gets one the first time its plan is read (the import below), unless it is left
+for a person: then it keeps the plan it had.
+
+| The copy says | New work | Message when refused |
+| --- | --- | --- |
+| `pending` (a sign-up the sweep hasn't set up yet) | allowed for 14 days | "We couldn’t finish setting up your free trial…" |
+| `trialing`, `active` | allowed | |
+| `canceling` | allowed until the period (or trial) ends | "Your free trial or plan has ended…" |
+| `past_due` | paused (Autumn blocks unpaid renewals too) | "Your last payment didn’t go through…" |
+| `none` (no plan) | paused | "Your free trial or plan has ended…" |
+
+A trial or paid period whose end has passed carries on until Autumn is read
+again a minute later (the daily check), so the copy never ends a trial that
+Autumn has just turned into a paid plan. A cancelled plan stops at its
+period end without waiting for that read.
+
+Paused means the same as an ended plan before the move: no new posts or
+channels, while posts already waiting still go out and can be edited or
+cancelled. As before, the check runs again as each write commits
+(`standard.write.ts`): a schedule reads the copy, and a channel connection
+locks it and counts the workspace's channels against Autumn's grant, so a
+login that finishes later, a page picker or two connections at once can't
+pass the limit.
+
+Standard is scheduling only. Its channels and posts a month are what Autumn
+grants (`channels` and `posts_scheduled`, falling back to 5 channels and the
+1,000,000-post ceiling), and AI work, search data and tracked searches are
+refused as on the scheduler Standard. No other plan is suggested in limit
+messages, because Standard is the only one on sale.
+
+Each scheduled post (a new post in the calendar, a failed or published post
+given a new date, an approved weekly post) is counted for Autumn: the save writes one `posts_scheduled`
+row to the usage outbox in the post's own transaction, so a post that isn't
+saved isn't counted. Nothing is held beforehand, so there is nothing to give
+back. The check before saving reads the remaining posts from the copy,
+without the uses not yet sent; at a ceiling of 1,000,000 a month that is
+only a guard, not an allowance. Connected channels are counted from the
+workspace's own channels, not sent to Autumn.
+
+Paid AI (image, video, writing and assistant credits, checked with Autumn's
+locks) comes with the first AI feature that is sold; Standard has none.
 
 ## The usage outbox
 
-Work that uses an allowance records its usage with `AutumnOutbox.record`
-in the same transaction, with a key unique to that work (for example the
-post's id). The sweep sends each row to Autumn's `balances.track` with that
-key as the idempotency key, so a retry never counts twice, and marks it sent.
+Work that uses an allowance writes one outbox row in its own transaction
+(`AutumnRepository.recordUsage`, through `AutumnOutbox.record` or a usage
+ticket's `track`), with a key of its own: a scheduled post's row gets a new
+random key, made once when the row is written. The sweep sends each row to
+Autumn's `balances.track` with that key as the idempotency key, so a retry
+never counts twice, and marks it sent.
 Counts only, never content.
 
 Autumn remembers an idempotency key for 24 hours, so a row still unsent after
@@ -71,8 +269,83 @@ Autumn remembers an idempotency key for 24 hours, so a row still unsent after
 there are. To settle one, check the customer's usage in Autumn's dashboard,
 then either send the count by hand or set the row's `sentAt`.
 
+## The plan screen
+
+In `autumn` mode the plan screen asks `GET /ours/plan/subscription` first
+(every other mode answers `{ mode: 'other' }` and the usual screen shows).
+Each read fetches the customer from Autumn with its saved cards and invoices
+and refreshes the local copy; when Autumn can't be reached it shows the saved
+copy, marked out of date, and offers no changes. A workspace still `pending`
+is set up there and then. Only admins (the same rule as before) see the card
+(brand and last four digits) and invoices, and only they can change anything:
+
+| The plan is | The screen offers | Which calls Autumn's |
+| --- | --- | --- |
+| No plan (trial over, or never had one) | Choose Standard | `billing.attach`: Stripe's payment page, or the saved card when there is one (the button names the card and the price) |
+| In the free trial, no card | Add a card | `billing.setup_payment`: Stripe's page for saving a card |
+| In the free trial, card saved | Cancel, billing page | |
+| Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
+| Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
+| Payment failed | Billing page | |
+
+A saved payment method is charged only if it's the one the screen showed:
+the screen sends it back with "Choose Standard" (`paysWith`), and the server
+refuses (409) if Autumn now holds a different one. A declined saved card is
+reported, not retried. Checkout turns Stripe's promotion codes off, and every
+page a button opens must be Stripe's (or Autumn's) over https. With the
+sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers no checkout and no
+card page, and `POST /ours/plan/subscription/start` is refused; cancelling,
+keeping a plan and the billing page still work.
+
+Cancelling never takes effect at once: Standard stays on until the period
+already paid for (or the trial) ends, and nothing is charged again. Stripe's
+pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
+`PUT /ours/plan` (the old checkout) is refused in `autumn` mode, and
+`GET /ours/plan/billing` opens Autumn's billing page instead of ours.
+
+How a free trial turns into a paid plan: the plan's trial is set to `bill`
+when it ends (`ours/autumn/catalogue.ts`). Autumn's documentation says a trial
+with a card saved then charges, and one without just ends. A trial started
+while the plan said `revert` (only test customers made before 20/12/2026)
+keeps reverting. Autumn's guide to trials without a card says the same: "If
+they add a payment method, billing begins automatically when the trial
+ends", and without one the customer loses access. A no-card trial has no
+Stripe subscription behind it (checked on the test side, 20/12/2026). Check
+both endings in the rehearsal before going live.
+
+## Bringing in workspaces from before the move
+
+Step 8. There is no one-off migration: in `autumn` mode, the first time a
+workspace's plan is read (any page that checks the plan, or Plan and usage),
+`AutumnRepository.importLegacy` looks at its plan from before the move
+(`ours_plan_subscription`) and adds its row to `ours_autumn_customer`. The
+minute sweep then makes the Autumn customer, as for a new sign-up. A
+workspace nobody uses is never brought in and never billed.
+
+| Plan before the move | What it gets |
+|---|---|
+| None (an owner invite, or never opened) | Standard's own 14-day free trial, with the one-trial-per-address rule |
+| Free trial, still running | Standard with a no-card free trial of the days it had left, rounded up, at most 14. Kept even if the address had another trial, since it was already given (only this workspace's own trial in Autumn counts); the address is recorded so it gets no further one |
+| Free trial, over | No plan (paused, "Choose Standard"). No new trial; the address is recorded |
+| A paid plan, a hosted pilot, any trace of a payment provider (a payment id, a billing decision applied), or an account closure under way | Left for a person. It keeps the plan it had and is named in the start-up report |
+| Closed | Left alone and not reported |
+
+The scheduler sandbox workspace (`OURS_SCHEDULER_AUTUMN*`) is never brought in.
+
+The carried trial's end is stored in `carriedTrialEndsAt` and sent to Autumn
+as a custom free trial (`customize.free_trial`, card not required, bills
+when it ends). Until Autumn has the customer, the row counts as a running
+trial, or as no plan once that end has passed, so nobody waits on the sweep.
+
+**The dry run.** At start-up in `autumn` mode the backend logs one line:
+how many workspaces are still to come in a free trial, how many with the
+trial over, and the ids of any left for a person. It reads at most 5,000
+workspaces and says so if there were more. It changes nothing. Check that line in the first deploy with the switch on, and
+handle anything left for a person before opening sales (at launch there
+should be none: hosted Standard has never been sold).
+
 ## Not yet
 
-Checkout, the billing portal, cancelling and invoices (step 5), Autumn's
-webhooks (step 6), the switch of limits and paid AI to Autumn (step 7) and
-importing existing workspaces (step 8).
+Paid AI with Autumn's locks (with the first AI feature for sale),
+cancelling in Autumn when an account is deleted, and the deploy stages
+(the rest of step 8).

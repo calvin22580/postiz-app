@@ -8,7 +8,8 @@ import { standardCounter, type SchedulerHold } from './autumn/scheduler';
 // PermissionsService) is separate and stays off while STRIPE_PUBLISHABLE_KEY
 // is unset.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -18,6 +19,7 @@ import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
   AI_METRICS,
+  autumnMode,
   autumnSandboxMode,
   BillingChoice,
   billingCurrencies,
@@ -50,6 +52,10 @@ import {
   StopRenewal,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
+// OURS (2026-12-21): the local copy of each workspace's Autumn plan (step 7)
+import { AutumnRepository } from './autumn/autumn.repository';
+import { type AutumnAccess, autumnPlan, autumnStopped } from './autumn/access';
+import { features } from './autumn/validation';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -62,6 +68,13 @@ export const WEBHOOK_READS = 3;
 // OURS (2026-12-18): how long a payment webhook waits for the operator's
 // billing review email to be queued before it carries on without it.
 const REVIEW_EMAIL_TIMEOUT = 10_000;
+// OURS (2026-12-21): fixed wording for BillingReviewNote.advice
+const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = {
+  'end-access-today': 'The bank marked this dispute as fraud. End this workspace’s access today ' +
+    '(ours/docs/autumn-billing.md, “Ending access by hand”).',
+  'head-off-dispute': 'This is an inquiry, not yet a dispute. Replying to the customer’s bank with evidence, ' +
+    'or refunding the payment in full, can stop it becoming one.',
+};
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.
 const logId = (id?: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,255}$/.test(id) ? id : 'unknown';
@@ -80,7 +93,7 @@ const CHECKOUT_UNAVAILABLE = 'We couldn’t open the payment page. Please try ag
 export type PlanStatus = 'trial' | 'trial-ended' | 'ended' | 'active';
 
 type CurrentPlan = {
-  row: NonNullable<Awaited<ReturnType<PlanRepository['getPlan']>>> & { autumn?: AutumnSnapshot };
+  row: NonNullable<Awaited<ReturnType<PlanRepository['getPlan']>>> & { autumn?: AutumnSnapshot; billedBy?: AutumnAccess };
   plan: PlanDefinition;
   status: PlanStatus;
   verifiedPilot?: boolean;
@@ -95,6 +108,9 @@ export interface UsageTicket {
   // OURS (2026-12-17): local only, never include the subscription in receipts.
   standardReservation?: StandardReservation;
   schedulerHold?: SchedulerHold;
+  // OURS (2026-12-21): billed by Autumn, the work's save calls this in its
+  // own transaction to record the usage for Autumn (the usage outbox)
+  track?: (tx: Prisma.TransactionClient) => Promise<void>;
   [reservation]?: {
     orgId: string;
     hold: AutumnHold;
@@ -263,6 +279,8 @@ const schedulingTrial = schedulerTrial(TRIAL_PLAN);
 // Do not convert an existing subscriber between the test and legacy families.
 // Scheduler Stripe tests allow a fresh purchase only after a permanent end.
 const offersFor = (plan: PlanDefinition, verifiedPilot = false) => {
+  // OURS (2026-12-21): with Autumn, Standard is the only plan on sale
+  if (autumnMode()) return [];
   if (plan === schedulingTrial && !schedulerMode()) return [];
   if (standardMode() && (plan !== schedulingTrial || !verifiedPilot)) return [];
   if (plan.key !== TRIAL_PLAN_KEY && !!schedulerPlan(plan.key) !== schedulerMode()) return [];
@@ -365,7 +383,9 @@ export class PlanService {
     private _planRepository: PlanRepository,
     private _integrationService: IntegrationService,
     // OURS (2026-12-18): tells the operator about a new billing review entry
-    private _emailService?: EmailService
+    private _emailService?: EmailService,
+    // OURS (2026-12-21): the local copy of Autumn's plans (OURS_BILLING_MODE=autumn)
+    private _autumn?: AutumnRepository
   ) {}
 
   private async sandboxFor(orgId: string) {
@@ -387,6 +407,12 @@ export class PlanService {
       const sandbox = await this.sandboxFor(orgId);
       return sandboxPlan(await autumnCall(() => sandbox.read()), now);
     }
+    // OURS (2026-12-21): billed by Autumn once the workspace has its row in
+    // the local copy; until then (made before the move) the plan below.
+    const copy = autumnMode() && this._autumn
+      ? (await this._autumn.find(orgId)) ?? (selected(orgId) ? null : await this._autumn.importLegacy(orgId))
+      : null;
+    if (copy) return autumnPlan(copy, now) as CurrentPlan;
     const existing = await this._planRepository.getPlan(orgId);
     // OURS (2026-12-17): the scheduler marker alone restricts the trial.
     // Only the exact pair qualifies for new Standard sales.
@@ -430,6 +456,7 @@ export class PlanService {
   private async claimUnit(orgId: string, metric: MeteredKey, now: Date): Promise<UsageTicket> {
     const { row, plan, status } = await this.current(orgId, now);
     this.assertUsable(row, status);
+    if (row.billedBy) return this.claimAutumn(orgId, row.billedBy, plan, metric, now);
     const period = allowancePeriod(row, now);
     if (selected(orgId)) {
       if (metric !== 'postsScheduled' || row.autumn) throw new HttpException('Scheduling only.', PLAN_LIMIT_STATUS);
@@ -468,10 +495,48 @@ export class PlanService {
     return { metric, period: period.key, ...(standard && { standardReservation: standard }) };
   }
 
+  // OURS (2026-12-21): one unit for a workspace billed by Autumn, checked
+  // against the local copy, never against Autumn itself. The work's save
+  // records the use (ticket.track) in its own transaction, and the outbox
+  // sends it to Autumn. Nothing is held, so there is nothing to give back.
+  private claimAutumn(orgId: string, access: AutumnAccess, plan: PlanDefinition, metric: MeteredKey, now: Date): UsageTicket {
+    if (plan.limits[metric] === 0) {
+      throw new HttpException(
+        AI_METRICS.includes(metric) ? 'This plan covers scheduling your own posts only.' : limitMessage(plan, metric, now),
+        PLAN_LIMIT_STATUS
+      );
+    }
+    const feature = features[metric];
+    const balance = access.balances[feature];
+    // Uses not yet sent to Autumn aren't counted here: Standard's 1,000,000
+    // posts a month is a ceiling, not an allowance anyone is meant to reach.
+    if (balance && balance.remaining <= 0) {
+      throw new HttpException(
+        limitMessage(plan, metric, balance.resetsAt ? new Date(balance.resetsAt) : now), PLAN_LIMIT_STATUS
+      );
+    }
+    const autumn = this._autumn!;
+    return {
+      metric,
+      period: null,
+      track: (tx) => autumn.recordUsage(tx, {
+        organizationId: orgId, featureId: feature, value: 1, idempotencyKey: `${feature}:${randomUUID()}`,
+      }),
+    };
+  }
+
   // How much of a monthly allowance is used, for a screen that shows it
   // beside the work (the Email screen's "1 of 2 emails this month").
   async allowance(orgId: string, metric: MeteredKey, now: Date = new Date()) {
     const { row, plan } = await this.current(orgId, now);
+    if (row.billedBy) {
+      const balance = row.billedBy.balances[features[metric]];
+      return {
+        used: balance ? Math.max(0, balance.granted - balance.remaining) : 0,
+        limit: plan.limits[metric],
+        resetsOn: balance?.resetsAt ? dayjs(balance.resetsAt).tz(captionTimezone()).format('YYYY-MM-DD') : null,
+      };
+    }
     const period = allowancePeriod(row, now);
     const used = row.autumn ? row.autumn.usage : await this._planRepository.getUsage(orgId, period.key);
     return { used: used[metric] || 0, limit: plan.limits[metric], resetsOn: period.resetsOn };
@@ -918,7 +983,19 @@ export class PlanService {
   // OURS (2026-12-18): keeps what a person must look at. A new entry is
   // announced once: in the log, at error level, and by email to the operator
   // when OURS_BILLING_REVIEW_EMAIL names one. Identifiers only.
-  private async noteReview(providerName: string, note: BillingReviewNote, eventId?: string) {
+  // OURS (2026-12-21): Autumn's refunds and disputes (autumn/reversals.ts):
+  // announced when new, and again when a dispute moves on (to lost, say).
+  async noteAutumnReversal(providerName: string, note: BillingReviewNote, eventId?: string) {
+    const { added, moved } = await this._planRepository.recordAutumnReversal(providerName, note, eventId);
+    if (added || moved) await this.announceReview(providerName, note);
+  }
+
+  async resolveReview(providerName: string, orgId: string, kind: string, reference: string, reason: string, resolution: string) {
+    await this._planRepository.resolveBillingReview(providerName, orgId, kind, reference, reason, resolution);
+  }
+
+  // OURS (2026-12-21): also for Autumn's refunds and disputes (autumn/reversals.ts).
+  async noteReview(providerName: string, note: BillingReviewNote, eventId?: string) {
     const added = await this._planRepository.noteBillingReview(providerName, note, eventId);
     if (added) await this.announceReview(providerName, note);
   }
@@ -949,6 +1026,8 @@ export class PlanService {
           to,
           `Billing review needed: ${note.kind}`,
           '<p>A payment needs a person to look at it. Nothing more happens to it by itself.</p>' +
+            // OURS (2026-12-21): advice for Autumn's disputes (autumn/reversals.ts)
+            (note.advice ? `<p><strong>${REVIEW_ADVICE[note.advice]}</strong></p>` : '') +
             `<table>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join('')}</table>` +
             '<p>The entry is in ours_billing_review. What each kind means and how to close it is in ' +
             'ours/docs/stripe-rollout.md, under “Billing review entries”.</p>',
@@ -1306,7 +1385,11 @@ export class PlanService {
     }
   }
 
-  private assertUsable(row: { trialEndsAt: Date | null; autumn?: AutumnSnapshot }, status: PlanStatus) {
+  private assertUsable(row: { trialEndsAt: Date | null; autumn?: AutumnSnapshot; billedBy?: AutumnAccess }, status: PlanStatus) {
+    if (row.billedBy) {
+      if (status === 'ended') throw new HttpException(autumnStopped(row.billedBy), PLAN_LIMIT_STATUS);
+      return;
+    }
     const trialOnly = trialOnlyMode();
     if (status === 'ended') {
       if (!row.trialEndsAt) throw new HttpException(paymentNeeded, PLAN_LIMIT_STATUS);

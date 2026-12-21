@@ -30,6 +30,8 @@ const fakeRepository = (state: {
   files?: Record<string, string[]>;
   failOrg?: string;
   picturesInUse?: string[];
+  // files another organisation also points at
+  usedElsewhere?: string[];
 }) => {
   const channels = state.channels.map((c) => ({
     ...c,
@@ -88,6 +90,9 @@ const fakeRepository = (state: {
       }),
       pictureInUse: vi.fn(async (_orgId: string, _id: string, picture: string) =>
         (state.picturesInUse || []).includes(picture)
+      ),
+      filesUsedElsewhere: vi.fn(async (_orgId: string, paths: string[]) =>
+        new Set(paths.filter((p) => (state.usedElsewhere || []).includes(p)))
       ),
       eraseChannel: vi.fn(async () => undefined),
     },
@@ -265,6 +270,70 @@ describe('erasure sweep', () => {
     }
   });
 
+  it('removes only bucket addresses of one file name, and keeps files another organisation uses', async () => {
+    process.env.STORAGE_PROVIDER = 'cloudflare';
+    process.env.CLOUDFLARE_BUCKET_URL = 'https://media.example.test';
+    try {
+      const { repo } = fakeRepository({
+        orgs: ['o1'],
+        channels: [
+          { id: 'c1', organizationId: 'o1', picture: 'https://media.example.test/shared-pic.png' },
+          { id: 'c2', organizationId: 'o1', picture: 'https://media.example.test/x/other-pic.png' },
+          { id: 'c3', organizationId: 'o1', picture: 'https://media.example.test/own-pic.png' },
+        ],
+        files: { o1: [
+          'https://media.example.test/a.png',
+          'https://media.example.test/shared.png',
+          'https://media.example.test.elsewhere.test/b.png',
+          'https://media.example.test/folder/c.png',
+          'https://media.example.test/d.png?v=1',
+          'https://media.example.test/..',
+        ] },
+        usedElsewhere: ['https://media.example.test/shared.png', 'https://media.example.test/shared-pic.png'],
+      });
+      await service(repo).sweep();
+      expect(removeFile.mock.calls.map((c) => c[0]).sort()).toEqual([
+        'https://media.example.test/a.png',
+        'https://media.example.test/own-pic.png',
+      ]);
+      expect(repo.filesUsedElsewhere).toHaveBeenCalledWith('o1', [
+        'https://media.example.test/a.png',
+        'https://media.example.test/shared.png',
+      ]);
+      expect(repo.eraseChannel).toHaveBeenCalledTimes(3);
+    } finally {
+      delete process.env.STORAGE_PROVIDER;
+      delete process.env.CLOUDFLARE_BUCKET_URL;
+    }
+  });
+
+  it('with local storage, leaves alone an address with "." or ".." or empty parts', async () => {
+    const { repo } = fakeRepository({
+      orgs: ['o1'],
+      channels: [],
+      files: { o1: [
+        '/uploads/2026/12/20/a.png',
+        '/uploads/2026/12/20/./b.png',
+        '/uploads/x/../2026/12/20/c.png',
+        'http://localhost:4200/uploads//d.png',
+        'http://localhost:4200/uploads/2026/e.png',
+        'http://localhost:4200/uploads/2026/f.png/',
+        'https://elsewhere.test/g.png',
+        '/uploads/',
+      ] },
+    });
+    process.env.FRONTEND_URL = 'http://localhost:4200';
+    try {
+      await service(repo).sweep();
+    } finally {
+      delete process.env.FRONTEND_URL;
+    }
+    expect(removeFile.mock.calls.map((c) => c[0])).toEqual([
+      '/uploads/2026/12/20/a.png',
+      'http://localhost:4200/uploads/2026/e.png',
+    ]);
+  });
+
   it('erases again a channel erased before its name and account id were', async () => {
     const { repo, erased } = fakeRepository({
       orgs: [],
@@ -335,7 +404,14 @@ describe('erasure sweep', () => {
         { id: 'c2', organizationId: 'o1', picture: 'https://media.example.test/p.png' },
       ],
     });
-    await service(repo).sweep();
+    process.env.STORAGE_PROVIDER = 'cloudflare';
+    process.env.CLOUDFLARE_BUCKET_URL = 'https://media.example.test';
+    try {
+      await service(repo).sweep();
+    } finally {
+      delete process.env.STORAGE_PROVIDER;
+      delete process.env.CLOUDFLARE_BUCKET_URL;
+    }
     expect(removeFile.mock.calls.map((c) => c[0])).toEqual(['https://media.example.test/p.png']);
     expect(repo.pictureInUse).toHaveBeenCalledTimes(1);
     expect(repo.eraseChannel).toHaveBeenCalledTimes(2);

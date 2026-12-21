@@ -321,6 +321,20 @@ The connector lives in
   no publishing workflow.
   “Read business profile” returns checked facts with sources and style notes
   when shared. It excludes demo facts.
+- **Business and channel availability (20/12/2026).** `integrationList` also
+  returns the signed-in `business` (ID and workspace name only), `saving`
+  (whether this connection can save drafts right now: read-only grants and
+  lapsed plans say why) and, per channel, `status` (`ready`, `disabled`,
+  `reconnect_needed`, `setup_incomplete`). `availableToConnect` is the same list
+  as Add channel for this business, with `alreadyConnected` where it has a
+  channel there (plan channel limits still apply); a platform missing from it
+  is not offered to this business. Platforms named in
+  `OURS_RESTRICTED_PROVIDERS` (live: `threads,tiktok,linkedin-page`) carry a
+  `restriction` note until their review passes. If the extra channel details
+  can't be read, the channels still list without them. No tool was added or renamed,
+  so existing connections keep working without reconnecting.
+- **Complete calendar previews.** `postsListTool` adds each post's
+  `attachments` (path and alt text) and its `replies` in order.
 - **Save drafts for calendar review.** `saveDraftsForReview` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before
@@ -331,6 +345,14 @@ The connector lives in
   including its fragment (top level for one result, per item for several).
   Explain errors and warnings. A save can persist after failure. Check Calendar
   before any new request and never retry automatically.
+  An optional `businessId` refuses the whole request unless it is the
+  signed-in business. An identical item (same channel and time, the same words
+  ignoring markup and `http(s)` links, the same attachment paths and settings)
+  that is a waiting assistant draft, or scheduled or published, is returned
+  with `alreadySaved: true` instead of being saved again
+  (`already_in_calendar` when it is no longer a draft). The check runs before
+  the write, so only a retry after the first attempt finished is caught. A
+  changed retry is a new draft.
 - **Scheduling.** Saving needs a running plan or trial and uses no scheduling
   allowance. The connector forces draft saves, and the existing direct posting
   gate in `PostsService.createPost` still applies. The old signed-in
@@ -790,9 +812,10 @@ Settings (all optional):
 |---|---|---|
 | `OURS_BILLING_MODE` | `off` | `test` lets admins try plans locally. [`autumn-sandbox`](docs/autumn-sandbox.md) connects a single fictional local business to Autumn for trial, plan and shared credit tests. `stripe` uses Stripe (below). `off` directs the owner to email us (`NEXT_PUBLIC_LEGAL_CONTACT_EMAIL`). |
 | `OURS_BILLING_MODE=autumn` | | Being built (the move to Autumn billing, [`docs/autumn-billing.md`](docs/autumn-billing.md)): Autumn holds each workspace's plan, trial and usage. Until the move is finished the plan screen behaves as `off`. Needs `AUTUMN_SECRET_KEY`. |
+| `OURS_AUTUMN_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of Autumn's webhook endpoint, `POST <backend>/ours/autumn/webhook` ([`docs/autumn-billing.md`](docs/autumn-billing.md)). Without it, Autumn's webhooks are refused and Autumn sends them again later. |
 | `OURS_AUTUMN_ALLOW_LIVE` | | Must be `true` for `autumn` mode to use a live Autumn key (`am_sk_live_`). Without it only a test key (`am_sk_test_`) works. |
 | `OURS_STRIPE_SECRET_KEY` | | Secret. Stripe secret or restricted key. A test key (`sk_test_`/`rk_test_`) shows a "Test payments" notice on `/plan`. |
-| `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. |
+| `OURS_STRIPE_WEBHOOK_SECRET` | | Secret. Signing secret (`whsec_…`) of the webhook endpoint below. Without it `stripe` mode stays `off`. In `autumn` mode the same endpoint takes only refunds and disputes (`ours/docs/autumn-billing.md`). |
 | `OURS_STRIPE_ALLOW_LIVE` | | Must be `true` for a live key (`sk_live_`) to take payments. Any live key without it falls back to `off`. |
 | `OURS_STRIPE_PORTAL_CONFIGURATION` | | Verify a separate `bpc_…` ID before offering plan switches. Management always checks the default portal separately. |
 | `OURS_SCHEDULER_STANDARD_MODE` | | `live` or `test`, matching the key. On hosted it makes the app recognise Standard subscriptions (renewals, refunds, disputes, cancellations). Keep it set while anyone subscribes. See [Hosted Standard sales](docs/stripe-rollout.md#hosted-standard-sales). |

@@ -122,3 +122,12 @@ export const claudeInstallLink = (env: NodeJS.ProcessEnv = process.env) => {
 // Where the owner reviews what the assistant saved.
 export const reviewUrl = (env: NodeJS.ProcessEnv = process.env) =>
   frontendUrl(env) + '/connect-claude';
+
+// OURS (2026-12-20): platforms the app shows but a platform review still
+// limits, e.g. "threads,tiktok,linkedin-page", set beside HIDDEN_PROVIDERS. The
+// assistant is told so instead of treating them as ready.
+export const restrictedProviders = (env: NodeJS.ProcessEnv = process.env) =>
+  (env.OURS_RESTRICTED_PROVIDERS || '').split(',').map((p) => p.trim()).filter(Boolean);
+
+export const RESTRICTED_NOTE =
+  'Limited until the platform finishes reviewing this app. Connecting may fail or be limited to test accounts, and posts may stay private until the review passes.';

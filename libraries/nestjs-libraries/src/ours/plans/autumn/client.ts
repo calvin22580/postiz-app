@@ -14,6 +14,8 @@ export class AutumnUnavailable extends HttpException {
 
 // Plan ids from ours/autumn/catalogue.ts (catalogue.spec.ts checks they match).
 export const STANDARD_PLAN_ID = 'standard';
+// OURS (2026-12-21): Standard's free trial, in days (catalogue TRIAL_DAYS)
+export const STANDARD_TRIAL_DAYS = 14;
 
 const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.
@@ -58,16 +60,47 @@ const customer = z.object({
   balances: z.record(balance),
   // with the same fingerprint, across customers; always asked for, so a
   // reply without it is refused rather than read as "no trial used"
-  trials_used: z.array(z.object({ plan_id: z.string() })),
+  trials_used: z.array(z.object({ plan_id: z.string(), customer_id: z.string().nullish() })),
 });
 export type AutumnCustomer = z.output<typeof customer>;
+
+// What the plan screen shows besides the plan: the saved card (brand and
+// last four digits only) and past invoices. Nothing else is read.
+const card = z.object({ brand: z.string(), last4: z.string().regex(/^\d{4}$/) });
+const paymentMethod = z.object({ type: z.string(), is_default: z.boolean(), card: card.nullish() });
+const invoice = z.object({
+  stripe_id: z.string(),
+  plan_ids: z.array(z.string()),
+  status: z.string(),
+  total: z.number(),
+  currency: z.string(),
+  created_at: timestamp,
+  hosted_invoice_url: z.string().nullish(),
+});
+const billingCustomer = customer.extend({ payment_methods: z.array(paymentMethod), invoices: z.array(invoice) });
+export type AutumnBillingCustomer = z.output<typeof billingCustomer>;
+
+// A page for the owner to go to: Stripe's (or Autumn's own), always https.
+const PAGE_HOST = /(^|\.)(stripe\.com|useautumn\.com)$/;
+export const isBillingPage = (url: unknown): url is string => {
+  try {
+    const parsed = new URL(String(url));
+    return parsed.protocol === 'https:' && PAGE_HOST.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+};
+const https = z.string().refine(isBillingPage);
+const page = (customerId: string) => z.object({ customer_id: z.literal(customerId), url: https });
 
 const accepted = z.object({}).passthrough();
 const succeeded = z.object({ success: z.literal(true) });
 
 // Refuses a customer other than the one asked for.
-async function customerCall(method: string, body: { customer_id: string; [field: string]: unknown }) {
-  const reply = await call(method, body, customer);
+async function customerCall<T extends typeof customer | typeof billingCustomer = typeof customer>(
+  method: string, body: { customer_id: string; [field: string]: unknown }, schema: T = customer as T
+): Promise<z.output<T>> {
+  const reply = await call(method, body, schema);
   if (reply.id !== body.customer_id) throw new AutumnUnavailable();
   return reply;
 }
@@ -109,12 +142,70 @@ export const autumn = {
     return customerCall('customers.get', { customer_id: customerId, expand: ['trials_used'] });
   },
 
+  // The plan, the saved card and the invoices, for the plan screen.
+  billingCustomer(customerId: string) {
+    return customerCall('customers.get', {
+      customer_id: customerId, expand: ['trials_used', 'payment_methods', 'invoices'],
+    }, billingCustomer);
+  },
+
+  // Stripe's payment page for a workspace with no plan. A saved card is
+  // charged without one (payment_url null): the owner chose to pay on our
+  // screen, which shows the price and the card first.
+  checkout(customerId: string, planId: string, successUrl: string) {
+    return call('billing.attach', {
+      // free_trial null: without it Autumn starts another free trial instead
+      // of asking for payment (previewed on the test side, 20/12/2026). The
+      // only trial is the one a new workspace gets (customers.ts).
+      customer_id: customerId, plan_id: planId, redirect_mode: 'if_required', success_url: successUrl,
+      free_trial: null,
+      // Stripe Checkout offers promotion codes unless told not to; we have none.
+      checkout_session_params: { allow_promotion_codes: false },
+    }, z.object({
+      customer_id: z.literal(customerId),
+      payment_url: https.nullish(),
+      // a saved card that couldn't be charged (declined, 3D Secure, …)
+      required_action: z.object({ code: z.string() }).nullish(),
+    }));
+  },
+
+  // Stripe's page for saving a card. During the free trial, Standard is
+  // then paid for when the trial ends (the plan's trial is set to "bill").
+  async setupPayment(customerId: string, successUrl: string) {
+    const reply = await call('billing.setup_payment', {
+      customer_id: customerId, success_url: successUrl,
+    }, page(customerId));
+    return reply.url;
+  },
+
+  // Stripe's billing page: cards, invoices, cancelling.
+  async portal(customerId: string, returnUrl: string) {
+    const reply = await call('billing.open_customer_portal', {
+      customer_id: customerId, return_url: returnUrl,
+    }, page(customerId));
+    return reply.url;
+  },
+
+  // Cancels at the end of the period already paid for (or the trial), or
+  // takes that back. Never cancels at once.
+  async cancel(customerId: string, planId: string, action: 'cancel_end_of_cycle' | 'uncancel') {
+    await call('billing.update', { customer_id: customerId, plan_id: planId, cancel_action: action },
+      z.object({ customer_id: z.literal(customerId) }));
+  },
+
   // Starts a plan. A plan with a no-card trial starts at once; anything
   // that needs paying for returns a payment page instead ("if_required":
   // "never" would charge a saved card without asking).
-  attach(customerId: string, planId: string) {
-    return call('billing.attach', { customer_id: customerId, plan_id: planId, redirect_mode: 'if_required' },
-      z.object({ payment_url: z.string().url().nullish() }));
+  // trialDays: a free trial of that many days instead of the plan's own (a
+  // workspace from before the move keeps the days it had left), still with
+  // no card and billing when it ends, as the plan's own does.
+  attach(customerId: string, planId: string, trialDays?: number) {
+    return call('billing.attach', {
+      customer_id: customerId, plan_id: planId, redirect_mode: 'if_required',
+      ...(trialDays !== undefined && {
+        customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'bill' } },
+      }),
+    }, z.object({ payment_url: z.string().url().nullish() }));
   },
 
   // Records usage that already happened. A key Autumn has seen in the last

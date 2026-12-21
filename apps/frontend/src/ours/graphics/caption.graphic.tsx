@@ -31,7 +31,8 @@ const Frame: FC<{ caption: Caption; children: React.ReactNode }> = ({ caption, c
 
 export const CaptionGraphic: FC<{
   caption: Caption;
-  brandVersion: string;
+  // null while the brand kit is loading
+  brandVersion: string | null;
   onChanged: () => void;
 }> = ({ caption, brandVersion, onChanged }) => {
   const fetch = useFetch();
@@ -44,8 +45,10 @@ export const CaptionGraphic: FC<{
       ? photo
         ? // a photo changes when it is touched up or another version is chosen
           `photo-${photo.id}-${photo.version}`
-        : // facts change when the caption is rewritten, and so can the graphic
-          `${caption.graphic.layout}-${caption.graphic.profileVersion}-${brandVersion}-${caption.facts.map((f) => `${f.field}:${f.value}`).join(',')}`
+        : brandVersion !== null
+          ? // facts change when the caption is rewritten, and so can the graphic
+            `${caption.graphic.layout}-${caption.graphic.profileVersion}-${brandVersion}-${caption.facts.map((f) => `${f.field}:${f.value}`).join(',')}`
+          : null
       : null
   );
   const [saving, setSaving] = useState(false);

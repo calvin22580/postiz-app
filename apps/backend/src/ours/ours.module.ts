@@ -21,6 +21,7 @@ import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasona
 import { SeasonalRepository } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.repository';
 import { PlanController } from '@gitroom/backend/ours/plan.controller';
 import { StripeWebhookController } from '@gitroom/backend/ours/stripe.webhook.controller';
+import { AutumnWebhookController } from '@gitroom/backend/ours/autumn.webhook.controller';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { ChannelLimitGuard } from '@gitroom/backend/ours/channel.limit.guard';
 import { PerformanceController } from '@gitroom/backend/ours/performance.controller';
@@ -36,6 +37,9 @@ import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasur
 import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
 import { AutumnOutbox } from '@gitroom/nestjs-libraries/ours/plans/autumn/outbox';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
+import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
+import { AutumnWebhooks } from '@gitroom/nestjs-libraries/ours/plans/autumn/webhooks';
+import { AutumnReversals } from '@gitroom/nestjs-libraries/ours/plans/autumn/reversals';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
@@ -61,6 +65,7 @@ import { ownerInvitesOn, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/o
 import { TrialSignupController } from '@gitroom/backend/ours/trial-signup/trial.signup.controller';
 import { TrialSignupService } from '@gitroom/backend/ours/trial-signup/trial.signup.service';
 import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { RecoveryLimitService } from '@gitroom/nestjs-libraries/ours/trial-signup/recovery.limit.service';
 import { TrialRecoveryInterceptor } from '@gitroom/backend/ours/trial-signup/trial.recovery.interceptor';
 import { LoginLimitInterceptor } from '@gitroom/backend/ours/sign-in/login.limit.interceptor';
 import { LoginLimitService } from '@gitroom/nestjs-libraries/ours/sign-in/login.limit.service';
@@ -82,10 +87,11 @@ const authenticatedController = [
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
-// No sign-in: callers prove who they are another way (Stripe signs its
-// webhooks)
+// No sign-in: callers prove who they are another way (Stripe and Autumn sign
+// their webhooks)
 const publicController = [
   StripeWebhookController,
+  AutumnWebhookController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -97,7 +103,9 @@ const publicController = [
   controllers: [...authenticatedController, ...publicController],
   providers: [
     ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
-    ...(publicTrialsOn() ? [TrialSignupService, TrialSignupRepository] : []),
+    ...(publicTrialsOn() ? [TrialSignupService] : []),
+    TrialSignupRepository,
+    RecoveryLimitService,
     BusinessProfileService,
     BusinessProfileRepository,
     AiUsageService,
@@ -123,6 +131,9 @@ const publicController = [
     AutumnCustomers,
     AutumnOutbox,
     AutumnRepository,
+    AutumnSubscription,
+    AutumnWebhooks,
+    AutumnReversals,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,
@@ -165,9 +176,9 @@ const publicController = [
       provide: APP_INTERCEPTOR,
       useClass: ErasureInterceptor,
     },
-    // While the public trial sign-up is on, upstream's password reset and
-    // activation resend are limited and answer the same for every account
-    ...(publicTrialsOn() ? [{ provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor }] : []),
+    // Upstream's password reset and activation resend are limited and
+    // answer the same for every account, whether or not sign-up is open
+    { provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor },
     // Upstream's email and password sign-in: attempts per account and per
     // network are limited, whether or not sign-up is open
     LoginLimitService,

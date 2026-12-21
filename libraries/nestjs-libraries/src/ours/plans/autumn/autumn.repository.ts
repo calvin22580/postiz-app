@@ -9,6 +9,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
+import { TRIAL_PLAN_KEY } from '../plans.config';
+import { selected } from './scheduler.api';
 
 const MINUTE = 60_000;
 // 1, 2, 4 … minutes, at most an hour apart
@@ -17,23 +19,119 @@ export const retryDelay = (attempts: number) => Math.min(2 ** Math.max(attempts 
 // could be counted twice, so it waits for a person instead.
 export const USAGE_WINDOW = 23 * 60 * MINUTE;
 const LEASE = 2 * MINUTE;
+// The daily check reads each ready workspace again this long after its last read.
+export const RECHECK_AFTER = 24 * 60 * MINUTE;
+
+// OURS (2026-12-21): when to read a workspace again: a day on, or a minute
+// after its trial or paid period ends, if sooner. Those are the moments a
+// plan changes by itself (a trial ends or is paid for, a cancelled plan
+// stops, a renewal is paid or fails), so the copy the app's limits read
+// (PlanService) is put right even if Autumn's webhook doesn't come.
+export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {
+  const day = +readAt + RECHECK_AFTER;
+  const ends = [plan.trialEndsAt, plan.periodEnd]
+    // a read in the minute after an end still checks again just after it
+    .filter((end): end is Date => !!end && +end + MINUTE > +readAt)
+    .map((end) => +end + MINUTE);
+  return new Date(Math.min(day, ...ends));
+};
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
-export type Claim = { attempts: number; lease: Date };
+export type Claim = { attempts: number; lease: Date; carriedTrialEndsAt?: Date };
+
+// OURS (2026-12-21): what a workspace from before the move brings to Autumn
+// (step 8). Its free trial: when it ends (or null for Standard's own trial,
+// when it never started one). undefined: not a plain free trial (a paid
+// plan, a hosted pilot, any trace of a payment provider, a closed workspace
+// or one being closed), so it is left for a person.
+type Legacy = {
+  plan: string; trialEndsAt: Date | null; paymentProvider: string; hostedScope: string | null; closedAt: Date | null;
+  externalId: string | null; billingRevision: number; closingBy: string | null;
+} | null;
+export const carriedTrial = (legacy: Legacy): Date | null | undefined => {
+  if (!legacy) return null;
+  if (
+    legacy.plan !== TRIAL_PLAN_KEY || legacy.paymentProvider !== 'none' || legacy.externalId ||
+    legacy.billingRevision !== 0 || legacy.hostedScope || legacy.closedAt || legacy.closingBy
+  ) {
+    return undefined;
+  }
+  return legacy.trialEndsAt;
+};
+const legacySelect = {
+  plan: true, trialEndsAt: true, paymentProvider: true, hostedScope: true, closedAt: true,
+  externalId: true, billingRevision: true, closingBy: true,
+} as const;
 
 @Injectable()
 export class AutumnRepository {
   constructor(
     private customers: PrismaRepository<'oursAutumnCustomer'>,
     private outbox: PrismaRepository<'oursUsageOutbox'>,
-    private organisations: PrismaRepository<'organization'>
+    private organisations: PrismaRepository<'organization'>,
+    private reviews: PrismaRepository<'oursBillingReview'>,
+    // OURS (2026-12-21): plans from before the move, read for the import
+    private plans: PrismaRepository<'oursPlanSubscription'>
   ) {}
 
-  // For a workspace made some other way (an owner invite): same row, later.
-  async ensurePending(organizationId: string) {
-    await this.customers.model.oursAutumnCustomer.upsert({
-      where: { organizationId }, create: { organizationId }, update: {}, select: { id: true },
+  // A full refund or a dispute (open or lost) still open for review: the
+  // plan was set to end because of it, so it can't simply be kept
+  // (autumn/reversals.ts). A won dispute closes its entry, so the plan can
+  // be kept again.
+  async reversalHold(organizationId: string) {
+    const count = await this.reviews.model.oursBillingReview.count({
+      where: {
+        organizationId, paymentProvider: 'autumn', resolvedAt: null,
+        kind: { in: ['refund', 'dispute'] },
+      },
     });
+    return count > 0;
+  }
+
+  // A workspace with no row yet (made before the move, or by an owner
+  // invite), the first time it is used in autumn mode: a pending row that
+  // carries its free trial over (carriedTrial). Null when it is left for a
+  // person, who sees it in importReport. Never changes an existing row.
+  async importLegacy(organizationId: string) {
+    // the scheduler sandbox workspace keeps its own Autumn setup
+    if (selected(organizationId)) return null;
+    const legacy = await this.plans.model.oursPlanSubscription.findUnique({ where: { organizationId }, select: legacySelect });
+    const carried = carriedTrial(legacy);
+    if (carried === undefined) return null;
+    try {
+      await this.customers.model.oursAutumnCustomer.create({
+        data: { organizationId, carriedTrialEndsAt: carried }, select: { id: true },
+      });
+    } catch (e) {
+      if (!isUniqueClash(e)) throw e;
+    }
+    return this.find(organizationId);
+  }
+
+  // The dry run of the import: workspaces from before the move with no
+  // Autumn row yet, by what the import will do. Ids only for those left for
+  // a person. Workspaces that never opened a plan get Standard's own trial,
+  // and closed ones are never brought in, so neither is counted. Reads at
+  // most `take` workspaces and says when there were more.
+  async importReport(now = new Date(), take = 5000) {
+    const legacy = await this.plans.model.oursPlanSubscription.findMany({
+      where: { closedAt: null }, select: { organizationId: true, ...legacySelect }, orderBy: { startedAt: 'asc' },
+      take: take + 1,
+    });
+    const copies = await this.customers.model.oursAutumnCustomer.findMany({
+      where: { organizationId: { in: legacy.slice(0, take).map((row) => row.organizationId) } },
+      select: { organizationId: true },
+    });
+    const imported = new Set(copies.map((c) => c.organizationId));
+    const report = { inTrial: 0, trialOver: 0, forAPerson: [] as string[], more: legacy.length > take };
+    for (const row of legacy.slice(0, take)) {
+      if (imported.has(row.organizationId) || selected(row.organizationId)) continue;
+      const carried = carriedTrial(row);
+      if (carried === undefined) report.forAPerson.push(row.organizationId);
+      else if (carried && +carried <= +now) report.trialOver++;
+      else report.inTrial++;
+    }
+    return report;
   }
 
   find(organizationId: string) {
@@ -57,7 +155,7 @@ export class AutumnRepository {
     });
     if (count !== 1) return null;
     const row = await this.find(organizationId);
-    return row ? { attempts: row.attempts, lease } : null;
+    return row ? { attempts: row.attempts, lease, ...(row.carriedTrialEndsAt && { carriedTrialEndsAt: row.carriedTrialEndsAt }) } : null;
   }
 
   async retryPending(organizationId: string, claim: Claim, now = new Date()) {
@@ -84,13 +182,68 @@ export class AutumnRepository {
     }
   }
 
-  async save(organizationId: string, plan: AutumnPlanState, now = new Date()) {
+  // readAt: when Autumn was read. The plan screen, a webhook and the daily
+  // check can read Autumn at the same moment, so an older read never
+  // replaces a newer one, whichever is saved last.
+  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()) {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
-      periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: now, attempts: 0,
+      periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
+      attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
     };
-    await this.customers.model.oursAutumnCustomer.upsert({
-      where: { organizationId }, create: { organizationId, ...data }, update: data, select: { id: true },
+    const update = async () => (await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
+    })).count;
+    if (await update()) return;
+    // Not updated: the row holds a newer read, or there was no row yet.
+    const row = await this.find(organizationId);
+    if (row) {
+      // made a moment ago: kept only if it holds an older read
+      if (!row.syncedAt || row.syncedAt <= readAt) await update();
+      return;
+    }
+    try {
+      await this.customers.model.oursAutumnCustomer.create({ data: { organizationId, ...data }, select: { id: true } });
+    } catch (e) {
+      if (!isUniqueClash(e)) throw e;
+      // made a moment ago: kept only if it holds an older read
+      await update();
+    }
+  }
+
+  // The daily check, which catches anything a webhook missed: ready
+  // workspaces that are due (a save sets `nextAttemptAt` to nextCheck, a
+  // failed check a little later), soonest due first, so one that keeps
+  // failing goes behind the others.
+  private staleWhere(now: Date): Prisma.OursAutumnCustomerWhereInput {
+    return { state: 'ready', nextAttemptAt: { lte: now } };
+  }
+
+  async staleReady(now = new Date(), take = 10) {
+    const rows = await this.customers.model.oursAutumnCustomer.findMany({
+      where: this.staleWhere(now), orderBy: { nextAttemptAt: 'asc' }, take, select: { organizationId: true },
+    });
+    return rows.map((row) => row.organizationId);
+  }
+
+  // Only one worker, in any container, checks a workspace at a time.
+  async claimStale(organizationId: string, now = new Date()): Promise<Claim | null> {
+    const lease = new Date(+now + LEASE);
+    const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, ...this.staleWhere(now) },
+      data: { nextAttemptAt: lease, attempts: { increment: 1 } },
+    });
+    if (count !== 1) return null;
+    const row = await this.find(organizationId);
+    return row ? { attempts: row.attempts, lease } : null;
+  }
+
+  // A failed check waits 1, 2, 4 … minutes, at most an hour, so a workspace
+  // that can't be read never holds up the others.
+  async retryStale(organizationId: string, claim: Claim, now = new Date()) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, state: 'ready', nextAttemptAt: claim.lease },
+      data: { nextAttemptAt: new Date(+now + retryDelay(claim.attempts)) },
     });
   }
 

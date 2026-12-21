@@ -105,3 +105,74 @@ export const usePlanOverview = (
     }
   );
 };
+
+// OURS (2026-12-20): billing through Autumn (OURS_BILLING_MODE=autumn). The
+// server answers mode 'other' in every other billing mode.
+export type AutumnPlanStatus =
+  | 'setting-up' | 'unavailable' | 'none' | 'trialing' | 'active' | 'past_due' | 'canceling';
+
+export interface AutumnPlan {
+  organizationId: string;
+  mode: 'autumn';
+  canManage: boolean;
+  testPayments: boolean;
+  status: AutumnPlanStatus;
+  // false: new plans are switched off for now
+  salesOpen: boolean;
+  // false: billing couldn't be reached, so this is the last saved copy
+  current: boolean;
+  // calendar dates, YYYY-MM-DD
+  trialEndsAt: string | null;
+  periodEnd: string | null;
+  trialUsed: boolean;
+  // minor units of currency (an ISO code)
+  price: { minor: number; currency: string };
+  pricing: { locale: string; vatRegistered: boolean; vatRate: number };
+  channels: number | null;
+  // the payment method Standard would be charged to, sent back with "start"
+  paysWith: string | null;
+  card: { brand: string; last4: string } | null;
+  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
+  // Stripe's page to go to next
+  redirect?: string;
+}
+
+const AUTUMN_STATUSES: AutumnPlanStatus[] = [
+  'setting-up', 'unavailable', 'none', 'trialing', 'active', 'past_due', 'canceling',
+];
+
+// null: this workspace bills some other way (the usual plan screen)
+export const readAutumnPlan = async (res: Response, orgId: string): Promise<AutumnPlan | null> => {
+  const data = await res.json();
+  if (data?.mode === 'other') return null;
+  if (data?.mode !== 'autumn' || typeof data.organizationId !== 'string') throw new Error('Invalid plan');
+  if (data.organizationId !== orgId) throw new BusinessSwitchedError();
+  if (
+    !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' ||
+    typeof data.current !== 'boolean' || typeof data.salesOpen !== 'boolean' ||
+    !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||
+    typeof data.price?.currency !== 'string' || !data.pricing || !Array.isArray(data.invoices)
+  ) throw new Error('Invalid plan');
+  return data as AutumnPlan;
+};
+
+export const useAutumnPlan = (
+  orgId: string | undefined,
+  viewerId?: string,
+  refreshInterval: number | ((latest?: AutumnPlan | null) => number) = 0
+) => {
+  const fetch = useFetch();
+  return useSWR<AutumnPlan | null>(
+    orgId ? ['ours-plan-autumn', orgId, viewerId] : null,
+    async () => {
+      const res = await fetch('/ours/plan/subscription');
+      if (!orgId || !res.ok) throw new Error('load failed');
+      return readAutumnPlan(res, orgId);
+    },
+    {
+      revalidateOnFocus: false,
+      shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
+      refreshInterval,
+    }
+  );
+};

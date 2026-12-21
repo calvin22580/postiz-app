@@ -14,16 +14,17 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { isTestPlan, useCurrentPage, usePlanChange } from './plan.actions';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
+import { Card, formatDate, Notice, Shell } from './plan.ui';
 import {
   MetricKey,
   PlanCard,
   PlanOverview,
   readOverview,
+  useAutumnPlan,
   usePlanOverview,
 } from '@gitroom/frontend/ours/plans/plans.hooks';
+import { AutumnPlanScreen } from './autumn.plan';
 
-// calendar dates (YYYY-MM-DD), not instants
-const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
 
 // OURS (2026-12-19): the plain symbol (£29, €29, $29), as the currency is
 // named in words where it matters (currencyName)
@@ -74,42 +75,6 @@ const INCLUDED_ORDER: (MetricKey | 'channels')[] = [
   'rewrites',
   'profileBuilds',
 ];
-
-const Shell: FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex-1 bg-newBgColorInner overflow-auto p-[40px] mobile:p-[16px]">
-    <div className="max-w-[820px] mx-auto flex flex-col gap-[28px]">{children}</div>
-  </div>
-);
-
-const Card: FC<{ children: React.ReactNode; className?: string; testId?: string }> = ({
-  children,
-  className,
-  testId,
-}) => (
-  <section
-    data-testid={testId}
-    className={clsx('flex flex-col gap-[16px] rounded-[18px] border border-newBorder bg-newBgColor p-[20px]', className)}
-  >
-    {children}
-  </section>
-);
-
-const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'attention'; testId?: string }> = ({
-  children,
-  tone = 'plain',
-  testId,
-}) => (
-  <div
-    role={tone === 'attention' ? 'alert' : undefined}
-    data-testid={testId}
-    className={clsx(
-      'rounded-[10px] border px-[16px] py-[12px] text-[14px] leading-[1.6]',
-      tone === 'attention' ? 'border-amber-500/40 bg-amber-500/10' : 'border-newBorder bg-newBgColor'
-    )}
-  >
-    {children}
-  </div>
-);
 
 const Meter: FC<{ title: string; used: number; limit: number; locale?: string; note?: string; testId: string }> = ({
   title,
@@ -577,14 +542,23 @@ export const PlanPage: FC = () => {
     scope,
     returned: params?.get('checkout') || (params?.get('billing') === 'updated' ? 'updated' : null),
   }));
-  return (
-    <BusinessPlan
-      key={scope}
-      orgId={orgId}
-      viewerId={user?.id}
-      returned={arrival.scope === scope ? arrival.returned : null}
-    />
-  );
+  const returned = arrival.scope === scope ? arrival.returned : null;
+  // OURS (2026-12-20): billing through Autumn has its own screen. The server
+  // says which (mode 'other': the screen below). Until it has said, that
+  // screen shows the loading and error states, so a failed read never falls
+  // back to the other billing's buttons.
+  const autumn = useAutumnPlan(orgId, user?.id);
+  if (orgId && (autumn.data || autumn.error)) {
+    return <AutumnPlanScreen key={scope} orgId={orgId} viewerId={user?.id} returned={returned} />;
+  }
+  if (orgId && autumn.data === undefined && !autumn.error) {
+    return (
+      <Shell>
+        <div className="h-[160px] rounded-[18px] bg-newBgLineColor animate-pulse" aria-busy="true" />
+      </Shell>
+    );
+  }
+  return <BusinessPlan key={scope} orgId={orgId} viewerId={user?.id} returned={returned} />;
 };
 
 const BusinessPlan: FC<{
