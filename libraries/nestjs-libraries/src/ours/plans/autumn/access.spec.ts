@@ -243,7 +243,7 @@ describe('CalendarService with Autumn', () => {
     return { posts, calendar, plans, service: new CalendarService(posts as never, calendar as never, plans as never) };
   };
   const body = (type: string) => ({
-    type, date: '2026-12-22T10:00:00', tags: [], shortLink: false,
+    type, date: '2099-08-01T10:00:00', tags: [], shortLink: false,
     posts: [{ integration: { id: 'c1' }, group: 'g1', settings: {}, value: [{ id: 'v1', content: 'Hi', image: [] }] }],
   });
 
