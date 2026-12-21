@@ -7,6 +7,7 @@ import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal'
 import { useReturnUrl } from '@gitroom/frontend/app/(app)/auth/return.url.component';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { showChannelLimit } from '@gitroom/frontend/ours/plans/channel.limit'; // OURS (2026-11-18): plan channel limit message
+import { stayWithUnsavedText } from '@gitroom/frontend/ours/editor/signed.out'; // OURS (2026-12-21): keep unsaved editor text visible when signed out
 export default function LayoutContext(params: { children: ReactNode }) {
   if (params?.children) {
     // eslint-disable-next-line react/no-children-prop
@@ -100,6 +101,7 @@ function LayoutContextInner(params: { children: ReactNode }) {
           setCookie('showorg', '', -10);
           setCookie('impersonate', '', -10);
         }
+        if (await stayWithUnsavedText(decision.open)) return true; // OURS (2026-12-21): say they were signed out and offer the editor's unsaved text to copy first
         window.location.href = '/';
       }
       if (response.status === 406) {

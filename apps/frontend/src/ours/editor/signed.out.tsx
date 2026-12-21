@@ -1,0 +1,98 @@
+'use client';
+// OURS (2026-12-21): upstream's afterRequest (layout.context.tsx) sends any
+// 401 straight to sign-in, so a post being written in the editor vanished.
+// When the open editor holds text, say the owner was signed out and show the
+// text to copy first. Nothing is stored or sent: the text only goes on screen
+// and, when the owner asks, on the clipboard.
+import { ReactNode, useRef, useState } from 'react';
+import { Button } from '@gitroom/react/form/button';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+
+type EditorValues = {
+  global: { content: string }[];
+  internal: { integration: { name: string }; integrationValue: { content: string }[] }[];
+};
+
+type Inform = (options: {
+  title: string; description: ReactNode; approveLabel: string; cancelLabel: string;
+}) => Promise<boolean>;
+
+const plain = (content: string) =>
+  stripHtmlValidation('normal', content || '', false, true).trim();
+
+// The words in the open editor as plain text: the shared post and its
+// replies, then any channel's own version, named. Empty when nothing is typed
+// (the editor is closed, or only holds its blank first value).
+export function unsavedText({ global, internal }: EditorValues) {
+  const parts = global.map((value) => plain(value.content)).filter(Boolean);
+  for (const { integration, integrationValue } of internal) {
+    const text = integrationValue.map((value) => plain(value.content)).filter(Boolean);
+    if (text.length) parts.push(`${integration.name}:\n${text.join('\n\n')}`);
+  }
+  return parts.join('\n\n');
+}
+
+const SignedOutText = ({ text }: { text: string }) => {
+  const box = useRef<HTMLTextAreaElement>(null);
+  const [copied, setCopied] = useState<'copied' | 'manual' | null>(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied('copied');
+    } catch {
+      // No clipboard access: select the words for the owner to copy.
+      box.current?.select();
+      setCopied('manual');
+    }
+  };
+  return (
+    <div className="flex flex-col gap-[12px]">
+      <div>
+        Your post hasn’t been saved. Copy your text, then sign in again and paste it into a new post.
+      </div>
+      <textarea
+        ref={box}
+        readOnly
+        value={text}
+        aria-label="The text you were writing"
+        className="w-full h-[160px] p-[12px] rounded-[8px] bg-newBgColorInner border border-newBorder text-textColor resize-none"
+        onFocus={(event) => event.currentTarget.select()}
+      />
+      <div className="flex items-center gap-[12px]">
+        <Button type="button" secondary onClick={copy}>
+          Copy text
+        </Button>
+        <span role="status" className="text-[14px]">
+          {copied === 'copied'
+            ? 'Copied.'
+            : copied === 'manual'
+            ? 'Your browser didn’t allow copying. The text is selected: copy it yourself.'
+            : ''}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+// Several requests can fail together. They share one question.
+let asking: Promise<boolean> | null = null;
+
+// True when the owner chose to stay with their text, so the caller must not
+// send them to sign-in. False when there is no text, or they chose to sign in.
+export function stayWithUnsavedText(open: Inform) {
+  if (asking) return asking;
+  const text = unsavedText(useLaunchStore.getState());
+  if (!text) return Promise.resolve(false);
+  asking = open({
+    title: 'You’ve been signed out',
+    description: <SignedOutText text={text} />,
+    approveLabel: 'Sign in again',
+    cancelLabel: 'Stay on this page',
+  })
+    .then((signIn) => !signIn)
+    .finally(() => {
+      asking = null;
+    });
+  return asking;
+}
