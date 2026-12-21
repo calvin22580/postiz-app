@@ -4,7 +4,7 @@
 // goes to /integrations/social/... and back). Each "Are you sure?" must still
 // open once, and answering it must leave nothing behind.
 import { createElement } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import {
   areYouSure,
@@ -30,7 +30,8 @@ it('opens one confirmation after the layout has been mounted again', async () =>
   act(() => {
     answer = areYouSure({ title: 'Delete this channel?', approveLabel: 'Delete Channel', cancelLabel: 'No, cancel!' });
   });
-  expect(prompts()).toHaveLength(1);
+  // The modal may render after its translations load, so wait for it.
+  await waitFor(() => expect(prompts()).toHaveLength(1));
 
   act(() => fireEvent.click(screen.getByText('Delete Channel')));
   await expect(answer).resolves.toBe(true);
