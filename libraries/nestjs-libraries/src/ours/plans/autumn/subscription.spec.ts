@@ -135,7 +135,7 @@ describe('AutumnSubscription.overview', () => {
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
     expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19' });
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
   });
 
   it('never shows the card or invoices to someone who is not an admin', async () => {
@@ -176,12 +176,17 @@ describe('AutumnSubscription.overview', () => {
 
 describe('AutumnSubscription changes', () => {
   it('sends a workspace with no plan to Stripe checkout', async () => {
-    const { subscription } = service();
+    const { subscription, repository } = service();
     request
       .mockResolvedValueOnce(reply(customer()))
-      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' }));
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(now + 5_000);
+        return reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' });
+      });
     const result = await subscription.start(org, true, null);
     expect(result.redirect).toBe('https://checkout.stripe.com/c/1');
+    // the copy is saved as of the read before checkout, not later
+    expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now));
     expect(calls()[1].body.success_url).toBe('https://app.example.test/plan?checkout=success');
     // off to Stripe: Autumn isn't read a second time
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);

@@ -207,6 +207,9 @@ function fakeRepository() {
     usageSent: vi.fn().mockResolvedValue(undefined),
     retryUsage: vi.fn().mockResolvedValue(undefined),
     stuckUsage: vi.fn().mockResolvedValue(0),
+    staleReady: vi.fn().mockResolvedValue([]),
+    claimStale: vi.fn().mockResolvedValue(lease(1)),
+    retryStale: vi.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -227,7 +230,23 @@ describe('AutumnCustomers', () => {
     expect(calls()[0].body.fingerprint).toBe(trialFingerprint('jo@bakery.test'));
     expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', redirect_mode: 'if_required' });
     expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
+  });
+
+  it('saves the new customer as of the last read of Autumn', async () => {
+    const { repository, customers } = setup();
+    request.mockResolvedValueOnce(reply(customer()))
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(now + 1_000);
+        return reply({ customer_id: org, payment_url: null });
+      })
+      .mockImplementationOnce(async () => {
+        vi.setSystemTime(now + 5_000);
+        return reply(customer([standard()]));
+      });
+    await customers.create(org);
+    // after the trial started (now + 1 s), before the reply (now + 5 s)
+    expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now + 1_000));
   });
 
   it('gives no trial when another workspace holds the same fingerprint', async () => {
@@ -236,7 +255,7 @@ describe('AutumnCustomers', () => {
     request.mockResolvedValueOnce(reply(customer()));
     expect(await customers.create(org)).toBe(true);
     expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none' }));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none' }), expect.any(Date));
   });
 
   it('never saves a workspace as ready when the trial asks for payment or does not start', async () => {
@@ -259,7 +278,7 @@ describe('AutumnCustomers', () => {
     expect(await customers.create(org)).toBe(true);
     expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
     expect(repository.claimTrial).not.toHaveBeenCalled();
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none', planId: null }), expect.any(Date));
   });
 
   it('keeps a workspace pending when a retry finds a plan that started without a trial', async () => {
@@ -316,6 +335,43 @@ describe('AutumnCustomers', () => {
     expect(repository.dueUsage).toHaveBeenCalledTimes(2);
   });
 
+  it('reads again each claimed workspace whose copy is over a day old', async () => {
+    const { repository, customers } = setup();
+    repository.staleReady.mockResolvedValueOnce(['org-a', 'org-b', 'org-c']);
+    repository.claimStale.mockResolvedValueOnce(lease(1)).mockResolvedValueOnce(null).mockResolvedValueOnce(lease(1));
+    request.mockResolvedValueOnce(reply(customer([standard()], { id: 'org-a' })))
+      .mockResolvedValueOnce(reply(customer([], { id: 'org-c' })));
+    await expect(customers.sweep()).resolves.toBeUndefined();
+    expect(repository.staleReady).toHaveBeenCalledWith(new Date(now - day), new Date(now));
+    expect(repository.claimStale).toHaveBeenCalledWith('org-b', new Date(now - day), new Date(now));
+    // org-b is being checked elsewhere
+    expect(calls().map((c) => c.body.customer_id)).toEqual(['org-a', 'org-c']);
+    expect(repository.save).toHaveBeenCalledWith('org-a', expect.objectContaining({ status: 'trialing' }), new Date(now));
+    expect(repository.retryStale).not.toHaveBeenCalled();
+  });
+
+  it('backs off a failed check and ends the batch there, never throwing', async () => {
+    const { repository, customers } = setup();
+    repository.staleReady.mockResolvedValueOnce(['org-a', 'org-b']);
+    request.mockResolvedValueOnce(reply({}, 500));
+    await expect(customers.sweep()).resolves.toBeUndefined();
+    expect(repository.retryStale).toHaveBeenCalledWith('org-a', lease(1), new Date(now));
+    expect(repository.claimStale).toHaveBeenCalledTimes(1);
+    expect(repository.save).not.toHaveBeenCalled();
+    repository.staleReady.mockRejectedValueOnce(new Error('db down'));
+    await expect(customers.sweep()).resolves.toBeUndefined();
+  });
+
+  it('records when Autumn was read, not when the copy was saved', async () => {
+    const { repository, customers } = setup();
+    request.mockImplementationOnce(async () => {
+      vi.setSystemTime(now + 5_000);
+      return reply(customer([standard()]));
+    });
+    await customers.sync(org);
+    expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now));
+  });
+
   it('runs one sweep at a time', async () => {
     const { repository, customers } = setup();
     let release!: (ids: string[]) => void;
@@ -347,7 +403,7 @@ describe('AutumnCustomers', () => {
     const { repository, customers } = setup();
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null })])));
     expect((await customers.sync(org)).status).toBe('active');
-    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'active' }));
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'active' }), expect.any(Date));
     request.mockResolvedValueOnce(reply({}, 500));
     await expect(customers.sync(org)).rejects.toBeInstanceOf(AutumnUnavailable);
   });
@@ -419,7 +475,7 @@ describe('AutumnRepository', () => {
   const at = new Date(now);
   function setup() {
     const customers = {
-      upsert: vi.fn(), findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]),
+      upsert: vi.fn(), create: vi.fn(), findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }), update: vi.fn(),
     };
     const outbox = {
@@ -433,6 +489,68 @@ describe('AutumnRepository', () => {
       { model: { organization } } as never);
     return { repository, customers, outbox, organization };
   }
+
+  it('never lets an older read of Autumn replace a newer one', async () => {
+    const { repository, customers } = setup();
+    const plan = { planId: 'standard', status: 'active', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
+    await repository.save(org, plan, at);
+    expect(customers.updateMany.mock.calls[0][0].where).toEqual({
+      organizationId: org, OR: [{ syncedAt: null }, { syncedAt: { lte: at } }],
+    });
+    expect(customers.updateMany.mock.calls[0][0].data).toMatchObject({ state: 'ready', status: 'active', syncedAt: at, nextAttemptAt: new Date(now + day) });
+    expect(customers.create).not.toHaveBeenCalled();
+    // not updated, and the row is there: it holds a newer read
+    customers.updateMany.mockClear();
+    customers.updateMany.mockResolvedValueOnce({ count: 0 });
+    customers.findUnique.mockResolvedValueOnce({ organizationId: org, syncedAt: new Date(now + 1) });
+    await repository.save(org, plan, at);
+    expect(customers.create).not.toHaveBeenCalled();
+    expect(customers.updateMany).toHaveBeenCalledTimes(1);
+    // made a moment ago, with no read or an older one: updated
+    for (const syncedAt of [null, new Date(now - 1)]) {
+      customers.updateMany.mockClear();
+      customers.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+      customers.findUnique.mockResolvedValueOnce({ organizationId: org, syncedAt });
+      await repository.save(org, plan, at);
+      expect(customers.updateMany).toHaveBeenCalledTimes(2);
+    }
+    expect(customers.create).not.toHaveBeenCalled();
+    // no row yet: a new one
+    customers.updateMany.mockResolvedValueOnce({ count: 0 });
+    customers.findUnique.mockResolvedValueOnce(null);
+    await repository.save(org, plan, at);
+    expect(customers.create).toHaveBeenCalledWith({ data: expect.objectContaining({ organizationId: org, syncedAt: at }), select: { id: true } });
+    // made by someone else a moment ago: updated if it holds an older read
+    customers.updateMany.mockClear();
+    customers.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    customers.findUnique.mockResolvedValueOnce(null);
+    customers.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('unique', { code: 'P2002', clientVersion: 'test' }));
+    await expect(repository.save(org, plan, at)).resolves.toBeUndefined();
+    expect(customers.updateMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('finds, claims and backs off the ready workspaces not read since the given time', async () => {
+    const { repository, customers } = setup();
+    const before = new Date(now - day);
+    const stale = { state: 'ready', syncedAt: { lt: before }, nextAttemptAt: { lte: at } };
+    customers.findMany.mockResolvedValueOnce([{ organizationId: org }]);
+    expect(await repository.staleReady(before, at)).toEqual([org]);
+    expect(customers.findMany).toHaveBeenCalledWith({
+      where: stale, orderBy: { nextAttemptAt: 'asc' }, take: 10, select: { organizationId: true },
+    });
+    customers.findUnique.mockResolvedValueOnce({ attempts: 3 });
+    expect(await repository.claimStale(org, before, at)).toEqual({ attempts: 3, lease: new Date(now + 120_000) });
+    expect(customers.updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: org, ...stale }, data: { nextAttemptAt: new Date(now + 120_000), attempts: { increment: 1 } },
+    });
+    customers.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await repository.claimStale(org, before, at)).toBeNull();
+    await repository.retryStale(org, { attempts: 3, lease: new Date(now + 120_000) }, at);
+    expect(customers.updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: org, state: 'ready', nextAttemptAt: new Date(now + 120_000) },
+      data: { nextAttemptAt: new Date(now + retryDelay(3)) },
+    });
+  });
 
   it('leaves usage of workspaces that are not ready out before the limit', async () => {
     const { repository, customers, outbox } = setup();

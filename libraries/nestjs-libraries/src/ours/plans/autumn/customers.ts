@@ -9,7 +9,7 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { autumnMode } from '../plans.config';
 import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
-import { AutumnRepository } from './autumn.repository';
+import { AutumnRepository, RECHECK_AFTER } from './autumn.repository';
 import { AutumnOutbox } from './outbox';
 
 export type AutumnPlanState = {
@@ -97,6 +97,30 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       this.logger.warn('Autumn customers: the sweep stopped early; it runs again in a minute.');
     }
     await this.outbox.flush();
+    await this.recheck();
+  }
+
+  // The daily check: a few workspaces a minute whose copy is over a day old
+  // are read again, so a missed webhook is put right within a day. A failed
+  // read waits longer each time and ends this minute's batch, so an outage
+  // doesn't hold up the sweep.
+  private async recheck() {
+    try {
+      const before = new Date(Date.now() - RECHECK_AFTER);
+      for (const organizationId of await this.repository.staleReady(before, new Date())) {
+        const claim = await this.repository.claimStale(organizationId, before, new Date());
+        if (!claim) continue;
+        try {
+          await this.sync(organizationId);
+        } catch {
+          this.logger.warn('Autumn customers: one plan could not be checked; it will be tried again.');
+          await this.repository.retryStale(organizationId, claim, new Date()).catch(() => undefined);
+          return;
+        }
+      }
+    } catch {
+      this.logger.warn('Autumn customers: the daily check stopped early; it carries on in a minute.');
+    }
   }
 
   // Creates the Autumn customer of a pending workspace and starts its free
@@ -108,6 +132,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       const owner = await this.repository.owner(organizationId);
       if (!owner) throw new Error('No owner yet');
       const fingerprint = trialFingerprint(owner.email);
+      let readAt = new Date();
       let customer = await autumn.getOrCreateCustomer({
         customerId: organizationId, name: owner.name, email: owner.email, fingerprint,
       });
@@ -123,6 +148,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         // The free trial needs no card: a payment page means the plan in
         // Autumn is set up wrongly.
         if (payment_url) throw new Error('The free trial asked for payment');
+        readAt = new Date();
         customer = await autumn.getCustomer(organizationId);
       }
       // A new workspace has its free trial or no plan. Anything else (a plan
@@ -130,7 +156,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // logged, never saved as "ready".
       const plan = planState(customer);
       if (plan.status !== 'trialing' && (startTrial || plan.status !== 'none')) throw new Error('Not a free trial');
-      await this.repository.save(organizationId, plan);
+      await this.repository.save(organizationId, plan, readAt);
       return true;
     } catch {
       this.logger.warn('Autumn customers: one could not be created yet; it will be tried again.');
@@ -142,8 +168,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // Reads the plan from Autumn into the local copy (the plan screen, the
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
+    const readAt = new Date();
     const plan = planState(await autumn.getCustomer(organizationId));
-    await this.repository.save(organizationId, plan);
+    await this.repository.save(organizationId, plan, readAt);
     return plan;
   }
 }

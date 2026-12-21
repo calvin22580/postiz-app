@@ -17,6 +17,8 @@ export const retryDelay = (attempts: number) => Math.min(2 ** Math.max(attempts 
 // could be counted twice, so it waits for a person instead.
 export const USAGE_WINDOW = 23 * 60 * MINUTE;
 const LEASE = 2 * MINUTE;
+// The daily check reads each ready workspace again this long after its last read.
+export const RECHECK_AFTER = 24 * 60 * MINUTE;
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 export type Claim = { attempts: number; lease: Date };
@@ -84,13 +86,68 @@ export class AutumnRepository {
     }
   }
 
-  async save(organizationId: string, plan: AutumnPlanState, now = new Date()) {
+  // readAt: when Autumn was read. The plan screen, a webhook and the daily
+  // check can read Autumn at the same moment, so an older read never
+  // replaces a newer one, whichever is saved last.
+  async save(organizationId: string, plan: AutumnPlanState, readAt = new Date()) {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
-      periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: now, attempts: 0,
+      periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
+      attempts: 0, nextAttemptAt: new Date(+readAt + RECHECK_AFTER),
     };
-    await this.customers.model.oursAutumnCustomer.upsert({
-      where: { organizationId }, create: { organizationId, ...data }, update: data, select: { id: true },
+    const update = async () => (await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
+    })).count;
+    if (await update()) return;
+    // Not updated: the row holds a newer read, or there was no row yet.
+    const row = await this.find(organizationId);
+    if (row) {
+      // made a moment ago: kept only if it holds an older read
+      if (!row.syncedAt || row.syncedAt <= readAt) await update();
+      return;
+    }
+    try {
+      await this.customers.model.oursAutumnCustomer.create({ data: { organizationId, ...data }, select: { id: true } });
+    } catch (e) {
+      if (!isUniqueClash(e)) throw e;
+      // made a moment ago: kept only if it holds an older read
+      await update();
+    }
+  }
+
+  // The daily check, which catches anything a webhook missed: ready
+  // workspaces not read from Autumn since `before` and due (a save sets
+  // `nextAttemptAt` a day on, a failed check a little later), soonest due
+  // first, so one that keeps failing goes behind the others.
+  private staleWhere(before: Date, now: Date): Prisma.OursAutumnCustomerWhereInput {
+    return { state: 'ready', syncedAt: { lt: before }, nextAttemptAt: { lte: now } };
+  }
+
+  async staleReady(before: Date, now = new Date(), take = 10) {
+    const rows = await this.customers.model.oursAutumnCustomer.findMany({
+      where: this.staleWhere(before, now), orderBy: { nextAttemptAt: 'asc' }, take, select: { organizationId: true },
+    });
+    return rows.map((row) => row.organizationId);
+  }
+
+  // Only one worker, in any container, checks a workspace at a time.
+  async claimStale(organizationId: string, before: Date, now = new Date()): Promise<Claim | null> {
+    const lease = new Date(+now + LEASE);
+    const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, ...this.staleWhere(before, now) },
+      data: { nextAttemptAt: lease, attempts: { increment: 1 } },
+    });
+    if (count !== 1) return null;
+    const row = await this.find(organizationId);
+    return row ? { attempts: row.attempts, lease } : null;
+  }
+
+  // A failed check waits 1, 2, 4 … minutes, at most an hour, so a workspace
+  // that can't be read never holds up the others.
+  async retryStale(organizationId: string, claim: Claim, now = new Date()) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, state: 'ready', nextAttemptAt: claim.lease },
+      data: { nextAttemptAt: new Date(+now + retryDelay(claim.attempts)) },
     });
   }
 
