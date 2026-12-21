@@ -108,9 +108,24 @@ describe('Calendar list date window', () => {
     try {
       expect((await list('all')).ids).not.toContain('retried');
       expect((await list('published')).ids).toContain('retried');
-      expect(LIST_ALL_NOTE).toMatch(/Posts that have gone out are under Published/);
+      expect(LIST_ALL_NOTE).toMatch(/To see posts that have already gone out, choose Published/);
     } finally {
       rows.splice(rows.indexOf(retried), 1);
+    }
+  });
+
+  // "Just update" on a published post dropped on a later day moves its date
+  // and leaves it published, so the note says All has every post dated from
+  // now on rather than that it leaves published posts out.
+  it('lists a published post moved to a later date under All too, as the List note says', async () => {
+    const moved = post('moved', 'PUBLISHED', '2026-12-28T10:00:00Z');
+    rows.push(moved);
+    try {
+      expect((await list('all')).ids).toContain('moved');
+      expect((await list('published')).ids).toContain('moved');
+      expect(LIST_ALL_NOTE).toMatch(/^All shows every post dated from now on, plus drafts and failed posts from any date\./);
+    } finally {
+      rows.splice(rows.indexOf(moved), 1);
     }
   });
 
