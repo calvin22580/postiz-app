@@ -2,6 +2,7 @@
 
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation
 import { calendarDropDate, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day
+import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
 import React, {
   FC,
   Fragment,
@@ -1535,7 +1536,8 @@ export const CalendarItem: FC<{
             {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. */}
             <div className={clsx('w-full relative', assistant && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
-                {stripHtmlValidation('none', post.content, false, true, false) ||
+                {/* OURS (2026-12-21): a gap between lines, so "unit 2" and "10 mugs left" never read "unit 210" */}
+                {calendarCardText(post.content) ||
                   t('no_content', 'no content')}
               </div>
             </div>

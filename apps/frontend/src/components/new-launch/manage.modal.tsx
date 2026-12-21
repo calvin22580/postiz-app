@@ -14,6 +14,7 @@ import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.sa
 import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
+import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -771,7 +772,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           return;
         }
 
-        const checkAllValid = await validResponse.json();
+        const checkAllValid = withCurrentNames(await validResponse.json(), selectedIntegrations); // OURS (2026-12-21): warnings name a renamed channel as the composer shows it
 
         const focus = (id: string, where: 'fix' | 'preview') => {
           integrationById(id)?.ref?.current?.[where]?.();
