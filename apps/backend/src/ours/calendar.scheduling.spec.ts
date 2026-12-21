@@ -161,7 +161,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const repository = new PostsRepository(db, db, db, db, db, db, { decryptFields: (row: unknown) => row } as never);
   const provider = { checkValidity: () => true, maxLength: () => 100 };
   const integrations = { getIntegrationById: async (_org: string, id: string) => ({ id, providerIdentifier: 'sandbox' }) };
-  const media = { getMediaById: async (id: string) => ({ id, status: 'ready', path: 'https://media.invalid/ready.jpg' }) };
+  const media = { getMediaById: async (id: string) => ({ id, organizationId: org.id, status: 'ready', path: 'https://media.invalid/ready.jpg' }) };
   const posts = new PostsService(
     repository, { getSocialIntegration: () => provider } as never, integrations as never,
     media as never, null, null, null, null, null
