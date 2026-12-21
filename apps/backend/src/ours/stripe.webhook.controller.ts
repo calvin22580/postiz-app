@@ -6,11 +6,13 @@ import { Controller, Headers, HttpCode, Post, RawBodyRequest, Req, Res } from '@
 import { ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { autumnMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { AutumnReversals } from '@gitroom/nestjs-libraries/ours/plans/autumn/reversals';
 
 @ApiTags('Stripe')
 @Controller('/ours/stripe')
 export class StripeWebhookController {
-  constructor(private _planService: PlanService) {}
+  constructor(private _planService: PlanService, private _reversals: AutumnReversals) {}
 
   @Post('/webhook')
   @HttpCode(200)
@@ -19,7 +21,10 @@ export class StripeWebhookController {
     @Headers('stripe-signature') signature: string | undefined,
     @Res({ passthrough: true }) res: Response
   ) {
-    const { ok, retry } = await this._planService.paymentWebhook('stripe', req.rawBody, signature);
+    // OURS (2026-12-21): while Autumn bills, only refunds and disputes come here
+    const { ok, retry } = autumnMode()
+      ? await this._reversals.receive(req.rawBody, signature)
+      : await this._planService.paymentWebhook('stripe', req.rawBody, signature);
     // anything but 2xx makes Stripe send the event again later
     res.status(ok ? 200 : retry ? 500 : 400);
     return { received: ok };

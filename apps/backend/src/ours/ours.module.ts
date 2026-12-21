@@ -39,6 +39,7 @@ import { AutumnOutbox } from '@gitroom/nestjs-libraries/ours/plans/autumn/outbox
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { AutumnWebhooks } from '@gitroom/nestjs-libraries/ours/plans/autumn/webhooks';
+import { AutumnReversals } from '@gitroom/nestjs-libraries/ours/plans/autumn/reversals';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
@@ -124,6 +125,7 @@ const publicController = [
     AutumnRepository,
     AutumnSubscription,
     AutumnWebhooks,
+    AutumnReversals,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,

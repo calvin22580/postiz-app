@@ -21,6 +21,7 @@ All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
   invoices, and checkout, adding a card, cancelling and the billing page.
 - `outbox.ts`: usage on its way to Autumn.
 - `webhooks.ts`: Autumn's webhooks (step 6).
+- `reversals.ts`: refunds and disputes from Stripe's webhook (step 6).
 - `autumn.repository.ts`: the two tables below.
 
 ## A workspace's Autumn customer
@@ -94,8 +95,36 @@ To set it up on a side (test or live), add the endpoint in Autumn's dashboard
 as `OURS_AUTUMN_WEBHOOK_SECRET`. Send an example event from the endpoint's
 Testing tab to check it arrives.
 
-Refunds and disputes still come from Stripe's own webhook; making it end
-access through Autumn is the next part of step 6.
+## Refunds and disputes
+
+Autumn handles Stripe's subscription and invoice events itself. In `autumn`
+mode our Stripe webhook (`POST <backend>/ours/stripe/webhook`, signed with
+`OURS_STRIPE_WEBHOOK_SECRET`) only acts on `charge.refunded` and
+`charge.dispute.created`, `.funds_withdrawn` and `.closed`; other events are
+acknowledged and ignored. It reads Stripe with `OURS_STRIPE_SECRET_KEY`, which
+must be on the same side (test or live) as Autumn's key.
+
+Each event is traced, all read fresh from Stripe, from the charge to its Stripe
+customer and the invoice it paid. Autumn tags its Stripe customers with our
+organisation's id as `autumn_id`. Charges of other customers, or of workspaces
+without an `ours_autumn_customer` row, are ignored. Each one is recorded once
+in `ours_billing_review` with provider `autumn`, the Stripe customer id as
+`externalId`, and emailed to `OURS_BILLING_REVIEW_EMAIL` (kinds as in
+`stripe-rollout.md`, "Billing review entries").
+
+After a full refund, or a dispute closed as lost, of an invoice that Autumn
+lists for Standard, Standard is set to end at the close of the period
+(`cancel_end_of_cycle`), so the customer isn't charged again. Nothing here
+moves money. Autumn's immediate cancel would refund the unused part on top
+of the refund already made, so ending access sooner is left to the person
+who reads the review. If the invoice can't be found among Standard's, a
+person decides (`unapplied`, `not-a-standard-invoice`). If renewal can't be
+stopped, a person is asked (`renewal-not-stopped`, `cancel-failed`) and
+Stripe sends the event again later. A partial refund, an inquiry, an open
+dispute and a won one are recorded only.
+
+In Stripe, the webhook endpoint for this side then needs only those four
+events.
 
 ## The usage outbox
 
@@ -156,5 +185,5 @@ both endings in the rehearsal before going live.
 
 ## Not yet
 
-Refunds and disputes through Autumn (the rest of step 6), the switch of limits and paid AI to Autumn (step 7) and
+The switch of limits and paid AI to Autumn (step 7) and
 importing existing workspaces (step 8).

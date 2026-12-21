@@ -918,7 +918,8 @@ export class PlanService {
   // OURS (2026-12-18): keeps what a person must look at. A new entry is
   // announced once: in the log, at error level, and by email to the operator
   // when OURS_BILLING_REVIEW_EMAIL names one. Identifiers only.
-  private async noteReview(providerName: string, note: BillingReviewNote, eventId?: string) {
+  // OURS (2026-12-21): also for Autumn's refunds and disputes (autumn/reversals.ts).
+  async noteReview(providerName: string, note: BillingReviewNote, eventId?: string) {
     const added = await this._planRepository.noteBillingReview(providerName, note, eventId);
     if (added) await this.announceReview(providerName, note);
   }
