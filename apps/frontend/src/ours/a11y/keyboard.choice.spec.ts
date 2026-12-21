@@ -11,6 +11,11 @@ const existing = vi.hoisted(() => ({ data: {} as { integration?: string } }));
 vi.mock('@gitroom/frontend/components/launches/helpers/use.existing.data', () => ({
   useExistingData: () => existing.data,
 }));
+// the organisation's whole channel list, as the Calendar has it (empty until loaded)
+const channelList = vi.hoisted(() => ({ data: [] as unknown[] }));
+vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
+  useIntegrationList: () => ({ data: channelList.data }),
+}));
 
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import {
@@ -22,6 +27,7 @@ import { Checkbox } from '@gitroom/react/form/checkbox';
 afterEach(() => {
   cleanup();
   existing.data = {};
+  channelList.data = [];
 });
 
 describe('keyboardChoice', () => {
@@ -166,6 +172,48 @@ const channel = (id: string, name: string) => ({
   id, name, identifier: 'facebook', picture: '', disabled: false,
   inBetweenSteps: false, refreshNeeded: false,
 }) as any;
+
+describe('channels of the same name in Create Post (R08-003)', () => {
+  beforeEach(() => {
+    useLaunchStore.setState({
+      integrations: [
+        { ...channel('two', 'Fog Blue'), display: 'sandbox' },
+        { ...channel('one', 'Fog Blue'), display: 'sandbox' },
+      ],
+      selectedIntegrations: [],
+      locked: false,
+    } as any);
+  });
+
+  it('names and shows each circle apart, and still picks by id', () => {
+    render(h(PicksSocialsComponent, { toolTip: true }));
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Fog Blue (2)', 'Fog Blue']);
+    expect(boxes.map((b) => b.parentElement!.getAttribute('data-tooltip-content'))).toEqual(['Fog Blue (2)', 'Fog Blue']);
+    act(() => { fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Fog Blue (2)' }), { key: ' ' }); });
+    expect(useLaunchStore.getState().selectedIntegrations.map((p: any) => p.integration.id)).toEqual(['two']);
+  });
+
+  it('numbers them over the whole channel list, as the Calendar does, when handed only some', () => {
+    // a Day view slot hands the editor only its own channels; 'aaa' isn't
+    // among them but is the Calendar's first "Fog Blue"
+    channelList.data = [
+      { ...channel('two', 'Fog Blue'), display: 'sandbox' },
+      { ...channel('aaa', 'Fog Blue'), display: 'sandbox' },
+      { ...channel('one', 'Fog Blue'), display: 'sandbox' },
+      // same name on another platform: no clash
+      { ...channel('ig', 'Fog Blue'), identifier: 'instagram' },
+    ];
+    render(h(PicksSocialsComponent, { toolTip: true }));
+    expect(screen.getAllByRole('checkbox').map((b) => b.getAttribute('aria-label'))).toEqual(['Fog Blue (3)', 'Fog Blue (2)']);
+  });
+
+  it('names and shows each phone row apart', () => {
+    render(h(PicksSocialsComponent, { list: true }));
+    expect(screen.getByRole('checkbox', { name: 'Fog Blue (2)' }).textContent).toContain('Fog Blue (2)');
+    expect(screen.getByRole('checkbox', { name: 'Fog Blue' }).textContent).not.toContain('(2)');
+  });
+});
 
 describe('channel circles in Create Post', () => {
   beforeEach(() => {

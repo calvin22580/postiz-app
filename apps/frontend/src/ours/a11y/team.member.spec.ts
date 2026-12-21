@@ -3,7 +3,7 @@
 // role change and remove confirmations (QA R07-005), on the real component.
 import { createElement as h } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dialog = vi.hoisted(() => ({ answer: false, calls: [] as string[][] }));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({
@@ -20,6 +20,12 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
 }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: vi.fn() }) }));
 const requests = vi.hoisted(() => [] as Array<[string, any]>);
+const usualTeam = [
+  { id: 'm0', role: 'SUPERADMIN', user: { id: 'owner', email: 'fern713601@example.test' } },
+  { id: 'm1', role: 'USER', user: { id: 'u1', email: 'paper835b6@example.test' } },
+  { id: 'm2', role: 'ADMIN', user: { id: 'u2', email: 'kite.smith@example.test' } },
+];
+const team = vi.hoisted(() => ({ users: [] as any[] }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
   useFetch: () => async (path: string, init?: any) => {
     requests.push([path, init]);
@@ -27,20 +33,19 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
       ok: true,
       json: async () =>
         path === '/settings/team'
-          ? {
-              users: [
-                { id: 'm0', role: 'SUPERADMIN', user: { id: 'owner', email: 'fern713601@example.test' } },
-                { id: 'm1', role: 'USER', user: { id: 'u1', email: 'paper835b6@example.test' } },
-                { id: 'm2', role: 'ADMIN', user: { id: 'u2', email: 'kite.smith@example.test' } },
-              ],
-            }
+          ? { users: team.users }
           : { emailFailed: false },
     };
   },
 }));
 
+import { SWRConfig } from 'swr';
 import { TeamsComponent } from '@gitroom/frontend/components/settings/teams.component';
 import { teamMemberName } from './team.member';
+
+beforeEach(() => {
+  team.users = usualTeam;
+});
 
 afterEach(() => {
   cleanup();
@@ -83,5 +88,42 @@ describe('Teams (R07-005)', () => {
     await waitFor(() => expect(dialog.calls).toHaveLength(1));
     expect(dialog.calls[0][0]).toBe('Are you sure you want to remove Paper835b6 from the team?');
     expect(requests.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+});
+
+describe('Teams members whose names match (R08-002)', () => {
+  beforeEach(() => {
+    team.users = [
+      usualTeam[0],
+      { id: 'm3', role: 'USER', user: { id: 'u3', email: 'helper871057@example.test' } },
+      { id: 'm4', role: 'USER', user: { id: 'u4', email: 'helper871057@kanosena.test' } },
+    ];
+  });
+
+  it('shows and names each by address, and leaves a name no one else has as it is', async () => {
+    render(h(SWRConfig, { value: { provider: () => new Map() } }, h(TeamsComponent)));
+    expect(await screen.findByRole('combobox', { name: 'Role of Helper871057 (helper871057@example.test)' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Role of Helper871057 (helper871057@kanosena.test)' })).toBeTruthy();
+    expect(screen.getByText('helper871057@example.test')).toBeTruthy();
+    expect(screen.getByText('helper871057@kanosena.test')).toBeTruthy();
+    expect(screen.getAllByText('Helper871057')).toHaveLength(2);
+    expect(screen.getByText('Fern713601')).toBeTruthy();
+    expect(screen.queryByText('fern713601@example.test')).toBeNull();
+  });
+
+  it('says which of them a role change or removal is about', async () => {
+    render(h(SWRConfig, { value: { provider: () => new Map() } }, h(TeamsComponent)));
+    fireEvent.change(
+      await screen.findByRole('combobox', { name: 'Role of Helper871057 (helper871057@kanosena.test)' }),
+      { target: { value: 'ADMIN' } }
+    );
+    await waitFor(() => expect(dialog.calls).toHaveLength(1));
+    expect(dialog.calls[0][0]).toBe(
+      'Are you sure you want to change the role of Helper871057 (helper871057@kanosena.test) to Admin?'
+    );
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    await waitFor(() => expect(dialog.calls).toHaveLength(2));
+    expect(dialog.calls[1][0]).toBe('Are you sure you want to remove Helper871057 (helper871057@example.test) from the team?');
+    expect(requests.some(([path]) => path.startsWith('/settings/team/'))).toBe(false);
   });
 });

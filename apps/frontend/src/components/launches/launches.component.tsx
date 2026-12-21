@@ -7,7 +7,7 @@ import {
 } from '@gitroom/frontend/components/launches/add.provider.component';
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { capitalize, groupBy, orderBy } from 'lodash';
-import { CalendarWeekProvider } from '@gitroom/frontend/components/launches/calendar.context';
+import { CalendarWeekProvider, useCalendar } from '@gitroom/frontend/components/launches/calendar.context'; // OURS (2026-12-21): useCalendar, for the channel list
 import { Filters } from '@gitroom/frontend/components/launches/filters';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
@@ -47,6 +47,7 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
+import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 
 export const SVGLine = () => {
@@ -359,6 +360,7 @@ export const MenuComponent: FC<
   const user = useUser();
   const t = useT();
   const reconnectSuggested = useReconnectSuggested('calendar');
+  const { integrations: allChannels } = useCalendar(); // OURS (2026-12-21): to tell apart channels of the same name (QA R08-003)
   const [collected, drag, dragPreview] = useDrag(() => ({
     type: 'menu',
     item: {
@@ -380,7 +382,7 @@ export const MenuComponent: FC<
       {...(collapsed
         ? {
             'data-tooltip-id': 'tooltip',
-            'data-tooltip-content': integration.name,
+            'data-tooltip-content': channelLabel(allChannels, integration), // OURS (2026-12-21): told apart from a channel of the same name (QA R08-003)
           }
         : {})}
       className={clsx(
@@ -476,7 +478,7 @@ export const MenuComponent: FC<
           integration.disabled && 'opacity-50'
         )}
       >
-        <SandboxChannelName name={integration.name} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}
+        <SandboxChannelName name={channelLabel(allChannels, integration)} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename; named apart from a channel of the same name */}
       </div>
       <Menu
         canChangeProfilePicture={integration.changeProfilePicture}

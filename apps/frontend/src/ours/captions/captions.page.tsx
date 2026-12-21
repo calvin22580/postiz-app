@@ -35,6 +35,7 @@ import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
 import { BlogPostsPanel } from '@gitroom/frontend/ours/blog/blog.card';
+import { labelText } from '@gitroom/frontend/ours/channels/channel.label';
 import {
   aPlatform,
   CaptionCard,
@@ -155,8 +156,12 @@ const LoadingState = () => (
 const SELECT_CLASS =
   'h-[34px] max-w-full rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px]';
 
+// A channel's name, told apart from another of the same name on the same
+// platform as on every other screen (QA R08-003)
+const nameOf = (c: CaptionChannel) => labelText(c.name, c.suffix);
+
 // What a Sandbox channel is called in a list of real ones
-const channelLabel = (c: CaptionChannel) => (c.platform ? c.name : `${c.name} (test only)`);
+const channelLabel = (c: CaptionChannel) => (c.platform ? nameOf(c) : labelText(c.name, c.suffix, 'test only'));
 
 // The channels a platform's posts can go to: its own, then Sandbox ones
 const channelsFor = (channels: CaptionChannel[], platform: Caption['platform']) => [
@@ -211,7 +216,7 @@ const ChoiceSelect: FC<{
   const notice = loading ? 'Loading…'
     : !options ? `We couldn’t load the ${choose.label} list.`
     : !options.length ? `No ${choose.label} is available.`
-    : !selected ? `Choose a ${choose.label} for ${channel.name}.` : '';
+    : !selected ? `Choose a ${choose.label} for ${nameOf(channel)}.` : '';
   return (
     <>
       <span ref={status} role="status" tabIndex={-1} className={options?.length ? 'sr-only' : 'text-textItemBlur'}>
@@ -223,7 +228,7 @@ const ChoiceSelect: FC<{
             ref={retry}
             type="button"
             className="underline"
-            aria-label={`Try again to load the ${choose.label} list for ${channel.name}`}
+            aria-label={`Try again to load the ${choose.label} list for ${nameOf(channel)}`}
             onClick={() => {
               status.current?.focus();
               void mutate();
@@ -231,7 +236,7 @@ const ChoiceSelect: FC<{
           >
             Try again
           </button>{' '}
-          or reconnect {channel.name} from{' '}
+          or reconnect {nameOf(channel)} from{' '}
           <Link href="/launches" className="underline">
             your calendar
           </Link>
@@ -240,7 +245,7 @@ const ChoiceSelect: FC<{
       ) : (
         <select
           ref={picker}
-          aria-label={`${channel.name}: ${choose.label}`}
+          aria-label={`${nameOf(channel)}: ${choose.label}`}
           value={selected || ''}
           onChange={(e) => setChoice(options.find((option) => option.id === e.target.value))}
           className={SELECT_CLASS}
@@ -369,7 +374,7 @@ const SandboxChannelBar: FC<{
         >
           {channels.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {nameOf(c)}
             </option>
           ))}
         </select>
@@ -701,13 +706,13 @@ const WeekList: FC<{
   }, []);
   const destinationFor = (caption: Caption): Destination | null => {
     if (!channels || manualOnly) return null;
-    if (!realMode) return sandbox ? { channelId: sandbox.id, channelName: sandbox.name, real: false } : null;
+    if (!realMode) return sandbox ? { channelId: sandbox.id, channelName: nameOf(sandbox), real: false } : null;
     const selection = picked[caption.platform];
     const channel = selectedChannel(channelsFor(channels.channels, caption.platform), selection);
     if (!channel) return null;
     return {
       channelId: channel.id,
-      channelName: channel.name,
+      channelName: channelLabel(channel),
       real: !!channel.platform,
       chooseLabel: channel.choose?.label,
       choice: channel.choose && !availability.isValidating ? selection?.choice : undefined,

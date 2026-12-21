@@ -20,6 +20,7 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { countLength } from '@gitroom/helpers/utils/count.length';
+import { channelSuffixes, labelText } from '@gitroom/helpers/ours/channel.label';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
@@ -466,6 +467,18 @@ export class CaptionService {
       return { sandboxEnabled, realEnabled, channels: [] };
     }
     const list = await this._integrationService.getIntegrationsList(orgId);
+    // what tells apart channels of the same name, worked out over all the
+    // organisation's channels as the calendar does, so each channel keeps the
+    // label it has on every other screen, even beside a channel left out here
+    // (disabled, or real while real posts are off) (QA R08-003)
+    const suffixes = channelSuffixes(
+      list.map((i) => ({
+        id: i.id,
+        name: i.customName || i.name,
+        identifier: i.providerIdentifier,
+        display: i.profile,
+      }))
+    );
     return {
       sandboxEnabled,
       realEnabled,
@@ -480,6 +493,9 @@ export class CaptionService {
           id: i.id,
           // the name the owner sees in the calendar: a rename wins
           name: i.customName || i.name,
+          // what tells it apart from a channel of the same name on the same
+          // platform (its account handle, or a number), or null
+          suffix: suffixes.get(i.id) || null,
           picture: i.picture,
           identifier: i.providerIdentifier,
           platform: platformForProvider(i.providerIdentifier)?.key || null,
@@ -626,7 +642,7 @@ export class CaptionService {
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         throw new HttpException(
           refused
-            ? `${channel.name} can’t take this post: ${refused}`
+            ? `${labelText(channel.name, channel.suffix)} can’t take this post: ${refused}`
             : 'We couldn’t schedule this caption. Please try again.',
           400
         );
