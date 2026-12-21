@@ -82,10 +82,11 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // used, so this only says what is still to come. Never throws.
   async reportImport() {
     try {
-      const { inTrial, trialOver, forAPerson } = await this.repository.importReport();
+      const { inTrial, trialOver, forAPerson, more } = await this.repository.importReport();
       this.logger.log(
         `Autumn import still to come: ${inTrial} in a free trial (days left carried over), ${trialOver} with the trial over (no plan). ` +
-        `Left for a person: ${forAPerson.length ? forAPerson.join(', ') : 'none'}.`
+        `Left for a person: ${forAPerson.length ? forAPerson.join(', ') : 'none'}.` +
+        (more ? ' Only the first 5,000 workspaces were read.' : '')
       );
     } catch {
       this.logger.warn('Autumn import: the report could not be read.');
@@ -162,13 +163,16 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // fingerprint in our database (unique, so two at once can't both).
       const hasPlan = planState(customer).planId !== null;
       const trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
+      // a carried trial only checks this workspace's own trial in Autumn
+      const ownTrialUsed = customer.trials_used.some(
+        (t) => t.plan_id === STANDARD_PLAN_ID && t.customer_id === organizationId);
       const daysLeft = claim.carriedTrialEndsAt
         ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), STANDARD_TRIAL_DAYS) : undefined;
       // A trial carried over was already given before the move, so it is
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
       const claimed = !hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint));
-      const startTrial = daysLeft === undefined ? claimed : !hasPlan && !trialUsed && daysLeft > 0;
+      const startTrial = daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0;
       if (startTrial) {
         const { payment_url } = await autumn.attach(organizationId, STANDARD_PLAN_ID, daysLeft);
         // The free trial needs no card: a payment page means the plan in

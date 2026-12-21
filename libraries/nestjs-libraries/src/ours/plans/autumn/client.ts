@@ -60,7 +60,7 @@ const customer = z.object({
   balances: z.record(balance),
   // with the same fingerprint, across customers; always asked for, so a
   // reply without it is refused rather than read as "no trial used"
-  trials_used: z.array(z.object({ plan_id: z.string() })),
+  trials_used: z.array(z.object({ plan_id: z.string(), customer_id: z.string().nullish() })),
 });
 export type AutumnCustomer = z.output<typeof customer>;
 

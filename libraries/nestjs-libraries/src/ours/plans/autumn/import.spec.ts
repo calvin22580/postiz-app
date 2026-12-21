@@ -22,10 +22,11 @@ const at = (offset: number) => new Date(now + offset);
 const org = 'org-1';
 
 const trial = (over: Record<string, unknown> = {}) => ({
-  plan: 'trial', trialEndsAt: at(5 * day), paymentProvider: 'none', hostedScope: null, closedAt: null, ...over,
+  plan: 'trial', trialEndsAt: at(5 * day), paymentProvider: 'none', hostedScope: null, closedAt: null,
+  externalId: null, billingRevision: 0, closingBy: null, ...over,
 });
-const customer = (subscriptions: unknown[] = []) => ({
-  id: org, env: 'sandbox', currency: 'gbp', subscriptions, balances: {}, trials_used: [],
+const customer = (subscriptions: unknown[] = [], trials_used: unknown[] = []) => ({
+  id: org, env: 'sandbox', currency: 'gbp', subscriptions, balances: {}, trials_used,
 });
 const standard = (trialEndsAt: number) => ({
   plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
@@ -54,6 +55,7 @@ describe('carriedTrial', () => {
     expect(carriedTrial(trial({ trialEndsAt: null }))).toBeNull();
     for (const over of [
       { plan: 'scheduler-standard' }, { paymentProvider: 'stripe' }, { hostedScope: 'pilot' }, { closedAt: at(-day) },
+      { externalId: 'sub_1' }, { billingRevision: 1 }, { closingBy: 'attempt' },
     ]) {
       expect(carriedTrial(trial(over))).toBeUndefined();
     }
@@ -84,6 +86,14 @@ describe('AutumnRepository import', () => {
     expect(customers.create).toHaveBeenCalledTimes(1);
   });
 
+  it('never brings in the scheduler sandbox workspace', async () => {
+    vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', org);
+    const { repository, customers, plans } = setup();
+    expect(await repository.importLegacy(org)).toBeNull();
+    expect(plans.findUnique).not.toHaveBeenCalled();
+    expect(customers.create).not.toHaveBeenCalled();
+  });
+
   it('gives a workspace with no plan yet Standard’s own trial, and is safe to run twice', async () => {
     const { repository, customers, plans } = setup();
     plans.findUnique.mockResolvedValueOnce(null);
@@ -100,11 +110,18 @@ describe('AutumnRepository import', () => {
       { organizationId: 'a', ...trial() },
       { organizationId: 'b', ...trial({ trialEndsAt: at(-day) }) },
       { organizationId: 'c', ...trial({ paymentProvider: 'stripe' }) },
-      { organizationId: 'd', ...trial({ closedAt: at(-day) }) },
       { organizationId: 'e', ...trial() },
     ]);
     customers.findMany.mockResolvedValueOnce([{ organizationId: 'e' }]);
-    expect(await repository.importReport(at(0))).toEqual({ inTrial: 1, trialOver: 1, forAPerson: ['c'] });
+    expect(await repository.importReport(at(0))).toEqual({ inTrial: 1, trialOver: 1, forAPerson: ['c'], more: false });
+    expect(plans.findMany.mock.calls[0][0]).toMatchObject({ where: { closedAt: null }, take: 5001 });
+    expect(customers.findMany.mock.calls[0][0].where).toEqual({ organizationId: { in: ['a', 'b', 'c', 'e'] } });
+  });
+
+  it('says when there were more workspaces than it read', async () => {
+    const { repository, plans } = setup();
+    plans.findMany.mockResolvedValueOnce([{ organizationId: 'a', ...trial() }, { organizationId: 'b', ...trial() }]);
+    expect(await repository.importReport(at(0), 1)).toEqual({ inTrial: 1, trialOver: 0, forAPerson: [], more: true });
   });
 
   it('hands the carried trial to the worker that claims the row', async () => {
@@ -145,12 +162,35 @@ describe('AutumnCustomers with a carried trial', () => {
 
   it('keeps a trial given before the move even when the address had another', async () => {
     const { repository, customers } = setup(at(3 * day), false);
-    request.mockResolvedValueOnce(reply(customer()))
+    request.mockResolvedValueOnce(reply(customer([], [{ plan_id: 'standard', customer_id: 'org-2', fingerprint: 'kt1_x' }])))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([standard(now + 3 * day)])));
     expect(await customers.create(org)).toBe(true);
     expect(calls()[1].body.customize.free_trial.duration_length).toBe(3);
+  });
+
+  it('records the address of a carried trial when it can', async () => {
+    const { repository, customers } = setup(at(3 * day));
+    request.mockResolvedValueOnce(reply(customer()))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+      .mockResolvedValueOnce(reply(customer([standard(now + 3 * day)])));
+    expect(await customers.create(org)).toBe(true);
     expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
+  });
+
+  it('starts no second trial when this workspace already had its own in Autumn', async () => {
+    const { repository, customers } = setup(at(3 * day));
+    request.mockResolvedValueOnce(reply(customer([], [{ plan_id: 'standard', customer_id: org }])));
+    expect(await customers.create(org)).toBe(true);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none' }), expect.any(Date));
+  });
+
+  it('treats a trial ending this very moment as over', async () => {
+    const { customers } = setup(at(0));
+    request.mockResolvedValueOnce(reply(customer()));
+    expect(await customers.create(org)).toBe(true);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
   });
 
   it('gives a trial that is over no new one, and records its address', async () => {
@@ -169,6 +209,36 @@ describe('AutumnCustomers with a carried trial', () => {
   });
 });
 
+describe('the start-up report', () => {
+  const setup = (report: unknown) => {
+    const repository = { importReport: vi.fn().mockImplementation(report as never) };
+    const customers = new AutumnCustomers(repository as never, {} as never);
+    const log = vi.spyOn((customers as unknown as { logger: { log: () => void } }).logger, 'log').mockImplementation(() => undefined);
+    const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
+    return { customers, log, warn };
+  };
+
+  it('logs counts and only the ids left for a person', async () => {
+    const { customers, log } = setup(async () => ({ inTrial: 2, trialOver: 1, forAPerson: ['org-9'], more: true }));
+    await customers.reportImport();
+    expect(log.mock.calls[0][0]).toBe('Autumn import still to come: 2 in a free trial (days left carried over), ' +
+      '1 with the trial over (no plan). Left for a person: org-9. Only the first 5,000 workspaces were read.');
+  });
+
+  it('never throws when the database can’t be read', async () => {
+    const { customers, warn } = setup(async () => { throw new Error('down'); });
+    await expect(customers.reportImport()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith('Autumn import: the report could not be read.');
+  });
+
+  it('isn’t run outside autumn mode', () => {
+    vi.stubEnv('OURS_BILLING_MODE', '');
+    const { customers } = setup(async () => ({}));
+    customers.onApplicationBootstrap();
+    expect((customers as unknown as { repository: { importReport: () => void } }).repository.importReport).not.toHaveBeenCalled();
+  });
+});
+
 describe('access while the import is under way', () => {
   const row = (over: Record<string, unknown>) => ({
     organizationId: org, state: 'pending', planId: null, status: 'none', trialEndsAt: null, periodEnd: null,
@@ -177,6 +247,8 @@ describe('access while the import is under way', () => {
 
   it('keeps a carried trial running and pauses one that is over, without waiting for Autumn', () => {
     expect(autumnPlan(row({ carriedTrialEndsAt: at(3 * day) }), at(0)).status).toBe('trial');
+    expect(autumnPlan(row({ carriedTrialEndsAt: at(1) }), at(0)).status).toBe('trial');
+    expect(autumnPlan(row({ carriedTrialEndsAt: at(0) }), at(0)).status).toBe('ended');
     const over = autumnPlan(row({ carriedTrialEndsAt: at(-1) }), at(0));
     expect(over.status).toBe('ended');
     expect(autumnStopped(over.row.billedBy, false)).toMatch(/free trial or plan has ended/);

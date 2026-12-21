@@ -210,6 +210,7 @@ function fakeRepository() {
     staleReady: vi.fn().mockResolvedValue([]),
     claimStale: vi.fn().mockResolvedValue(lease(1)),
     retryStale: vi.fn().mockResolvedValue(undefined),
+    importReport: vi.fn().mockResolvedValue({ inTrial: 0, trialOver: 0, forAPerson: [], more: false }),
   };
 }
 

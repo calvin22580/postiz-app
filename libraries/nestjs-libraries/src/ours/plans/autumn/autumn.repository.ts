@@ -10,6 +10,7 @@ import { Prisma, Role } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
+import { selected } from './scheduler.api';
 
 const MINUTE = 60_000;
 // 1, 2, 4 … minutes, at most an hour apart
@@ -41,18 +42,26 @@ export type Claim = { attempts: number; lease: Date; carriedTrialEndsAt?: Date }
 // OURS (2026-12-21): what a workspace from before the move brings to Autumn
 // (step 8). Its free trial: when it ends (or null for Standard's own trial,
 // when it never started one). undefined: not a plain free trial (a paid
-// plan, a hosted pilot, a closed workspace), so it is left for a person.
+// plan, a hosted pilot, any trace of a payment provider, a closed workspace
+// or one being closed), so it is left for a person.
 type Legacy = {
   plan: string; trialEndsAt: Date | null; paymentProvider: string; hostedScope: string | null; closedAt: Date | null;
+  externalId: string | null; billingRevision: number; closingBy: string | null;
 } | null;
 export const carriedTrial = (legacy: Legacy): Date | null | undefined => {
   if (!legacy) return null;
-  if (legacy.plan !== TRIAL_PLAN_KEY || legacy.paymentProvider !== 'none' || legacy.hostedScope || legacy.closedAt) {
+  if (
+    legacy.plan !== TRIAL_PLAN_KEY || legacy.paymentProvider !== 'none' || legacy.externalId ||
+    legacy.billingRevision !== 0 || legacy.hostedScope || legacy.closedAt || legacy.closingBy
+  ) {
     return undefined;
   }
   return legacy.trialEndsAt;
 };
-const legacySelect = { plan: true, trialEndsAt: true, paymentProvider: true, hostedScope: true, closedAt: true } as const;
+const legacySelect = {
+  plan: true, trialEndsAt: true, paymentProvider: true, hostedScope: true, closedAt: true,
+  externalId: true, billingRevision: true, closingBy: true,
+} as const;
 
 @Injectable()
 export class AutumnRepository {
@@ -84,6 +93,8 @@ export class AutumnRepository {
   // carries its free trial over (carriedTrial). Null when it is left for a
   // person, who sees it in importReport. Never changes an existing row.
   async importLegacy(organizationId: string) {
+    // the scheduler sandbox workspace keeps its own Autumn setup
+    if (selected(organizationId)) return null;
     const legacy = await this.plans.model.oursPlanSubscription.findUnique({ where: { organizationId }, select: legacySelect });
     const carried = carriedTrial(legacy);
     if (carried === undefined) return null;
@@ -99,19 +110,22 @@ export class AutumnRepository {
 
   // The dry run of the import: workspaces from before the move with no
   // Autumn row yet, by what the import will do. Ids only for those left for
-  // a person. Like the sweeps, it reads every workspace. Workspaces that
-  // never opened a plan get Standard's own trial and aren't counted.
+  // a person. Workspaces that never opened a plan get Standard's own trial,
+  // and closed ones are never brought in, so neither is counted. Reads at
+  // most `take` workspaces and says when there were more.
   async importReport(now = new Date(), take = 5000) {
-    const [legacy, copies] = await Promise.all([
-      this.plans.model.oursPlanSubscription.findMany({
-        select: { organizationId: true, ...legacySelect }, orderBy: { startedAt: 'asc' }, take,
-      }),
-      this.customers.model.oursAutumnCustomer.findMany({ select: { organizationId: true } }),
-    ]);
+    const legacy = await this.plans.model.oursPlanSubscription.findMany({
+      where: { closedAt: null }, select: { organizationId: true, ...legacySelect }, orderBy: { startedAt: 'asc' },
+      take: take + 1,
+    });
+    const copies = await this.customers.model.oursAutumnCustomer.findMany({
+      where: { organizationId: { in: legacy.slice(0, take).map((row) => row.organizationId) } },
+      select: { organizationId: true },
+    });
     const imported = new Set(copies.map((c) => c.organizationId));
-    const report = { inTrial: 0, trialOver: 0, forAPerson: [] as string[] };
-    for (const row of legacy) {
-      if (imported.has(row.organizationId) || row.closedAt) continue;
+    const report = { inTrial: 0, trialOver: 0, forAPerson: [] as string[], more: legacy.length > take };
+    for (const row of legacy.slice(0, take)) {
+      if (imported.has(row.organizationId) || selected(row.organizationId)) continue;
       const carried = carriedTrial(row);
       if (carried === undefined) report.forAPerson.push(row.organizationId);
       else if (carried && +carried <= +now) report.trialOver++;

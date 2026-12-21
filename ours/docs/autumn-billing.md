@@ -325,9 +325,12 @@ workspace nobody uses is never brought in and never billed.
 | Plan before the move | What it gets |
 |---|---|
 | None (an owner invite, or never opened) | Standard's own 14-day free trial, with the one-trial-per-address rule |
-| Free trial, still running | Standard with a no-card free trial of the days it had left, rounded up, at most 14. Kept even if the address had another trial, since it was already given; the address is recorded so it gets no further one |
+| Free trial, still running | Standard with a no-card free trial of the days it had left, rounded up, at most 14. Kept even if the address had another trial, since it was already given (only this workspace's own trial in Autumn counts); the address is recorded so it gets no further one |
 | Free trial, over | No plan (paused, "Choose Standard"). No new trial; the address is recorded |
-| Anything else: a paid plan, a hosted pilot, a closed workspace | Left for a person. It keeps the plan it had and is named in the start-up report |
+| A paid plan, a hosted pilot, or any trace of a payment provider (a payment id, a billing decision applied) | Left for a person. It keeps the plan it had and is named in the start-up report |
+| Closed, or being closed | Left alone and not reported |
+
+The scheduler sandbox workspace (`OURS_SCHEDULER_AUTUMN*`) is never brought in.
 
 The carried trial's end is stored in `carriedTrialEndsAt` and sent to Autumn
 as a custom free trial (`customize.free_trial`, card not required, bills
@@ -336,8 +339,8 @@ trial, or as no plan once that end has passed, so nobody waits on the sweep.
 
 **The dry run.** At start-up in `autumn` mode the backend logs one line:
 how many workspaces are still to come in a free trial, how many with the
-trial over, and the ids of any left for a person. It reads and changes
-nothing else. Check that line in the first deploy with the switch on, and
+trial over, and the ids of any left for a person. It reads at most 5,000
+workspaces and says so if there were more. It changes nothing. Check that line in the first deploy with the switch on, and
 handle anything left for a person before opening sales (at launch there
 should be none: hosted Standard has never been sold).
 
