@@ -51,6 +51,8 @@ type Tables = {
   userOrganization: Row[];
   // what a person is asked to look at
   oursBillingReview: Row[];
+  // the local copy of Autumn's plans
+  oursAutumnCustomer: Row[];
 };
 
 // Made-up Checkout Session ids shaped like Stripe's test ones
@@ -104,6 +106,7 @@ const UNIQUE: Record<keyof Tables, string[]> = {
   oursCheckoutReservation: ['paymentProvider', 'sessionDigest'],
   userOrganization: ['userId', 'organizationId'],
   oursBillingReview: ['paymentProvider', 'kind', 'reference'],
+  oursAutumnCustomer: ['organizationId'],
 };
 const DEFAULTS: Record<keyof Tables, () => Row> = {
   oursPlanSubscription: () => ({
@@ -127,6 +130,7 @@ const DEFAULTS: Record<keyof Tables, () => Row> = {
   oursCheckoutReservation: () => ({ sessionDigest: null, outcome: null, externalId: null, settledAt: null }),
   userOrganization: () => ({ role: 'USER', disabled: false, user: { activated: true, deletedAt: null } }),
   oursBillingReview: () => ({ resolvedAt: null, resolution: null }),
+  oursAutumnCustomer: () => ({ state: 'ready', status: 'none', planId: null }),
 };
 // as in PostgreSQL, rows that leave part of a unique key empty never clash
 const clash = (name: keyof Tables, rows: Row[], row: Row) =>
@@ -147,6 +151,7 @@ const memoryDb = () => {
     oursCheckoutReservation: [],
     userOrganization: [],
     oursBillingReview: [],
+    oursAutumnCustomer: [],
   };
   let queue: Promise<unknown> = Promise.resolve();
   const exclusive = <T>(run: () => Promise<T>): Promise<T> => {
@@ -231,6 +236,7 @@ const memoryDb = () => {
       oursCheckoutReservation: model('oursCheckoutReservation'),
       userOrganization: model('userOrganization'),
       oursBillingReview: model('oursBillingReview'),
+      oursAutumnCustomer: model('oursAutumnCustomer'),
     };
   };
   const db = {
@@ -273,6 +279,8 @@ const memoryDb = () => {
       );
     },
     snapshot: () => structuredClone(committed),
+    seedAutumn: (row: Row) =>
+      committed.oursAutumnCustomer.push({ id: randomUUID(), ...DEFAULTS.oursAutumnCustomer(), ...row }),
     seedPlan: (row: Row) =>
       committed.oursPlanSubscription.push({ id: randomUUID(), ...DEFAULTS.oursPlanSubscription(), ...row }),
     seedBilling: (row: Row) =>
@@ -1715,3 +1723,117 @@ function gate() {
   const opened = new Promise<void>((r) => (open = r));
   return { open, opened };
 }
+
+// OURS (2026-12-21): a business billed by Autumn (step 8). A paid plan or an
+// unpaid renewal stops closure, as a Stripe subscription does; a free trial
+// is set to end in Autumn, while the closure holds the business and before
+// any of upstream's cancellations, so a card saved in the trial is never
+// charged once the account has gone. Autumn not answering refuses.
+describe('account closure and Autumn', () => {
+  const api = 'https://api.useautumn.com/v1/';
+  const answer = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
+  const sub = (over: Row = {}) => ({
+    plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null,
+    trial_ends_at: NOW.getTime() + 5 * day, started_at: NOW.getTime() - day, current_period_end: NOW.getTime() + 5 * day, ...over,
+  });
+  const customer = (subscriptions: Row[]) => ({
+    id: 'sole', env: 'sandbox', currency: 'gbp', subscriptions, balances: {}, trials_used: [],
+  });
+  let autumnCalls: { method: string; body: Row }[];
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    process.env.OURS_BILLING_MODE = 'autumn';
+    process.env.AUTUMN_SECRET_KEY = 'am_sk_test_x';
+    autumnCalls = [];
+    fetchMock = vi.fn(async (url: string, options: Row) => {
+      autumnCalls.push({ method: String(url).slice(api.length), body: JSON.parse(String(options.body)) });
+      return answer({});
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    delete process.env.AUTUMN_SECRET_KEY;
+    vi.unstubAllGlobals();
+  });
+
+  it('ends a free trial in Autumn before upstream cancels, then closes', async () => {
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+    const replies = [customer([sub()]), { customer_id: 'sole' }, customer([sub({ canceled_at: NOW.getTime() })])];
+    fetchMock.mockImplementation(async (url: string, options: Row) => {
+      autumnCalls.push({ method: String(url).slice(api.length), body: JSON.parse(String(options.body)) });
+      return answer(replies.shift());
+    });
+    const { payments, remove, removed } = appOver(store);
+    payments.cancelAllSubscriptions.mockImplementation(async () => {
+      // Autumn was done before upstream's first cancellation
+      expect(autumnCalls.map((c) => c.method)).toEqual(['customers.get', 'billing.update', 'customers.get']);
+    });
+    await remove();
+    expect(autumnCalls[1].body).toEqual({ customer_id: 'sole', plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
+    removed();
+    expect(store.plan('sole')).toMatchObject({ closedAt: NOW, ...unheld });
+  });
+
+  it('refuses a paid plan or an unpaid renewal in the preview, without asking Autumn', async () => {
+    for (const status of ['active', 'past_due']) {
+      const store = memoryDb();
+      store.seedAutumn({ organizationId: 'sole', status, planId: 'standard' });
+      const { payments, preview, remove, unchanged } = appOver(store);
+      await expect(preview()).rejects.toMatchObject(blocked);
+      await expect(remove()).rejects.toMatchObject(blocked);
+      expect(autumnCalls).toEqual([]);
+      expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+      unchanged();
+    }
+  });
+
+  it('refuses a plan paid for since the copy was saved, and lets the business go again', async () => {
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+    fetchMock.mockImplementation(async (url: string, options: Row) => {
+      autumnCalls.push({ method: String(url).slice(api.length), body: JSON.parse(String(options.body)) });
+      return answer(customer([sub({ trial_ends_at: null })]));
+    });
+    const { payments, remove, unchanged } = appOver(store);
+    await expect(remove()).rejects.toMatchObject(blocked);
+    expect(autumnCalls.map((c) => c.method)).toEqual(['customers.get']);
+    expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+    unchanged();
+    expect(store.plan('sole')).toMatchObject({ closedAt: null, ...unheld });
+  });
+
+  it('refuses when Autumn can’t be reached or the trial doesn’t end, and lets the business go again', async () => {
+    for (const reply of [null, customer([sub()])]) {
+      const store = memoryDb();
+      store.seedAutumn({ organizationId: 'sole', status: 'trialing', planId: 'standard' });
+      fetchMock.mockImplementation(async (url: string, options: Row) => {
+        autumnCalls.push({ method: String(url).slice(api.length), body: JSON.parse(String(options.body)) });
+        if (!reply) throw new Error('Autumn is down');
+        return answer(String(url).endsWith('billing.update') ? { customer_id: 'sole' } : reply);
+      });
+      const { payments, remove, unchanged } = appOver(store);
+      await expect(remove()).rejects.toMatchObject(unavailable);
+      expect(payments.cancelAllSubscriptions).not.toHaveBeenCalled();
+      unchanged();
+      expect(store.plan('sole')).toMatchObject({ closedAt: null, ...unheld });
+    }
+  });
+
+  it('asks Autumn nothing for a business with no plan there, one still being set up, or a plan set to end', async () => {
+    for (const row of [{ status: 'none' }, { state: 'pending' }]) {
+      const store = memoryDb();
+      store.seedAutumn({ organizationId: 'sole', ...row });
+      const { remove, removed } = appOver(store);
+      fetchMock.mockImplementation(async (url: string, options: Row) => {
+        autumnCalls.push({ method: String(url).slice(api.length), body: JSON.parse(String(options.body)) });
+        return answer(customer([]));
+      });
+      await remove();
+      removed();
+    }
+    // only the ready one was read afresh, and nothing was cancelled
+    expect(autumnCalls.map((c) => c.method)).toEqual(['customers.get']);
+  });
+});

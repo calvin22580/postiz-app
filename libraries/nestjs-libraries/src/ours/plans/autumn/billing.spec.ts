@@ -211,6 +211,7 @@ function fakeRepository() {
     claimStale: vi.fn().mockResolvedValue(lease(1)),
     retryStale: vi.fn().mockResolvedValue(undefined),
     importReport: vi.fn().mockResolvedValue({ inTrial: 0, trialOver: 0, forAPerson: [], more: false }),
+    closure: vi.fn().mockResolvedValue(null),
   };
 }
 
@@ -665,5 +666,39 @@ describe('AutumnRepository', () => {
     const { repository, outbox } = setup();
     await repository.stuckUsage(at);
     expect(outbox.count).toHaveBeenCalledWith({ where: { sentAt: null, createdAt: { lte: new Date(now - USAGE_WINDOW) } } });
+  });
+});
+
+// OURS (2026-12-21): account closure (step 8)
+describe('AutumnCustomers and a closed business', () => {
+  const setup = () => {
+    const repository = fakeRepository();
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never));
+    const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
+    return { repository, customers, warn };
+  };
+
+  it('starts no trial for a business that has closed', async () => {
+    const { repository, customers } = setup();
+    repository.closure.mockResolvedValue('closed');
+    request.mockResolvedValueOnce(reply(customer()));
+    expect(await customers.create(org)).toBe(true);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+    expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'none' }), expect.any(Date));
+  });
+
+  it('flags a closed business that has a plan in Autumn, and only that', async () => {
+    const { repository, customers, warn } = setup();
+    repository.closure.mockResolvedValue('closed');
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null })])));
+    await customers.sync(org);
+    expect(warn).toHaveBeenCalledWith('Autumn customers: closed business org-1 has a plan (active); a person should check it.');
+    warn.mockClear();
+    request.mockResolvedValueOnce(reply(customer([standard({ canceled_at: now })])));
+    await customers.sync(org);
+    repository.closure.mockResolvedValue(null);
+    request.mockResolvedValueOnce(reply(customer([standard()])));
+    await customers.sync(org);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

@@ -44,6 +44,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     save: vi.fn().mockResolvedValue(undefined),
     reversalHold: vi.fn().mockResolvedValue(false),
     importLegacy: vi.fn().mockResolvedValue(null),
+    closure: vi.fn().mockResolvedValue(null),
   };
   const customers = { create: vi.fn().mockResolvedValue(false) };
   return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
@@ -349,5 +350,21 @@ describe('AutumnSubscription changes', () => {
     request.mockResolvedValue(reply({ customer_id: org, url: 'https://billing.stripe.com/p/1' }));
     expect(await subscription.portal(org, true)).toEqual({ url: 'https://billing.stripe.com/p/1' });
     expect(calls()[0].body.return_url).toBe('https://app.example.test/plan?billing=updated');
+  });
+});
+
+// OURS (2026-12-21): account closure (step 8)
+describe('AutumnSubscription while a business is being closed', () => {
+  it('starts and keeps no plan, but still lets one be cancelled', async () => {
+    for (const closure of ['closing', 'closed']) {
+      const { subscription, repository } = service();
+      repository.closure.mockResolvedValue(closure);
+      request.mockResolvedValue(reply(customer()));
+      await expect(subscription.start(org, true)).rejects.toThrow(/being closed/);
+      request.mockResolvedValue(reply(customer([standard({ canceled_at: now, trial_ends_at: null })])));
+      await expect(subscription.resume(org, true)).rejects.toThrow(/being closed/);
+      expect(calls().map((c) => c.method)).not.toContain('billing.attach');
+      expect(calls().map((c) => c.method)).not.toContain('billing.update');
+    }
   });
 });

@@ -172,7 +172,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
       const claimed = !hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint));
-      const startTrial = daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0;
+      // a business closed with its owner's account gets no trial
+      const closed = (await this.repository.closure(organizationId)) === 'closed';
+      const startTrial = !closed && (daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0);
       if (startTrial) {
         const { payment_url } = await autumn.attach(organizationId, STANDARD_PLAN_ID, daysLeft);
         // The free trial needs no card: a payment page means the plan in
@@ -201,6 +203,14 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const readAt = new Date();
     const plan = planState(await autumn.getCustomer(organizationId));
     await this.repository.save(organizationId, plan, readAt);
+    // OURS (2026-12-21): a payment page opened before the business closed
+    // can still be paid; a person checks (ours/docs/autumn-billing.md)
+    if (['trialing', 'active', 'past_due'].includes(plan.status)) {
+      const closure = await this.repository.closure(organizationId).catch(() => null);
+      if (closure === 'closed') {
+        this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
+      }
+    }
     return plan;
   }
 }

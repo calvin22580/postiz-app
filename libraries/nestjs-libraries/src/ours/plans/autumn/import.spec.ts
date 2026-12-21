@@ -139,7 +139,7 @@ describe('AutumnCustomers with a carried trial', () => {
       claimPending: vi.fn().mockResolvedValue({ attempts: 1, lease: at(120_000), carriedTrialEndsAt }),
       claimTrial: vi.fn().mockResolvedValue(claimTrial),
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
-      save: vi.fn(), retryPending: vi.fn(),
+      save: vi.fn(), retryPending: vi.fn(), closure: vi.fn().mockResolvedValue(null),
     };
     return { repository, customers: new AutumnCustomers(repository as never, new AutumnOutbox(repository as never)) };
   };
@@ -206,6 +206,20 @@ describe('AutumnCustomers with a carried trial', () => {
     request.mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }));
     await autumn.attach(org, 'standard');
     expect(calls()[0].body).toEqual({ customer_id: org, plan_id: 'standard', redirect_mode: 'if_required' });
+  });
+});
+
+describe('AutumnRepository.closure', () => {
+  const setup = (row: unknown) => new AutumnRepository(
+    {} as never, {} as never, {} as never, {} as never,
+    { model: { oursPlanSubscription: { findUnique: vi.fn().mockResolvedValue(row) } } } as never);
+
+  it('reads closed, held and lapsed holds from the plan row', async () => {
+    expect(await setup(null).closure(org, at(0))).toBeNull();
+    expect(await setup({ closedAt: at(-day), closingBy: null, closingUntil: null }).closure(org, at(0))).toBe('closed');
+    expect(await setup({ closedAt: null, closingBy: 'a', closingUntil: null }).closure(org, at(0))).toBe('closing');
+    expect(await setup({ closedAt: null, closingBy: 'a', closingUntil: at(60_000) }).closure(org, at(0))).toBe('closing');
+    expect(await setup({ closedAt: null, closingBy: 'a', closingUntil: at(0) }).closure(org, at(0))).toBeNull();
   });
 });
 

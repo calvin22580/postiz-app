@@ -199,6 +199,9 @@ type ClosurePlan = Prisma.OursPlanSubscriptionGetPayload<{ select: typeof closur
 export type ClosureBilling = {
   organizationId: string;
   plan: ClosurePlan | null;
+  // OURS (2026-12-21): its row in the local copy of Autumn's plans (step 8),
+  // or null when Autumn doesn't bill it
+  autumn?: { state: string; status: string } | null;
   subscriptions: { paymentProvider: string; externalId: string; state: string; terminal: boolean }[];
   openCheckouts: number;
   inactiveOwners: number;
@@ -1653,7 +1656,8 @@ export class PlanRepository {
         });
         const openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
         const inactiveOwners = others.filter((o) => !o.disabled && !o.user.deletedAt && !o.user.activated).length;
-        closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners });
+        const autumn = await tx.oursAutumnCustomer.findUnique({ where: { organizationId }, select: { state: true, status: true } });
+        closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners, autumn });
       }
     }
     return closure;

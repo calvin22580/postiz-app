@@ -28,7 +28,9 @@ import { HttpException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import dayjs from 'dayjs';
 import type { AccountClosure, ClosureBilling, PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
-import { LOCAL_PAYMENT_PROVIDERS, TRIAL_PLAN_KEY, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { autumnMode, LOCAL_PAYMENT_PROVIDERS, TRIAL_PLAN_KEY, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { autumn, AutumnUnavailable, STANDARD_PLAN_ID } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { planState } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
 
 // most important first: the one the owner is told about
 const REASONS = ['subscription', 'pending', 'owner', 'unverified'] as const;
@@ -50,10 +52,16 @@ const refusal = (reason: Reason) => {
   return new HttpException({ statusCode, deletionBlocked: reason, message: MESSAGES[reason] }, statusCode);
 };
 
-// our own refusals; any other failure means billing wasn't checked
-const asRefusal = (e: unknown) => (e instanceof HttpException ? e : refusal('unverified'));
+// our own refusals; any other failure (Autumn not answering included) means
+// billing wasn't checked
+const asRefusal = (e: unknown) => (e instanceof HttpException && !(e instanceof AutumnUnavailable) ? e : refusal('unverified'));
 
-const blockFor = ({ plan, subscriptions, openCheckouts }: ClosureBilling): Reason | null => {
+const blockFor = ({ plan, subscriptions, openCheckouts, autumn: billed }: ClosureBilling): Reason | null => {
+  // OURS (2026-12-21): billed by Autumn (step 8). A paid plan, or an unpaid
+  // renewal, is ended by the owner in Plan and usage first; a free trial is
+  // ended by the closure itself (endAutumnTrials), and a plan set to end
+  // charges nothing more.
+  if (billed && (billed.status === 'active' || billed.status === 'past_due')) return 'subscription';
   // live, unpaid or paused: it can still take a payment or come back. That
   // includes one a newer subscription replaced before its end was on record
   if (subscriptions.some((s) => !s.terminal)) return 'subscription';
@@ -211,11 +219,33 @@ async function holdFor<T extends { id: string }>(
   const ids = (await owned()).map(({ id }) => id);
   if (!ids.length) {
     assertClosable(NOTHING_OWNED, expected);
-    return;
+    return NOTHING_OWNED;
   }
-  await plans.holdAccount(userId, hold.attempt, ids, dayjs().add(trialDays(), 'day').toDate(), until, (found) =>
+  return plans.holdAccount(userId, hold.attempt, ids, dayjs().add(trialDays(), 'day').toDate(), until, (found) =>
     assertClosable(found, expected)
   );
+}
+
+// OURS (2026-12-21): the businesses that go and that Autumn bills (step 8),
+// while this attempt holds them, so no plan can be started or kept meanwhile.
+// Reads each afresh from Autumn, since the local copy can lag: a paid plan or
+// an unpaid renewal refuses, as in the preview; a free trial is set to end
+// with its trial (never "cancel now", so nothing is refunded or charged),
+// then read again to be sure. Anything else, Autumn not answering included,
+// refuses before any of upstream's cancellations. Only while Autumn bills
+// (OURS_BILLING_MODE=autumn): its client refuses to run otherwise.
+async function endAutumnTrials(closure: AccountClosure) {
+  if (!autumnMode()) return;
+  for (const { organizationId, autumn: billed } of closure.sole) {
+    if (billed?.state !== 'ready') continue;
+    let plan = planState(await autumn.getCustomer(organizationId));
+    if (plan.status === 'active' || plan.status === 'past_due') throw refusal('subscription');
+    if (plan.status === 'trialing') {
+      await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
+      plan = planState(await autumn.getCustomer(organizationId));
+    }
+    if (plan.status !== 'none' && plan.status !== 'canceling') throw refusal('unverified');
+  }
 }
 
 // The check right before upstream's cancellation (UsersController). owned:
@@ -235,7 +265,8 @@ export async function holdDeletionOrgs<T extends { id: string }>(
   const hold: DeletionHold = { attempt: randomUUID(), orgIds: [...new Set(checked)] };
   try {
     const until = dayjs().add(CLOSURE_HOLD_MINUTES, 'minute').toDate();
-    await holdFor(userId, plans, owned, hold, until, { checked, owners: true, attempt: hold.attempt });
+    const closure = await holdFor(userId, plans, owned, hold, until, { checked, owners: true, attempt: hold.attempt });
+    await endAutumnTrials(closure);
     return hold;
   } catch (e) {
     // a new token: nothing it might have taken is anyone else's

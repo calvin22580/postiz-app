@@ -138,6 +138,18 @@ export class AutumnRepository {
     return this.customers.model.oursAutumnCustomer.findUnique({ where: { organizationId } });
   }
 
+  // OURS (2026-12-21): account closure (ours/erasure/account.deletion.ts),
+  // from the plan row it keeps: 'closed' once the business went with its
+  // owner's account, 'closing' while a closure attempt holds it, or null.
+  async closure(organizationId: string, now = new Date()) {
+    const row = await this.plans.model.oursPlanSubscription.findUnique({
+      where: { organizationId }, select: { closedAt: true, closingBy: true, closingUntil: true },
+    });
+    if (row?.closedAt) return 'closed' as const;
+    if (row?.closingBy && (!row.closingUntil || +row.closingUntil > +now)) return 'closing' as const;
+    return null;
+  }
+
   async duePending(now = new Date(), take = 20) {
     const rows = await this.customers.model.oursAutumnCustomer.findMany({
       where: { state: 'pending', nextAttemptAt: { lte: now } },

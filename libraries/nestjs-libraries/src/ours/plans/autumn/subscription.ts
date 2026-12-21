@@ -102,6 +102,7 @@ export class AutumnSubscription {
   async start(organizationId: string, canManage: boolean, paysWith: string | null = null) {
     return this.change(organizationId, canManage, async (customer, plan) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
+      await this.notClosing(organizationId);
       const method = savedMethod(customer);
       if (plan.status === 'none') {
         if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
@@ -137,6 +138,7 @@ export class AutumnSubscription {
   async resume(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (plan.status !== 'canceling') throw refused('Your plan isn’t set to end.');
+      await this.notClosing(organizationId);
       // set to end after a refund or a dispute (autumn/reversals.ts)
       if (await this.repository.reversalHold(organizationId)) {
         throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
@@ -144,6 +146,14 @@ export class AutumnSubscription {
       await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'uncancel');
       return undefined;
     });
+  }
+
+  // OURS (2026-12-21): while an account closure holds the business, or once
+  // it has closed, no plan is started or kept (step 8)
+  private async notClosing(organizationId: string) {
+    if (await this.repository.closure(organizationId)) {
+      throw refused('This business is being closed with its owner’s account, so its plan can’t change.');
+    }
   }
 
   // Stripe's billing page: cards, invoices and cancelling.
