@@ -34,7 +34,7 @@ UK reach figures: Ofcom Online Nation 2025 (share of UK online adults each month
 
 **Update (11/12/2026):** Calvin asked for every platform in upstream's list, then chose "every one that can work" (08:26). Rows 3b to 16 are now ready in code, deploy wiring and legal wording, each waiting only for its developer app, bot or application and Calvin's go. Everything in "Can't work, or not safe for customers" stays hidden.
 
-**Update (21/12/2026):** "shown on the live site" is not the same as "offered to new customers". A workspace made by public sign-up can connect only the channels listed in `publicChannels` (`libraries/nestjs-libraries/src/ours/trial-channels/trial.channel.service.ts`): Facebook, Instagram, Tumblr and Discord. So each channel needs two switches: out of `HIDDEN_PROVIDERS`, and into `publicChannels`. Bluesky and Telegram have only the first. X stays out of the second on purpose, because each post costs us money.
+**Update (21/12/2026):** "shown on the live site" is not the same as "offered to new customers". A workspace made by public sign-up can connect only the channels listed in `publicChannels` (`libraries/nestjs-libraries/src/ours/trial-channels/trial.channel.service.ts`): Facebook, Instagram, Tumblr and Discord. So each channel needs two switches: out of `HIDDEN_PROVIDERS`, and into `publicChannels`. Bluesky, Telegram, X, Threads, TikTok and LinkedIn Page have only the first. X stays out of the second on purpose, because each post costs us money.
 
 ### Can't work, or not safe for customers
 

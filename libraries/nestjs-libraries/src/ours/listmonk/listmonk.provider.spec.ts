@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Integration } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
+import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { OursListmonkProvider } from '@gitroom/nestjs-libraries/ours/listmonk/listmonk.provider';
 import { ListmonkProvider } from '@gitroom/nestjs-libraries/integrations/social/listmonk.provider';
 import {
@@ -67,6 +68,8 @@ describe('Listmonk provider (limited API user)', () => {
     expect(fetchMock.mock.calls[0][0]).toBe(
       'https://news.example.com/api/lists?per_page=1'
     );
+    // never a server on our own private network
+    expect(fetchMock.mock.calls[0][1].dispatcher).toBe(ssrfSafeDispatcher);
     expect(result).toMatchObject({
       id: Buffer.from('https://news.example.com').toString('base64'),
       name: 'news.example.com',
@@ -85,6 +88,16 @@ describe('Listmonk provider (limited API user)', () => {
     expect(
       await provider.authenticate({ code, codeVerifier: 'none' })
     ).toContain(message);
+  });
+
+  it('keeps a password typed in the address out of the logs', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    fetchMock.mockRejectedValue(
+      new TypeError('URL includes credentials: https://me:hunter2@example.com')
+    );
+    await provider.authenticate({ code, codeVerifier: 'none' });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('hunter2');
   });
 
   it('uses the tidied address after connecting, and leaves the stored details alone', async () => {

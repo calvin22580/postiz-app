@@ -127,7 +127,7 @@ Upload to YouTube Studio as **Unlisted** and paste the link into the verificatio
 2. Create the Kanosena YouTube channel on the same account.
 3. Press Submit on the verification request when the form is filled in.
 
-**When to send it:** steps 1 and 2 can be done at any time. Hold the branding and verification requests until Google has decided the branding of the Google Business Profile project (in human review since 10/12/2026). Both projects show Google the same app name and the same pages, and Google's automatic check kept refusing them until a person looked, so a second request now would very likely be refused for the same reason.
+**When to send it:** steps 1 and 2 can be done at any time. Hold the branding and verification requests until Google has decided the branding of the Google Business Profile project (still under review on 21/12/2026). Both projects show Google the same app name and the same pages, and Google's automatic check kept refusing them until a person looked, so a second request now would very likely be refused for the same reason.
 
 **A Remote Control session on the Mac can do the rest:** enable the YouTube Data API, fill in Branding, Audience, Data Access and the client, set the GitHub secrets, invite Calvin's main account as Owner, and fill in the verification form up to Submit. Recording the demo needs the Mac unlocked and awake.
 

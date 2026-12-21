@@ -92,7 +92,8 @@ export class OursListmonkProvider extends ListmonkProvider {
         username: host,
       };
     } catch (err) {
-      console.log(err);
+      // Not the whole error: it can repeat a password typed in the address
+      console.log('Listmonk login check failed:', (err as any)?.cause?.code);
       return 'Could not reach your Listmonk server. Check the Listmonk address and that the server is publicly accessible.';
     }
   }
