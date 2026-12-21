@@ -60,9 +60,12 @@ NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY", "OURS_AUTU
          "OURS_SCHEDULER_AUTUMN", "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"}
 # A stored Worker secret must never stand in for one of these vars.
 SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL"}
-# OURS (2026-12-19): sign-up is closed ("false", "0") or open to the first
-# five ("true", "6"). The private stages (caps 1 and 2) are retired.
-TRIAL_STAGES = {("true", "6"): "first-five"}
+# OURS (2026-12-19): sign-up is closed ("false", "0") or open ("true", and a
+# lifetime number of places). The private stages (caps 1 and 2) are retired.
+# OURS (2026-12-21): six places, or more when the deploy names the same number
+# (TRIAL_PLACES_CONFIRMED). The app has the same minimum (trial.signup.service.ts).
+PLACES = 6
+PLACES_CONFIRMED = "TRIAL_PLACES_CONFIRMED"
 # OURS (2026-12-19): first-five admission can run beside one Standard stage
 # ("first-five+standard-test-sales"). It keeps every first-five rule and adds
 # that Standard stage's rules, lock and sales confirmation. Both deploy paths.
@@ -298,10 +301,18 @@ try:
     if first_five not in {"true", "false"}:
         refuse()
     # OURS (2026-12-19): sign-up closed or first-five, each beside one Standard stage.
-    if mode not in (("false", "0"), ("true", "6")):
+    places = mode[1] if mode[0] == "true" else None
+    if places is None:
+        if mode != ("false", "0"):
+            refuse()
+    elif (not isinstance(places, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", places)
+            or not PLACES <= int(places) <= 2147483647):
         refuse()
+    if os.environ.get(PLACES_CONFIRMED) != (places if places != str(PLACES) else None):
+        sys.exit(f"Deployment blocked. Opening more than {PLACES} trial places needs {PLACES_CONFIRMED} set to "
+                 "the same number as OURS_PUBLIC_TRIAL_CAP, and it is refused otherwise. See ours/docs/trial-signup.md.")
     stage = billing_stage(settings)
-    trial = TRIAL_STAGES.get(mode)
+    trial = "first-five" if places else None
     # OURS (2026-12-19): sign-up is never open while test payments are, or a
     # stranger could take Standard with a test card.
     # OURS (2026-12-21): nor while Autumn bills on its test side: those
@@ -341,7 +352,7 @@ try:
         if (not isinstance(limit, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", limit)
                 or int(limit) > 2147483647):
             refuse()
-        if mode != ("true", "6") or "env" in cfg:
+        if places is None or "env" in cfg:
             refuse()
         if settings.get("MAIN_URL") != required["FRONTEND_URL"] or cfg["routes"] != [
             {"pattern": "app.kanosena.com", "custom_domain": True},

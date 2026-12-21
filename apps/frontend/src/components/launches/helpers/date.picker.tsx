@@ -19,6 +19,7 @@ import {
 import { keyboardButton, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable date and time
 import { calendarLabels, timeLabels } from '@gitroom/frontend/ours/a11y/date.labels'; // OURS (2026-12-21): named month arrows and time fields
 import { oursSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the picker keeps focus and closes on Escape
+import { keepOffset } from '@gitroom/frontend/ours/calendar/repeated.hour'; // OURS (2026-12-22): the repeated hour keeps the post's offset
 
 // one part of the time in the mobile sheet, typed or stepped with the arrows
 const TimeField: FC<{
@@ -81,7 +82,7 @@ export const DatePickerPanel: FC<{
   const changeDate = useCallback(
     (type: 'date' | 'time') => (day: Date) => {
       onChange(
-        newDayjs(
+        keepOffset(date, // OURS (2026-12-22): a time in the repeated hour keeps the post's offset (QA R10-004)
           type === 'time'
             ? date.format('YYYY-MM-DD') + ' ' + dayjs(day).format('HH:mm:ss')
             : dayjs(day).format('YYYY-MM-DD') + ' ' + date.format('HH:mm:ss')
@@ -94,7 +95,7 @@ export const DatePickerPanel: FC<{
   const changeTime = useCallback(
     (hour: number, minute: number) => {
       onChange(
-        newDayjs(
+        keepOffset(date, // OURS (2026-12-22): a time in the repeated hour keeps the post's offset (QA R10-004)
           date.format('YYYY-MM-DD') +
             ' ' +
             [hour, minute, 0].map((p) => String(p).padStart(2, '0')).join(':')

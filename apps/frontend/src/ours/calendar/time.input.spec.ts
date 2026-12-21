@@ -298,6 +298,96 @@ describe('Pick time box', () => {
   });
 });
 
+// QA R10-004: on 31/10/2027 London's clocks go back, so 01:00 to 01:59 comes
+// twice (BST, then GMT). A post at 01:35 GMT whose minutes were changed to 40
+// was saved at 01:40 BST, an hour early.
+describe('the repeated hour', () => {
+  const instant = () => stored.utc().format('YYYY-MM-DD HH:mm');
+  const typeMinutes = (picker: ReturnType<typeof open>, minutes: string) => {
+    act(() => picker.fields()[1].focus());
+    for (const digit of minutes) picker.key(digit);
+    picker.leave();
+  };
+  // the phone sheet's minutes field, typed and left
+  const sheetMinutes = (start: string, minutes: string) => {
+    const Sheet = () => {
+      const [date, setDate] = useState(() => newDayjs(start));
+      stored = date;
+      return createElement(DatePickerPanel, { date, onChange: setDate, sheet: true });
+    };
+    const view = render(createElement(Sheet));
+    const field = view.getByLabelText('Minutes') as HTMLInputElement;
+    act(() => {
+      fireEvent.focus(field);
+    });
+    act(() => {
+      fireEvent.change(field, { target: { value: minutes } });
+    });
+    act(() => {
+      fireEvent.blur(field);
+    });
+  };
+
+  const cases = () => {
+    it('keeps the second occurrence (GMT) when only the minutes change', () => {
+      const picker = open('2027-10-31T01:35:00Z');
+      expect(picker.box()).toBe('01 35');
+      typeMinutes(picker, '40');
+      expect(picker.queued()).toBe('31/10/2027 01:40');
+      expect(instant()).toBe('2027-10-31 01:40');
+      expect(picker.box()).toBe('01 40');
+    });
+
+    it('keeps the first occurrence (BST) when only the minutes change', () => {
+      const picker = open('2027-10-31T00:35:00Z');
+      expect(picker.box()).toBe('01 35');
+      typeMinutes(picker, '40');
+      expect(picker.queued()).toBe('31/10/2027 01:40');
+      expect(instant()).toBe('2027-10-31 00:40');
+    });
+
+    it('keeps the second occurrence when the minutes change in the phone sheet', () => {
+      sheetMinutes('2027-10-31T01:30:00Z', '35');
+      expect(stored.format('DD/MM/YYYY HH:mm')).toBe('31/10/2027 01:35');
+      expect(instant()).toBe('2027-10-31 01:35');
+    });
+
+    it('takes the earlier occurrence for a time moved into the repeated hour from BST, as before', () => {
+      const picker = open('2027-10-31T00:30:00Z'); // 01:30 BST
+      picker.focusHours();
+      picker.arrow('ArrowDown');
+      picker.arrow('ArrowUp');
+      picker.leave();
+      expect(picker.queued()).toBe('31/10/2027 01:30');
+      expect(instant()).toBe('2027-10-31 00:30');
+    });
+
+    it('reads the time outside the repeated hour as before', () => {
+      const picker = open('2027-10-31T01:35:00Z');
+      picker.focusHours();
+      picker.arrow('ArrowUp');
+      picker.leave();
+      expect(picker.queued()).toBe('31/10/2027 02:35');
+      expect(instant()).toBe('2027-10-31 02:35');
+    });
+  };
+
+  describe('with the owner in London and the browser on UTC', cases);
+
+  // the browser's own time zone: the picker reads wall clocks with plain dayjs
+  describe('with the browser in London', () => {
+    beforeAll(() => {
+      process.env.TZ = 'Europe/London';
+      setUserTimezone('Europe/London');
+    });
+    afterAll(() => {
+      process.env.TZ = 'UTC';
+      setUserTimezone('Europe/London');
+    });
+    cases();
+  });
+});
+
 // QA R07-003: a post on 14/01/2027 opened the desktop calendar on December
 // 2026, the month of "today", and picking 15 there gave 15/12/2026
 describe('desktop calendar month', () => {
