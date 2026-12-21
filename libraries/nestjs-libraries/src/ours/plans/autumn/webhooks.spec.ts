@@ -48,6 +48,16 @@ describe('verifyAutumnWebhook', () => {
     expect(verifyAutumnWebhook(Buffer.from(body), signed, 'not-a-whsec', now)).toBe(false);
     expect(verifyAutumnWebhook(undefined, signed, secret, now)).toBe(false);
     expect(verifyAutumnWebhook(Buffer.from(body), sign(body, 'msg_1', Math.floor(now / 1000) - 301), secret, now)).toBe(false);
+    expect(verifyAutumnWebhook(Buffer.from(body), sign(body, 'msg_1', Math.floor(now / 1000) + 301), secret, now)).toBe(false);
+    expect(verifyAutumnWebhook(Buffer.from(body), { ...signed, 'svix-timestamp': '1e9' }, secret, now)).toBe(false);
+    expect(verifyAutumnWebhook(body as never, signed, secret, now)).toBe(false);
+    // only v1, exactly "v1,<signature>"
+    const value = signed['svix-signature'].slice(3);
+    expect(verifyAutumnWebhook(Buffer.from(body), { ...signed, 'svix-signature': 'v2,' + value }, secret, now)).toBe(false);
+    expect(verifyAutumnWebhook(Buffer.from(body), { ...signed, 'svix-signature': `v1,${value},x` }, secret, now)).toBe(false);
+    // a secret that isn't base64 after whsec_
+    expect(verifyAutumnWebhook(Buffer.from(body), signed, 'whsec_!!', now)).toBe(false);
+    expect(verifyAutumnWebhook(Buffer.from(body), signed, 'whsec_', now)).toBe(false);
   });
 });
 
@@ -82,9 +92,11 @@ describe('AutumnWebhooks', () => {
     expect(customers.sync).toHaveBeenCalledWith(org);
   });
 
-  it('asks Autumn to send it again when the plan can’t be read', async () => {
-    const { webhooks, customers } = setup();
+  it('asks Autumn to send it again when the plan can’t be read or saved', async () => {
+    const { webhooks, customers, repository } = setup();
     customers.sync.mockRejectedValueOnce(new Error('Autumn away'));
+    expect(await deliver(webhooks, { type: 'billing.updated', data: { customer_id: org } })).toBe(500);
+    repository.find.mockRejectedValueOnce(new Error('db down'));
     expect(await deliver(webhooks, { type: 'billing.updated', data: { customer_id: org } })).toBe(500);
   });
 
@@ -105,6 +117,8 @@ describe('AutumnWebhooks', () => {
     const body = JSON.stringify({ type: 'billing.updated', data: { customer_id: org } });
     expect(await webhooks.receive(Buffer.from(body), { 'svix-id': 'msg_1' })).toBe(400);
     vi.stubEnv('OURS_AUTUMN_WEBHOOK_SECRET', '');
+    expect(await webhooks.receive(Buffer.from(body), sign(body))).toBe(500);
+    vi.stubEnv('OURS_AUTUMN_WEBHOOK_SECRET', 'a-signing-secret');
     expect(await webhooks.receive(Buffer.from(body), sign(body))).toBe(500);
     vi.stubEnv('OURS_AUTUMN_WEBHOOK_SECRET', secret);
     vi.stubEnv('OURS_BILLING_MODE', 'stripe');

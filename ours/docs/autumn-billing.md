@@ -58,16 +58,18 @@ their row later in the move (the plan screen, and the import of step 8).
 (`trialing`, `active`, `past_due`, `canceling` or `none`), trial end, period
 end, currency and each feature's granted and remaining balance. Autumn is the
 source of truth; the copy lets posting carry on when Autumn can't be reached.
-`AutumnCustomers.sync` refreshes it. The plan screen, Autumn's webhooks and
-the daily check call it.
+`AutumnCustomers.sync` refreshes it for Autumn's webhooks and the daily
+check. The plan screen saves the copy from its own read of Autumn.
 
 Each save records when Autumn was read (`syncedAt`). A save from an older
 read than the one already saved is dropped, so two reads at the same moment
 can't leave the older plan in the copy.
 
-The daily check is part of the minute sweep: up to 20 ready workspaces a
+The daily check is part of the minute sweep: up to 10 ready workspaces a
 minute whose copy is over a day old are read again, so a missed webhook is
-put right within a day.
+put right within a day. Each is claimed first (`nextAttemptAt`, as for
+pending rows), so containers don't check the same one. A failed read waits
+1, 2, 4 … minutes, at most an hour, and ends that minute's batch.
 
 ## Autumn's webhooks
 

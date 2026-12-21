@@ -103,12 +103,21 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
 
   // The daily check: a few workspaces a minute whose copy is over a day old
   // are read again, so a missed webhook is put right within a day. A failed
-  // read is picked up by a later sweep.
+  // read waits longer each time and ends this minute's batch, so an outage
+  // doesn't hold up the sweep.
   private async recheck() {
     try {
-      for (const organizationId of await this.repository.staleReady(new Date(Date.now() - DAY))) {
-        await this.sync(organizationId).catch(() =>
-          this.logger.warn('Autumn customers: one plan could not be checked; it will be tried again.'));
+      const before = new Date(Date.now() - DAY);
+      for (const organizationId of await this.repository.staleReady(before, new Date())) {
+        const claim = await this.repository.claimStale(organizationId, before, new Date());
+        if (!claim) continue;
+        try {
+          await this.sync(organizationId);
+        } catch {
+          this.logger.warn('Autumn customers: one plan could not be checked; it will be tried again.');
+          await this.repository.retryStale(organizationId, claim, new Date()).catch(() => undefined);
+          return;
+        }
       }
     } catch {
       this.logger.warn('Autumn customers: the daily check stopped early; it carries on in a minute.');

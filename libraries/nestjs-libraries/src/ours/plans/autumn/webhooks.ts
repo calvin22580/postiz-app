@@ -22,6 +22,15 @@ const event = z.object({
 });
 
 type Headers = Record<string, string | string[] | undefined>;
+
+// "whsec_" and the key in base64, as Autumn's dashboard shows it.
+const signingKey = (secret: string | undefined) => {
+  const value = secret?.trim() ?? '';
+  if (!/^whsec_[A-Za-z0-9+/]+={0,2}$/.test(value)) return null;
+  const key = Buffer.from(value.slice(6), 'base64');
+  return key.length ? key : null;
+};
+export const validWebhookSecret = (secret: string | undefined) => signingKey(secret) !== null;
 const header = (headers: Headers, name: string) => {
   const value = headers[`svix-${name}`] ?? headers[`webhook-${name}`];
   return Array.isArray(value) ? value[0] : value;
@@ -36,16 +45,15 @@ export function verifyAutumnWebhook(
   const id = header(headers, 'id');
   const timestamp = header(headers, 'timestamp');
   const signatures = header(headers, 'signature');
-  const key = secret?.trim().startsWith('whsec_') ? Buffer.from(secret.trim().slice(6), 'base64') : null;
-  if (!body || !id || !timestamp || !signatures || !key?.length || !/^\d{1,12}$/.test(timestamp)) return false;
+  const key = signingKey(secret);
+  if (!Buffer.isBuffer(body) || !id || !timestamp || !signatures || !key || !/^\d{1,12}$/.test(timestamp)) return false;
   if (Math.abs(now / 1000 - Number(timestamp)) > TOLERANCE_SECONDS) return false;
-  const expected = createHmac('sha256', key)
-    .update(Buffer.concat([Buffer.from(`${id}.${timestamp}.`), body]))
-    .digest();
+  const expected = Buffer.from(
+    createHmac('sha256', key).update(`${id}.${timestamp}.`).update(body).digest('base64'));
   return signatures.split(' ').some((entry) => {
-    const [version, signature] = entry.split(',');
-    if (version !== 'v1' || !signature) return false;
-    const given = Buffer.from(signature, 'base64');
+    const parts = entry.split(',');
+    if (parts.length !== 2 || parts[0] !== 'v1') return false;
+    const given = Buffer.from(parts[1]);
     return given.length === expected.length && timingSafeEqual(given, expected);
   });
 }
@@ -64,8 +72,8 @@ export class AutumnWebhooks {
   async receive(body: Buffer | undefined, headers: Headers): Promise<WebhookResult> {
     if (!autumnMode()) return 404;
     const secret = process.env.OURS_AUTUMN_WEBHOOK_SECRET;
-    if (!secret?.trim()) {
-      this.logger.error('An Autumn webhook arrived, but OURS_AUTUMN_WEBHOOK_SECRET is not set.');
+    if (!validWebhookSecret(secret)) {
+      this.logger.error('An Autumn webhook arrived, but OURS_AUTUMN_WEBHOOK_SECRET is not set or not a whsec_ secret.');
       return 500;
     }
     if (!verifyAutumnWebhook(body, headers, secret)) return 400;
