@@ -69,7 +69,7 @@ The app's fetch helper sends JSON with credentials, and an `auth` header only wh
 
 ## Upstream's password reset and activation resend
 
-Upstream's `POST /auth/forgot` emails a reset link to any local account, activated or not, and `POST /auth/resend-activation` emails any inactive account and says whether an address has one. Neither has a limit, and every trial account can use the reset. While sign-up is on, a global interceptor (`trial.recovery.interceptor.ts`, registered only with the sign-up) finds the two routes by Nest's own route metadata on upstream's `AuthController` and, for each request:
+Upstream's `POST /auth/forgot` emails a reset link to any local account, activated or not, and `POST /auth/resend-activation` emails any inactive account and says whether an address has one. Neither has a limit, and every trial account can use the reset. A global interceptor (`trial.recovery.interceptor.ts`, always registered) finds the two routes by Nest's own route metadata on upstream's `AuthController`. Whether or not sign-up is on, it counts each request against the route's own limits (below) and gives one answer for every account. While sign-up is on, for each request it:
 
 1. Takes same-origin JSON from the app only, with no query data and no fields beyond the app's own: `email` and `provider` for the reset, `email` for the resend. Anything else is refused with 400, uncounted.
 2. Leaves an address upstream's validation would refuse (checked exactly as sent, untrimmed) to upstream's 400, uncounted.
@@ -77,7 +77,9 @@ Upstream's `POST /auth/forgot` emails a reset link to any local account, activat
 4. Lets upstream's handler do the work unchanged: the same lookup, reset link, 20-minute token, activation link and email.
 5. Answers `{"forgot": true}` or `{"success": true}` whatever happened: unknown address, another sign-in method, already activated, sent, or failed.
 
-Trial accounts are never inactive, so they never need the resend. With sign-up off, both routes are exactly upstream's, and the owner invitation's verification and resends are unchanged. Other clients (anything but the app's own forms, such as a mobile app) cannot use these two routes while sign-up is on.
+With sign-up off, steps 2, 4 and 5 still apply, and step 3 counts the request without the email-setup check: 429 when full, 503 without Redis. Requests are taken from anywhere and with any fields, as upstream takes them.
+
+Trial accounts are never inactive, so they never need the resend. The owner invitation's verification and resends are unchanged. Other clients (anything but the app's own forms, such as a mobile app) cannot use these two routes while sign-up is on.
 
 ## Switches
 
@@ -205,7 +207,7 @@ To reset a limit, wait for its window to end. In an emergency, delete the matchi
 ## Limits to know
 
 - A container restart or redeploy clears Redis attempt counts, unused codes and first sign-in reminders. Codes sent just before a restart stop working. Owners can still sign in and open **Business profile** from the calendar. Redis limits cover bursts of requests. The lifetime count for `OURS_PUBLIC_TRIAL_CAP` lives in Postgres and survives restarts, redeploys and deletions. Signed reset and activation links keep working.
-- **Recovery needs Redis while sign-up is on:** with Redis down or the email setup incomplete, password resets and activation resends answer 503 instead of being sent without a limit. With sign-up off they are upstream's again, with no limit.
+- **Recovery needs Redis:** with Redis down, password resets and activation resends answer 503 instead of being sent without a limit, whether or not sign-up is on. While sign-up is on, an incomplete email setup also answers 503.
 - **Anti-abuse:** there is no CAPTCHA or bot check. The per-source limit can be avoided by an attacker with many addresses; outside Cloudflare, the source header can be set by the client. Redis limits attempts within each window and can lose counts on restart. Only cap-2 and first-five code requests have the extra durable limit. An attacker can use them to block real sign-ups, password resets or activation resends for up to an hour, use up one address's three of a kind for a day (including a real owner's resets), or void someone's live codes with five wrong guesses (a new code then works, if that address has sends left). The same-origin rule on the reset and resend is a check on browsers only: a script can send any `Origin`.
 - **Guessing:** with the default limits an address has at most 3 codes a day, each allowing at most 5 guesses: well under one chance in a million a day of guessing a code.
 - **Timing outside the two budgeted modes:** while room remains (or uncapped), an existing address answers faster than a new one, which waits for the email; during an email outage a new address gets 503 and an existing one still gets 200. Once `OURS_PUBLIC_TRIAL_CAP` is `0` or full, step one refuses before reading any account, so new and existing addresses take the same path and get the same 403. Upstream's `/auth/register` still answers "Email already exists" before "Registration is disabled", so it can tell whether a local account exists; that route is upstream's and unchanged here.

@@ -1,14 +1,14 @@
 // OURS: upstream's password reset (POST /auth/forgot) and activation resend
 // (POST /auth/resend-activation) email any matching account without a limit,
-// and the resend says whether an address has one. While the public trial
-// sign-up is on, both take same-origin JSON from our app only, count against
-// attempt limits of their own (apart from the verification codes and from
-// each other) and give one answer whatever the account's state. Upstream's
+// and the resend says whether an address has one. Both count against attempt
+// limits of their own (apart from the verification codes and from each
+// other) and give one answer whatever the account's state, whether or not
+// the public trial sign-up is on. While it is on, they also take same-origin
+// JSON from our app only and refuse without a ready email setup. Upstream's
 // handlers still do the work: the reset link, its token and the activation
-// link are upstream's. Registered as a global interceptor in ours.module.ts
-// only with the sign-up, so no upstream file changes and other
-// installations keep upstream's routes as they are.
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor, RequestMethod } from '@nestjs/common';
+// link are upstream's. Registered as a global interceptor in ours.module.ts,
+// so no upstream file changes.
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor, Optional, RequestMethod } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
@@ -16,7 +16,8 @@ import { map, Observable } from 'rxjs';
 import { publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { checkRequest } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { trialSourceOf } from './trial.signup.controller';
-import { TrialSignupService } from './trial.signup.service';
+import { TrialSignupRepository } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
+import { countRecovery, TrialSignupService } from './trial.signup.service';
 
 // Upstream's routes on its '/auth' controller: their counters, the fields
 // its app sends, and the one answer.
@@ -27,15 +28,25 @@ const ROUTES = new Map<string, { kind: 'forgot' | 'resend'; fields: string[]; an
 
 @Injectable()
 export class TrialRecoveryInterceptor implements NestInterceptor {
-  constructor(private _reflector: Reflector, private _trials: TrialSignupService) {}
+  constructor(
+    private _reflector: Reflector,
+    private _attempts: TrialSignupRepository,
+    // Provided only while the public trial sign-up is on.
+    @Optional() private _trials?: TrialSignupService
+  ) {}
 
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
-    const route = context.getType() === 'http' && publicTrialsOn() ? this.route(context) : undefined;
+    const route = context.getType() === 'http' ? this.route(context) : undefined;
     if (!route) return next.handle();
     const request = context.switchToHttp().getRequest<Request>();
-    // Our app's own forms only, refused before anything counts.
-    checkRequest(request, route.fields);
-    await this._trials.limitUpstream(route.kind, request.body.email, trialSourceOf(request, request.ip));
+    const source = trialSourceOf(request, request.ip);
+    if (publicTrialsOn() && this._trials) {
+      // Our app's own forms only, refused before anything counts.
+      checkRequest(request, route.fields);
+      await this._trials.limitUpstream(route.kind, request.body.email, source);
+    } else {
+      await countRecovery(this._attempts, route.kind, request.body?.email, source);
+    }
     // "User not found", "already activated", a sent email and a failed one
     // look the same. Upstream's validation errors (400) pass through
     // unchanged.

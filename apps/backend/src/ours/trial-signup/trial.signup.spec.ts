@@ -218,10 +218,11 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
       return workspace;
     },
   } } as any);
-  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail, plans, channels);
+  const attempts = new TrialSignupRepository();
+  const service = new TrialSignupService(attempts, auth, users as any, repository, mail, plans, channels);
   const controller = new TrialSignupController(service, auth);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
-  const interceptor = new TrialRecoveryInterceptor(new Reflector(), service);
+  const interceptor = new TrialRecoveryInterceptor(new Reflector(), attempts, service);
 
   // The code in the latest email to an address.
   const codeFor = (to = email) => {
@@ -1001,7 +1002,7 @@ describe('public trial sign-up', () => {
   });
 });
 
-describe("upstream's password reset and activation resend while trials are on", () => {
+describe("upstream's password reset and activation resend", () => {
   it("applies only to upstream's two routes, found by Nest's own metadata", async () => {
     // Upstream's names: a rename upstream fails here rather than going unlimited.
     expect(Reflect.getMetadata(PATH_METADATA, AuthController)).toBe('/auth');
@@ -1175,17 +1176,38 @@ describe("upstream's password reset and activation resend while trials are on", 
     expect(g.sendEmail).not.toHaveBeenCalled();
   });
 
-  it('is unchanged when trials are off', async () => {
+  it('still limits both and answers the same when trials are off, as upstream takes them', async () => {
     quiet();
     vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
     const f = setup();
-    await expect(f.resend()).resolves.toEqual({ success: false, message: 'User not found' });
-    // From anywhere and with any fields, as upstream takes them.
+    // Upstream would say "User not found" here.
+    await expect(f.resend()).resolves.toEqual({ success: true });
     f.seed();
+    await expect(f.resend()).resolves.toEqual({ success: true });
+    // From anywhere and with any fields, and without the trial's email check.
+    vi.stubEnv('EMAIL_HOST', '');
     await expect(f.recover('forgot', { email: f.email, other: 'x' }, { headers: {}, query: { x: '1' } }))
       .resolves.toEqual({ forgot: true });
     expect(f.sendEmail).toHaveBeenCalledTimes(1);
-    expect(redis.eval).not.toHaveBeenCalled();
+    expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
+    // Nothing upstream would refuse is counted.
+    await expect(f.resend('bad')).rejects.toThrow(BadRequestException);
+    expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
+  });
+
+  it('stops after the limit when trials are off, and fails closed without Redis', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
+    const f = setup();
+    f.seed();
+    for (let i = 0; i < 3; i++) await expect(f.forgot()).resolves.toEqual({ forgot: true });
+    await expect(f.forgot()).rejects.toThrow(ThrottlerException);
+    expect(f.sendEmail).toHaveBeenCalledTimes(3);
+    // Each kind keeps its own room.
+    await expect(f.resend()).resolves.toEqual({ success: true });
+    redis.status = 'reconnecting';
+    await expect(f.resend()).rejects.toThrow(ServiceUnavailableException);
+    redis.status = 'ready';
   });
 });
 

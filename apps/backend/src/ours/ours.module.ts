@@ -97,7 +97,8 @@ const publicController = [
   controllers: [...authenticatedController, ...publicController],
   providers: [
     ...(ownerInvitesOn() ? [OwnerInviteService, OwnerInviteRepository] : []),
-    ...(publicTrialsOn() ? [TrialSignupService, TrialSignupRepository] : []),
+    ...(publicTrialsOn() ? [TrialSignupService] : []),
+    TrialSignupRepository,
     BusinessProfileService,
     BusinessProfileRepository,
     AiUsageService,
@@ -165,9 +166,9 @@ const publicController = [
       provide: APP_INTERCEPTOR,
       useClass: ErasureInterceptor,
     },
-    // While the public trial sign-up is on, upstream's password reset and
-    // activation resend are limited and answer the same for every account
-    ...(publicTrialsOn() ? [{ provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor }] : []),
+    // Upstream's password reset and activation resend are limited and
+    // answer the same for every account, whether or not sign-up is open
+    { provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor },
     // Upstream's email and password sign-in: attempts per account and per
     // network are limited, whether or not sign-up is open
     LoginLimitService,
