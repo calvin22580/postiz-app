@@ -67,9 +67,11 @@ can't leave the older plan in the copy.
 
 The daily check is part of the minute sweep: up to 10 ready workspaces a
 minute whose copy is over a day old are read again, so a missed webhook is
-put right within a day. Each is claimed first (`nextAttemptAt`, as for
-pending rows), so containers don't check the same one. A failed read waits
-1, 2, 4 … minutes, at most an hour, and ends that minute's batch.
+put right within a day. A save sets the row's `nextAttemptAt` a day after
+the read; the check takes due rows, soonest first, and claims each one, so
+containers don't check the same one. A failed read waits 1, 2, 4 … minutes,
+at most an hour, and ends that minute's batch; a row that keeps failing
+goes behind the others.
 
 ## Autumn's webhooks
 

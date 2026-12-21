@@ -17,6 +17,8 @@ export const retryDelay = (attempts: number) => Math.min(2 ** Math.max(attempts 
 // could be counted twice, so it waits for a person instead.
 export const USAGE_WINDOW = 23 * 60 * MINUTE;
 const LEASE = 2 * MINUTE;
+// The daily check reads each ready workspace again this long after its last read.
+export const RECHECK_AFTER = 24 * 60 * MINUTE;
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 export type Claim = { attempts: number; lease: Date };
@@ -91,14 +93,19 @@ export class AutumnRepository {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
-      attempts: 0, nextAttemptAt: readAt,
+      attempts: 0, nextAttemptAt: new Date(+readAt + RECHECK_AFTER),
     };
     const update = async () => (await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
     })).count;
     if (await update()) return;
-    // Not updated: the row holds a newer read, or there's no row yet.
-    if (await this.find(organizationId)) return;
+    // Not updated: the row holds a newer read, or there was no row yet.
+    const row = await this.find(organizationId);
+    if (row) {
+      // made a moment ago: kept only if it holds an older read
+      if (!row.syncedAt || row.syncedAt <= readAt) await update();
+      return;
+    }
     try {
       await this.customers.model.oursAutumnCustomer.create({ data: { organizationId, ...data }, select: { id: true } });
     } catch (e) {
@@ -109,15 +116,16 @@ export class AutumnRepository {
   }
 
   // The daily check, which catches anything a webhook missed: ready
-  // workspaces not read from Autumn since `before` and not waiting after a
-  // failed check, oldest first. `nextAttemptAt` serves as for pending rows.
+  // workspaces not read from Autumn since `before` and due (a save sets
+  // `nextAttemptAt` a day on, a failed check a little later), soonest due
+  // first, so one that keeps failing goes behind the others.
   private staleWhere(before: Date, now: Date): Prisma.OursAutumnCustomerWhereInput {
     return { state: 'ready', syncedAt: { lt: before }, nextAttemptAt: { lte: now } };
   }
 
   async staleReady(before: Date, now = new Date(), take = 10) {
     const rows = await this.customers.model.oursAutumnCustomer.findMany({
-      where: this.staleWhere(before, now), orderBy: { syncedAt: 'asc' }, take, select: { organizationId: true },
+      where: this.staleWhere(before, now), orderBy: { nextAttemptAt: 'asc' }, take, select: { organizationId: true },
     });
     return rows.map((row) => row.organizationId);
   }

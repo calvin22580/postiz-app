@@ -233,6 +233,21 @@ describe('AutumnCustomers', () => {
     expect(repository.save).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date));
   });
 
+  it('saves the new customer as of the last read of Autumn', async () => {
+    const { repository, customers } = setup();
+    request.mockResolvedValueOnce(reply(customer()))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+      .mockImplementationOnce(async () => {
+        const read = reply(customer([standard()]));
+        vi.setSystemTime(now + 5_000);
+        return read;
+      });
+    vi.setSystemTime(now + 1_000);
+    await customers.create(org);
+    // after the trial started (now + 1 s), before the reply (now + 5 s)
+    expect(repository.save).toHaveBeenCalledWith(org, expect.anything(), new Date(now + 1_000));
+  });
+
   it('gives no trial when another workspace holds the same fingerprint', async () => {
     const { repository, customers } = setup();
     repository.claimTrial.mockResolvedValueOnce(false);
@@ -481,12 +496,23 @@ describe('AutumnRepository', () => {
     expect(customers.updateMany.mock.calls[0][0].where).toEqual({
       organizationId: org, OR: [{ syncedAt: null }, { syncedAt: { lte: at } }],
     });
-    expect(customers.updateMany.mock.calls[0][0].data).toMatchObject({ state: 'ready', status: 'active', syncedAt: at, nextAttemptAt: at });
+    expect(customers.updateMany.mock.calls[0][0].data).toMatchObject({ state: 'ready', status: 'active', syncedAt: at, nextAttemptAt: new Date(now + day) });
     expect(customers.create).not.toHaveBeenCalled();
     // not updated, and the row is there: it holds a newer read
+    customers.updateMany.mockClear();
     customers.updateMany.mockResolvedValueOnce({ count: 0 });
     customers.findUnique.mockResolvedValueOnce({ organizationId: org, syncedAt: new Date(now + 1) });
     await repository.save(org, plan, at);
+    expect(customers.create).not.toHaveBeenCalled();
+    expect(customers.updateMany).toHaveBeenCalledTimes(1);
+    // made a moment ago, with no read or an older one: updated
+    for (const syncedAt of [null, new Date(now - 1)]) {
+      customers.updateMany.mockClear();
+      customers.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+      customers.findUnique.mockResolvedValueOnce({ organizationId: org, syncedAt });
+      await repository.save(org, plan, at);
+      expect(customers.updateMany).toHaveBeenCalledTimes(2);
+    }
     expect(customers.create).not.toHaveBeenCalled();
     // no row yet: a new one
     customers.updateMany.mockResolvedValueOnce({ count: 0 });
@@ -509,7 +535,7 @@ describe('AutumnRepository', () => {
     customers.findMany.mockResolvedValueOnce([{ organizationId: org }]);
     expect(await repository.staleReady(before, at)).toEqual([org]);
     expect(customers.findMany).toHaveBeenCalledWith({
-      where: stale, orderBy: { syncedAt: 'asc' }, take: 10, select: { organizationId: true },
+      where: stale, orderBy: { nextAttemptAt: 'asc' }, take: 10, select: { organizationId: true },
     });
     customers.findUnique.mockResolvedValueOnce({ attempts: 3 });
     expect(await repository.claimStale(org, before, at)).toEqual({ attempts: 3, lease: new Date(now + 120_000) });

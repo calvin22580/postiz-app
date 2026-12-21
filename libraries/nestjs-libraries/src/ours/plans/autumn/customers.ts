@@ -9,7 +9,7 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { autumnMode } from '../plans.config';
 import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
-import { AutumnRepository } from './autumn.repository';
+import { AutumnRepository, RECHECK_AFTER } from './autumn.repository';
 import { AutumnOutbox } from './outbox';
 
 export type AutumnPlanState = {
@@ -60,7 +60,6 @@ export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPla
 }
 
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
 
 @Injectable()
 export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy {
@@ -107,7 +106,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // doesn't hold up the sweep.
   private async recheck() {
     try {
-      const before = new Date(Date.now() - DAY);
+      const before = new Date(Date.now() - RECHECK_AFTER);
       for (const organizationId of await this.repository.staleReady(before, new Date())) {
         const claim = await this.repository.claimStale(organizationId, before, new Date());
         if (!claim) continue;
