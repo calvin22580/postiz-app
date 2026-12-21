@@ -90,7 +90,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 
 | File | Since | Last changed | What our patch does |
 |------|-------|--------------|---------------------|
-| `libraries/react-shared-libraries/src/helpers/variable.context.tsx` | 12/12/2026 | 12/12/2026 | Three optional yes/no fields: `googleLoginHidden`, `registrationClosed`, `publicTrials`. A layout that doesn't pass them gets upstream's behaviour. |
+| `libraries/react-shared-libraries/src/helpers/variable.context.tsx` | 12/12/2026 | 21/12/2026 | Four optional yes/no fields: `googleLoginHidden`, `registrationClosed`, `publicTrials` and `aiHelper` (upstream's OpenAI helpers can answer). A layout that doesn't pass the first three gets upstream's behaviour; one that doesn't pass `aiHelper` hides those helpers. |
 
 ### Frontend (`apps/frontend`)
 
@@ -102,7 +102,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `apps/frontend/public/favicon.png` | 15/11/2026 | 11/12/2026 | Asset swap: our brand mark (same name and size). |
 | `apps/frontend/public/postiz.svg` | 15/11/2026 | 11/12/2026 | Asset swap: our brand mark, with an OURS comment inside the SVG. |
 | `apps/frontend/src/proxy.ts` | 16/11/2026 | 19/12/2026 | `keepMode` writes the light/dark choice to upstream's `mode` cookie. Signed-out Checkout and AI assistant returns go through login with only a fixed return path (`checkoutLogin`, `assistantsLogin`). Typed addresses of hidden upstream screens redirect to ours (`hiddenScreenRedirect`). |
-| `apps/frontend/src/app/(app)/layout.tsx` | 15/11/2026 | 12/12/2026 | `<BrandStyle />` in `<head>`, the body's mode from the `mode` cookie (light by default) instead of a fixed `dark`, and three yes/no props on `<VariableContextComponent>` from `ours/sign-in/sign.in.config.ts`. |
+| `apps/frontend/src/app/(app)/layout.tsx` | 15/11/2026 | 21/12/2026 | `<BrandStyle />` in `<head>`, the body's mode from the `mode` cookie (light by default) instead of a fixed `dark`, three yes/no props on `<VariableContextComponent>` from `ours/sign-in/sign.in.config.ts`, and `aiHelper` from our `openAiHelpersOn()` (`OPENAI_API_KEY` set). |
 | `apps/frontend/src/app/(app)/(preview)/p/[id]/page.tsx` | 20/11/2026 | 21/11/2026 | `<LogoTextComponent />` (our wordmark) in place of the Postiz logo and inline wordmark, and `<SandboxPreviewMarker />` above the post. The unused `SafeImage` import is left in place. |
 | `apps/frontend/src/app/(app)/auth/layout.tsx` | 15/11/2026 | 10/12/2026 | `<OursAuthPanel />` in place of upstream's user-count claim and testimonials, `<OursAuthLinks />` on phones, and a `dark contents` wrapper so the dark-only sign-in screens stay dark. |
 | `apps/frontend/src/app/(app)/auth/page.tsx` | 10/12/2026 | 12/12/2026 | `<OursRegistrationClosed />` under "Registration is disabled", and `<TrialRegistration />` when public trials are on. |
@@ -119,13 +119,15 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `apps/frontend/src/components/launches/calendar.tsx` | 21/11/2026 | 17/12/2026 | Sandbox badge on rows, the verified assistant draft highlighted in the day view, assistant cards kept out of drag and drop and the public preview, a reschedule that waits for the server, and deletions confirmed per Calendar root (`deleteCalendarPosts`). |
 | `apps/frontend/src/components/launches/helpers/isuscitizen.utils.tsx` | 15/11/2026 | 15/11/2026 | `defaultClock()` in the fallback chain: 24-hour clock from our default locale. |
 | `apps/frontend/src/components/launches/helpers/use.integration.list.tsx` | 15/12/2026 | 15/12/2026 | The list path goes through `reviewListPath` (no scope repair while reviewing). |
+| `apps/frontend/src/components/launches/polonto.tsx` | 21/12/2026 | 21/12/2026 | The design tool's "AI Img" tab also needs `useAiHelper()` (our `ai/ai.helper.tsx`), so it is left out without `OPENAI_API_KEY`. |
 | `apps/frontend/src/components/layout/continue.provider.tsx` | 15/12/2026 | 15/12/2026 | The same `reviewListPath` as above. |
 | `apps/frontend/src/components/layout/layout.context.tsx` | 18/11/2026 | 16/12/2026 | `showChannelLimit` explains a refused connection before upstream follows a missing link, and the `business-profile` onboarding signal opens Calendar channel setup. |
 | `apps/frontend/src/components/layout/set.timezone.tsx` | 15/11/2026 | 15/11/2026 | Our default time zone (`Europe/London`, `NEXT_PUBLIC_DEFAULT_TIMEZONE`) when the user hasn't picked one; the import also applies our date locale. |
 | `apps/frontend/src/components/layout/settings.component.tsx` | 15/11/2026 | 15/11/2026 | `customerSettingsTabs(arr)` hides the Agents / Dev and Webhooks tabs and Apps shows only Approved Apps, unless `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true`. |
 | `apps/frontend/src/components/layout/top.menu.tsx` | 15/11/2026 | 09/12/2026 | `...useOursFirstMenu(t)` in the first menu, and both menus through `customerMenu()` (drops Agent, Analytics, Affiliate and Billing unless developer tools are shown). |
+| `apps/frontend/src/components/media/media.component.tsx` | 21/12/2026 | 21/12/2026 | "Generate AI Image" (`<AiImage>`) sits in `<OursIfAiHelper>`, so it is left out without `OPENAI_API_KEY`. "Design Media" and AI video are unchanged. |
 | `apps/frontend/src/components/new-launch/editor.tsx` | 09/12/2026 | 09/12/2026 | The emoji picker's theme reads the `mode` cookie instead of `localStorage`. |
-| `apps/frontend/src/components/new-launch/manage.modal.tsx` | 15/12/2026 | 17/12/2026 | Saves go through `useCalendarSave` (one retry history per open editor, only outstanding channels written, unsaved edits kept), deletions through `deleteCalendarPosts`, and a new post's button reads "Schedule". |
+| `apps/frontend/src/components/new-launch/manage.modal.tsx` | 15/12/2026 | 21/12/2026 | Saves go through `useCalendarSave` (one retry history per open editor, only outstanding channels written, unsaved edits kept), deletions through `deleteCalendarPosts`, a new post's button reads "Schedule", and upstream's chat assistant (`<CopilotPopup>`) sits in `<OursIfAiHelper>`, so it is left out without `OPENAI_API_KEY`. |
 | `apps/frontend/src/components/new-launch/providers/continue-provider/instagram/instagram.continue.tsx` | 19/11/2026 | 19/11/2026 | `/no-picture.jpg` for an account with no profile picture. |
 | `apps/frontend/src/components/new-launch/providers/show.all.providers.tsx` | 15/11/2026 | 10/12/2026 | `...OursProviders` (Sandbox), our TikTok settings panel for `tiktok`, and `<SandboxEditorMarker />` in the shared preview. |
 | `apps/frontend/src/components/new-launch/store.ts` | 15/12/2026 | 15/12/2026 | `repeater` in the initial state, so dismissing the editor clears it. |
