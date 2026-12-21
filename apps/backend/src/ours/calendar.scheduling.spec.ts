@@ -577,7 +577,7 @@ describe('just updating the details of a stored post', () => {
     const app = setup(0, dated(stored('live', 'PUBLISHED'), before), dated(stored('failed', 'ERROR'), before),
       dated(stored('draft', 'DRAFT'), before), dated(stored('queued', 'QUEUE'), before), dated(stored('moved', 'QUEUE'), before));
     const when = past();
-    await app.save(at('update', when, channel('live'), channel('failed', 'b'), channel('draft', 'c')));
+    await app.save(at('update', when, channel('live'), channel('failed'), channel('draft')));
     for (const id of ['live', 'failed', 'draft']) expect(app.rows.get(id)?.publishDate).toEqual(new Date(when));
     expect(app.rows.get('live')?.state).toBe('PUBLISHED');
     // "Update and reschedule" restarts the workflow, so the date moves.
