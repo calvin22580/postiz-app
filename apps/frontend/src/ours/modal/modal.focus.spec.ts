@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 // OURS (2026-12-21): keyboard focus in upstream's modals (QA R01-015), run
 // against upstream's real ModalManager so a change to its markup shows here.
-import { createElement, ReactNode } from 'react';
+import { createElement, ReactNode, useState } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ModalManager, useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { behindModal, modalRoots, moveFocus, tabbable, wrapTarget } from './modal.focus';
+import {
+  DecisionEverywhere,
+  decisionModalEmitter,
+  ModalManager,
+  useModals,
+} from '@gitroom/frontend/components/layout/new-modal';
+import { BottomSheet } from '@gitroom/frontend/components/ui/bottom.sheet.component';
+import { TimeTable } from '@gitroom/frontend/components/launches/time.table';
+import { behindModal, modalRoots, moveFocus, tabbable, topLayer, wrapTarget } from './modal.focus';
 
 const h = createElement;
 let modals: ReturnType<typeof useModals>;
@@ -40,6 +47,7 @@ const tick = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
 afterEach(() => {
   act(() => modals?.closeAll());
+  decisionModalEmitter.removeAllListeners('open');
   cleanup();
   document.body.innerHTML = '';
 });
@@ -126,9 +134,13 @@ describe('tabbable, modalRoots and behindModal', () => {
     expect(document.activeElement).toBe(root);
   });
   it('reads the modal roots after the marker and the page behind them', () => {
-    const wrapper = document.createElement('div');
-    wrapper.innerHTML = '<style></style><span hidden></span><div id="m1"><button></button></div><div id="m2"></div>'
-      + '<div><div id="overlay"><input></div><div class="blurMe" id="page"><button></button></div><a href="/x" id="footer">x</a></div>';
+    const wrapper = document.body.appendChild(document.createElement('div'));
+    wrapper.innerHTML = '<style></style><span hidden></span>'
+      + '<div id="m1" style="position:fixed;z-index:200"><button></button></div>'
+      + '<div id="m2" style="position:fixed;z-index:201"></div>'
+      + '<div><div id="overlay" style="position:fixed;z-index:300"><input></div>'
+      + '<div id="menu" style="position:relative;z-index:100"><button></button></div>'
+      + '<div class="blurMe" id="page"><button></button></div><a href="/x" id="footer">x</a></div>';
     const marker = wrapper.querySelector('span')!;
     expect(modalRoots(marker, 2).map(el => el.id)).toEqual(['m1', 'm2']);
     const [m1, m2] = modalRoots(marker, 2);
@@ -138,9 +150,19 @@ describe('tabbable, modalRoots and behindModal', () => {
     expect(behindModal(wrapper, [m1], m2, q('#m1 button'))).toBe(true);
     expect(behindModal(wrapper, [m1], m2, m2)).toBe(false);
     expect(behindModal(wrapper, [m1], m2, portal)).toBe(false);
-    // not known to be behind: an overlay or other element outside the blurred page
+    // the page outside .blurMe (a header, our footer, a layout without it)
+    expect(behindModal(wrapper, [m1], m2, q('#footer'))).toBe(true);
+    expect(behindModal(wrapper, [m1], m2, q('#menu button'))).toBe(true);
+    // shown above the modal: an overlay with a higher z-index
     expect(behindModal(wrapper, [m1], m2, q('#overlay input'))).toBe(false);
-    expect(behindModal(wrapper, [m1], m2, q('#footer'))).toBe(false);
+  });
+  it('finds the last open aria-modal sheet inside a modal, or the modal itself', () => {
+    const root = document.body.appendChild(document.createElement('div'));
+    root.innerHTML = '<button></button><div aria-modal="true" id="a" style="display:none"></div>'
+      + '<div aria-modal="true" id="b"></div>';
+    expect(topLayer(root).id).toBe('b');
+    root.querySelector('#b')!.remove();
+    expect(topLayer(root)).toBe(root);
   });
 });
 
@@ -196,9 +218,62 @@ describe('OursModalFocus in the modal manager', () => {
     fireEvent.click(byId('overlay-save'));
     await tick();
     expect(active().id).toBe('overlay-save');
+  });
+
+  it('pulls focus back from page chrome outside .blurMe, such as the footer', async () => {
+    page();
+    open('editor', buttons('first', 'last'));
+    byId('first').focus();
     byId('footer').focus();
     await tick();
-    expect(active().id).toBe('footer');
+    expect(active().id).toBe('first');
+    tab(true);
+    expect(active().id).toBe('last');
+    byId('footer').focus();
+    expect(fireEvent.keyDown(active(), { key: 'Tab', code: 'Tab' })).toBe(false);
+    expect(active().id).toBe('first');
+  });
+
+  it('works on a layout with no .blurMe at all', async () => {
+    render(h(ModalManager, null, h(Grab), h('a', { id: 'logo', href: '/' }, 'Logo')));
+    byId('create').focus();
+    open('editor', buttons('first'));
+    byId('logo').focus();
+    await tick();
+    expect(active()).toBe(dialogs()[0]);
+  });
+
+  // a press that never ends with a release must not switch the guard off
+  for (const [name, press, end] of [
+    ['a cancelled touch (a scroll)', 'touchStart', 'touchCancel'],
+    ['a drag', 'mouseDown', 'dragEnd'],
+  ] as const) {
+    it(`guards again after ${name}`, async () => {
+      page();
+      open('editor', buttons('first'));
+      byId('first').focus();
+      fireEvent[press](byId('first'));
+      fireEvent[end](byId('first'));
+      byId('source').focus();
+      await tick();
+      expect(active().id).toBe('first');
+    });
+  }
+
+  it('guards again after the window loses focus or a key is pressed mid-press', async () => {
+    page();
+    open('editor', buttons('first'));
+    byId('first').focus();
+    fireEvent.mouseDown(byId('first'));
+    fireEvent.blur(window);
+    byId('source').focus();
+    await tick();
+    expect(active().id).toBe('first');
+    fireEvent.mouseDown(byId('first'));
+    fireEvent.keyDown(active(), { key: 'Shift', code: 'ShiftLeft' });
+    byId('source').focus();
+    await tick();
+    expect(active().id).toBe('first');
   });
 
   it('never pulls focus that a mouse press caused', async () => {
@@ -352,5 +427,74 @@ describe('OursModalFocus in the modal manager', () => {
     await act(async () => escape());
     expect(dialogs()).toHaveLength(0);
     expect(active().id).toBe('create');
+  });
+  // Like the editor on a phone: a bottom sheet opens inside the modal.
+  const EditorWithSheet = () => {
+    const [sheet, setSheet] = useState(false);
+    return h('div', null,
+      h('button', { id: 'post' }, 'Post'),
+      h('button', { id: 'cog', onClick: () => setSheet(true) }, 'Settings'),
+      sheet && h(BottomSheet, { title: 'Settings', onClose: () => setSheet(false) },
+        h('button', { id: 'tags' }, 'Add Tag'), h('button', { id: 'repeat' }, 'Repeat Post')));
+  };
+  const sheet = () => document.querySelector<HTMLElement>('[aria-label="Settings"]');
+
+  it('makes a bottom sheet inside a modal the top layer for focus', async () => {
+    page();
+    open('editor', h(EditorWithSheet), { askClose: true });
+    await act(async () => fireEvent.click(byId('cog')));
+    await tick();
+    expect(sheet()?.getAttribute('role')).toBe('dialog');
+    expect(active()).toBe(sheet());
+    tab();
+    expect(active().id).toBe('tags');
+    byId('repeat').focus();
+    tab();
+    expect(active().id).toBe('tags');
+    tab(true);
+    expect(active().id).toBe('repeat');
+    // the editor behind the sheet
+    byId('post').focus();
+    await tick();
+    expect(active().id).toBe('repeat');
+  });
+
+  it('closes just the sheet on Escape, then returns focus to the modal', async () => {
+    page();
+    open('editor', h(EditorWithSheet), { askClose: true });
+    byId('cog').focus();
+    await act(async () => fireEvent.click(byId('cog')));
+    await tick();
+    tab();
+    await act(async () => escape());
+    await tick();
+    expect(sheet()).toBeNull();
+    expect(dialogs()).toHaveLength(1);
+    expect(document.body.textContent).not.toContain('Are you sure');
+    expect(active().id).toBe('cog');
+    // with the sheet gone, Escape is the modal's again
+    await act(async () => escape());
+    expect(document.body.textContent).toContain('Are you sure you want to close this modal?');
+  });
+
+  it('asks once when Escape is pressed in Edit Time Slots', async () => {
+    render(h(ModalManager, null, h(DecisionEverywhere), h(Grab)));
+    open('slots', h(TimeTable, { integration: { id: 'i1', time: [{ time: 540 }] } as any, mutate: () => undefined }), {
+      askClose: true,
+      closeOnEscape: false,
+    });
+    await act(async () => escape());
+    expect(dialogs()).toHaveLength(2);
+    expect(document.body.textContent).not.toContain('Are you sure you want to close the window?');
+  });
+
+  it('names each time slot delete button with its time', () => {
+    render(h(ModalManager, null, h(Grab)));
+    open('slots', h(TimeTable, { integration: { id: 'i1', time: [{ time: 540 }] } as any, mutate: () => undefined }));
+    const del = dialogs()[0].querySelector<HTMLButtonElement>('button[aria-label^="Delete "]')!;
+    const time = del.parentElement!.textContent!.trim();
+    expect(time).toMatch(/^\d\d:\d\d$/);
+    expect(del.getAttribute('aria-label')).toBe(`Delete ${time}`);
+    expect(del.className).toContain('focus-visible:opacity-100');
   });
 });

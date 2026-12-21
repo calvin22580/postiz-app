@@ -10,13 +10,19 @@
 // it when the modal opened. Escape is left to upstream: its modal asks
 // "Are you sure?" first wherever closing could lose work.
 //
+// A sheet that opens inside the topmost modal and marks itself aria-modal
+// (upstream's phone bottom sheets, through `oursSheetProps`) is the top layer
+// while it is open: focus moves into it, Tab wraps inside it, Escape closes
+// just the sheet, and focus goes back into the modal when it closes.
+//
 // Focus is only ever pulled back from places we know are behind the topmost
-// modal: a modal underneath it, or the page upstream blurs while a modal is
-// open (its `.blurMe` areas, which upstream also makes unclickable). Anything
-// else (pickers and menus rendered at the end of <body>, upstream's own
-// overlays such as the LinkedIn company picker or media settings, toasts) is
-// left alone, and so is any focus that a mouse or touch press caused, so
-// mouse behaviour is the same as upstream's.
+// layer: the rest of the modal under an open sheet, a modal underneath it, or
+// the page inside the modal manager. Anything shown above the modal is left
+// alone (positioned with a higher z-index, such as upstream's LinkedIn
+// company picker, media settings or toasts), and so is anything rendered
+// outside the modal manager (pickers and menus at the end of <body>) and any
+// focus that a mouse or touch press caused, so mouse behaviour is the same as
+// upstream's.
 import { useLayoutEffect, useRef } from 'react';
 
 const focusable = [
@@ -130,9 +136,27 @@ export const modalRoots = (marker: Element, count: number): HTMLElement[] => {
   return roots;
 };
 
+const zIndex = (el: Element) => {
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+  const z = parseInt(style?.zIndex ?? '', 10);
+  return style && style.position !== 'static' && !isNaN(z) ? z : null;
+};
+
+// True when `el` sits in something positioned above the topmost modal (a
+// higher z-index between it and the modal manager's wrapper).
+const aboveModal = (wrapper: Element, top: Element, el: Element) => {
+  const topZ = zIndex(top) ?? 0;
+  for (let at: Element | null = el; at && at !== wrapper; at = at.parentElement) {
+    const z = zIndex(at);
+    if (z !== null && z > topZ) return true;
+  }
+  return false;
+};
+
 // True only when `target` is known to be behind the topmost modal: inside a
-// modal underneath it, or inside the page upstream blurs (`.blurMe`) within
-// the modal manager's wrapper. Anything else is not ours to move.
+// modal underneath it, or inside the modal manager's wrapper (the page,
+// blurred or not, with its header and footer) and not in something positioned
+// above the modal. Anything outside the wrapper is not ours to move.
 export const behindModal = (
   wrapper: Element | null,
   lower: Element[],
@@ -144,9 +168,41 @@ export const behindModal = (
   }
   if (lower.some((root) => root.contains(target))) return true;
   const el = target instanceof Element ? target : target.parentElement;
-  const page = el?.closest('.blurMe');
-  return !!page && wrapper.contains(page);
+  if (!el) return false;
+  const page = el.closest('.blurMe');
+  if (page && wrapper.contains(page)) return true;
+  return !aboveModal(wrapper, top, el);
 };
+
+// The layer Tab stays in: the last open sheet inside the modal that marks
+// itself aria-modal, or the modal itself.
+export const topLayer = (root: HTMLElement): HTMLElement => {
+  const visible = visibility();
+  const sheets = Array.from(
+    root.querySelectorAll<HTMLElement>('[aria-modal="true"]')
+  ).filter((el) => visible(el));
+  return sheets[sheets.length - 1] ?? root;
+};
+
+// For upstream's bottom sheet (components/ui/bottom.sheet.component.tsx): a
+// named dialog that takes focus, and Escape closes just the sheet, before the
+// modal underneath sees the key.
+export const oursSheetProps = (title: string, onClose: () => void) => ({
+  role: 'dialog',
+  'aria-modal': true,
+  'aria-label': title,
+  tabIndex: -1,
+  style: { outline: 'none' },
+  onKeyDown: (event: {
+    key: string;
+    defaultPrevented: boolean;
+    stopPropagation: () => void;
+  }) => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    event.stopPropagation();
+    onClose();
+  },
+});
 
 const focusOn = (el: HTMLElement | null | undefined) => {
   if (!el?.isConnected) return false;
@@ -170,6 +226,7 @@ export const moveFocus = (
 };
 
 type Open = { root: HTMLElement; opener: HTMLElement | null };
+type Sheet = { layer: HTMLElement; opener: HTMLElement | null };
 
 export const OursModalFocus = ({ count }: { count: number }) => {
   const marker = useRef<HTMLSpanElement>(null);
@@ -179,19 +236,59 @@ export const OursModalFocus = ({ count }: { count: number }) => {
   // children (an autoFocus field, say) can take it.
   const before = useRef<Element | null>(null);
   before.current = typeof document === 'undefined' ? null : document.activeElement;
+  // The open sheet inside each modal, and the modal being watched for them.
+  const sheets = useRef(new WeakMap<HTMLElement, Sheet>());
+  const watched = useRef<{ root: HTMLElement; observer: MutationObserver } | null>(null);
 
   const top = () => open.current[open.current.length - 1]?.root;
+  const layer = () => {
+    const root = top();
+    return root && topLayer(root);
+  };
   const lower = () => open.current.slice(0, -1).map((m) => m.root);
   const wrapper = () => marker.current?.parentElement ?? null;
   const behind = (target: Node | null) => {
     const root = top();
-    return !!root && behindModal(wrapper(), lower(), root, target);
+    if (!root || !target) return false;
+    const now = topLayer(root);
+    // the rest of the modal, under an open sheet
+    if (now !== root && root.contains(target) && !now.contains(target)) return true;
+    return behindModal(wrapper(), lower(), root, target);
   };
 
-  const focusTop = () => {
+  const focusLayer = (el: HTMLElement | undefined) => {
+    if (!el) return;
+    focusOn(lastInside.current.get(el)) || focusOn(el);
+  };
+  const focusTop = () => focusLayer(layer());
+
+  // A sheet opened or closed inside the topmost modal.
+  const checkSheet = () => {
     const root = top();
     if (!root) return;
-    focusOn(lastInside.current.get(root)) || focusOn(root);
+    const doc = root.ownerDocument;
+    const now = topLayer(root);
+    const was = sheets.current.get(root);
+    if ((was?.layer ?? root) === now) return;
+    const current = doc.activeElement as HTMLElement | null;
+    if (now !== root) {
+      if (!now.hasAttribute('tabindex')) now.tabIndex = -1;
+      sheets.current.set(root, {
+        layer: now,
+        opener: was ? was.opener : current,
+      });
+      if (!now.contains(current)) focusOn(now);
+      return;
+    }
+    sheets.current.delete(root);
+    const lost =
+      !current ||
+      current === doc.body ||
+      !current.isConnected ||
+      behind(current);
+    if (!lost) return;
+    const back = was?.opener;
+    if (!(back && root.contains(back) && focusOn(back))) focusTop();
   };
 
   // Track the open modals after every render of the list.
@@ -242,7 +339,18 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       .map((r) => kept.find((m) => m.root === r))
       .filter((m): m is Open => !!m);
 
+    // watch the topmost modal for sheets opening and closing inside it
     const root = top();
+    if (watched.current?.root !== root) {
+      watched.current?.observer.disconnect();
+      watched.current = null;
+      const Observer = doc.defaultView?.MutationObserver;
+      if (root && Observer) {
+        const observer = new Observer(checkSheet);
+        observer.observe(root, { childList: true, subtree: true });
+        watched.current = { root, observer };
+      }
+    }
     if (!root) return;
     const current = doc.activeElement;
     if (added.length) {
@@ -265,6 +373,8 @@ export const OursModalFocus = ({ count }: { count: number }) => {
   // On unmount (the last modal closed) give focus back to the first opener.
   useLayoutEffect(() => {
     return () => {
+      watched.current?.observer.disconnect();
+      watched.current = null;
       const first = open.current[0];
       const doc = first?.root.ownerDocument;
       const current = doc?.activeElement;
@@ -292,17 +402,23 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       timers.add(id);
     };
 
-    // A mouse or touch press, until the click it causes has been handled.
+    // A mouse or touch press, until the click it causes has been handled. It
+    // also ends when the press is cancelled (a touch scroll, a drag), when the
+    // window loses focus (released outside it, a context menu), and at the
+    // next key press, so it can never stay on and switch the guard off.
     let pressing = false;
     const onPress = () => {
       pressing = true;
     };
     const onRelease = () => later(() => (pressing = false));
+    const onCancel = () => {
+      pressing = false;
+    };
     // The direction of a Tab press the browser is moving focus for.
     let tabbing: boolean | null = null;
 
     const onFocusIn = (event: FocusEvent) => {
-      const root = top();
+      const root = layer();
       const target = event.target as HTMLElement;
       if (!root) return;
       if (root.contains(target)) {
@@ -315,7 +431,7 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       // Checked after the current event, so a modal that focuses the one
       // below and then closes (inserting a signature) is not fought over.
       later(() => {
-        const now = top();
+        const now = layer();
         if (!now || doc.activeElement !== target || !behind(target)) return;
         if (backwards === null) return focusTop();
         const items = tabbable(now);
@@ -325,11 +441,12 @@ export const OursModalFocus = ({ count }: { count: number }) => {
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      const root = top();
+      pressing = false;
+      const root = layer();
       if (event.key !== 'Tab' || event.defaultPrevented || !root) return;
       const active = doc.activeElement;
-      // only from the modal itself, from nowhere, or from behind it; a picker,
-      // menu or overlay elsewhere handles its own Tab
+      // only from the top layer itself, from nowhere, or from behind it; a
+      // picker, menu or overlay elsewhere handles its own Tab
       if (active && active !== doc.body && !root.contains(active) && !behind(active)) {
         return;
       }
@@ -349,9 +466,13 @@ export const OursModalFocus = ({ count }: { count: number }) => {
     doc.addEventListener('touchstart', onPress, true);
     doc.addEventListener('mouseup', onRelease, true);
     doc.addEventListener('touchend', onRelease, true);
+    doc.addEventListener('touchcancel', onCancel, true);
+    doc.addEventListener('dragend', onCancel, true);
+    view?.addEventListener('blur', onCancel);
     if (view && 'PointerEvent' in view) {
       doc.addEventListener('pointerdown', onPress, true);
       doc.addEventListener('pointerup', onRelease, true);
+      doc.addEventListener('pointercancel', onCancel, true);
     }
     return () => {
       timers.forEach(clearTimeout);
@@ -361,8 +482,12 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       doc.removeEventListener('touchstart', onPress, true);
       doc.removeEventListener('mouseup', onRelease, true);
       doc.removeEventListener('touchend', onRelease, true);
+      doc.removeEventListener('touchcancel', onCancel, true);
+      doc.removeEventListener('dragend', onCancel, true);
+      view?.removeEventListener('blur', onCancel);
       doc.removeEventListener('pointerdown', onPress, true);
       doc.removeEventListener('pointerup', onRelease, true);
+      doc.removeEventListener('pointercancel', onCancel, true);
     };
   }, [count]);
 

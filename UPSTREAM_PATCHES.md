@@ -119,6 +119,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `apps/frontend/src/components/launches/calendar.tsx` | 21/11/2026 | 17/12/2026 | Sandbox badge on rows, the verified assistant draft highlighted in the day view, assistant cards kept out of drag and drop and the public preview, a reschedule that waits for the server, and deletions confirmed per Calendar root (`deleteCalendarPosts`). |
 | `apps/frontend/src/components/launches/helpers/isuscitizen.utils.tsx` | 15/11/2026 | 15/11/2026 | `defaultClock()` in the fallback chain: 24-hour clock from our default locale. |
 | `apps/frontend/src/components/launches/helpers/use.integration.list.tsx` | 15/12/2026 | 15/12/2026 | The list path goes through `reviewListPath` (no scope repair while reviewing). |
+| `apps/frontend/src/components/launches/time.table.tsx` | 21/12/2026 | 21/12/2026 | Its own Escape listener is removed, so one Escape asks once (the modal's `askClose` confirmation) instead of stacking two; each slot's delete button is named ("Delete 09:00") and shows when it has keyboard focus. |
 | `apps/frontend/src/components/layout/continue.provider.tsx` | 15/12/2026 | 15/12/2026 | The same `reviewListPath` as above. |
 | `apps/frontend/src/components/layout/layout.context.tsx` | 18/11/2026 | 16/12/2026 | `showChannelLimit` explains a refused connection before upstream follows a missing link, and the `business-profile` onboarding signal opens Calendar channel setup. |
 | `apps/frontend/src/components/layout/new-modal.tsx` | 21/12/2026 | 21/12/2026 | `<OursModalFocus />` before the open modals (import plus one line): focus moves into a modal when it opens, Tab stays in the topmost one, and focus returns to the opener on close (`ours/modal/modal.focus.tsx`). Upstream's Escape and "Are you sure?" handling are unchanged. |
@@ -137,6 +138,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `apps/frontend/src/components/preview/render.preview.date.tsx` | 20/11/2026 | 20/11/2026 | Publication date in locale formats (`'L LT'`) instead of a US format. |
 | `apps/frontend/src/components/settings/delete-account.component.tsx` | 12/12/2026 | 19/12/2026 | The deletion check fails closed (`readDeletionInfo`). `useConfirmDeleteAccount` explains a blocked or unchecked deletion instead of confirming it and never promises a cancellation. Settings shows our billing help on a refusal (409 or 503) with a retry that only rechecks. |
 | `apps/frontend/src/components/settings/metric.component.tsx` | 15/11/2026 | 15/11/2026 | The "Automatic" time zone names our default time zone. |
+| `apps/frontend/src/components/ui/bottom.sheet.component.tsx` | 21/12/2026 | 21/12/2026 | `{...oursSheetProps(title, onClose)}` on the sheet (import plus one line): a named `aria-modal` dialog that takes focus, keeps Tab inside it over a modal, and closes on Escape without the modal underneath seeing the key (`ours/modal/modal.focus.tsx`). |
 
 ## Files that cannot carry a marker
 

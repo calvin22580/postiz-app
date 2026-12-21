@@ -5,6 +5,7 @@ import {
   ChevronRightIcon,
   CloseIcon,
 } from '@gitroom/frontend/components/ui/icons';
+import { oursSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): sheets take focus and close on Escape
 
 export const BottomSheetHeader: FC<{
   title: ReactNode;
@@ -61,7 +62,7 @@ export const BottomSheet: FC<{
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[600] flex flex-col justify-end">
+    <div className="fixed inset-0 z-[600] flex flex-col justify-end" {...oursSheetProps(title, onClose)}>{/* OURS (2026-12-21): sheets take focus and close on Escape */}
       <div
         onClick={onClose}
         className="absolute inset-0 bg-popup backdrop-blur-[8px] animate-fadeIn touch-none"
