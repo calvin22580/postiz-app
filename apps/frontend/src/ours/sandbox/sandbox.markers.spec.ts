@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   SandboxCalendarMarker,
-  SandboxChannelMarker,
+  SandboxChannelName,
   SandboxEditorMarker,
 } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 
@@ -29,17 +29,28 @@ describe('SandboxCalendarMarker', () => {
   });
 });
 
-describe('SandboxChannelMarker', () => {
+describe('SandboxChannelName', () => {
   it('labels a Sandbox channel whatever it is called', () => {
-    const marker = html(createElement(SandboxChannelMarker, { identifier: 'sandbox' }));
-    expect(marker).toContain('Test only');
-    expect(marker).toContain('title="Sandbox: test only, never publishes"');
-    expect(marker).toContain('aria-label="Sandbox: test only, never publishes"');
+    const row = html(createElement(SandboxChannelName, { name: 'My shop', identifier: 'sandbox' }));
+    expect(row).toContain('My shop');
+    expect(row).toContain('Test only');
+    expect(row).toContain('title="Sandbox: test only, never publishes"');
+    expect(row).toContain('aria-label="Sandbox: test only, never publishes"');
   });
 
-  it('shows nothing for other channels', () => {
-    expect(html(createElement(SandboxChannelMarker, { identifier: 'facebook' }))).toBe('');
-    expect(html(createElement(SandboxChannelMarker, {}))).toBe('');
+  it('keeps the name on a truncating line of its own above the badge', () => {
+    // Text beside a block child sits in an anonymous box that some browsers
+    // won't put an ellipsis on, so the name gets its own element.
+    const row = html(createElement(SandboxChannelName, { name: 'My shop', identifier: 'sandbox' }));
+    expect(row.startsWith('<div class="truncate">My shop</div><div')).toBe(true);
+    expect(row.indexOf('My shop')).toBeLessThan(row.indexOf('Test only'));
+  });
+
+  it('leaves any other channel as its plain name', () => {
+    expect(html(createElement(SandboxChannelName, { name: 'Harbour Lane', identifier: 'facebook' }))).toBe(
+      'Harbour Lane'
+    );
+    expect(html(createElement(SandboxChannelName, { name: 'Harbour Lane' }))).toBe('Harbour Lane');
   });
 });
 

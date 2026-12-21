@@ -25,16 +25,24 @@ export const SandboxCalendarMarker: FC<{ identifier?: string; display: string }>
     </div>
   ) : null;
 
-// Channel lists (the calendar's channel sidebar and the phone channel
-// picker): a Sandbox channel's name says "Sandbox" until the owner renames it,
-// so the label can't live in the name. A line of its own under the name keeps
-// the name's full width and its ellipsis.
-export const SandboxChannelMarker: FC<{ identifier?: string }> = ({ identifier }) =>
+// Channel lists (the calendar's channel sidebar, the calendar's channel
+// filter and the phone channel picker): a Sandbox channel's name says
+// "Sandbox" until the owner renames it, so the label can't live in the name.
+// Called in place of the bare name. A Sandbox channel gets the name on a
+// truncating line of its own (so it keeps its "…" in every browser) and the
+// badge on the line under it; any other channel's name is the same plain text
+// as before.
+export const SandboxChannelName: FC<{ name: string; identifier?: string }> = ({ name, identifier }) =>
   isSandboxChannel(identifier) ? (
-    <div className="mt-[2px] leading-none" data-testid="sandbox-channel-marker">
-      <SandboxNotice compact label="Test only" title="Sandbox: test only, never publishes" />
-    </div>
-  ) : null;
+    <>
+      <div className="truncate">{name}</div>
+      <div className="mt-[2px] leading-none" data-testid="sandbox-channel-marker">
+        <SandboxNotice compact label="Test only" title="Sandbox: test only, never publishes" />
+      </div>
+    </>
+  ) : (
+    <>{name}</>
+  );
 
 export const SandboxPreviewMarker: FC<{ identifier?: string }> = ({ identifier }) =>
   isSandboxChannel(identifier) ? (
