@@ -30,6 +30,7 @@ import { PerformanceRepository } from '@gitroom/nestjs-libraries/ours/performanc
 import { DirectPostingGuard } from '@gitroom/backend/ours/direct.posting.guard';
 import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
+import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -163,6 +164,12 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: TrialOnlyCheckoutGuard,
+    },
+    // OURS (2026-12-21): upstream's OpenAI helper routes answer 503 without
+    // OPENAI_API_KEY instead of hanging or sending prompts with a dummy key
+    {
+      provide: APP_GUARD,
+      useClass: OpenAiHelpersGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected
