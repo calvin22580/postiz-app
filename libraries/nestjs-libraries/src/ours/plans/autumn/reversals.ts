@@ -5,12 +5,13 @@
 // Each one is traced from the signed event to the charge, its Stripe
 // customer (Autumn tags it with our organisation's id as `autumn_id`) and its
 // invoice, all read fresh, and recorded for a person (ours_billing_review,
-// emailed to OURS_BILLING_REVIEW_EMAIL). After a full refund or a lost
-// dispute of the payment for Standard's current period, Standard is set to
-// end at the close of that period, so the customer isn't charged again, and
-// "Keep my plan" is refused while the entry is open. Nothing here moves
-// money: Autumn's immediate cancel would refund again on top, so ending
-// access sooner is left to the person who reads the review.
+// emailed to OURS_BILLING_REVIEW_EMAIL). After a full refund of the payment
+// for Standard's current period, and as soon as a real dispute opens (not an
+// inquiry) whatever it was for, Standard is set to end at the close of the
+// period, so the customer isn't charged again, and "Keep my plan" is refused
+// while the entry is open. Nothing here moves money: Autumn's immediate
+// cancel would refund again on top, so ending access sooner is left to the
+// person who reads the review (autumn-billing.md, "Ending access by hand").
 import { Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import { autumnMode, stripeKeyUsable, stripeTestKey } from '../plans.config';
@@ -30,7 +31,7 @@ const id = (value: string | { id: string } | null | undefined) => (typeof value 
 const reason = (status: unknown) => (typeof status === 'string' && /^[a-z_]{1,40}$/.test(status) ? status : 'unknown');
 
 export type AutumnReversal = BillingReviewNote & {
-  // a full refund, or a dispute closed as lost: Standard must not renew
+  // a full refund, or a real dispute: Standard must not renew
   stopsRenewal: boolean;
   // the end of the period the invoice paid for (its subscription lines)
   paidThrough?: Date;
@@ -89,11 +90,15 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
     return null;
   }
   // An inquiry (warning_*) takes no money yet. A dispute we won gave it back.
+  // Any other status is a real dispute, open or lost: renewal stops at once.
   const kind = dispute.status === 'won' ? 'dispute-won'
     : String(dispute.status).startsWith('warning_') ? 'dispute-inquiry' : 'dispute';
+  // an inquiry still waiting for an answer can be headed off
+  const advice = dispute.status === 'warning_needs_response' ? 'head-off-dispute' as const
+    : kind === 'dispute' && dispute.reason === 'fraudulent' ? 'end-access-today' as const : undefined;
   return {
     ...about, kind, reference: dispute.id, reason: reason(dispute.status), currency: dispute.currency || charge.currency,
-    amount: dispute.amount, stopsRenewal: dispute.status === 'lost',
+    amount: dispute.amount, stopsRenewal: kind === 'dispute', ...(advice && { advice }),
   };
 }
 
@@ -147,10 +152,11 @@ export class AutumnReversals {
     }
   }
 
-  // Sets Standard to end at the close of the period, when the money was for
-  // Standard's current period and it's still renewing. A payment for an
-  // earlier period, or one that isn't Standard's, leaves the plan alone and
-  // asks a person. False: try again later (a person has been asked too).
+  // Sets Standard to end at the close of the period while it's still
+  // renewing: after a real dispute of any payment, or a full refund of the
+  // payment for Standard's current period. A refund for an earlier period,
+  // or of one that isn't Standard's, leaves the plan alone and asks a
+  // person. False: try again later (a person has been asked too).
   private async stopRenewal(reversal: AutumnReversal, eventId: string) {
     const { orgId, reference } = reversal;
     const review = (kind: BillingReviewNote['kind'], why: string) => this.plans.noteReview(AUTUMN_PROVIDER, {
@@ -165,9 +171,11 @@ export class AutumnReversals {
       await review('renewal-not-stopped', 'cancel-failed');
       return false;
     }
+    const disputed = reversal.kind === 'dispute';
     const invoice = customer.invoices.find((i) => i.stripe_id === reversal.invoiceId);
-    // Not a Standard payment we can find (an add-on, or too old to list).
-    if (!invoice?.plan_ids.includes(STANDARD_PLAN_ID)) {
+    // A refund that isn't of a Standard payment we can find (an add-on, or
+    // too old to list).
+    if (!disputed && !invoice?.plan_ids.includes(STANDARD_PLAN_ID)) {
       await review('unapplied', 'not-a-standard-invoice');
       return true;
     }
@@ -176,11 +184,11 @@ export class AutumnReversals {
     // Already ending, or gone: nothing renews. (A try that timed out may
     // have set it to end: close what that try asked a person.)
     if (!sub || sub.canceled_at != null) return this.stopped(orgId, reference);
-    // Money for an earlier period (or a period we can't read) leaves the
+    // A refund for an earlier period (or a period we can't read) leaves the
     // period being paid for now alone.
-    const current = !!reversal.paidThrough && sub.current_period_end != null &&
+    const current = disputed || (!!reversal.paidThrough && sub.current_period_end != null &&
       (sub.trial_ends_at == null || sub.trial_ends_at <= Date.now()) &&
-      Math.abs(+reversal.paidThrough - sub.current_period_end) <= HOUR;
+      Math.abs(+reversal.paidThrough - sub.current_period_end) <= HOUR);
     if (!current) {
       await review('renewal-not-stopped',
         reversal.paidThrough && sub.current_period_end != null ? 'earlier-period' : 'period-unknown');

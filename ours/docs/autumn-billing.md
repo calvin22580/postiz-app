@@ -120,31 +120,84 @@ date: a second partial refund updates the amount, a dispute's new status
 updates the reason and is emailed again, a dispute lost after its entry was
 closed opens it again, and a won dispute closes the open dispute entry.
 
-After a full refund, or a dispute closed as lost, of the payment for
-Standard's current period (an invoice Autumn lists for Standard whose period
-ends when the plan's current period does, outside a trial), Standard is set to
-end at the close of that period (`cancel_end_of_cycle`), so the customer isn't
-charged again. Nothing here moves money. Autumn's immediate cancel would
-refund the unused part on top of the refund already made, so the customer
-keeps access until the period ends, unless the person who reads the review
-ends it sooner. Until step 7 brings limits to Autumn, there is no automatic
-hold on access. While that review entry is open, "Keep my plan" is refused.
-Stripe's own billing page can still take a cancellation back, so the person
-reviewing checks the plan in Autumn.
+Standard is set to end at the close of its period (`cancel_end_of_cycle`), so
+the customer isn't charged again, after:
+
+- a full refund of the payment for Standard's current period (an invoice
+  Autumn lists for Standard whose period ends when the plan's current period
+  does, outside a trial);
+- a real dispute (a chargeback, not an inquiry) as soon as it opens, whatever
+  payment or month it was for, also during a trial.
+
+Nothing here moves money. Autumn's immediate cancel would refund the unused
+part on top of a refund already made, so the customer keeps access until the
+period ends, unless the person who reads the review ends it sooner (below).
+Until step 7 brings limits to Autumn, there is no automatic hold on access.
+
+While a `refund` entry or a `dispute` entry (open or lost) is open, "Keep my
+plan" is refused. A won dispute closes its entry, so the plan can be kept
+again: the customer presses "Keep my plan" before the period ends, or a
+person does it for them in Autumn's dashboard. Stripe's own billing page can
+still take a cancellation back, so the person reviewing checks the plan in
+Autumn.
+
+Closing an entry by hand lifts that hold. So don't close an open `dispute`
+entry when you send evidence: leave it open until the dispute closes (a win
+closes it by itself) or you have ended access by hand. A dispute lost after
+its entry was closed opens it again.
+
+The review email adds advice for two cases:
+
+- A dispute the bank marked as fraud (`fraudulent`): "end access today", by
+  hand as below.
+- An inquiry waiting for an answer (`warning_needs_response`): recorded only;
+  replying to the bank with evidence, or refunding in full, can stop it
+  becoming a dispute. Other inquiry statuses (`warning_under_review`,
+  `warning_closed`) are recorded without advice.
 
 The other outcomes:
 
 - Already ending, or no plan: nothing more to do.
-- Money for an earlier period: the plan is left alone and a person decides
+- A refund for an earlier period: the plan is left alone and a person decides
   (`renewal-not-stopped`, `earlier-period`, or `period-unknown` when the
-  invoice shows no period).
-- Not an invoice Autumn lists for Standard: a person decides (`unapplied`,
-  `not-a-standard-invoice`).
+  invoice or plan shows no period).
+- A refund not of an invoice Autumn lists for Standard: a person decides
+  (`unapplied`, `not-a-standard-invoice`).
 - Autumn can't be read or won't cancel: a person is asked
   (`renewal-not-stopped`, `cancel-failed`) and Stripe sends the event again.
   A later try that works closes that entry (`stopped-on-retry`).
-- A partial refund, an inquiry, an open dispute and a won one are recorded
-  only.
+- A partial refund, an inquiry and a won dispute are recorded only.
+
+### Ending access by hand
+
+Never use Autumn's "cancel now" (`cancel_immediately`, in the dashboard or
+the API) for this. It refunds the unused part of the period by default, on
+top of any refund or chargeback, and Autumn offers no "no refund" choice for
+it. Turning proration off was checked with Autumn's preview on its test side
+on 21/12/2026: it showed nothing either way, because the test customers were
+all still in their trial with nothing paid. Recheck it during the test-mode
+rehearsal with a paid test customer before relying on it. Until then, end it
+in Stripe, which does offer "no refund". That Autumn then ends the plan
+straight away is also to be confirmed in the rehearsal, with a paid test
+customer.
+
+1. In Stripe's dashboard (the same side, test or live, as the event), open
+   Customers, find the customer by the `cus_…` id in the review entry, and
+   open its Standard subscription.
+2. Choose Cancel subscription, then **Immediately**, then **No refund**. Check
+   the summary shows no refund and no credit before confirming.
+3. In Autumn's dashboard (same side), open the customer whose id is the
+   workspace's organisation id (`organizationId` in the review entry, "Organisation" in the email) and check Standard
+   has ended. The plan screen reads Autumn directly, so it then shows no plan.
+   If Standard is still there, Autumn hasn't ended it: our copy can't fix
+   that, so ask Autumn's support before doing anything else in Autumn.
+4. Close the review entry (`resolvedAt` now, `resolution` saying what you
+   did), as in `stripe-rollout.md`, "Billing review entries".
+
+A workspace still in its free trial without a card has no Stripe
+subscription, and nothing has been paid, so there is nothing to refund.
+There, Autumn's cancel now is safe: its preview on 21/12/2026 showed a total
+of 0 for such a trial.
 
 In Stripe, the webhook endpoint for this side then needs only those four
 events.

@@ -135,9 +135,9 @@ export class AutumnSubscription {
   async resume(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (plan.status !== 'canceling') throw refused('Your plan isn’t set to end.');
-      // set to end after a refund or a lost dispute (autumn/reversals.ts)
+      // set to end after a refund or a dispute (autumn/reversals.ts)
       if (await this.repository.reversalHold(organizationId)) {
-        throw refused('After a refund your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
+        throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
       }
       await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'uncancel');
       return undefined;

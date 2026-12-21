@@ -32,13 +32,15 @@ export class AutumnRepository {
     private reviews: PrismaRepository<'oursBillingReview'>
   ) {}
 
-  // A full refund or a lost dispute still open for review: the plan was set
-  // to end because of it, so it can't simply be kept (autumn/reversals.ts).
+  // A full refund or a dispute (open or lost) still open for review: the
+  // plan was set to end because of it, so it can't simply be kept
+  // (autumn/reversals.ts). A won dispute closes its entry, so the plan can
+  // be kept again.
   async reversalHold(organizationId: string) {
     const count = await this.reviews.model.oursBillingReview.count({
       where: {
         organizationId, paymentProvider: 'autumn', resolvedAt: null,
-        OR: [{ kind: 'refund' }, { kind: 'dispute', reason: 'lost' }],
+        kind: { in: ['refund', 'dispute'] },
       },
     });
     return count > 0;

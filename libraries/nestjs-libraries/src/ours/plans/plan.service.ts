@@ -62,6 +62,13 @@ export const WEBHOOK_READS = 3;
 // OURS (2026-12-18): how long a payment webhook waits for the operator's
 // billing review email to be queued before it carries on without it.
 const REVIEW_EMAIL_TIMEOUT = 10_000;
+// OURS (2026-12-21): fixed wording for BillingReviewNote.advice
+const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = {
+  'end-access-today': 'The bank marked this dispute as fraud. End this workspace’s access today ' +
+    '(ours/docs/autumn-billing.md, “Ending access by hand”).',
+  'head-off-dispute': 'This is an inquiry, not yet a dispute. Replying to the customer’s bank with evidence, ' +
+    'or refunding the payment in full, can stop it becoming one.',
+};
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.
 const logId = (id?: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,255}$/.test(id) ? id : 'unknown';
@@ -961,6 +968,8 @@ export class PlanService {
           to,
           `Billing review needed: ${note.kind}`,
           '<p>A payment needs a person to look at it. Nothing more happens to it by itself.</p>' +
+            // OURS (2026-12-21): advice for Autumn's disputes (autumn/reversals.ts)
+            (note.advice ? `<p><strong>${REVIEW_ADVICE[note.advice]}</strong></p>` : '') +
             `<table>${rows.map(([name, value]) => `<tr><td>${name}</td><td>${value}</td></tr>`).join('')}</table>` +
             '<p>The entry is in ours_billing_review. What each kind means and how to close it is in ' +
             'ours/docs/stripe-rollout.md, under “Billing review entries”.</p>',
