@@ -18,6 +18,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { withSecurityHeaders } from './headers';
+import { containerUrl, isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
 
 // Changed from 'app' on 20/11/2026: a settings-API edit left the 'app'
@@ -78,7 +79,7 @@ export class AppContainer extends DurableObject<Env> {
     headers.set('Host', incoming.host);
     headers.set('X-Forwarded-Proto', 'https');
     headers.set('X-Forwarded-Host', incoming.host);
-    const target = new URL(containerPath(incoming.pathname) + incoming.search, `http://${incoming.host}`);
+    const target = containerUrl(incoming);
     try {
       return await this.ctx.container!
         .getTcpPort(PORT)
@@ -226,18 +227,6 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
   });
 }
 
-// OAuth discovery documents live at the root of the site (RFC 8414, RFC 9728),
-// and so does ChatGPT's domain check file, but the backend that serves them is
-// under /api. The assistant connector
-// (libraries/nestjs-libraries/src/ours/connector) answers them there.
-function containerPath(pathname: string): string {
-  return pathname.startsWith('/.well-known/oauth-authorization-server') ||
-    pathname.startsWith('/.well-known/oauth-protected-resource') ||
-    pathname === '/.well-known/openai-apps-challenge'
-    ? `/api${pathname}`
-    : pathname;
-}
-
 // Any other host on this Worker (the old app.steadylamp.com address) gets a
 // permanent redirect to the same path on FRONTEND_URL. 308 keeps the method.
 function redirectToCanonical(request: Request, env: Env): Response | undefined {
@@ -285,6 +274,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     return withSecurityHeaders(
       redirectToCanonical(request, env) ??
+        (isHiddenPath(request) ? notFound() : undefined) ??
         (await cachedAsset(
           request,
           () => env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request))),

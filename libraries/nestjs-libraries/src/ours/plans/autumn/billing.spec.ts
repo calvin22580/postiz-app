@@ -69,6 +69,12 @@ describe('autumnKey', () => {
     expect(autumnKey().env).toBe('live');
   });
 
+  // OURS (2026-12-21): a test key left in place when the settings say live
+  it('refuses a test key once the settings say live', () => {
+    vi.stubEnv('OURS_AUTUMN_ALLOW_LIVE', 'true');
+    expect(() => autumnKey()).toThrow(AutumnUnavailable);
+  });
+
   it('refuses a missing or malformed key', () => {
     for (const key of ['', 'sk_test_x', 'am_sk_test_', 'am_sk_test_a b']) {
       vi.stubEnv('AUTUMN_SECRET_KEY', key);
