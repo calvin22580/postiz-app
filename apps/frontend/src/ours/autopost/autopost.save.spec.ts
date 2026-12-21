@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // OURS (2026-12-16): exercise the actual create/edit form's save callback.
 import { createElement } from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { AddOrEditWebhook } from '@gitroom/frontend/components/autopost/autopost';
 import { VariableContextComponent } from '@gitroom/react/helpers/variable.context';
@@ -19,7 +19,7 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
 }));
 vi.mock('swr', () => ({ default: () => ({}) }));
 vi.mock('react-hook-form', () => ({
-  FormProvider: () => null,
+  FormProvider: ({ children }: { children: unknown }) => children,
   useForm: (options: typeof fixture.form) => (fixture.form = options, {
     handleSubmit: (save: typeof fixture.save) => { fixture.save = save; },
     register: vi.fn(), watch: vi.fn(), formState: {},
@@ -83,4 +83,20 @@ it.each([[true, true], [false, false], [undefined, false]])(
 it('keeps a saved autopost\'s own choice', () => {
   render(createElement(AddOrEditWebhook, { reload: fixture.reload, data: { id: 'post', generateContent: true } }));
   expect(fixture.form.values.generateContent).toBe(true);
+});
+
+// OURS (2026-12-21): without OPENAI_API_KEY the form leaves out both AI
+// choices and says why, unless a saved autopost already has one at Yes.
+const labels = () => Array.from(document.querySelectorAll('select')).map(s => s.getAttribute('label'));
+it.each([
+  [true, undefined, ['Autogenerate content', 'Generate Picture?'], false],
+  [false, undefined, [], true],
+  [undefined, undefined, [], true],
+  [false, { id: 'post', generateContent: true }, ['Autogenerate content'], false],
+  [false, { id: 'post', generateContent: false, addPicture: true }, ['Generate Picture?'], true],
+])('AI choices with aiHelper=%s and saved %j', (aiHelper, data, shown, note) => {
+  render(createElement(VariableContextComponent, { aiHelper } as never,
+    createElement(AddOrEditWebhook, { reload: fixture.reload, data })));
+  expect(labels().filter(l => /Autogenerate|Picture/.test(l || ''))).toEqual(shown);
+  expect(!!screen.queryByTestId('ours-ai-helper-off')).toBe(note);
 });
