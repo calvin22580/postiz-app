@@ -735,7 +735,7 @@ export const connectorTools = (deps: ConnectorToolDeps): Record<string, ToolRetu
             endDate: calendarTime('End of the window (UTC), for example 2026-08-20T00:00:00. A date alone means the start of that day.'),
           }).refine(
             // an unreadable date already has its own message
-            ({ startDate, endDate }) => !(calendarMoment(startDate) > calendarMoment(endDate)),
+            ({ startDate, endDate }) => !(calendarMoment(String(startDate)) > calendarMoment(String(endDate))),
             { path: ['endDate'], message: 'Use an end that is not before the start.' }
           )
         : undefined;
