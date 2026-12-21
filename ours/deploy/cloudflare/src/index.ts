@@ -32,6 +32,10 @@ const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000;
 const REQUEST_WAIT_MS = 20 * 1000;
 // Install, schema push and three Node apps can take a few minutes on first boot.
 const READY_TIMEOUT_MS = 10 * 60 * 1000;
+// How long a container being replaced may take to finish the posts it is
+// publishing. start.sh gives up after 200 seconds.
+const STOP_TIMEOUT_MS = 4 * 60 * 1000;
+const SIGTERM = 15;
 // Memory is most of the bill. The app uses about 2 GiB (2.5 GiB at most, at
 // start-up), so 3 GiB leaves room (cut from 4 GiB on 11/12/2026). The disk
 // stays at 16 GB because Cloudflare needs it to be at least the image size
@@ -45,6 +49,7 @@ type Env = {
 
 export class AppContainer extends DurableObject<Env> {
   private starting?: Promise<void>;
+  private stopping?: Promise<void>;
   private ready = false;
   // Bumped when a container is replaced, so a start-up check for the old one stops.
   private generation = 0;
@@ -101,10 +106,10 @@ export class AppContainer extends DurableObject<Env> {
     const startedWith = await this.ctx.storage.get<string>('fingerprint');
     if (container.running && startedWith !== current) {
       console.log('New image or settings deployed, replacing the running container');
-      this.ready = false;
-      this.generation++;
-      this.starting = undefined;
-      await container.destroy();
+      this.stopping ??= this.stop(container).finally(() => {
+        this.stopping = undefined;
+      });
+      await this.stopping;
     }
     // Start (or confirm) in the background, so the cron call returns quickly.
     this.ctx.waitUntil(
@@ -112,10 +117,31 @@ export class AppContainer extends DurableObject<Env> {
     );
   }
 
+  // Asks the app to stop and lets posts it is publishing finish. A publish cut
+  // off part-way can't be confirmed, or goes out twice. The old container keeps
+  // serving visitors until it exits.
+  private async stop(container: Container): Promise<void> {
+    this.generation++;
+    this.starting = undefined;
+    container.signal(SIGTERM);
+    await Promise.race([
+      container.monitor().catch(() => undefined),
+      scheduler.wait(STOP_TIMEOUT_MS),
+    ]);
+    this.ready = false;
+    if (container.running) {
+      console.warn('The old container did not stop in time, ending it now');
+      await container.destroy();
+    }
+  }
+
   private ensureReady(): Promise<void> {
     const container = this.ctx.container!;
     if (this.ready && container.running) {
       return Promise.resolve();
+    }
+    if (this.stopping) {
+      return this.stopping.then(() => this.ensureReady());
     }
     if (!this.starting) {
       const generation = this.generation;
@@ -135,13 +161,15 @@ export class AppContainer extends DurableObject<Env> {
     if (!container.running) {
       const image = container.images.base;
       const env = containerEnv(this.env);
+      // Stored first, so a cron call in between never takes the new container
+      // for the old one and stops it.
+      await this.ctx.storage.put('fingerprint', await fingerprint(image, env));
       container.start({
         image,
         instance: INSTANCE,
         enableInternet: true,
         env,
       });
-      await this.ctx.storage.put('fingerprint', await fingerprint(image, env));
       this.watch();
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
