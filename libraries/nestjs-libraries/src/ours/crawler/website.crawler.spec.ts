@@ -20,6 +20,7 @@ import {
   FIXTURE_SITE,
   fixtureFetch,
 } from '@gitroom/nestjs-libraries/ours/profile/__fixtures__/site';
+import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 
 describe('html cleaner', () => {
   const page = cleanHtml(FIXTURE_SITE['/'], `${FIXTURE_ORIGIN}/`);
@@ -134,6 +135,9 @@ describe('page picking and robots.txt', () => {
       ['/exact$', '/exact/', false],
       ['*', '/', true],
       ['/a**$', '/a', true],
+      ['/*.pdf$', '/a.pdf/b.pdf', true],
+      ['/a*b$', '/abxb', true],
+      ['/a*b$', '/abxbc', false],
     ];
     for (const [pattern, path, expected] of cases) {
       expect(robotsPathMatches(pattern, path), `${pattern} ${path}`).toBe(expected);
@@ -254,5 +258,28 @@ describe('website crawler', () => {
       })
     ).rejects.toThrow(/not a public website/);
     expect(fetched.some((u) => u.includes('7f00'))).toBe(false);
+  });
+
+  it('fetches through the SSRF-safe dispatcher unless private addresses are allowed', async () => {
+    const page = '<html><body><h1>Bramble & Bean</h1><p>Coffee in Bristol.</p></body></html>';
+    const fake = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) =>
+      String(url).endsWith('/robots.txt')
+        ? new Response('', { status: 404 })
+        : new Response(page, { status: 200, headers: { 'content-type': 'text/html' } })
+    );
+    try {
+      await new WebsiteCrawler().crawl(new URL('http://93.184.216.34/'), { allowPrivate: false, maxExtraPages: 0 });
+      expect(fake.mock.calls.length).toBeGreaterThan(0);
+      for (const [, init] of fake.mock.calls) {
+        expect((init as { dispatcher?: unknown }).dispatcher).toBe(ssrfSafeDispatcher);
+      }
+      fake.mockClear();
+      await new WebsiteCrawler().crawl(new URL('http://93.184.216.34/'), { allowPrivate: true, maxExtraPages: 0 });
+      for (const [, init] of fake.mock.calls) {
+        expect((init as { dispatcher?: unknown }).dispatcher).toBeUndefined();
+      }
+    } finally {
+      fake.mockRestore();
+    }
   });
 });

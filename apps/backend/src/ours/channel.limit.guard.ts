@@ -52,7 +52,7 @@ export class ChannelLimitGuard implements CanActivate {
     if (request.method === 'POST' && PAGE_SAVE_PATH.test(request.path)) {
       return this.checkPageSave(request);
     }
-    if (FINISHING_PATHS.some((p) => request.path.includes(p))) {
+    if (FINISHING_PATHS.some((p) => request.path.toLowerCase().includes(p))) {
       return true;
     }
     const policies =

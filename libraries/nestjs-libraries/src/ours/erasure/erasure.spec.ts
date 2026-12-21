@@ -287,6 +287,7 @@ describe('erasure sweep', () => {
           'https://media.example.test.elsewhere.test/b.png',
           'https://media.example.test/folder/c.png',
           'https://media.example.test/d.png?v=1',
+          'https://media.example.test/..',
         ] },
         usedElsewhere: ['https://media.example.test/shared.png', 'https://media.example.test/shared-pic.png'],
       });
@@ -304,6 +305,25 @@ describe('erasure sweep', () => {
       delete process.env.STORAGE_PROVIDER;
       delete process.env.CLOUDFLARE_BUCKET_URL;
     }
+  });
+
+  it('with local storage, leaves alone an address with "." or ".." or empty parts', async () => {
+    const { repo } = fakeRepository({
+      orgs: ['o1'],
+      channels: [],
+      files: { o1: [
+        '/uploads/2026/12/20/a.png',
+        '/uploads/2026/12/20/./b.png',
+        '/uploads/x/../2026/12/20/c.png',
+        'http://localhost:4200/uploads//d.png',
+        'http://localhost:4200/uploads/2026/e.png',
+      ] },
+    });
+    await service(repo).sweep();
+    expect(removeFile.mock.calls.map((c) => c[0])).toEqual([
+      '/uploads/2026/12/20/a.png',
+      'http://localhost:4200/uploads/2026/e.png',
+    ]);
   });
 
   it('erases again a channel erased before its name and account id were', async () => {

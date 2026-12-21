@@ -11,8 +11,8 @@ const DEFAULTS: [string, string][] = [
 ];
 
 export function withSecurityHeaders(response: Response): Response {
-  // A WebSocket upgrade must be passed on untouched.
-  if (response.status === 101) return response;
+  // A WebSocket upgrade or other informational answer is passed on untouched.
+  if (response.status < 200 || (response as { webSocket?: unknown }).webSocket) return response;
   const secured = new Response(response.body, response);
   for (const [name, value] of DEFAULTS) {
     if (!secured.headers.has(name)) secured.headers.set(name, value);

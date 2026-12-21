@@ -32,4 +32,17 @@ describe('Worker security headers', () => {
     const upgrade = { status: 101, headers: new Headers() } as unknown as Response;
     expect(withSecurityHeaders(upgrade)).toBe(upgrade);
   });
+
+  it('handles empty answers and keeps every cookie', async () => {
+    for (const status of [204, 304]) {
+      const res = withSecurityHeaders(new Response(null, { status }));
+      expect(res.status).toBe(status);
+      expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    }
+    const headers = new Headers();
+    headers.append('set-cookie', 'auth=a; Path=/');
+    headers.append('set-cookie', 'mode=dark; Path=/');
+    const res = withSecurityHeaders(new Response('ok', { headers }));
+    expect(res.headers.getSetCookie()).toEqual(['auth=a; Path=/', 'mode=dark; Path=/']);
+  });
 });

@@ -281,10 +281,10 @@ function withVisitorAddress(request: Request): Request {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    return redirectToCanonical(request, env) ??
-      withSecurityHeaders(
-        await env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request)))
-      );
+    return withSecurityHeaders(
+      redirectToCanonical(request, env) ??
+        (await env.APP.getByName(INSTANCE_NAME).fetch(withVisitorAddress(withCountry(request))))
+    );
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(env.APP.getByName(INSTANCE_NAME).keepAlive());

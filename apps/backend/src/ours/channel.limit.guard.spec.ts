@@ -79,7 +79,7 @@ describe('ChannelLimitGuard page picker save', () => {
 
   // Express routes ignore letter case and a trailing slash, and so does the guard.
   it('checks the page save and the connection link whatever the URL casing', async () => {
-    for (const path of ['/integrations/PROVIDER/int-1/Connect', '/integrations/provider/int-1/connect/']) {
+    for (const path of ['/integrations/PROVIDER/int-1/Connect', '/integrations/provider/int-1/connect/', '/integrations/PUBLIC/PROVIDER/int-1/Connect/']) {
       const { guard, planService } = makeGuard();
       await guard.canActivate(
         context({ method: 'POST', path, org: { id: 'org-1' }, body: { pages: [{ id: 'a' }, { id: 'b' }] } })

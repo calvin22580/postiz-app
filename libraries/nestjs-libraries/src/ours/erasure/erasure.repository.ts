@@ -17,6 +17,10 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 
 export type ErasureKind = 'organisation' | 'channel';
 
+// The last part of a stored file's address, which is what storage deletes by.
+export const storedFileName = (path: string) =>
+  path.split(/[?#]/)[0].split('/').pop() || '';
+
 // Same hashing upstream uses when it deletes an account
 // (IntegrationRepository.deleteIntegrationsForAccount).
 const hash = (value: string) => createHash('md5').update(value).digest('hex');
@@ -170,43 +174,52 @@ export class ErasureRepository {
   }
 
   // Which of these stored files another organisation still points at, so
-  // erasing one organisation never removes a file someone else uses. Only the
-  // matching paths come back, nothing else from those rows.
+  // erasing one organisation never removes a file someone else uses. Storage
+  // deletes by file name, so a file counts as used when another organisation
+  // has any address ending in the same name (the bucket's older address
+  // included). Only the matching paths come back, nothing else from those rows.
   async filesUsedElsewhere(orgId: string, paths: string[]) {
     const used = new Set<string>();
-    for (let i = 0; i < paths.length; i += 500) {
-      const batch = paths.slice(i, i + 500);
+    const names = [...new Set(paths.map(storedFileName).filter((name) => !!name))];
+    for (let i = 0; i < names.length; i += 100) {
+      const batch = new Set(names.slice(i, i + 100));
+      const endings = (column: string) =>
+        [...batch].map((name) => ({ [column]: { endsWith: '/' + name } }));
       const other = { not: orgId };
       const [media, drafts, clippings, clips, channels] = await Promise.all([
         this._upstream.model.media.findMany({
-          where: { organizationId: other, OR: [{ path: { in: batch } }, { thumbnail: { in: batch } }] },
+          where: { organizationId: other, OR: [...endings('path'), ...endings('thumbnail')] },
           select: { path: true, thumbnail: true },
         }),
         this._ours.model.oursCaptionDraft.findMany({
-          where: { organizationId: other, graphicPath: { in: batch } },
+          where: { organizationId: other, OR: endings('graphicPath') },
           select: { graphicPath: true },
         }),
         this._upstream.model.clipping.findMany({
-          where: { organizationId: other, thumbnail: { in: batch } },
+          where: { organizationId: other, OR: endings('thumbnail') },
           select: { thumbnail: true },
         }),
         this._upstream.model.clippingClip.findMany({
-          where: { clipping: { organizationId: other }, OR: [{ path: { in: batch } }, { thumbnail: { in: batch } }] },
+          where: { clipping: { organizationId: other }, OR: [...endings('path'), ...endings('thumbnail')] },
           select: { path: true, thumbnail: true },
         }),
         this._upstream.model.integration.findMany({
-          where: { organizationId: other, picture: { in: batch } },
+          where: { organizationId: other, OR: endings('picture') },
           select: { picture: true },
         }),
       ]);
-      for (const path of [
-        ...media.flatMap((item) => [item.path, item.thumbnail]),
-        ...drafts.map((draft) => draft.graphicPath),
-        ...clippings.map((clipping) => clipping.thumbnail),
-        ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
-        ...channels.map((channel) => channel.picture),
-      ]) {
-        if (path && batch.includes(path)) {
+      const found = new Set(
+        [
+          ...media.flatMap((item) => [item.path, item.thumbnail]),
+          ...drafts.map((draft) => draft.graphicPath),
+          ...clippings.map((clipping) => clipping.thumbnail),
+          ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
+          ...channels.map((channel) => channel.picture),
+        ].map((path) => (path ? storedFileName(path) : ''))
+      );
+      for (const path of paths) {
+        const name = storedFileName(path);
+        if (batch.has(name) && found.has(name)) {
           used.add(path);
         }
       }

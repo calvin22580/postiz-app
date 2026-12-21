@@ -23,16 +23,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Cloud storage deletes by the last part of the address, so only an address
 // exactly as our bucket hands it out (the bucket, then one file name) is
-// removed; local storage refuses anything outside its folder.
+// removed. Local storage refuses anything outside its folder; inside it, an
+// address with "." or ".." parts or empty parts is left alone.
 export const isOurStoredFile = (path: string) => {
   if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
-    return true;
+    const rest = path.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+    return !rest.includes('//') && !/(^|\/)\.\.?(\/|$)/.test(rest);
   }
   const bucket = (process.env.CLOUDFLARE_BUCKET_URL || '').replace(/\/+$/, '');
+  const name = path.slice(bucket.length + 1);
   return (
     !!bucket &&
     path.startsWith(bucket + '/') &&
-    /^[A-Za-z0-9._-]+$/.test(path.slice(bucket.length + 1))
+    /^[A-Za-z0-9._-]+$/.test(name) &&
+    name !== '.' &&
+    name !== '..'
   );
 };
 

@@ -1,7 +1,7 @@
 // OURS: reads a small business website: the homepage plus up to 10 pages on
 // the same site, respecting robots.txt. Pages come back as cleaned text.
 import { Injectable, Logger } from '@nestjs/common';
-import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
+import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { cleanHtml } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
@@ -121,7 +121,7 @@ export class WebsiteCrawler {
     // Upstream's dispatcher checks the address each connection really uses,
     // so a DNS answer that changes after assertPublicUrl can't reach a
     // private address.
-    const dispatcher = allowPrivate ? undefined : getSsrfSafeDispatcher();
+    const dispatcher = allowPrivate ? undefined : ssrfSafeDispatcher;
     const fetchImpl: FetchLike =
       options.fetchImpl || ((u, i) => fetch(u, { ...i, dispatcher } as RequestInit));
     const progress = async (p: CrawlProgress) => {
