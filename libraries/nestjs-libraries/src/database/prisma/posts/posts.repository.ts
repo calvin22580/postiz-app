@@ -465,7 +465,7 @@ export class PostsRepository {
     ]);
 
     return {
-      posts,
+      posts: posts.map((row) => ({ ...row, error: row.state === State.ERROR ? this.curatedError(row.error, row.integration) : null })), // OURS (2026-12-21): only a failed post's curated reason, as in Month
       total,
       page,
       limit,

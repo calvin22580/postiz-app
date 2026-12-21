@@ -27,7 +27,9 @@ function matches(row: Row, where: Row): boolean {
 }
 
 const org = 'org-a';
-const channel = (organizationId = org) => ({ id: `channel-${organizationId}`, organizationId, deletedAt: null, customerId: null });
+const channel = (organizationId = org) => ({ id: `channel-${organizationId}`, organizationId, deletedAt: null, customerId: null, providerIdentifier: 'bluesky', name: 'Shop' });
+// A workflow failure as Post.error stores it: the provider's own message is curated, the rest is internal.
+const workflowFailure = (type: string, message: string) => JSON.stringify({ cause: { type, failure: { message } }, stack: 'at internal (worker.js:1)' });
 const post = (id: string, state: string, publishDate: string, extra: Row = {}) => ({
   id, state, publishDate: new Date(publishDate), organizationId: org,
   deletedAt: null, parentPostId: null, intervalInDays: null, integration: channel(), ...extra,
@@ -39,10 +41,10 @@ const rows = [
   post('future-draft', 'DRAFT', '2026-12-22T10:00:00Z'),
   post('past-queue', 'QUEUE', '2026-12-20T10:00:00Z'),
   post('future-queue', 'QUEUE', '2026-12-23T10:00:00Z'),
-  post('past-error', 'ERROR', '2026-12-19T10:00:00Z'),
-  post('old-error', 'ERROR', '2026-02-02T10:00:00Z'),
-  post('future-error', 'ERROR', '2026-12-24T10:00:00Z'),
-  post('published', 'PUBLISHED', '2026-12-01T10:00:00Z'),
+  post('past-error', 'ERROR', '2026-12-19T10:00:00Z', { error: 'Channel disabled' }),
+  post('old-error', 'ERROR', '2026-02-02T10:00:00Z', { error: workflowFailure('bad_body', 'Text is too long') }),
+  post('future-error', 'ERROR', '2026-12-24T10:00:00Z', { error: workflowFailure('unknown', 'socket hang up') }),
+  post('published', 'PUBLISHED', '2026-12-01T10:00:00Z', { error: workflowFailure('bad_body', 'Rate limited') }),
   post('deleted-draft', 'DRAFT', '2026-12-20T10:00:00Z', { deletedAt: new Date('2026-12-20T11:00:00Z') }),
   post('other-team-draft', 'DRAFT', '2026-12-20T10:00:00Z', { organizationId: 'org-b', integration: channel('org-b') }),
   post('removed-channel-draft', 'DRAFT', '2026-12-20T10:00:00Z', { integration: { ...channel(), deletedAt: new Date() } }),
@@ -61,7 +63,7 @@ async function list(state: 'all' | 'scheduled' | 'draft' | 'published') {
     } } };
     const repository = new PostsRepository(db as never, db as never, db as never, db as never, db as never, db as never, {} as never);
     const { posts, total } = await repository.getPostsList(org, { state, page: 0, limit: 20 });
-    return { ids: posts.map((p: Row) => p.id).sort(), where, countWhere, total, select };
+    return { ids: posts.map((p: Row) => p.id).sort(), errors: Object.fromEntries(posts.map((p: Row) => [p.id, p.error])), where, countWhere, total, select };
   } finally {
     vi.useRealTimers();
   }
@@ -84,8 +86,19 @@ describe('Calendar list date window', () => {
     }
   });
 
-  it('returns the failure reason so a failed post shows it as in Month', async () => {
-    expect((await list('all')).select).toMatchObject({ state: true, error: true });
+  it('returns only the curated failure reason of a failed post, as Month does', async () => {
+    const { select, errors } = await list('all');
+    expect(select).toMatchObject({ state: true, error: true });
+    expect(errors['past-error']).toBe("We couldn't post to Bluesky because your Shop channel is disabled.");
+    expect(errors['old-error']).toBe('Text is too long');
+    // Internal failures stay hidden, and the card falls back to its generic text.
+    expect(errors['future-error']).toBeNull();
+    expect(errors['past-draft']).toBeNull();
+    expect(JSON.stringify(errors)).not.toContain('worker.js');
+  });
+
+  it('never returns the error left on a post that later published', async () => {
+    expect((await list('published')).errors).toEqual({ published: null });
   });
 
   it('Scheduled stays upcoming and Published stays every published post', async () => {
