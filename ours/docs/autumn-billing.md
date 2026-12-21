@@ -187,7 +187,7 @@ customer.
 2. Choose Cancel subscription, then **Immediately**, then **No refund**. Check
    the summary shows no refund and no credit before confirming.
 3. In Autumn's dashboard (same side), open the customer whose id is the
-   workspace's organisation id (`orgId` in the review entry) and check Standard
+   workspace's organisation id (`organizationId` in the review entry, "Organisation" in the email) and check Standard
    has ended. The plan screen reads Autumn directly, so it then shows no plan.
    If Standard is still there, Autumn hasn't ended it: our copy can't fix
    that, so ask Autumn's support before doing anything else in Autumn.
