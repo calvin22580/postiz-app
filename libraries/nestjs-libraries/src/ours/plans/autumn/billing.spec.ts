@@ -210,6 +210,7 @@ function fakeRepository() {
     staleReady: vi.fn().mockResolvedValue([]),
     claimStale: vi.fn().mockResolvedValue(lease(1)),
     retryStale: vi.fn().mockResolvedValue(undefined),
+    importReport: vi.fn().mockResolvedValue({ inTrial: 0, trialOver: 0, forAPerson: [], more: false }),
   };
 }
 
@@ -488,7 +489,8 @@ describe('AutumnRepository', () => {
       { model: { oursAutumnCustomer: customers } } as never,
       { model: { oursUsageOutbox: outbox } } as never,
       { model: { organization } } as never,
-      { model: { oursBillingReview: reviews } } as never);
+      { model: { oursBillingReview: reviews } } as never,
+      { model: { oursPlanSubscription: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) } } } as never);
     return { repository, customers, outbox, organization, reviews };
   }
 

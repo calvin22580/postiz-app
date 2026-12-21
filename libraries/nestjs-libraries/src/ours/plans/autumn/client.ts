@@ -14,6 +14,8 @@ export class AutumnUnavailable extends HttpException {
 
 // Plan ids from ours/autumn/catalogue.ts (catalogue.spec.ts checks they match).
 export const STANDARD_PLAN_ID = 'standard';
+// OURS (2026-12-21): Standard's free trial, in days (catalogue TRIAL_DAYS)
+export const STANDARD_TRIAL_DAYS = 14;
 
 const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.
@@ -58,7 +60,7 @@ const customer = z.object({
   balances: z.record(balance),
   // with the same fingerprint, across customers; always asked for, so a
   // reply without it is refused rather than read as "no trial used"
-  trials_used: z.array(z.object({ plan_id: z.string() })),
+  trials_used: z.array(z.object({ plan_id: z.string(), customer_id: z.string().nullish() })),
 });
 export type AutumnCustomer = z.output<typeof customer>;
 
@@ -194,9 +196,16 @@ export const autumn = {
   // Starts a plan. A plan with a no-card trial starts at once; anything
   // that needs paying for returns a payment page instead ("if_required":
   // "never" would charge a saved card without asking).
-  attach(customerId: string, planId: string) {
-    return call('billing.attach', { customer_id: customerId, plan_id: planId, redirect_mode: 'if_required' },
-      z.object({ payment_url: z.string().url().nullish() }));
+  // trialDays: a free trial of that many days instead of the plan's own (a
+  // workspace from before the move keeps the days it had left), still with
+  // no card and billing when it ends, as the plan's own does.
+  attach(customerId: string, planId: string, trialDays?: number) {
+    return call('billing.attach', {
+      customer_id: customerId, plan_id: planId, redirect_mode: 'if_required',
+      ...(trialDays !== undefined && {
+        customize: { free_trial: { duration_length: trialDays, duration_type: 'day', card_required: false, on_end: 'bill' } },
+      }),
+    }, z.object({ payment_url: z.string().url().nullish() }));
   },
 
   // Records usage that already happened. A key Autumn has seen in the last

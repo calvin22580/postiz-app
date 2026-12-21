@@ -79,7 +79,9 @@ export class AutumnSubscription {
 
   // Never throws for Autumn being away: shows the saved copy instead.
   async overview(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
-    let row = await this.repository.find(organizationId);
+    // OURS (2026-12-21): a workspace from before the move is brought in here
+    // too (step 8), with its free trial carried over
+    let row = (await this.repository.find(organizationId)) ?? (await this.repository.importLegacy(organizationId));
     // Just signed up: set it up now rather than at the next sweep.
     if (row?.state === 'pending' && (await this.customers.create(organizationId))) {
       row = await this.repository.find(organizationId);

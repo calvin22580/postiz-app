@@ -4,7 +4,7 @@ Kanosena is moving checkout, plans, free trials and usage to
 [Autumn](https://useautumn.com), with Stripe still taking the money. The plan
 of 20/12/2026 does it in steps, each behind `OURS_BILLING_MODE=autumn`, which
 is off on the live site until the switch. This page describes what exists so
-far (steps 4 to 7). The pricing itself is in `ours/autumn/` (step 3).
+far (steps 4 to 8). The pricing itself is in `ours/autumn/` (step 3).
 
 ## What runs
 
@@ -51,7 +51,8 @@ Changing `JWT_SECRET` changes every fingerprint, so an earlier sign-up
 address could then get a second trial.
 
 Workspaces created another way (owner invites) and existing workspaces get
-their row later in the move (the plan screen, and the import of step 8).
+their row the first time they are used in `autumn` mode (see "Bringing in
+workspaces from before the move").
 
 ## The local copy
 
@@ -211,7 +212,8 @@ In `autumn` mode, a workspace with a row in `ours_autumn_customer` gets its
 access and limits from that row (`PlanService`, `autumnPlan`). Autumn itself
 is never asked on the way, so scheduling, the calendar and connecting
 channels carry on while Autumn can't be reached. A workspace with no row yet
-(made before the move) keeps the plan it had, until the import of step 8.
+gets one the first time its plan is read (the import below), unless it is left
+for a person: then it keeps the plan it had.
 
 | The copy says | New work | Message when refused |
 | --- | --- | --- |
@@ -311,7 +313,39 @@ ends", and without one the customer loses access. A no-card trial has no
 Stripe subscription behind it (checked on the test side, 20/12/2026). Check
 both endings in the rehearsal before going live.
 
+## Bringing in workspaces from before the move
+
+Step 8. There is no one-off migration: in `autumn` mode, the first time a
+workspace's plan is read (any page that checks the plan, or Plan and usage),
+`AutumnRepository.importLegacy` looks at its plan from before the move
+(`ours_plan_subscription`) and adds its row to `ours_autumn_customer`. The
+minute sweep then makes the Autumn customer, as for a new sign-up. A
+workspace nobody uses is never brought in and never billed.
+
+| Plan before the move | What it gets |
+|---|---|
+| None (an owner invite, or never opened) | Standard's own 14-day free trial, with the one-trial-per-address rule |
+| Free trial, still running | Standard with a no-card free trial of the days it had left, rounded up, at most 14. Kept even if the address had another trial, since it was already given (only this workspace's own trial in Autumn counts); the address is recorded so it gets no further one |
+| Free trial, over | No plan (paused, "Choose Standard"). No new trial; the address is recorded |
+| A paid plan, a hosted pilot, any trace of a payment provider (a payment id, a billing decision applied), or an account closure under way | Left for a person. It keeps the plan it had and is named in the start-up report |
+| Closed | Left alone and not reported |
+
+The scheduler sandbox workspace (`OURS_SCHEDULER_AUTUMN*`) is never brought in.
+
+The carried trial's end is stored in `carriedTrialEndsAt` and sent to Autumn
+as a custom free trial (`customize.free_trial`, card not required, bills
+when it ends). Until Autumn has the customer, the row counts as a running
+trial, or as no plan once that end has passed, so nobody waits on the sweep.
+
+**The dry run.** At start-up in `autumn` mode the backend logs one line:
+how many workspaces are still to come in a free trial, how many with the
+trial over, and the ids of any left for a person. It reads at most 5,000
+workspaces and says so if there were more. It changes nothing. Check that line in the first deploy with the switch on, and
+handle anything left for a person before opening sales (at launch there
+should be none: hosted Standard has never been sold).
+
 ## Not yet
 
-Paid AI with Autumn's locks (with the first AI feature for sale) and
-importing existing workspaces (step 8).
+Paid AI with Autumn's locks (with the first AI feature for sale),
+cancelling in Autumn when an account is deleted, and the deploy stages
+(the rest of step 8).
