@@ -2,6 +2,7 @@
 // review accounts retain upstream's catalogue and reconnect behaviour.
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { RESTRICTED_NOTE, restrictedProviders } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import { TrialChannelRepository } from './trial.channel.repository';
 
 const publicChannels = new Set(['facebook', 'instagram', 'tumblr', 'discord']);
@@ -19,6 +20,23 @@ export class TrialChannelService {
     const catalogue = await this.providers.getAllIntegrations();
     if (!restricted) return catalogue;
     return { social: catalogue.social.filter(p => this.allowed(p.identifier)), article: [] };
+  }
+
+  // OURS (2026-12-21): what Add Channel, onboarding and the phone list offer.
+  // A platform still limited by its review (OURS_RESTRICTED_PROVIDERS) says so
+  // on the tile, with the same explanation the assistant connector gives. The
+  // connector reads available() as it is.
+  async offered(orgId: string) {
+    const restricted = restrictedProviders();
+    const catalogue = await this.available(orgId);
+    return {
+      ...catalogue,
+      social: catalogue.social.map(p => restricted.includes(p.identifier) ? {
+        ...p,
+        name: `${p.name} (limited until review)`,
+        toolTip: [RESTRICTED_NOTE, p.toolTip].filter(Boolean).join(' '),
+      } : p),
+    };
   }
 
   // Check both ends of an upstream provider migration, including refreshes.

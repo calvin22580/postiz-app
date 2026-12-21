@@ -2,7 +2,31 @@
 // OURS: our entries in the left menu. Spread into upstream's menu with one
 // logged line in components/layout/top.menu.tsx (called inside upstream's
 // useMenuItem hook, so this is a hook too).
+import { ReactNode } from 'react';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
+
+// The menu rail is 64px wide and upstream's MenuItem cuts a label that does
+// not fit (9-10px text), so our labels stay short enough for 64px of
+// Instrument Sans at 10px ("Weekly posts", the longest, is about 63px; "Plan
+// and usage" was 71px and "Business profile" 74px). The page's own name stays
+// in the header: upstream's Title (components/layout/title.tsx) shows the
+// first entry whose path matches, hidden ones included, so a hidden entry
+// with the full name goes before each shortened one. TopMenu skips hidden
+// entries, as it does for upstream's own.
+const headerTitles = (t: (key: string, fallback: string) => string) => [
+  {
+    name: t('ours_business_profile', 'Business profile'),
+    icon: null as ReactNode,
+    path: '/business-profile',
+    hide: true,
+  },
+  {
+    name: t('ours_plan_usage', 'Plan and usage'),
+    icon: null as ReactNode,
+    path: '/plan',
+    hide: true,
+  },
+];
 
 export const useOursFirstMenu = (
   t: (key: string, fallback: string) => string
@@ -11,8 +35,9 @@ export const useOursFirstMenu = (
   // assistant connector is on
   const { data: connector } = useConnectorStatus();
   return [
+    ...headerTitles(t),
     {
-      name: t('ours_business_profile', 'Business profile'),
+      name: t('ours_menu_business', 'Business'),
       icon: (
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -75,7 +100,7 @@ export const useOursFirstMenu = (
       path: '/results',
     },
     {
-      name: t('ours_plan_usage', 'Plan and usage'),
+      name: t('ours_menu_plan', 'Plan'),
       icon: (
         <svg
           xmlns="http://www.w3.org/2000/svg"
