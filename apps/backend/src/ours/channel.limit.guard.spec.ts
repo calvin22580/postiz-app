@@ -7,6 +7,11 @@ const redis = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
 
 import { ChannelLimitGuard } from './channel.limit.guard';
+import {
+  AuthorizationActions,
+  Sections,
+} from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+
 
 const makeGuard = () => {
   const planService = { assertCanAddChannel: vi.fn().mockResolvedValue(undefined) };
@@ -94,5 +99,18 @@ describe('ChannelLimitGuard page picker save', () => {
       expect(integrations.getConnectLinkOrganization, path).toHaveBeenCalledWith('tok-1');
       expect(planService.assertCanAddChannel, path).toHaveBeenCalledWith('org-3');
     }
+  });
+
+  // Finishing a connection is checked when it starts, whatever the URL casing.
+  it('lets the connection finish whatever the URL casing', async () => {
+    const planService = { assertCanAddChannel: vi.fn().mockResolvedValue(undefined) };
+    const reflector = { get: vi.fn().mockReturnValue([[AuthorizationActions.Create, Sections.CHANNEL]]) };
+    const guard = new ChannelLimitGuard(reflector as any, planService as any, {} as any);
+    for (const path of ['/INTEGRATIONS/SOCIAL-CONNECT/x', '/integrations/Social-Connect/x', '/Integrations/PROVIDER/x']) {
+      await expect(guard.canActivate(context({ method: 'GET', path, org: { id: 'org-1' } })), path).resolves.toBe(true);
+    }
+    expect(planService.assertCanAddChannel).not.toHaveBeenCalled();
+    await guard.canActivate(context({ method: 'GET', path: '/integrations/social/x', org: { id: 'org-1' } }));
+    expect(planService.assertCanAddChannel).toHaveBeenCalledWith('org-1', undefined);
   });
 });

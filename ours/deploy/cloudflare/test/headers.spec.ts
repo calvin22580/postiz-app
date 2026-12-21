@@ -28,6 +28,13 @@ describe('Worker security headers', () => {
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
   });
 
+  it('adds headers to a redirect built with Response.redirect', () => {
+    const res = withSecurityHeaders(Response.redirect('https://app.example.test/x', 308));
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('https://app.example.test/x');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
   it('leaves a WebSocket upgrade or other informational answer untouched', () => {
     for (const answer of [{ status: 101 }, { status: 103 }, { status: 200, webSocket: {} }]) {
       const res = { ...answer, headers: new Headers() } as unknown as Response;
