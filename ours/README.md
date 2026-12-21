@@ -369,7 +369,9 @@ The connector lives in
   channel there (plan channel limits still apply); a platform missing from it
   is not offered to this business. Platforms named in
   `OURS_RESTRICTED_PROVIDERS` (live: `threads,tiktok,linkedin-page`) carry a
-  `restriction` note until their review passes. If the extra channel details
+  `restriction` note until their review passes. Add Channel, onboarding and the
+  phone list show the same platforms as "(limited until review)", with that
+  note as the tile's tooltip (`TrialChannelService.offered`, 21/12/2026). If the extra channel details
   can't be read, the channels still list without them. No tool was added or renamed,
   so existing connections keep working without reconnecting.
 - **Complete calendar previews.** `postsListTool` adds each post's
