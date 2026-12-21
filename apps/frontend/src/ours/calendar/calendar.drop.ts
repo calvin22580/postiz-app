@@ -3,6 +3,7 @@
 // day cells are one hour and keep upstream's slot. Dates stay in the user's
 // time zone because they are set on the cell's own date.
 import type { Dayjs } from 'dayjs';
+import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 
 // the editor opens the current hour ten minutes ahead; the same margin here
 const SOON = 10 * 60 * 1000;
@@ -22,4 +23,31 @@ export function calendarDropDate(cell: Dayjs, display: string, post?: Dayjs, now
   const target = Math.floor((now + SOON) / 60000) * 60000;
   const soon = cell.add(target - cell.valueOf(), 'millisecond');
   return soon.valueOf() < cell.valueOf() ? soon : cell;
+}
+
+type Translate = (key: string, fallback: string) => string;
+
+// Upstream's "already published" question can stay open past a time of day
+// kept above (dropped at 10:04 for 10:05, answered at 10:06). Before the date
+// is sent, a passed time is worked out again and shown for the owner to
+// accept, so a time they haven't seen is never sent. Null when they decline,
+// or when even the new date has passed (the day is over). Week and day
+// cells are upstream's and left alone.
+export async function recheckDropDate(
+  shown: Dayjs, again: () => Dayjs, display: string, t: Translate, now = () => Date.now()
+) {
+  while (display === 'month' && shown.valueOf() <= now()) {
+    const next = again();
+    if (next.valueOf() <= now()) return null;
+    const accepted = await deleteDialog(
+      t('ours_drop_time_passed', 'The time you chose passed while this question was open. Use the new time instead?') +
+        ' ' + next.format('DD/MM/YYYY HH:mm'),
+      t('ours_drop_time_use', 'Use the new time'),
+      t('ours_drop_time_passed_title', 'That time has passed'),
+      t('ours_drop_time_cancel', 'Don’t move it')
+    );
+    if (!accepted) return null;
+    shown = next;
+  }
+  return shown;
 }

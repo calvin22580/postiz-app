@@ -1,7 +1,10 @@
 // OURS (2026-12-21): dragging a post onto a month cell keeps its time of day,
 // in the user's time zone, and never lands in the past.
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { calendarDropDate } from './calendar.drop';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
+import { calendarDropDate, recheckDropDate } from './calendar.drop';
+
+vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: vi.fn() }));
 
 // A machine outside the zones below, so every date here goes through our
 // time zone support rather than the machine's clock.
@@ -145,4 +148,35 @@ it('leaves week and day cells and unknown posts as upstream had them', () => {
   expect(calendarDropDate(hour, 'day', tz.fromUtc('2026-12-24T07:15:00'))).toBe(hour);
   const day = cell('2026-12-25');
   expect(calendarDropDate(day, 'month', undefined)).toBe(day);
+});
+
+// Upstream asks "already published?" first, and the owner can answer late.
+it('shows a kept time that passed during the question again before it is sent', async () => {
+  tz.setUserTimezone('Europe/London');
+  const ask = vi.mocked(deleteDialog).mockReset();
+  const t = (_key: string, fallback: string) => fallback;
+  const day = '2026-12-21';
+  const kept = () => calendarDropDate(cell(day), 'month', tz.fromUtc('2026-12-21T10:05:00'), clock);
+  let clock = Date.parse('2026-12-21T10:04:00Z');
+  const shown = kept();
+  expect(shown.utc().format('HH:mm')).toBe('10:05');
+  // Answered at 10:04:30: still ahead, sent as shown, nothing asked.
+  clock = Date.parse('2026-12-21T10:04:30Z');
+  expect(await recheckDropDate(shown, kept, 'month', t, () => clock)).toBe(shown);
+  // Answered at 10:06: ten minutes from now is offered, and sent once accepted.
+  clock = Date.parse('2026-12-21T10:06:00Z');
+  ask.mockResolvedValueOnce(true);
+  const accepted = await recheckDropDate(shown, kept, 'month', t, () => clock);
+  expect(accepted?.utc().format('HH:mm')).toBe('10:16');
+  expect(ask).toHaveBeenCalledOnce();
+  expect(ask.mock.calls[0][0]).toContain('21/12/2026 10:16');
+  // Declined: nothing is sent.
+  ask.mockResolvedValueOnce(false);
+  expect(await recheckDropDate(shown, kept, 'month', t, () => clock)).toBeNull();
+  // The day itself is over: there is no time left to offer.
+  clock = Date.parse('2026-12-22T00:00:01Z');
+  expect(await recheckDropDate(shown, kept, 'month', t, () => clock)).toBeNull();
+  expect(ask).toHaveBeenCalledTimes(2);
+  // Week and day slots are upstream's: left as they are.
+  expect(await recheckDropDate(shown, kept, 'week', t, () => clock)).toBe(shown);
 });
