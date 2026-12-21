@@ -344,8 +344,57 @@ workspaces and says so if there were more. It changes nothing. Check that line i
 handle anything left for a person before opening sales (at launch there
 should be none: hosted Standard has never been sold).
 
+## Account closure
+
+Step 8. Closing an account (`ours/erasure/account.deletion.ts`, with the
+Autumn part in `ours/plans/autumn/closure.ts`) works as it does for Stripe,
+with Autumn's plan added to each business that would go with the account:
+
+- **A paid plan or an unpaid renewal** (`active` or `past_due` in the local
+  copy) refuses closure, in the preview too: "An organisation you own still
+  has a subscription". The owner chooses "Cancel plan" in Plan and usage
+  first. A plan set to end charges nothing more, so it doesn't stop closure.
+  This check runs in every mode, since Autumn would keep charging a paid
+  plan even with `OURS_BILLING_MODE` switched off.
+- **A free trial** is ended by the closure itself. Once the businesses are
+  held, and before any of upstream's cancellations, every one with a ready
+  Autumn customer is read afresh from Autumn. Then:
+  - a plan paid for since the copy was saved refuses;
+  - anything unexplained (another plan, an add-on, a scheduled plan) refuses
+    with "We couldn't check billing";
+  - otherwise each trial is set to end with its trial
+    (`cancel_end_of_cycle`, never "cancel now"), then read again to be sure.
+
+  Autumn not answering, or the trial not showing as ending, refuses with "We
+  couldn't check billing" and lets the businesses go again. A trial ended
+  this way by a closure that then fails at a later step can be kept again
+  with "Keep my plan".
+- **Before the businesses close**, after upstream's cancellations, Autumn is
+  read once more. A plan started in the meantime refuses closure.
+- **While held or closed**, Plan and usage won't start or keep a plan, or
+  open Stripe's billing page ("This business is being closed..."). Cancelling
+  still works. Starting or keeping a plan first writes a short fence on the
+  copy row (`changingUntil`, two minutes at most, cleared when done), then
+  checks for a closure. The closure takes that row under its lock and
+  refuses with "A payment ... hasn't finished yet" while the fence stands, so
+  the two can't miss each other.
+- **A pending row** (no Autumn customer yet) needs nothing, since it has no
+  card. The sweep sends nothing to Autumn while its business is being closed
+  and tries again later, checking again just before it starts a trial. Once
+  the business has closed, the row is set aside for good (`state` `closed`):
+  out of both sweeps, never overwritten by a read of Autumn, and shown as no
+  plan.
+- **A payment page opened before closure** can still be paid on Stripe. If
+  that happens, the next read of the plan logs "closed business … has a plan
+  (…); a person should check it". Refund it by hand (see "Ending access by
+  hand").
+
+Ending trials and the fresh reads run only in `autumn` mode, since the
+client refuses otherwise. Switching the mode off while businesses have
+Autumn trials with saved cards would skip them, so don't switch off after
+launch without checking those first.
+
 ## Not yet
 
-Paid AI with Autumn's locks (with the first AI feature for sale),
-cancelling in Autumn when an account is deleted, and the deploy stages
-(the rest of step 8).
+Paid AI with Autumn's locks (with the first AI feature for sale) and the
+deploy stages (the rest of step 8).
