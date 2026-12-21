@@ -12,6 +12,7 @@ import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChann
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
 const uncertain = 'Some changes may already be saved. Check before retrying to avoid duplicates.';
+const signedOut = 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again.';
 
 export function useCalendarSave(
   opened: Loaded & { siblings?: Loaded[] },
@@ -182,12 +183,14 @@ export function useCalendarSave(
           for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
         }
         const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
+        // Signed out, a refresh would only fail again and ask the owner again.
+        const away = result.status === 'refused' && result.signedOut;
         const message = result.status === 'earlier'
           ? 'An earlier save went through for ' + names(earlier) + '. Copy any edits and reopen in Calendar to check the wording and status.'
-          : result.message;
+          : away ? signedOut : result.message;
         warn([message, left.length ? 'Still to save — ' + names(left.map(c => c.id)) + '.' : '']
           .filter(Boolean).join(' '), earlier);
-        if (edit.saved.size || edit.uncertain.size) refresh();
+        if ((edit.saved.size || edit.uncertain.size) && !away) refresh();
         return false;
       }
       for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });

@@ -92,12 +92,24 @@ export async function sendChannels(
           return { status: 'earlier', ids } as const;
         }
       }
+      // The server marks a plan limit refusal made before any write, which is
+      // safe to retry for any number of channels (calendar.service.ts).
+      if (response.status === 403 && result?.calendarRefused === true) {
+        return { status: 'refused', message: typeof result.message === 'string' ? result.message : '' } as const;
+      }
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.
-      const refused = channels.length === 1 && [400, 401, 402, 403, 404, 422].includes(response.status);
+      // A 401 comes from the auth middleware, before any channel is written.
+      // The server marks a refusal made before any write (a time that has
+      // passed), which is safe to retry for any number of channels.
+      const signedOut = response.status === 401;
+      const refused = signedOut ||
+        (channels.length === 1 && [400, 402, 403, 404, 422].includes(response.status)) ||
+        (response.status === 400 && result?.calendarRefused === true);
       return {
         status: refused ? 'refused' : 'uncertain',
         message: typeof result?.message === 'string' ? result.message : '',
+        signedOut,
       } as const;
     }
     // A resolved request can return [] instead of the expected receipts.

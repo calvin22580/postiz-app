@@ -11,6 +11,7 @@ import { PublicIntegrationsController } from '@gitroom/backend/public-api/routes
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
 import { TrialChannelService } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service';
+import { RESTRICTED_NOTE } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 
 const redis = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), del: vi.fn() }));
 const verifyJWT = vi.hoisted(() => vi.fn());
@@ -55,7 +56,7 @@ function setup(identifier = 'x') {
     getLinkableSocialsIntegrations: () => providers,
     isHiddenProvider: (id: string) => hidden.has(id),
     getAllIntegrations: async () => ({
-      social: providers.filter(id => !hidden.has(id)).map(identifier => ({ identifier })), article: [] as never[],
+      social: providers.filter(id => !hidden.has(id)).map(identifier => ({ identifier, name: identifier })), article: [] as never[],
     }),
     getMigrationTarget,
     getSocialIntegration: (identifier: string) => ({
@@ -81,7 +82,7 @@ function setup(identifier = 'x') {
   ]);
   redis.get.mockImplementation(async (key: string) => state.get(key));
   return { web, api, callback, enterprise, state, service, store, hidden, getMigrationTarget,
-    generateAuthUrl, authenticate, fetchPageInformation, findUnique };
+    generateAuthUrl, authenticate, fetchPageInformation, findUnique, policy };
 }
 
 // OURS (2026-12-19): upstream v2.30.0 binds a connection to the browser that asked for it.
@@ -90,6 +91,7 @@ const reply = () => ({ cookie: vi.fn() }) as never;
 
 beforeEach(() => {
   vi.stubEnv('OURS_PUBLIC_TRIAL_X', undefined);
+  vi.stubEnv('OURS_RESTRICTED_PROVIDERS', '');
 });
 
 afterEach(() => {
@@ -208,6 +210,51 @@ describe('public trial channel access', () => {
     await expect(f.web.availableChannels(trial)).rejects.toThrow('offline');
     await expect(f.web.getIntegrationUrl('x', '', '', '', '', trial, browser, reply())).rejects.toThrow('offline');
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
+  });
+});
+
+// OURS (2026-12-21): Add Channel, onboarding and the phone list name the
+// platforms a review still limits; the assistant connector's catalogue is unchanged.
+describe('platforms limited until review', () => {
+  const note = RESTRICTED_NOTE;
+
+  it('labels each restricted platform on the tile and explains it in the tooltip', async () => {
+    vi.stubEnv('OURS_RESTRICTED_PROVIDERS', ' threads , tiktok,linkedin-page');
+    const f = setup();
+    const offered = (await f.web.availableChannels(existing)).social;
+    const byId = Object.fromEntries(offered.map(p => [p.identifier, p]));
+    expect(offered.map(p => p.identifier)).toEqual([...approved, ...blocked]);
+    for (const id of ['threads', 'tiktok', 'linkedin-page']) {
+      expect(byId[id]).toMatchObject({ name: `${id} (limited until review)`, toolTip: note });
+    }
+    for (const id of ['facebook', 'x', 'sandbox', 'youtube']) {
+      expect(byId[id]).toEqual({ identifier: id, name: id });
+    }
+    expect((await f.policy.available(existing.id)).social.find(p => p.identifier === 'tiktok'))
+      .toEqual({ identifier: 'tiktok', name: 'tiktok' });
+  });
+
+  it('leaves the catalogue alone when nothing is restricted, and keeps trial workspaces to their four', async () => {
+    vi.stubEnv('OURS_RESTRICTED_PROVIDERS', '');
+    const f = setup();
+    expect((await f.web.availableChannels(existing)).social.every(p => p.name === p.identifier)).toBe(true);
+    vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok,facebook');
+    expect((await f.web.availableChannels(trial)).social.map(p => [p.identifier, p.name])).toEqual([
+      ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['tumblr', 'tumblr'], ['discord', 'discord'],
+    ]);
+  });
+
+  it('keeps a platform\'s own tooltip after the review note', async () => {
+    vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads');
+    const manager = {
+      isHiddenProvider: () => false,
+      getAllIntegrations: async () => ({
+        social: [{ identifier: 'threads', name: 'Threads', toolTip: 'Use your Threads profile.' }], article: [] as never[],
+      }),
+    } as any;
+    const repository = { fromPublicSignup: async () => false } as unknown as TrialChannelRepository;
+    const [threads] = (await new TrialChannelService(repository, manager).offered(existing.id)).social;
+    expect(threads).toEqual({ identifier: 'threads', name: 'Threads (limited until review)', toolTip: `${note} Use your Threads profile.` });
   });
 });
 

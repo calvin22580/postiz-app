@@ -1,15 +1,16 @@
 // OURS: run the signed-in routes, validation, scheduling loop and Prisma
 // repositories. Only the database, providers and background work are fakes.
 import 'reflect-metadata';
+import { HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import type { Organization, State } from '@prisma/client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
-import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { CalendarService, PAST_SCHEDULE_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { allowancePeriod, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
@@ -45,6 +46,7 @@ const body = (type: string, ...posts: ReturnType<typeof channel>[]) =>
 const stored = (id: string, state: State, parentPostId: string | null = null) => ({
   id, organizationId: org.id, state, group: id + '-group', integrationId: 'a', parentPostId, deletedAt: null as Date | null,
   creationMethod: 'WEB', updatedAt: new Date(0), integration: { providerIdentifier: 'sandbox' }, batchId: '',
+  publishDate: undefined as Date | undefined, // set by `dated`, and by saves
 });
 
 function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
@@ -70,6 +72,8 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const beforeSave = vi.fn();
   const onWrite = vi.fn();
   let serial = 0;
+  // Committed Calendar save keys (no rollback: only committed saves add one).
+  const receipts: { organizationId: string; integrationId: string; saveId: string }[] = [];
   const member = {
     id: 'original-membership', userId: 'owner', updatedAt: new Date(1),
     user: { updatedAt: new Date(2) }, organization: { updatedAt: new Date(3) },
@@ -147,6 +151,12 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     },
     tagsPosts: { deleteMany: vi.fn() },
     comments: { findMany: async (): Promise<never[]> => [] },
+    oursCalendarSave: {
+      create: async ({ data }: any) => (receipts.push(data), { id: 'receipt-' + receipts.length }),
+      findMany: async ({ where }: any) => receipts.filter((row) => row.organizationId === where.organizationId &&
+        where.OR.some((key: any) => key.integrationId === row.integrationId && key.saveId === row.saveId)
+      ).map(({ integrationId }) => ({ integrationId })),
+    },
   });
   const db = { model: database(rows) } as never;
   const transaction = { model: {
@@ -198,6 +208,65 @@ describe('signed-in calendar scheduling', () => {
     expect(app.usage.updateMany).not.toHaveBeenCalled();
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('refuses to queue a post for a time that has passed, which would publish at once', async () => {
+    const app = setup(0, stored('queued', 'QUEUE'), stored('live', 'PUBLISHED'), stored('draft', 'DRAFT'),
+      stored('failed', 'ERROR'), stored('reply', 'QUEUE', 'queued'));
+    const past = new Date(Date.now() - 60 * 60 * 1000).toISOString().slice(0, 19);
+    const at = (type: string, when: string, ...posts: ReturnType<typeof channel>[]) => ({ ...body(type, ...posts), date: when });
+    const own = { ...channel('own', 'b'), date: past };
+    const refused = { status: 400, message: PAST_SCHEDULE_MESSAGE, response: { calendarRefused: true } };
+    for (const request of [
+      at('schedule', past, channel()), at('schedule', past, channel('new-id')), body('schedule', own),
+      // No "already passed" dialog upstream for a draft (assistant drafts too) or a failed post.
+      at('schedule', past, channel('draft')), at('schedule', past, channel('failed')),
+      // A stored reply promoted to a root, or a post moved to another channel.
+      at('schedule', past, channel('reply')), at('schedule', past, channel('queued', 'b')),
+      // An update that adds a channel inserts a queued root the hourly sweep would publish.
+      at('update', past, channel('added', 'b')),
+    ]) {
+      await expect(app.save(request)).rejects.toMatchObject(refused);
+    }
+    for (const id of ['queued', 'failed', 'live']) await expect(app.move(id, 'schedule', past)).rejects.toMatchObject(refused);
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    // "Post now", drafts, a slow save of "now", queued and published posts
+    // (upstream asks first) and updates of stored posts are left alone.
+    await app.save(at('now', past, channel()));
+    await app.save(at('draft', past, channel('later-draft')));
+    await app.save(at('schedule', new Date(Date.now() - 30 * 1000).toISOString().slice(0, 19), channel('just-now')));
+    await app.save(at('schedule', past, channel('queued')));
+    await app.save(at('update', past, channel('live')));
+    await app.move('draft', 'schedule', past);
+    await app.move('live', 'update', past);
+    expect(app.rows.get('draft')?.state).toBe('DRAFT');
+    expect(app.used()).toBe(2);
+  });
+
+  it('reports a committed save on a delayed retry instead of refusing its now-passed time', async () => {
+    const app = setup();
+    const keyed = (id: string | undefined, calendarSaveId: string) => ({ ...channel(id), calendarSaveId });
+    const soon = new Date(Date.now() + 60 * 1000).toISOString().slice(0, 19);
+    // The save commits under a generated ID, but its reply is lost. The
+    // editor retries with its own ID and key once the time has passed.
+    const request = { ...body('schedule', keyed('editor-id', '63a54213-200d-4029-bf4f-c37e2349f1f0')), date: soon };
+    await app.save(request);
+    expect(app.rows.has('editor-id')).toBe(false);
+    const later = Date.now() + 60 * 60 * 1000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    await expect(app.save(request)).rejects.toMatchObject({
+      status: 409, response: { calendarAlreadySaved: true, savedIntegrationIds: ['a'] },
+    });
+    // An unsaved request for the same passed time is still refused.
+    await expect(app.save({ ...request, posts: [keyed(undefined, 'c8d3f1a2-5b6e-4f70-8a91-b2c3d4e5f607')] }))
+      .rejects.toMatchObject({ status: 400, message: PAST_SCHEDULE_MESSAGE });
+    expect(app.used()).toBe(1);
+    expect(app.workflow).toHaveBeenCalledOnce();
   });
 
   it('enforces the same trial allowance as weekly approvals on every new queue entry', async () => {
@@ -317,13 +386,38 @@ describe('signed-in calendar scheduling', () => {
 
   it('refunds a partly reserved batch before saving anything when only one slot is left', async () => {
     const app = setup(limit - 1);
+    // The marker lets the editor offer a retry with fewer channels at once.
     await expect(app.save(body('schedule', channel('one'), channel('two', 'b')))).rejects.toMatchObject({
-      status: 403, message: expect.stringContaining('fewer channels'),
+      status: 403, message: expect.stringContaining('fewer channels'), response: { calendarRefused: true },
     });
     expect(app.refund).toHaveBeenCalledExactlyOnceWith(org.id, { metric: 'postsScheduled', period: 'trial' });
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
     expect(app.used()).toBe(limit - 1);
+  });
+
+  it('marks a limit refusal before any write, with a free queued edit first or a single channel', async () => {
+    const app = setup(limit, stored('queued', 'QUEUE'));
+    for (const request of [body('schedule', channel('queued'), channel('new', 'b')), body('schedule', channel())]) {
+      await expect(app.save(request)).rejects.toMatchObject({
+        status: 403, message: expect.stringContaining('free trial'), response: { calendarRefused: true },
+      });
+    }
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.used()).toBe(limit);
+  });
+
+  it('never marks a refusal that follows another channel’s write', async () => {
+    const app = setup();
+    app.onWrite.mockImplementation((id) => {
+      if (id === 'two') throw new HttpException('Your plan allows two channel connections.', 403);
+    });
+    const failure = await app.save(body('schedule', channel('one'), channel('two', 'b'))).catch((error) => error);
+    expect(failure).toBeInstanceOf(HttpException);
+    expect(failure.getStatus()).toBe(403);
+    expect(failure.getResponse()).not.toMatchObject({ calendarRefused: true });
+    expect(app.rows.size).toBe(1);
   });
 
   it('rolls back the failing channel at a reply, keeps the committed channel and returns unused tickets', async () => {
@@ -496,7 +590,7 @@ describe('signed-in Calendar edits of assistant posts', () => {
 
   it.each(['draft', 'update', 'schedule', 'now'])('refuses stale %s before any channel consumes a place', async type => {
     const app = await editor();
-    const next = { ...app.initial, state: 'QUEUE' as const };
+    const next = { ...app.initial, state: 'QUEUE' as const, publishDate: new Date(date) };
     app.rows.set(next.id, next);
     const input = app.input(type);
     input.posts.unshift(channel('new', 'b'));
@@ -603,5 +697,46 @@ describe('signed-in Calendar edits of assistant posts', () => {
     await app.save('draft');
     expect(app.rows.get(app.initial.id)?.state).toBe('DRAFT');
     expect(app.used()).toBe(0);
+  });
+});
+
+describe('just updating the details of a stored post', () => {
+  const past = () => new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 19);
+  const at = (type: string, when: string, ...posts: ReturnType<typeof channel>[]) => ({ ...body(type, ...posts), date: when });
+  const dated = (row: ReturnType<typeof stored>, publishDate: Date, integrationId = 'a') =>
+    Object.assign(row, { publishDate, integrationId });
+
+  it('keeps a queued channel at the time its workflow will post it', async () => {
+    const queuedAt = new Date(Date.now() + 60 * 60 * 1000 + 123);
+    const app = setup(0, dated(stored('queued', 'QUEUE'), queuedAt), dated(stored('second', 'QUEUE'), queuedAt, 'b'),
+      dated(stored('moved', 'QUEUE'), queuedAt));
+    const second = { ...channel('second', 'b', 'second-reply'), date: past() };
+    await app.save(at('update', past(), channel('queued', 'a', 'reply'), second));
+    // Both roots and their new replies.
+    expect(app.rows.size).toBe(5);
+    for (const row of app.rows.values()) expect(row.publishDate).toEqual(queuedAt);
+    // A future date can't move it either: the update never restarts the workflow.
+    await app.save(at('update', '2099-08-01T09:00:00', channel('queued')));
+    expect(app.rows.get('queued')).toMatchObject({ state: 'QUEUE', publishDate: queuedAt });
+    expect(app.used()).toBe(0);
+    // Moved to another channel, it keeps its id, state and workflow, which
+    // posts it there at the stored time.
+    await app.save(at('update', past(), channel('moved', 'b')));
+    expect(app.rows.get('moved')).toMatchObject({ integrationId: 'b', state: 'QUEUE', publishDate: queuedAt });
+    expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('still saves the new date of a published, failed or draft post, and of a rescheduled one', async () => {
+    const before = new Date('2099-01-01T08:00:00Z');
+    const app = setup(0, dated(stored('live', 'PUBLISHED'), before), dated(stored('failed', 'ERROR'), before),
+      dated(stored('draft', 'DRAFT'), before), dated(stored('queued', 'QUEUE'), before));
+    const when = past();
+    await app.save(at('update', when, channel('live'), channel('failed'), channel('draft')));
+    for (const id of ['live', 'failed', 'draft']) expect(app.rows.get(id)?.publishDate).toEqual(new Date(when));
+    expect(app.rows.get('live')?.state).toBe('PUBLISHED');
+    // "Update and reschedule" restarts the workflow, so the date moves.
+    await app.save(body('schedule', channel('queued')));
+    expect(app.rows.get('queued')?.publishDate).toEqual(new Date(date));
+    expect(app.workflow).toHaveBeenCalledOnce();
   });
 });
