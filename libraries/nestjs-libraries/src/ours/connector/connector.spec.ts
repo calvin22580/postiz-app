@@ -513,6 +513,24 @@ describe('ConnectorService', () => {
     expect(service.status()).toEqual({ on: false, profileShared: false });
   });
 
+  it('names a waiting draft’s channel as renamed, as integrationList does', async () => {
+    const { service, repo } = setup();
+    const row = (customName: string | null) => ({
+      id: 'p1', group: 'g1', content: '<p>Hello</p>', image: null,
+      publishDate: NOW, createdAt: NOW, updatedAt: NOW,
+      integration: { id: 'int-1', name: 'Sandbox · Lark A', customName, picture: null, providerIdentifier: 'sandbox', disabled: false },
+    });
+    repo.waitingPosts.mockResolvedValueOnce([row('Blue Loom')] as never);
+    const renamed: any = await service.overview('org-1', 'user-1');
+    expect(renamed.waiting[0].channel).toEqual({
+      id: 'int-1', name: 'Blue Loom', picture: null, identifier: 'sandbox', disabled: false,
+    });
+    expect(renamed.waiting[0].channel).not.toHaveProperty('customName');
+    repo.waitingPosts.mockResolvedValueOnce([row(null)] as never);
+    const original: any = await service.overview('org-1', 'user-1');
+    expect(original.waiting[0].channel.name).toBe('Sandbox · Lark A');
+  });
+
   it('lists the connections without tokens', async () => {
     const { service } = setup();
     const overview: any = await service.overview('org-1', 'user-1');

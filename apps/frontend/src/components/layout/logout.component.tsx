@@ -6,6 +6,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { setCookie } from '@gitroom/frontend/components/layout/layout.context';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable logout
 export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
   const fetch = useFetch();
   const { isGeneral, isSecured } = useVariables();
@@ -33,7 +34,7 @@ export const LogoutComponent: FC<{ isIcon?: boolean }> = ({ isIcon }) => {
   }, []);
   return (
     <>
-      <div className="cursor-pointer" onClick={logout}>
+      <div className="cursor-pointer" onClick={logout} {...keyboardButton({ label: isIcon ? t('logout', 'Log out') : undefined })} /* OURS (2026-12-21): reachable with Tab */>
         {isIcon ? (
           <svg
             width="24"

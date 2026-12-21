@@ -108,7 +108,8 @@ export const presentWaiting = (post: WaitingPost) => ({
   createdAt: post.createdAt.toISOString(),
   channel: {
     id: post.integration.id,
-    name: post.integration.name,
+    // as upstream's integrationList names it: a rename wins
+    name: post.integration.customName || post.integration.name,
     picture: post.integration.picture,
     identifier: post.integration.providerIdentifier,
     disabled: post.integration.disabled,

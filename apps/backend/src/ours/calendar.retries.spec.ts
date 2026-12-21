@@ -596,11 +596,11 @@ describe.skipIf(!socket)('Standard write boundaries on PostgreSQL', () => {
     }
   });
 
-  it('returns the old unit when payment changes before rescheduling a failed post', async () => {
+  it('returns the old unit when payment changes before rescheduling a published post', async () => {
     const { a, id, other, where, read, usage } = await paid();
     await a.save('draft', channel(id));
     const [draft] = await read();
-    await a.repo.changeState(draft.id, 'ERROR');
+    await a.repo.changeState(draft.id, 'PUBLISHED');
     const failed = await read();
     a.workflow.mockClear();
     const calendar = new CalendarService(a.posts, a.store, a.plans);

@@ -135,6 +135,7 @@ const EmailNotificationsComponent = () => {
         <Slider
           value={localSettings.sendSuccessEmails ? 'on' : 'off'}
           onChange={handleSuccessEmailsChange}
+          label={t('success_emails', 'Success Emails')} // OURS (2026-12-21): the switch is named after its row (QA R05-003)
           fill={true}
         />
       </div>
@@ -153,6 +154,7 @@ const EmailNotificationsComponent = () => {
         <Slider
           value={localSettings.sendFailureEmails ? 'on' : 'off'}
           onChange={handleFailureEmailsChange}
+          label={t('failure_emails', 'Failure Emails')} // OURS (2026-12-21): the switch is named after its row (QA R05-003)
           fill={true}
         />
       </div>
@@ -171,6 +173,7 @@ const EmailNotificationsComponent = () => {
         <Slider
           value={localSettings.sendStreakEmails ? 'on' : 'off'}
           onChange={handleStreakEmailsChange}
+          label={t('streak_emails', 'Streak Reminder Emails')} // OURS (2026-12-21): the switch is named after its row (QA R05-003)
           fill={true}
         />
       </div>
@@ -189,6 +192,7 @@ const EmailNotificationsComponent = () => {
         <Slider
           value={localSettings.sendInfoEmails ? 'on' : 'off'}
           onChange={handleInfoEmailsChange}
+          label={t('info_emails', 'Channel Status Emails')} // OURS (2026-12-21): the switch is named after its row (QA R05-003)
           fill={true}
         />
       </div>

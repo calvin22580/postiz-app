@@ -66,7 +66,7 @@ export const TimeTable: FC<{
     modal.closeAll();
   }, []);
 
-  useKeypress('Escape', askClose);
+  // OURS (2026-12-21): Escape is asked once, by the modal (askClose), not here too (QA R03-006)
 
   const removeSlot = useCallback(
     (index: number) => async () => {
@@ -209,7 +209,9 @@ export const TimeTable: FC<{
                 <button
                   type="button"
                   onClick={removeSlot(index)}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity p-[8px] hover:bg-red-500/10 rounded-[6px] text-red-400 hover:text-red-500"
+                  // OURS (2026-12-21): named, and shown when it has keyboard focus (QA R03-007)
+                  aria-label={`${t('delete', 'Delete')} ${timeSlot.formatted}`}
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-[8px] hover:bg-red-500/10 rounded-[6px] text-red-400 hover:text-red-500"
                 >
                   <TrashIcon size={16} />
                 </button>

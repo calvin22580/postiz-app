@@ -61,9 +61,10 @@ export const OnboardingModal: FC<OnboardingModalProps> = ({ onClose }) => {
       <style>{`#support-discord {display: none}`}</style>
       <div className="flex flex-1 bg-newBgColorInner rounded-[20px] flex-col relative">
         <button
-          className="outline-none absolute end-[20px] top-[20px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa"
+          className="outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary absolute end-[20px] top-[20px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa" // OURS (2026-12-21): a visible keyboard focus (QA R05-011)
           type="button"
           onClick={modals.closeAll}
+          aria-label={t('close', 'Close')} // OURS (2026-12-21): named for screen readers (QA R05-011)
         >
           <svg
             viewBox="0 0 15 15"

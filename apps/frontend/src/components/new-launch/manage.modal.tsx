@@ -11,6 +11,8 @@ import React, {
   useState,
 } from 'react';
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
+import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks and phone controls
+import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
@@ -144,6 +146,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       stripLinks: state.stripLinks,
     }))
   );
+  const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
   // the other channels of an existing post show and move only their own date
   const channelDate = channelDates[current];
   const pickerDate = channelDate || date;
@@ -1012,6 +1015,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const settingsButton = !dummy && (
     <div
       onClick={() => setMobileSheet('settings')}
+      {...keyboardButton({ label: t('settings', 'Settings') })} // OURS (2026-12-21): reachable with Tab
       className="hidden mobile:flex shrink-0 w-[32px] h-[44px] justify-end items-center cursor-pointer text-[#A3A3A3]"
     >
       <SettingsOutlineIcon />
@@ -1022,6 +1026,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   const previewButton = (
     <div
       onClick={() => setMobileTab(mobileTab === 'preview' ? 'edit' : 'preview')}
+      {...keyboardPressed(mobileTab === 'preview', { label: t('preview', 'Preview') })} // OURS (2026-12-21): Tab, Space and Enter switch to the preview
       className={clsx(
         'hidden mobile:flex shrink-0 w-[32px] h-[44px] justify-end items-center cursor-pointer',
         mobileTab === 'preview' ? 'text-[#FC69FF]' : 'text-[#A3A3A3]'
@@ -1119,6 +1124,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                         <>
                           <div
                             onClick={() => setMobileSheet('channels')}
+                            {...keyboardButton({ label: t('select_channels', 'Select Channels') })} // OURS (2026-12-21): Tab reaches it, Space or Enter opens the channels
                             className="hidden mobile:flex shrink-0 w-[44px] h-[44px] rounded-[8px] bg-btnSimple justify-center items-center cursor-pointer"
                           >
                             <PlusIcon size={24} />
@@ -1159,6 +1165,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                 )}
                 <div
                   id="wrapper-settings"
+                  {...oursSettingsSheet} // OURS (2026-12-21): on phones a sheet that takes focus, keeps Tab and closes on Escape (QA R05-009)
                   className={clsx(
                     'pb-[20px] px-[20px] select-none',
                     showSettings &&
@@ -1420,6 +1427,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             {existingData?.integration && (
               <div
                 onClick={deletePost}
+                {...keyboardButton()} // OURS (2026-12-21): reachable with Tab
                 className="flex items-center gap-[12px] py-[8px] cursor-pointer text-[#FF3F3F]"
               >
                 <TrashIcon size={24} />
@@ -1563,6 +1571,7 @@ const ChannelsChecklist: FC<{
               ...(allSelected ? [] : selectable.map((p) => p.id)),
             ])
           }
+          {...keyboardChoice(allSelected)} // OURS (2026-12-21): Tab, Space and Enter tick every channel
           className="py-[10px] text-[14px] font-[600] flex items-center gap-[10px] cursor-pointer select-none"
         >
           <Check onChange={() => {}} value={allSelected} />
@@ -1580,6 +1589,7 @@ const ChannelsChecklist: FC<{
                   : [...ticked, p.id]
               )
             }
+            {...keyboardChoice(ids.includes(p.id), { disabled: p.locked })} // OURS (2026-12-21): Tab, Space and Enter tick the channel
             className={clsx(
               'py-[10px] text-[14px] font-[500] flex items-center gap-[10px] cursor-pointer select-none',
               p.locked && 'opacity-50 pointer-events-none'
