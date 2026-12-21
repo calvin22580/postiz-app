@@ -1,16 +1,35 @@
 // OURS (2026-12-21): dragging a post onto a month cell keeps its time of day,
 // in the user's time zone, and never lands in the past.
-import { beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it } from 'vitest';
 import { calendarDropDate } from './calendar.drop';
 
 // A machine outside the zones below, so every date here goes through our
 // time zone support rather than the machine's clock.
+const machineTimezone = process.env.TZ;
 process.env.TZ = 'America/Los_Angeles';
 
 let tz: typeof import('@gitroom/frontend/components/layout/set.timezone');
 beforeAll(async () => {
   tz = await import('@gitroom/frontend/components/layout/set.timezone');
 });
+afterAll(() => {
+  tz.setUserTimezone(null);
+  if (machineTimezone === undefined) delete process.env.TZ;
+  else process.env.TZ = machineTimezone;
+});
+
+// The user's time zone is the machine's own, so dates are plain dayjs ones
+// (setUserTimezone keeps no time zone of its own then).
+const inMachineTimezone = (timezone: string, run: () => void) => {
+  process.env.TZ = timezone;
+  tz.setUserTimezone(timezone);
+  try {
+    run();
+  } finally {
+    process.env.TZ = 'America/Los_Angeles';
+    tz.setUserTimezone(null);
+  }
+};
 
 // what MonthView passes for a day, and what the calendar shows for a post
 const cell = (day: string) => tz.newDayjs(day).endOf('day');
@@ -48,15 +67,69 @@ it('keeps the end of the day when ten minutes from now is tomorrow', () => {
   expect(drop('2026-12-21', '2026-12-22T04:00:00', '2026-12-21T23:55:00Z')).toBe('2026-12-21T23:59:59');
 });
 
+it('keeps the end of the day in its last minute', () => {
+  tz.setUserTimezone('Europe/London');
+  expect(drop('2026-12-21', '2026-12-22T04:00:00', '2026-12-21T23:59:30Z')).toBe('2026-12-21T23:59:59');
+});
+
+// Every minute of a day, for posts at times around the clock changes: the date
+// is later than now (to the second the calendar sends) and on the same day.
+const neverPast = (day: string, utcStart: string) => {
+  const start = Date.parse(utcStart);
+  for (const post of ['00:30', '01:30', '02:30', '04:00', '23:59']) {
+    const publishDate = tz.newDayjs(`2020-01-15T${post}:00`).utc().format('YYYY-MM-DDTHH:mm:ss');
+    for (let minute = 0; minute < 25 * 60; minute++) {
+      const now = start + minute * 60000 + 30000;
+      if (tz.newDayjs(now).format('YYYY-MM-DD') !== day) continue;
+      const date = calendarDropDate(cell(day), 'month', tz.fromUtc(publishDate), now);
+      expect(Math.floor(date.valueOf() / 1000) * 1000, `${post} at ${new Date(now).toISOString()}`).toBeGreaterThan(now);
+      expect(date.format('YYYY-MM-DD')).toBe(day);
+    }
+  }
+};
+
 it('never returns a time in the past for any minute of today', () => {
   tz.setUserTimezone('Europe/London');
-  const start = Date.parse('2026-12-21T00:00:00Z');
-  for (let minute = 0; minute < 24 * 60; minute += 7) {
-    const now = start + minute * 60000 + 30000;
-    const date = calendarDropDate(cell('2026-12-21'), 'month', tz.fromUtc('2026-12-22T04:00:00'), now);
-    expect(date.valueOf()).toBeGreaterThan(now);
-    expect(date.format('YYYY-MM-DD')).toBe('2026-12-21');
-  }
+  neverPast('2026-12-21', '2026-12-21T00:00:00Z');
+});
+
+it('never returns a time in the past on either clock change, in the user time zone', () => {
+  tz.setUserTimezone('Europe/London');
+  neverPast('2026-10-25', '2026-10-24T23:00:00Z');
+  neverPast('2027-03-28', '2027-03-28T00:00:00Z');
+});
+
+it('never returns a time in the past on either clock change, in the machine time zone', () => {
+  inMachineTimezone('Europe/London', () => {
+    neverPast('2026-10-25', '2026-10-24T23:00:00Z');
+    neverPast('2027-03-28', '2027-03-28T00:00:00Z');
+  });
+});
+
+it('ten minutes from now inside the repeated hour of the autumn clock change', () => {
+  tz.setUserTimezone('Europe/London');
+  // 01:55:30 BST, the first 01:55: ten minutes on is 01:05 GMT, the second 01:05
+  expect(drop('2026-10-25', '2026-10-26T00:30:00', '2026-10-25T00:55:30Z')).toBe('2026-10-25T01:05:00');
+  // 01:15:30 GMT, the second 01:15: 01:25 GMT, not 01:25 BST fifty minutes ago
+  expect(drop('2026-10-25', '2026-10-26T00:30:00', '2026-10-25T01:15:30Z')).toBe('2026-10-25T01:25:00');
+});
+
+it('ten minutes from now inside the repeated hour when the user time zone is the machine one', () => {
+  inMachineTimezone('Europe/London', () => {
+    expect(drop('2026-10-25', '2026-10-26T00:30:00', '2026-10-25T00:55:30Z')).toBe('2026-10-25T01:05:00');
+    expect(drop('2026-10-25', '2026-10-26T00:30:00', '2026-10-25T01:15:30Z')).toBe('2026-10-25T01:25:00');
+  });
+});
+
+it('keeps the time of day on the clock-change days when it is still ahead', () => {
+  tz.setUserTimezone('Europe/London');
+  // a repeated 01:30 is the first one (BST), like the rest of the calendar
+  expect(drop('2026-10-25', '2026-10-20T00:30:00', '2026-10-24T09:00:00Z')).toBe('2026-10-25T00:30:00');
+  // once the first 01:30 has passed, ten minutes from now rather than the past
+  expect(drop('2026-10-25', '2026-10-20T00:30:00', '2026-10-25T01:00:30Z')).toBe('2026-10-25T01:10:00');
+  // a skipped 01:30 is 02:30 BST, kept while it is ahead
+  expect(drop('2027-03-28', '2027-03-20T01:30:00', '2027-03-28T00:50:30Z')).toBe('2027-03-28T01:30:00');
+  expect(drop('2027-03-28', '2027-03-20T01:30:00', '2027-03-28T01:45:30Z')).toBe('2027-03-28T01:55:00');
 });
 
 it('follows the clocks going forward like the rest of the calendar', () => {

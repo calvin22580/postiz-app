@@ -15,7 +15,11 @@ export function calendarDropDate(cell: Dayjs, display: string, post?: Dayjs, now
 
   // That time has already passed on this day (today): ten minutes from now,
   // to the minute, unless that runs past the day, where upstream's end of
-  // the day stays. Never a time in the past.
-  const soon = cell.add(now + SOON - cell.valueOf(), 'millisecond').second(0).millisecond(0);
+  // the day stays. Never a time in the past. The minute is rounded on the
+  // instant, not the wall clock: on the autumn clock change a wall clock
+  // inside the repeated hour would be read as the earlier one, up to an hour
+  // ago. Time zone offsets are whole minutes, so the wall clock is too.
+  const target = Math.floor((now + SOON) / 60000) * 60000;
+  const soon = cell.add(target - cell.valueOf(), 'millisecond');
   return soon.valueOf() < cell.valueOf() ? soon : cell;
 }
