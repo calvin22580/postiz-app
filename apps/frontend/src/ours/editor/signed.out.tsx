@@ -20,8 +20,11 @@ type Inform = (options: {
   title: string; description: ReactNode; approveLabel: string; cancelLabel: string;
 }) => Promise<boolean>;
 
+// The shared helper turns paragraphs into lines but drops a heading's tags
+// with no break, so a line break goes before each heading that follows other
+// content (a heading after a heading, paragraph or list).
 const plain = (content: string) =>
-  stripHtmlValidation('normal', content || '', false, true).trim();
+  stripHtmlValidation('normal', (content || '').replace(/(?!^)(?=<h[1-6][\s>])/gi, '\n'), false, true).trim();
 
 // The words the open editor would save, as plain text: the shared post and
 // its replies, then each selected channel's own version, named. A selected

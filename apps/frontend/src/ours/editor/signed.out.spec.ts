@@ -44,6 +44,14 @@ describe('unsavedText', () => {
     })).toBe('Fresh bread & cakes\nOpen 9 till 5\n\nA reply\n\nBakery on X:\nShort version');
   });
 
+  it('keeps headings on lines of their own', () => {
+    const text = (content: string) => unsavedText({ global: [{ content }], internal: [], selectedIntegrations: [] });
+    expect(text('<h1>Opening hours</h1><h2>Monday</h2><p>9 till 5</p>')).toBe('Opening hours\nMonday\n9 till 5');
+    expect(text('<p>Fresh bread</p><h3>Cakes</h3>')).toBe('Fresh bread\nCakes');
+    expect(text('<ul><li><p>Rolls</p></li></ul><h2 class="x">Prices</h2>')).toBe('Rolls\nPrices');
+    expect(text('<h1>Only a heading</h1>')).toBe('Only a heading');
+  });
+
   it('shows only what the editor would save', () => {
     const global = [{ content: '<p>Old shared draft</p>' }];
     const internal = [
