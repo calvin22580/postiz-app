@@ -245,16 +245,11 @@ export class TrialSignupService {
   }
 
   // Upstream's password reset and activation resend, while sign-up is on:
-  // the same readiness check and limits as step one, on counters of their
-  // own. TrialRecoveryInterceptor then lets upstream's handler run and gives
-  // one answer for every account state.
-  async limitUpstream(kind: Exclude<TrialAttemptKind, 'code'>, email: unknown, source: string) {
-    // Upstream's validation checks the address exactly as sent, untrimmed,
-    // and refuses anything else before sending: nothing to count.
+  // the same readiness check as step one, before anything counts. An address
+  // upstream's validation would refuse is left to it.
+  assertRecoveryReady(email: unknown) {
     if (typeof email !== 'string' || !isEmail(email)) return;
     if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
-    // Upstream finds the account whatever the letter case.
-    await this.count(kind, source, email.toLowerCase());
   }
 
   // Not sendEmailSync: it retries for seconds and cannot tell its caller

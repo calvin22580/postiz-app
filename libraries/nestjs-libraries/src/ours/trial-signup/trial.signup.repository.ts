@@ -28,8 +28,8 @@ const setting = (value: string | undefined, fallback: number) => {
   return Number.isInteger(n) && n > 0 && n <= 100000 ? n : fallback;
 };
 
-// What is being sent: a verification code (step one), or, while sign-up is
-// on, upstream's password reset or activation resend. Each has counters of
+// What is being sent: a verification code (step one), or upstream's
+// password reset or activation resend. Each has counters of
 // its own, with the same limits, so none can use up another's room.
 export type TrialAttemptKind = 'code' | 'forgot' | 'resend';
 

@@ -47,6 +47,12 @@ import {
 } from './trial.signup.service';
 import { TrialSignupController } from './trial.signup.controller';
 import { TrialRecoveryInterceptor } from './trial.recovery.interceptor';
+import { RecoveryLimitService } from '@gitroom/nestjs-libraries/ours/trial-signup/recovery.limit.service';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
+import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 
 const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), del: vi.fn(), eval: vi.fn() }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
@@ -218,10 +224,14 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
       return workspace;
     },
   } } as any);
-  const service = new TrialSignupService(new TrialSignupRepository(), auth, users as any, repository, mail, plans, channels);
+  const attempts = new TrialSignupRepository();
+  const service = new TrialSignupService(attempts, auth, users as any, repository, mail, plans, channels);
   const controller = new TrialSignupController(service, auth);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
-  const interceptor = new TrialRecoveryInterceptor(new Reflector(), service);
+  // As Nest builds it: the sign-up service only while sign-up is on.
+  const interceptor = new TrialRecoveryInterceptor(
+    new Reflector(), new RecoveryLimitService(attempts), publicTrialsOn() ? service : undefined
+  );
 
   // The code in the latest email to an address.
   const codeFor = (to = email) => {
@@ -1001,7 +1011,7 @@ describe('public trial sign-up', () => {
   });
 });
 
-describe("upstream's password reset and activation resend while trials are on", () => {
+describe("upstream's password reset and activation resend", () => {
   it("applies only to upstream's two routes, found by Nest's own metadata", async () => {
     // Upstream's names: a rename upstream fails here rather than going unlimited.
     expect(Reflect.getMetadata(PATH_METADATA, AuthController)).toBe('/auth');
@@ -1175,17 +1185,103 @@ describe("upstream's password reset and activation resend while trials are on", 
     expect(g.sendEmail).not.toHaveBeenCalled();
   });
 
-  it('is unchanged when trials are off', async () => {
+  it('still limits both and answers the same when trials are off, as upstream takes them', async () => {
     quiet();
     vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
     const f = setup();
-    await expect(f.resend()).resolves.toEqual({ success: false, message: 'User not found' });
-    // From anywhere and with any fields, as upstream takes them.
+    // Upstream would say "User not found" here.
+    await expect(f.resend()).resolves.toEqual({ success: true });
     f.seed();
+    await expect(f.resend()).resolves.toEqual({ success: true });
+    // From anywhere and with any fields, and without the trial's email check.
+    vi.stubEnv('EMAIL_HOST', '');
     await expect(f.recover('forgot', { email: f.email, other: 'x' }, { headers: {}, query: { x: '1' } }))
       .resolves.toEqual({ forgot: true });
     expect(f.sendEmail).toHaveBeenCalledTimes(1);
+    expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
+    // Nothing upstream would refuse is counted.
+    await expect(f.resend('bad')).rejects.toThrow(BadRequestException);
+    expect(evals(TRIAL_ATTEMPT)).toHaveLength(3);
+  });
+
+  it('stops after the limit when trials are off, and fails closed without Redis', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
+    const f = setup();
+    f.seed({ activated: false });
+    for (let i = 0; i < 3; i++) await expect(f.forgot()).resolves.toEqual({ forgot: true });
+    await expect(f.forgot()).rejects.toThrow(ThrottlerException);
+    // Each kind keeps its own room.
+    for (let i = 0; i < 3; i++) await expect(f.resend()).resolves.toEqual({ success: true });
+    await expect(f.resend()).rejects.toThrow(ThrottlerException);
+    expect(f.sendEmail.mock.calls.map(call => call[1]).filter(s => s === 'Activate your account')).toHaveLength(3);
+    expect(f.sendEmail).toHaveBeenCalledTimes(6);
+    redis.status = 'reconnecting';
+    const g = setup();
+    await expect(g.resend()).rejects.toThrow(ServiceUnavailableException);
+    redis.status = 'ready';
+  });
+
+  it('leaves odd requests to upstream\'s validation when trials are off, uncounted', async () => {
+    quiet();
+    vi.stubEnv('OURS_PUBLIC_TRIALS', undefined);
+    const f = setup();
+    for (const route of ['forgot', 'resendActivation'] as const) {
+      for (const body of [{}, { email: null }, { email: [f.email] }, { email: 'bad' }]) {
+        await expect(f.recover(route, body, { is: () => false, headers: {} })).rejects.toThrow(BadRequestException);
+      }
+    }
     expect(redis.eval).not.toHaveBeenCalled();
+    expect(f.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('is built by Nest with or without the sign-up service', async () => {
+    quiet();
+    for (const trials of [false, true]) {
+      vi.stubEnv('OURS_PUBLIC_TRIALS', trials ? 'true' : undefined);
+      const resendActivationEmail = vi.fn(async () => { throw new Error('User not found'); });
+      const assertRecoveryReady = vi.fn();
+      const moduleRef = await Test.createTestingModule({
+        // upstream's Farcaster routes on the same controller use a throttler guard
+        imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 1000 }])],
+        controllers: [AuthController],
+        providers: [
+          { provide: AuthService, useValue: { resendActivationEmail } },
+          { provide: EmailService, useValue: {} },
+          { provide: AttributionService, useValue: {} },
+          { provide: TrackService, useValue: {} },
+          TrialSignupRepository, RecoveryLimitService,
+          ...(trials ? [{ provide: TrialSignupService, useValue: { assertRecoveryReady } }] : []),
+          { provide: APP_INTERCEPTOR, useClass: TrialRecoveryInterceptor },
+        ],
+      }).compile();
+      const app = moduleRef.createNestApplication({ logger: false });
+      app.useGlobalPipes(new ValidationPipe({ transform: true }));
+      await app.listen(0, '127.0.0.1');
+      try {
+        const res = await fetch(`${await app.getUrl()}/auth/resend-activation`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin },
+          body: JSON.stringify({ email: 'owner@example.com' }),
+        });
+        expect(await res.json()).toEqual({ success: true });
+        expect(resendActivationEmail).toHaveBeenCalledOnce();
+        // No body, an array or null: upstream's 400, uncounted, never a 500.
+        for (const body of [undefined, '[]', 'null']) {
+          const odd = await fetch(`${await app.getUrl()}/auth/resend-activation`, {
+            method: 'POST',
+            headers: body ? { 'content-type': 'application/json', origin } : { origin },
+            body,
+          });
+          expect(odd.status, String(body)).toBe(400);
+        }
+        expect(resendActivationEmail).toHaveBeenCalledOnce();
+        expect(assertRecoveryReady).toHaveBeenCalledTimes(trials ? 1 : 0);
+      } finally {
+        await app.close();
+      }
+    }
+    expect(evals(TRIAL_ATTEMPT)).toHaveLength(2);
   });
 });
 
