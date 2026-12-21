@@ -10,6 +10,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice';
 
 // enough words to tell two posts apart, short enough to listen to
 const EXCERPT_LENGTH = 40;
@@ -103,4 +104,27 @@ export const FailedPostName: FC<{ state?: string; error?: string | null }> = ({
       {failedPostName(t, error) + ' '}
     </span>
   );
+};
+
+// OURS (2026-12-21): the actions a card shows on hover (duplicate, preview,
+// open the published post, statistics, delete) are reachable with Tab and
+// work with Space or Enter (QA R08-005). Each is named after its action, the
+// post's channel (its current name, as the card's picture is: R05-013) and
+// the post, as its hover tooltip names only the action and the copies of one
+// post on several channels share their text; Tab reaches them before the
+// card's own name. The card keeps them out of sight until hover or keyboard
+// focus, so the mouse sees what it always did. They sit on the card's
+// coloured header, whose text is white, so their focus ring is white too.
+export const cardAction = (
+  action: string,
+  post: { content: string; integration?: { name?: string } | null },
+  channel?: { name?: string } | null
+) => {
+  const about = [channel?.name || post.integration?.name, postExcerpt(post.content)]
+    .filter(Boolean)
+    .join(', ');
+  return keyboardButton({
+    label: about ? `${action}: ${about}` : action,
+    ringColor: '#fff',
+  });
 };
