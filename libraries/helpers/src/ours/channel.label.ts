@@ -25,8 +25,20 @@ export interface NamedChannel {
   display?: string | null;
 }
 
+// Variants of one platform (a LinkedIn profile and a LinkedIn Page, Instagram
+// through Facebook and Instagram on its own, and so on) show the same icon,
+// so they count as one platform here.
+const PLATFORM_VARIANTS: Record<string, string> = {
+  'linkedin-page': 'linkedin',
+  'instagram-standalone': 'instagram',
+  'mastodon-custom': 'mastodon',
+  'tiktok-business': 'tiktok',
+};
+const platformOf = (identifier?: string | null) =>
+  PLATFORM_VARIANTS[identifier || ''] || identifier || '';
+
 const clashKey = (channel: NamedChannel) =>
-  `${channel.identifier || ''}\n${(channel.name || '').trim().toLocaleLowerCase()}`;
+  `${platformOf(channel.identifier)}\n${(channel.name || '').trim().toLocaleLowerCase()}`;
 
 const byId = (a: NamedChannel, b: NamedChannel) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 

@@ -69,6 +69,18 @@ describe('channelLabels', () => {
     ).toEqual(['Kiln', 'Kiln (2)']);
   });
 
+  it('counts variants of one platform as the same platform', () => {
+    expect(
+      [...channelLabels([
+        { id: '1', name: 'Kiln', identifier: 'linkedin' },
+        { id: '2', name: 'Kiln', identifier: 'linkedin-page' },
+        { id: '3', name: 'Kiln', identifier: 'instagram' },
+        { id: '4', name: 'Kiln', identifier: 'instagram-standalone' },
+        { id: '5', name: 'Kiln', identifier: 'facebook' },
+      ]).values()]
+    ).toEqual(['Kiln', 'Kiln (2)', 'Kiln', 'Kiln (2)', 'Kiln']);
+  });
+
   it('falls back to the name for a channel outside the list or with no list', () => {
     expect(channelLabel(undefined, { id: 'x', name: 'Kiln' })).toBe('Kiln');
     expect(channelLabel([{ id: 'y', name: 'Kiln' }], { id: 'x', name: 'Kiln' })).toBe('Kiln');
