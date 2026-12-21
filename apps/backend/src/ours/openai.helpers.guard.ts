@@ -75,7 +75,7 @@ export class OpenAiHelpersGuard implements CanActivate {
       (post &&
         controller === '/third-party' &&
         route === THIRD_PARTY_FUNCTION &&
-        OPENAI_FUNCTIONS.includes(request.params?.functionName)) ||
+        OPENAI_FUNCTIONS.includes(String(request.params?.functionName))) ||
       (controller === '/autopost' &&
         AUTOPOST_ROUTES[request.method] === route &&
         Boolean(request.body?.generateContent || request.body?.addPicture));
