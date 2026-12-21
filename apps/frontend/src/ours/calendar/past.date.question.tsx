@@ -22,7 +22,10 @@ export const OursPastDateQuestion: FC<{
         ? t(
             'ours_post_date_passed_choose',
             'That date has already passed. Post now to send it straight away, or just update the details and it stays scheduled for {{time}}.',
-            { time: fromUtc(queued).format('L LT') }
+            {
+              time: fromUtc(queued).format('L LT'),
+              interpolation: { escapeValue: false },
+            }
           )
         : t(
             'ours_post_date_passed_choose_no_time',
