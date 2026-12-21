@@ -445,6 +445,9 @@ describe('CaptionsPage channel and manual draft states', () => {
     ]);
     fireEvent.change(picker, { target: { value: 'fb-2' } });
     expect(screen.getByTestId('caption-approve').textContent).toBe('Approve and schedule on Harbour Lane Page (harbourlanecafe)');
+    // a Sandbox channel named like a real one stays marked as a test on the approve button
+    fireEvent.change(picker, { target: { value: 'sbx-1' } });
+    expect(screen.getByTestId('caption-approve').textContent).toBe('Approve and schedule on Harbour Lane Page (test only)');
   });
 
   it('resets the filter, selected channel and approval summary when a different week loads', async () => {

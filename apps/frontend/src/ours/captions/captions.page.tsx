@@ -712,7 +712,7 @@ const WeekList: FC<{
     if (!channel) return null;
     return {
       channelId: channel.id,
-      channelName: nameOf(channel),
+      channelName: channelLabel(channel),
       real: !!channel.platform,
       chooseLabel: channel.choose?.label,
       choice: channel.choose && !availability.isValidating ? selection?.choice : undefined,
