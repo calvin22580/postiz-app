@@ -64,18 +64,25 @@ OURS_AUTUMN_CURRENCIES=gbp,eur,usd pnpm run preview
 
 The switch takes `gbp` and, besides it, `eur`, `usd` or both. Anything else
 stops the push. With it, Standard also costs 29 EUR and 29 USD
-(`additionalCurrencies`) and `multiCurrency` is on. A customer stays in the
-currency of their first payment.
+(`additionalCurrencies`) and the push turns `multiCurrency` on. Without it the
+push leaves that setting as it is. A customer stays in the currency of their
+first payment.
 
 When Autumn has switched it on for us:
 
 1. Preview, then push, on the test side with the switch.
 2. Make the app choose each new customer's currency. Today every attach uses
-   Autumn's default, GBP. The free trial's attach (`customers.ts`) and checkout
-   (`client.ts`) take a `currency`, and `plans.config.ts` already maps a
-   visitor's country to a currency (`countryCurrency`). This is a small PR,
-   tested on the test side.
-3. The live push (`npx atmn push -p` with the switch), on Calvin's word.
+   Autumn's default, GBP. Autumn's attach takes a `currency`; the app's trial
+   attach (`customers.ts`, run from a background sweep) and checkout
+   (`client.ts`) don't pass one yet. The trial attach needs the currency kept
+   at sign-up, since the sweep has no visitor country. `countryCurrency` in
+   `plans.config.ts` maps the UK to GBP and the euro area to EUR and returns
+   nothing elsewhere; decide what nothing means (the old Stripe path used the
+   price's own currency). A small PR, tested on the test side.
+3. Make the switch the default in `catalogue.ts` (`OURS_AUTUMN_CURRENCIES`
+   unset then means gbp,eur,usd). Otherwise a later push without it would
+   delete the EUR and USD prices.
+4. The live push (`npx atmn push -p`), on Calvin's word.
 
 ## State on 20/12/2026
 
@@ -83,7 +90,6 @@ When Autumn has switched it on for us:
   `catalogue.ts` through Autumn's API (the same request a push sends). The full
   push previewed clean: Standard created, every other plan and feature
   unchanged, nothing deleted.
-- EUR and USD, and the two settings, wait for the first `atmn push` with a key
-  that can change organisation settings. `multiCurrency` may still need Autumn
-  to switch the preview on for us: Autumn refuses EUR and USD prices until it
-  is on.
+- `blockOverdueEntitlements` waits for the first `atmn push` with a key that
+  can change organisation settings. EUR, USD and `multiCurrency` wait for
+  Autumn to switch the preview on for us, then the switch above.

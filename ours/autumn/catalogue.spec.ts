@@ -13,6 +13,7 @@ import {
   EXTRA_CURRENCIES,
   STANDARD_MONTHLY,
   extraCurrencies,
+  pushContents,
   standardPlan,
   STANDARD_POSTS_PER_MONTH,
   TRIAL_DAYS,
@@ -54,6 +55,24 @@ describe('Autumn pricing', () => {
       additionalCurrencies: [{ currency: 'eur', amount: 29 }, { currency: 'usd', amount: 29 }],
     });
     expect({ ...standardPlan(['eur']), price: undefined }).toEqual({ ...standard, price: undefined });
+  });
+
+  it('pushes multi-currency and the old sandbox plans only when asked', () => {
+    const gbp = pushContents(false, []);
+    expect(gbp.plans).toEqual([standard]);
+    expect(gbp.features).toEqual(features);
+    // left out, so a push never turns Autumn's setting off
+    expect(gbp.settings).toEqual({ blockOverdueEntitlements: true });
+    const multi = pushContents(false, ['eur', 'usd']);
+    expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true });
+    expect(multi.plans).toEqual([standardPlan(['eur', 'usd'])]);
+    const test = pushContents(true, []);
+    expect(test.plans).toEqual([standard, ...legacyPlans]);
+    expect(test.features).toEqual([...features, ...legacyFeatures]);
+    // the config file builds the push from these, not by hand
+    const config = readFileSync(new URL('./autumn.config.ts', import.meta.url), 'utf8');
+    expect(config).toContain('pushContents(testSide, extraCurrencies())');
+    expect(config).not.toMatch(/multiCurrency|additionalCurrencies|EXTRA_CURRENCIES/);
   });
 
   it('gives the same free trial as today: no card, and access stops when it ends unpaid', () => {

@@ -2,6 +2,7 @@
 // so the app's own tests can check it against the limits the app enforces
 // (catalogue.spec.ts). autumn.config.ts hands it to Autumn's atmn CLI.
 import type { Feature, Plan } from 'atmn';
+import { legacyFeatures, legacyPlans } from './legacy';
 
 // Autumn's default currency for this organisation is GBP; amounts are whole
 // units, not pence. Standard costs 29 in each currency we sell in.
@@ -62,3 +63,18 @@ export const standardPlan = (currencies: readonly string[] = []): Plan => ({
 
 // what a push sends without the switch: GBP only
 export const standard = standardPlan();
+
+// OURS (2026-12-21): everything a push sends, as plain data for the tests.
+// testSide: the old sandbox plans too (autumn.config.ts decides when).
+// multiCurrency is sent only to turn it on: a push without the switch leaves
+// Autumn's setting as it is rather than turning it off.
+export const pushContents = (testSide: boolean, currencies: readonly string[]) => ({
+  features: [...features, ...(testSide ? legacyFeatures : [])],
+  plans: [standardPlan(currencies), ...(testSide ? legacyPlans : [])],
+  settings: {
+    ...(currencies.length > 0 && { multiCurrency: true }),
+    // a renewal that goes unpaid stops the plan's features until it is paid,
+    // as the app's own billing does today
+    blockOverdueEntitlements: true,
+  },
+});
