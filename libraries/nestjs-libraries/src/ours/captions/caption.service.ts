@@ -600,7 +600,9 @@ export class CaptionService {
       const [created] = ticket.period === null || ticket.standardReservation
         ? await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {
             // A later workflow error must not reopen approval of a saved post.
-            const result = await this._calendar.save(orgId, undefined, write, undefined, undefined, ticket.standardReservation, ticket.schedulerHold);
+            const result = await this._calendar.save(
+              orgId, undefined, write, undefined, undefined, ticket.standardReservation, ticket.schedulerHold, ticket.track
+            );
             postId = savedRootId(result);
             return result;
           })

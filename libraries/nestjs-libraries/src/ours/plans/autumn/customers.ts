@@ -9,7 +9,7 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { autumnMode } from '../plans.config';
 import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
-import { AutumnRepository, RECHECK_AFTER } from './autumn.repository';
+import { AutumnRepository } from './autumn.repository';
 import { AutumnOutbox } from './outbox';
 
 export type AutumnPlanState = {
@@ -100,15 +100,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     await this.recheck();
   }
 
-  // The daily check: a few workspaces a minute whose copy is over a day old
-  // are read again, so a missed webhook is put right within a day. A failed
+  // The daily check: a few workspaces a minute that are due (a day after the
+  // last read, or a minute after a trial or paid period ends) are read
+  // again, so a missed webhook is put right within a day. A failed
   // read waits longer each time and ends this minute's batch, so an outage
   // doesn't hold up the sweep.
   private async recheck() {
     try {
-      const before = new Date(Date.now() - RECHECK_AFTER);
-      for (const organizationId of await this.repository.staleReady(before, new Date())) {
-        const claim = await this.repository.claimStale(organizationId, before, new Date());
+      for (const organizationId of await this.repository.staleReady(new Date())) {
+        const claim = await this.repository.claimStale(organizationId, new Date());
         if (!claim) continue;
         try {
           await this.sync(organizationId);
