@@ -38,7 +38,7 @@ const caption = (over: Partial<Caption> = {}): Caption => ({
   previousText: null,
   maxLength: 63206,
   notInProfile: [],
-  graphic: { choice: 'auto', layout: 'statement', size: null, path: null, profileVersion: 'p1' },
+  graphic: { choice: 'auto', layout: 'statement', size: null, path: null, profileVersion: 1 },
   ...over,
 });
 const versions = () => useCaptionGraphic.mock.calls.map(([, version]) => version);
@@ -63,7 +63,7 @@ it('asks for the preview with the brand kit in its key once the kit is known', (
 it('shows an approved post’s attached graphic straight away, without a preview', () => {
   render(
     createElement(CaptionGraphic, {
-      caption: caption({ status: 'APPROVED', graphic: { choice: 'auto', layout: 'statement', size: null, path: '/uploads/g.png', profileVersion: 'p1' } }),
+      caption: caption({ status: 'APPROVED', graphic: { choice: 'auto', layout: 'statement', size: null, path: '/uploads/g.png', profileVersion: 1 } }),
       brandVersion: null,
       onChanged: vi.fn(),
     })
