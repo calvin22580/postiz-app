@@ -422,7 +422,7 @@ ${header}
         ${t.year.map(([w, d]) => `<dt>${esc(w)}</dt><dd>${esc(d)}</dd>`).join('\n        ')}
       </dl></div>
       ${yearSrc}
-      <p class="guide-link">Need the exact dates? <a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>.</p>
+      <p class="guide-link">Planning the whole year? <a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>.</p>
     </div>
   </section>
 
