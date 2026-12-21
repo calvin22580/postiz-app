@@ -6,8 +6,9 @@
 //
 // Rows that other rows point at are scrubbed, not deleted, so no upstream
 // foreign key can block the erasure. Every write is scoped to one
-// organisation; only the two "which ones still need erasing" lookups look
-// across organisations, because they run as a system sweep.
+// organisation; only the two "which ones still need erasing" lookups and the
+// check that no other organisation uses a file look across organisations,
+// because they run as a system sweep.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
@@ -15,6 +16,9 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 
 export type ErasureKind = 'organisation' | 'channel';
+
+// The last part of a stored file's address, which is what storage deletes by.
+export const storedFileName = (path: string) => path.split('/').pop() || '';
 
 // Same hashing upstream uses when it deletes an account
 // (IntegrationRepository.deleteIntegrationsForAccount).
@@ -166,6 +170,59 @@ export class ErasureRepository {
       ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
     ].filter((path): path is string => !!path);
     return [...new Set(paths)];
+  }
+
+  // Which of these stored files another organisation still points at, so
+  // erasing one organisation never removes a file someone else uses. Storage
+  // deletes by file name, so a file counts as used when another organisation
+  // has any address ending in the same name (the bucket's older address
+  // included). Only the matching paths come back, nothing else from those rows.
+  async filesUsedElsewhere(orgId: string, paths: string[]) {
+    // An address without a file name can't be checked, so it counts as used.
+    const used = new Set<string>(paths.filter((path) => !storedFileName(path)));
+    const names = [...new Set(paths.map(storedFileName).filter((name) => !!name))];
+    const found = new Set<string>();
+    for (let i = 0; i < names.length; i += 100) {
+      const batch = names.slice(i, i + 100);
+      const endings = (column: string) =>
+        batch.map((name) => ({ [column]: { endsWith: '/' + name } }));
+      const other = { not: orgId };
+      const [media, drafts, clippings, clips, channels] = await Promise.all([
+        this._upstream.model.media.findMany({
+          where: { organizationId: other, OR: [...endings('path'), ...endings('thumbnail')] },
+          select: { path: true, thumbnail: true },
+        }),
+        this._ours.model.oursCaptionDraft.findMany({
+          where: { organizationId: other, OR: endings('graphicPath') },
+          select: { graphicPath: true },
+        }),
+        this._upstream.model.clipping.findMany({
+          where: { organizationId: other, OR: endings('thumbnail') },
+          select: { thumbnail: true },
+        }),
+        this._upstream.model.clippingClip.findMany({
+          where: { clipping: { organizationId: other }, OR: [...endings('path'), ...endings('thumbnail')] },
+          select: { path: true, thumbnail: true },
+        }),
+        this._upstream.model.integration.findMany({
+          where: { organizationId: other, OR: endings('picture') },
+          select: { picture: true },
+        }),
+      ]);
+      for (const path of [
+        ...media.flatMap((item) => [item.path, item.thumbnail]),
+        ...drafts.map((draft) => draft.graphicPath),
+        ...clippings.map((clipping) => clipping.thumbnail),
+        ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
+        ...channels.map((channel) => channel.picture),
+      ]) {
+        if (path) found.add(storedFileName(path));
+      }
+    }
+    for (const path of paths) {
+      if (found.has(storedFileName(path))) used.add(path);
+    }
+    return used;
   }
 
   // A disconnected channel, while it is still disconnected.

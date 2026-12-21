@@ -24,11 +24,13 @@ import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 const FINISHING_PATHS = ['/integrations/social-connect', '/integrations/provider'];
 // A connection link has no signed-in organisation and no @CheckPolicies;
 // upstream checks its plan in the handler, so we check ours here.
-const CONNECT_LINK_PATH = /\/integrations\/public\/connect\/([^/?]+)$/;
+const CONNECT_LINK_PATH = /\/integrations\/public\/connect\/([^/?]+)\/?$/i;
+// Both patterns ignore letter case and allow a trailing slash, as Express's
+// routing does.
 // The page picker's save, signed in or from a connection link. With several
 // pages picked (upstream's multiAdd), every page after the first becomes a
 // channel of its own, which the start of the connection didn't count.
-const PAGE_SAVE_PATH = /\/integrations\/(public\/)?provider\/[^/]+\/connect$/;
+const PAGE_SAVE_PATH = /\/integrations\/(public\/)?provider\/[^/]+\/connect\/?$/i;
 
 @Injectable()
 export class ChannelLimitGuard implements CanActivate {
@@ -50,7 +52,7 @@ export class ChannelLimitGuard implements CanActivate {
     if (request.method === 'POST' && PAGE_SAVE_PATH.test(request.path)) {
       return this.checkPageSave(request);
     }
-    if (FINISHING_PATHS.some((p) => request.path.includes(p))) {
+    if (FINISHING_PATHS.some((p) => request.path.toLowerCase().includes(p))) {
       return true;
     }
     const policies =

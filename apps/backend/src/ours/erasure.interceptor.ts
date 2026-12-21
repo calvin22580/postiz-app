@@ -15,15 +15,16 @@ import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.s
 
 // Deleting the signed-in account (Settings > Delete account), and upstream's
 // admin-sent deletion link (v2.30.0), which closes the account the same way.
-const DELETE_ACCOUNT = { method: 'POST', path: /\/user\/delete-account(-link)?\/?$/ };
+const DELETE_ACCOUNT = { method: 'POST', path: /\/user\/delete-account(-link)?\/?$/i };
 // Disconnecting a channel: the app and the public API. Upstream's enterprise
 // route is left to the daily sweep: it needs no sign-in and answers 200 even
 // when it deletes nothing, so it must not be able to start sweeps.
 const DELETE_CHANNEL = [
-  { method: 'DELETE', path: /\/integrations\/?$/ },
-  { method: 'DELETE', path: /\/public\/v1\/integrations\/[^/]+\/?$/ },
+  { method: 'DELETE', path: /\/integrations\/?$/i },
+  { method: 'DELETE', path: /\/public\/v1\/integrations\/[^/]+\/?$/i },
 ];
 
+// Patterns ignore letter case, as Express's routing does (20/12/2026).
 const matches = (request: Request, route: { method: string; path: RegExp }) =>
   request.method === route.method && route.path.test(request.path);
 

@@ -2,6 +2,7 @@
 // addresses are allowed, so nobody can point the crawler at our own network.
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { isBlockedIp } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 
 export class UnsafeUrlError extends Error {}
 
@@ -24,30 +25,20 @@ const V4_BLOCKED: [string, number][] = [
   ['224.0.0.0', 3],
 ];
 
+// Judged as upstream's own SSRF guard judges it
+// (isBlockedIp), plus our IPv4 list. Its BlockList reads IPv6 in every
+// form, so private IPv4 inside IPv6 (::ffff:7f00:1, which URL parsing makes
+// of [::ffff:127.0.0.1], NAT64, 6to4, IPv4-compatible) is refused too.
 export const isPrivateAddress = (ip: string): boolean => {
   if (isIP(ip) === 4) {
     const n = v4ToInt(ip);
-    return V4_BLOCKED.some(([base, bits]) => {
+    const ours = V4_BLOCKED.some(([base, bits]) => {
       const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
       return (n & mask) === (v4ToInt(base) & mask);
     });
+    if (ours) return true;
   }
-  const lower = ip.toLowerCase();
-  const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-  if (mapped) {
-    return isPrivateAddress(mapped[1]);
-  }
-  return (
-    lower === '::' ||
-    lower === '::1' ||
-    lower.startsWith('fc') ||
-    lower.startsWith('fd') ||
-    lower.startsWith('fe8') ||
-    lower.startsWith('fe9') ||
-    lower.startsWith('fea') ||
-    lower.startsWith('feb') ||
-    lower.startsWith('ff')
-  );
+  return isBlockedIp(ip.replace(/%.*$/, ''));
 };
 
 // Accepts "example.co.uk" as well as full URLs.

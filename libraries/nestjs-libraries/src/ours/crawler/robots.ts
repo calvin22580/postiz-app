@@ -6,14 +6,35 @@ interface Rule {
   path: string;
 }
 
-const toRegex = (path: string) =>
-  new RegExp(
-    '^' +
-      path
-        .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/\*/g, '.*')
-        .replace(/\\\$$/, '$')
-  );
+// Does a robots.txt path pattern match the start of this path? "*" is any
+// run of characters, a final "$" anchors the end. A site's robots.txt is
+// untrusted, so patterns are matched without regular expressions, in time
+// proportional to pattern length times path length.
+export const robotsPathMatches = (pattern: string, path: string) => {
+  const anchored = pattern.endsWith('$');
+  const p = anchored ? pattern.slice(0, -1) : pattern;
+  let i = 0;
+  let j = 0;
+  let star = -1;
+  let resume = 0;
+  while (j < path.length) {
+    if (i === p.length && !anchored) return true;
+    if (i < p.length && p[i] === '*') {
+      star = i++;
+      resume = j;
+    } else if (i < p.length && p[i] === path[j]) {
+      i++;
+      j++;
+    } else if (star >= 0) {
+      i = star + 1;
+      j = ++resume;
+    } else {
+      return false;
+    }
+  }
+  while (i < p.length && p[i] === '*') i++;
+  return i === p.length;
+};
 
 export const parseRobots = (body: string, userAgent: string) => {
   const groups: { agents: string[]; rules: Rule[] }[] = [];
@@ -54,7 +75,7 @@ export const parseRobots = (body: string, userAgent: string) => {
     isAllowed(pathWithQuery: string) {
       let best: Rule | null = null;
       for (const rule of rules) {
-        if (!toRegex(rule.path).test(pathWithQuery)) continue;
+        if (!robotsPathMatches(rule.path, pathWithQuery)) continue;
         if (
           !best ||
           rule.path.length > best.path.length ||

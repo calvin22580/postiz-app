@@ -1,7 +1,11 @@
 // OURS: Milestone 8 unit tests. Run from the repo root:
 //   pnpm exec vitest run --config ours/vitest.config.mts
+import 'reflect-metadata';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HttpException } from '@nestjs/common';
+import { Controller, HttpException, Put } from '@nestjs/common';
+import { PATH_METADATA } from '@nestjs/common/constants';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import {
   compareGroup,
   MeasuredPost,
@@ -23,6 +27,7 @@ import {
   DIRECT_POSTING_REFUSED,
 } from '@gitroom/nestjs-libraries/ours/approval/direct.posting';
 import { DirectPostingGuard } from '../../../../../apps/backend/src/ours/direct.posting.guard';
+import { PublicIntegrationsController } from '../../../../../apps/backend/src/public-api/routes/v1/public.integrations.controller';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/posts/posts.service', () => ({ PostsService: class {} }));
 
@@ -410,12 +415,32 @@ describe('approval before posting', () => {
   });
 
   it('the guard refuses turning a draft into a scheduled post through the public API', () => {
-    const guard = new DirectPostingGuard();
-    const ctx = (method: string, path: string, body: any) =>
-      ({ getType: () => 'http', switchToHttp: () => ({ getRequest: () => ({ method, path, body }) }) }) as never;
-    expect(() => guard.canActivate(ctx('PUT', '/public/v1/posts/abc/status', { status: 'schedule' }))).toThrow(DIRECT_POSTING_REFUSED);
-    expect(guard.canActivate(ctx('PUT', '/public/v1/posts/abc/status', { status: 'draft' }))).toBe(true);
-    expect(guard.canActivate(ctx('PUT', '/posts/abc/status', { status: 'schedule' }))).toBe(true);
+    // Express matches routes whatever the letter case, so the guard reads
+    // Nest's route metadata and never the URL.
+    @Controller('/public/v1')
+    class PublicApi {
+      @Put('/posts/:id/status') changeStatus() {}
+      @Put('/posts/:id/release-id') other() {}
+    }
+    @Controller('/posts')
+    class SignedIn {
+      @Put('/:id/status') changeStatus() {}
+    }
+    const guard = new DirectPostingGuard(new Reflector());
+    const ctx = (cls: any, handler: any, method: string, path: string, body: any) =>
+      new ExecutionContextHost([{ method, path, body }], cls, handler) as never;
+    const status = PublicApi.prototype.changeStatus;
+    for (const path of ['/public/v1/posts/abc/status', '/public/v1/posts/abc/STATUS', '/PUBLIC/V1/Posts/abc/Status/']) {
+      expect(() => guard.canActivate(ctx(PublicApi, status, 'PUT', path, { status: 'schedule' })), path).toThrow(DIRECT_POSTING_REFUSED);
+    }
+    expect(guard.canActivate(ctx(PublicApi, status, 'PUT', '/public/v1/posts/abc/status', { status: 'draft' }))).toBe(true);
+    expect(guard.canActivate(ctx(PublicApi, PublicApi.prototype.other, 'PUT', '/public/v1/posts/abc/release-id', { status: 'schedule' }))).toBe(true);
+    expect(guard.canActivate(ctx(SignedIn, SignedIn.prototype.changeStatus, 'PUT', '/posts/abc/status', { status: 'schedule' }))).toBe(true);
+  });
+
+  it('the guard knows the public API route by the metadata upstream gives it', () => {
+    expect(Reflect.getMetadata(PATH_METADATA, PublicIntegrationsController)).toBe('/public/v1');
+    expect(Reflect.getMetadata(PATH_METADATA, PublicIntegrationsController.prototype.changePostStatus)).toBe('/posts/:id/status');
   });
 });
 

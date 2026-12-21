@@ -39,4 +39,10 @@ describe('erasure after deletion routes', () => {
     expect(await run('GET', '/user/delete-account-link')).not.toHaveBeenCalled();
     expect(await run('POST', '/user/delete-account-link', true)).not.toHaveBeenCalled();
   });
+
+  it('sweeps whatever the URL casing, as Express routes it', async () => {
+    expect(await run('POST', '/User/Delete-Account')).toHaveBeenCalledWith(undefined);
+    expect(await run('DELETE', '/INTEGRATIONS')).toHaveBeenCalledWith('org-1');
+    expect(await run('DELETE', '/Public/V1/Integrations/abc/')).toHaveBeenCalledWith('org-1');
+  });
 });
