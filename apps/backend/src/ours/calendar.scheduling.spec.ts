@@ -177,10 +177,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.createPost));
     return controller.createPost(org, input);
   };
-  const move = async (id: string, action: 'schedule' | 'update' = 'schedule') => {
-    const request = { method: 'PUT', org, params: { id }, body: { action, date } };
+  const move = async (id: string, action: 'schedule' | 'update' = 'schedule', when = date) => {
+    const request = { method: 'PUT', org, params: { id }, body: { action, date: when } };
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
-    return controller.changeDate(org, id, date, action);
+    return controller.changeDate(org, id, when, action);
   };
   return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, used: () => used };
 }
@@ -389,6 +389,28 @@ describe('signed-in calendar scheduling', () => {
     expect(app.rows.get('failed')?.state).toBe('QUEUE');
     expect(app.rows.get('again')).toMatchObject({ state: 'QUEUE', publishDate: new Date(date) });
     expect(app.workflow).toHaveBeenCalledTimes(3);
+  });
+
+  it('never re-queues a failed post dragged to a time that has passed, or to no readable time (R03-005)', async () => {
+    const app = setup(0, stored('failed', 'ERROR'), stored('live', 'PUBLISHED'));
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString().slice(0, 19);
+    const refused = { status: 400, message: FAILED_RETRY_MESSAGE, response: { calendarRefused: true } };
+    // The current hour's slot is still open to a drop, a minute or an hour on.
+    // A save's dates are checked by the DTO; a move's date is not.
+    for (const when of [ago(60 * 1000), ago(59 * 60 * 1000), ago(0), 'not a date', '']) {
+      await expect(app.move('failed', 'schedule', when)).rejects.toMatchObject(refused);
+    }
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    expect(app.rows.get('failed')?.state).toBe('ERROR');
+    // A published post keeps upstream's "republish?" question in the drag.
+    await app.move('live', 'schedule', ago(60 * 1000));
+    expect(app.rows.get('live')?.state).toBe('QUEUE');
+    // A later time puts the failed post back in the queue.
+    await app.move('failed');
+    expect(app.rows.get('failed')).toMatchObject({ state: 'QUEUE', publishDate: new Date(date) });
+    expect(app.workflow).toHaveBeenCalledTimes(2);
   });
 
   it('allows only one of several concurrent attempts for the last slot', async () => {

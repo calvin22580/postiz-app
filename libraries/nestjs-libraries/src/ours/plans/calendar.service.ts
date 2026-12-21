@@ -7,7 +7,7 @@ import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/po
 import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { prepareSubmission } from '../publishing/calendar.intent'; // OURS (2026-12-17): authenticated Calendar only
 import { calendarAttempts } from './calendar.attempt';
-import { assertFailedRetryChosen } from './calendar.failed';
+import { assertFailedMoveLater, assertFailedRetryChosen } from './calendar.failed';
 import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
@@ -107,6 +107,8 @@ export class CalendarService {
       if (action !== 'schedule' || post.state === 'DRAFT' || post.state === 'QUEUE') {
         return this._calendar.save(orgId, post, write);
       }
+      // Before the reservation and the write, as for a save.
+      assertFailedMoveLater(post, date, action);
       let ticket: UsageTicket;
       try {
         ticket = await this._plans.claim(orgId, 'postsScheduled');
