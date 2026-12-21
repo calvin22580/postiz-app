@@ -108,7 +108,9 @@ export class CalendarRepository {
   // same snapshot as the upsert. A competing write then aborts this channel.
   async save<T>(
     orgId: string, before: SavedPost | undefined, write: (tx: Prisma.TransactionClient) => Promise<T>,
-    member?: CalendarMember, edit?: CalendarEdit, reserved?: StandardReservation, hold?: SchedulerHold
+    member?: CalendarMember, edit?: CalendarEdit, reserved?: StandardReservation, hold?: SchedulerHold,
+    // OURS (2026-12-21): records the post's usage for Autumn with the post
+    track?: (tx: Prisma.TransactionClient) => Promise<void>
   ) {
     if (before?.creationMethod === 'MCP' && !member) throw calendarConflict();
     const proof = hold && await reconcile(this._transaction.model, orgId);
@@ -156,6 +158,7 @@ export class CalendarRepository {
       const billing = reserved && await lockStandard(tx, orgId);
       if (billing) requirePayment(billing, reserved);
       const result = proof ? await save(tx, orgId, proof, hold, write) : await write(tx);
+      if (track) await track(tx);
       if ((edit?.attempt || (hold && (edit || !before))) && !savedRootId(result)) throw conflict();
       if (member) await lockCalendarAccess(tx, orgId, member);
       if (proof && Date.now() >= proof.through) throw conflict();

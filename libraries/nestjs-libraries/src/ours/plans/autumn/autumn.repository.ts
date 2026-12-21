@@ -19,6 +19,19 @@ export const USAGE_WINDOW = 23 * 60 * MINUTE;
 const LEASE = 2 * MINUTE;
 // The daily check reads each ready workspace again this long after its last read.
 export const RECHECK_AFTER = 24 * 60 * MINUTE;
+
+// OURS (2026-12-21): when to read a workspace again: a day on, or a minute
+// after its trial or paid period ends, if sooner. Those are the moments a
+// plan changes by itself (a trial ends or is paid for, a cancelled plan
+// stops, a renewal is paid or fails), so the copy the app's limits read
+// (PlanService) is put right even if Autumn's webhook doesn't come.
+export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {
+  const day = +readAt + RECHECK_AFTER;
+  const ends = [plan.trialEndsAt, plan.periodEnd]
+    .filter((end): end is Date => !!end && +end > +readAt)
+    .map((end) => +end + MINUTE);
+  return new Date(Math.min(day, ...ends));
+};
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 export type Claim = { attempts: number; lease: Date };
@@ -108,7 +121,7 @@ export class AutumnRepository {
     const data = {
       state: 'ready', planId: plan.planId, status: plan.status, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
-      attempts: 0, nextAttemptAt: new Date(+readAt + RECHECK_AFTER),
+      attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
     };
     const update = async () => (await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
@@ -131,25 +144,25 @@ export class AutumnRepository {
   }
 
   // The daily check, which catches anything a webhook missed: ready
-  // workspaces not read from Autumn since `before` and due (a save sets
-  // `nextAttemptAt` a day on, a failed check a little later), soonest due
-  // first, so one that keeps failing goes behind the others.
-  private staleWhere(before: Date, now: Date): Prisma.OursAutumnCustomerWhereInput {
-    return { state: 'ready', syncedAt: { lt: before }, nextAttemptAt: { lte: now } };
+  // workspaces that are due (a save sets `nextAttemptAt` to nextCheck, a
+  // failed check a little later), soonest due first, so one that keeps
+  // failing goes behind the others.
+  private staleWhere(now: Date): Prisma.OursAutumnCustomerWhereInput {
+    return { state: 'ready', nextAttemptAt: { lte: now } };
   }
 
-  async staleReady(before: Date, now = new Date(), take = 10) {
+  async staleReady(now = new Date(), take = 10) {
     const rows = await this.customers.model.oursAutumnCustomer.findMany({
-      where: this.staleWhere(before, now), orderBy: { nextAttemptAt: 'asc' }, take, select: { organizationId: true },
+      where: this.staleWhere(now), orderBy: { nextAttemptAt: 'asc' }, take, select: { organizationId: true },
     });
     return rows.map((row) => row.organizationId);
   }
 
   // Only one worker, in any container, checks a workspace at a time.
-  async claimStale(organizationId: string, before: Date, now = new Date()): Promise<Claim | null> {
+  async claimStale(organizationId: string, now = new Date()): Promise<Claim | null> {
     const lease = new Date(+now + LEASE);
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, ...this.staleWhere(before, now) },
+      where: { organizationId, ...this.staleWhere(now) },
       data: { nextAttemptAt: lease, attempts: { increment: 1 } },
     });
     if (count !== 1) return null;

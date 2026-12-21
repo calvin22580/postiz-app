@@ -4,7 +4,7 @@ Kanosena is moving checkout, plans, free trials and usage to
 [Autumn](https://useautumn.com), with Stripe still taking the money. The plan
 of 20/12/2026 does it in steps, each behind `OURS_BILLING_MODE=autumn`, which
 is off on the live site until the switch. This page describes what exists so
-far (steps 4 to 6). The pricing itself is in `ours/autumn/` (step 3).
+far (steps 4 to 7). The pricing itself is in `ours/autumn/` (step 3).
 
 ## What runs
 
@@ -67,10 +67,12 @@ read than the one already saved is dropped, so two reads at the same moment
 can't leave the older plan in the copy.
 
 The daily check is part of the minute sweep: up to 10 ready workspaces a
-minute whose copy is over a day old are read again, so a missed webhook is
-put right within a day. A save sets the row's `nextAttemptAt` a day after
-the read; the check takes due rows, soonest first, and claims each one, so
-containers don't check the same one. A failed read waits 1, 2, 4 … minutes,
+minute that are due are read again, so a missed webhook is put right within
+a day. A save sets the row's `nextAttemptAt` a day after the read, or a
+minute after the trial or paid period ends if that is sooner: the moments a
+plan changes by itself (a trial ends or is paid for, a cancelled plan stops,
+a renewal is paid or fails). The check takes due rows, soonest first, and
+claims each one, so containers don't check the same one. A failed read waits 1, 2, 4 … minutes,
 at most an hour, and ends that minute's batch; a row that keeps failing
 goes behind the others.
 
@@ -132,7 +134,8 @@ the customer isn't charged again, after:
 Nothing here moves money. Autumn's immediate cancel would refund the unused
 part on top of a refund already made, so the customer keeps access until the
 period ends, unless the person who reads the review ends it sooner (below).
-Until step 7 brings limits to Autumn, there is no automatic hold on access.
+There is no automatic hold on access either: the plan stays usable (see
+"Limits and access") until Standard ends or a person ends it.
 
 While a `refund` entry or a `dispute` entry (open or lost) is open, "Keep my
 plan" is refused. A won dispute closes its entry, so the plan can be kept
@@ -202,6 +205,49 @@ of 0 for such a trial.
 In Stripe, the webhook endpoint for this side then needs only those four
 events.
 
+## Limits and access
+
+In `autumn` mode, a workspace with a row in `ours_autumn_customer` gets its
+access and limits from that row (`PlanService`, `autumnPlan`). Autumn itself
+is never asked on the way, so scheduling, the calendar and connecting
+channels carry on while Autumn can't be reached. A workspace with no row yet
+(made before the move) keeps the plan it had, until the import of step 8.
+
+| The copy says | New work | Message when refused |
+| --- | --- | --- |
+| `pending` (a sign-up the sweep hasn't set up yet) | allowed for 14 days | "We couldn’t finish setting up your free trial…" |
+| `trialing`, `active` | allowed | |
+| `canceling` | allowed until the period (or trial) ends | "Your free trial or plan has ended…" |
+| `past_due` | paused (Autumn blocks unpaid renewals too) | "Your last payment didn’t go through…" |
+| `none` (no plan) | paused | "Your free trial or plan has ended…" |
+
+A trial or paid period whose end has passed carries on until Autumn is read
+again a minute later (the daily check), so the copy never ends a trial that
+Autumn has just turned into a paid plan. A cancelled plan stops at its
+period end without waiting for that read.
+
+Paused means the same as an ended plan before the move: no new posts or
+channels, while posts already waiting still go out and can be edited or
+cancelled.
+
+Standard is scheduling only. Its channels and posts a month are what Autumn
+grants (`channels` and `posts_scheduled`, falling back to 5 channels and the
+1,000,000-post ceiling), and AI work, search data and tracked searches are
+refused as on the scheduler Standard. No other plan is suggested in limit
+messages, because Standard is the only one on sale.
+
+Each scheduled post (the calendar, moving a post to a new date, approving a
+weekly post) is counted for Autumn: the save writes one `posts_scheduled`
+row to the usage outbox in the post's own transaction, so a post that isn't
+saved isn't counted. Nothing is held beforehand, so there is nothing to give
+back. The check before saving reads the remaining posts from the copy,
+without the uses not yet sent; at a ceiling of 1,000,000 a month that is
+only a guard, not an allowance. Connected channels are counted from the
+workspace's own channels, not sent to Autumn.
+
+Paid AI (image, video, writing and assistant credits, checked with Autumn's
+locks) comes with the first AI feature that is sold; Standard has none.
+
 ## The usage outbox
 
 Work that uses an allowance records its usage with `AutumnOutbox.record`
@@ -261,5 +307,5 @@ both endings in the rehearsal before going live.
 
 ## Not yet
 
-The switch of limits and paid AI to Autumn (step 7) and
+Paid AI with Autumn's locks (with the first AI feature for sale) and
 importing existing workspaces (step 8).
