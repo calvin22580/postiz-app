@@ -480,6 +480,9 @@ export class CaptionService {
           id: i.id,
           // the name the owner sees in the calendar: a rename wins
           name: i.customName || i.name,
+          // the account's handle, as the calendar's channel list sends it
+          // (display): tells apart two channels of the same name
+          display: i.profile,
           picture: i.picture,
           identifier: i.providerIdentifier,
           platform: platformForProvider(i.providerIdentifier)?.key || null,

@@ -634,6 +634,14 @@ describe('CaptionService.approve', () => {
     await expect(service.approve('org-1', 'd1', 'sbx')).rejects.toThrow('Blue Loom can’t take this post: too many hashtags');
   });
 
+  it("sends each channel's account handle, as the calendar's channel list does, to tell apart channels of the same name (QA R08-003)", async () => {
+    const { service, integrations } = makeService();
+    integrations.getIntegrationsList.mockResolvedValue([
+      { id: 'sbx', name: 'Sandbox · Spool', customName: 'Fog Blue', profile: 'sandbox', providerIdentifier: 'sandbox', disabled: false, inBetweenSteps: false, refreshNeeded: false },
+    ] as never);
+    expect((await service.getChannels('org-1')).channels[0]).toMatchObject({ id: 'sbx', name: 'Fog Blue', display: 'sandbox' });
+  });
+
   it('lists only Sandbox channels, without tokens', async () => {
     const { service } = makeService();
     expect(await service.getChannels('org-1')).toEqual({

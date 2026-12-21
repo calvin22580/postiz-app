@@ -210,6 +210,9 @@ export interface CaptionChannel {
   id: string;
   name: string;
   picture?: string | null;
+  // the account's handle on its platform, which tells apart two channels of
+  // the same name (QA R08-003)
+  display?: string | null;
   identifier: string;
   // the platform it posts to, or null for a Sandbox channel, which takes
   // posts for any platform

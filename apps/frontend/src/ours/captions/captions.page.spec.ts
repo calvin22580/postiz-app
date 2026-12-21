@@ -396,6 +396,51 @@ describe('CaptionsPage channel and manual draft states', () => {
     expect(mocks.serverFetch).toHaveBeenCalledWith('/ours/captions/c-1/text', expect.objectContaining({ method: 'PUT' }));
   });
 
+  // QA R08-003: two channels renamed to the same name looked identical
+  it('tells apart two channels of the same name in the picker, the approve button and the Approve all question', () => {
+    const captions = [makeCaption('c-1', 'facebook', '2026-12-14'), makeCaption('c-2', 'facebook', '2026-12-15')];
+    renderWeek(captions, { data: {
+      sandboxEnabled: true, realEnabled: false,
+      channels: [
+        { ...SANDBOX_CHANNEL, id: 'sandbox-b', name: 'Fog Blue', display: 'sandbox' },
+        { ...SANDBOX_CHANNEL, id: 'sandbox-a', name: 'Fog Blue', display: 'sandbox' },
+      ],
+    } });
+    const picker = screen.getByRole('combobox') as HTMLSelectElement;
+    // numbered by id, not by list order, so each keeps its number everywhere
+    expect(Array.from(picker.options).map((o) => [o.value, o.textContent])).toEqual([
+      ['sandbox-b', 'Fog Blue (2)'],
+      ['sandbox-a', 'Fog Blue'],
+    ]);
+    expect(screen.getAllByTestId('caption-approve')[0].textContent).toBe('Approve and schedule on Fog Blue (2)');
+    fireEvent.change(picker, { target: { value: 'sandbox-a' } });
+    expect(screen.getAllByTestId('caption-approve').map((b) => b.textContent)).toEqual([
+      'Approve and schedule on Fog Blue', 'Approve and schedule on Fog Blue',
+    ]);
+    fireEvent.change(picker, { target: { value: 'sandbox-b' } });
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    expect(screen.getByTestId('captions-approve-all-confirm').textContent).toContain('Schedule 2 posts on Fog Blue (2)?');
+    // routing stays by id
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('names two real channels of the same name by their account handles', () => {
+    const captions = [makeCaption('c-1', 'facebook', '2026-12-14')];
+    renderWeek(captions, { data: {
+      sandboxEnabled: false, realEnabled: true,
+      channels: [
+        { ...FACEBOOK_CHANNEL, id: 'fb-1', display: 'harbourlane' },
+        { ...FACEBOOK_CHANNEL, id: 'fb-2', display: 'harbourlanecafe' },
+      ],
+    } });
+    const picker = screen.getByRole('combobox', { name: 'Facebook posts go to' }) as HTMLSelectElement;
+    expect(Array.from(picker.options).map((o) => o.textContent)).toEqual([
+      'Harbour Lane Page (harbourlane)', 'Harbour Lane Page (harbourlanecafe)',
+    ]);
+    fireEvent.change(picker, { target: { value: 'fb-2' } });
+    expect(screen.getByTestId('caption-approve').textContent).toBe('Approve and schedule on Harbour Lane Page (harbourlanecafe)');
+  });
+
   it('resets the filter, selected channel and approval summary when a different week loads', async () => {
     const captions = [makeCaption('c-1', 'facebook', '2026-12-14')];
     const { rerender } = renderWeek(captions, { data: {

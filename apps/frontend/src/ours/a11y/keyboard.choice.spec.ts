@@ -167,6 +167,34 @@ const channel = (id: string, name: string) => ({
   inBetweenSteps: false, refreshNeeded: false,
 }) as any;
 
+describe('channels of the same name in Create Post (R08-003)', () => {
+  beforeEach(() => {
+    useLaunchStore.setState({
+      integrations: [
+        { ...channel('two', 'Fog Blue'), display: 'sandbox' },
+        { ...channel('one', 'Fog Blue'), display: 'sandbox' },
+      ],
+      selectedIntegrations: [],
+      locked: false,
+    } as any);
+  });
+
+  it('names and shows each circle apart, and still picks by id', () => {
+    render(h(PicksSocialsComponent, { toolTip: true }));
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Fog Blue (2)', 'Fog Blue']);
+    expect(boxes.map((b) => b.parentElement!.getAttribute('data-tooltip-content'))).toEqual(['Fog Blue (2)', 'Fog Blue']);
+    act(() => { fireEvent.keyDown(screen.getByRole('checkbox', { name: 'Fog Blue (2)' }), { key: ' ' }); });
+    expect(useLaunchStore.getState().selectedIntegrations.map((p: any) => p.integration.id)).toEqual(['two']);
+  });
+
+  it('names and shows each phone row apart', () => {
+    render(h(PicksSocialsComponent, { list: true }));
+    expect(screen.getByRole('checkbox', { name: 'Fog Blue (2)' }).textContent).toContain('Fog Blue (2)');
+    expect(screen.getByRole('checkbox', { name: 'Fog Blue' }).textContent).not.toContain('(2)');
+  });
+});
+
 describe('channel circles in Create Post', () => {
   beforeEach(() => {
     useLaunchStore.setState({

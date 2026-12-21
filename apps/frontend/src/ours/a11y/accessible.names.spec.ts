@@ -509,6 +509,17 @@ describe("a channel's actions menu (R05 review)", () => {
     expect(screen.getByRole('button', { name: 'Channel actions: Kite B' })).toBeTruthy();
   });
 
+  it('tells apart the actions of two channels renamed to the same name (R08-003)', () => {
+    const same = [
+      { id: 'i2', name: 'Fog Blue', identifier: 'sandbox', display: 'sandbox', picture: '', disabled: false },
+      { id: 'i1', name: 'Fog Blue', identifier: 'sandbox', display: 'sandbox', picture: '', disabled: false },
+    ];
+    render(h(CalendarContext.Provider, { value: { integrations: same, reloadCalendarView: vi.fn() } as any,
+      children: h('div', null, menu('i1'), menu('i2')) }));
+    expect(screen.getAllByRole('button', { name: /^Channel actions/ }).map((b) => b.getAttribute('aria-label')))
+      .toEqual(['Channel actions: Fog Blue', 'Channel actions: Fog Blue (2)']);
+  });
+
   it('closes the open menu on Escape before the sheet around it, with focus back on the dots', () => {
     const sheetEscape = vi.fn();
     render(h(CalendarContext.Provider, { value: { integrations, reloadCalendarView: vi.fn() } as any,

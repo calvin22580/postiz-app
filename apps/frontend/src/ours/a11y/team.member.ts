@@ -12,6 +12,18 @@ type T = ReturnType<typeof useT>;
 export const teamMemberName = (email: string) =>
   capitalize((email || '').split('@')[0]).split('.')[0];
 
+// QA R08-002: two members whose addresses start the same (helper@a.test and
+// helper@b.test) got the same name. Where another member of the team would
+// show the same name, the row, its role select and the confirmations add the
+// address. The Teams list already sends every member's address to the people
+// who can open it (owners and admins); nothing new is fetched.
+type Member = { user: { email: string } };
+export const teamMemberLabel = (email: string, team?: readonly Member[] | null) => {
+  const name = teamMemberName(email);
+  const same = (team || []).filter((member) => teamMemberName(member.user?.email) === name);
+  return same.length > 1 ? `${name} (${email})` : name;
+};
+
 const roleName = (t: T, role: string) =>
   role === 'ADMIN'
     ? t('admin', 'Admin')
@@ -22,22 +34,27 @@ const roleName = (t: T, role: string) =>
 // names are shown as typed, not HTML-escaped: React escapes them itself
 const plain = { interpolation: { escapeValue: false } };
 
-export const teamRoleLabel = (t: T, email: string) =>
+export const teamRoleLabel = (t: T, email: string, team?: readonly Member[] | null) =>
   t('team_member_role_of', 'Role of {{name}}', {
-    name: teamMemberName(email),
+    name: teamMemberLabel(email, team),
     ...plain,
   });
 
-export const teamRoleQuestion = (t: T, email: string, role: string) =>
+export const teamRoleQuestion = (
+  t: T,
+  email: string,
+  role: string,
+  team?: readonly Member[] | null
+) =>
   t(
     'are_you_sure_change_named_member_role',
     'Are you sure you want to change the role of {{name}} to {{role}}?',
-    { name: teamMemberName(email), role: roleName(t, role), ...plain }
+    { name: teamMemberLabel(email, team), role: roleName(t, role), ...plain }
   );
 
-export const teamRemoveQuestion = (t: T, email: string) =>
+export const teamRemoveQuestion = (t: T, email: string, team?: readonly Member[] | null) =>
   t(
     'are_you_sure_remove_named_team_member',
     'Are you sure you want to remove {{name}} from the team?',
-    { name: teamMemberName(email), ...plain }
+    { name: teamMemberLabel(email, team), ...plain }
   );
