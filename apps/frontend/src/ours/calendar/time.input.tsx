@@ -13,7 +13,16 @@
 // redrawn from the stored time whenever they differ. Reading the fields
 // themselves, rather than the times Mantine reported, also covers edits
 // Mantine shows without reporting.
-import { FC, FocusEvent, useEffect, useRef, useState } from 'react';
+//
+// Clicking a field that already has focus selects all of it, so the next two
+// digits replace it. Mantine selects the field on click, but when the click
+// lands inside text that is already selected (as after typing the hour, when
+// focus moves on to the minutes), the browser places the caret after the
+// click and undoes that: typing 45 then gave 59. Upstream's plain Mantine box
+// does the same. Keeping the browser from moving the caret on such a click
+// leaves Mantine's selection in place; a click on a field without focus is
+// left alone, so it still takes focus as before.
+import { FC, FocusEvent, MouseEvent, useEffect, useRef, useState } from 'react';
 import {
   TimeInput as MantineTimeInput,
   TimeInputProps,
@@ -69,6 +78,16 @@ export const TimeInput: FC<Omit<TimeInputProps, 'value'>> = ({
   return (
     <div
       ref={box}
+      onMouseDown={(event: MouseEvent<HTMLDivElement>) => {
+        const field = event.target;
+        if (
+          field instanceof HTMLInputElement &&
+          field === field.ownerDocument.activeElement
+        ) {
+          event.preventDefault();
+          field.select();
+        }
+      }}
       onFocus={() => setTyping(true)}
       onBlur={(event: FocusEvent<HTMLDivElement>) => {
         // moving between the hour and minute fields is still typing

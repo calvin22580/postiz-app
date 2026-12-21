@@ -117,6 +117,43 @@ describe('Pick time box', () => {
     expect(picker.queued()).toBe(`${day} 14:45`);
   });
 
+  it.each(['29/03/2027', '28/03/2027'])(
+    'selects the whole minutes field when it is clicked after the hour is typed on %s',
+    (day) => {
+      const [d, m, y] = day.split('/');
+      const picker = open(`${y}-${m}-${d} 09:00:00`);
+      picker.focusHours();
+      picker.key('1');
+      picker.key('4');
+      const minutes = picker.fields()[1];
+      expect(picker.focused()).toBe(minutes);
+      // a click in the middle of a selected field: the browser would put the
+      // caret there (1-1) once the click is over, unless the mousedown is
+      // cancelled; our box cancels it and keeps the whole field selected
+      minutes.setSelectionRange(1, 1);
+      let browserMovesCaret = true;
+      act(() => {
+        browserMovesCaret = fireEvent.mouseDown(minutes);
+      });
+      expect(browserMovesCaret).toBe(false);
+      expect([minutes.selectionStart, minutes.selectionEnd]).toEqual([0, 2]);
+      picker.key('4');
+      picker.key('5');
+      picker.leave();
+      expect(picker.box()).toBe('14 45');
+      expect(picker.queued()).toBe(`${day} 14:45`);
+    }
+  );
+
+  it('leaves a click on a field without focus to the browser, so it still takes focus', () => {
+    const picker = open('2027-01-15 09:00:00');
+    let browserHandles = false;
+    act(() => {
+      browserHandles = fireEvent.mouseDown(picker.fields()[1]);
+    });
+    expect(browserHandles).toBe(true);
+  });
+
   it('shows 02:30 once focus leaves after 01:30 is typed on the clock-change day', () => {
     const picker = open('2027-03-28 10:00:00');
     picker.focusHours();
