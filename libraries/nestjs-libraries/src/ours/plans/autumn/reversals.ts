@@ -93,7 +93,8 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
   // Any other status is a real dispute, open or lost: renewal stops at once.
   const kind = dispute.status === 'won' ? 'dispute-won'
     : String(dispute.status).startsWith('warning_') ? 'dispute-inquiry' : 'dispute';
-  const advice = kind === 'dispute-inquiry' ? 'head-off-dispute' as const
+  // an inquiry still waiting for an answer can be headed off
+  const advice = dispute.status === 'warning_needs_response' ? 'head-off-dispute' as const
     : kind === 'dispute' && dispute.reason === 'fraudulent' ? 'end-access-today' as const : undefined;
   return {
     ...about, kind, reference: dispute.id, reason: reason(dispute.status), currency: dispute.currency || charge.currency,

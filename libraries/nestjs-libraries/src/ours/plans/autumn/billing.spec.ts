@@ -492,6 +492,16 @@ describe('AutumnRepository', () => {
     return { repository, customers, outbox, organization, reviews };
   }
 
+  it('holds a plan set to end while a refund or dispute entry is open', async () => {
+    const { repository, reviews } = setup();
+    expect(await repository.reversalHold('org-1')).toBe(false);
+    expect(reviews.count).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', paymentProvider: 'autumn', resolvedAt: null, kind: { in: ['refund', 'dispute'] } },
+    });
+    reviews.count.mockResolvedValueOnce(1);
+    expect(await repository.reversalHold('org-1')).toBe(true);
+  });
+
   it('never lets an older read of Autumn replace a newer one', async () => {
     const { repository, customers } = setup();
     const plan = { planId: 'standard', status: 'active', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;

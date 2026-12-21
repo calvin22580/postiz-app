@@ -299,11 +299,13 @@ describe('AutumnSubscription changes', () => {
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });
 
-  it('won’t keep a plan that was set to end after a refund or a lost dispute', async () => {
+  it('won’t keep a plan that was set to end after a refund or a dispute', async () => {
     const { subscription, repository } = service();
     repository.reversalHold.mockResolvedValue(true);
     request.mockResolvedValue(reply(customer([standard({ trial_ends_at: null, canceled_at: now })])));
-    await expect(subscription.resume(org, true)).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.resume(org, true)).rejects.toMatchObject({
+      status: 409, response: 'After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.',
+    });
     expect(repository.reversalHold).toHaveBeenCalledWith(org);
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });

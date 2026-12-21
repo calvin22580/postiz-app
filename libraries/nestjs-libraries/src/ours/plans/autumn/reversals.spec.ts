@@ -113,8 +113,11 @@ describe('AutumnReversals', () => {
     stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }));
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
     expect(plans.noteAutumnReversal).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ kind: 'partial-refund', amount: 1000 }), 'evt_1');
-    for (const [status, kind, advice] of [['warning_needs_response', 'dispute-inquiry', 'head-off-dispute'], ['won', 'dispute-won', undefined]]) {
-      stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute({ status, currency: 'eur' }));
+    for (const [status, kind, advice] of [
+      ['warning_needs_response', 'dispute-inquiry', 'head-off-dispute'], ['warning_under_review', 'dispute-inquiry', undefined],
+      ['warning_closed', 'dispute-inquiry', undefined], ['won', 'dispute-won', undefined],
+    ]) {
+      stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute({ status, currency: 'eur', reason: 'fraudulent' }));
       expect(await deliver('charge.dispute.created', { object: 'dispute', id: 'dp_1', charge: 'ch_1' })).toEqual({ ok: true, retry: false });
       const note = plans.noteAutumnReversal.mock.lastCall?.[1];
       expect(note).toMatchObject({ kind, reference: 'dp_1', reason: status, currency: 'eur' });
@@ -273,6 +276,12 @@ describe('PlanRepository.recordAutumnReversal', () => {
     return { repository, reviews, tx };
   }
   const note = { orgId: org, externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', reason: 'lost', amount: 2900, currency: 'gbp' } as const;
+
+  it('never stores the email advice', async () => {
+    const { repository, reviews } = setupRepository();
+    await repository.recordAutumnReversal('autumn', { ...note, advice: 'end-access-today' }, 'evt_5');
+    expect(reviews.createMany.mock.calls[0][0].data[0]).not.toHaveProperty('advice');
+  });
 
   it('keeps an entry once and brings it up to date as the dispute moves on', async () => {
     const { repository, reviews } = setupRepository(0, 1);

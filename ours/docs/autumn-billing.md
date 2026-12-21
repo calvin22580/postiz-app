@@ -141,12 +141,19 @@ person does it for them in Autumn's dashboard. Stripe's own billing page can
 still take a cancellation back, so the person reviewing checks the plan in
 Autumn.
 
+Closing an entry by hand lifts that hold. So don't close an open `dispute`
+entry when you send evidence: leave it open until the dispute closes (a win
+closes it by itself) or you have ended access by hand. A dispute lost after
+its entry was closed opens it again.
+
 The review email adds advice for two cases:
 
 - A dispute the bank marked as fraud (`fraudulent`): "end access today", by
   hand as below.
-- An inquiry (Stripe's `warning_*` statuses): recorded only; replying to the
-  bank with evidence, or refunding in full, can stop it becoming a dispute.
+- An inquiry waiting for an answer (`warning_needs_response`): recorded only;
+  replying to the bank with evidence, or refunding in full, can stop it
+  becoming a dispute. Other inquiry statuses (`warning_under_review`,
+  `warning_closed`) are recorded without advice.
 
 The other outcomes:
 
@@ -170,18 +177,27 @@ it. Turning proration off was checked with Autumn's preview on its test side
 on 21/12/2026: it showed nothing either way, because the test customers were
 all still in their trial with nothing paid. Recheck it during the test-mode
 rehearsal with a paid test customer before relying on it. Until then, end it
-in Stripe, which does offer "no refund":
+in Stripe, which does offer "no refund". That Autumn then ends the plan
+straight away is also to be confirmed in the rehearsal, with a paid test
+customer.
 
 1. In Stripe's dashboard (the same side, test or live, as the event), open
    Customers, find the customer by the `cus_…` id in the review entry, and
    open its Standard subscription.
 2. Choose Cancel subscription, then **Immediately**, then **No refund**. Check
    the summary shows no refund and no credit before confirming.
-3. Stripe tells Autumn the subscription ended. Within a few minutes the plan
-   screen shows no plan; if it doesn't, the daily check (or the next Autumn
-   webhook) brings our copy up to date.
+3. In Autumn's dashboard (same side), open the customer whose id is the
+   workspace's organisation id (`orgId` in the review entry) and check Standard
+   has ended. The plan screen reads Autumn directly, so it then shows no plan.
+   If Standard is still there, Autumn hasn't ended it: our copy can't fix
+   that, so ask Autumn's support before doing anything else in Autumn.
 4. Close the review entry (`resolvedAt` now, `resolution` saying what you
    did), as in `stripe-rollout.md`, "Billing review entries".
+
+A workspace still in its free trial without a card has no Stripe
+subscription, and nothing has been paid, so there is nothing to refund.
+There, Autumn's cancel now is safe: its preview on 21/12/2026 showed a total
+of 0 for such a trial.
 
 In Stripe, the webhook endpoint for this side then needs only those four
 events.
