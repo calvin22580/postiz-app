@@ -1,5 +1,6 @@
 // OURS: OpenAiHelpersGuard against the real NestJS route metadata of
-// upstream's CopilotController, MediaController and PostsController. Offline
+// upstream's CopilotController, MediaController, PostsController and
+// PublicIntegrationsController. Offline
 // only: no database, OpenAI or network calls. The keys below are made up.
 import 'reflect-metadata';
 import { HttpException, type Type } from '@nestjs/common';
@@ -25,10 +26,23 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/integrations/integration.serv
 }));
 vi.mock('@gitroom/nestjs-libraries/agent/agent.graph.service', () => ({ AgentGraphService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/short-linking/short.link.service', () => ({ ShortLinkService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
+vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({
+  RefreshIntegrationService: class {},
+}));
+vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({ UploadFactory: { createStorage: () => ({}) } }));
+vi.mock('@gitroom/nestjs-libraries/upload/multer.stream.engine', () => ({ streamUploadOptions: () => ({}) }));
+vi.mock('@gitroom/nestjs-libraries/chat/validation.schemas.helper', () => ({ getValidationSchemas: vi.fn() }));
+vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => ({ UsersService: class {} }));
+vi.mock('@sentry/nestjs', () => ({ metrics: { count: vi.fn() } }));
+vi.mock('nestjs-temporal-core', () => ({ TemporalService: class {} }));
+vi.mock('sharp', () => ({ default: vi.fn() }));
 
 import { CopilotController } from '@gitroom/backend/api/routes/copilot.controller';
 import { MediaController } from '@gitroom/backend/api/routes/media.controller';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
+import { PublicIntegrationsController } from '@gitroom/backend/public-api/routes/v1/public.integrations.controller';
 import {
   OPENAI_HELPERS_OFF_MESSAGE,
   openAiHelpersOn,
@@ -40,8 +54,9 @@ const guard = new OpenAiHelpersGuard(new Reflector());
 const ctx = (
   controller: Type<unknown>,
   handler: (...args: any[]) => unknown,
-  method = 'POST'
-) => new ExecutionContextHost([{ method }], controller, handler);
+  method = 'POST',
+  body?: Record<string, unknown>
+) => new ExecutionContextHost([{ method, body }], controller, handler);
 
 const refusal = (context: ExecutionContextHost) => {
   try {
@@ -55,6 +70,14 @@ const refusal = (context: ExecutionContextHost) => {
 const copilot = CopilotController.prototype;
 const media = MediaController.prototype;
 const posts = PostsController.prototype;
+const publicApi = PublicIntegrationsController.prototype;
+
+// Both routes that start a video, in the app and in the public API
+const videoRoutes: [string, Type<unknown>, (...args: any[]) => unknown][] = [
+  ['POST /media/generate-video', MediaController, media.generateVideo],
+  ['POST /public/v1/generate-video', PublicIntegrationsController, publicApi.generateVideo],
+];
+const slides = { type: 'image-text-slides', output: 'vertical', customParams: {} };
 
 // Every route that reaches OpenAI from the signed-in app
 const openAiRoutes: [string, Type<unknown>, (...args: any[]) => unknown][] = [
@@ -111,6 +134,34 @@ describe('OpenAiHelpersGuard', () => {
     expect(guard.canActivate(ctx(MediaController, media.generateImage, 'GET'))).toBe(true);
     // the same handler names under a controller with another path
     expect(guard.canActivate(ctx(PostsController, copilot.chatAgent))).toBe(true);
+  });
+
+  it.each(videoRoutes)('answers 503 for %s with image-text-slides without a key', (_name, controller, handler) => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    const error = refusal(ctx(controller, handler, 'POST', slides));
+    expect(error).toBeInstanceOf(HttpException);
+    expect((error as HttpException).getStatus()).toBe(503);
+    expect((error as HttpException).message).toBe(OPENAI_HELPERS_OFF_MESSAGE);
+  });
+
+  it.each(videoRoutes)('leaves %s with image-text-slides to upstream with a key', (_name, controller, handler) => {
+    vi.stubEnv('OPENAI_API_KEY', 'sk-test-made-up');
+    expect(guard.canActivate(ctx(controller, handler, 'POST', slides))).toBe(true);
+  });
+
+  it.each(videoRoutes)('leaves %s with other video types or no body alone without a key', (_name, controller, handler) => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    expect(guard.canActivate(ctx(controller, handler, 'POST', { ...slides, type: 'seedance' }))).toBe(true);
+    expect(guard.canActivate(ctx(controller, handler, 'POST', {}))).toBe(true);
+    expect(guard.canActivate(ctx(controller, handler))).toBe(true);
+  });
+
+  it('refuses image-text-slides only on the video routes', () => {
+    vi.stubEnv('OPENAI_API_KEY', '');
+    // the same body on other routes of the same controllers, and other public API routes
+    expect(guard.canActivate(ctx(MediaController, media.uploadServer, 'POST', slides))).toBe(true);
+    expect(guard.canActivate(ctx(PublicIntegrationsController, publicApi.createPost, 'POST', slides))).toBe(true);
+    expect(guard.canActivate(ctx(MediaController, media.generateVideo, 'GET', slides))).toBe(true);
   });
 
   it('lets non-HTTP contexts through', () => {
