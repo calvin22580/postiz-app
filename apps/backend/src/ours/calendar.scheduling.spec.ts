@@ -5,7 +5,7 @@ import { HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ExecutionContextHost } from '@nestjs/core/helpers/execution-context-host';
 import type { Organization, State } from '@prisma/client';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { PostsController } from '@gitroom/backend/api/routes/posts.controller';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
@@ -70,6 +70,8 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const beforeSave = vi.fn();
   const onWrite = vi.fn();
   let serial = 0;
+  // Committed Calendar save keys (no rollback: only committed saves add one).
+  const receipts: { organizationId: string; integrationId: string; saveId: string }[] = [];
   const member = {
     id: 'original-membership', userId: 'owner', updatedAt: new Date(1),
     user: { updatedAt: new Date(2) }, organization: { updatedAt: new Date(3) },
@@ -147,6 +149,12 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     },
     tagsPosts: { deleteMany: vi.fn() },
     comments: { findMany: async (): Promise<never[]> => [] },
+    oursCalendarSave: {
+      create: async ({ data }: any) => (receipts.push(data), { id: 'receipt-' + receipts.length }),
+      findMany: async ({ where }: any) => receipts.filter((row) => row.organizationId === where.organizationId &&
+        where.OR.some((key: any) => key.integrationId === row.integrationId && key.saveId === row.saveId)
+      ).map(({ integrationId }) => ({ integrationId })),
+    },
   });
   const db = { model: database(rows) } as never;
   const transaction = { model: {
@@ -205,9 +213,10 @@ describe('signed-in calendar scheduling', () => {
       stored('failed', 'ERROR'), stored('reply', 'QUEUE', 'queued'));
     const past = new Date(Date.now() - 60 * 60 * 1000).toISOString().slice(0, 19);
     const at = (type: string, when: string, ...posts: ReturnType<typeof channel>[]) => ({ ...body(type, ...posts), date: when });
+    const own = { ...channel('own', 'b'), date: past };
     const refused = { status: 400, message: PAST_SCHEDULE_MESSAGE, response: { calendarRefused: true } };
     for (const request of [
-      at('schedule', past, channel()), at('schedule', past, channel('new-id')), body('schedule', { ...channel('own', 'b'), date: past }),
+      at('schedule', past, channel()), at('schedule', past, channel('new-id')), body('schedule', own),
       // No "already passed" dialog upstream for a draft (assistant drafts too) or a failed post.
       at('schedule', past, channel('draft')), at('schedule', past, channel('failed')),
       // A stored reply promoted to a root, or a post moved to another channel.
@@ -232,6 +241,30 @@ describe('signed-in calendar scheduling', () => {
     await app.move('live', 'update', past);
     expect(app.rows.get('draft')?.state).toBe('DRAFT');
     expect(app.used()).toBe(2);
+  });
+
+  it('reports a committed save on a delayed retry instead of refusing its now-passed time', async () => {
+    const app = setup();
+    const keyed = (id: string | undefined, calendarSaveId: string) => ({ ...channel(id), calendarSaveId });
+    const soon = new Date(Date.now() + 60 * 1000).toISOString().slice(0, 19);
+    // The save commits under a generated ID, but its reply is lost. The
+    // editor retries with its own ID and key once the time has passed.
+    const request = { ...body('schedule', keyed('editor-id', '63a54213-200d-4029-bf4f-c37e2349f1f0')), date: soon };
+    await app.save(request);
+    expect(app.rows.has('editor-id')).toBe(false);
+    const later = Date.now() + 60 * 60 * 1000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    await expect(app.save(request)).rejects.toMatchObject({
+      status: 409, response: { calendarAlreadySaved: true, savedIntegrationIds: ['a'] },
+    });
+    // An unsaved request for the same passed time is still refused.
+    await expect(app.save({ ...request, posts: [keyed(undefined, 'c8d3f1a2-5b6e-4f70-8a91-b2c3d4e5f607')] }))
+      .rejects.toMatchObject({ status: 400, message: PAST_SCHEDULE_MESSAGE });
+    expect(app.used()).toBe(1);
+    expect(app.workflow).toHaveBeenCalledOnce();
   });
 
   it('enforces the same trial allowance as weekly approvals on every new queue entry', async () => {
