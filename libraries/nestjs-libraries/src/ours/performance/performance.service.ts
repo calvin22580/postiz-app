@@ -35,6 +35,9 @@ const RECHECK_MEASURED_MS = 6 * HOUR;
 const SETTLED_AFTER_MS = 30 * DAY;
 // platform calls per visit to the results screen; the rest wait for the next
 const MAX_CHECKS_PER_VISIT = 10;
+// how long the results screen waits for fresh numbers before showing what it
+// has; the checks still running finish in the background for the next visit
+const OVERVIEW_WAIT_MS = 4000;
 
 type ApprovedPost = Awaited<ReturnType<PerformanceRepository['approvedPosts']>>[number];
 
@@ -50,14 +53,29 @@ export interface CalendarPost {
 export class PerformanceService {
   private _logger = new Logger(PerformanceService.name);
 
+  // One round of checks per organisation at a time, shared by every visit.
+  private _collecting = new Map<string, Promise<void>>();
+
   constructor(
     private _performanceRepository: PerformanceRepository,
     private _postsService: PostsService
   ) {}
 
-  // The results screen: fetch what is due, then summarise.
-  async overview(orgId: string) {
-    await this.collect(orgId);
+  // The results screen: fetch what is due, for up to a few seconds, then
+  // summarise.
+  async overview(orgId: string, waitMs = OVERVIEW_WAIT_MS) {
+    let run = this._collecting.get(orgId);
+    if (!run) {
+      run = this.collect(orgId)
+        .catch((e) => {
+          this._logger.error(`Could not check post results for org=${orgId}: ${(e as Error)?.message}`);
+        })
+        .finally(() => this._collecting.delete(orgId));
+      this._collecting.set(orgId, run);
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([run, new Promise((resolve) => { timer = setTimeout(resolve, waitMs); })]);
+    clearTimeout(timer);
     return this.summary(orgId);
   }
 
@@ -139,10 +157,19 @@ export class PerformanceService {
       )
       .slice(0, MAX_CHECKS_PER_VISIT);
 
-    // one at a time, to stay well inside platform rate limits
+    // one at a time on each platform, to stay well inside its rate limits;
+    // different platforms at the same time
+    const byPlatform = new Map<string, ApprovedPost[]>();
     for (const post of due) {
-      await this.check(orgId, post);
+      byPlatform.set(post.platform, [...(byPlatform.get(post.platform) || []), post]);
     }
+    await Promise.all(
+      [...byPlatform.values()].map(async (queue) => {
+        for (const post of queue) {
+          await this.check(orgId, post);
+        }
+      })
+    );
   }
 
   private async check(orgId: string, post: ApprovedPost) {

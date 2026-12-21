@@ -283,6 +283,51 @@ describe('PerformanceService', () => {
     expect(repo.markChecked).toHaveBeenCalledWith('org-1', 'd3', 'p3');
   });
 
+  it('asks one platform at a time, different platforms together', async () => {
+    const on = (i: number, platform: string) => ({ ...approved(i), platform });
+    const { service, posts } = make([on(1, 'facebook'), on(2, 'facebook'), on(3, 'linkedin')]);
+    const open = new Set<string>();
+    const together: string[][] = [];
+    const release: (() => void)[] = [];
+    posts.checkPostAnalytics.mockImplementation(async (_o: string, postId: string) => {
+      open.add(postId);
+      together.push([...open].sort());
+      await new Promise<void>((resolve) => release.push(resolve));
+      open.delete(postId);
+      return { missing: true };
+    });
+    const run = service.collect('org-1', NOW);
+    await vi.waitFor(() => expect(release).toHaveLength(2));
+    // p1 (facebook) and p3 (linkedin) at once; p2 waits for p1
+    expect(together.at(-1)).toEqual(['p1', 'p3']);
+    release.splice(0).forEach((r) => r());
+    await vi.waitFor(() => expect(release).toHaveLength(1));
+    expect(together.at(-1)).toEqual(['p2']);
+    release.splice(0).forEach((r) => r());
+    await run;
+    expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows the screen after a short wait, finishing slow checks in the background, once per organisation', async () => {
+    const { service, repo, posts } = make([approved(1)]);
+    let finish!: () => void;
+    posts.checkPostAnalytics.mockImplementation(
+      () => new Promise((resolve) => { finish = () => resolve({ missing: true }); })
+    );
+    const first = await service.overview('org-1', 20);
+    expect(first).toMatchObject({ approvedPosts: 1 });
+    // a second visit while the check is still running starts no new one
+    await service.overview('org-1', 20);
+    expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.waitFor(() => expect(repo.markChecked).toHaveBeenCalledWith('org-1', 'd1', 'p1'));
+    // and a failed round still shows the screen
+    repo.approvedPosts.mockRejectedValueOnce(new Error('db down'));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(service.overview('org-1', 20)).resolves.toMatchObject({ approvedPosts: 1 });
+    errors.mockRestore();
+  });
+
   const measured = (i: number, simulated: boolean, interactions = 10) => ({
     draftId: `d${i}`,
     postId: `p${i}`,
