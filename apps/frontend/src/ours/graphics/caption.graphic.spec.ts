@@ -1,0 +1,73 @@
+// @vitest-environment jsdom
+// OURS (2026-12-21): a graphic preview is asked for only once the brand kit
+// is known, so it is drawn once.
+import { createElement } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { CaptionGraphic } from './caption.graphic';
+
+const { useCaptionGraphic } = vi.hoisted(() => ({
+  useCaptionGraphic: vi.fn((_id: string, _version: string | null): { data?: string; error?: Error } => ({})),
+}));
+
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => vi.fn() }));
+vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({ useCaptionGraphic }));
+
+afterEach(() => {
+  cleanup();
+  useCaptionGraphic.mockClear();
+});
+
+const caption = (over: Partial<Caption> = {}): Caption => ({
+  id: 'caption-1',
+  platform: 'facebook',
+  scheduledFor: '2026-12-14T08:30:00.000Z',
+  theme: 'Weekend bakes',
+  text: 'Fresh sourdough every Saturday.',
+  facts: [{ field: 'businessName', value: 'Harbour Lane Bakery' }],
+  status: 'PENDING_APPROVAL',
+  channelId: null,
+  postId: null,
+  calendar: null,
+  approvedAt: null,
+  editedAt: null,
+  rejectedAt: null,
+  rejectReason: null,
+  rewritesLeft: 2,
+  previousText: null,
+  maxLength: 63206,
+  notInProfile: [],
+  graphic: { choice: 'auto', layout: 'statement', size: null, path: null, profileVersion: 1 },
+  ...over,
+});
+const versions = () => useCaptionGraphic.mock.calls.map(([, version]) => version);
+
+it('asks for no preview while the brand kit is loading, and shows the loading frame', () => {
+  render(createElement(CaptionGraphic, { caption: caption(), brandVersion: null, onChanged: vi.fn() }));
+  expect(new Set(versions())).toEqual(new Set([null]));
+  expect(screen.queryByTestId('caption-graphic-image')).toBeNull();
+  expect(screen.queryByText('We couldn’t draw this graphic.')).toBeNull();
+});
+
+it('asks for the preview with the brand kit in its key once the kit is known', () => {
+  const view = render(createElement(CaptionGraphic, { caption: caption(), brandVersion: null, onChanged: vi.fn() }));
+  useCaptionGraphic.mockClear();
+  view.rerender(createElement(CaptionGraphic, { caption: caption(), brandVersion: '#123456-2026-12-01', onChanged: vi.fn() }));
+  expect(versions().length).toBeGreaterThan(0);
+  for (const version of versions()) {
+    expect(version).toContain('#123456-2026-12-01');
+  }
+});
+
+it('shows an approved post’s attached graphic straight away, without a preview', () => {
+  render(
+    createElement(CaptionGraphic, {
+      caption: caption({ status: 'APPROVED', graphic: { choice: 'auto', layout: 'statement', size: null, path: '/uploads/g.png', profileVersion: 1 } }),
+      brandVersion: null,
+      onChanged: vi.fn(),
+    })
+  );
+  expect(screen.getByTestId('caption-graphic-image').getAttribute('src')).toBe('/uploads/g.png');
+  expect(new Set(versions())).toEqual(new Set([null]));
+});

@@ -672,8 +672,14 @@ const WeekList: FC<{
   const latestCopy = useRef<CaptionCopy | null>(null);
   // An old list can still be cached after a failed refresh.
   const channels = availability.error ? undefined : availability.data;
-  const { data: brandKit } = useBrandKit();
-  const brandVersion = brandKit ? `${brandKit.colour}-${brandKit.updatedAt}` : 'default';
+  const { data: brandKit, error: brandKitError } = useBrandKit();
+  // previews wait for the brand kit, so each is fetched once, not again when
+  // the kit arrives; without a kit they use the default look
+  const brandVersion = brandKit
+    ? `${brandKit.colour}-${brandKit.updatedAt}`
+    : brandKitError
+      ? 'default'
+      : null;
   // Sandbox only (as before real channels): one channel for every post
   const [selectedSandbox, setSelectedSandbox] = useState<string | null>(null);
   const sandbox = channels?.channels.find((c) => c.id === selectedSandbox) ?? channels?.channels[0];
