@@ -441,7 +441,7 @@ describe('signed-in Calendar edits of assistant posts', () => {
 
   it.each(['draft', 'update', 'schedule', 'now'])('refuses stale %s before any channel consumes a place', async type => {
     const app = await editor();
-    const next = { ...app.initial, state: 'QUEUE' as const };
+    const next = { ...app.initial, state: 'QUEUE' as const, publishDate: new Date(date) };
     app.rows.set(next.id, next);
     const input = app.input(type);
     input.posts.unshift(channel('new', 'b'));
@@ -559,23 +559,28 @@ describe('just updating the details of a stored post', () => {
 
   it('keeps a queued channel at the time its workflow will post it', async () => {
     const queuedAt = new Date(Date.now() + 60 * 60 * 1000 + 123);
-    const app = setup(0, dated(stored('queued', 'QUEUE'), queuedAt), dated(stored('second', 'QUEUE'), queuedAt, 'b'));
+    const app = setup(0, dated(stored('queued', 'QUEUE'), queuedAt), dated(stored('second', 'QUEUE'), queuedAt, 'b'),
+      dated(stored('moved', 'QUEUE'), queuedAt));
     const second = { ...channel('second', 'b', 'second-reply'), date: past() };
     await app.save(at('update', past(), channel('queued', 'a', 'reply'), second));
     // Both roots and their new replies.
-    expect(app.rows.size).toBe(4);
+    expect(app.rows.size).toBe(5);
     for (const row of app.rows.values()) expect(row.publishDate).toEqual(queuedAt);
     // A future date can't move it either: the update never restarts the workflow.
     await app.save(at('update', '2099-08-01T09:00:00', channel('queued')));
     expect(app.rows.get('queued')).toMatchObject({ state: 'QUEUE', publishDate: queuedAt });
-    expect(app.workflow).not.toHaveBeenCalled();
     expect(app.used()).toBe(0);
+    // Moved to another channel, it keeps its id, state and workflow, which
+    // posts it there at the stored time.
+    await app.save(at('update', past(), channel('moved', 'b')));
+    expect(app.rows.get('moved')).toMatchObject({ integrationId: 'b', state: 'QUEUE', publishDate: queuedAt });
+    expect(app.workflow).not.toHaveBeenCalled();
   });
 
   it('still saves the new date of a published, failed or draft post, and of a rescheduled one', async () => {
     const before = new Date('2099-01-01T08:00:00Z');
     const app = setup(0, dated(stored('live', 'PUBLISHED'), before), dated(stored('failed', 'ERROR'), before),
-      dated(stored('draft', 'DRAFT'), before), dated(stored('queued', 'QUEUE'), before), dated(stored('moved', 'QUEUE'), before));
+      dated(stored('draft', 'DRAFT'), before), dated(stored('queued', 'QUEUE'), before));
     const when = past();
     await app.save(at('update', when, channel('live'), channel('failed'), channel('draft')));
     for (const id of ['live', 'failed', 'draft']) expect(app.rows.get(id)?.publishDate).toEqual(new Date(when));
@@ -584,8 +589,5 @@ describe('just updating the details of a stored post', () => {
     await app.save(body('schedule', channel('queued')));
     expect(app.rows.get('queued')?.publishDate).toEqual(new Date(date));
     expect(app.workflow).toHaveBeenCalledOnce();
-    // A queued post moved to another channel is not the same queue entry.
-    await app.save(at('update', '2099-09-01T09:00:00', channel('moved', 'b')));
-    expect(app.rows.get('moved')).toMatchObject({ integrationId: 'b', publishDate: new Date('2099-09-01T09:00:00') });
   });
 });
