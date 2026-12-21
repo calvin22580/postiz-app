@@ -82,6 +82,9 @@ export class CalendarService {
     const pilot = prepareSubmission(checks, body, session, raw);
     const assistant = [...existing.values()].some(row => row.creationMethod === 'MCP');
     const member = assistant || pilot ? await this._calendar.member(orgId, session) : undefined;
+    // Before any check or reservation reads the date. A pilot submission
+    // must name a future time, which it has pinned.
+    if (!pilot) keepQueuedDates(body, existing);
     checkCalendarEdits(body.posts, existing, session, member, checks);
     // After every check that recognises a committed retry or a stale edit,
     // and before any reservation or write.
@@ -166,5 +169,22 @@ export class CalendarService {
         throw error;
       }
     });
+  }
+}
+
+// "Just update the post details" saves a queued channel as an update, which
+// never restarts its workflow (PostsService.createPost): the post still goes
+// out at the stored time. A new date would only move it in the calendar, so
+// a queued root keeps the time it will really be posted at. That includes a
+// root moved to another channel: the upsert keeps its id and state, and the
+// same workflow then posts it to the new channel at the stored time.
+type QueuedRoot = { state: string; parentPostId: string | null; deletedAt: Date | null; publishDate: Date };
+export function keepQueuedDates(body: CreatePostDto, existing: Map<string, QueuedRoot>) {
+  if (body.type !== 'update') return;
+  for (const post of body.posts) {
+    const root = existing.get(post.value[0]?.id);
+    if (root?.state === 'QUEUE' && !root.deletedAt && !root.parentPostId) {
+      post.date = root.publishDate.toISOString();
+    }
   }
 }

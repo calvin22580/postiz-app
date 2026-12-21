@@ -11,6 +11,7 @@ import React, {
   useState,
 } from 'react';
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
+import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -627,10 +628,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               <div className="flex flex-col">
                 <div className="text-[20px] mb-[20px]">
                   {waits ? (
-                    t(
-                      'post_date_passed_post_now_warning',
-                      'The date of this post already passed, so it will be posted now.'
-                    )
+                    <OursPastDateQuestion posts={republishing} /> // OURS (2026-12-21): "Just update" keeps the queued time
                   ) : (
                     <>
                       {t(
