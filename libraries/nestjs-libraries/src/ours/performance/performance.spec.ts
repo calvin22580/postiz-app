@@ -2,6 +2,7 @@
 //   pnpm exec vitest run --config ours/vitest.config.mts
 import 'reflect-metadata';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { Controller, HttpException, Put } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
@@ -283,51 +284,6 @@ describe('PerformanceService', () => {
     expect(repo.markChecked).toHaveBeenCalledWith('org-1', 'd3', 'p3');
   });
 
-  it('asks one platform at a time, different platforms together', async () => {
-    const on = (i: number, platform: string) => ({ ...approved(i), platform });
-    const { service, posts } = make([on(1, 'facebook'), on(2, 'facebook'), on(3, 'linkedin')]);
-    const open = new Set<string>();
-    const together: string[][] = [];
-    const release: (() => void)[] = [];
-    posts.checkPostAnalytics.mockImplementation(async (_o: string, postId: string) => {
-      open.add(postId);
-      together.push([...open].sort());
-      await new Promise<void>((resolve) => release.push(resolve));
-      open.delete(postId);
-      return { missing: true };
-    });
-    const run = service.collect('org-1', NOW);
-    await vi.waitFor(() => expect(release).toHaveLength(2));
-    // p1 (facebook) and p3 (linkedin) at once; p2 waits for p1
-    expect(together.at(-1)).toEqual(['p1', 'p3']);
-    release.splice(0).forEach((r) => r());
-    await vi.waitFor(() => expect(release).toHaveLength(1));
-    expect(together.at(-1)).toEqual(['p2']);
-    release.splice(0).forEach((r) => r());
-    await run;
-    expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(3);
-  });
-
-  it('shows the screen after a short wait, finishing slow checks in the background, once per organisation', async () => {
-    const { service, repo, posts } = make([approved(1)]);
-    let finish!: () => void;
-    posts.checkPostAnalytics.mockImplementation(
-      () => new Promise((resolve) => { finish = () => resolve({ missing: true }); })
-    );
-    const first = await service.overview('org-1', 20);
-    expect(first).toMatchObject({ approvedPosts: 1 });
-    // a second visit while the check is still running starts no new one
-    await service.overview('org-1', 20);
-    expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(1);
-    finish();
-    await vi.waitFor(() => expect(repo.markChecked).toHaveBeenCalledWith('org-1', 'd1', 'p1'));
-    // and a failed round still shows the screen
-    repo.approvedPosts.mockRejectedValueOnce(new Error('db down'));
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await expect(service.overview('org-1', 20)).resolves.toMatchObject({ approvedPosts: 1 });
-    errors.mockRestore();
-  });
-
   const measured = (i: number, simulated: boolean, interactions = 10) => ({
     draftId: `d${i}`,
     postId: `p${i}`,
@@ -337,6 +293,95 @@ describe('PerformanceService', () => {
     checkedAt: new Date(NOW),
     measuredAt: new Date(NOW),
   });
+
+  it('starts no new check once a round has run for a minute', async () => {
+    const { service, posts } = make([approved(1), approved(2), approved(3)]);
+    const clock = vi.spyOn(Date, 'now');
+    let t = NOW;
+    clock.mockImplementation(() => t);
+    posts.checkPostAnalytics.mockImplementation(async () => {
+      t += 40 * 1000;
+      return { missing: true };
+    });
+    await service.collect('org-1', NOW);
+    clock.mockRestore();
+    // 0s: p1, 40s: p2, 80s: stop
+    expect(posts.checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['p1', 'p2']);
+  });
+
+  describe('the results screen', () => {
+    const slow = (posts: { checkPostAnalytics: ReturnType<typeof vi.fn> }) => {
+      const pending: ((v: unknown) => void)[] = [];
+      const failing: ((e: Error) => void)[] = [];
+      posts.checkPostAnalytics.mockImplementation(
+        () => new Promise((resolve, reject) => { pending.push(resolve); failing.push(reject); })
+      );
+      return { pending, failing };
+    };
+
+    it('answers straight away when the checks are quick, with the new numbers', async () => {
+      const { service, repo } = make([approved(1)]);
+      repo.saveResult.mockImplementation(async () => {
+        repo.results.mockResolvedValue([measured(1, true)] as never);
+      });
+      const started = Date.now();
+      const view = await service.overview('org-1', 5000);
+      expect(Date.now() - started).toBeLessThan(1000);
+      expect(view).toMatchObject({ approvedPosts: 1, measuredPosts: 1 });
+    });
+
+    it('answers after a short wait while slow checks finish in the background, one round per organisation', async () => {
+      const { service, repo, posts } = make([approved(1)]);
+      const { pending } = slow(posts);
+      const [a, b] = await Promise.all([service.overview('org-1', 20), service.overview('org-1', 20)]);
+      expect(a).toMatchObject({ approvedPosts: 1 });
+      expect(b).toMatchObject({ approvedPosts: 1 });
+      await service.overview('org-1', 20);
+      expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(1);
+      // another organisation has its own round
+      await service.overview('org-2', 20);
+      expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(2);
+      pending[0]({ missing: true });
+      await vi.waitFor(() => expect(repo.markChecked).toHaveBeenCalledWith('org-1', 'd1', 'p1'));
+      // once that round is over, a new visit starts a new one
+      await vi.waitFor(async () => {
+        await service.overview('org-1', 20);
+        expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(3);
+      });
+    });
+
+    it('logs a round that fails after the screen has answered, and starts afresh next time', async () => {
+      const errors = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const { service, repo, posts } = make([approved(1)]);
+      let fail!: (e: Error) => void;
+      // the round's own read fails late; the summary's read works
+      repo.approvedPosts.mockImplementationOnce(() => new Promise((_r, reject) => (fail = reject)));
+      await expect(service.overview('org-1', 20)).resolves.toMatchObject({ approvedPosts: 1 });
+      fail(new Error('db down'));
+      await vi.waitFor(() =>
+        expect(errors).toHaveBeenCalledWith(expect.stringContaining('Could not check post results for org=org-1'))
+      );
+      await service.overview('org-1', 20);
+      expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(1);
+      errors.mockRestore();
+    });
+
+    it('stops waiting for a round that never ends after two minutes', async () => {
+      const { service, posts } = make([approved(1)]);
+      slow(posts);
+      const clock = vi.spyOn(Date, 'now');
+      clock.mockReturnValue(NOW);
+      await service.overview('org-1', 5);
+      clock.mockReturnValue(NOW + 119 * 1000);
+      await service.overview('org-1', 5);
+      expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(1);
+      clock.mockReturnValue(NOW + 121 * 1000);
+      await service.overview('org-1', 5);
+      clock.mockRestore();
+      expect(posts.checkPostAnalytics).toHaveBeenCalledTimes(2);
+    });
+  });
+
 
   it('uses real results as soon as there are any, and leaves simulated ones out', async () => {
     const drafts = [approved(1), approved(2), approved(3)];

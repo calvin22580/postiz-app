@@ -38,6 +38,10 @@ const MAX_CHECKS_PER_VISIT = 10;
 // how long the results screen waits for fresh numbers before showing what it
 // has; the checks still running finish in the background for the next visit
 const OVERVIEW_WAIT_MS = 4000;
+// a round starts no new check after this, and a round still running after
+// ROUND_STALE_MS (a platform that never answers) no longer blocks a new one
+const ROUND_LIMIT_MS = 60 * 1000;
+const ROUND_STALE_MS = 2 * ROUND_LIMIT_MS;
 
 type ApprovedPost = Awaited<ReturnType<PerformanceRepository['approvedPosts']>>[number];
 
@@ -54,7 +58,8 @@ export class PerformanceService {
   private _logger = new Logger(PerformanceService.name);
 
   // One round of checks per organisation at a time, shared by every visit.
-  private _collecting = new Map<string, Promise<void>>();
+  // Kept in this process: the backend runs as one process.
+  private _collecting = new Map<string, { run: Promise<void>; startedAt: number }>();
 
   constructor(
     private _performanceRepository: PerformanceRepository,
@@ -64,18 +69,27 @@ export class PerformanceService {
   // The results screen: fetch what is due, for up to a few seconds, then
   // summarise.
   async overview(orgId: string, waitMs = OVERVIEW_WAIT_MS) {
-    let run = this._collecting.get(orgId);
-    if (!run) {
-      run = this.collect(orgId)
+    let round = this._collecting.get(orgId);
+    if (!round || Date.now() - round.startedAt >= ROUND_STALE_MS) {
+      const started = { startedAt: Date.now() } as { run: Promise<void>; startedAt: number };
+      started.run = this.collect(orgId)
         .catch((e) => {
           this._logger.error(`Could not check post results for org=${orgId}: ${(e as Error)?.message}`);
         })
-        .finally(() => this._collecting.delete(orgId));
-      this._collecting.set(orgId, run);
+        .finally(() => {
+          if (this._collecting.get(orgId) === started) {
+            this._collecting.delete(orgId);
+          }
+        });
+      this._collecting.set(orgId, started);
+      round = started;
     }
     let timer: NodeJS.Timeout | undefined;
-    await Promise.race([run, new Promise((resolve) => { timer = setTimeout(resolve, waitMs); })]);
-    clearTimeout(timer);
+    try {
+      await Promise.race([round.run, new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))]);
+    } finally {
+      clearTimeout(timer);
+    }
     return this.summary(orgId);
   }
 
@@ -157,19 +171,16 @@ export class PerformanceService {
       )
       .slice(0, MAX_CHECKS_PER_VISIT);
 
-    // one at a time on each platform, to stay well inside its rate limits;
-    // different platforms at the same time
-    const byPlatform = new Map<string, ApprovedPost[]>();
+    // one at a time, to stay well inside platform rate limits (some channels
+    // share one account's limits); what is left after the round's time is
+    // up waits for the next visit
+    const started = Date.now();
     for (const post of due) {
-      byPlatform.set(post.platform, [...(byPlatform.get(post.platform) || []), post]);
+      if (Date.now() - started >= ROUND_LIMIT_MS) {
+        break;
+      }
+      await this.check(orgId, post);
     }
-    await Promise.all(
-      [...byPlatform.values()].map(async (queue) => {
-        for (const post of queue) {
-          await this.check(orgId, post);
-        }
-      })
-    );
   }
 
   private async check(orgId: string, post: ApprovedPost) {
