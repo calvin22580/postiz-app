@@ -212,6 +212,35 @@ It is on for every installation of this fork and needs Redis (`REDIS_URL`):
 without it every password sign-in is refused. Off Cloudflare a client can
 write `CF-Connecting-IP` itself, so only the account limits hold there.
 
+## Assistant registration limits
+
+AI assistants such as Claude and ChatGPT connect through upstream's public
+OAuth client registration (`POST /api/oauth/register`), which adds a row for
+every call. `ClientRegistrationInterceptor` (`apps/backend/src/ours/oauth/`,
+counters in `libraries/nestjs-libraries/src/ours/oauth/`) runs before
+upstream's handler:
+
+- A registration with more than 10 redirect addresses (or grant or response
+  types), or one of upstream's fields longer than 2,048 characters, gets 400
+  (`invalid_redirect_uri` or `invalid_client_metadata`) and is not counted.
+  Fields upstream ignores are not checked.
+- A body without a list of redirect addresses goes to upstream's validation
+  (400) and is not counted.
+- Anything else counts in Redis: by default 60 in 15 minutes from one network
+  (assistants register from shared servers, one registration per person
+  connecting) and 1,000 an hour in total. Over a limit the answer is 429 with
+  `Retry-After`; with Redis down, 503 `temporarily_unavailable`.
+
+The network is Cloudflare's `CF-Connecting-IP` (an IPv6 /64 counts once), and
+Redis holds only keyed digests. Tune with `OURS_OAUTH_REGISTER_SOURCE_LIMIT`
+and `OURS_OAUTH_REGISTER_HOURLY_LIMIT` (whole numbers from 1 to 100000) if
+people connecting an assistant are refused; on the live site that is a
+`wrangler.jsonc` change and a deploy.
+
+It is on for every installation of this fork and needs Redis (`REDIS_URL`):
+without it every registration is refused. Off Cloudflare a client can write
+`CF-Connecting-IP` itself, so only the service-wide limit holds there.
+
 ## Developer tools (hidden)
 
 Upstream's developer screens point at upstream's own docs, CLI, MCP server and
