@@ -108,11 +108,23 @@ export const FailedPostName: FC<{ state?: string; error?: string | null }> = ({
 
 // OURS (2026-12-21): the actions a card shows on hover (duplicate, preview,
 // open the published post, statistics, delete) are reachable with Tab and
-// work with Space or Enter (QA R08-005). Each is named after its action and
-// the post, as its hover tooltip names only the action and a list of cards
-// would repeat it. The card keeps them out of sight until hover or keyboard
-// focus, so the mouse sees what it always did.
-export const cardAction = (action: string, content: string) => {
-  const excerpt = postExcerpt(content);
-  return keyboardButton({ label: excerpt ? `${action}: ${excerpt}` : action });
+// work with Space or Enter (QA R08-005). Each is named after its action, the
+// post's channel (its current name, as the card's picture is: R05-013) and
+// the post, as its hover tooltip names only the action and the copies of one
+// post on several channels share their text; Tab reaches them before the
+// card's own name. The card keeps them out of sight until hover or keyboard
+// focus, so the mouse sees what it always did. They sit on the card's
+// coloured header, whose text is white, so their focus ring is white too.
+export const cardAction = (
+  action: string,
+  post: { content: string; integration?: { name?: string } | null },
+  channel?: { name?: string } | null
+) => {
+  const about = [channel?.name || post.integration?.name, postExcerpt(post.content)]
+    .filter(Boolean)
+    .join(', ');
+  return keyboardButton({
+    label: about ? `${action}: ${about}` : action,
+    ringColor: '#fff',
+  });
 };

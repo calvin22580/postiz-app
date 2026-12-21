@@ -357,13 +357,13 @@ describe('calendar posts (R04-005)', () => {
       post: { ...post, state: 'PUBLISHED', releaseURL: 'https://example.test/receipt', releaseId: 'r1' },
     } as any) });
 
-  it('reaches the hover actions with Tab, named with the post, before the post itself', () => {
+  it('reaches the hover actions with Tab, named with the channel and post, before the post itself', () => {
     const actions = { duplicatePost: vi.fn(), openPost: vi.fn(), statistics: vi.fn(), deletePost: vi.fn() };
     vi.spyOn(window, 'open').mockImplementation(() => null);
     const { container } = render(published(actions));
     const body = screen.getByRole('button', { name: /^Corner Café.*Winter menu is out/ });
     const names = ['Open Post', 'Post Statistics', 'Preview Post', 'Duplicate Post', 'Delete Post'];
-    const icons = names.map((name) => screen.getByRole('button', { name: `${name}: Winter menu is out` }));
+    const icons = names.map((name) => screen.getByRole('button', { name: `${name}: Corner Café, Winter menu is out` }));
     for (const icon of icons) {
       expect(icon.tabIndex).toBe(0);
       // in the order they are drawn, above the post
@@ -388,6 +388,54 @@ describe('calendar posts (R04-005)', () => {
     fireEvent.click(duplicate);
     expect(actions.duplicatePost).toHaveBeenCalledTimes(2);
     expect((container.firstChild as HTMLElement).getAttribute('draggable')).toBe('true');
+    vi.restoreAllMocks();
+  });
+
+  // the copies of one post on several channels share their text, and a
+  // media-only post has none: the channel tells their actions apart
+  it('names the actions of copies on two channels apart, by the channel as the calendar now calls it', () => {
+    render(h('div', null,
+      h(DndProvider, { backend: HTML5Backend, children: h(CalendarItem, {
+        date: newDayjs('2026-12-22 14:00:00'), isBeforeNow: false, editPost: vi.fn(), duplicatePost: vi.fn(),
+        deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), state: 'QUEUE', display: 'week',
+        // renamed since the post was made
+        integrations: [{ id: 'one', name: 'Blue Kiln', identifier: 'facebook', picture: '' }],
+        post,
+      } as any) }),
+      h(DndProvider, { backend: HTML5Backend, children: h(CalendarItem, {
+        date: newDayjs('2026-12-22 14:00:00'), isBeforeNow: false, editPost: vi.fn(), duplicatePost: vi.fn(),
+        deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(), state: 'QUEUE', display: 'week',
+        integrations: [],
+        post: { ...post, id: 'p2', content: '', integration: { ...post.integration, id: 'two', name: 'Corner Café Instagram', providerIdentifier: 'instagram' } },
+      } as any) })));
+    expect(screen.getByRole('button', { name: 'Delete Post: Blue Kiln, Winter menu is out' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete Post: Corner Café Instagram' })).toBeTruthy();
+  });
+
+  it('also reaches Copy Debug JSON and the statistics of a post whose link is missing, and hides the tags meanwhile', () => {
+    const actions = { copyDebugJson: vi.fn(), missingRelease: vi.fn() };
+    render(h(DndProvider, { backend: HTML5Backend, children: h(CalendarItem, {
+      date: newDayjs('2026-12-22 14:00:00'), isBeforeNow: false, editPost: vi.fn(),
+      duplicatePost: vi.fn(), deletePost: vi.fn(), statistics: vi.fn(), openPost: vi.fn(),
+      integrations: [], state: 'PUBLISHED', display: 'week', ...actions,
+      post: { ...post, state: 'PUBLISHED', releaseId: 'missing', tags: [{ tag: { name: 'Menu', color: '#123456' } }] },
+    } as any) }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Copy Debug JSON: Corner Café, Winter menu is out' }), { key: 'Enter' });
+    expect(actions.copyDebugJson).toHaveBeenCalledTimes(1);
+    const stats = screen.getByRole('button', { name: 'Post Statistics: Corner Café, Winter menu is out' });
+    fireEvent.keyDown(stats, { key: ' ' });
+    expect(actions.missingRelease).toHaveBeenCalledTimes(1);
+    // the tag names give way to the actions on keyboard focus, as on hover
+    expect(screen.getByText('Menu').className).toContain('group-has-[:focus-visible]:hidden');
+  });
+
+  it('draws the focus ring in white, as the header strip it sits on shows its text', () => {
+    render(published({}));
+    const remove = screen.getByRole('button', { name: 'Delete Post: Corner Café, Winter menu is out' });
+    // jsdom has no :focus-visible; pressing a key shows the ring as from the keyboard
+    vi.spyOn(remove, 'matches').mockReturnValue(true);
+    fireEvent.focus(remove);
+    expect(remove.style.getPropertyValue('outline')).toBe('2px solid #fff');
     vi.restoreAllMocks();
   });
 });

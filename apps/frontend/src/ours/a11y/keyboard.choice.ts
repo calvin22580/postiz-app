@@ -27,11 +27,14 @@ type Options = {
   // action): the menu's button, given focus back before the click, so focus
   // isn't lost with the action and a dialog the action opens returns it there
   returnTo?: () => Element | null | undefined;
+  // the ring's colour, for an element on a coloured strip where the theme's
+  // text colour wouldn't show (a calendar card's header)
+  ringColor?: string;
 };
 
 // global.scss removes every outline with !important, so the ring is set inline
 // with the same priority, in the theme's text colour like our captions page.
-const ring = (el: Target, inset: boolean) => {
+const ring = (el: Target, inset: boolean, color = 'var(--new-btn-text)') => {
   let visible = true;
   try {
     visible = el.matches(':focus-visible');
@@ -39,12 +42,12 @@ const ring = (el: Target, inset: boolean) => {
     // a browser without :focus-visible shows the ring on every focus
   }
   if (!visible) return;
-  el.style.setProperty('outline', '2px solid var(--new-btn-text)', 'important');
+  el.style.setProperty('outline', `2px solid ${color}`, 'important');
   el.style.setProperty('outline-offset', inset ? '-2px' : '2px', 'important');
 };
 
-const showRing = (inset: boolean) => ({ currentTarget }: FocusEvent<Target>) =>
-  ring(currentTarget, inset);
+const showRing = (inset: boolean, color?: string) => ({ currentTarget }: FocusEvent<Target>) =>
+  ring(currentTarget, inset, color);
 
 const hideRing = ({ currentTarget }: FocusEvent<Target>) => {
   currentTarget.style.removeProperty('outline');
@@ -52,7 +55,7 @@ const hideRing = ({ currentTarget }: FocusEvent<Target>) => {
 };
 
 const press =
-  ({ inset, returnTo }: Options) =>
+  ({ inset, returnTo, ringColor }: Options) =>
   (event: KeyboardEvent<Target>) => {
     // keys pressed in a nested control belong to that control
     if (event.target !== event.currentTarget) return;
@@ -62,7 +65,7 @@ const press =
     const target = event.currentTarget;
     // focused by a click, then used from the keyboard: the browser now shows
     // where focus is, and so does the ring
-    ring(target, !!inset);
+    ring(target, !!inset, ringColor);
     if (event.repeat) return;
     const back = returnTo?.();
     if (back instanceof HTMLElement || back instanceof SVGElement) back.focus();
@@ -77,7 +80,7 @@ const control = (role: 'checkbox' | 'button', options: Options) => ({
   ...(options.label ? { 'aria-label': options.label } : {}),
   ...(options.disabled ? { 'aria-disabled': true, onClick: undefined } : {}),
   onKeyDown: options.disabled ? undefined : press(options),
-  onFocus: showRing(!!options.inset),
+  onFocus: showRing(!!options.inset, options.ringColor),
   onBlur: (event: FocusEvent<Target>) => {
     hideRing(event);
     options.onBlur?.(event);

@@ -1392,7 +1392,7 @@ export const CalendarItem: FC<{
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={copyDebugJson}
-            {...cardAction(t('copy_debug_json', 'Copy Debug JSON'), post.content)} // OURS (2026-12-21): Tab, Space or Enter, named with the post
+            {...cardAction(t('copy_debug_json', 'Copy Debug JSON'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <CopyDebug />
           </div>
@@ -1406,7 +1406,7 @@ export const CalendarItem: FC<{
                 post?.tags?.[0]?.tag?.color && 'mix-blend-difference'
               )}
               onClick={openPost}
-              {...cardAction(t('open_post', 'Open Post'), post.content)} // OURS (2026-12-21): Tab, Space or Enter, named with the post
+              {...cardAction(t('open_post', 'Open Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
             >
               <OpenPost />
             </div>
@@ -1420,7 +1420,7 @@ export const CalendarItem: FC<{
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={missingRelease}
-            {...cardAction(t('post_statistics', 'Post Statistics'), post.content)} // OURS (2026-12-21): Tab, Space or Enter, named with the post
+            {...cardAction(t('post_statistics', 'Post Statistics'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <Statistics />
           </div>
@@ -1431,7 +1431,7 @@ export const CalendarItem: FC<{
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={statistics}
-            {...cardAction(t('post_statistics', 'Post Statistics'), post.content)} // OURS (2026-12-21): Tab, Space or Enter, named with the post
+            {...cardAction(t('post_statistics', 'Post Statistics'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <Statistics />
           </div>
@@ -1446,7 +1446,7 @@ export const CalendarItem: FC<{
               post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
             )}
             onClick={preview}
-            {...cardAction(t('preview_post', 'Preview Post'), post.content)} // OURS (2026-12-21): Tab, Space or Enter, named with the post
+            {...cardAction(t('preview_post', 'Preview Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
           >
             <Preview />
           </div>
@@ -1457,7 +1457,7 @@ export const CalendarItem: FC<{
             post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
           )}
           onClick={duplicatePost}
-          {...cardAction(t('duplicate_post', 'Duplicate Post'), post.content)} // OURS (2026-12-21): Tab, Space or Enter, named with the post
+          {...cardAction(t('duplicate_post', 'Duplicate Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
         >
           <Duplicate />
         </div>
@@ -1467,7 +1467,7 @@ export const CalendarItem: FC<{
             post?.tags?.[0]?.tag?.color && 'text-shadow-tags'
           )}
           onClick={deletePost}
-          {...cardAction(t('delete_post', 'Delete Post'), post.content)} // OURS (2026-12-21): Tab, Space or Enter, named with the post
+          {...cardAction(t('delete_post', 'Delete Post'), post, channel)} // OURS (2026-12-21): Tab, Space or Enter, named with the channel and post
         >
           <DeletePost />
         </div>
