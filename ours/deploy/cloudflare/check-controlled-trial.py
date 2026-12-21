@@ -27,7 +27,26 @@ STANDARD_STAGES = [
 SALES_CONFIRMED = {
     "standard-test-sales": "STANDARD_TEST_SALES_CONFIRMED",
     "standard-live-sales": "STANDARD_LIVE_SALES_CONFIRMED",
+    "autumn-test-sales": "AUTUMN_TEST_SALES_CONFIRMED",
+    "autumn-live-sales": "AUTUMN_LIVE_SALES_CONFIRMED",
 }
+# OURS (2026-12-21): Autumn stages (ours/docs/autumn-billing.md, "Switching
+# on"), with OURS_BILLING_MODE=autumn. The side is test unless both
+# OURS_AUTUMN_ALLOW_LIVE and OURS_STRIPE_ALLOW_LIVE are true; sales are open
+# when OURS_TRIAL_ONLY is false. None of the Standard settings may be set.
+AUTUMN_ALLOW_LIVE = "OURS_AUTUMN_ALLOW_LIVE"
+AUTUMN_SETTINGS = {AUTUMN_ALLOW_LIVE}
+AUTUMN_STAGES = [
+    ("autumn-test", {}, "true"),
+    ("autumn-test-sales", {}, "false"),
+    ("autumn-live", {AUTUMN_ALLOW_LIVE: "true", ALLOW_LIVE: "true"}, "true"),
+    ("autumn-live-sales", {AUTUMN_ALLOW_LIVE: "true", ALLOW_LIVE: "true"}, "false"),
+]
+AUTUMN_KEY_PREFIXES = {"test": "am_sk_test_", "live": "am_sk_live_"}
+# Like the Standard locks: put before the first deploy on that side. The test
+# lock is swapped for the live one when going live (autumn-billing.md, step 5).
+AUTUMN_LOCKS = {"test": "OURS_AUTUMN_LOCK_TEST", "live": "OURS_AUTUMN_LOCK_LIVE"}
+AUTUMN_SECRETS = {"AUTUMN_SECRET_KEY", "OURS_AUTUMN_WEBHOOK_SECRET"}
 KEY_PREFIXES = {"test": ("sk_test_", "rk_test_"), "live": ("sk_live_", "rk_live_")}
 # Worker secrets, checked by name only. One is put before the first deploy that
 # recognises Standard in that mode, and deleted only after Stripe shows no
@@ -36,9 +55,11 @@ KEY_PREFIXES = {"test": ("sk_test_", "rk_test_"), "live": ("sk_live_", "rk_live_
 LOCKS = {"test": "OURS_STANDARD_LOCK_TEST", "live": "OURS_STANDARD_LOCK_LIVE"}
 STRIPE_SECRETS = {"OURS_STRIPE_SECRET_KEY", "OURS_STRIPE_WEBHOOK_SECRET"}
 # Never on hosted, from any source.
-NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY"}
+# OURS (2026-12-21): and the Autumn sandbox mirror and scheduler tests.
+NEVER = {"OURS_STRIPE_STANDARD_PRICE_ID", "OURS_SCHEDULER_TEST_ONLY", "OURS_AUTUMN_ORG_ID",
+         "OURS_SCHEDULER_AUTUMN", "OURS_SCHEDULER_AUTUMN_ORG_ID", "OURS_SCHEDULER_AUTUMN_SECRET_KEY"}
 # A stored Worker secret must never stand in for one of these vars.
-SHADOWED = STANDARD_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL"}
+SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL"}
 # OURS (2026-12-19): sign-up is closed ("false", "0") or open to the first
 # five ("true", "6"). The private stages (caps 1 and 2) are retired.
 TRIAL_STAGES = {("true", "6"): "first-five"}
@@ -77,6 +98,41 @@ def read_inventory():
         names.append(name)
     return names
 
+# OURS (2026-12-21): which side Autumn bills on, or None outside autumn mode.
+def autumn_side(settings):
+    if settings.get("OURS_BILLING_MODE") != "autumn":
+        return None
+    return "live" if settings.get(AUTUMN_ALLOW_LIVE) == "true" else "test"
+
+# OURS (2026-12-21): the billing stage: Stripe's (closed or Standard) or Autumn's.
+def billing_stage(settings):
+    mode = settings.get("OURS_BILLING_MODE")
+    if mode == "stripe":
+        if AUTUMN_SETTINGS.intersection(settings):
+            refuse()
+        return standard_stage(settings)
+    if mode != "autumn" or (STANDARD_SETTINGS - {ALLOW_LIVE}).intersection(settings):
+        refuse()
+    present = {k: settings[k] for k in AUTUMN_SETTINGS | {ALLOW_LIVE} if k in settings}
+    stages = [stage for stage, want, trial_only in AUTUMN_STAGES
+              if present == want and settings.get("OURS_TRIAL_ONLY") == trial_only]
+    if len(stages) != 1:
+        refuse()
+    review_email(settings)
+    side = autumn_side(settings)
+    for name, prefixes in [("WORKER_OURS_STRIPE_SECRET_KEY", KEY_PREFIXES[side]),
+                           ("WORKER_AUTUMN_SECRET_KEY", AUTUMN_KEY_PREFIXES[side])]:
+        raw = os.environ.get(name, "")
+        # an empty slot sends nothing; a blank one would be sent as it is
+        if raw and not raw.strip().startswith(prefixes):
+            refuse()
+    return stages[0]
+
+def review_email(settings):
+    email = settings.get(REVIEW_EMAIL)
+    if email is not None and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", email):
+        refuse()
+
 # OURS (2026-12-19): one exact combination of vars per stage, or refuse.
 def standard_stage(settings):
     present = {k: settings[k] for k in STANDARD_SETTINGS if k in settings}
@@ -84,9 +140,7 @@ def standard_stage(settings):
               if present == want and settings.get("OURS_TRIAL_ONLY") == trial_only]
     if len(stages) != 1:
         refuse()
-    email = settings.get(REVIEW_EMAIL)
-    if email is not None and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", email):
-        refuse()
+    review_email(settings)
     mode = settings.get(STANDARD)
     key = os.environ.get("WORKER_OURS_STRIPE_SECRET_KEY", "").strip()
     if mode and key and not key.startswith(KEY_PREFIXES[mode]):
@@ -96,7 +150,7 @@ def standard_stage(settings):
 # OURS (2026-12-19): the stored secret names, on every stage and both paths.
 def check_locks(settings):
     stored = set(read_inventory())
-    stored |= {k[len("WORKER_"):] for k, v in os.environ.items() if k.startswith("WORKER_") and v}
+    stored |= {k[len("WORKER_"):] for k, v in os.environ.items() if k.startswith("WORKER_") and v.strip()}
     if stored & SHADOWED:
         refuse()
     # An empty or partial list must not read as "no lock held".
@@ -116,6 +170,21 @@ def check_locks(settings):
     if mode and (not STRIPE_SECRETS <= stored or (REVIEW_EMAIL in settings) == (REVIEW_EMAIL in stored)):
         sys.exit("Deployment blocked. Standard needs OURS_STRIPE_SECRET_KEY and OURS_STRIPE_WEBHOOK_SECRET "
                  "stored on the Worker, and OURS_BILLING_REVIEW_EMAIL set once (a var or a secret).")
+    # OURS (2026-12-21): the same for Autumn, which also needs its own secrets.
+    side = autumn_side(settings)
+    held = {s for s, lock in AUTUMN_LOCKS.items() if lock in stored}
+    if held != ({side} if side else set()):
+        sys.exit(
+            "Deployment blocked. Autumn billing does not match the lock on the Worker.\n"
+            f"Worker holds: {', '.join(sorted(AUTUMN_LOCKS[s] for s in held)) or 'no lock'}. "
+            f"This configuration bills through Autumn on: {side or 'nothing'}.\n"
+            "Dropping or switching Autumn while anyone has a plan there stops their renewals, "
+            "refunds and disputes being applied. Follow ours/docs/autumn-billing.md (Switching on).")
+    if side and (not (STRIPE_SECRETS | AUTUMN_SECRETS) <= stored
+                 or (REVIEW_EMAIL in settings) == (REVIEW_EMAIL in stored)):
+        sys.exit("Deployment blocked. Autumn needs AUTUMN_SECRET_KEY, OURS_AUTUMN_WEBHOOK_SECRET, "
+                 "OURS_STRIPE_SECRET_KEY and OURS_STRIPE_WEBHOOK_SECRET stored on the Worker, and "
+                 "OURS_BILLING_REVIEW_EMAIL set once (a var or a secret).")
 
 def finish(stage):
     if MODE == ["--locks"]:
@@ -168,9 +237,10 @@ def check_budgeted_bindings(cfg, forbidden, standard=frozenset()):
         finish("inventory-required")
     names = set(read_inventory())
     # OURS (2026-12-19): the lock of the recognised mode; --locks checks it is there.
-    lock = LOCKS.get(settings.get(STANDARD))
+    # OURS (2026-12-21): or of the side Autumn bills on.
+    locks = {LOCKS.get(settings.get(STANDARD)), AUTUMN_LOCKS.get(autumn_side(settings))}
     for name in names:
-        if name != lock and (name in settings or name in forbidden or name.startswith(private)):
+        if name not in locks and (name in settings or name in forbidden or name.startswith(private)):
             refuse()
     if not names.issuperset(required) or PAID_PROVIDER_BINDINGS.intersection(names):
         refuse()
@@ -193,7 +263,6 @@ try:
         refuse()
     required = {
         "DISABLE_REGISTRATION": "true",
-        "OURS_BILLING_MODE": "stripe",
         "SANDBOX_CHANNEL_ENABLED": "true",
         "DISABLE_X_ANALYTICS": "true",
         # OURS (2026-12-19): upstream's AI helper never reports usage to its makers.
@@ -205,7 +274,9 @@ try:
     if any(settings.get(k) != v for k, v in required.items()):
         refuse()
     # OURS (2026-12-19): OURS_TRIAL_ONLY is checked per stage below.
-    if settings.get("OURS_TRIAL_ONLY") not in {"true", "false"} or STRIPE_SECRETS.intersection(settings):
+    # OURS (2026-12-21): OURS_BILLING_MODE (stripe or autumn) too, in billing_stage().
+    if (settings.get("OURS_TRIAL_ONLY") not in {"true", "false"}
+            or (STRIPE_SECRETS | AUTUMN_SECRETS).intersection(settings)):
         refuse()
     forbidden = {
         HOSTED_GUARD, STANDARD, "OURS_OWNER_INVITE", "OURS_STRIPE_ALLOW_LIVE", "OURS_REAL_CHANNEL_POSTS",
@@ -214,9 +285,11 @@ try:
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
         "OURS_TRIAL_SOURCE_LIMIT", "OURS_TRIAL_EMAIL_LIMIT", "OURS_TRIAL_HOURLY_LIMIT",
         TEST_SALES, LIVE_SALES, *NEVER, *LOCKS.values(), *RETIRED,
+        *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(),
     }
-    # Standard settings are allowed only in the exact stages below.
-    if (forbidden - STANDARD_SETTINGS).intersection(settings) or any(k.startswith(PRIVATE_PREFIXES) for k in settings):
+    # Standard and Autumn settings are allowed only in the exact stages below.
+    if ((forbidden - STANDARD_SETTINGS - AUTUMN_SETTINGS).intersection(settings)
+            or any(k.startswith(PRIVATE_PREFIXES) for k in settings)):
         refuse()
     if any("WORKER_" + k in os.environ for k in set(settings) | forbidden):
         refuse()
@@ -227,19 +300,22 @@ try:
     # OURS (2026-12-19): sign-up closed or first-five, each beside one Standard stage.
     if mode not in (("false", "0"), ("true", "6")):
         refuse()
-    stage = standard_stage(settings)
+    stage = billing_stage(settings)
     trial = TRIAL_STAGES.get(mode)
     # OURS (2026-12-19): sign-up is never open while test payments are, or a
     # stranger could take Standard with a test card.
-    if trial == "first-five" and stage == "standard-test-sales":
+    # OURS (2026-12-21): nor while Autumn bills on its test side: those
+    # customers are cleared before Autumn goes live.
+    if trial == "first-five" and stage in {"standard-test-sales", "autumn-test", "autumn-test-sales"}:
         refuse()
     if trial == "first-five" and stage != "closed":
         trial += "+" + stage
     for name, variable in SALES_CONFIRMED.items():
         confirmed = os.environ.get(variable, "false")
         if confirmed not in {"true", "false"} or (confirmed == "true") != (stage == name):
+            doc = "autumn-billing.md" if name.startswith("autumn") else "stripe-rollout.md"
             sys.exit(f"Deployment blocked. {variable}=true is needed exactly when the settings open "
-                     f"{name}, and refused otherwise. See ours/docs/stripe-rollout.md.")
+                     f"{name}, and refused otherwise. See ours/docs/{doc}.")
     # The workflow ran the full check, with the secret inventory, just before.
     # OURS (2026-12-19): pnpm run deploy runs the same full check for first-five.
     if MODE == ["--build"] and trial:
@@ -250,11 +326,13 @@ try:
         sys.exit(0)
     # Reject alternate sources even when an input is empty or the var absent.
     if any(k in os.environ for k in (CODE_CAP, HOSTED_GUARD, STANDARD, "WORKER_" + CODE_CAP,
-                                      *RETIRED, *STANDARD_SETTINGS, *NEVER, *LOCKS.values())):
+                                      *RETIRED, *STANDARD_SETTINGS, *NEVER, *LOCKS.values(),
+                                      *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(), "OURS_BILLING_MODE")):
         refuse()
     if MODE != ["--build"] and "OURS_DEPLOY_STAGE" in os.environ:
         refuse()
-    if any(k in cfg["secrets"]["required"] for k in (CODE_CAP, HOSTED_GUARD, *RETIRED, *STANDARD_SETTINGS, *NEVER)):
+    if any(k in cfg["secrets"]["required"] for k in (CODE_CAP, HOSTED_GUARD, *RETIRED, *STANDARD_SETTINGS, *NEVER,
+                                                     *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(), "OURS_BILLING_MODE")):
         refuse()
     if first_five != "true" and CODE_CAP in settings:
         refuse()
@@ -273,7 +351,7 @@ try:
         check_budgeted_bindings(cfg, forbidden | {
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID", "NOT_SECURED",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
-        }, STANDARD_SETTINGS.intersection(settings))
+        }, (STANDARD_SETTINGS | AUTUMN_SETTINGS).intersection(settings))
         finish(trial)
     elif mode == ("false", "0"):
         finish(stage)

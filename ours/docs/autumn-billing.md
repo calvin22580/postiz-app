@@ -11,8 +11,9 @@ far (steps 4 to 8). The pricing itself is in `ours/autumn/` (step 3).
 All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
 
 - `client.ts`: the only code that calls Autumn's API (fetch and zod, API
-  version 2.6.0). A test key (`am_sk_test_…`) works in `autumn` mode; a live
-  key (`am_sk_live_…`) also needs `OURS_AUTUMN_ALLOW_LIVE=true`. A customer
+  version 2.6.0). A test key (`am_sk_test_…`) works in `autumn` mode unless
+  `OURS_AUTUMN_ALLOW_LIVE=true`; a live key (`am_sk_live_…`) works only with
+  it. A customer
   from the other side (test or live) is refused. Autumn's own messages are
   never shown or logged: callers get "Billing could not be reached" (503).
 - `customers.ts`: each workspace's Autumn customer, its free trial and the
@@ -394,7 +395,70 @@ client refuses otherwise. Switching the mode off while businesses have
 Autumn trials with saved cards would skip them, so don't switch off after
 launch without checking those first.
 
+## Switching on
+
+Step 8. The live site moves to Autumn only through the release gate's Autumn
+stages (`ours/deploy/cloudflare/check-controlled-trial.py`; the table is in
+`ours/deploy/cloudflare/README.md`, "Autumn stages"). Each stage is one exact
+set of vars in `wrangler.jsonc`, with `OURS_BILLING_MODE=autumn` and none of
+the Standard settings:
+
+| Stage | Side | Sales | Confirmation at deploy |
+|---|---|---|---|
+| `autumn-test` | test | closed (`OURS_TRIAL_ONLY=true`) | none |
+| `autumn-test-sales` | test | open to test cards (`OURS_TRIAL_ONLY=false`) | `AUTUMN_TEST_SALES_CONFIRMED=true` |
+| `autumn-live` | live (`OURS_AUTUMN_ALLOW_LIVE=true`, `OURS_STRIPE_ALLOW_LIVE=true`) | closed | none |
+| `autumn-live-sales` | live | open, real money | `AUTUMN_LIVE_SALES_CONFIRMED=true` |
+
+Every Autumn stage needs these stored on the Worker (names only are checked):
+`AUTUMN_SECRET_KEY`, `OURS_AUTUMN_WEBHOOK_SECRET`, `OURS_STRIPE_SECRET_KEY`,
+`OURS_STRIPE_WEBHOOK_SECRET`, `OURS_BILLING_REVIEW_EMAIL` (or that as a var),
+and the lock of its side. A key sent with the deploy must be on the stage's
+side (`am_sk_test_`/`am_sk_live_`, `sk_`/`rk_` test or live).
+
+**Locks.** `OURS_AUTUMN_LOCK_TEST` and `OURS_AUTUMN_LOCK_LIVE` work like
+Standard's. While one is stored, every deploy must bill through Autumn on
+that side. Going back to Stripe or switching sides is refused with "Autumn
+billing does not match the lock on the Worker". A Standard lock still stored
+refuses every Autumn stage.
+
+**Sign-up.** First-five admission runs beside `autumn-live` and
+`autumn-live-sales` only, never on the test side. In autumn mode sign-up stays
+on with sales open, as it did for hosted Standard (`publicTrialsOn`).
+
+**Order, each deploy with Calvin's word at the time:**
+
+1. Hand over from Standard. The live site recognises Standard in test mode
+   and holds `OURS_STANDARD_LOCK_TEST`. Check that no Standard test
+   subscription is left in Stripe's test mode, then delete that lock.
+2. Store the test side's secrets: an `am_sk_test_` key, the Autumn sandbox
+   webhook's `whsec_` (events in "Autumn's webhooks"), the Stripe test key and
+   a test webhook with the refund and dispute events. Store
+   `OURS_AUTUMN_LOCK_TEST`. Do all of the secret changes back to back, with
+   no post due.
+3. Commit `autumn-test` and deploy. Existing workspaces come over as they are
+   used ("Bringing in workspaces from before the move"). Check the import line
+   in the logs.
+4. The rehearsal: commit `autumn-test-sales` and deploy with
+   `AUTUMN_TEST_SALES_CONFIRMED=true`. Then go back to `autumn-test`.
+5. Going live. Autumn's test-side customers can't be used on the live side
+   (the client refuses a customer from the other side), so:
+   1. store the live keys and webhooks, delete `OURS_AUTUMN_LOCK_TEST` and
+      store `OURS_AUTUMN_LOCK_LIVE`, back to back. Until `autumn-live` is
+      deployed the app has a live key without `OURS_AUTUMN_ALLOW_LIVE`, so it
+      refuses to call Autumn and creates no new test-side rows;
+   2. wait for the container to restart with the new keys;
+   3. clear the local copy (`ours_autumn_customer`, `ours_usage_outbox`);
+   4. commit `autumn-live` and deploy.
+
+   Clearing deletes data, so it needs Calvin's word. Workspaces from before
+   the move then come over again with their days left. A workspace made
+   during the test stages starts a fresh trial.
+6. Open sales: commit `autumn-live-sales` and deploy with
+   `AUTUMN_LIVE_SALES_CONFIRMED=true`.
+
+The old Standard stages stay in the gate until step 9 removes the old path.
+
 ## Not yet
 
-Paid AI with Autumn's locks (with the first AI feature for sale) and the
-deploy stages (the rest of step 8).
+Paid AI with Autumn's locks (with the first AI feature for sale).
