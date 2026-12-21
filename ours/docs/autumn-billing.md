@@ -19,7 +19,7 @@ All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
 - `customers.ts`: each workspace's Autumn customer, its free trial and the
   local copy of its plan.
 - `subscription.ts`: the plan screen (step 5): the plan, the saved card,
-  invoices, and checkout, adding a card, cancelling and the billing page.
+  invoices, and checkout, cancelling and the billing page.
 - `outbox.ts`: usage on its way to Autumn.
 - `webhooks.ts`: Autumn's webhooks (step 6).
 - `reversals.ts`: refunds and disputes from Stripe's webhook (step 6).
@@ -72,7 +72,7 @@ The daily check is part of the minute sweep: up to 10 ready workspaces a
 minute that are due are read again, so a missed webhook is put right within
 a day. A save sets the row's `nextAttemptAt` a day after the read, or a
 minute after the trial or paid period ends if that is sooner: the moments a
-plan changes by itself (a trial ends or is paid for, a cancelled plan stops,
+plan changes by itself (a trial ends, a cancelled plan stops,
 a renewal is paid or fails). The check takes due rows, soonest first, and
 claims each one, so containers don't check the same one. A failed read waits 1, 2, 4 … minutes,
 at most an hour, and ends that minute's batch; a row that keeps failing
@@ -220,15 +220,17 @@ for a person: then it keeps the plan it had.
 | The copy says | New work | Message when refused |
 | --- | --- | --- |
 | `pending` (a sign-up the sweep hasn't set up yet) | allowed for 14 days | "We couldn’t finish setting up your free trial…" |
-| `trialing`, `active` | allowed | |
+| `trialing` | allowed until the trial ends | "Your free trial or plan has ended…" |
+| `active` | allowed | |
 | `canceling` | allowed until the period (or trial) ends | "Your free trial or plan has ended…" |
 | `past_due` | paused (Autumn blocks unpaid renewals too) | "Your last payment didn’t go through…" |
 | `none` (no plan) | paused | "Your free trial or plan has ended…" |
 
-A trial or paid period whose end has passed carries on until Autumn is read
-again a minute later (the daily check), so the copy never ends a trial that
-Autumn has just turned into a paid plan. A cancelled plan stops at its
-period end without waiting for that read.
+A paid period whose end has passed carries on until Autumn is read again a
+minute later (the daily check), so a renewal is never cut off. A free trial and
+a cancelled plan stop at their end without waiting for that read: neither
+becomes a paid plan by itself. For the same reason a trial that is over but
+that Autumn still lists is read as no plan (`planState`), never as a paid one.
 
 Paused means the same as an ended plan before the move: no new posts or
 channels, while posts already waiting still go out and can be edited or
@@ -302,12 +304,11 @@ same payment page while it was unpaid, and Autumn expired the old page when it
 made a different one. That is what Autumn did on 21/12/2026: its documentation
 doesn't promise it, and our code doesn't add a check of its own. Every
 page a button opens must be Stripe's (or Autumn's) over https. With the
-sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers no checkout and no
-card page, and `POST /ours/plan/subscription/start` is refused; cancelling,
+sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers no checkout, and `POST /ours/plan/subscription/start` is refused; cancelling,
 keeping a plan and the billing page still work.
 
 Cancelling never takes effect at once: Standard stays on until the period
-already paid for (or the trial) ends, and nothing is charged again. Stripe's
+already paid for ends, and nothing is charged again. Stripe's
 pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
 `PUT /ours/plan` (the old checkout) is refused in `autumn` mode, and
 `GET /ours/plan/billing` opens Autumn's billing page instead of ours.
@@ -405,7 +406,7 @@ with Autumn's plan added to each business that would go with the account:
 
 Ending trials and the fresh reads run only in `autumn` mode, since the
 client refuses otherwise. Switching the mode off while businesses have
-Autumn trials with saved cards would skip them, so don't switch off after
+Autumn trials or plans would skip them, so don't switch off after
 launch without checking those first.
 
 ## Switching on
@@ -518,8 +519,9 @@ aliases of one, so each workspace gets its own trial.
 3. Connect channels up to five. The sixth is refused with the plan message.
 4. During the trial, Plan and usage says "You won’t be charged automatically"
    and has no payment or card button.
-5. The trial's end: give one workspace a one-day trial and a saved test card
-   (see the tips below) and another a one-day trial with no card. When they
+5. The trial's end: give one workspace a one-day trial with a test card saved
+   on its Stripe test customer, and another a one-day trial with no card (see
+   the tips below). When they
    end by themselves, expect no charge, no Stripe subscription, access to stop
    and "Choose Standard" for both. Before opening Plan and usage, check that
    both rows of `ours_autumn_customer` already changed: that is Autumn's
@@ -566,7 +568,9 @@ its end charged it. They were rewritten on 22/12/2026 with the change to
   (`rehearsal-revert-card`, after 23:02 London; expect no charge), and from
   before the change with `bill` and no card (after 21:51) or a declining card
   (after 22:01).
-- Steps 4 and 5 in the app itself, since the change to `revert`.
+- Steps 4, 5 and 12 (closing an account during its trial) in the app itself,
+  since the change to `revert`. In Autumn's dashboard a `revert` trial could be
+  set to end on 22/12/2026 (`rehearsal-cancelled-trial`, ends 23:05).
 - Pressing "Choose Standard" in the seconds between paying and Autumn hearing
   about it.
 - A real Facebook Page post by a new trial. New sign-ups are held from Page
@@ -578,7 +582,9 @@ Tips for running it again:
 - To end a trial early, open the customer in Autumn's dashboard and cancel the
   plan immediately with "No refund" (a total of 0). Switching Free Trial off in
   the plan's menu, Update, charges a saved card at once instead. The shortest
-  trial Autumn takes is one day.
+  trial Autumn takes is one day: attach Standard to the customer in Autumn's
+  dashboard with a one-day trial that ends in "Revert". The app offers no way to
+  save a card during a trial, so save the test card in Stripe's test mode.
 - Ending a trial early on a card that declines leaves Autumn on "trialing"
   with an unpaid invoice, so it doesn't show step 7. Instead, on a workspace
   that has paid: put the declining card on its Stripe subscription, set the

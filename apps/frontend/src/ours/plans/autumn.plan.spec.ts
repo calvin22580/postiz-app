@@ -120,6 +120,26 @@ describe('Autumn plan screen', () => {
     request.mockResolvedValueOnce(reply(plan({ salesOpen: false })));
     mount();
     expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
+    expect(text(screen.getByTestId('plan-trial'))).toContain('channel connections pause. We’ll still try');
+  });
+
+  it('offers nothing to buy after the trial while new plans are off, to an admin or anyone else', async () => {
+    for (const canManage of [true, false]) {
+      request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, salesOpen: false, canManage })));
+      mount();
+      expect(await screen.findByTestId('plan-sales-closed')).toBeTruthy();
+      expect(text(screen.getByTestId('plan-none'))).not.toContain('Standard');
+      expect(screen.queryByTestId('plan-start')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('shows a trial that was set to end as a trial, not as a plan that was paid for', async () => {
+    request.mockResolvedValueOnce(reply(plan({ status: 'canceling' })));
+    mount();
+    expect(text(await screen.findByTestId('plan-canceling'))).toBe('Your free trial ends on 03/01/2027 and you won’t be charged.');
+    expect(text(screen.getByTestId('plan-current-name'))).toBe('Standard, free trial');
+    for (const button of ['plan-resume', 'plan-manage-billing', 'plan-cancel']) expect(screen.queryByTestId(button)).toBeNull();
   });
 
   it('never follows a page that isn’t Stripe’s', async () => {
@@ -183,16 +203,19 @@ describe('Autumn plan screen', () => {
   it('keeps team members who are not admins to reading', async () => {
     request.mockResolvedValueOnce(reply(plan({ canManage: false, status: 'none' })));
     mount();
-    expect(await screen.findByTestId('plan-none')).toBeTruthy();
+    expect(text(await screen.findByTestId('plan-none'))).toContain('An admin of your team can choose Standard to carry on.');
     expect(screen.queryByTestId('plan-start')).toBeNull();
     expect(screen.queryByTestId('plan-invoices')).toBeNull();
   });
 
   it('warns when billing could not be reached and offers no changes', async () => {
-    request.mockResolvedValueOnce(reply(plan({ current: false })));
-    mount();
-    expect(await screen.findByTestId('plan-stale')).toBeTruthy();
-    expect(screen.queryByTestId('plan-manage-billing')).toBeNull();
+    for (const status of ['none', 'active'] as const) {
+      request.mockResolvedValueOnce(reply(plan({ status, current: false })));
+      mount();
+      expect(await screen.findByTestId('plan-stale')).toBeTruthy();
+      for (const button of ['plan-start', 'plan-cancel', 'plan-manage-billing']) expect(screen.queryByTestId(button)).toBeNull();
+      cleanup();
+    }
   });
 
   it('refuses another business’s plan', async () => {

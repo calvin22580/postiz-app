@@ -8,6 +8,8 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
+import { SCHEDULER_STANDARD } from '../scheduler.plans';
+import { ranOut } from './access';
 import { autumn, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_PLAN_ID } from './client';
 import { AutumnCustomers, AutumnPlanState, planState } from './customers';
 import { AutumnRepository } from './autumn.repository';
@@ -30,7 +32,7 @@ export type AutumnPlanView = {
   // a test key: Stripe's test mode, no real money
   testPayments: boolean;
   status: AutumnPlanStatus;
-  // false: the sales-off switch (OURS_TRIAL_ONLY) is on, so no checkout or card
+  // false: the sales-off switch (OURS_TRIAL_ONLY) is on, so no checkout
   salesOpen: boolean;
   // false: Autumn couldn't be reached, so this is the last saved copy
   current: boolean;
@@ -123,10 +125,12 @@ export class AutumnSubscription {
     });
   }
 
-  // Ends the plan when the period already paid for (or the trial) ends.
+  // Ends the plan when the period already paid for ends. A free trial ends
+  // by itself, with nothing to cancel.
   async cancel(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
-      if (plan.status !== 'trialing' && plan.status !== 'active') throw refused('There’s no plan to cancel.');
+      if (plan.status === 'trialing') throw refused('Your free trial ends by itself and won’t charge you, so there’s nothing to cancel.');
+      if (plan.status !== 'active') throw refused('There’s no plan to cancel.');
       await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
       return undefined;
     });
@@ -247,8 +251,10 @@ export class AutumnSubscription {
   private async saved(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
     const row = await this.repository.find(organizationId);
     if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
+    // over since it was saved: shown as ended, as access has it (access.ts)
+    const over = ranOut(row, new Date());
     const plan: AutumnPlanState = {
-      planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
+      planId: over ? null : row.planId, status: over ? 'none' : row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
       periodEnd: row.periodEnd, currency: row.currency,
       balances: (row.balances ?? {}) as AutumnPlanState['balances'],
     };
@@ -278,7 +284,8 @@ export class AutumnSubscription {
       trialUsed: false,
       price: { minor: STANDARD_MONTHLY_MINOR, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       pricing: { locale, vatRegistered, vatRate },
-      channels: plan?.balances.channels?.granted ?? null,
+      // with no plan, what Standard would give: it is shown beside its price
+      channels: plan?.balances.channels?.granted ?? (status === 'none' ? SCHEDULER_STANDARD.limits.channels : null),
       paysWith: null,
       card: null,
       invoices: [],

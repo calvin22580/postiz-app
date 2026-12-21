@@ -16,8 +16,15 @@ import { features } from './validation';
 export type AutumnAccess = {
   status: AutumnPlanState['status'] | 'pending';
   balances: AutumnPlanState['balances'];
-  // a cancelled plan that has run out, or a sign-up never set up in Autumn
+  // a trial or a cancelled plan that has run out, or a sign-up never set up in Autumn
   ended: boolean;
+};
+
+// A free trial or a cancelled plan whose end has passed, by the local copy.
+export const ranOut = (copy: { status: string; trialEndsAt: Date | null; periodEnd: Date | null }, now: Date) => {
+  const ends = copy.status === 'trialing' ? copy.trialEndsAt
+    : copy.status === 'canceling' ? copy.periodEnd ?? copy.trialEndsAt : null;
+  return !!ends && +ends <= +now;
 };
 
 const PENDING_FOR = 14 * 24 * 60 * 60 * 1000;
@@ -35,12 +42,10 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   // set aside: the business closed before it reached Autumn
   const none = carriedOver || copy.state === 'closed';
   const status = pending ? 'pending' : none ? 'none' : copy.status as AutumnAccess['status'];
-  // Autumn reads the plan again just after the trial or period ends (the
-  // daily check); until then a running trial or renewal carries on, but a
-  // cancelled plan stops when its period does.
-  const ends = copy.periodEnd ?? copy.trialEndsAt;
-  const ended = pending ? +copy.createdAt + PENDING_FOR <= +now
-    : status === 'canceling' && !!ends && +ends <= +now;
+  // Autumn is read again just after a trial or period ends (the daily
+  // check). Until then a renewal carries on, but a free trial and a cancelled
+  // plan stop at their end: neither can have been paid for by itself.
+  const ended = pending ? +copy.createdAt + PENDING_FOR <= +now : ranOut({ ...copy, status }, now);
   const access: AutumnAccess = { status, balances, ended };
   const plan: PlanDefinition = {
     ...SCHEDULER_STANDARD,

@@ -176,6 +176,8 @@ const CurrentPlan: FC<{
   const remaining = trialEndsAt ? daysLeft(trialEndsAt) : 0;
   // when the plan (or the trial) ends if cancelled
   const ends = periodEnd ?? trialEndsAt;
+  // set to end during the free trial (an account closure that didn't finish)
+  const trialEnding = status === 'canceling' && !!trialEndsAt && remaining > 0;
 
   const cancel = async () => {
     if (running.current) return;
@@ -204,7 +206,7 @@ const CurrentPlan: FC<{
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
             {status === 'none' || status === 'unavailable' || status === 'setting-up'
               ? 'No plan'
-              : status === 'trialing' ? 'Standard, free trial' : 'Standard'}
+              : status === 'trialing' || trialEnding ? 'Standard, free trial' : 'Standard'}
           </h2>
           <p className="text-[14px] text-textItemBlur">
             Schedule your own posts in Calendar
@@ -231,9 +233,9 @@ const CurrentPlan: FC<{
         <p className="text-[14px]" data-testid="plan-trial">
           Your free trial ends on {formatDate(trialEndsAt)}
           {remaining > 0 && ` (${remaining} ${remaining === 1 ? 'day' : 'days'} left)`}.{' '}
-          You won’t be charged automatically. When it ends, new scheduling and channel connections pause until{' '}
-          {data.canManage ? 'you choose' : 'an admin of your team chooses'} Standard at {price}. We’ll still try to
-          publish posts you’ve already scheduled unless you cancel them.
+          You won’t be charged automatically. When it ends, new scheduling and channel connections pause
+          {data.salesOpen && ` until ${data.canManage ? 'you choose' : 'an admin of your team chooses'} Standard at ${price}`}.
+          We’ll still try to publish posts you’ve already scheduled unless you cancel them.
         </p>
       )}
       {status === 'active' && periodEnd && (
@@ -244,20 +246,23 @@ const CurrentPlan: FC<{
       )}
       {status === 'canceling' && (
         <Notice testId="plan-canceling">
-          Standard ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and you won’t be
-          charged again. Changed your mind? Keep your plan.
+          {trialEnding ? 'Your free trial' : 'Standard'} ends {ends ? `on ${formatDate(ends)}` : 'at the end of this period'}{' '}
+          and you won’t be charged{trialEnding ? '' : ' again'}.
+          {data.canManage && !trialEnding && ' Changed your mind? Keep your plan.'}
         </Notice>
       )}
       {status === 'past_due' && (
         <Notice tone="attention" testId="plan-past-due">
-          Your last payment didn’t go through. Update your card on your billing page to keep scheduling.
+          Your last payment didn’t go through.{' '}
+          {data.canManage ? 'Update your card on your billing page' : 'An admin of your team can update the card'} to keep scheduling.
         </Notice>
       )}
       {status === 'none' && (
         <p className="text-[14px]" data-testid="plan-none">
           {data.trialUsed ? 'Your free trial has ended. ' : ''}
           New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already
-          scheduled unless you cancel them. Choose Standard to carry on.
+          scheduled unless you cancel them.
+          {data.salesOpen && (data.canManage ? ' Choose Standard to carry on.' : ' An admin of your team can choose Standard to carry on.')}
         </p>
       )}
       {!data.current && (
@@ -269,7 +274,7 @@ const CurrentPlan: FC<{
         <p className="text-[13px] text-textItemBlur">Only an admin of your team can change the plan or see invoices.</p>
       )}
 
-      {can && !data.salesOpen && (status === 'none' || status === 'trialing') && (
+      {!data.salesOpen && (status === 'none' || status === 'trialing') && (
         <p className="text-[14px]" data-testid="plan-sales-closed">
           New plans aren’t available right now. We’ll let you know when they are.
         </p>
@@ -282,12 +287,12 @@ const CurrentPlan: FC<{
               {busy === 'start' || confirming ? 'Opening…' : pays ? `Pay ${price} with ${pays}` : `Choose Standard, ${price}`}
             </Button>
           )}
-          {status === 'canceling' && (
+          {status === 'canceling' && !trialEnding && (
             <Button primary disabled={!!busy} onClick={() => run('resume')} testId="plan-resume">
               {busy === 'resume' ? 'Saving…' : 'Keep my plan'}
             </Button>
           )}
-          {(status === 'active' || status === 'past_due' || status === 'canceling' || pays) && (
+          {(status === 'active' || status === 'past_due' || (status === 'canceling' && !trialEnding) || pays) && (
             <Button disabled={!!busy} onClick={() => run('billing')} testId="plan-manage-billing">
               {busy === 'billing' ? 'Opening…' : 'Card and billing details'}
             </Button>

@@ -161,6 +161,20 @@ describe('AutumnSubscription.overview', () => {
     expect(repository.save).not.toHaveBeenCalled();
   });
 
+  it('shows a saved trial that has run out as ended when Autumn is away', async () => {
+    request.mockRejectedValue(new Error('offline'));
+    for (const status of ['trialing', 'canceling']) {
+      const { subscription } = service({ state: 'ready', planId: 'standard', status, trialEndsAt: new Date(now - 1), periodEnd: new Date(now - 1) });
+      expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', current: false });
+    }
+  });
+
+  it('says what Standard includes when there is no plan', async () => {
+    const { subscription } = service();
+    request.mockResolvedValue(reply(customer()));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'none', channels: 5 });
+  });
+
   it('sets up a pending workspace now, and says so while it is not done', async () => {
     const { subscription, customers } = service({ state: 'pending' });
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'setting-up' });
@@ -239,7 +253,7 @@ describe('AutumnSubscription changes', () => {
     });
   });
 
-  it('opens no checkout and no card page while new plans are switched off', async () => {
+  it('opens no checkout while new plans are switched off', async () => {
     vi.stubEnv('OURS_TRIAL_ONLY', 'true');
     const { subscription } = service();
     for (const sub of [[], [standard()]]) {
@@ -300,6 +314,8 @@ describe('AutumnSubscription changes', () => {
     const { subscription } = service();
     request.mockResolvedValue(reply(customer()));
     await expect(subscription.cancel(org, true)).rejects.toMatchObject({ status: 409 });
+    request.mockResolvedValue(reply(customer([standard()])));
+    await expect(subscription.cancel(org, true)).rejects.toMatchObject({ message: expect.stringContaining('nothing to cancel') });
     request.mockResolvedValue(reply(customer([paid()])));
     await expect(subscription.resume(org, true)).rejects.toMatchObject({ status: 409 });
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
@@ -396,7 +412,7 @@ describe('AutumnSubscription while a business is being closed', () => {
   it('still cancels a plan while the business is being closed', async () => {
     const { subscription, repository } = service();
     repository.closure.mockResolvedValue('closing');
-    request.mockResolvedValueOnce(reply(customer([standard()])))
+    request.mockResolvedValueOnce(reply(customer([paid()])))
       .mockResolvedValueOnce(reply({ customer_id: org }))
       .mockResolvedValue(reply(customer([standard({ canceled_at: now })])));
     await subscription.cancel(org, true);
