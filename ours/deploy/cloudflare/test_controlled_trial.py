@@ -314,13 +314,33 @@ class ReleaseTest(unittest.TestCase):
         self.check(config(), CLOSED)
         self.check(config(), {**PUBLIC, "PRIVATE_SETTINGS_PRESENT": "true"})
         self.check(config(), {**PUBLIC, DIGEST: "a" * 64})
-        for cap in [None, 6, True, "", "0", "1", "5", "7", "6 ", "06", "6.0"]:
+        for cap in [None, 6, True, "", "0", "1", "5", "6 ", "06", "6.0"]:
             with self.subTest(cap=cap):
-                self.check(config(cap))
+                self.check(config(cap, OURS_TRIAL_CODE_CAP="2"))
         missing = config()
         del missing["vars"]["OURS_PUBLIC_TRIAL_CAP"]
         self.check(missing)
         self.check(json.dumps(config()).replace('"6"', '"6", "OURS_PUBLIC_TRIAL_CAP": "6"'))
+
+    # OURS (2026-12-21): more than six places only when the deploy names them.
+    def test_more_places_need_the_same_number_named(self):
+        named = re.compile(r"\ADeployment blocked\. Opening more than 6 trial places needs TRIAL_PLACES_CONFIRMED ")
+        for cap in ["7", "50", "2147483647"]:
+            cfg = config(cap, OURS_TRIAL_CODE_CAP="100")
+            with self.subTest(cap=cap):
+                self.check(cfg, {**PUBLIC, "TRIAL_PLACES_CONFIRMED": cap}, expected="first-five")
+                self.check(cfg, refused=named)
+                for other in ["", "6", "true", cap + "0", " " + cap]:
+                    self.check(cfg, {**PUBLIC, "TRIAL_PLACES_CONFIRMED": other}, refused=named)
+        self.check(config(), {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "6"}, expected="first-five")
+        # named, but the settings open six or none
+        self.check(config(), {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "50"}, refused=named)
+        self.check(CONFIG, {**CLOSED, "TRIAL_PLACES_CONFIRMED": "50"}, refused=named)
+        # every other first-five rule still holds, and too large a number is refused
+        self.check(config("50", OURS_TRIAL_CODE_CAP="100"), {**CLOSED, "TRIAL_PLACES_CONFIRMED": "50"})
+        self.check(config("50"), {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "50"})
+        self.check(config("2147483648", OURS_TRIAL_CODE_CAP="100"),
+                   {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "2147483648"})
 
     def test_conflicting_settings_in_all_sources(self):
         for name in [
