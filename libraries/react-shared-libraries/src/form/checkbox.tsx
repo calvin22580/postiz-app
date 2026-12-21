@@ -13,6 +13,7 @@ export const Checkbox = forwardRef<
     className?: string;
     label?: string;
     'aria-label'?: string; // OURS (2026-12-21): a name when the text sits outside the checkbox
+    disabled?: boolean; // OURS (2026-12-21): a disabled box ignores keys and clicks
     onChange?: (event: {
       target: {
         name?: string;
@@ -51,7 +52,7 @@ export const Checkbox = forwardRef<
         ref={ref}
         {...disableForm ? {} : form.register(props.name!)}
         onClick={changeStatus}
-        {...keyboardChoice(!!val, { label: label || props['aria-label'] })} // OURS (2026-12-21): Tab, Space and Enter tick the box
+        {...keyboardChoice(!!val, { label: label || props['aria-label'], disabled: props.disabled, onBlur: (register as any).onBlur })} // OURS (2026-12-21): Tab, Space and Enter tick the box
         className={clsx(
           'cursor-pointer rounded-[4px] select-none w-[24px] h-[24px] shrink-0 justify-center items-center flex text-white',
           variant === 'default' || !variant

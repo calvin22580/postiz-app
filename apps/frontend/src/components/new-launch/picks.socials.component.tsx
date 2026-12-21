@@ -37,14 +37,15 @@ export const IntegrationListRow: FC<{
   selected: boolean;
   onClick: () => void;
   dimmed?: boolean;
-}> = ({ integration, selected, onClick, dimmed }) => {
+  disabled?: boolean; // OURS (2026-12-21): can't change, without dimming (a channel of an existing post)
+}> = ({ integration, selected, onClick, dimmed, disabled }) => { // OURS (2026-12-21): disabled
   // a brand mark can't be dimmed with its row (see isBrandMark)
   const dimParts =
     isBrandMark(integration.identifier) && dimmed && 'opacity-50';
   return (
     <div
       onClick={onClick}
-      {...keyboardChoice(selected, { label: integration.name, disabled: dimmed })} // OURS (2026-12-21): Tab, Space and Enter choose the channel
+      {...keyboardChoice(selected, { label: integration.name, disabled: disabled ?? dimmed })} // OURS (2026-12-21): Tab, Space and Enter choose the channel
       className={clsx(
         'flex items-center gap-[12px] py-[8px] cursor-pointer select-none',
         !isBrandMark(integration.identifier) && dimmed && 'opacity-50'
@@ -130,6 +131,7 @@ export const PicksSocialsComponent: FC<{
             )}
             onClick={toggleIntegration(integration)}
             dimmed={locked}
+            disabled={locked || !!exising.integration} // OURS (2026-12-21): an existing post's channel can't change
           />
         ))}
       </div>
@@ -162,7 +164,7 @@ export const PicksSocialsComponent: FC<{
               >
                 <div
                   onClick={toggleIntegration(integration)}
-                  {...keyboardChoice(selectedIntegrations.some((p) => p.integration.id === integration.id), { label: integration.name, disabled: locked })} // OURS (2026-12-21): Tab, Space and Enter choose the channel
+                  {...keyboardChoice(selectedIntegrations.some((p) => p.integration.id === integration.id), { label: integration.name, disabled: locked || !!exising.integration })} // OURS (2026-12-21): Tab, Space and Enter choose the channel
                   className={clsx(
                     'cursor-pointer border-[2px] relative rounded-full flex justify-center items-center bg-fifth filter transition-all duration-500',
                     selectedIntegrations.findIndex(

@@ -6,8 +6,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyboardButton, keyboardChoice } from './keyboard.choice';
 
+// the editor's existing post: empty for a new post, `integration` set when editing
+const existing = vi.hoisted(() => ({ data: {} as { integration?: string } }));
 vi.mock('@gitroom/frontend/components/launches/helpers/use.existing.data', () => ({
-  useExistingData: () => ({}),
+  useExistingData: () => existing.data,
 }));
 
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
@@ -17,7 +19,10 @@ import {
 } from '@gitroom/frontend/components/new-launch/picks.socials.component';
 import { Checkbox } from '@gitroom/react/form/checkbox';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  existing.data = {};
+});
 
 describe('keyboardChoice', () => {
   const Choice = (props: { checked: boolean; onClick: () => void; disabled?: boolean }) =>
@@ -44,14 +49,26 @@ describe('keyboardChoice', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('skips a locked choice and ignores its keys', () => {
+  it('skips a locked choice and ignores its keys and clicks', () => {
     const onClick = vi.fn();
     render(h(Choice, { checked: false, onClick, disabled: true }));
     const box = screen.getByRole('checkbox', { name: 'Corner Café' });
     expect(box.tabIndex).toBe(-1);
     expect(box.getAttribute('aria-disabled')).toBe('true');
     fireEvent.keyDown(box, { key: ' ' });
+    // a screen reader's click, which pointer-events-none does not stop
+    fireEvent.click(box);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps the element's own blur handler", () => {
+    const onBlur = vi.fn();
+    render(h('div', keyboardChoice(false, { label: 'Corner Café', onBlur })));
+    const box = screen.getByRole('checkbox');
+    act(() => box.focus());
+    act(() => box.blur());
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    expect(box.style.getPropertyValue('outline')).toBe('');
   });
 
   it('shows a ring over the global outline reset while focused, and removes it on blur', () => {
@@ -115,6 +132,38 @@ describe('channel circles in Create Post', () => {
     expect(useLaunchStore.getState().selectedIntegrations).toEqual([]);
   });
 
+  it('marks the channel of an existing post as unchangeable and skips it, as the mouse cannot change it', () => {
+    existing.data = { integration: 'one' };
+    useLaunchStore.setState({ selectedIntegrations: [{ integration: channel('one', 'Corner Café') }] } as any);
+    render(h(PicksSocialsComponent, {}));
+    const cafe = screen.getByRole('checkbox', { name: 'Corner Café' });
+    expect(cafe.tabIndex).toBe(-1);
+    expect(cafe.getAttribute('aria-disabled')).toBe('true');
+    expect(cafe.getAttribute('aria-checked')).toBe('true');
+    act(() => { fireEvent.keyDown(cafe, { key: ' ' }); });
+    act(() => { fireEvent.click(cafe); });
+    expect(useLaunchStore.getState().selectedIntegrations.map((p: any) => p.integration.id)).toEqual(['one']);
+  });
+
+  it('does the same for the phone list rows of an existing post, without dimming them', () => {
+    existing.data = { integration: 'one' };
+    render(h(PicksSocialsComponent, { list: true }));
+    const row = screen.getByRole('checkbox', { name: 'Corner Café' });
+    expect(row.tabIndex).toBe(-1);
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    expect(row.className).not.toContain('opacity-50');
+    act(() => { fireEvent.keyDown(row, { key: 'Enter' }); });
+    expect(useLaunchStore.getState().selectedIntegrations).toEqual([]);
+  });
+
+  it('keeps the phone list rows of a new post choosable', () => {
+    render(h(PicksSocialsComponent, { list: true }));
+    const row = screen.getByRole('checkbox', { name: 'Corner Café' });
+    expect(row.tabIndex).toBe(0);
+    act(() => { fireEvent.keyDown(row, { key: ' ' }); });
+    expect(useLaunchStore.getState().selectedIntegrations.map((p: any) => p.integration.id)).toEqual(['one']);
+  });
+
   it('names the phone list rows after the channel', () => {
     const onClick = vi.fn();
     render(h(IntegrationListRow, { integration: channel('one', 'Corner Café'), selected: true, onClick }));
@@ -143,6 +192,40 @@ describe('shared form Checkbox', () => {
     expect(screen.getByRole('checkbox').getAttribute('aria-checked')).toBe('false');
     act(() => { fireEvent.keyDown(screen.getByRole('checkbox'), { key: 'Enter' }); });
     expect(screen.getByText('true')).toBeTruthy();
+  });
+
+  it('passes blur on to react-hook-form', () => {
+    const onBlur = vi.fn();
+    const Watched = () => {
+      const form = useForm({ values: { sendEmail: true } });
+      const register = (name: any, options?: any) => ({ ...form.register(name, options), onBlur });
+      return h(FormProvider, { ...form, register, children:
+        h(Checkbox, { name: 'sendEmail', 'aria-label': 'Send invitation via email?' }) } as any);
+    };
+    render(h(Watched));
+    const box = screen.getByRole('checkbox');
+    act(() => box.focus());
+    act(() => box.blur());
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  // like our TikTok settings, where TikTok switches an interaction off
+  it('leaves a disabled box out of the Tab order and ignores keys and clicks', () => {
+    const Disabled = () => {
+      const form = useForm({ values: { duet: false } });
+      return h(FormProvider, { ...form, children: h('div', null,
+        h('div', { className: 'pointer-events-none' },
+          h(Checkbox, { ...form.register('duet'), label: 'Duet', disabled: true })),
+        h('output', null, String(form.watch('duet')))) } as any);
+    };
+    render(h(Disabled));
+    const box = screen.getByRole('checkbox', { name: 'Duet' });
+    expect(box.tabIndex).toBe(-1);
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    act(() => { fireEvent.keyDown(box, { key: ' ' }); });
+    act(() => { fireEvent.click(box); });
+    expect(screen.getByText('false')).toBeTruthy();
+    expect(box.getAttribute('aria-checked')).toBe('false');
   });
 
   it('uses the visible label as its name when it has one', () => {

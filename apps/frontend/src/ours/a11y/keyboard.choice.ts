@@ -2,15 +2,20 @@
 // checkboxes, media buttons) reachable and operable from the keyboard.
 // Spread the result on the element that already has the onClick: Space and
 // Enter reuse that click, so mouse and touch behaviour stay exactly as they are.
-// Spread it after the element's other props: it sets role, tabIndex, onKeyDown,
-// onFocus and onBlur, so only use it where nothing else needs those.
+// Spread it after the element's other props: it sets role, tabIndex, onKeyDown
+// and onFocus, so only use it where nothing else needs those, and pass an
+// existing onBlur (react-hook-form's, say) in the options to keep it.
+// A disabled choice also drops the element's onClick: pointer-events-none
+// stops the mouse, but a screen reader's click still arrives as a click.
 import type { FocusEvent, KeyboardEvent } from 'react';
 
 type Options = {
   // the accessible name, when the element's own text doesn't give one
   label?: string;
-  // a locked choice is skipped by Tab and ignores keys, as it ignores clicks
+  // a locked choice is skipped by Tab and ignores keys and clicks
   disabled?: boolean;
+  // the element's own blur handler, called after the ring is removed
+  onBlur?: (event: FocusEvent<HTMLElement>) => void;
 };
 
 const press = (event: KeyboardEvent<HTMLElement>) => {
@@ -40,14 +45,17 @@ const hideRing = ({ currentTarget }: FocusEvent<HTMLElement>) => {
   currentTarget.style.removeProperty('outline-offset');
 };
 
-const control = (role: 'checkbox' | 'button', { label, disabled }: Options) => ({
+const control = (role: 'checkbox' | 'button', { label, disabled, onBlur }: Options) => ({
   role,
   tabIndex: disabled ? -1 : 0,
   ...(label ? { 'aria-label': label } : {}),
-  ...(disabled ? { 'aria-disabled': true } : {}),
+  ...(disabled ? { 'aria-disabled': true, onClick: undefined } : {}),
   onKeyDown: disabled ? undefined : press,
   onFocus: showRing,
-  onBlur: hideRing,
+  onBlur: (event: FocusEvent<HTMLElement>) => {
+    hideRing(event);
+    onBlur?.(event);
+  },
 });
 
 // a choice that is ticked or not: a channel, a checkbox, a media tile

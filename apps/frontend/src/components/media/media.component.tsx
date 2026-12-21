@@ -634,7 +634,7 @@ export const MediaBox: FC<{
                         : 'border-transparent'
                     )}
                     onClick={addRemoveSelected(media)}
-                    {...(standalone ? {} : keyboardChoice(!!selected.find((p) => p.id === media.id), { label: media.originalName }))} // OURS (2026-12-21): Tab, Space and Enter pick the media
+                    {...(standalone ? {} : keyboardChoice(!!selected.find((p) => p.id === media.id), { label: media.originalName || media.name }))} // OURS (2026-12-21): Tab, Space and Enter pick the media
                   >
                     {!!selected.find((p: any) => p.id === media.id) ? (
                       <div className="text-white flex z-[101] justify-center items-center text-[14px] font-[500] w-[24px] h-[24px] rounded-full bg-[#612BD3] absolute -bottom-[10px] -end-[10px]">
