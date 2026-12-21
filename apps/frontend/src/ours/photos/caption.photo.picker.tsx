@@ -24,10 +24,10 @@ export const CaptionPhotoPicker: FC<{ caption: Caption; onChanged: () => void }>
     const res = await fetch(`/ours/captions/${caption.id}/photo`, {
       method: 'PUT',
       body: JSON.stringify({ photoId }),
-    });
+    }).catch((): null => null);
     setSaving(false);
-    if (!res.ok) {
-      setMessage((await readError(res)) || 'We couldn’t change the picture. Please try again.');
+    if (!res || !res.ok) {
+      setMessage((res && (await readError(res))) || 'We couldn’t change the picture. Please try again.');
       return;
     }
     setOpen(false);

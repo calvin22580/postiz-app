@@ -72,8 +72,14 @@ test('owners touch up their own photos and use them on approved posts', async ({
     await setUkDates(page, { enabled: false });
     const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
     const api = (path: string) => page.request.get(`${BACKEND}${path}`, { headers: { auth } });
-    const photos = async () => (await api('/ours/photos')).json();
-    test.skip(!(await photos()).on, 'photo touch-ups are off (OURS_PHOTO_EDITS)');
+    const photos = async () => {
+      const res = await api('/ours/photos');
+      expect(res.ok()).toBe(true);
+      const body = await res.json();
+      expect(typeof body.on).toBe('boolean');
+      return body;
+    };
+    test.skip((await photos()).on === false, 'photo touch-ups are off (OURS_PHOTO_EDITS)');
 
     await page.getByText('Sandbox (test only, never publishes)').first().click();
     await page.fill('input[name="name"]', 'Photo Bakery');

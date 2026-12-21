@@ -92,16 +92,23 @@ const AddPhoto: FC<{ data: Ready; onAdded: (next: PhotosOverview) => void }> = (
     }
     setBusy(true);
     setError(null);
-    const res = await fetch('/ours/photos', {
-      method: 'POST',
-      body: JSON.stringify({ dataUrl: await readAsDataUrl(file), ownPhoto }),
-    });
-    setBusy(false);
-    if (!res.ok) {
-      setError((await readError(res)) || 'We couldn’t add that photo. Please try a JPEG or PNG.');
-      return;
+    const fallback = 'We couldn’t add that photo. Please try a JPEG or PNG.';
+    try {
+      const res = await fetch('/ours/photos', {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl: await readAsDataUrl(file), ownPhoto }),
+      });
+      if (!res.ok) {
+        setError((await readError(res)) || fallback);
+        return;
+      }
+      onAdded(await res.json());
+    } catch {
+      // the file couldn't be read, or the connection dropped
+      setError(fallback);
+    } finally {
+      setBusy(false);
     }
-    onAdded(await res.json());
   };
 
   return (
@@ -200,8 +207,12 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   const send = async (path: string, init: RequestInit, fallback: string) => {
     setBusy(true);
     setError(null);
-    const res = await fetch(path, init);
+    const res = await fetch(path, init).catch((): null => null);
     setBusy(false);
+    if (!res) {
+      setError(fallback);
+      return false;
+    }
     if (!res.ok) {
       setError((await readError(res)) || fallback);
       return false;

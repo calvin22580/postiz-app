@@ -55,9 +55,13 @@ const testPicture = () =>
 const photos = async (): Promise<{ name: string; bytes: Buffer }[]> => {
   const dir = path.join(evalRoot, 'sets', setName, 'photos');
   if (existsSync(dir)) {
-    return readdirSync(dir)
-      .filter((f) => /\.(jpe?g|png)$/i.test(f))
-      .map((f) => ({ name: path.parse(f).name, bytes: readFileSync(path.join(dir, f)) }));
+    const files = readdirSync(dir).filter((f) => /\.(jpe?g|png)$/i.test(f));
+    if (!files.length) throw new Error(`No JPEG or PNG photos in ${path.relative(process.cwd(), dir)}`);
+    // the extension stays in the name, so shelf.jpg and shelf.png don't overwrite each other
+    return files.map((f) => {
+      const { name, ext } = path.parse(f);
+      return { name: `${name}-${ext.slice(1).toLowerCase()}`, bytes: readFileSync(path.join(dir, f)) };
+    });
   }
   if (setName !== 'sample') throw new Error(`No photos in ${path.relative(process.cwd(), dir)}`);
   return [{ name: 'test-picture', bytes: await testPicture() }];
@@ -72,8 +76,19 @@ interface Row {
   size?: string;
   usage?: AiCallUsage[];
   costUsd: number;
+  // a model with no price: the cost shown leaves it out
+  unpriced?: boolean;
   error?: string;
 }
+
+// what the calls cost, and whether any had no known price (never shown as free)
+const priced = (usages: AiCallUsage[]) => {
+  const costs = usages.map((u) => costUsd(u.model, u));
+  return {
+    costUsd: costs.reduce<number>((sum, c) => sum + (c || 0), 0),
+    ...(costs.some((c) => c === null) ? { unpriced: true } : {}),
+  };
+};
 
 (async () => {
   const editor = createPhotoEditor();
@@ -85,6 +100,8 @@ interface Row {
     writeFileSync(path.join(runDir, `${photo.name}.original.jpg`), clean.jpeg);
     for (const kind of PHOTO_EDIT_KEYS) {
       const started = Date.now();
+      // kept when a later step fails, so the row still shows what was billed
+      let billed: AiCallUsage[] = [];
       try {
         const out = await editor.edit({
           kind,
@@ -94,6 +111,7 @@ interface Row {
           ...(kind === 'remove' ? { note: NOTE } : {}),
           ...(kind === 'background' ? { background: BACKGROUND } : {}),
         });
+        billed = out.usages;
         const result = await cleanResult(out.image, out.cutout ? BACKGROUND : '#FFFFFF');
         writeFileSync(path.join(runDir, `${photo.name}.${kind}.jpg`), result.jpeg);
         rows.push({
@@ -104,10 +122,10 @@ interface Row {
           seconds: Math.round((Date.now() - started) / 100) / 10,
           size: `${result.width}x${result.height}`,
           usage: out.usages,
-          costUsd: out.usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0),
+          ...priced(out.usages),
         });
       } catch (e) {
-        const usages = e instanceof PhotoEditorError ? e.usages : [];
+        const usages = e instanceof PhotoEditorError ? e.usages : billed;
         rows.push({
           photo: photo.name,
           kind,
@@ -115,16 +133,17 @@ interface Row {
           model: editor.name,
           seconds: Math.round((Date.now() - started) / 100) / 10,
           usage: usages,
-          costUsd: usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0),
+          ...priced(usages),
           error: (e as Error).message,
         });
       }
       const last = rows[rows.length - 1];
-      console.log(`${photo.name} ${kind}: ${last.status}${last.error ? ` (${last.error})` : ''} in ${last.seconds}s, $${last.costUsd.toFixed(4)}`);
+      console.log(`${photo.name} ${kind}: ${last.status}${last.error ? ` (${last.error})` : ''} in ${last.seconds}s, $${last.costUsd.toFixed(4)}${last.unpriced ? ' + unpriced calls' : ''}`);
     }
   }
 
   const total = rows.reduce((sum, r) => sum + r.costUsd, 0);
+  const incomplete = rows.some((r) => r.unpriced);
   writeFileSync(path.join(runDir, 'results.json'), JSON.stringify(rows, null, 2));
   writeFileSync(
     path.join(runDir, 'summary.md'),
@@ -133,10 +152,10 @@ interface Row {
       rows
         .map(
           (r) =>
-            `| ${r.photo} | ${r.kind} | ${r.status}${r.error ? `: ${r.error}` : ''} | ${r.model} | ${r.seconds} | ${r.size || ''} | ${Math.round(r.costUsd * 10000) / 10000} |`
+            `| ${r.photo} | ${r.kind} | ${r.status}${r.error ? `: ${r.error}` : ''} | ${r.model} | ${r.seconds} | ${r.size || ''} | ${Math.round(r.costUsd * 10000) / 10000}${r.unpriced ? ' + unpriced' : ''} |`
         )
         .join('\n') +
-      `\n\nTotal cost: $${Math.round(total * 10000) / 10000}\n`
+      `\n\nTotal cost: $${Math.round(total * 10000) / 10000}${incomplete ? ' (incomplete: some calls used a model with no price)' : ''}\n`
   );
   console.log(`Total cost: $${Math.round(total * 10000) / 10000}. Results in ${path.relative(process.cwd(), runDir)}`);
   if (rows.some((r) => r.status === 'error')) {

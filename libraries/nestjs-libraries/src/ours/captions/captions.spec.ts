@@ -791,6 +791,23 @@ describe('CaptionService photos (photo touch-ups)', () => {
     expect(plans.giveBack).toHaveBeenCalled();
   });
 
+  it('schedules nothing when the photo changed after the owner saw it, and the version they saw when it didn’t', async () => {
+    const { service, repo, posts, plans, photos } = makeService();
+    repo.getDraft.mockResolvedValue(draft());
+    // a touch-up finished (in another tab) after this preview was drawn
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
+    const changed = service.approve('org-1', 'd1', 'sbx', undefined, 1);
+    await expect(changed).rejects.toThrow('The photo on this post changed');
+    await expect(changed).rejects.toMatchObject({ status: 409 });
+    expect(posts.createPost).not.toHaveBeenCalled();
+    expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1');
+    expect(plans.giveBack).toHaveBeenCalled();
+
+    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
+    await service.approve('org-1', 'd1', 'sbx', undefined, 2);
+    expect(posts.createPost).toHaveBeenCalledTimes(1);
+  });
+
   it('goes back to the graphic when photo touch-ups are switched off', async () => {
     delete process.env.OURS_PHOTO_EDITS;
     const { service, repo, graphics, photos } = makeService();

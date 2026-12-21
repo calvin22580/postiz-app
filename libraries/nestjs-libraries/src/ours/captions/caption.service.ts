@@ -168,6 +168,8 @@ const postingDates = (weekStart: string) =>
 
 // photo touch-ups: the photo a post was to carry is no longer there
 const PHOTO_GONE = 'The photo chosen for this post was deleted. Choose another photo or a graphic.';
+// the photo was touched up, or another version chosen, after the owner saw it
+const PHOTO_CHANGED = 'The photo on this post changed. Check it and approve it again.';
 
 @Injectable()
 export class CaptionService {
@@ -499,7 +501,9 @@ export class CaptionService {
 
   // choice: what the owner picked from the channel's own list, for platforms
   // that need one (a Discord channel, a Pinterest board)
-  async approve(orgId: string, draftId: string, integrationId: string, choice?: string) {
+  // photoVersion: the photo version the owner saw (photo touch-ups); a post
+  // is never scheduled with a version they didn't see
+  async approve(orgId: string, draftId: string, integrationId: string, choice?: string, photoVersion?: number) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
       throw new HttpException('Caption not found', 404);
@@ -574,7 +578,7 @@ export class CaptionService {
       // (or the owner's photo is read, in the version they chose), and saved
       // to the media library so the post carries its own copy
       const image = [] as { id: string; path: string }[];
-      const picture = await this.draftImage(orgId, draft);
+      const picture = await this.draftImage(orgId, draft, photoVersion);
       if (picture) {
         const media = await this._graphicService.saveToMediaLibrary(orgId, picture.image, picture.mime);
         image.push(media);
@@ -639,7 +643,7 @@ export class CaptionService {
         await this._captionRepository.releaseApproval(orgId, draftId);
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         // a deleted photo is something the owner can fix: say so
-        if (e instanceof HttpException && e.message === PHOTO_GONE) {
+        if (e instanceof HttpException && (e.message === PHOTO_GONE || e.message === PHOTO_CHANGED)) {
           throw e;
         }
         throw new HttpException(
@@ -947,11 +951,14 @@ export class CaptionService {
   // The picture a post gets: the owner's photo when they chose one (photo
   // touch-ups), otherwise its graphic. A chosen photo that can't be read
   // fails rather than quietly posting something else.
-  private async draftImage(orgId: string, draft: StoredCaptionDraft) {
+  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number) {
     if (draft.photoId && isPhotoEditingEnabled()) {
       const photo = await this._photoService.photoForPost(orgId, draft.photoId);
       if (!photo) {
         throw new HttpException(PHOTO_GONE, 400);
+      }
+      if (photoVersion !== undefined && photo.version !== photoVersion) {
+        throw new HttpException(PHOTO_CHANGED, 409);
       }
       return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi };
     }

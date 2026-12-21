@@ -284,22 +284,33 @@ const makeService = (over: { photos?: any[] } = {}) => {
     }),
     startEdit: vi.fn(async (_org: string, id: string, body: any) => {
       const row = rows.get(id);
-      if (!row || row.editStatus === 'EDITING' || row.editCount >= body.maxEdits) return false;
-      Object.assign(row, { editStatus: 'EDITING', editKind: body.kind, editNote: body.note, editCount: row.editCount + 1 });
-      return true;
+      if (!row || row.editStatus === 'EDITING' || row.editCount >= body.maxEdits) return null;
+      const startedAt = new Date();
+      Object.assign(row, {
+        editStatus: 'EDITING', editKind: body.kind, editNote: body.note, editCount: row.editCount + 1,
+        editStartedAt: startedAt, editPeriod: body.period,
+      });
+      return startedAt;
     }),
-    finishEdit: vi.fn(async (_org: string, id: string, body: any) => {
+    // like the repository: only the attempt still running may finish or fail
+    finishEdit: vi.fn(async (_org: string, id: string, startedAt: Date, body: any) => {
       const row = rows.get(id);
-      if (!row || row.editStatus !== 'EDITING') return null;
+      if (!row || row.editStatus !== 'EDITING' || row.editStartedAt !== startedAt) return null;
       const replaced = row.editedPath;
-      Object.assign(row, { editStatus: 'READY', editedPath: body.editedPath, editedKind: body.kind, editProvider: body.provider, editModel: body.model, useEdited: true });
+      Object.assign(row, { editStatus: 'READY', editedPath: body.editedPath, editedKind: body.kind, editProvider: body.provider, editModel: body.model, editPeriod: null, useEdited: true });
       return { replaced };
     }),
-    failEdit: vi.fn(async (_org: string, id: string, error: string) => {
+    failEdit: vi.fn(async (_org: string, id: string, startedAt: Date, error: string) => {
       const row = rows.get(id);
-      Object.assign(row, { editStatus: 'FAILED', editError: error, editCount: row.editCount - 1 });
+      if (!row || row.editStatus !== 'EDITING' || row.editStartedAt !== startedAt) return false;
+      Object.assign(row, { editStatus: 'FAILED', editError: error, editPeriod: null, editCount: row.editCount - 1 });
+      return true;
     }),
-    failStale: vi.fn(async () => ({ count: 0 })),
+    staleEdits: vi.fn(async (_org: string, before: Date) =>
+      [...rows.values()]
+        .filter((r) => r.editStatus === 'EDITING' && r.editStartedAt < before)
+        .map((r) => ({ id: r.id, editStartedAt: r.editStartedAt, editPeriod: r.editPeriod }))
+    ),
     setUseEdited: vi.fn(async (_org: string, id: string, useEdited: boolean) => {
       const row = rows.get(id);
       if (!row || (useEdited && !row.editedPath)) return false;
@@ -382,6 +393,7 @@ describe('PhotoService', () => {
     const ticket = await plans.claim('org-1', 'photoEdits');
     row.editStatus = 'EDITING';
     row.editKind = 'light';
+    row.editStartedAt = new Date();
     await service.runEdit('org-1', row, { kind: 'light', note: null }, ticket, editor);
 
     expect(editor.edit).toHaveBeenCalledWith(expect.objectContaining({ kind: 'light', width: 800, height: 600 }));
@@ -397,7 +409,7 @@ describe('PhotoService', () => {
     const { service, rows, plans, usage } = makeService();
     await service.upload('org-1', dataUrl(await photo(800, 600)));
     const row = rows.get('p1');
-    Object.assign(row, { editStatus: 'EDITING', editCount: 1 });
+    Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date() });
     const unbilled = {
       name: 'gemini' as const,
       edit: vi.fn(async () => {
@@ -408,7 +420,7 @@ describe('PhotoService', () => {
     expect(plans.giveBack).toHaveBeenCalledTimes(1);
     expect(row).toMatchObject({ editStatus: 'FAILED', editError: 'We couldn’t reach our photo service. Please try again.', editCount: 0 });
 
-    Object.assign(row, { editStatus: 'EDITING', editCount: 1 });
+    Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date() });
     const billed = {
       name: 'gemini' as const,
       edit: vi.fn(async () => {
@@ -421,6 +433,70 @@ describe('PhotoService', () => {
     expect(plans.giveBack).toHaveBeenCalledTimes(2);
     expect(usage.logCall).toHaveBeenCalledTimes(1);
     expect(row).toMatchObject({ editStatus: 'FAILED', editCount: 0 });
+  });
+
+  it('gives a touch-up that never finished back once, and a late result never lands on a newer attempt', async () => {
+    const { service, rows, plans, storage, files } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    const row = rows.get('p1');
+    const lost = new Date(Date.now() - 10 * 60 * 1000);
+    Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: lost, editPeriod: '2026-12' });
+
+    // a restart lost it: the overview fails it and gives it back, once
+    await service.overview('org-1');
+    await service.overview('org-1');
+    expect(row).toMatchObject({ editStatus: 'FAILED', editCount: 0, editError: 'The touch-up took too long. Please try again.' });
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(plans.giveBack).toHaveBeenCalledWith('org-1', { metric: 'photoEdits', period: '2026-12' });
+
+    // a newer attempt runs; the old one finishing late changes nothing and isn't given back again
+    Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date(), editPeriod: '2026-12' });
+    const late = {
+      name: 'gemini' as const,
+      edit: vi.fn(async () => ({ image: await photo(800, 600, '#EEEEEE'), cutout: false, model: 'm', usages: [] })),
+    };
+    const stored = files.size;
+    await service.runEdit('org-1', { ...row, editStartedAt: lost }, { kind: 'light', note: null }, { metric: 'photoEdits', period: '2026-12' }, late);
+    expect(row.editStatus).toBe('EDITING');
+    expect(files.size).toBe(stored);
+    expect(storage.remove).toHaveBeenCalled();
+    const failing = {
+      name: 'gemini' as const,
+      edit: vi.fn(async () => {
+        throw new PhotoEditorError('down', 'We couldn’t reach our photo service. Please try again.');
+      }),
+    };
+    await service.runEdit('org-1', { ...row, editStartedAt: lost }, { kind: 'light', note: null }, { metric: 'photoEdits', period: '2026-12' }, failing);
+    expect(row).toMatchObject({ editStatus: 'EDITING', editCount: 1 });
+    expect(plans.giveBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes a stored file that never made it onto a row', async () => {
+    const { service, repo, rows, files } = makeService();
+    repo.create.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.upload('org-1', dataUrl(await photo(800, 600)))).rejects.toThrow('db down');
+    expect(files.size).toBe(0);
+
+    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    const row = rows.get('p1');
+    Object.assign(row, { editStatus: 'EDITING', editCount: 1, editStartedAt: new Date() });
+    repo.finishEdit.mockRejectedValueOnce(new Error('db down'));
+    const editor = {
+      name: 'gemini' as const,
+      edit: vi.fn(async () => ({ image: await photo(800, 600, '#EEEEEE'), cutout: false, model: 'm', usages: [] })),
+    };
+    await service.runEdit('org-1', row, { kind: 'light', note: null }, { metric: 'photoEdits', period: '2026-12' }, editor);
+    expect([...files.keys()]).toEqual([row.originalPath]);
+    expect(row).toMatchObject({ editStatus: 'FAILED', editCount: 0 });
+  });
+
+  it('looks up the brand colour before taking from the allowance', async () => {
+    const { service, plans, brandKit, rows } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)));
+    brandKit.getKit.mockRejectedValueOnce(new Error('db down'));
+    await expect(service.startEdit('org-1', 'p1', { kind: 'background', background: 'brand' })).rejects.toThrow('db down');
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(rows.get('p1')).toMatchObject({ editStatus: null, editCount: 0 });
   });
 
   it('starts a touch-up from the overview and runs the demo editor in the background', async () => {

@@ -70,6 +70,8 @@ export interface PhotoForPost {
   height: number;
   // the touched-up version: the post asks for the "made with AI" label
   madeWithAi: boolean;
+  // the version the owner saw in the preview (see present)
+  version: number;
 }
 
 @Injectable()
@@ -94,11 +96,7 @@ export class PhotoService {
     if (!isPhotoEditingEnabled()) {
       return { on: false as const };
     }
-    await this._photoRepository.failStale(
-      orgId,
-      new Date(Date.now() - EDIT_STALE_AFTER_MS),
-      'The touch-up took too long. Please try again.'
-    );
+    await this.failStale(orgId);
     const [photos, allowance, kit] = await Promise.all([
       this._photoRepository.latest(orgId, MAX_PHOTOS),
       this._planService.allowance(orgId, 'photoEdits'),
@@ -117,6 +115,23 @@ export class PhotoService {
       removeNoteMax: REMOVE_NOTE_MAX,
       photos: photos.map((p) => this.present(p)),
     };
+  }
+
+  // Touch-ups still "in progress" long after they started (a restart): each
+  // fails, and goes back to the allowance, once.
+  private async failStale(orgId: string) {
+    const stale = await this._photoRepository.staleEdits(orgId, new Date(Date.now() - EDIT_STALE_AFTER_MS));
+    for (const photo of stale) {
+      const failed = await this._photoRepository.failEdit(
+        orgId,
+        photo.id,
+        photo.editStartedAt!,
+        'The touch-up took too long. Please try again.'
+      );
+      if (failed && photo.editPeriod) {
+        await this._planService.giveBack(orgId, { metric: 'photoEdits', period: photo.editPeriod });
+      }
+    }
   }
 
   present(p: StoredPhoto) {
@@ -169,7 +184,13 @@ export class PhotoService {
       throw new HttpException(uploadMessage(e), 400);
     }
     const originalPath = await this._photoStorage.store(clean.jpeg);
-    await this._photoRepository.create(orgId, { originalPath, width: clean.width, height: clean.height });
+    try {
+      await this._photoRepository.create(orgId, { originalPath, width: clean.width, height: clean.height });
+    } catch (e) {
+      // no row points at the file: don't leave it in storage
+      await this.removeFile(orgId, originalPath);
+      throw e;
+    }
     return this.overview(orgId);
   }
 
@@ -199,32 +220,35 @@ export class PhotoService {
       );
     }
 
-    // one touch-up from the plan's monthly allowance
-    const ticket = await this._planService.claim(orgId, 'photoEdits');
-    let started: boolean;
-    try {
-      started = await this._photoRepository.startEdit(orgId, photoId, {
-        kind: body.kind,
-        note,
-        maxEdits: MAX_EDITS_PER_PHOTO,
-      });
-    } catch (e) {
-      await this._planService.giveBack(orgId, ticket);
-      throw e;
-    }
-    if (!started) {
-      // another request started one a moment ago (a double click)
-      await this._planService.giveBack(orgId, ticket);
-      return this.overview(orgId);
-    }
+    // looked up first, so a failure here changes nothing
     const colour =
       body.kind === 'background'
         ? background === 'brand'
           ? (await this._brandKitRepository.getKit(orgId))?.colour || DEFAULT_BRAND_COLOUR
           : WHITE
         : undefined;
+
+    // one touch-up from the plan's monthly allowance
+    const ticket = await this._planService.claim(orgId, 'photoEdits');
+    let startedAt: Date | null;
+    try {
+      startedAt = await this._photoRepository.startEdit(orgId, photoId, {
+        kind: body.kind,
+        note,
+        maxEdits: MAX_EDITS_PER_PHOTO,
+        period: ticket.period,
+      });
+    } catch (e) {
+      await this._planService.giveBack(orgId, ticket);
+      throw e;
+    }
+    if (!startedAt) {
+      // another request started one a moment ago (a double click)
+      await this._planService.giveBack(orgId, ticket);
+      return this.overview(orgId);
+    }
     // background: the request returns now, the screen polls for progress
-    this.runEdit(orgId, photo, { kind: body.kind, note, background: colour }, ticket).catch((e) =>
+    this.runEdit(orgId, { ...photo, editStartedAt: startedAt }, { kind: body.kind, note, background: colour }, ticket).catch((e) =>
       this._logger.error(`Photo touch-up crashed for org=${orgId}: ${e?.message}`)
     );
     return this.overview(orgId);
@@ -232,11 +256,14 @@ export class PhotoService {
 
   async runEdit(
     orgId: string,
-    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'width' | 'height'>,
+    // editStartedAt names this attempt: a late one never touches a newer one
+    photo: Pick<StoredPhoto, 'id' | 'originalPath' | 'width' | 'height'> & { editStartedAt: Date },
     request: { kind: PhotoEditKind; note: string | null; background?: string },
     ticket?: UsageTicket,
     editor: PhotoEditor = createPhotoEditor()
   ) {
+    // stored but not yet on the row: removed if the touch-up fails
+    let unsaved: string | null = null;
     try {
       const jpeg = await this._photoStorage.read(photo.originalPath);
       let output;
@@ -258,34 +285,51 @@ export class PhotoService {
       await this.logUsages(orgId, output.usages);
       const clean = await cleanResult(output.image, output.cutout ? request.background || WHITE : WHITE);
       const editedPath = await this._photoStorage.store(clean.jpeg);
-      const done = await this._photoRepository.finishEdit(orgId, photo.id, {
+      unsaved = editedPath;
+      const done = await this._photoRepository.finishEdit(orgId, photo.id, photo.editStartedAt, {
         editedPath,
         kind: request.kind,
         provider: editor.name,
         model: output.model,
       });
       if (!done) {
-        // deleted, or given up on, while it ran
+        // deleted, or given up on (and given back), while it ran
         await this._photoStorage.remove(editedPath);
         return;
       }
+      unsaved = null;
       // the touch-up it replaced: approved posts carry their own copy
       await this._photoStorage.remove(done.replaced);
       this._logger.log(`Photo touch-up ${request.kind} for org=${orgId} photo=${photo.id} (${editor.name})`);
     } catch (e) {
       this._logger.error(`Photo touch-up failed for org=${orgId} photo=${photo.id}: ${(e as Error)?.message}`);
-      // a touch-up that didn't finish doesn't count towards the plan (any AI
-      // cost is still logged, and the plan's monthly AI spend limit applies)
-      await this._planService.giveBack(orgId, ticket);
+      await this.removeFile(orgId, unsaved);
+      let failed = false;
       try {
-        await this._photoRepository.failEdit(
+        failed = await this._photoRepository.failEdit(
           orgId,
           photo.id,
+          photo.editStartedAt,
           e instanceof PhotoEditorError ? e.ownerMessage : 'Something went wrong with the touch-up. Please try again.'
         );
       } catch (err) {
+        // still marked as running: the stale sweep fails it and gives it back
         this._logger.error(`Could not mark photo=${photo.id} as failed for org=${orgId}: ${(err as Error)?.message}`);
       }
+      // a touch-up that didn't finish doesn't count towards the plan (any AI
+      // cost is still logged, and the plan's monthly AI spend limit applies).
+      // Only the call that marked it failed gives it back.
+      if (failed) {
+        await this._planService.giveBack(orgId, ticket);
+      }
+    }
+  }
+
+  private async removeFile(orgId: string, path: string | null) {
+    try {
+      await this._photoStorage.remove(path);
+    } catch (e) {
+      this._logger.error(`Could not remove a photo file for org=${orgId}: ${(e as Error)?.message}`);
     }
   }
 
@@ -338,7 +382,7 @@ export class PhotoService {
     if (!photo) return null;
     const madeWithAi = photo.useEdited && !!photo.editedPath;
     const fitted = await fitForPost(await this._photoStorage.read(madeWithAi ? photo.editedPath! : photo.originalPath));
-    return { ...fitted, madeWithAi };
+    return { ...fitted, madeWithAi, version: this.present(photo).version };
   }
 
   private async logUsages(orgId: string, usages: AiCallUsage[]) {

@@ -524,7 +524,8 @@ const ApproveAll: FC<{
       batch.report({ current: i + 1, total: waiting.length });
       const res = await fetch(`/ours/captions/${caption.id}/approve`, {
         method: 'POST',
-        body: JSON.stringify({ integrationId: to.channelId, choice: to.choice }),
+        // the photo version shown, so a changed photo is never posted unseen
+        body: JSON.stringify({ integrationId: to.channelId, choice: to.choice, photoVersion: caption.graphic.photo?.version }),
       }).catch(() => null);
       // The server may already have scheduled this post. Stop without retrying.
       if (!res || res.status === 408 || res.status >= 500) {

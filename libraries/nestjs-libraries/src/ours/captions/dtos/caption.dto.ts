@@ -1,5 +1,5 @@
 // OURS: request bodies for the caption endpoints.
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import {
   REJECT_REASON_KEYS,
   RejectReason,
@@ -32,6 +32,11 @@ export class ApproveCaptionDto {
   @IsString()
   @MaxLength(100)
   choice?: string;
+
+  // photo touch-ups: the version of the post's photo the owner saw
+  @IsOptional()
+  @IsInt()
+  photoVersion?: number;
 }
 
 // Milestone 5: the owner's own wording. The longest platform limit is

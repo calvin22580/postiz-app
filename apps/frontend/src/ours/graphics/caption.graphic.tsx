@@ -78,7 +78,7 @@ export const CaptionGraphic: FC<{
           <img
             src={caption.graphic.path}
             alt="Image attached to this post"
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
             data-testid="caption-graphic-image"
           />
         </Frame>

@@ -1995,6 +1995,8 @@ model OursAiUsage {
   outputTokens     Int
   cacheReadTokens  Int      @default(0)
   cacheWriteTokens Int      @default(0)
+  // image models (photo touch-ups): image tokens, apart from outputTokens
+  imageOutputTokens Int     @default(0)
   costUsd          Decimal? @db.Decimal(12, 6)
   createdAt        DateTime @default(now())
 
@@ -2486,6 +2488,9 @@ model OursPhoto {
   editModel      String?
   editError      String?
   editStartedAt  DateTime?
+  // the plan period the running touch-up was counted in, so one that never
+  // finishes (a restart) goes back to the plan's allowance once
+  editPeriod     String?
   // touch-ups made of this photo so far (a failed one isn't counted)
   editCount      Int                  @default(0)
   // the version a post gets: the touch-up (true) or the original

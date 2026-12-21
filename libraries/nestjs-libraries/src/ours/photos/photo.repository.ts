@@ -70,9 +70,14 @@ export class PhotoRepository {
   }
 
   // Starts a touch-up and counts it, unless one is already running or the
-  // photo has had its share. False when either is the case (for example a
-  // double click).
-  async startEdit(orgId: string, id: string, body: { kind: string; note: string | null; maxEdits: number }) {
+  // photo has had its share. Returns when it started, which names this
+  // attempt; null when it didn't start (for example a double click).
+  async startEdit(
+    orgId: string,
+    id: string,
+    body: { kind: string; note: string | null; maxEdits: number; period: string | null }
+  ) {
+    const startedAt = new Date();
     const { count } = await this._photo.model.oursPhoto.updateMany({
       where: { organizationId: orgId, id, editCount: { lt: body.maxEdits }, ...notEditing },
       data: {
@@ -80,24 +85,26 @@ export class PhotoRepository {
         editKind: body.kind,
         editNote: body.note,
         editError: null,
-        editStartedAt: new Date(),
+        editStartedAt: startedAt,
+        editPeriod: body.period,
         editCount: { increment: 1 },
       },
     });
-    return count === 1;
+    return count === 1 ? startedAt : null;
   }
 
   // The touch-up is ready and becomes the version posts get. Returns the
-  // touch-up it replaced, so its file can be removed; null when the photo
-  // is no longer being touched up (deleted, or timed out).
+  // touch-up it replaced, so its file can be removed; null when this attempt
+  // is no longer the one running (deleted, timed out, or a newer one).
   async finishEdit(
     orgId: string,
     id: string,
+    startedAt: Date,
     body: { editedPath: string; kind: string; provider: string; model: string }
   ) {
     const before = await this.getPhoto(orgId, id);
     const { count } = await this._photo.model.oursPhoto.updateMany({
-      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING },
+      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING, editStartedAt: startedAt },
       data: {
         editStatus: OursPhotoEditStatus.READY,
         editedPath: body.editedPath,
@@ -105,6 +112,7 @@ export class PhotoRepository {
         editProvider: body.provider,
         editModel: body.model,
         editError: null,
+        editPeriod: null,
         useEdited: true,
       },
     });
@@ -112,23 +120,26 @@ export class PhotoRepository {
   }
 
   // A failed touch-up. The previous touch-up, if any, stays, the owner sees
-  // the failure, and the attempt comes off the photo's count.
-  failEdit(orgId: string, id: string, error: string) {
-    return this._photo.model.oursPhoto.updateMany({
-      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING },
+  // the failure, and the attempt comes off the photo's count. True only for
+  // the call that marked it, so the plan's allowance goes back once.
+  async failEdit(orgId: string, id: string, startedAt: Date, error: string) {
+    const { count } = await this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id, editStatus: OursPhotoEditStatus.EDITING, editStartedAt: startedAt },
       data: {
         editStatus: OursPhotoEditStatus.FAILED,
         editError: error,
+        editPeriod: null,
         editCount: { decrement: 1 },
       },
     });
+    return count === 1;
   }
 
   // touch-ups still "in progress" long after they started (a restart)
-  failStale(orgId: string, startedBefore: Date, error: string) {
-    return this._photo.model.oursPhoto.updateMany({
+  staleEdits(orgId: string, startedBefore: Date) {
+    return this._photo.model.oursPhoto.findMany({
       where: { organizationId: orgId, editStatus: OursPhotoEditStatus.EDITING, editStartedAt: { lt: startedBefore } },
-      data: { editStatus: OursPhotoEditStatus.FAILED, editError: error },
+      select: { id: true, editStartedAt: true, editPeriod: true },
     });
   }
 
