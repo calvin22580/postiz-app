@@ -106,6 +106,15 @@ export const tabbable = (root: Element): HTMLElement[] => {
   );
 };
 
+// Tab leaves a radio group from any radio in it, not only the one it reaches.
+const at = (active: Element, end: HTMLElement) =>
+  active === end ||
+  (isRadio(end) &&
+    active instanceof HTMLElement &&
+    isRadio(active) &&
+    active.name === end.name &&
+    active.form === end.form);
+
 // Where Tab or Shift+Tab should go instead of the browser's default, or null
 // to let the browser move focus itself (it is between the first and last).
 export const wrapTarget = (
@@ -120,8 +129,8 @@ export const wrapTarget = (
   if (!active || active === root || !root.contains(active)) {
     return backwards ? last : first;
   }
-  if (backwards && active === first) return last;
-  if (!backwards && active === last) return first;
+  if (backwards && at(active, first)) return last;
+  if (!backwards && at(active, last)) return first;
   return null;
 };
 
@@ -187,6 +196,13 @@ export const topLayer = (root: HTMLElement): HTMLElement => {
 // For upstream's bottom sheet (components/ui/bottom.sheet.component.tsx): a
 // named dialog that takes focus, and Escape closes just the sheet, before the
 // modal underneath sees the key.
+//
+// The modal's Escape is react-hotkeys-hook's keydown listener on `document`.
+// Next.js hydrates React on `document` itself, so React's own listener sits on
+// that same node (added first, when the root is created) and stopPropagation
+// alone would not keep the key from the modal's listener next to it:
+// stopImmediatePropagation does. Where React has its own container (tests,
+// other roots), stopPropagation already stops the key before `document`.
 export const oursSheetProps = (title: string, onClose: () => void) => ({
   role: 'dialog',
   'aria-modal': true,
@@ -197,9 +213,11 @@ export const oursSheetProps = (title: string, onClose: () => void) => ({
     key: string;
     defaultPrevented: boolean;
     stopPropagation: () => void;
+    nativeEvent?: { stopImmediatePropagation?: () => void };
   }) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.stopPropagation();
+    event.nativeEvent?.stopImmediatePropagation?.();
     onClose();
   },
 });

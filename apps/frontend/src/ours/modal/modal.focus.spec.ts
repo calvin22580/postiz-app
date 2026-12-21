@@ -120,6 +120,22 @@ describe('tabbable, modalRoots and behindModal', () => {
       <input type="radio" id="lone">`;
     expect(tabbable(root).map(el => el.id)).toEqual(['s2', 't1', 'lone']);
   });
+
+  it('wraps from any radio in an unchecked group at either end, as the browser leaves the group', () => {
+    const root = document.createElement('div');
+    root.innerHTML = `
+      <input type="radio" name="when" id="w1"><input type="radio" name="when" id="w2">
+      <button id="mid">Save</button>
+      <input type="radio" name="who" id="v1"><input type="radio" name="who" id="v2">`;
+    document.body.appendChild(root);
+    const items = tabbable(root);
+    expect(items.map(el => el.id)).toEqual(['w1', 'mid', 'v1']);
+    const byId = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
+    expect(wrapTarget(items, root, byId('w2'), true)?.id).toBe('v1');
+    expect(wrapTarget(items, root, byId('v2'), false)?.id).toBe('w1');
+    expect(wrapTarget(items, root, byId('w2'), false)).toBeNull();
+    expect(wrapTarget(items, root, byId('mid'), true)).toBeNull();
+  });
   it('moves on to the next item when the target cannot take focus', () => {
     const root = document.body.appendChild(document.createElement('div'));
     root.tabIndex = -1;
