@@ -228,7 +228,11 @@ period end without waiting for that read.
 
 Paused means the same as an ended plan before the move: no new posts or
 channels, while posts already waiting still go out and can be edited or
-cancelled.
+cancelled. As before, the check runs again as each write commits
+(`standard.write.ts`): a schedule reads the copy, and a channel connection
+locks it and counts the workspace's channels against Autumn's grant, so a
+login that finishes later, a page picker or two connections at once can't
+pass the limit.
 
 Standard is scheduling only. Its channels and posts a month are what Autumn
 grants (`channels` and `posts_scheduled`, falling back to 5 channels and the
@@ -236,8 +240,8 @@ grants (`channels` and `posts_scheduled`, falling back to 5 channels and the
 refused as on the scheduler Standard. No other plan is suggested in limit
 messages, because Standard is the only one on sale.
 
-Each scheduled post (the calendar, moving a post to a new date, approving a
-weekly post) is counted for Autumn: the save writes one `posts_scheduled`
+Each scheduled post (a new post in the calendar, a failed or published post
+given a new date, an approved weekly post) is counted for Autumn: the save writes one `posts_scheduled`
 row to the usage outbox in the post's own transaction, so a post that isn't
 saved isn't counted. Nothing is held beforehand, so there is nothing to give
 back. The check before saving reads the remaining posts from the copy,
@@ -250,10 +254,12 @@ locks) comes with the first AI feature that is sold; Standard has none.
 
 ## The usage outbox
 
-Work that uses an allowance records its usage with `AutumnOutbox.record`
-in the same transaction, with a key unique to that work (for example the
-post's id). The sweep sends each row to Autumn's `balances.track` with that
-key as the idempotency key, so a retry never counts twice, and marks it sent.
+Work that uses an allowance writes one outbox row in its own transaction
+(`AutumnRepository.recordUsage`, through `AutumnOutbox.record` or a usage
+ticket's `track`), with a key of its own: a scheduled post's row gets a new
+random key, made once when the row is written. The sweep sends each row to
+Autumn's `balances.track` with that key as the idempotency key, so a retry
+never counts twice, and marks it sent.
 Counts only, never content.
 
 Autumn remembers an idempotency key for 24 hours, so a row still unsent after

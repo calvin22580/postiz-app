@@ -28,7 +28,8 @@ export const RECHECK_AFTER = 24 * 60 * MINUTE;
 export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {
   const day = +readAt + RECHECK_AFTER;
   const ends = [plan.trialEndsAt, plan.periodEnd]
-    .filter((end): end is Date => !!end && +end > +readAt)
+    // a read in the minute after an end still checks again just after it
+    .filter((end): end is Date => !!end && +end + MINUTE > +readAt)
     .map((end) => +end + MINUTE);
   return new Date(Math.min(day, ...ends));
 };

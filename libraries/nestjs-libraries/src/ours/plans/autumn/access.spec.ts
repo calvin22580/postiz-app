@@ -5,6 +5,8 @@ import { HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanService, PLAN_LIMIT_STATUS } from '../plan.service';
 import { CalendarRepository } from '../calendar.repository';
+import { CalendarService } from '../calendar.service';
+import { standardConnection, standardSchedule } from '../standard.write';
 
 const org = 'org-1';
 const now = Date.UTC(2026, 11, 21, 12);
@@ -143,6 +145,9 @@ describe('PlanService with Autumn', () => {
       .toBe(ended);
     expect(await refusal(setup(copy({ status: 'canceling', trialEndsAt: null, periodEnd: at(-1) })).service.claim(org, 'postsScheduled')))
       .toBe(ended);
+    // a no-card trial set to end, with no paid period: ends with the trial
+    expect(await refusal(setup(copy({ status: 'canceling', trialEndsAt: at(-1), periodEnd: null })).service.assertActive(org)))
+      .toBe(ended);
     expect(await refusal(setup(copy({ status: 'past_due', trialEndsAt: null })).service.assertActive(org))).toBe(
       'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.'
     );
@@ -171,10 +176,13 @@ describe('PlanService with Autumn', () => {
 });
 
 describe('CalendarRepository.save', () => {
+  const repoWith = (tx: object) =>
+    new CalendarRepository(null as never, { model: { $transaction: (work: (t: unknown) => unknown) => work(tx) } } as never);
+
   it('records the usage inside the transaction that saves the post', async () => {
     const tx = { marker: true };
     const order: string[] = [];
-    const repo = new CalendarRepository(null as never, { model: { $transaction: (work: (t: unknown) => unknown) => work(tx) } } as never);
+    const repo = repoWith(tx);
     const write = vi.fn(async (t: unknown) => { order.push('write'); expect(t).toBe(tx); return { posts: [{ id: 'p1' }] }; });
     const track = vi.fn(async (t: unknown) => { order.push('track'); expect(t).toBe(tx); });
     await repo.save(org, undefined, write, undefined, undefined, undefined, undefined, track);
@@ -183,5 +191,139 @@ describe('CalendarRepository.save', () => {
     const failing = vi.fn().mockRejectedValue(new Error('no'));
     await expect(repo.save(org, undefined, failing, undefined, undefined, undefined, undefined, track)).rejects.toThrow('no');
     expect(track).toHaveBeenCalledTimes(1);
+  });
+
+  it('never counts a new post that wasn’t saved, and counts a post given a new date', async () => {
+    const repo = repoWith({});
+    const track = vi.fn().mockResolvedValue(undefined);
+    await expect(repo.save(org, undefined, async () => ({ posts: [] }), undefined, undefined, undefined, undefined, track))
+      .rejects.toThrow('This post changed');
+    expect(track).not.toHaveBeenCalled();
+    // a date change saves an existing post, whose write returns no list
+    const before = { id: 'p1', state: 'ERROR', integrationId: 'c1', parentPostId: null, updatedAt: at(-1), creationMethod: 'WEB' };
+    const tx = { post: { findUnique: vi.fn().mockResolvedValue({ id: 'p1' }) } };
+    await repoWith(tx).save(org, before as never, async () => ({ id: 'p1' }), undefined, undefined, undefined, undefined, track);
+    expect(track).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays the count with a transaction that is retried', async () => {
+    const { Prisma } = await import('@prisma/client');
+    const clash = new Prisma.PrismaClientKnownRequestError('retry', { code: 'P2034', clientVersion: 'test' });
+    // the retry path needs a member and an edit; without them a clash is a conflict, and nothing is counted
+    let runs = 0;
+    const repo = new CalendarRepository(null as never, {
+      model: { $transaction: async (work: (t: unknown) => unknown) => { runs++; await work({}); throw clash; } },
+    } as never);
+    const track = vi.fn().mockResolvedValue(undefined);
+    await expect(repo.save(org, undefined, async () => ({ posts: [{ id: 'p1' }] }), undefined, undefined, undefined, undefined, track))
+      .rejects.toThrow('This post changed');
+    expect(runs).toBe(1);
+  });
+});
+
+describe('CalendarService with Autumn', () => {
+  const ticket = { metric: 'postsScheduled', period: null, track: vi.fn() };
+  const make = () => {
+    const posts = {
+      createPost: vi.fn(async (_org: string, body: { posts: unknown[] }, _m: unknown, _f: unknown, each: (p: unknown, w: unknown) => unknown) =>
+        Promise.all(body.posts.map((p) => each(p, vi.fn())))),
+      changeDate: vi.fn(async (_o: string, _i: string, _d: string, _a: string, each: (p: unknown, w: unknown) => unknown) =>
+        each({ id: 'p1', state: 'ERROR', parentPostId: null, integrationId: 'c1', creationMethod: 'WEB' }, vi.fn())),
+    };
+    const calendar = {
+      existing: vi.fn().mockResolvedValue(new Map()), assertUnsaved: vi.fn(), pages: vi.fn().mockResolvedValue(new Map()),
+      member: vi.fn(), save: vi.fn().mockResolvedValue({ posts: [{ id: 'p1' }] }),
+    };
+    const plans = { claim: vi.fn().mockResolvedValue(ticket), confirm: vi.fn(), giveBack: vi.fn() };
+    return { posts, calendar, plans, service: new CalendarService(posts as never, calendar as never, plans as never) };
+  };
+  const body = (type: string) => ({
+    type, date: '2026-12-22T10:00:00', tags: [], shortLink: false,
+    posts: [{ integration: { id: 'c1' }, group: 'g1', settings: {}, value: [{ id: 'v1', content: 'Hi', image: [] }] }],
+  });
+
+  it('hands the ticket’s count to the save of a new post, and never claims for a draft', async () => {
+    const { service, calendar, plans } = make();
+    await service.createPost(org, body('schedule') as never);
+    expect(plans.claim).toHaveBeenCalledWith(org, 'postsScheduled');
+    expect(calendar.save.mock.calls[0][7]).toBe(ticket.track);
+    calendar.save.mockClear();
+    plans.claim.mockClear();
+    await service.createPost(org, body('draft') as never);
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(calendar.save.mock.calls[0][7]).toBeUndefined();
+  });
+
+  it('counts a failed or published post given a new date, and not a move of a queued one', async () => {
+    const { service, calendar, plans, posts } = make();
+    await service.changeDate(org, 'p1', '2026-12-23T10:00:00', 'schedule');
+    expect(calendar.save.mock.calls[0][7]).toBe(ticket.track);
+    posts.changeDate.mockImplementationOnce(async (_o, _i, _d, _a, each) =>
+      each({ id: 'p1', state: 'QUEUE', parentPostId: null, integrationId: 'c1', creationMethod: 'WEB' }, vi.fn()));
+    plans.claim.mockClear();
+    await service.changeDate(org, 'p1', '2026-12-24T10:00:00', 'schedule');
+    expect(plans.claim).not.toHaveBeenCalled();
+  });
+});
+
+describe('Writes checked again as they commit, with Autumn', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ['Date'] });
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  const db = (row: ReturnType<typeof copy> | null, channels = 0) => {
+    const tx = {
+      oursAutumnCustomer: {
+        findUnique: vi.fn().mockResolvedValue(row && { id: 'x' }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(row),
+        update: vi.fn().mockResolvedValue(row),
+      },
+      oursPlanSubscription: { findUnique: vi.fn().mockResolvedValue(null) },
+      integration: { count: vi.fn().mockResolvedValue(channels), findFirst: vi.fn().mockResolvedValue(null) },
+      post: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
+      $transaction: vi.fn(async (work: (t: unknown) => unknown) => work(tx)),
+    };
+    return tx;
+  };
+  const schedule = { state: 'schedule', body: { integration: { id: 'c1' }, value: [{ id: 'v1' }] } };
+
+  it('refuses a new schedule once the plan has ended, reading the copy without locking it', async () => {
+    const store = db(copy({ planId: null, status: 'none' }));
+    const write = vi.fn();
+    await expect(standardSchedule(store as never, store as never, org, schedule as never, write)).rejects.toThrow(
+      'Your free trial or plan has ended.'
+    );
+    expect(write).not.toHaveBeenCalled();
+    expect(store.oursAutumnCustomer.update).not.toHaveBeenCalled();
+    const running = db(copy());
+    await standardSchedule(running as never, running as never, org, schedule as never, write);
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('still lets a paused workspace move a queued post', async () => {
+    const store = db(copy({ planId: null, status: 'none' }));
+    store.post.findFirst.mockResolvedValue({ id: 'p1' });
+    const write = vi.fn().mockResolvedValue('saved');
+    expect(await standardSchedule(store as never, store as never, org, { id: 'p1' }, write)).toBe('saved');
+  });
+
+  it('holds channel connections to Autumn’s grant as they commit, locking the copy', async () => {
+    const store = db(copy({ balances: { channels: { granted: 2, remaining: 0, resetsAt: null } } }), 3);
+    await expect(standardConnection(store as never, org, null, vi.fn())).rejects.toThrow('Your plan allows 2 channel connections.');
+    expect(store.oursAutumnCustomer.update).toHaveBeenCalled();
+    const room = db(copy({ balances: { channels: { granted: 2, remaining: 0, resetsAt: null } } }), 2);
+    await expect(standardConnection(room as never, org, null, vi.fn().mockResolvedValue('ok'))).resolves.toBe('ok');
+  });
+
+  it('leaves a workspace not yet in Autumn to the check from before the move', async () => {
+    const store = db(null);
+    const write = vi.fn().mockResolvedValue('saved');
+    expect(await standardSchedule(store as never, store as never, org, schedule as never, write)).toBe('saved');
+    expect(store.oursPlanSubscription.findUnique).toHaveBeenCalled();
   });
 });

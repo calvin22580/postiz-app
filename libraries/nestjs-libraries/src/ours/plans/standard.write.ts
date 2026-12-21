@@ -8,9 +8,16 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Post } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { needsStandardPeriod, paymentNeeded, standardAccess, type StandardReservation } from './standard.period';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
+// OURS (2026-12-21): the same check for a workspace billed by Autumn (step 7)
+import { autumnMode } from './plans.config';
+import { autumnPlan, autumnStopped } from './autumn/access';
 
 type Tx = Prisma.TransactionClient;
 type Store = Pick<PrismaClient, 'oursPlanSubscription' | '$transaction'>;
+// OURS (2026-12-21): upstream's repositories hand over their whole Prisma
+// client, typed with only the models their own OURS patch names. Reading our
+// Autumn copy through it saves widening those upstream lines again.
+const autumnCopies = (client: Tx | Store) => (client as Tx).oursAutumnCustomer;
 const select = {
   hostedScope: true, plan: true, paymentProvider: true, externalId: true, closedAt: true,
   standardPeriodRequired: true, standardPaidFrom: true, standardPaidThrough: true, standardNoGraceAt: true,
@@ -41,6 +48,9 @@ async function guarded<T>(
   exempt: (client: Tx) => Promise<boolean>, channels = false
 ) {
   if (selected(organizationId)) return guardedWrite(db, tx, organizationId, write, exempt, channels);
+  if (autumnMode() && await autumnCopies(tx ?? db).findUnique({ where: { organizationId }, select: { id: true } })) {
+    return guardedAutumn(db, tx, organizationId, write, exempt, channels);
+  }
   const plan = await (tx ?? db).oursPlanSubscription.findUnique({ where: { organizationId }, select });
   if (!plan || !needsStandardPeriod(plan)) return write(tx);
   const run = async (client: Tx) => {
@@ -54,6 +64,35 @@ async function guarded<T>(
       throw new HttpException({ statusCode: 403, message: 'Standard allows five channel connections.', planLimit: 'channels' }, 403);
     }
     if (!free) requirePayment(row);
+    return result;
+  };
+  if (tx) return run(tx);
+  return channels ? db.$transaction(run) : db.$transaction(run, { isolationLevel: 'RepeatableRead' });
+}
+
+// OURS (2026-12-21): billed by Autumn, checked against the local copy of its
+// plan as the write commits, never against Autumn itself. A channel
+// connection locks the row, so two of one workspace wait for each other. A
+// schedule only reads it: a lock there could fail a post's Repeatable Read
+// save whenever Autumn's copy is refreshed at the same moment.
+async function guardedAutumn<T>(
+  db: Store, tx: Tx | undefined, organizationId: string, write: (client?: Tx) => Promise<T>,
+  exempt: (client: Tx) => Promise<boolean>, channels: boolean
+) {
+  const run = async (client: Tx) => {
+    const copy = channels
+      ? await client.oursAutumnCustomer.update({ where: { organizationId }, data: { updatedAt: new Date() } })
+      : await client.oursAutumnCustomer.findUniqueOrThrow({ where: { organizationId } });
+    const { row, plan, status } = autumnPlan(copy, new Date());
+    const free = await exempt(client);
+    if (!free && status === 'ended') throw new HttpException(autumnStopped(row.billedBy), 403);
+    const result = await write(client);
+    if (channels && !free &&
+        await client.integration.count({ where: { organizationId, deletedAt: null } }) > plan.limits.channels) {
+      throw new HttpException({
+        statusCode: 403, message: `Your plan allows ${plan.limits.channels} channel connections.`, planLimit: 'channels',
+      }, 403);
+    }
     return result;
   };
   if (tx) return run(tx);

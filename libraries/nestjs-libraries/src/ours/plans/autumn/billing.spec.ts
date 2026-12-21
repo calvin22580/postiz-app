@@ -548,6 +548,8 @@ describe('AutumnRepository', () => {
     expect(nextCheck({ ...plan, trialEndsAt: new Date(now + hour) }, at)).toEqual(new Date(now + hour + 60_000));
     expect(nextCheck({ ...plan, trialEndsAt: new Date(now + 3 * hour), periodEnd: new Date(now + 2 * hour) }, at))
       .toEqual(new Date(now + 2 * hour + 60_000));
+    // read in the minute after the end: still checked again just after it
+    expect(nextCheck({ ...plan, trialEndsAt: new Date(now - 30_000) }, at)).toEqual(new Date(now + 30_000));
     // already over, or further than a day away: a day on
     expect(nextCheck({ ...plan, trialEndsAt: new Date(now - hour), periodEnd: new Date(now + 30 * day) }, at))
       .toEqual(new Date(now + day));
