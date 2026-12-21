@@ -137,7 +137,8 @@ export class AppContainer extends DurableObject<Env> {
 
   private ensureReady(): Promise<void> {
     const container = this.ctx.container!;
-    if (this.ready && container.running) {
+    // A deploy restarts this object, so it hasn't seen the old container ready.
+    if (container.running && (this.ready || this.stopping)) {
       return Promise.resolve();
     }
     if (this.stopping) {
