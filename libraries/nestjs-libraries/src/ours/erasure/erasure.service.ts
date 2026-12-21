@@ -21,24 +21,23 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Cloud storage deletes by the last part of the address, so only an address
-// exactly as our bucket hands it out (the bucket, then one file name) is
-// removed. Local storage refuses anything outside its folder; inside it, an
-// address with "." or ".." parts or empty parts is left alone.
+// Storage deletes by the last part of the address, so only an address
+// exactly as our storage hands it out is removed: for the cloud bucket, the
+// bucket then one file name; for local storage, the app's /uploads/ folder
+// then plain folder and file names (no "." or ".." parts, nothing empty).
+const SAFE_PART = /^[A-Za-z0-9._-]+$/;
+const safeParts = (rest: string) =>
+  rest.split('/').every((part) => SAFE_PART.test(part) && part !== '.' && part !== '..');
 export const isOurStoredFile = (path: string) => {
   if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
-    const rest = path.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
-    return !rest.includes('//') && !/(^|\/)\.\.?(\/|$)/.test(rest);
+    const site = process.env.FRONTEND_URL || '';
+    const local = site && path.startsWith(site + '/uploads/') ? path.slice(site.length) : path;
+    return local.startsWith('/uploads/') && safeParts(local.slice('/uploads/'.length));
   }
-  const bucket = (process.env.CLOUDFLARE_BUCKET_URL || '').replace(/\/+$/, '');
+  // The prefix exactly as upstream's CloudflareStorage builds it.
+  const bucket = process.env.CLOUDFLARE_BUCKET_URL || '';
   const name = path.slice(bucket.length + 1);
-  return (
-    !!bucket &&
-    path.startsWith(bucket + '/') &&
-    /^[A-Za-z0-9._-]+$/.test(name) &&
-    name !== '.' &&
-    name !== '..'
-  );
+  return !!bucket && path.startsWith(bucket + '/') && !name.includes('/') && safeParts(name);
 };
 
 @Injectable()

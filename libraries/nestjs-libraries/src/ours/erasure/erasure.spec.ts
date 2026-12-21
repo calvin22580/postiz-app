@@ -272,7 +272,7 @@ describe('erasure sweep', () => {
 
   it('removes only bucket addresses of one file name, and keeps files another organisation uses', async () => {
     process.env.STORAGE_PROVIDER = 'cloudflare';
-    process.env.CLOUDFLARE_BUCKET_URL = 'https://media.example.test/';
+    process.env.CLOUDFLARE_BUCKET_URL = 'https://media.example.test';
     try {
       const { repo } = fakeRepository({
         orgs: ['o1'],
@@ -317,9 +317,17 @@ describe('erasure sweep', () => {
         '/uploads/x/../2026/12/20/c.png',
         'http://localhost:4200/uploads//d.png',
         'http://localhost:4200/uploads/2026/e.png',
+        'http://localhost:4200/uploads/2026/f.png/',
+        'https://elsewhere.test/g.png',
+        '/uploads/',
       ] },
     });
-    await service(repo).sweep();
+    process.env.FRONTEND_URL = 'http://localhost:4200';
+    try {
+      await service(repo).sweep();
+    } finally {
+      delete process.env.FRONTEND_URL;
+    }
     expect(removeFile.mock.calls.map((c) => c[0])).toEqual([
       '/uploads/2026/12/20/a.png',
       'http://localhost:4200/uploads/2026/e.png',
@@ -396,7 +404,14 @@ describe('erasure sweep', () => {
         { id: 'c2', organizationId: 'o1', picture: 'https://media.example.test/p.png' },
       ],
     });
-    await service(repo).sweep();
+    process.env.STORAGE_PROVIDER = 'cloudflare';
+    process.env.CLOUDFLARE_BUCKET_URL = 'https://media.example.test';
+    try {
+      await service(repo).sweep();
+    } finally {
+      delete process.env.STORAGE_PROVIDER;
+      delete process.env.CLOUDFLARE_BUCKET_URL;
+    }
     expect(removeFile.mock.calls.map((c) => c[0])).toEqual(['https://media.example.test/p.png']);
     expect(repo.pictureInUse).toHaveBeenCalledTimes(1);
     expect(repo.eraseChannel).toHaveBeenCalledTimes(2);

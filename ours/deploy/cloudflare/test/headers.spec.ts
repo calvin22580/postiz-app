@@ -28,9 +28,11 @@ describe('Worker security headers', () => {
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
   });
 
-  it('leaves a WebSocket upgrade untouched', () => {
-    const upgrade = { status: 101, headers: new Headers() } as unknown as Response;
-    expect(withSecurityHeaders(upgrade)).toBe(upgrade);
+  it('leaves a WebSocket upgrade or other informational answer untouched', () => {
+    for (const answer of [{ status: 101 }, { status: 103 }, { status: 200, webSocket: {} }]) {
+      const res = { ...answer, headers: new Headers() } as unknown as Response;
+      expect(withSecurityHeaders(res)).toBe(res);
+    }
   });
 
   it('handles empty answers and keeps every cookie', async () => {

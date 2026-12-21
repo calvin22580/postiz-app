@@ -18,8 +18,7 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 export type ErasureKind = 'organisation' | 'channel';
 
 // The last part of a stored file's address, which is what storage deletes by.
-export const storedFileName = (path: string) =>
-  path.split(/[?#]/)[0].split('/').pop() || '';
+export const storedFileName = (path: string) => path.split('/').pop() || '';
 
 // Same hashing upstream uses when it deletes an account
 // (IntegrationRepository.deleteIntegrationsForAccount).
@@ -179,12 +178,14 @@ export class ErasureRepository {
   // has any address ending in the same name (the bucket's older address
   // included). Only the matching paths come back, nothing else from those rows.
   async filesUsedElsewhere(orgId: string, paths: string[]) {
-    const used = new Set<string>();
+    // An address without a file name can't be checked, so it counts as used.
+    const used = new Set<string>(paths.filter((path) => !storedFileName(path)));
     const names = [...new Set(paths.map(storedFileName).filter((name) => !!name))];
+    const found = new Set<string>();
     for (let i = 0; i < names.length; i += 100) {
-      const batch = new Set(names.slice(i, i + 100));
+      const batch = names.slice(i, i + 100);
       const endings = (column: string) =>
-        [...batch].map((name) => ({ [column]: { endsWith: '/' + name } }));
+        batch.map((name) => ({ [column]: { endsWith: '/' + name } }));
       const other = { not: orgId };
       const [media, drafts, clippings, clips, channels] = await Promise.all([
         this._upstream.model.media.findMany({
@@ -208,21 +209,18 @@ export class ErasureRepository {
           select: { picture: true },
         }),
       ]);
-      const found = new Set(
-        [
-          ...media.flatMap((item) => [item.path, item.thumbnail]),
-          ...drafts.map((draft) => draft.graphicPath),
-          ...clippings.map((clipping) => clipping.thumbnail),
-          ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
-          ...channels.map((channel) => channel.picture),
-        ].map((path) => (path ? storedFileName(path) : ''))
-      );
-      for (const path of paths) {
-        const name = storedFileName(path);
-        if (batch.has(name) && found.has(name)) {
-          used.add(path);
-        }
+      for (const path of [
+        ...media.flatMap((item) => [item.path, item.thumbnail]),
+        ...drafts.map((draft) => draft.graphicPath),
+        ...clippings.map((clipping) => clipping.thumbnail),
+        ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
+        ...channels.map((channel) => channel.picture),
+      ]) {
+        if (path) found.add(storedFileName(path));
       }
+    }
+    for (const path of paths) {
+      if (found.has(storedFileName(path))) used.add(path);
     }
     return used;
   }

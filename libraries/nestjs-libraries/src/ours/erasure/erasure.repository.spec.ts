@@ -39,7 +39,7 @@ const BUCKET = 'https://media.example.test/';
 describe('files another organisation uses', () => {
   it('reads the file name the way storage deletes by it', () => {
     expect(storedFileName('https://media.example.test/abc.png')).toBe('abc.png');
-    expect(storedFileName('https://old.example.test/x/abc.png?v=2')).toBe('abc.png');
+    expect(storedFileName('https://old.example.test/x/abc.png')).toBe('abc.png');
     expect(storedFileName('https://media.example.test/')).toBe('');
   });
 
@@ -62,6 +62,11 @@ describe('files another organisation uses', () => {
       const where = t.findMany.mock.calls[0][0].where;
       expect(where.organizationId?.not ?? where.clipping?.organizationId?.not).toBe('o1');
     }
+  });
+
+  it('counts an address without a file name as used, so it is never removed', async () => {
+    const { repo } = repository({});
+    expect([...(await repo.filesUsedElsewhere('o1', [BUCKET, BUCKET + 'x.png/']))]).toEqual([BUCKET, BUCKET + 'x.png/']);
   });
 
   it('does not count a different file whose name only ends the same way', async () => {
