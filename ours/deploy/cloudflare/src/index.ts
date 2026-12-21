@@ -54,6 +54,8 @@ export class AppContainer extends DurableObject<Env> {
   private starting?: Promise<void>;
   private stopping?: Promise<void>;
   private ready = false;
+  // Set on the old instance after a move, so a late visitor can't start it again.
+  private retired = false;
   // Bumped when a container is replaced, so a start-up check for the old one stops.
   private generation = 0;
 
@@ -109,7 +111,7 @@ export class AppContainer extends DurableObject<Env> {
     const startedWith = await this.ctx.storage.get<string>('fingerprint');
     if (container.running && startedWith !== current) {
       console.log('New image or settings deployed, replacing the running container');
-      await this.retire();
+      await this.stopRunning(container);
     }
     // Start (or confirm) in the background, so the cron call returns quickly.
     this.ctx.waitUntil(
@@ -126,10 +128,13 @@ export class AppContainer extends DurableObject<Env> {
     return !!this.ctx.container?.running;
   }
 
-  // Stops the container, if one is running.
+  // Called once another instance has taken over.
   async retire(): Promise<void> {
-    const container = this.ctx.container;
-    if (!container?.running) return;
+    this.retired = true;
+    if (this.ctx.container?.running) await this.stopRunning(this.ctx.container);
+  }
+
+  private async stopRunning(container: Container): Promise<void> {
     this.stopping ??= this.stop(container).finally(() => {
       this.stopping = undefined;
     });
@@ -162,6 +167,9 @@ export class AppContainer extends DurableObject<Env> {
     }
     if (this.stopping) {
       return this.stopping.then(() => this.ensureReady());
+    }
+    if (this.retired) {
+      return Promise.reject(new Error('This instance has been replaced by another'));
     }
     if (!this.starting) {
       const generation = this.generation;
@@ -278,20 +286,23 @@ main{max-width:28rem;padding:2rem;text-align:center}h1{font-size:1.25rem;font-we
 const currentApp = (env: Env) =>
   env.APP.jurisdiction('eu').getByName(INSTANCE_NAME, { locationHint: 'weur' });
 const oldApp = (env: Env) => env.APP.getByName(OLD_INSTANCE_NAME);
+// For a few minutes after a deploy a busy Durable Object still runs the code
+// from before it, which has no isRunning() but was running.
+const oldAppRunning = (env: Env) => oldApp(env).isRunning().catch(() => true);
 
 // The old instance serves visitors until the one in the EU is ready, which each
 // Worker isolate asks about until it has seen it once. This, OLD_INSTANCE_NAME
-// and the retiring in scheduled() can go once 'app-2' has stopped.
+// and tick()'s use of oldApp() can go once 'app-2' has stopped.
 let moved = false;
 async function servingApp(env: Env) {
-  moved ||= await currentApp(env).isReady();
-  return !moved && (await oldApp(env).isRunning()) ? oldApp(env) : currentApp(env);
+  moved ||= await currentApp(env).isReady().catch(() => false);
+  return !moved && (await oldAppRunning(env)) ? oldApp(env) : currentApp(env);
 }
 
 async function tick(env: Env): Promise<void> {
   // Asked first, because the call also keeps the old container awake, and the
   // posts it sends on time, for as long as the new one can't start.
-  const oldRunning = await oldApp(env).isRunning();
+  const oldRunning = await oldAppRunning(env);
   const ready = await currentApp(env).keepAlive();
   if (oldRunning && ready) await oldApp(env).retire();
 }

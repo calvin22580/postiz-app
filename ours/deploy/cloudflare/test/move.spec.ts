@@ -65,6 +65,14 @@ describe('moving the app to the EU', () => {
     expect(old.fetch).not.toHaveBeenCalled();
   });
 
+  it('works while the old instance still runs the code from before the deploy', async () => {
+    const { old, current, visit, tick } = await setup(true);
+    old.isRunning.mockRejectedValue(new TypeError('The RPC receiver does not implement the method "isRunning".'));
+    await tick();
+    expect(current.keepAlive).toHaveBeenCalledTimes(1);
+    expect(await visit()).toBe('old');
+  });
+
   it('keeps asking the old instance, so it stays awake, while the new one fails', async () => {
     const { old, current, visit, tick } = await setup(true);
     current.keepAlive.mockRejectedValue(new Error('No container'));

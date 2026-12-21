@@ -69,6 +69,12 @@ applied. Then:
 - never use `wrangler rollback`, `wrangler versions deploy` or the
   dashboard's Rollback: they skip the gate.
 
+<!-- OURS (2026-12-21): the app moved from instance app-2 (US) to app-3 (EU). -->
+**After the move to the EU** (`INSTANCE_NAME = 'app-3'` in `src/index.ts`),
+keep today's `ours/deploy/cloudflare/src` as well, with `--source=<RELEASE>`.
+Older code only knows `app-2`: it would start the app in the US again, while
+`app-3` kept publishing beside it for up to 45 minutes.
+
 The gate refuses a rollback deploy whose `vars` don't match the lock, which is
 the intended stop.
 
