@@ -58,11 +58,12 @@ export class CalendarService {
     const attempts = calendarAttempts(body.posts);
     const requested = [...attempts.values()];
     const existing = await this._calendar.existing(orgId, body.posts);
-    // Saved posts keep upstream's own "already passed, post now?" dialog.
-    assertNotInPast(body, post => !existing.has(rootId(post)));
     // A committed retry may now have a stale assistant check or have used
     // the last place. Recognise it before either can mask the prior save.
     if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
+    // Saved posts keep upstream's own "already passed, post now?" dialog. A
+    // committed retry is recognised above, before its date can have passed.
+    assertNotInPast(body, post => !existing.has(rootId(post)));
     const checks = await this._calendar.pages(orgId, [
       ...body.posts.map(p => p.integration.id), ...Array.from(existing.values(), row => row.integrationId),
     ], session);
