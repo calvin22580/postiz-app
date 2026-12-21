@@ -511,7 +511,7 @@ describe('AutumnRepository', () => {
     const plan = { planId: 'standard', status: 'active', trialEndsAt: null, periodEnd: null, currency: 'gbp', balances: {} } as const;
     await repository.save(org, plan, at);
     expect(customers.updateMany.mock.calls[0][0].where).toEqual({
-      organizationId: org, OR: [{ syncedAt: null }, { syncedAt: { lte: at } }],
+      organizationId: org, state: { not: 'closed' }, OR: [{ syncedAt: null }, { syncedAt: { lte: at } }],
     });
     expect(customers.updateMany.mock.calls[0][0].data).toMatchObject({ state: 'ready', status: 'active', syncedAt: at, nextAttemptAt: new Date(now + day) });
     expect(customers.create).not.toHaveBeenCalled();
@@ -688,6 +688,19 @@ describe('AutumnCustomers and a closed business', () => {
     expect(repository.claimTrial).not.toHaveBeenCalled();
     expect(repository.setAsideClosed).toHaveBeenCalledWith(org);
     expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('checks the closure again just before the trial, after asking Autumn', async () => {
+    for (const late of ['closed', 'closing'] as const) {
+      const { repository, customers } = setup();
+      repository.closure.mockResolvedValueOnce(null).mockResolvedValueOnce(late);
+      request.mockReset().mockResolvedValueOnce(reply(customer()));
+      expect(await customers.create(org)).toBe(false);
+      expect(calls().map((c) => c.method)).toEqual(['customers.get_or_create']);
+      expect(repository.claimTrial).not.toHaveBeenCalled();
+      expect(repository.setAsideClosed).toHaveBeenCalledTimes(late === 'closed' ? 1 : 0);
+      expect(repository.retryPending).toHaveBeenCalledTimes(late === 'closing' ? 1 : 0);
+    }
   });
 
   it('waits while a business is being closed, in case the closure stops', async () => {

@@ -180,6 +180,13 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       // A trial carried over was already given before the move, so it is
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
+      // the closure may have begun while Autumn was asked
+      const closing = await this.repository.closure(organizationId);
+      if (closing === 'closed') {
+        await this.repository.setAsideClosed(organizationId);
+        return false;
+      }
+      if (closing === 'closing') throw new Error('Being closed');
       const claimed = !hasPlan && !trialUsed && (await this.repository.claimTrial(organizationId, fingerprint));
       const startTrial = daysLeft === undefined ? claimed : !hasPlan && !ownTrialUsed && daysLeft > 0;
       if (startTrial) {

@@ -45,6 +45,8 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     reversalHold: vi.fn().mockResolvedValue(false),
     importLegacy: vi.fn().mockResolvedValue(null),
     closure: vi.fn().mockResolvedValue(null),
+    fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
+    clearChange: vi.fn().mockResolvedValue(undefined),
   };
   const customers = { create: vi.fn().mockResolvedValue(false) };
   return { subscription: new AutumnSubscription(repository as never, customers as never), repository, customers };
@@ -368,6 +370,28 @@ describe('AutumnSubscription while a business is being closed', () => {
       await expect(subscription.portal(org, true)).rejects.toThrow(/being closed/);
       expect(calls().map((c) => c.method)).not.toContain('billing.open_customer_portal');
     }
+  });
+
+  it('fences a plan change against account closure, checks the closure after, and lets go', async () => {
+    const { subscription, repository } = service();
+    const order: string[] = [];
+    repository.fenceChange.mockImplementation(async () => { order.push('fence'); return new Date(now + 120_000); });
+    repository.closure.mockImplementation(async () => { order.push('closure'); return 'closing'; });
+    repository.clearChange.mockImplementation(async () => { order.push('clear'); });
+    request.mockImplementation(async () => reply(customer()));
+    await expect(subscription.start(org, true)).rejects.toThrow(/being closed/);
+    expect(order).toEqual(['fence', 'closure', 'clear']);
+    expect(repository.clearChange).toHaveBeenCalledWith(org, new Date(now + 120_000));
+    // another change already holds the fence
+    repository.fenceChange.mockResolvedValueOnce(null);
+    repository.closure.mockResolvedValue(null);
+    await expect(subscription.start(org, true)).rejects.toThrow(/already changing your plan/);
+    expect(calls().map((c) => c.method)).not.toContain('billing.attach');
+  });
+
+  it('shows a business set aside after closing as unavailable, not as setting up', async () => {
+    const { subscription } = service({ state: 'closed' });
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'unavailable' });
   });
 
   it('still cancels a plan while the business is being closed', async () => {

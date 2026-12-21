@@ -266,6 +266,8 @@ describe('access while the import is under way', () => {
     const over = autumnPlan(row({ carriedTrialEndsAt: at(-1) }), at(0));
     expect(over.status).toBe('ended');
     expect(autumnStopped(over.row.billedBy, false)).toMatch(/free trial or plan has ended/);
+    // set aside after its business closed
+    expect(autumnPlan(row({ state: 'closed' }), at(0)).status).toBe('ended');
   });
 
   it('brings a workspace in the first time its plan is read', async () => {

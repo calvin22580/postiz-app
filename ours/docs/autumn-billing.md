@@ -373,11 +373,17 @@ with Autumn's plan added to each business that would go with the account:
   read once more. A plan started in the meantime refuses closure.
 - **While held or closed**, Plan and usage won't start or keep a plan, or
   open Stripe's billing page ("This business is being closed..."). Cancelling
-  still works.
+  still works. Starting or keeping a plan first writes a short fence on the
+  copy row (`changingUntil`, two minutes at most, cleared when done), then
+  checks for a closure. The closure takes that row under its lock and
+  refuses with "A payment ... hasn't finished yet" while the fence stands, so
+  the two can't miss each other.
 - **A pending row** (no Autumn customer yet) needs nothing, since it has no
   card. The sweep sends nothing to Autumn while its business is being closed
-  and tries again later. Once the business has closed, the row is set aside
-  for good (`state` `closed`).
+  and tries again later, checking again just before it starts a trial. Once
+  the business has closed, the row is set aside for good (`state` `closed`):
+  out of both sweeps, never overwritten by a read of Autumn, and shown as no
+  plan.
 - **A payment page opened before closure** can still be paid on Stripe. If
   that happens, the next read of the plan logs "closed business … has a plan
   (…); a person should check it". Refund it by hand (see "Ending access by

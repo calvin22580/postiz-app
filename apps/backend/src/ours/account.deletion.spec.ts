@@ -1888,6 +1888,20 @@ describe('account closure and Autumn', () => {
     unchanged();
   });
 
+  it('waits while the plan screen is starting or keeping a plan, then goes once that is over', async () => {
+    const store = memoryDb();
+    store.seedAutumn({ organizationId: 'sole', status: 'none', changingUntil: new Date(NOW.getTime() + 60_000) });
+    state.sole = customer('sole', []);
+    const { preview, remove, unchanged, removed } = appOver(store);
+    await expect(preview()).rejects.toMatchObject(pending);
+    await expect(remove()).rejects.toMatchObject(pending);
+    expect(autumnCalls).toEqual([]);
+    unchanged();
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
+    await remove();
+    removed();
+  });
+
   it('only reads a business with no plan there or one set to end, and asks nothing for one being set up', async () => {
     for (const [row, fresh] of [[{ status: 'none' }, customer('sole', [])], [{ status: 'canceling' }, ending()]] as const) {
       const store = memoryDb();

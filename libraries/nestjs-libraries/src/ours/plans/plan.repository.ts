@@ -201,7 +201,7 @@ export type ClosureBilling = {
   plan: ClosurePlan | null;
   // OURS (2026-12-21): its row in the local copy of Autumn's plans (step 8),
   // or null when Autumn doesn't bill it
-  autumn?: { state: string; status: string } | null;
+  autumn?: { state: string; status: string; changingUntil: Date | null } | null;
   subscriptions: { paymentProvider: string; externalId: string; state: string; terminal: boolean }[];
   openCheckouts: number;
   inactiveOwners: number;
@@ -1656,7 +1656,15 @@ export class PlanRepository {
         });
         const openCheckouts = await tx.oursCheckoutReservation.count({ where: { organizationId, settledAt: null } });
         const inactiveOwners = others.filter((o) => !o.disabled && !o.user.deletedAt && !o.user.activated).length;
-        const autumn = await tx.oursAutumnCustomer.findUnique({ where: { organizationId }, select: { state: true, status: true } });
+        // the closure's checks take the row first, so a plan change on the
+        // plan screen (AutumnSubscription.fenced) either sees the hold or
+        // is seen here
+        const autumnSelect = { state: true, status: true, changingUntil: true } as const;
+        const autumn = lock
+          ? (await tx.oursAutumnCustomer.updateMany({ where: { organizationId }, data: { updatedAt: new Date() } })).count
+            ? await tx.oursAutumnCustomer.findUnique({ where: { organizationId }, select: autumnSelect })
+            : null
+          : await tx.oursAutumnCustomer.findUnique({ where: { organizationId }, select: autumnSelect });
         closure.sole.push({ organizationId, plan, subscriptions, openCheckouts, inactiveOwners, autumn });
       }
     }

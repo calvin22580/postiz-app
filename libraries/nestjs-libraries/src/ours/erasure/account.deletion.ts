@@ -63,6 +63,8 @@ const blockFor = ({ plan, subscriptions, openCheckouts, autumn: billed }: Closur
   // charges nothing more. Checked in every mode: Autumn would keep charging
   // a paid plan even with OURS_BILLING_MODE switched off.
   if (billed && (billed.status === 'active' || billed.status === 'past_due')) return 'subscription';
+  // the plan screen is starting or keeping a plan right now
+  if (billed?.changingUntil && billed.changingUntil.getTime() > Date.now()) return 'pending';
   // live, unpaid or paused: it can still take a payment or come back. That
   // includes one a newer subscription replaced before its end was on record
   if (subscriptions.some((s) => !s.terminal)) return 'subscription';

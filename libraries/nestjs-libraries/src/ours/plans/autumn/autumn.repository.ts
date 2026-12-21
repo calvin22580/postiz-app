@@ -37,6 +37,10 @@ export const nextCheck = (plan: AutumnPlanState, readAt: Date) => {
 };
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
+// OURS (2026-12-21): the longest a plan change on the plan screen can hold
+// off account closure: well past the few Autumn calls it makes (8 s each).
+export const CHANGE_FENCE = 2 * 60_000;
+
 export type Claim = { attempts: number; lease: Date; carriedTrialEndsAt?: Date };
 
 // OURS (2026-12-21): what a workspace from before the move brings to Autumn
@@ -150,6 +154,25 @@ export class AutumnRepository {
     return null;
   }
 
+  // While the plan screen starts or keeps a plan (AutumnSubscription.fenced):
+  // account closure refuses this business until it is let go of or lapses
+  // (CHANGE_FENCE). Null when another change holds it, or there's no ready
+  // customer.
+  async fenceChange(organizationId: string, now = new Date()) {
+    const until = new Date(+now + CHANGE_FENCE);
+    const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, state: 'ready', OR: [{ changingUntil: null }, { changingUntil: { lte: now } }] },
+      data: { changingUntil: until },
+    });
+    return count === 1 ? until : null;
+  }
+
+  async clearChange(organizationId: string, until: Date) {
+    await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, changingUntil: until }, data: { changingUntil: null },
+    });
+  }
+
   // A pending row of a business that closed before it reached Autumn: out of
   // the sweep for good ('closed' is neither pending nor ready).
   async setAsideClosed(organizationId: string) {
@@ -212,7 +235,8 @@ export class AutumnRepository {
       attempts: 0, nextAttemptAt: nextCheck(plan, readAt),
     };
     const update = async () => (await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
+      // a row set aside for a closed business stays aside
+      where: { organizationId, state: { not: 'closed' }, OR: [{ syncedAt: null }, { syncedAt: { lte: readAt } }] }, data,
     })).count;
     if (await update()) return;
     // Not updated: the row holds a newer read, or there was no row yet.

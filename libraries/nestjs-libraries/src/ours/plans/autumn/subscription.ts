@@ -86,7 +86,7 @@ export class AutumnSubscription {
     if (row?.state === 'pending' && (await this.customers.create(organizationId))) {
       row = await this.repository.find(organizationId);
     }
-    if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row ? 'setting-up' : 'unavailable');
+    if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
     try {
       return await this.fresh(organizationId, canManage);
     } catch (e) {
@@ -102,26 +102,27 @@ export class AutumnSubscription {
   async start(organizationId: string, canManage: boolean, paysWith: string | null = null) {
     return this.change(organizationId, canManage, async (customer, plan) => {
       if (trialOnlyMode()) throw refused('Upgrading or changing plan isn’t available right now.');
-      await this.notClosing(organizationId);
-      const method = savedMethod(customer);
-      if (plan.status === 'none') {
-        if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
-        const reply = await autumn.checkout(organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
-        if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
-          throw refused('Your payment is being processed. Your plan updates here once it’s confirmed, so please don’t pay again.');
+      return this.fenced(organizationId, async () => {
+        const method = savedMethod(customer);
+        if (plan.status === 'none') {
+          if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
+          const reply = await autumn.checkout(organizationId, STANDARD_PLAN_ID, appUrl('/plan?checkout=success'));
+          if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
+            throw refused('Your payment is being processed. Your plan updates here once it’s confirmed, so please don’t pay again.');
+          }
+          if (!reply.payment_url && reply.required_action) {
+            throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
+          }
+          return reply.payment_url ?? undefined;
         }
-        if (!reply.payment_url && reply.required_action) {
-          throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
+        if (plan.status === 'trialing') {
+          if (method) throw refused('Your card is saved. Standard starts when your free trial ends.');
+          return autumn.setupPayment(organizationId, appUrl('/plan?billing=updated'));
         }
-        return reply.payment_url ?? undefined;
-      }
-      if (plan.status === 'trialing') {
-        if (method) throw refused('Your card is saved. Standard starts when your free trial ends.');
-        return autumn.setupPayment(organizationId, appUrl('/plan?billing=updated'));
-      }
-      if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
-      if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
-      throw refused('You already have Standard.');
+        if (plan.status === 'canceling') throw refused('Your plan is set to end. Keep it instead.');
+        if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
+        throw refused('You already have Standard.');
+      });
     });
   }
 
@@ -138,13 +139,14 @@ export class AutumnSubscription {
   async resume(organizationId: string, canManage: boolean) {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (plan.status !== 'canceling') throw refused('Your plan isn’t set to end.');
-      await this.notClosing(organizationId);
-      // set to end after a refund or a dispute (autumn/reversals.ts)
-      if (await this.repository.reversalHold(organizationId)) {
-        throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
-      }
-      await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'uncancel');
-      return undefined;
+      return this.fenced(organizationId, async () => {
+        // set to end after a refund or a dispute (autumn/reversals.ts)
+        if (await this.repository.reversalHold(organizationId)) {
+          throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
+        }
+        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'uncancel');
+        return undefined;
+      });
     });
   }
 
@@ -153,6 +155,22 @@ export class AutumnSubscription {
   private async notClosing(organizationId: string) {
     if (await this.repository.closure(organizationId)) {
       throw refused('This business is being closed with its owner’s account, so its plan can’t change.');
+    }
+  }
+
+  // Starting or keeping a plan, fenced against account closure: the fence
+  // is written first (closure reads it under the same row lock and waits,
+  // ours/erasure/account.deletion.ts), then the closure is checked, so
+  // either this sees the closure or the closure sees this. Let go of when
+  // the work is done; it lapses by itself if the process stops.
+  private async fenced(organizationId: string, work: () => Promise<string | undefined>) {
+    const until = await this.repository.fenceChange(organizationId);
+    if (!until) throw refused('We’re already changing your plan. Please wait a moment.');
+    try {
+      await this.notClosing(organizationId);
+      return await work();
+    } finally {
+      await this.repository.clearChange(organizationId, until).catch(() => undefined);
     }
   }
 
@@ -229,7 +247,7 @@ export class AutumnSubscription {
   // The last saved copy, marked out of date: Autumn couldn't be reached.
   private async saved(organizationId: string, canManage: boolean): Promise<AutumnPlanView> {
     const row = await this.repository.find(organizationId);
-    if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row ? 'setting-up' : 'unavailable');
+    if (!row || row.state !== 'ready') return this.view(organizationId, canManage, row?.state === 'pending' ? 'setting-up' : 'unavailable');
     const plan: AutumnPlanState = {
       planId: row.planId, status: row.status as AutumnPlanState['status'], trialEndsAt: row.trialEndsAt,
       periodEnd: row.periodEnd, currency: row.currency,
