@@ -1047,6 +1047,11 @@ export class PlanRepository {
       await tx.oursBillingReview.updateMany({
         where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
       });
+      // A dispute lost after its entry was closed (evidence sent, say) opens
+      // it again: someone has to see it.
+      const { count: reopened } = kind === 'dispute' && reason === 'lost' ? await tx.oursBillingReview.updateMany({
+        where: { ...about, kind, reference, NOT: { reason } }, data: { reason, resolvedAt: null, resolution: null },
+      }) : { count: 0 };
       const { count: moved } = await tx.oursBillingReview.updateMany({
         where: { ...about, kind, reference, resolvedAt: null, NOT: { reason } }, data: { reason },
       });
@@ -1056,16 +1061,16 @@ export class PlanRepository {
           data: { resolvedAt: now, resolution: 'dispute-won' },
         });
       }
-      return { added: created === 1, moved: moved > 0 };
+      return { added: created === 1, moved: moved + reopened > 0 };
     });
   }
 
   // OURS (2026-12-21): closes an open entry that has since been dealt with
   // by the app itself (a renewal stopped on a later try).
   async resolveBillingReview(paymentProvider: string, orgId: string, kind: string, reference: string,
-    resolution: string, now = new Date()) {
+    reason: string, resolution: string, now = new Date()) {
     await this._transaction.model.$transaction((tx) => tx.oursBillingReview.updateMany({
-      where: { organizationId: orgId, paymentProvider, kind, reference, resolvedAt: null },
+      where: { organizationId: orgId, paymentProvider, kind, reference, reason, resolvedAt: null },
       data: { resolvedAt: now, resolution },
     }));
   }

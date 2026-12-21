@@ -36,12 +36,13 @@ export type AutumnReversal = BillingReviewNote & {
   paidThrough?: Date;
 };
 
-// Logged when a charge can't be tied to a workspace: a person may need to look.
-export class UntracedReversal extends Error {}
+// A charge that can't be tied to a workspace: logged for a person to look at.
+export type Untraced = { untraced: string };
+const untraced = (read: AutumnReversal | Untraced | null): read is Untraced => !!read && 'untraced' in read;
 
 // What the event is about, read fresh from Stripe. Null when it isn't money
 // going back on a payment by one of Autumn's customers.
-export async function readReversal(event: Stripe.Event, stripe: Stripe, live: boolean): Promise<AutumnReversal | null> {
+export async function readReversal(event: Stripe.Event, stripe: Stripe, live: boolean): Promise<AutumnReversal | Untraced | null> {
   const object = event.data?.object as Stripe.Charge | Stripe.Dispute | undefined;
   const disputed = event.type.startsWith('charge.dispute.');
   if (event.livemode !== live || object?.object !== (disputed ? 'dispute' : 'charge') || !object.id) return null;
@@ -53,7 +54,7 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
   if (charge.object !== 'charge' || charge.id !== chargeId || charge.livemode !== live || !customerId) return null;
   const customer = await stripe.customers.retrieve(customerId);
   // A deleted Stripe customer has lost its tag: nothing to tie it to.
-  if (customer.deleted) throw new UntracedReversal(`${event.type} for deleted Stripe customer ${customerId}, charge ${chargeId}`);
+  if (customer.deleted) return { untraced: `${event.type} for deleted Stripe customer ${customerId}, charge ${chargeId}` };
   const owner = customer as Stripe.Customer;
   const orgId = owner.id === customerId && owner.livemode === live ? owner.metadata?.autumn_id : undefined;
   if (typeof orgId !== 'string' || !orgId) return null;
@@ -129,17 +130,18 @@ export class AutumnReversals {
     if (!event) return { ok: false, retry: false };
     if (!STRIPE_REVERSAL_EVENTS.includes(event.type)) return { ok: true, retry: false };
     try {
-      const reversal = await readReversal(event, stripeClient(), live);
+      const read = await readReversal(event, stripeClient(), live);
+      if (untraced(read)) {
+        this.logger.error(`Billing review needed: ${read.untraced}. Check it in Stripe by hand.`);
+        return { ok: true, retry: false };
+      }
+      const reversal = read as AutumnReversal | null;
       if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
       const { stopsRenewal, paidThrough, ...note } = reversal;
       await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id);
       if (stopsRenewal && !(await this.stopRenewal(reversal, event.id))) return { ok: false, retry: true };
       return { ok: true, retry: false };
-    } catch (e) {
-      if (e instanceof UntracedReversal) {
-        this.logger.error(`Billing review needed: ${e.message}. Check it in Stripe by hand.`);
-        return { ok: true, retry: false };
-      }
+    } catch {
       this.logger.warn(`Stripe ${event.type} could not be read; Stripe will send it again.`);
       return { ok: false, retry: true };
     }
@@ -171,15 +173,17 @@ export class AutumnReversals {
     }
     const sub = customer.subscriptions.find((s) =>
       s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
-    // Already ending, or gone: nothing renews.
-    if (!sub || sub.canceled_at != null) return true;
+    // Already ending, or gone: nothing renews. (A try that timed out may
+    // have set it to end: close what that try asked a person.)
+    if (!sub || sub.canceled_at != null) return this.stopped(orgId, reference);
     // Money for an earlier period (or a period we can't read) leaves the
     // period being paid for now alone.
     const current = !!reversal.paidThrough && sub.current_period_end != null &&
       (sub.trial_ends_at == null || sub.trial_ends_at <= Date.now()) &&
       Math.abs(+reversal.paidThrough - sub.current_period_end) <= HOUR;
     if (!current) {
-      await review('renewal-not-stopped', reversal.paidThrough ? 'earlier-period' : 'period-unknown');
+      await review('renewal-not-stopped',
+        reversal.paidThrough && sub.current_period_end != null ? 'earlier-period' : 'period-unknown');
       return true;
     }
     try {
@@ -189,8 +193,13 @@ export class AutumnReversals {
       return false;
     }
     this.logger.error(`org=${orgId}: ${reversal.kind} ${reference}, so Standard won't renew.`);
-    // a failed earlier try asked a person; this one worked
-    await this.plans.resolveReview(AUTUMN_PROVIDER, orgId, 'renewal-not-stopped', reference, 'stopped-on-retry');
+    return this.stopped(orgId, reference);
+  }
+
+  // Renewal is stopped: a failed earlier try asked a person, so close that,
+  // and bring the local copy up to date.
+  private async stopped(orgId: string, reference: string) {
+    await this.plans.resolveReview(AUTUMN_PROVIDER, orgId, 'renewal-not-stopped', reference, 'cancel-failed', 'stopped-on-retry');
     await this.customers.sync(orgId).catch(() => undefined);
     return true;
   }

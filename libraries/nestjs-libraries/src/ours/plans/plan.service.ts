@@ -925,8 +925,8 @@ export class PlanService {
     if (added || moved) await this.announceReview(providerName, note);
   }
 
-  async resolveReview(providerName: string, orgId: string, kind: string, reference: string, resolution: string) {
-    await this._planRepository.resolveBillingReview(providerName, orgId, kind, reference, resolution);
+  async resolveReview(providerName: string, orgId: string, kind: string, reference: string, reason: string, resolution: string) {
+    await this._planRepository.resolveBillingReview(providerName, orgId, kind, reference, reason, resolution);
   }
 
   // OURS (2026-12-21): also for Autumn's refunds and disputes (autumn/reversals.ts).

@@ -102,7 +102,7 @@ describe('AutumnReversals', () => {
     }, 'evt_1');
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
     expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
-    expect(plans.resolveReview).toHaveBeenCalledWith('autumn', org, 'renewal-not-stopped', 'ch_1', 'stopped-on-retry');
+    expect(plans.resolveReview).toHaveBeenCalledWith('autumn', org, 'renewal-not-stopped', 'ch_1', 'cancel-failed', 'stopped-on-retry');
     expect(plans.noteReview).not.toHaveBeenCalled();
     expect(customers.sync).toHaveBeenCalledWith(org);
   });
@@ -128,9 +128,15 @@ describe('AutumnReversals', () => {
     request.mockResolvedValueOnce(reply(billingCustomer({ past_due: true }))).mockResolvedValueOnce(reply({ customer_id: org }));
     expect(await deliver('charge.dispute.closed', event)).toEqual({ ok: true, retry: false });
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.update']);
+    // sent again after a try that set it to end but timed out: close what that try asked
+    const { plans, customers } = setup();
+    const again = new (await import('./reversals')).AutumnReversals(plans as never, { find: async () => ({ state: 'ready' }) } as never, customers as never);
     request.mockReset().mockResolvedValueOnce(reply(billingCustomer({ past_due: true, canceled_at: now })));
-    expect(await deliver('charge.dispute.closed', event)).toEqual({ ok: true, retry: false });
+    const { body, signature } = signed('charge.dispute.closed', event);
+    expect(await again.receive(body, signature)).toEqual({ ok: true, retry: false });
     expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    expect(plans.resolveReview).toHaveBeenCalledWith('autumn', org, 'renewal-not-stopped', 'dp_1', 'cancel-failed', 'stopped-on-retry');
+    expect(customers.sync).toHaveBeenCalledWith(org);
   });
 
   it('leaves a later period alone when the money was for an earlier one, and asks a person', async () => {
@@ -149,7 +155,11 @@ describe('AutumnReversals', () => {
     stripe.invoices.retrieve.mockResolvedValueOnce({ id: 'in_1', lines: { data: [] } });
     expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
     expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ reason: 'period-unknown' }), 'evt_1');
-    expect(calls().map((c) => c.method)).toEqual(['customers.get']);
+    // or no period on the plan
+    request.mockResolvedValueOnce(reply(billingCustomer({ current_period_end: null })));
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: true, retry: false });
+    expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', expect.objectContaining({ reason: 'period-unknown' }), 'evt_1');
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'customers.get']);
   });
 
   it('asks a person when the money wasn’t for a Standard invoice we can find', async () => {
@@ -243,14 +253,28 @@ describe('PlanRepository.recordAutumnReversal', () => {
 
   it('keeps an entry once and brings it up to date as the dispute moves on', async () => {
     const { repository, reviews } = setupRepository(0, 1);
-    expect(await repository.recordAutumnReversal('autumn', note, 'evt_2')).toEqual({ added: false, moved: true });
+    const open = { ...note, reason: 'needs_response' };
+    expect(await repository.recordAutumnReversal('autumn', open, 'evt_2')).toEqual({ added: false, moved: true });
     expect(reviews.createMany).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates: true }));
     const about = { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1' };
     expect(reviews.updateMany).toHaveBeenNthCalledWith(1, {
       where: { ...about, kind: 'dispute', reference: 'dp_1', resolvedAt: null, NOT: { amount: 2900 } }, data: { amount: 2900 },
     });
     expect(reviews.updateMany).toHaveBeenNthCalledWith(2, {
-      where: { ...about, kind: 'dispute', reference: 'dp_1', resolvedAt: null, NOT: { reason: 'lost' } }, data: { reason: 'lost' },
+      where: { ...about, kind: 'dispute', reference: 'dp_1', resolvedAt: null, NOT: { reason: 'needs_response' } },
+      data: { reason: 'needs_response' },
+    });
+  });
+
+  it('opens a closed dispute entry again when the dispute is lost', async () => {
+    const { repository, reviews } = setupRepository(0);
+    // amount unchanged, the closed entry opened again, nothing open to move
+    reviews.updateMany.mockReset().mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
+    expect(await repository.recordAutumnReversal('autumn', note, 'evt_4')).toEqual({ added: false, moved: true });
+    expect(reviews.updateMany).toHaveBeenCalledTimes(3);
+    expect(reviews.updateMany).toHaveBeenNthCalledWith(2, {
+      where: { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', NOT: { reason: 'lost' } },
+      data: { reason: 'lost', resolvedAt: null, resolution: null },
     });
   });
 

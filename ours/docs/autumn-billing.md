@@ -117,8 +117,8 @@ recorded once in `ours_billing_review` with provider `autumn`, the Stripe
 customer id as `externalId`, and emailed to `OURS_BILLING_REVIEW_EMAIL` (kinds
 as in `stripe-rollout.md`, "Billing review entries"). The entry is kept up to
 date: a second partial refund updates the amount, a dispute's new status
-updates the reason and is emailed again, and a won dispute closes the open
-dispute entry.
+updates the reason and is emailed again, a dispute lost after its entry was
+closed opens it again, and a won dispute closes the open dispute entry.
 
 After a full refund, or a dispute closed as lost, of the payment for
 Standard's current period (an invoice Autumn lists for Standard whose period
