@@ -1266,6 +1266,16 @@ describe("upstream's password reset and activation resend", () => {
         });
         expect(await res.json()).toEqual({ success: true });
         expect(resendActivationEmail).toHaveBeenCalledOnce();
+        // No body, an array or null: upstream's 400, uncounted, never a 500.
+        for (const body of [undefined, '[]', 'null']) {
+          const odd = await fetch(`${await app.getUrl()}/auth/resend-activation`, {
+            method: 'POST',
+            headers: body ? { 'content-type': 'application/json', origin } : { origin },
+            body,
+          });
+          expect(odd.status, String(body)).toBe(400);
+        }
+        expect(resendActivationEmail).toHaveBeenCalledOnce();
         expect(assertRecoveryReady).toHaveBeenCalledTimes(trials ? 1 : 0);
       } finally {
         await app.close();
