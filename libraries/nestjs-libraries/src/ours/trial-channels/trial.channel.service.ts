@@ -5,7 +5,11 @@ import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integ
 import { RESTRICTED_NOTE, restrictedProviders } from '@gitroom/nestjs-libraries/ours/connector/connector.config';
 import { TrialChannelRepository } from './trial.channel.repository';
 
-const publicChannels = new Set(['facebook', 'instagram', 'tumblr', 'discord']);
+// X stays out: each post costs us money. The rest wait for a platform's review
+// or a first checked post (ours/docs/platform-review/more-platforms.md).
+const publicChannels = new Set([
+  'facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk',
+]);
 
 @Injectable()
 export class TrialChannelService {
