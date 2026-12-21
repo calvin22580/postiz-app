@@ -45,7 +45,9 @@ test('sandbox post is scheduled, sent by the scheduler and shown as a sandbox po
   await page.keyboard.type(message);
 
   // Selecting the channel enables scheduling.
-  await expect(page.locator('button.btnSub').filter({ hasText: 'Schedule' }).first()).toBeVisible();
+  const scheduleButton = page.locator('button.btnSub').filter({ hasText: /^Schedule$/ });
+  await expect(scheduleButton).toBeVisible();
+  await expect(scheduleButton).toBeEnabled();
 
   // Schedule it two minutes from now (today, UK time).
   // Skip the minute boundary near midnight to keep "today" unambiguous.
@@ -74,7 +76,7 @@ test('sandbox post is scheduled, sent by the scheduler and shown as a sandbox po
   const saved = page.waitForResponse(
     (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/posts'
   );
-  await page.locator('button.btnSub').filter({ hasText: 'Schedule' }).first().click({ position: { x: 40, y: 22 } });
+  await scheduleButton.click({ position: { x: 40, y: 22 } });
   const saveResponse = await saved;
   expect(saveResponse.status(), await saveResponse.text()).toBeLessThan(300);
   const [{ postId }] = await saveResponse.json();
