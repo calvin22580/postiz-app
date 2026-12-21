@@ -14,6 +14,7 @@ import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.reposi
 import { allowancePeriod, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import type { CalendarRequest } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
+import { FAILED_RETRY_MESSAGE } from '@gitroom/nestjs-libraries/ours/plans/calendar.failed';
 import { calendarEdit } from '@gitroom/frontend/ours/calendar/calendar.edit';
 import { CalendarPlanGuard } from './calendar.plan.guard';
 
@@ -356,6 +357,38 @@ describe('signed-in calendar scheduling', () => {
     expect(app.rows.get('failed')?.state).toBe('ERROR');
     expect(app.used()).toBe(0);
     expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('never re-queues a failed post at a time that has passed unless the owner chose Post now (R03-005)', async () => {
+    const app = setup(0, stored('failed', 'ERROR'), stored('again', 'ERROR'), stored('live', 'PUBLISHED'));
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString().slice(0, 19);
+    const at = (type: string, when: string, ...posts: ReturnType<typeof channel>[]) => ({ ...body(type, ...posts), date: when });
+    const refused = { status: 400, message: FAILED_RETRY_MESSAGE, response: { calendarRefused: true } };
+    for (const request of [
+      // "Update" with the old time unchanged, however recently it failed.
+      at('schedule', ago(60 * 60 * 1000), channel('failed')), at('schedule', ago(30 * 1000), channel('failed')),
+      at('schedule', ago(0), channel('failed')),
+      // Its own channel date, beside a new channel, or moved to another channel.
+      body('schedule', { ...channel('failed'), date: ago(30 * 1000) }, channel('new-id', 'b')),
+      at('schedule', ago(30 * 1000), channel('failed', 'b')),
+    ]) {
+      await expect(app.save(request)).rejects.toMatchObject(refused);
+    }
+    expect(app.usage.updateMany).not.toHaveBeenCalled();
+    expect(app.onWrite).not.toHaveBeenCalled();
+    expect(app.workflow).not.toHaveBeenCalled();
+    // Saving the details keeps it failed and starts nothing. Published posts
+    // are left to upstream's "republish?" question.
+    await app.save(at('update', ago(30 * 1000), channel('failed'), channel('live')));
+    await app.save(at('schedule', ago(30 * 1000), channel('live')));
+    expect(app.rows.get('failed')?.state).toBe('ERROR');
+    expect(app.workflow).toHaveBeenCalledOnce();
+    // A deliberate retry: Post now, or a later time.
+    await app.save(at('now', ago(60 * 60 * 1000), channel('failed')));
+    await app.save(body('schedule', channel('again')));
+    expect(app.rows.get('failed')?.state).toBe('QUEUE');
+    expect(app.rows.get('again')).toMatchObject({ state: 'QUEUE', publishDate: new Date(date) });
+    expect(app.workflow).toHaveBeenCalledTimes(3);
   });
 
   it('allows only one of several concurrent attempts for the last slot', async () => {
