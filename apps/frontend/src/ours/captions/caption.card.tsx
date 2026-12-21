@@ -316,7 +316,12 @@ export const CaptionCard: FC<{
       'approve',
       {
         method: 'POST',
-        body: JSON.stringify({ integrationId: destination?.channelId, choice: destination?.choice }),
+        // the photo version the owner saw, so a photo changed since is refused
+        body: JSON.stringify({
+          integrationId: destination?.channelId,
+          choice: destination?.choice,
+          photoVersion: caption.graphic.photo?.version,
+        }),
       },
       'We couldn’t approve this post. Please try again.'
     );

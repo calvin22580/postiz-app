@@ -36,6 +36,8 @@ mkdirSync(runDir, { recursive: true });
 
 // what each touch-up is asked for, as an owner would
 const NOTE = 'the small red box on the right';
+// an error row where no model ran (the photo was refused, or the call never got an answer)
+const NO_MODEL = '(no model ran)';
 const BACKGROUND = '#FFFFFF';
 
 // A dim, slightly blue test picture: a shelf, a mug and a small red box.
@@ -102,7 +104,7 @@ const priced = (usages: AiCallUsage[]) => {
     } catch (e) {
       // a photo the app would refuse: recorded, and the rest of the set still runs
       for (const kind of PHOTO_EDIT_KEYS) {
-        rows.push({ photo: photo.name, kind, status: 'error', model: editor.name, seconds: 0, costUsd: 0, error: `not a usable photo: ${(e as Error).message}` });
+        rows.push({ photo: photo.name, kind, status: 'error', model: NO_MODEL, seconds: 0, costUsd: 0, error: `not a usable photo: ${(e as Error).message}` });
       }
       console.log(`${photo.name}: not a usable photo (${(e as Error).message})`);
       continue;
@@ -112,6 +114,7 @@ const priced = (usages: AiCallUsage[]) => {
       const started = Date.now();
       // kept when a later step fails, so the row still shows what was billed
       let billed: AiCallUsage[] = [];
+      let model = NO_MODEL;
       try {
         const out = await editor.edit({
           kind,
@@ -122,6 +125,7 @@ const priced = (usages: AiCallUsage[]) => {
           ...(kind === 'background' ? { background: BACKGROUND } : {}),
         });
         billed = out.usages;
+        model = out.model;
         const result = await cleanResult(out.image, out.cutout ? BACKGROUND : '#FFFFFF');
         writeFileSync(path.join(runDir, `${photo.name}.${kind}.jpg`), result.jpeg);
         rows.push({
@@ -140,7 +144,8 @@ const priced = (usages: AiCallUsage[]) => {
           photo: photo.name,
           kind,
           status: 'error',
-          model: editor.name,
+          // the model that ran, if any: a billed failure names it in its usage
+          model: usages.length ? usages[usages.length - 1].model : model,
           seconds: Math.round((Date.now() - started) / 100) / 10,
           usage: usages,
           ...priced(usages),
