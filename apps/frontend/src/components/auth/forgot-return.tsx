@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
 import { OursForgotReturnPasswordDto as ForgotReturnPasswordDto } from '@gitroom/nestjs-libraries/ours/sign-in/reset.password.dto'; // OURS (2026-12-19): a new password needs 12 to 64 characters, as at sign-up
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { OursResetLinkNotice, oursResetRefusal } from '@gitroom/frontend/ours/sign-in/reset.link.notice'; // OURS (2026-12-21): says why a reset did not go through
 type Inputs = {
   password: string;
   repeatPassword: string;
@@ -30,22 +31,21 @@ export function ForgotReturn({ token }: { token: string }) {
   const fetchData = useFetch();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
-    const { reset } = await (
-      await fetchData('/auth/forgot-return', {
+    const refusal = await oursResetRefusal( // OURS (2026-12-21): never throws, so a network error or a non-2xx reply cannot leave the button loading
+      fetchData('/auth/forgot-return', {
         method: 'POST',
         body: JSON.stringify({
           ...data,
         }),
       })
-    ).json();
-    setState(true);
-    if (!reset) {
-      form.setError('password', {
-        type: 'manual',
-        message: t('password_reset_link_expired', 'Your password reset link has expired. Please try again.'),
-      });
+    );
+    if (refusal) {
+      // OURS (2026-12-21): a refused link (used, replaced or expired) or a failed request: keep the form and say which (OursResetLinkNotice)
+      form.setError('root', { type: refusal });
+      setLoading(false);
       return false;
     }
+    setState(true);
     setLoading(false);
   };
   return (
@@ -74,6 +74,7 @@ export function ForgotReturn({ token }: { token: string }) {
                 placeholder={t('label_repeat_password', 'Repeat Password')}
               />
             </div>
+            <OursResetLinkNotice />{/* OURS (2026-12-21): shown only when the reset did not go through */}
             <div className="text-center mt-6">
               <div className="w-full flex">
                 <Button type="submit" className="flex-1" loading={loading}>

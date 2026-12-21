@@ -26,7 +26,7 @@ import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
 import { Calendar } from './calendar';
 import { useDrag, useDrop } from 'react-dnd';
 import { DNDProvider } from '@gitroom/frontend/components/launches/helpers/dnd.provider';
-import { GeneratorComponent } from './generator/generator';
+import { OursGeneratorComponent as GeneratorComponent } from '@gitroom/frontend/ours/ai/generator'; // OURS (2026-12-21): no post generator without OPENAI_API_KEY
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { NewPost } from '@gitroom/frontend/components/launches/new.post';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -44,6 +44,7 @@ import { ReviewAskBanner } from '@gitroom/frontend/components/launches/review.as
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
+import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 
 export const SVGLine = () => {
   return (
@@ -472,7 +473,7 @@ export const MenuComponent: FC<
           integration.disabled && 'opacity-50'
         )}
       >
-        {integration.name}
+        <SandboxChannelName name={integration.name} identifier={integration.identifier} />{/* OURS (2026-12-21): the Sandbox label survives a rename */}
       </div>
       <Menu
         canChangeProfilePicture={integration.changeProfilePicture}
