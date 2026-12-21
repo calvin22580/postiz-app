@@ -76,6 +76,9 @@ import { ChevronUpIcon } from '@gitroom/frontend/components/ui/icons';
 import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-11-21): Sandbox label on calendar rows
 import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
+import { FailedPostName, PhoneMonthPostName } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why
+import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -732,6 +735,7 @@ export const ListView = () => {
     return (
       <div className="flex flex-col flex-1 items-center justify-center">
         <div className="text-textColor text-[16px]">{emptyMessage}</div>
+        <ListFilterNote state={listState} />{/* OURS (2026-12-21): what All includes */}
       </div>
     );
   }
@@ -739,6 +743,7 @@ export const ListView = () => {
   return (
     <div className="flex flex-col gap-[10px] flex-1 relative">
       <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
+        <ListFilterNote state={listState} />{/* OURS (2026-12-21): what All includes */}
         {groupedPosts.map(([dateKey, datePosts]) => (
           <Fragment key={dateKey}>
             <div className="text-center text-[14px] min-h-[21px] text-textColor font-[500] mt-[10px]">
@@ -1119,6 +1124,7 @@ export const CalendarColumn: FC<{
             <div
               className="text-center hover:underline py-[5px] text-textColor"
               onClick={showAllFunc}
+              {...keyboardButton()} // OURS (2026-12-21): reachable with Tab, Space or Enter shows the rest
             >
               <span className={clsx(display === 'month' && 'mobile:hidden')}>
                 {t('show_more', '+ Show more')} ({postList.length - 3})
@@ -1134,6 +1140,7 @@ export const CalendarColumn: FC<{
             <div
               className="text-center hover:underline py-[5px]"
               onClick={showLessFunc}
+              {...keyboardButton({ label: t('show_less', '- Show less') })} // OURS (2026-12-21): reachable with Tab, named on phones too
             >
               <span className={clsx(display === 'month' && 'mobile:hidden')}>
                 {t('show_less', '- Show less')}
@@ -1461,6 +1468,7 @@ export const CalendarItem: FC<{
       </div>
       <div
         onClick={editPost}
+        {...keyboardButton()} // OURS (2026-12-21): Tab reaches the post, Space or Enter opens the editor
         className={clsx(
           'gap-[5px] w-full flex h-full flex-1 rounded-br-[10px] rounded-bl-[10px] p-[8px] text-[14px] bg-newColColor',
           'relative',
@@ -1469,6 +1477,7 @@ export const CalendarItem: FC<{
           isBeforeNow && !brandMark && '!grayscale'
         )}
       >
+        <FailedPostName state={state} error={post.error} />{/* OURS (2026-12-21): a failed post's name starts with "Failed" and the reason (QA R07-002) */}
         {/* a past post is grayed out as a whole, a brand mark can't be: its
             avatar, text and time are instead (see isBrandMark). It is also
             bigger than this avatar, so it sits under it and not on it (above
@@ -1486,6 +1495,7 @@ export const CalendarItem: FC<{
               isBeforeNow && brandMark && '!grayscale'
             )}
             src={post.integration.picture! || '/no-picture.jpg'}
+            alt={channel?.name || post.integration.name} // OURS (2026-12-21): the channel's current name is part of the post's name (QA R05-013, R06-002)
           />
           <PlatformIcon
             identifier={post.integration?.providerIdentifier}
@@ -1501,6 +1511,7 @@ export const CalendarItem: FC<{
             )}
           />
         </div>
+        <PhoneMonthPostName display={display} date={date} post={post} />{/* OURS (2026-12-21): an excerpt, day and time where only the picture shows (QA R06-001) */}
         <div
           className={clsx(
             'w-full flex-1 flex flex-col min-h-[40px]',

@@ -324,6 +324,29 @@ describe('PlanService', () => {
     expect(error.message).toContain('all 3 website reads included in your Starter plan this month');
   });
 
+  it('retries a failed post without another unit, but only while the plan allows new posts', async () => {
+    const { service, repo } = makeService({ plan: active('starter') });
+    for (let i = 0; i < findPlan('starter')!.limits.postsScheduled; i++) await service.claim('org-1', 'postsScheduled');
+    repo.claim.mockClear();
+    await expect(service.retry('org-1')).resolves.toBeUndefined();
+    expect(repo.claim).not.toHaveBeenCalled();
+    const ended = makeService({ plan: { plan: 'trial', trialEndsAt: new Date('2026-01-01'), paymentProvider: 'none', startedAt: new Date('2025-12-18') } });
+    await expect(ended.service.retry('org-1')).rejects.toMatchObject({ status: PLAN_LIMIT_STATUS });
+  });
+
+  it('still claims a retry in the scheduler test, whose ledger records every write', async () => {
+    vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', 'org-1');
+    try {
+      const { service } = makeService({ plan: active('starter') });
+      const ticket = { metric: 'postsScheduled' as const, period: null };
+      const claim = vi.spyOn(service, 'claim').mockResolvedValue(ticket);
+      await expect(service.retry('org-1')).resolves.toBe(ticket);
+      expect(claim).toHaveBeenCalledWith('org-1', 'postsScheduled', expect.any(Date));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('never refuses with 402, which sends the owner to upstream’s billing page', () => {
     expect(PLAN_LIMIT_STATUS).not.toBe(402);
   });

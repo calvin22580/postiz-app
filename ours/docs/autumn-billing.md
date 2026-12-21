@@ -243,8 +243,10 @@ grants (`channels` and `posts_scheduled`, falling back to 5 channels and the
 refused as on the scheduler Standard. No other plan is suggested in limit
 messages, because Standard is the only one on sale.
 
-Each scheduled post (a new post in the calendar, a failed or published post
-given a new date, an approved weekly post) is counted for Autumn: the save writes one `posts_scheduled`
+Each scheduled post (a new post in the calendar, a published post given a new
+date, an approved weekly post) is counted for Autumn. A failed post retried on
+the same channel is not counted again: it was counted when first scheduled, and
+still counts: the save writes one `posts_scheduled`
 row to the usage outbox in the post's own transaction, so a post that isn't
 saved isn't counted. Nothing is held beforehand, so there is nothing to give
 back. The check before saving reads the remaining posts from the copy,

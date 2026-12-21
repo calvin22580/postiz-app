@@ -5,13 +5,14 @@ import { FC } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
+import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 
 type Recorded = {
   content: string;
   state: string;
   publishDate: string;
   image?: string | { path?: string }[] | null;
-  integration?: { name: string; providerIdentifier: string };
+  integration?: { id?: string; name: string; providerIdentifier: string };
 };
 
 const toText = (html: string) => {
@@ -54,6 +55,13 @@ const useSandboxPost = (id: string) => {
 export const SandboxPostView: FC<{ id: string }> = ({ id }) => {
   const { data: post, isLoading, error } = useSandboxPost(id);
   const status = isLoading ? 'loading' : post && !error ? 'ready' : 'missing';
+  // the post names the channel as first connected; the channel list names it
+  // as the owner renamed it, as in the calendar
+  const { data: channels } = useIntegrationList();
+  const channelName =
+    (Array.isArray(channels) &&
+      channels.find((c: { id?: string }) => !!post?.integration?.id && c?.id === post.integration.id)?.name) ||
+    post?.integration?.name;
 
   return (
     <div className="flex-1 bg-newBgColorInner p-[32px] mobile:p-[16px]">
@@ -74,7 +82,7 @@ export const SandboxPostView: FC<{ id: string }> = ({ id }) => {
             data-testid="sandbox-post"
           >
             <div className="flex flex-wrap gap-x-[20px] gap-y-[4px] text-[14px] text-textItemBlur">
-              <span>Channel: {post.integration?.name}</span>
+              <span>Channel: {channelName}</span>
               <span>
                 {post.state === 'PUBLISHED'
                   ? 'Recorded as sent'

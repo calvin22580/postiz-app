@@ -10,6 +10,7 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { VideoFrame } from '@gitroom/react/helpers/video.frame';
 import { MediaSettingsIcon } from '@gitroom/frontend/components/ui/icons';
 import { MediaComponentInner } from '@gitroom/frontend/components/launches/helpers/media.settings.component';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media tiles
 
 // the values the editor lets the user change: the global ones, or the ones
 // of a channel that was customized
@@ -124,6 +125,7 @@ export const MediaSettingsSection: FC = () => {
                 <div
                   key={media.id}
                   onClick={() => openSettings(index, media)}
+                  {...keyboardButton({ label: `${t('media_settings', 'Media Settings')}: ${media.path.split('/').pop()}` })} // OURS (2026-12-21): Tab reaches the photo, Space or Enter sets its alt text (QA R05-010)
                   className="cursor-pointer rounded-[5px] w-[40px] h-[40px] mobile:w-[60px] mobile:h-[60px] mobile:rounded-[8px] border-2 mobile:border-0 border-tableBorder relative flex group"
                 >
                   <div className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 transition-opacity z-[9]">

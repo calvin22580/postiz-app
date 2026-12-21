@@ -347,6 +347,7 @@ export const AddOrEditWebhook: FC<{
                 </div>
                 <CopilotTextarea
                   disableBranding={true}
+                  aria-label={t('post_content', 'Post content')} // OURS (2026-12-21): named after the heading above it (QA R05-001)
                   className={clsx(
                     '!min-h-40 !max-h-80 p-2 overflow-x-hidden scrollbar scrollbar-thumb-[#612AD5] bg-customColor2 outline-none mb-[16px] border-fifth border rounded-[4px]'
                   )}

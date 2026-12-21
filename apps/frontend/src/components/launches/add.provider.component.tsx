@@ -21,6 +21,7 @@ import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.comp
 import copy from 'copy-to-clipboard';
 import { capitalize } from 'lodash';
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link'; // OURS (2026-12-17): validate ordinary OAuth links before copying or opening them
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel tiles
 
 const resolver = classValidatorResolver(ApiKeyDto);
 
@@ -75,6 +76,7 @@ export const AddProviderButton: FC<{
       </button>
       <button
         onClick={invite}
+        aria-label={t('invite_link', 'Send Invite Link to a customer to add channel')} // OURS (2026-12-21): named for screen readers (QA R05-011)
         data-tooltip-id="tooltip"
         data-tooltip-content={t(
           'invite_link',
@@ -127,6 +129,7 @@ export const UrlModal: FC<{
       <TopTitle title={`Instance URL`} />
       <button
         onClick={close}
+        aria-label={t('close', 'Close')} // OURS (2026-12-21): named for screen readers
         className="outline-none absolute end-[20px] top-[20px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa"
         type="button"
       >
@@ -256,6 +259,7 @@ export const CustomVariables: FC<{
                   </div>
                   <Input
                     label=""
+                    aria-label={variable.label} // OURS (2026-12-21): the label shown above, beside its hint
                     name={variable.key}
                     type={variable.type == 'text' ? 'text' : 'password'}
                   />
@@ -746,6 +750,7 @@ export const AddProviderComponent: FC<{
                   item.isChromeExtension,
                   item.customFields
                 )}
+                {...keyboardButton({ label: item.name })} // OURS (2026-12-21): Tab reaches the tile, Space or Enter opens it
                 {...(!!item.toolTip
                   ? {
                       'data-tooltip-id': 'tooltip',
