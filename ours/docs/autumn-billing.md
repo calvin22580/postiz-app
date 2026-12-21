@@ -428,6 +428,8 @@ on with sales open, as it did for hosted Standard (`publicTrialsOn`).
 
 **Order, each deploy with Calvin's word at the time:**
 
+0. Run "The rehearsal", part A, on a local copy. Nothing on the live site
+   changes until it passes.
 1. Hand over from Standard. The live site recognises Standard in test mode
    and holds `OURS_STANDARD_LOCK_TEST`. Check that no Standard test
    subscription is left in Stripe's test mode, then delete that lock.
@@ -440,8 +442,8 @@ on with sales open, as it did for hosted Standard (`publicTrialsOn`).
    used ("Bringing in workspaces from before the move"). Do "The rehearsal",
    part B, step 1.
 4. The live check: commit `autumn-test-sales` and deploy with
-   `AUTUMN_TEST_SALES_CONFIRMED=true`, do part B, step 2, then go back to
-   `autumn-test` (step 3). Part A, on a local copy, comes before step 2.
+   `AUTUMN_TEST_SALES_CONFIRMED=true` and do part B, step 2. Then deploy
+   `autumn-test` again and do part B, step 3.
 5. Going live. Autumn's test-side customers can't be used on the live side
    (the client refuses a customer from the other side), so:
    1. store the live keys and webhooks, delete `OURS_AUTUMN_LOCK_TEST` and
