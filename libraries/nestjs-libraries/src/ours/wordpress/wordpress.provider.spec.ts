@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OursWordpressProvider } from '@gitroom/nestjs-libraries/ours/wordpress/wordpress.provider';
 import { WordpressProvider } from '@gitroom/nestjs-libraries/integrations/social/wordpress.provider';
 import {
@@ -8,6 +8,18 @@ import {
 
 describe('WordPress provider (application password connect form)', () => {
   const provider = new OursWordpressProvider();
+  const connect = (domain: string) =>
+    provider.authenticate({
+      code: Buffer.from(
+        JSON.stringify({ domain, username: 'admin', password: 'abcd efgh' })
+      ).toString('base64'),
+      codeVerifier: 'none',
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('replaces upstream wordpress in the provider list', () => {
     const list = socialIntegrationList.filter(
@@ -41,5 +53,31 @@ describe('WordPress provider (application password connect form)', () => {
     expect(byKey.password.hint).toContain('Application Passwords');
     expect(fields.every((f) => !!f.hint)).toBe(true);
     expect(provider.toolTip).toContain('not the password you sign in with');
+  });
+
+  it('names the channel after the site, not the WordPress user', async () => {
+    const user = { id: 1, name: 'admin', avatar_urls: {} };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(user)))
+    );
+    expect(await connect('https://example.co.uk/')).toMatchObject({
+      name: 'example.co.uk',
+      username: 'admin',
+    });
+    expect(await connect('https://example.co.uk/blog')).toMatchObject({
+      name: 'example.co.uk/blog',
+    });
+  });
+
+  it('passes on upstream explanation when WordPress refuses the login', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 401 }))
+    );
+    expect(await connect('https://example.co.uk')).toContain(
+      'WordPress rejected the login'
+    );
   });
 });

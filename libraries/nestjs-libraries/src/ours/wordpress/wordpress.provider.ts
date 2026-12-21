@@ -4,7 +4,8 @@
 // time. Upstream's form labels that field "Password", which invites an owner
 // to type the one they sign in with (WordPress refuses it, with an error about
 // security plug-ins). This asks for the application password by name and says
-// where to make one. Everything else (login, articles, pictures, categories
+// where to make one. Upstream also names the channel after the WordPress user,
+// so an owner sees "admin"; we name it after the site. Everything else (login, articles, pictures, categories
 // and tags) is upstream's WordpressProvider, unchanged. Registered in place of
 // upstream's provider by one marked line in integrations/integration.manager.ts.
 import { WordpressProvider } from '@gitroom/nestjs-libraries/integrations/social/wordpress.provider';
@@ -35,5 +36,23 @@ export class OursWordpressProvider extends WordpressProvider {
       ...field,
       ...wording[field.key],
     })) as typeof fields;
+  }
+
+  override async authenticate(params: {
+    code: string;
+    codeVerifier: string;
+    refresh?: string;
+  }) {
+    const auth = await super.authenticate(params);
+    if (typeof auth === 'string') {
+      return auth;
+    }
+    const { domain }: { domain: string } = JSON.parse(
+      Buffer.from(params.code, 'base64').toString()
+    );
+    return {
+      ...auth,
+      name: domain.trim().replace(/^https?:\/\//, '').replace(/\/+$/, ''),
+    };
   }
 }
