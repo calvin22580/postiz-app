@@ -54,6 +54,7 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
+import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media controls
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI image button without OPENAI_API_KEY
 const Polonto = dynamic(
   () => import('@gitroom/frontend/components/launches/polonto')
@@ -635,6 +636,7 @@ export const MediaBox: FC<{
                     )}
                     onClick={addRemoveSelected(media)}
                   >
+                    {!standalone && <div className="absolute inset-0 rounded-[6px]" {...keyboardChoice(!!selected.find((p) => p.id === media.id), { label: media.originalName || media.name })} />}{/* OURS (2026-12-21): Tab, Space and Enter pick the media; a sibling of its icons, its click reaches the tile */}
                     {!!selected.find((p: any) => p.id === media.id) ? (
                       <div className="text-white flex z-[101] justify-center items-center text-[14px] font-[500] w-[24px] h-[24px] rounded-full bg-[#612BD3] absolute -bottom-[10px] -end-[10px]">
                         {selected.findIndex((z: any) => z.id === media.id) + 1}
@@ -642,11 +644,12 @@ export const MediaBox: FC<{
                     ) : (
                       <DeleteCircleIcon
                         className={clsx(
-                          'cursor-pointer hidden z-[100] group-hover:block absolute -top-[5px] -end-[5px]',
+                          'cursor-pointer opacity-0 pointer-events-none z-[100] group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto absolute -top-[5px] -end-[5px]', // OURS (2026-12-21): see-through rather than display:none, so it stays focusable (Shift+Tab, focus returning from Delete); shown while the tile has keyboard focus
                           // the picker deletes the selected media on phones
                           !standalone && 'mobile:!hidden'
                         )}
                         onClick={deleteImage(media)}
+                        {...keyboardButton({ label: t('delete', 'Delete') })} // OURS (2026-12-21): reachable with Tab after the tile
                       />
                     )}
                     <div
@@ -661,8 +664,9 @@ export const MediaBox: FC<{
                       <div className="absolute z-[20] left-[50%] top-[50%] -translate-x-[50%] -translate-y-[50%]">
                         <div
                           onClick={maximize(media)}
+                          {...keyboardButton({ label: t('preview', 'Preview') })} // OURS (2026-12-21): reachable with Tab after the tile
                           className={clsx(
-                            'cursor-pointer p-[4px] bg-black/40 hidden group-hover:block hover:scale-150 transition-all',
+                            'cursor-pointer p-[4px] bg-black/40 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100 group-has-[:focus-visible]:pointer-events-auto hover:scale-150 transition-all', // OURS (2026-12-21): see-through rather than display:none, so it stays focusable (Shift+Tab, focus returning from Preview); shown while the tile has keyboard focus
                             !standalone && 'mobile:!hidden'
                           )}
                         >
@@ -925,7 +929,8 @@ export const MultiMediaComponent: FC<{
                             ),
                           });
                         }}
-                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 transition-opacity z-[9]"
+                        {...keyboardButton({ label: t('media_settings', 'Media Settings') })} // OURS (2026-12-21): reachable with Tab
+                        className="absolute top-[50%] left-[50%] -translate-x-[50%] -translate-y-[50%] bg-black/80 rounded-[10px] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity z-[9]" // OURS (2026-12-21): shown while it has keyboard focus
                       >
                         <MediaSettingsIcon className="cursor-pointer relative z-[200]" />
                       </div>
@@ -941,6 +946,7 @@ export const MultiMediaComponent: FC<{
 
                     <CloseCircleIcon
                       onClick={clearMedia(index)}
+                      {...keyboardButton({ label: t('remove', 'Remove') })} // OURS (2026-12-21): reachable with Tab
                       className="absolute -end-[4px] -top-[4px] mobile:-end-[8px] mobile:-top-[8px] mobile:w-[24px] mobile:h-[24px] z-[20] rounded-full bg-white"
                     />
                   </div>
@@ -964,6 +970,7 @@ export const MultiMediaComponent: FC<{
               <div className="flex py-[10px] mobile:py-0 mobile:shrink-0 b2 items-center gap-[4px]">
                 <div
                   onClick={showModal}
+                  {...keyboardButton({ label: t('insert_media', 'Insert Media') })} // OURS (2026-12-21): reachable with Tab, opened with Space or Enter
                   className="cursor-pointer h-[30px] mobile:h-[40px] mobile:min-w-[40px] rounded-[6px] mobile:rounded-[8px] justify-center items-center flex bg-newColColor mobile:bg-newSettings px-[8px]"
                 >
                   <div className="flex gap-[8px] items-center">
@@ -977,6 +984,7 @@ export const MultiMediaComponent: FC<{
                 </div>
                 <div
                   onClick={designMedia}
+                  {...keyboardButton({ label: t('design_media', 'Design Media') })} // OURS (2026-12-21): reachable with Tab, opened with Space or Enter
                   className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
                 >
                   <div className="flex gap-[5px] items-center">

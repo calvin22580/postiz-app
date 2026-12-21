@@ -15,6 +15,8 @@ import { Button } from '@gitroom/react/form/button';
 import { useHotkeys } from 'react-hotkeys-hook';
 import clsx from 'clsx';
 import { EventEmitter } from 'events';
+import { OursModalFocus } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): keyboard focus in modals
+import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
 
 interface OpenModalInterface {
   title?: any;
@@ -103,6 +105,7 @@ export const Component: FC<{
   modal: { id: string } & OpenModalInterface;
 }> = memo(({ isLast, modal, closeModal, zIndex }) => {
   const decision = useDecisionModal();
+  const t = useT(); // OURS (2026-12-21): names the close button
   const closeModalFunction = useCallback(async () => {
     if (modal.askClose) {
       const open = await decision.open();
@@ -127,6 +130,7 @@ export const Component: FC<{
         closeModalFunction();
       }
     },
+    { enableOnFormTags: ['select'] }, // OURS (2026-12-21): Escape from a focused select (the Time Table's Hour and Minutes) closes the modal too, as before QA R03-006
     [isLast, closeModalFunction]
   );
 
@@ -221,16 +225,17 @@ export const Component: FC<{
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center">
-                <div className="text-[24px] mobile:text-[20px] mobile:pe-[28px] font-[600] flex-1">
+                <div className="text-[24px] mobile:text-[20px] mobile:pe-[28px] font-[600] flex-1" data-ours-modal-title>{/* OURS (2026-12-21): the dialog's name (OursModalFocus links it) */}
                   {modal.title}
                 </div>
                 {typeof modal.withCloseButton === 'undefined' ||
                 modal.withCloseButton ? (
                   <div className="cursor-pointer">
                     <button
-                      className="outline-none absolute end-[20px] top-[20px] mobile:end-[12px] mobile:top-[12px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa"
+                      className="outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary absolute end-[20px] top-[20px] mobile:end-[12px] mobile:top-[12px] mantine-UnstyledButton-root mantine-ActionIcon-root hover:bg-tableBorder cursor-pointer mantine-Modal-close mantine-1dcetaa" // OURS (2026-12-21): a visible keyboard focus (QA R05-011)
                       type="button"
                       onClick={closeModalFunction}
+                      aria-label={t('close', 'Close')} // OURS (2026-12-21): named for screen readers (QA R05-011)
                     >
                       <svg
                         viewBox="0 0 15 15"
@@ -295,6 +300,7 @@ export const ModalManagerInner: FC = () => {
   return (
     <>
       <style>{`body, html { overflow: hidden !important; }`}</style>
+      <OursModalFocus count={modalManager.length} />{/* OURS (2026-12-21): keyboard focus in modals */}
       {modalManager.map((modal, index) => (
         <Component
           isLast={modalManager.length - 1 === index}
@@ -410,7 +416,7 @@ export const DecisionEverywhere: FC = () => {
   const decision = useDecisionModal();
   useEffect(() => {
     decisionModalEmitter.on('open', decision.open);
-    return () => { decisionModalEmitter.off('open', decision.open); }; // OURS (2026-12-21): stop listening when unmounted, so the signed-out dialog knows a modal manager is mounted
+    return () => { decisionModalEmitter.off('open', decision.open); }; // OURS (2026-12-21): stop listening when unmounted, so a remounted layout asks once and the signed-out dialog knows a modal manager is mounted
   }, []);
   return null;
 };
