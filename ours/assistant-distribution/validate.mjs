@@ -192,7 +192,10 @@ function checkPublicText(text) {
     'each with a separate tick',
     'cannot approve, schedule or publish',
     'you need a Kanosena account',
+    'active Kanosena plan',
     'unpublished posts',
+    'your business profile, including contact details',
+    'saved by any assistant and cannot be undone',
     'disconnect at any time',
   ])
     assert.ok(text.includes(phrase), phrase);

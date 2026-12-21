@@ -49,7 +49,7 @@ These are the public links used in the release packages. Verify them on the publ
 | Support | support@kanosena.com |
 | Privacy and terms | [Privacy](https://kanosena.com/privacy/) · [Terms](https://kanosena.com/terms/) |
 | Category | Productivity, subject to portal choices |
-| Access | Read-only by default. Optional draft access. Requires a Kanosena account. Saving needs a connected channel. |
+| Access | Read-only by default. Optional draft access. Requires a Kanosena account. Saving needs a connected channel and an active Kanosena plan. |
 | Claude name (up to 100) | Kanosena |
 | Claude one-liner (up to 200) | Check your social media calendar, draft posts from your own business facts and save them for review in Kanosena. You schedule every post yourself. |
 | OpenAI short description (up to 30) | Plan and draft social posts |
@@ -114,7 +114,8 @@ Follow [Anthropic’s submission requirements](https://claude.com/docs/connector
 - [ ] Submit at [claude.ai/directory/manage](https://claude.ai/directory/manage) with **Submit new**, then **MCP connector**. Confirm a paid Claude account, authority to submit for the organisation, a primary review contact and an approved icon. Check category, permanent slug, support, privacy, public instructions, links, use cases, prerequisites and company details. Include carousel assets if the integration becomes an interactive MCP App.
 - [ ] Connect the single public endpoint with required OAuth. Inspect synchronised tools and test every one in Claude or MCP Inspector. Describe API ownership, third-party data, health data and sponsored content accurately. Complete all compliance statements only after review, including financial actions, AI media, prompt injection and conversation handling.
 - [ ] Keep credentials out of the portal. A reviewer emails the primary contact if a Verified review needs an account. Submissions are scanned and normally approved as **Community**. An approved connector is listed only when the owner presses **Publish**, so review can finish before sign-up opens. Get the owner’s yes for Submit and again for Publish.
-- [ ] To list the plugin with its starter skill as well, submit the connector first, then the plugin from a public repository folder.
+- [ ] To list the plugin with its starter skill as well, submit the connector first, then the plugin from a public repository folder. The directory shows that folder’s README as the listing and requires a licence, so replace the private [plugin readme](../assistant-distribution/plugin-readme.md) with a customer one first.
+- [ ] Before pressing Publish, update [the public guide](https://kanosena.com/ai-assistants/), which the listing links to: it still speaks of invited accounts and trials.
 
 ### OpenAI directory for ChatGPT and Codex
 
