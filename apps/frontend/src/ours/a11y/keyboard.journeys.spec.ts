@@ -371,9 +371,13 @@ describe('media tiles', () => {
     expect(remove.getAttribute('tabindex')).toBe('0');
     expect(enlarge.tabIndex).toBe(0);
     // shown while the tile has keyboard focus, as they are on hover, but a
-    // mouse click (focus without :focus-visible) doesn't leave them showing
-    for (const icon of [remove.getAttribute('class'), enlarge.className]) {
-      expect(icon).toContain('group-has-[:focus-visible]:block');
+    // mouse click (focus without :focus-visible) doesn't leave them showing.
+    // See-through rather than display:none, so Shift+Tab reaches them and
+    // focus can return to them when Preview or Delete closes.
+    for (const icon of [remove.getAttribute('class') || '', enlarge.className]) {
+      expect(icon).toContain('group-has-[:focus-visible]:opacity-100');
+      expect(icon).toContain('opacity-0 pointer-events-none');
+      expect(icon.split(/\s+/)).not.toContain('hidden');
       expect(icon).not.toContain('group-focus-within');
     }
     await act(async () => { fireEvent.keyDown(remove, { key: 'Enter' }); });

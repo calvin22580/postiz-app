@@ -13,7 +13,9 @@
 // A sheet that opens inside the topmost modal and marks itself aria-modal
 // (upstream's phone bottom sheets, through `oursSheetProps`) is the top layer
 // while it is open: focus moves into it, Tab wraps inside it, Escape closes
-// just the sheet, and focus goes back into the modal when it closes.
+// just the sheet (also when focus has fallen to the page's body, after the
+// focused control inside the sheet was removed), and focus goes back into the
+// modal when it closes.
 // A sheet opened on a page with no modal (the calendar's phone filters) gets
 // the same from `oursSheetProps` itself: focus moves into it when it opens,
 // Tab wraps inside it, Escape closes it, and focus goes back to the control
@@ -554,8 +556,30 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       if (moveFocus(items, root, target, event.shiftKey)) event.preventDefault();
     };
 
+    // Escape while a sheet is open inside the topmost modal but focus is not
+    // in it (on the page's body, after the focused control was removed, or
+    // behind the sheet): the sheet gets the key, not the modal. Capture phase,
+    // so it comes before upstream's useHotkeys listener on document, which
+    // would otherwise ask "Are you sure?" over the sheet.
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const root = top();
+      if (!root) return;
+      const now = topLayer(root);
+      const from = event.target as Node | null;
+      if (now === root || (from && now.contains(from))) return;
+      const active = doc.activeElement;
+      if (active && active !== doc.body && !behind(active)) return;
+      const Key = view?.KeyboardEvent;
+      if (!Key) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      now.dispatchEvent(new Key('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    };
+
     doc.addEventListener('focusin', onFocusIn);
     doc.addEventListener('keydown', onKeyDown);
+    doc.addEventListener('keydown', onEscape, true);
     doc.addEventListener('mousedown', onPress, true);
     doc.addEventListener('touchstart', onPress, true);
     doc.addEventListener('mouseup', onRelease, true);
@@ -572,6 +596,7 @@ export const OursModalFocus = ({ count }: { count: number }) => {
       timers.forEach(clearTimeout);
       doc.removeEventListener('focusin', onFocusIn);
       doc.removeEventListener('keydown', onKeyDown);
+      doc.removeEventListener('keydown', onEscape, true);
       doc.removeEventListener('mousedown', onPress, true);
       doc.removeEventListener('touchstart', onPress, true);
       doc.removeEventListener('mouseup', onRelease, true);
