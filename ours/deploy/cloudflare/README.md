@@ -172,7 +172,7 @@ Billing through Autumn (`OURS_BILLING_MODE=autumn`) has its own four stages. The
 pnpm exec wrangler secret put AUTUMN_SECRET_KEY             # am_sk_ key of the stage's side
 pnpm exec wrangler secret put OURS_AUTUMN_WEBHOOK_SECRET    # whsec_ of Autumn's webhook on that side
 pnpm exec wrangler secret put OURS_AUTUMN_LOCK_TEST         # or _LIVE
-pnpm exec wrangler secret delete OURS_AUTUMN_LOCK_TEST      # only once the test side's copy is cleared (autumn-billing.md)
+pnpm exec wrangler secret delete OURS_AUTUMN_LOCK_TEST      # when going live, with the live keys and lock (autumn-billing.md, step 5)
 ```
 
 Limits of the gate:
@@ -184,7 +184,7 @@ Limits of the gate:
 - The gate checks settings, not results. After every Standard deploy, check the outcome on the site (the steps in `stripe-rollout.md` say what to look for).
 - Each `wrangler secret put` or `delete` restarts the container (a 2 to 5 minute cold start that interrupts publishing). Do them back to back in one window with no post due.
 - Setting `OURS_DEPLOY_STAGE` by hand on a bare `wrangler deploy` passes the build-command check while skipping the stored-name check. The `vars` and confirmation checks still run. The workflow's trial stages are accepted at build time only when `GITHUB_ACTIONS=true`.
-- On the workflow path, a set `OURS_STRIPE_SECRET_KEY` repository secret replaces the Worker's key on every deploy. Delete that repository secret before deploying a Standard stage from the workflow, or keep it holding the key for that stage.
+- On the workflow path, a set `OURS_STRIPE_SECRET_KEY` repository secret replaces the Worker's key on every deploy. Delete that repository secret before deploying a Standard or Autumn stage from the workflow, or keep it holding the key for that stage.
 
 - Logs: `pnpm run logs` for the Worker. Container logs are in the Cloudflare dashboard under Workers → Containers.
 - Type check after changing `wrangler.jsonc`: `pnpm run types && pnpm run check`

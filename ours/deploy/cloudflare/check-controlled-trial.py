@@ -43,8 +43,8 @@ AUTUMN_STAGES = [
     ("autumn-live-sales", {AUTUMN_ALLOW_LIVE: "true", ALLOW_LIVE: "true"}, "false"),
 ]
 AUTUMN_KEY_PREFIXES = {"test": "am_sk_test_", "live": "am_sk_live_"}
-# Like the Standard locks: put before the first deploy on that side, deleted
-# only once nothing is left on it (for test, once the sandbox copy is cleared).
+# Like the Standard locks: put before the first deploy on that side. The test
+# lock is swapped for the live one when going live (autumn-billing.md, step 5).
 AUTUMN_LOCKS = {"test": "OURS_AUTUMN_LOCK_TEST", "live": "OURS_AUTUMN_LOCK_LIVE"}
 AUTUMN_SECRETS = {"AUTUMN_SECRET_KEY", "OURS_AUTUMN_WEBHOOK_SECRET"}
 KEY_PREFIXES = {"test": ("sk_test_", "rk_test_"), "live": ("sk_live_", "rk_live_")}

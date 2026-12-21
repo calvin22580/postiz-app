@@ -11,8 +11,9 @@ far (steps 4 to 8). The pricing itself is in `ours/autumn/` (step 3).
 All Autumn calls are in `libraries/nestjs-libraries/src/ours/plans/autumn/`:
 
 - `client.ts`: the only code that calls Autumn's API (fetch and zod, API
-  version 2.6.0). A test key (`am_sk_test_…`) works in `autumn` mode; a live
-  key (`am_sk_live_…`) also needs `OURS_AUTUMN_ALLOW_LIVE=true`. A customer
+  version 2.6.0). A test key (`am_sk_test_…`) works in `autumn` mode unless
+  `OURS_AUTUMN_ALLOW_LIVE=true`; a live key (`am_sk_live_…`) works only with
+  it. A customer
   from the other side (test or live) is refused. Autumn's own messages are
   never shown or logged: callers get "Billing could not be reached" (503).
 - `customers.ts`: each workspace's Autumn customer, its free trial and the
