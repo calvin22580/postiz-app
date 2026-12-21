@@ -308,8 +308,7 @@ try:
     elif (not isinstance(places, str) or not re.fullmatch(r"[1-9][0-9]{0,9}", places)
             or not PLACES <= int(places) <= 2147483647):
         refuse()
-    named = os.environ.get(PLACES_CONFIRMED)
-    if named is not None and named != places or named is None and places not in (None, str(PLACES)):
+    if os.environ.get(PLACES_CONFIRMED) != (places if places != str(PLACES) else None):
         sys.exit(f"Deployment blocked. Opening more than {PLACES} trial places needs {PLACES_CONFIRMED} set to "
                  "the same number as OURS_PUBLIC_TRIAL_CAP, and it is refused otherwise. See ours/docs/trial-signup.md.")
     stage = billing_stage(settings)

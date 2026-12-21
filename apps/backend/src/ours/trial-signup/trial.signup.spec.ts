@@ -1831,6 +1831,7 @@ describe('hosted first-five code attempts', () => {
     const applicants = Array.from({ length: 3 }, address);
     for (const [i, email] of applicants.entries()) await f.send({ email }, {}, `198.51.100.${i + 1}`);
     await settle();
+    expect(f.usageRows.get(key)?.used).toBe(3);
     // codes already sent still work once only the code allowance is removed
     vi.stubEnv('OURS_TRIAL_CODE_CAP', undefined);
     const results = await Promise.allSettled(applicants.map(email => f.complete({ email })));

@@ -332,15 +332,29 @@ class ReleaseTest(unittest.TestCase):
                 self.check(cfg, refused=named)
                 for other in ["", "6", "true", cap + "0", " " + cap]:
                     self.check(cfg, {**PUBLIC, "TRIAL_PLACES_CONFIRMED": other}, refused=named)
-        self.check(config(), {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "6"}, expected="first-five")
         # named, but the settings open six or none
-        self.check(config(), {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "50"}, refused=named)
+        for number in ["6", "50"]:
+            self.check(config(), {**PUBLIC, "TRIAL_PLACES_CONFIRMED": number}, refused=named)
         self.check(CONFIG, {**CLOSED, "TRIAL_PLACES_CONFIRMED": "50"}, refused=named)
         # every other first-five rule still holds, and too large a number is refused
         self.check(config("50", OURS_TRIAL_CODE_CAP="100"), {**CLOSED, "TRIAL_PLACES_CONFIRMED": "50"})
         self.check(config("50"), {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "50"})
         self.check(config("2147483648", OURS_TRIAL_CODE_CAP="100"),
                    {**PUBLIC, "TRIAL_PLACES_CONFIRMED": "2147483648"})
+        # beside live sales, on every run of the gate
+        wide = first_five(AUTUMN_LIVE_SALES, OURS_PUBLIC_TRIAL_CAP="50")
+        env = {**PUBLIC, **AUTUMN_LIVE_OK, "FIRST_FIVE_CONFIRMED": "true"}
+        name, inventory = "first-five+autumn-live-sales", autumn_stored("live")
+        ok = {**env, "TRIAL_PLACES_CONFIRMED": "50"}
+        self.check(wide, ok, inventory, name)
+        self.check(wide, ok, "", "inventory-required", "--before-inventory")
+        self.locks(wide, ok, inventory)
+        self.check(wide, {**ok, "OURS_DEPLOY_STAGE": name}, "", name, "--build")
+        for wrong in [env, {**env, "TRIAL_PLACES_CONFIRMED": "51"}]:
+            for mode in ["--before-inventory", "--locks", "--build"]:
+                with self.subTest(mode=mode, wrong=wrong.get("TRIAL_PLACES_CONFIRMED")):
+                    built = {**wrong, "OURS_DEPLOY_STAGE": name} if mode == "--build" else wrong
+                    self.check(wide, built, inventory, None, mode, refused=named)
 
     def test_conflicting_settings_in_all_sources(self):
         for name in [
@@ -451,6 +465,7 @@ esac
             (pilot(), RETIRED_ENV), (controlled(), RETIRED_ENV),
             (config(), {DIGEST: ""}),
             (config(), {"PRIVATE_SETTINGS_PRESENT": "true"}),
+            (config("50", OURS_TRIAL_CODE_CAP="100"), {}),
             (CONFIG, {}),
         ]:
             self.source.write_text(json.dumps(source))
@@ -970,7 +985,11 @@ esac
                                           ("first-five", config(), {"FIRST_FIVE_CONFIRMED": "true"}, INVENTORY),
                                           ("first-five+standard-live-sales", first_five(LIVE_SALES),
                                            {"FIRST_FIVE_CONFIRMED": "true", "STANDARD_LIVE_SALES_CONFIRMED": "true"},
-                                           stored("live"))]:
+                                           stored("live")),
+                                          # OURS (2026-12-21): more places, named on the command line
+                                          ("first-five+autumn-live-sales", first_five(AUTUMN_LIVE_SALES, OURS_PUBLIC_TRIAL_CAP="50"),
+                                           {"FIRST_FIVE_CONFIRMED": "true", "AUTUMN_LIVE_SALES_CONFIRMED": "true",
+                                            "TRIAL_PLACES_CONFIRMED": "50"}, autumn_stored("live"))]:
             with self.subTest(stage=name):
                 result = deploy(cfg, env, inventory)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -991,6 +1010,9 @@ esac
             (controlled(), RETIRED_ENV, {}),
             (AUTUMN_TEST_SALES, CLOSED, {}), (AUTUMN_LIVE_SALES, AUTUMN_TEST_OK, {}), (first_five(AUTUMN_TEST), PUBLIC, {}),
             (AUTUMN_TEST, CLOSED, {"WORKER_AUTUMN_SECRET_KEY": "am_sk_test_fixture"}),
+            (config("50", OURS_TRIAL_CODE_CAP="100"), PUBLIC, {}),
+            (config("50", OURS_TRIAL_CODE_CAP="100"), PUBLIC, {"TRIAL_PLACES_CONFIRMED": "51"}),
+            (SOURCE, CLOSED, {"TRIAL_PLACES_CONFIRMED": "50"}),
         ]):
             with self.subTest(refused=index):
                 result = deploy(cfg, env, stored("test"), **extra)
