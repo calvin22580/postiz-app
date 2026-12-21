@@ -54,6 +54,7 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
+import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media controls
 const Polonto = dynamic(
   () => import('@gitroom/frontend/components/launches/polonto')
 );
@@ -633,6 +634,7 @@ export const MediaBox: FC<{
                         : 'border-transparent'
                     )}
                     onClick={addRemoveSelected(media)}
+                    {...(standalone ? {} : keyboardChoice(!!selected.find((p) => p.id === media.id), { label: media.originalName }))} // OURS (2026-12-21): Tab, Space and Enter pick the media
                   >
                     {!!selected.find((p: any) => p.id === media.id) ? (
                       <div className="text-white flex z-[101] justify-center items-center text-[14px] font-[500] w-[24px] h-[24px] rounded-full bg-[#612BD3] absolute -bottom-[10px] -end-[10px]">
@@ -963,6 +965,7 @@ export const MultiMediaComponent: FC<{
               <div className="flex py-[10px] mobile:py-0 mobile:shrink-0 b2 items-center gap-[4px]">
                 <div
                   onClick={showModal}
+                  {...keyboardButton({ label: t('insert_media', 'Insert Media') })} // OURS (2026-12-21): reachable with Tab, opened with Space or Enter
                   className="cursor-pointer h-[30px] mobile:h-[40px] mobile:min-w-[40px] rounded-[6px] mobile:rounded-[8px] justify-center items-center flex bg-newColColor mobile:bg-newSettings px-[8px]"
                 >
                   <div className="flex gap-[8px] items-center">
@@ -976,6 +979,7 @@ export const MultiMediaComponent: FC<{
                 </div>
                 <div
                   onClick={designMedia}
+                  {...keyboardButton({ label: t('design_media', 'Design Media') })} // OURS (2026-12-21): reachable with Tab, opened with Space or Enter
                   className="cursor-pointer h-[30px] rounded-[6px] justify-center items-center flex bg-newColColor px-[8px] mobile:hidden"
                 >
                   <div className="flex gap-[5px] items-center">

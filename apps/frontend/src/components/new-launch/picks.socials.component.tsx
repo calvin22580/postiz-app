@@ -12,6 +12,7 @@ import {
   isBrandMark,
   PlatformIcon,
 } from '@gitroom/frontend/components/ui/platform.icon.component';
+import { keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel choices
 
 const PlatformBadge: FC<{ integration: Integrations; inactive?: boolean }> = ({
   integration,
@@ -43,6 +44,7 @@ export const IntegrationListRow: FC<{
   return (
     <div
       onClick={onClick}
+      {...keyboardChoice(selected, { label: integration.name, disabled: dimmed })} // OURS (2026-12-21): Tab, Space and Enter choose the channel
       className={clsx(
         'flex items-center gap-[12px] py-[8px] cursor-pointer select-none',
         !isBrandMark(integration.identifier) && dimmed && 'opacity-50'
@@ -160,6 +162,7 @@ export const PicksSocialsComponent: FC<{
               >
                 <div
                   onClick={toggleIntegration(integration)}
+                  {...keyboardChoice(selectedIntegrations.some((p) => p.integration.id === integration.id), { label: integration.name, disabled: locked })} // OURS (2026-12-21): Tab, Space and Enter choose the channel
                   className={clsx(
                     'cursor-pointer border-[2px] relative rounded-full flex justify-center items-center bg-fifth filter transition-all duration-500',
                     selectedIntegrations.findIndex(

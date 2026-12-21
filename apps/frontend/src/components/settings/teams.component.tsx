@@ -111,7 +111,10 @@ export const AddMember = () => {
           </Select>
           <div className="flex gap-[5px]">
             <div>
-              <Checkbox name="sendEmail" />
+              <Checkbox
+                name="sendEmail"
+                aria-label={t('send_invitation_via_email', 'Send invitation via email?')} // OURS (2026-12-21): name the box for screen readers
+              />
             </div>
             <div>
               {t('send_invitation_via_email', 'Send invitation via email?')}

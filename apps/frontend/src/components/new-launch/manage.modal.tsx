@@ -11,6 +11,7 @@ import React, {
   useState,
 } from 'react';
 import { useCalendarSave } from '@gitroom/frontend/ours/calendar/use.calendar.save'; // OURS (2026-12-15): recover split saves
+import { keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable channel ticks
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -1560,6 +1561,7 @@ const ChannelsChecklist: FC<{
               ...(allSelected ? [] : selectable.map((p) => p.id)),
             ])
           }
+          {...keyboardChoice(allSelected)} // OURS (2026-12-21): Tab, Space and Enter tick every channel
           className="py-[10px] text-[14px] font-[600] flex items-center gap-[10px] cursor-pointer select-none"
         >
           <Check onChange={() => {}} value={allSelected} />
@@ -1577,6 +1579,7 @@ const ChannelsChecklist: FC<{
                   : [...ticked, p.id]
               )
             }
+            {...keyboardChoice(ids.includes(p.id), { disabled: p.locked })} // OURS (2026-12-21): Tab, Space and Enter tick the channel
             className={clsx(
               'py-[10px] text-[14px] font-[500] flex items-center gap-[10px] cursor-pointer select-none',
               p.locked && 'opacity-50 pointer-events-none'

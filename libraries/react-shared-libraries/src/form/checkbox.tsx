@@ -3,6 +3,7 @@
 import { FC, forwardRef, useCallback, useState } from 'react';
 import clsx from 'clsx';
 import { useFormContext, useWatch } from 'react-hook-form';
+import { keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable checkbox
 export const Checkbox = forwardRef<
   null,
   {
@@ -11,6 +12,7 @@ export const Checkbox = forwardRef<
     name?: string;
     className?: string;
     label?: string;
+    'aria-label'?: string; // OURS (2026-12-21): a name when the text sits outside the checkbox
     onChange?: (event: {
       target: {
         name?: string;
@@ -49,6 +51,7 @@ export const Checkbox = forwardRef<
         ref={ref}
         {...disableForm ? {} : form.register(props.name!)}
         onClick={changeStatus}
+        {...keyboardChoice(!!val, { label: label || props['aria-label'] })} // OURS (2026-12-21): Tab, Space and Enter tick the box
         className={clsx(
           'cursor-pointer rounded-[4px] select-none w-[24px] h-[24px] shrink-0 justify-center items-center flex text-white',
           variant === 'default' || !variant

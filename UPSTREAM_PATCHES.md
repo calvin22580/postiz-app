@@ -91,6 +91,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | File | Since | Last changed | What our patch does |
 |------|-------|--------------|---------------------|
 | `libraries/react-shared-libraries/src/helpers/variable.context.tsx` | 12/12/2026 | 12/12/2026 | Three optional yes/no fields: `googleLoginHidden`, `registrationClosed`, `publicTrials`. A layout that doesn't pass them gets upstream's behaviour. |
+| `libraries/react-shared-libraries/src/form/checkbox.tsx` | 21/12/2026 | 21/12/2026 | The box spreads our `keyboardChoice` (checkbox role, ticked state, Tab, Space and Enter, focus ring) and takes an optional `aria-label` for text that sits outside it. Clicks and layout are unchanged. |
 
 ### Frontend (`apps/frontend`)
 
@@ -124,8 +125,10 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `apps/frontend/src/components/layout/set.timezone.tsx` | 15/11/2026 | 15/11/2026 | Our default time zone (`Europe/London`, `NEXT_PUBLIC_DEFAULT_TIMEZONE`) when the user hasn't picked one; the import also applies our date locale. |
 | `apps/frontend/src/components/layout/settings.component.tsx` | 15/11/2026 | 15/11/2026 | `customerSettingsTabs(arr)` hides the Agents / Dev and Webhooks tabs and Apps shows only Approved Apps, unless `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true`. |
 | `apps/frontend/src/components/layout/top.menu.tsx` | 15/11/2026 | 09/12/2026 | `...useOursFirstMenu(t)` in the first menu, and both menus through `customerMenu()` (drops Agent, Analytics, Affiliate and Billing unless developer tools are shown). |
+| `apps/frontend/src/components/media/media.component.tsx` | 21/12/2026 | 21/12/2026 | Insert Media and Design Media spread our `keyboardButton`, and the picker's media tiles our `keyboardChoice` (the standalone library page, where tiles can't be picked, is unchanged), so Tab reaches them and Space or Enter runs their existing click. |
 | `apps/frontend/src/components/new-launch/editor.tsx` | 09/12/2026 | 09/12/2026 | The emoji picker's theme reads the `mode` cookie instead of `localStorage`. |
-| `apps/frontend/src/components/new-launch/manage.modal.tsx` | 15/12/2026 | 17/12/2026 | Saves go through `useCalendarSave` (one retry history per open editor, only outstanding channels written, unsaved edits kept), deletions through `deleteCalendarPosts`, and a new post's button reads "Schedule". |
+| `apps/frontend/src/components/new-launch/manage.modal.tsx` | 15/12/2026 | 21/12/2026 | Saves go through `useCalendarSave` (one retry history per open editor, only outstanding channels written, unsaved edits kept), deletions through `deleteCalendarPosts`, and a new post's button reads "Schedule". The channel ticks in the delete, draft and update confirmations (`ChannelsChecklist`) spread our `keyboardChoice`. |
+| `apps/frontend/src/components/new-launch/picks.socials.component.tsx` | 21/12/2026 | 21/12/2026 | The channel circles and the phone list rows spread our `keyboardChoice`, named after the channel and skipped while the editor is locked. Clicks and layout are unchanged. |
 | `apps/frontend/src/components/new-launch/providers/continue-provider/instagram/instagram.continue.tsx` | 19/11/2026 | 19/11/2026 | `/no-picture.jpg` for an account with no profile picture. |
 | `apps/frontend/src/components/new-launch/providers/show.all.providers.tsx` | 15/11/2026 | 10/12/2026 | `...OursProviders` (Sandbox), our TikTok settings panel for `tiktok`, and `<SandboxEditorMarker />` in the shared preview. |
 | `apps/frontend/src/components/new-launch/store.ts` | 15/12/2026 | 15/12/2026 | `repeater` in the initial state, so dismissing the editor clears it. |
@@ -136,6 +139,7 @@ Footprint at 19/12/2026: 85 files (83 text files and the two favicons), 2,255 ch
 | `apps/frontend/src/components/preview/render.preview.date.tsx` | 20/11/2026 | 20/11/2026 | Publication date in locale formats (`'L LT'`) instead of a US format. |
 | `apps/frontend/src/components/settings/delete-account.component.tsx` | 12/12/2026 | 19/12/2026 | The deletion check fails closed (`readDeletionInfo`). `useConfirmDeleteAccount` explains a blocked or unchecked deletion instead of confirming it and never promises a cancellation. Settings shows our billing help on a refusal (409 or 503) with a retry that only rechecks. |
 | `apps/frontend/src/components/settings/metric.component.tsx` | 15/11/2026 | 15/11/2026 | The "Automatic" time zone names our default time zone. |
+| `apps/frontend/src/components/settings/teams.component.tsx` | 21/12/2026 | 21/12/2026 | "Send invitation via email?" is passed to its checkbox as `aria-label`. |
 
 ## Files that cannot carry a marker
 
