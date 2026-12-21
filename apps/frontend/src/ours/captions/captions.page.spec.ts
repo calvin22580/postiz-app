@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   week: vi.fn(),
   channels: vi.fn(),
   memory: vi.fn(),
+  brandKit: vi.fn(() => ({})),
+  graphic: vi.fn((_props: { brandVersion: string | null }): null => null),
 }));
 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mocks.serverFetch }));
@@ -34,7 +36,7 @@ vi.mock('@gitroom/frontend/ours/profile/business.profile.hooks', async (importOr
   };
 });
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
-  useBrandKit: () => ({}),
+  useBrandKit: () => mocks.brandKit(),
 }));
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => mocks.memory(),
@@ -42,7 +44,9 @@ vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({ BlogPostsPanel: (): null => null }));
-vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({ CaptionGraphic: (): null => null }));
+vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({
+  CaptionGraphic: (props: { brandVersion: string | null }) => mocks.graphic(props),
+}));
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -653,5 +657,42 @@ describe('CaptionsPage channel and manual draft states', () => {
       fireEvent.click(screen.getByTestId('captions-filter-PENDING_APPROVAL'));
       expect(screen.getByTestId('captions-filter-empty').textContent).toContain('no saved drafts');
     }
+  });
+});
+
+describe('graphic previews', () => {
+  const shown = () => mocks.graphic.mock.calls.map(([props]) => props.brandVersion);
+  const withWeek = () =>
+    mocks.week.mockReturnValue({
+      data: { week: makeWeek([makeCaption('c1', 'facebook', '2026-12-14')]), nextWeekStart: NEXT_WEEK_START },
+      error: undefined,
+      isLoading: false,
+      mutate: vi.fn(),
+    });
+
+  afterEach(() => {
+    mocks.brandKit.mockReset().mockReturnValue({});
+    mocks.graphic.mockClear();
+  });
+
+  it('wait for the brand kit, so each preview is fetched once', () => {
+    withWeek();
+    render(createElement(CaptionsPage));
+    expect(shown().length).toBeGreaterThan(0);
+    expect(new Set(shown())).toEqual(new Set([null]));
+  });
+
+  it('use the brand kit once it has loaded', () => {
+    withWeek();
+    mocks.brandKit.mockReturnValue({ data: { colour: '#123456', chosen: true, hasLogo: false, updatedAt: '2026-12-01' } });
+    render(createElement(CaptionsPage));
+    expect(new Set(shown())).toEqual(new Set(['#123456-2026-12-01']));
+  });
+
+  it('use the default look when the brand kit cannot be loaded', () => {
+    withWeek();
+    mocks.brandKit.mockReturnValue({ error: new Error('load failed') });
+    render(createElement(CaptionsPage));
+    expect(new Set(shown())).toEqual(new Set(['default']));
   });
 });

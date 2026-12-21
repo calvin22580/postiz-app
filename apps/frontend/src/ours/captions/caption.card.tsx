@@ -124,7 +124,7 @@ export const CaptionCard: FC<{
   // no approval destination is available, so drafts are copied manually
   manualOnly?: boolean;
   approvingAll?: boolean;
-  brandVersion: string;
+  brandVersion: string | null;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
 }> = ({
