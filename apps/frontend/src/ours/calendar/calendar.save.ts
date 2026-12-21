@@ -99,7 +99,10 @@ export async function sendChannels(
       }
       // A later channel can fail even with a 4xx after an earlier commit.
       // Check conflicts against the original version before another attempt.
-      const refused = channels.length === 1 && [400, 401, 402, 403, 404, 422].includes(response.status);
+      // The server marks a refusal made before any write (a time that has
+      // passed), which is safe to retry for any number of channels.
+      const refused = (channels.length === 1 && [400, 401, 402, 403, 404, 422].includes(response.status)) ||
+        (response.status === 400 && result?.calendarRefused === true);
       return {
         status: refused ? 'refused' : 'uncertain',
         message: typeof result?.message === 'string' ? result.message : '',
