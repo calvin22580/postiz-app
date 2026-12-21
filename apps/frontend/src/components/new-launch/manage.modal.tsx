@@ -15,6 +15,7 @@ import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/fronte
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
+import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -147,6 +148,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }))
   );
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
+  const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
   // the other channels of an existing post show and move only their own date
   const channelDate = channelDates[current];
   const pickerDate = channelDate || date;
@@ -186,7 +188,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     const state = p.posts?.[0]?.state;
     return {
       id: p.integration,
-      name: integration?.name,
+      name: integration && channelLabel(integration), // OURS (2026-12-21): the channels dialogs tell apart channels of the same name (QA R09-001)
       picture: integration?.picture,
       identifier: integration?.identifier,
       status:
@@ -386,7 +388,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       return;
     }
     return remove([existingData]);
-  }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t]);
+  }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t, channelLabel]); // OURS (2026-12-21): channelLabel names the channels (QA R09-001)
 
   // OURS (2026-12-15): one retry history and submit lock per open editor.
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
@@ -772,7 +774,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           return;
         }
 
-        const checkAllValid = withCurrentNames(await validResponse.json(), selectedIntegrations); // OURS (2026-12-21): warnings name a renamed channel as the composer shows it
+        const checkAllValid = withCurrentNames(await validResponse.json(), selectedIntegrations, channelLabel); // OURS (2026-12-21): warnings name a renamed channel as the composer shows it, apart from one of the same name (QA R09-001)
 
         const focus = (id: string, where: 'fix' | 'preview') => {
           integrationById(id)?.ref?.current?.[where]?.();
@@ -953,6 +955,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       dummy,
       shortlinkPreferenceData,
       stripLinks,
+      channelLabel, // OURS (2026-12-21): the warnings' channel labels (QA R09-001)
     ]
   );
 
