@@ -13,7 +13,7 @@
 // legal pages (apps/frontend/src/ours/legal), then commit the changed files.
 // Update lastModified() when a page changes (sitemap + dateModified).
 // Details: ours/site/README.md
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
@@ -89,11 +89,15 @@ const LOGO = (stroke) =>
 
 const ORG_ID = `${ORIGIN}/#organization`;
 
-// OURS (2026-12-15): only the featured pages use wide artwork.
+// OURS (2026-12-15): the homepage and guides have wide artwork, the rest the logo.
+// A guide shows the general guides picture until its own is made (render-share-cards.mjs).
 function shareImage(path) {
+  const guide = path.startsWith(HUB_PATH) && path.split('/')[2];
   const name = path === '/' ? 'home'
     : path.startsWith(AI_PATH) ? 'assistants'
     : path === ROOFERS_PATH || path === '/sample-week/' ? 'roofers'
+    : guide && existsSync(join(PUBLIC, 'share', `${guide}.jpg`)) ? guide
+    : path.startsWith(HUB_PATH) || path.startsWith(BASICS_PATH) ? 'guides'
     : null;
   if (!name) return `<meta property="og:image" content="${ORIGIN}/logo-512.png">
 <meta property="og:image:width" content="512">
@@ -101,12 +105,11 @@ function shareImage(path) {
 <meta property="og:image:alt" content="Kanosena">
 <meta name="twitter:card" content="summary">`;
 
-  const image = `${ORIGIN}/share-${name}.png`;
-  const [first, second, caption] = cards[name];
-  const title = `${first} ${second}`.replace(/\.$/, '');
-  const alt = esc(`Kanosena. ${title}. ${caption}.`);
+  const image = `${ORIGIN}/share/${name}.jpg`;
+  const { lines, caption } = cards[name];
+  const alt = esc(`Kanosena. ${lines.join(' ')}. ${caption}.`);
   return `<meta property="og:image" content="${image}">
-<meta property="og:image:type" content="image/png">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${alt}">

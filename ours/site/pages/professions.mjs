@@ -524,7 +524,7 @@ export const professions = [
       cards: [
         { day: 0, time: '09:00', channel: 'facebook', cp: 'If someone rings and says they’re from your bank, hang up. Then call us on the number on the back of your card.', shot: 'A hand holding a phone' },
         { day: 2, time: '12:30', channel: 'facebook', cp: 'We’re at the library on Thursday from 10am, helping people get started with online banking. Bring your questions.', shot: 'Inside a public library, nobody in view' },
-        { day: 4, time: '16:00', channel: 'instagram', cp: 'Our high street branch now opens on Saturday mornings, from 9am to 1pm.', shot: 'A stone building on a high street' },
+        { day: 4, time: '16:00', channel: 'instagram', cp: 'Our city branch now opens on Saturday mornings, from 9am to 1pm.', shot: 'A stone building on a high street' },
       ],
     },
     faq: [
@@ -667,8 +667,8 @@ export const professions = [
     example: {
       label: 'Example architecture practice',
       cards: [
-        { day: 0, time: '08:30', channel: 'instagram', cp: 'On site this morning: the timber frame is going up at the village hall.', shot: 'A timber building frame going up' },
-        { day: 2, time: '12:00', channel: 'instagram', cp: 'From drawing to model. This one goes to the client on Friday, with the roof loose so they can look inside.', shot: 'An architect’s scale model on a table' },
+        { day: 0, time: '08:30', channel: 'instagram', cp: 'On site this morning: the roof timbers are going up at the village hall.', shot: 'A timber building frame going up' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'From drawing to model. This one goes to the client on Friday, so they can see how the building sits on the site.', shot: 'An architect’s scale model on a table' },
         { day: 4, time: '16:00', channel: 'facebook', cp: 'Thinking about an extension? Check whether you need planning permission before you pay for drawings.', shot: 'Building drawings with a pencil on top' },
       ],
     },
@@ -742,7 +742,7 @@ export const professions = [
       cards: [
         { day: 0, time: '08:00', channel: 'facebook', cp: 'Interview this week? Check the journey the night before, and take two questions to ask them.', shot: 'Two chairs and a table in a plain meeting room' },
         { day: 2, time: '12:00', channel: 'facebook', cp: 'Hiring? Put the salary in the advert. It saves time for you and for the people applying.', shot: 'A hand writing notes on a pad' },
-        { day: 3, time: '09:00', channel: 'instagram', cp: 'We’re at the college careers fair today from 10am. Bring your CV and we’ll read it with you.', shot: 'A busy hall with stands, seen from the back' },
+        { day: 3, time: '09:00', channel: 'instagram', cp: 'We’re speaking at the college careers day today from 10am. Bring your CV and we’ll read it with you.', shot: 'A busy hall with stands, seen from the back' },
       ],
     },
     faq: [

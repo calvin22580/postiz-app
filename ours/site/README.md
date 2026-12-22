@@ -286,13 +286,15 @@ and footer as the guides.
 
 ## Link previews
 
-The homepage, AI assistant hub and setup guides, and the two roofing pages
-use three committed 1200 × 630 PNGs in `public/share-*.png`. Only Open Graph
-and X metadata refer to them. No browser or image build is needed to deploy.
+The homepage, the AI assistant pages and every guide have a committed
+1200 × 630 JPEG in `public/share/`. Only Open Graph and X metadata refer to
+them. No browser or image build is needed to deploy. A guide without its own
+picture shows `guides.jpg`, so making one can wait.
 
-To change the artwork, edit the two headline lines and caption in
-`share-cards.mjs` and the layout in `render-share-cards.mjs`. The same words
-form the image descriptions in `build-pages.mjs`. From the repo root, with
+The words and photos are in `share-cards.mjs`. A guide's come from its title
+and its homepage photos. The layout is in `render-share-cards.mjs`, and the
+same words form the image descriptions in `build-pages.mjs`. After adding a
+guide or changing its title, from the repo root, with
 the existing `ours/e2e` Playwright tools and a local Chromium available, run
 
 ```sh
@@ -300,7 +302,7 @@ node ours/site/render-share-cards.mjs
 node ours/site/build-pages.mjs
 ```
 
-The exporter embeds the site's fonts, favicon and illustrations as data URLs
+The exporter embeds the site's fonts, favicon and photos as data URLs
 in an offline Chromium page. To select an existing headless shell, set
 `E2E_CHROMIUM_PATH` to its executable path. Use the same browser and OS for
 byte comparisons (original export on macOS with Chromium 159.0.8154.6).

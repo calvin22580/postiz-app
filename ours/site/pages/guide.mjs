@@ -85,8 +85,8 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
             <dl><dt>Photo</dt><dd>${esc(photo)}</dd><dt>When</dt><dd>${esc(when)}</dd><dt>Check</dt><dd>${esc(check)}</dd></dl>
           </li>`).join('\n          ')}
         </ul>
-        <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
       </section>
+      <p class="more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">See the price and free trial</a></p>
 
       <section id="start">
         <h2>When should ${esc(t.one)} start posting?</h2>

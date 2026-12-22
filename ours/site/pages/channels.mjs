@@ -30,8 +30,8 @@ export const examples = {
     intro: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
     business: 'Kiln Lane Pottery',
     photo: 'mugs',
-    alt: 'Three stoneware mugs on a shelf',
-    post: 'Three mugs, thrown on the same wheel and glazed on the same day. Which one would you reach for first?',
+    alt: 'Stoneware mugs on a shelf',
+    post: 'All thrown on the same wheel and glazed on the same day. Which one would you reach for first?',
     guide: 'Start with the picture',
     steps: [
       ['Check the link', 'Connect Instagram through Facebook in Kanosena. Choose the professional account. If it’s missing, check the Page link and your access to that Page.'],

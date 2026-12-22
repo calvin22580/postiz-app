@@ -82,7 +82,7 @@ export const trades = [
     example: {
       label: 'Example café',
       cards: [
-        { day: 0, time: '08:00', channel: 'instagram', cp: 'Cinnamon buns are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.' },
+        { day: 0, time: '08:00', channel: 'instagram', cp: 'Cinnamon buns are back from today, made in our kitchen every morning. Grab one with your coffee on the way in.' },
         { day: 2, time: '12:00', channel: 'facebook', cp: 'We have tables free for lunch today. The kitchen is open until 3pm and you don’t need to book.' },
         { day: 4, time: '17:00', channel: 'instagram', cp: 'We are open until 9pm every Friday. Come and start the weekend with us.' },
       ],
@@ -215,7 +215,7 @@ export const trades = [
     example: {
       label: 'Example heating engineer',
       cards: [
-        { day: 0, time: '07:30', channel: 'facebook', cp: 'Is your boiler due a service? We have slots this month, so give us a call to book yours.' },
+        { day: 0, time: '07:30', channel: 'facebook', cp: 'Radiator cold at the top? It probably needs bleeding. If that doesn’t fix it, give us a call.' },
         { day: 2, time: '12:00', channel: 'facebook', cp: 'Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.' },
         { day: 4, time: '17:00', channel: 'instagram', cp: 'No heating, or a burst pipe? Our emergency number is on our website, and we answer it at weekends too.' },
       ],
@@ -300,7 +300,7 @@ export const trades = [
     example: {
       label: 'Example estate agency',
       cards: [
-        { day: 0, time: '08:30', channel: 'facebook', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.' },
+        { day: 0, time: '08:30', channel: 'facebook', cp: 'Just listed: a three-bedroom terraced house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.' },
         { day: 2, time: '12:00', channel: 'facebook', cp: 'Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.' },
         { day: 4, time: '17:30', channel: 'instagram', cp: 'Thinking about a move this year? Book a free valuation and we will tell you what your home could sell for.' },
       ],
@@ -503,9 +503,9 @@ export const trades = [
     example: {
       label: 'Example gift shop',
       cards: [
-        { day: 0, time: '09:00', channel: 'instagram', cp: 'New on the shelf this morning: hand-thrown stoneware mugs in three colours, £18 each. We’re open until 5.30pm.' },
+        { day: 0, time: '09:00', channel: 'instagram', cp: 'New on the shelf this morning: hand-thrown stoneware mugs, £18 each. We’re open until 5.30pm.' },
         { day: 3, time: '12:00', channel: 'facebook', cp: 'We’re open until 8pm tonight, with free gift wrapping on everything. Pop in after work.' },
-        { day: 5, time: '08:30', channel: 'instagram', cp: 'Looking for a present under £20? Our picks this week: a beeswax candle, a linen tea towel and a tin of fudge.' },
+        { day: 5, time: '08:30', channel: 'instagram', cp: 'Looking for a present under £20? Our picks this week: a hand-poured candle, a linen tea towel and a tin of fudge.' },
       ],
     },
     faq: [
@@ -647,7 +647,7 @@ export const trades = [
       label: 'Example gardening business',
       cards: [
         { day: 0, time: '08:00', channel: 'facebook', cp: 'We have space for three more regular gardens on Thursdays. Send us your postcode area and a photo and we’ll tell you what a visit costs.' },
-        { day: 2, time: '12:00', channel: 'instagram', cp: 'If you only do one job this month, put a layer of mulch on your borders. It holds in moisture and keeps weeds down.' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'Planting out seedlings? Water them well before and after. It helps the roots settle into their new soil.' },
         { day: 4, time: '16:30', channel: 'facebook', cp: 'We check every hedge for nests before we cut. If yours needs doing, tell us now and we’ll book it in for September.' },
       ],
     },

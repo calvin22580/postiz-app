@@ -194,30 +194,37 @@ it('shares the right artwork on each page and keeps the search logo', () => {
     'ai-assistants/index.html', ...['chatgpt', 'claude', 'claude-code', 'codex', 'mcp']
       .map(slug => `ai-assistants/${slug}/index.html`),
   ]));
-  const descriptions = {
+  const descriptions: Record<string, string> = {
     home: 'Kanosena. Schedule a month of social media posts. For cafés, law firms, shops and more.',
     assistants: 'Kanosena. Optional AI guides. Check access and permissions before connecting.',
     roofers: 'Kanosena. Five posts for roofers. Facebook examples you can adapt.',
+    guides: 'Kanosena. What to post on social media. Free guides for UK businesses.',
+    vets: 'Kanosena. Social media for vets and veterinary practices. What to post, when to start and which rules apply.',
   };
   for (const path of pages) {
     const page = html(read(path));
     const card = path === 'index.html' ? 'home'
       : path.startsWith('ai-assistants/') ? 'assistants'
       : ['sample-week/index.html', 'social-media-for/roofers/index.html'].includes(path) ? 'roofers'
+      : /^(social-media-for|guides)\//.test(path) ? path.split('/').at(-2)!
       : null;
-    const image = card ? `https://kanosena.com/share-${card}.png` : 'https://kanosena.com/logo-512.png';
-    const alt = card ? descriptions[card] : 'Kanosena';
     const meta = (key: string) => Array.from(
       page.head.querySelectorAll(`meta[${key.startsWith('og:') ? 'property' : 'name'}="${key}"]`),
       tag => tag.getAttribute('content'),
     );
+    // a guide waits behind the shared picture until its own is made
+    const name = meta('og:image')[0]!.match(/share\/([\w-]+)\.jpg$/)?.[1];
+    if (card) expect([card, 'guides'], path).toContain(name);
+    const image = card ? `https://kanosena.com/share/${name}.jpg` : 'https://kanosena.com/logo-512.png';
+    const alt = card ? descriptions[name!] ?? expect.stringMatching(/^Kanosena\. Social media for .+ rules apply\.$/) : 'Kanosena';
+    if (card) expect(publicFiles(), path).toContain(`share/${name}.jpg`);
     expect(meta('og:site_name'), path).toEqual(['Kanosena']);
     expect(meta('og:locale'), path).toEqual(['en_GB']);
     expect(meta('og:image'), path).toEqual([image]);
     expect(meta('og:image:width'), path).toEqual([card ? '1200' : '512']);
     expect(meta('og:image:height'), path).toEqual([card ? '630' : '512']);
     expect(meta('og:image:alt'), path).toEqual([alt]);
-    expect(meta('og:image:type'), path).toEqual(card ? ['image/png'] : []);
+    expect(meta('og:image:type'), path).toEqual(card ? ['image/jpeg'] : []);
     expect(meta('twitter:card'), path).toEqual([card ? 'summary_large_image' : 'summary']);
     expect(meta('twitter:image'), path).toEqual(card ? [image] : []);
     expect(meta('twitter:image:alt'), path).toEqual(card ? [alt] : []);
@@ -233,11 +240,16 @@ it('keeps the retired automatic posting preview out of public files', () => {
   }
 });
 
-it.each(['home', 'assistants', 'roofers'])('ships a 1200 × 630 PNG for %s', (name) => {
-  const png = readFileSync(join(__dirname, '..', 'public', `share-${name}.png`));
-  expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
-  expect(png.subarray(12, 16).toString()).toBe('IHDR');
-  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+it('ships every link preview as a 1200 × 630 JPEG that is quick to fetch', () => {
+  const files = publicFiles().filter(file => /^share\//.test(file));
+  expect(files).toEqual(expect.arrayContaining(['home', 'assistants', 'roofers', 'guides'].map(name => `share/${name}.jpg`)));
+  for (const file of files) {
+    const jpg = readFileSync(join(__dirname, '..', 'public', file));
+    expect(jpg.subarray(0, 3).toString('hex'), file).toBe('ffd8ff');
+    const size = jpg.indexOf(Buffer.from([0xff, 0xc0]));
+    expect([jpg.readUInt16BE(size + 7), jpg.readUInt16BE(size + 5)], file).toEqual([1200, 630]);
+    expect(jpg.length, file).toBeLessThan(250_000);
+  }
 });
 
 it('keeps five readable drafts, the trial and support email without JavaScript', () => {

@@ -23,6 +23,8 @@
 
   function fill(box, post) {
     const photo = box.querySelector('.photo');
+    // Clear the last business's picture first, in case the new one is slow to come.
+    photo.removeAttribute('src');
     photo.src = post.photo;
     photo.alt = post.alt;
     box.querySelector('.copy').textContent = post.copy;
@@ -52,9 +54,11 @@
     dispatchEvent(new CustomEvent('trade', { detail: { slug: all[at].slug, picked } }));
     clearTimeout(swap);
     const pictures = load(all[at]);
-    if (calm.matches) return draw();
-    fading.forEach(part => part.classList.add('fading'));
-    await Promise.all([...pictures, new Promise(done => { swap = setTimeout(done, 200); })]);
+    if (!calm.matches) {
+      fading.forEach(part => part.classList.add('fading'));
+      pictures.push(new Promise(done => { swap = setTimeout(done, 200); }));
+    }
+    await Promise.race([Promise.all(pictures), new Promise(done => { setTimeout(done, 1500); })]);
     if (index !== at) return;
     draw();
     fading.forEach(part => part.classList.remove('fading'));
