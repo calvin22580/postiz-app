@@ -139,6 +139,25 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           from. If your website names people, such as staff, their names may
           appear in the text we read.
         </p>
+        {facts.businessLearning && (
+          <>
+            <p>
+              If you ask us to get to know your business, and tell us we may
+              read your website, we read more of it: up to 60 of its public
+              pages and 40 of its blog posts. From these we make a list of
+              facts about your business for you to check, and short lessons
+              about how you write. We keep the address, title and date of each
+              page we read, and a short extract to show where each fact or
+              lesson came from. We try to leave out customer reviews,
+              comments, and people&apos;s names and contact details, but some
+              may still appear in the text we read.
+            </p>
+            <p>
+              You can also paste in posts you have written, so that we can
+              learn how you sound from them. We never publish them.
+            </p>
+          </>
+        )}
 
         <p className="font-[600]">
           Information from Facebook, Instagram, LinkedIn, Google and TikTok
@@ -462,6 +481,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Read your website and build your business profile',
               'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing your business accurately',
             ],
+            ...(facts.businessLearning
+              ? [
+                  [
+                    'Read more of your website and its blog, and any posts you paste in, to learn facts about your business and how you write',
+                    'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing your business accurately',
+                  ],
+                ]
+              : []),
             [
               'Draft posts and blog posts with AI from your business profile, and check drafts against it',
               'Contract',
@@ -532,6 +559,17 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             we&apos;ve learned&quot; page, and change, switch off or delete any
             of them.
           </li>
+          {facts.businessLearning && (
+            <li>
+              <strong>Getting to know your business.</strong> If you ask us to,
+              the AI reads the pages and blog posts of your website, and any
+              posts you paste in. It picks out facts about your business and
+              how you already write. We use a fact in your drafts only after
+              you have told us it is right. You can change, add or turn down
+              facts, and change or switch off lessons about how you write, on
+              the &quot;What we&apos;ve learned&quot; page.
+            </li>
+          )}
           <li>
             <strong>Photo touch-ups.</strong> If you ask for a touch-up, the
             photo, the touch-up you chose and your description of what to
@@ -543,8 +581,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             allows it.
           </li>
           <li>
-            Drafts use facts from your business profile only: things your
-            website says, or things you have told us. We do not ask the AI to
+            Drafts use facts from your business profile
+            {facts.businessLearning && ' and the facts you have confirmed'}{' '}
+            only: things your website says, or things you have told us. We do not ask the AI to
             invent prices, offers, reviews or claims about your business.
           </li>
           <li>
@@ -930,6 +969,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style',
               'United States',
             ],
+            ...(facts.firecrawl
+              ? [
+                  [
+                    'SideGuide Technologies, Inc. (Firecrawl)',
+                    'Opens public pages of your website for us when our own reader cannot see their text. We send it the addresses of the pages, never your name, contact or account details',
+                    'United States',
+                  ],
+                ]
+              : []),
             [
               'Google (Gemini API, a paid Google Cloud service)',
               'AI model that makes the photo touch-ups you ask for. Google does not use what we send to improve its products',
@@ -1020,6 +1068,14 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Lessons we learned about how you like posts written, and the changes they came from',
               "While your account is open. Lessons you switch off or delete are kept out of sight, so we don't learn them again, until you close your account",
             ],
+            ...(facts.businessLearning
+              ? [
+                  [
+                    'Facts about your business, the list of pages we read, and posts you pasted in',
+                    'While your account is open, then deleted with it. We keep the facts you turn down or change, so that we do not ask you about them again. You can take away a post you pasted in at any time',
+                  ],
+                ]
+              : []),
             [
               'Access tokens, keys and other data from Facebook, Instagram, LinkedIn, Google, TikTok and the other platforms you connect',
               'Only while we need them to provide the service. Deleted promptly when you close your account, ask us to, or the platform asks us to',

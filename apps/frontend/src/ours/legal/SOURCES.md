@@ -47,6 +47,7 @@ feature is not in `main`.
 | Anthropic | Yes once `ANTHROPIC_API_KEY` is back on the Worker (removed 19/12/2026; AI uses its demo fallback meanwhile) | Privacy s.4, s.6 |
 | Stripe | Yes (sandbox; live after Calvin's go) | Privacy s.2 "Payments", s.6 |
 | Google Gemini API (photo touch-ups) | No: PR 54 unmerged, no key | Privacy s.2, s.4, s.6 (live since 11/12/2026, ahead of the feature) |
+| Firecrawl (SideGuide Technologies, Inc., business learning) | No: `OURS_FIRECRAWL` unset, no key on the Worker | Written in privacy s.6, shown only when `firecrawl` is true. **Needs a signed data processing agreement with a UK transfer safeguard first**: its [privacy policy](https://www.firecrawl.dev/privacy-policy) and [terms](https://www.firecrawl.dev/terms-of-service) (read 22/12/2026) offer neither, and it says data is stored in the United States. Privacy s.7 promises a safeguard for every provider abroad |
 | DataForSEO ("Searches that matter") | No: `OURS_SEARCH_REPORT` off, no account | Privacy s.2, s.6 |
 | PostHog (EU) | No: PR 141 unmerged, no key | PR 141 carries its own wording (s.2, s.3, s.6, s.8, s.11). When it merges, update this row and the analytics row below (141 rewrites s.11) |
 | Autumn (plans, trials, usage, checkout) | Not yet: comes with the move of billing to Autumn (plan of 20/12/2026); today's code accepts only a test key on a local backend | Privacy s.2 "Payments", s.6, s.8 (added 20/12/2026) |

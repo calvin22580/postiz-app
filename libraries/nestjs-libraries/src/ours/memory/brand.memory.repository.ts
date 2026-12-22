@@ -116,6 +116,24 @@ export class BrandMemoryRepository {
     }
   }
 
+  // Business learning: every lesson the owner has had a say in, also starting
+  // lessons their own posts went against until they were dropped.
+  decided(orgId: string) {
+    return this._ours.model.oursBrandMemory.findMany({
+      where: {
+        organizationId: orgId,
+        OR: [
+          { offAt: { not: null } },
+          { source: { not: 'website' }, status: { not: 'retired' } },
+          { source: 'website', evidence: { isEmpty: false } },
+          { source: 'website', against: { isEmpty: false } },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { lesson: true, status: true, offAt: true },
+    });
+  }
+
   // Business learning: the starting lessons, in place of the ones from an
   // earlier read that no owner action has touched yet.
   async saveStartingLessons(orgId: string, lessons: StartingLesson[]) {

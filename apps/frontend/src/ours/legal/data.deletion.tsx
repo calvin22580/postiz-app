@@ -74,6 +74,12 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <List>
           <li>your account details and preferences;</li>
           <li>your business profile and the website text it was built from;</li>
+          {facts.businessLearning && (
+            <li>
+              the facts we learned about your business, the list of pages we
+              read, and any posts you pasted in;
+            </li>
+          )}
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
           <li>
             the access tokens, account details, post links and statistics we

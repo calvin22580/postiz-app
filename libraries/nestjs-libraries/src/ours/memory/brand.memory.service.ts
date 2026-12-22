@@ -119,14 +119,8 @@ export class BrandMemoryService {
   // Business learning: lessons the owner has already decided on. Theirs win
   // over anything a website shows.
   async settled(orgId: string) {
-    const [lessons, switchedOff] = await Promise.all([
-      this._brandMemoryRepository.lessons(orgId),
-      this._brandMemoryRepository.switchedOff(orgId),
-    ]);
-    return [
-      ...lessons.filter((l) => l.source !== 'website').map((l) => ({ lesson: l.lesson, off: false })),
-      ...switchedOff.map((l) => ({ lesson: l.lesson, off: true })),
-    ];
+    const lessons = await this._brandMemoryRepository.decided(orgId);
+    return lessons.map((l) => ({ lesson: l.lesson, off: !!l.offAt || l.status === 'retired' }));
   }
 
   // Business learning: how the business already sounds, in use until the

@@ -93,8 +93,10 @@ const StartForm: FC<{ data: LearningOn; again?: boolean; onStarted?: () => void 
   if (left <= 0) {
     return (
       <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="learning-none-left">
-        You’ve used all the website reads included in your plan
-        {resetsOn ? `. More from ${formatDate(resetsOn)}` : ''}. See{' '}
+        {limit
+          ? `You’ve used all the website reads included in your plan.${resetsOn ? ` More from ${formatDate(resetsOn)}.` : ''}`
+          : 'Reading your website isn’t part of your plan, but you can still tell us about your business yourself.'}{' '}
+        See{' '}
         <Link href="/plan" className="underline">
           Plan and usage
         </Link>

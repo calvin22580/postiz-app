@@ -89,8 +89,9 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
         <List>
           <li>
             Drafts are written with the help of AI and are labelled as such.
-            We base them only on your business profile: what your website says
-            and what you tell us. We do not ask the AI to invent prices,
+            We base them only on your business profile
+            {facts.businessLearning && ' and the facts you confirm'}: what
+            your website says and what you tell us. We do not ask the AI to invent prices,
             offers, reviews, qualifications or other claims about your
             business.
           </li>

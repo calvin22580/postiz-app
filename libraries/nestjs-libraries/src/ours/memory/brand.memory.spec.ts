@@ -578,6 +578,53 @@ describe('"What we\'ve learned" (E5)', () => {
   });
 });
 
+// Business learning: how the business already sounds, before there are any
+// owner actions to learn from.
+describe('starting lessons from the owner’s website', () => {
+  const start = (over: Partial<Lesson> = {}) =>
+    lesson({ path: '/memories/voice/start-short.md', lesson: 'Keep sentences short and plain.', source: 'website', evidence: [], ...over });
+
+  it('is in use from the first week, until the owner’s own actions go against it', () => {
+    expect(lessonStatus(start())).toBe('active');
+    expect(brandBrief([start()])).toBe('How posts should sound:\n- Keep sentences short and plain.');
+    expect(lessonStatus(start({ against: ['aaaa1111'] }))).toBe('tentative');
+    expect(brandBrief([start({ against: ['aaaa1111'] })])).toBe('');
+    expect(lessonStatus(start({ against: ['aaaa1111', 'bbbb2222'] }))).toBe('retired');
+    expect(lessonStatus(start({ evidence: ['cccc3333'], against: ['aaaa1111'] }))).toBe('active');
+  });
+
+  it('can be answered by the keeper with owner actions, but not reworded without them', () => {
+    const w = new MemoryWorkspace([start()], [], known);
+    w.create('/memories/voice/start-short.md', file('Keep sentences short and plain.', '', 'aaaa1111'));
+    expect(w.changes().saved).toEqual([expect.objectContaining({ source: 'website', evidence: [], against: ['aaaa1111'] })]);
+    expect(refused(() => w.create('/memories/voice/start-short.md', file('Use long, flowing storytelling.', '')))).toMatch(/evidence/i);
+    w.create('/memories/voice/start-short.md', file('Use long, flowing storytelling.', 'aaaa1111, bbbb2222'));
+    expect(w.changes().saved).toEqual([expect.objectContaining({ source: 'keeper', lesson: 'Use long, flowing storytelling.' })]);
+  });
+
+  it('never suggests again what the owner has already decided', async () => {
+    const repo = {
+      decided: vi.fn(async () => [
+        { lesson: 'Never use exclamation marks.', status: 'active', offAt: null as Date | null },
+        { lesson: 'Open with a question.', status: 'active', offAt: new Date() },
+        { lesson: 'Keep sentences short and plain.', status: 'retired', offAt: null as Date | null },
+      ]),
+      saveStartingLessons: vi.fn(async () => undefined),
+    };
+    const service = new BrandMemoryService(repo as never, {} as never);
+    expect(await service.settled('org-1')).toEqual([
+      { lesson: 'Never use exclamation marks.', off: false },
+      { lesson: 'Open with a question.', off: true },
+      { lesson: 'Keep sentences short and plain.', off: true },
+    ]);
+    const found = ['Open posts with a question.', 'Keep sentences short and plain, like speech.', 'Call customers neighbours.'].map(
+      (text) => ({ folder: 'voice' as const, lesson: text, examples: [{ quote: 'a' }, { quote: 'b' }] })
+    );
+    expect(await service.startWith('org-1', found)).toBe(1);
+    expect(repo.saveStartingLessons).toHaveBeenCalledWith('org-1', [found[2]]);
+  });
+});
+
 describe('the brief in the writer and Checker', () => {
   const facts = [{ id: 'f1', field: 'name', value: 'Nim Café' }] as never[];
 
