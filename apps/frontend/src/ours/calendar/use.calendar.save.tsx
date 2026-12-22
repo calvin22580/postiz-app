@@ -9,6 +9,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { holdUntilReloaded } from './calendar.hold';
 import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
@@ -52,7 +53,15 @@ export function useCalendarSave(
     uncertain: new Set<string>(), changed: new Set<string>(),
   }).current;
   const previous = useRef<{ type: Action; choices: Map<string, Action> } | null>(null);
-  const refresh = () => { if (edit.active && !temporary) mutate(); };
+  // OURS (2026-12-22): a save gives the post a new group, so until the
+  // calendar reloads, its cards show a copy the server would refuse. They are
+  // held until then, also once this editor closes (QA R14-003).
+  const holdOpened = () => holdUntilReloaded(loaded.map(p => p.posts[0]?.id), 'moving');
+  const refresh = () => {
+    if (!edit.active || temporary) return;
+    holdOpened();
+    mutate();
+  };
   const [notice, setNotice] = useState('');
   const snapshot = useRef('');
   const controls = JSON.stringify(options);
@@ -228,6 +237,8 @@ export function useCalendarSave(
       return false;
     }
     edit.finished = true;
+    // The editor reloads the calendar as it closes.
+    holdOpened();
     return true;
   }
 

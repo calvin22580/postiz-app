@@ -1,5 +1,5 @@
 // OURS (2026-12-17): DELETE can lose to dispatch or lose its reply after commit.
-import { holdCards } from './calendar.move';
+import { holdCards, holdUntilReloaded } from './calendar.hold';
 type Target = { group?: string; id?: string };
 type Request = (path: string, options: RequestInit) => Promise<Response>;
 type Translate = (key: string, fallback: string) => string;
@@ -27,13 +27,18 @@ export async function deleteCalendarPosts(
 ) {
   // The dashboard can consume a response without settling the fetch promise.
   // Stop waiting, never retry a possibly committed request.
-  // OURS (2026-12-22): the cards are held until then, so they can't be moved
-  // or deleted again meanwhile (QA R14-003).
+  // OURS (2026-12-22): the cards are held until then, and then until the
+  // calendar has reloaded, so a card the server has just deleted can't be
+  // moved, opened or deleted again meanwhile (QA R14-003).
+  const ids = targets.map(target => target.id);
   let timer: ReturnType<typeof setTimeout>;
-  const outcomes = await holdCards(targets.map(target => target.id), 'deleting', () => Promise.race([
+  const outcomes = await holdCards(ids, 'deleting', () => Promise.race([
     Promise.all(targets.map(target => remove(fetch, target))),
     new Promise<Outcome[]>(resolve => { timer = setTimeout(() => resolve(['unknown']), 15000); }),
-  ]).finally(() => clearTimeout(timer)));
+  ]).finally(() => {
+    clearTimeout(timer);
+    holdUntilReloaded(ids, 'deleting');
+  }));
   const confirmed = outcomes.length > 0 && outcomes.every(outcome => outcome === 'deleted');
   // OURS (2026-12-22): say what happened, in the owner's words (QA R12-006).
   if (!confirmed) {

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCalendarSave } from './use.calendar.save';
 import { Action, Loaded, Save, channelSaves } from './calendar.save';
+import { calendarReloading, cardHeld } from './calendar.hold';
 
 const request = vi.fn();
 const toast = vi.fn();
@@ -82,9 +83,12 @@ beforeEach(() => {
   integrations = named;
   listed = [];
 });
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals();
   cleanup();
+  // Lets go of calendar cards a test's save left held for the reload.
+  calendarReloading(Promise.resolve());
+  await new Promise(resolve => setTimeout(resolve, 0));
 });
 
 describe('Calendar retry', () => {
@@ -665,5 +669,45 @@ describe('stale editor copies', () => {
     expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
     expect(ui.result.current.pending('second')).toBe(false);
     expect(ui.refresh).toHaveBeenCalled();
+  });
+});
+
+// OURS (2026-12-22): every save gives the post a new group, so the calendar's
+// cards for it are held until the calendar has reloaded. Moving or deleting
+// them meanwhile would send the replaced copy, and be refused (QA R14-003).
+describe('Calendar cards after a save', () => {
+  it('holds the opened posts’ cards until the calendar has reloaded, after the editor closes', async () => {
+    const ui = editor();
+    request.mockResolvedValueOnce(success('first', 'second'));
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    expect(cardHeld('first-root')).toBe('moving');
+    expect(cardHeld('second-root')).toBe('moving');
+    ui.unmount();
+    let reloaded!: () => void;
+    calendarReloading(new Promise<void>(resolve => { reloaded = resolve; }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(cardHeld('first-root')).toBe('moving');
+    reloaded();
+    await vi.waitFor(() => expect(cardHeld('first-root')).toBeUndefined());
+    expect(cardHeld('second-root')).toBeUndefined();
+  });
+
+  it('holds them through the reload after a partial save too', async () => {
+    const ui = editor();
+    let reloaded!: () => void;
+    ui.refresh.mockImplementation(() => calendarReloading(new Promise<void>(resolve => { reloaded = resolve; })));
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(403));
+    expect(await ui.save()).toBe(false);
+    expect(ui.refresh).toHaveBeenCalledOnce();
+    expect(cardHeld('first-root')).toBe('moving');
+    reloaded();
+    await vi.waitFor(() => expect(cardHeld('first-root')).toBeUndefined());
+  });
+
+  it('holds no card for a post the chat has not saved yet', async () => {
+    const ui = editor({ integration: 'first', group: 'local', posts: [{ id: 'local' }] }, true);
+    request.mockResolvedValueOnce(success('first'));
+    expect(await ui.save({ ...input(), posts: [post('first')] }, () => 'schedule')).toBe(true);
+    expect(cardHeld('local')).toBeUndefined();
   });
 });
