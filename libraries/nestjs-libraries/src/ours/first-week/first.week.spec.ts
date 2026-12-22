@@ -101,7 +101,7 @@ describe('who gets it', () => {
     const { service, repository } = setup({ row: null, plan: trial({ status: 'none', trialEndsAt: null, periodEnd: null }) });
     const overview = await service.overview(org, true);
     expect(repository.enrol).toHaveBeenCalledWith(org);
-    expect(overview).toMatchObject({ on: true, active: true, steps: { trial: false, channel: false }, trial: { started: false, over: false } });
+    expect(overview).toMatchObject({ on: true, active: true, steps: { trial: false, channel: false }, trial: { over: false } });
   });
   it('refuses changes from a teammate and from outside the guided week', async () => {
     await expect(setup().service.dismiss(org, false)).rejects.toBeInstanceOf(ForbiddenException);
@@ -160,8 +160,8 @@ describe('what counts as done', () => {
     expect(await setup({ posts: [failed, post()] }).service.overview(org, true)).toMatchObject({ post: { state: 'waiting' } });
   });
   it('knows a cancelled trial from one that is over', async () => {
-    expect(await setup({ plan: trial({ status: 'canceling' }) }).service.overview(org, true)).toMatchObject({ trial: { over: false } });
-    expect(await setup({ plan: trial({ status: 'canceling', periodEnd: at(-1) }) }).service.overview(org, true)).toMatchObject({ trial: { over: true } });
+    expect(await setup({ plan: trial({ status: 'canceling' }) }).service.overview(org, true)).toMatchObject({ steps: { trial: true }, trial: { over: false } });
+    expect(await setup({ plan: trial({ status: 'canceling', periodEnd: at(-1) }) }).service.overview(org, true)).toMatchObject({ steps: { trial: false }, trial: { over: true } });
   });
 });
 

@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { FirstWeek, useFirstWeek, useFirstWeekActions } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 
-const focusRing = 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2';
+const focusRing = 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 focus-visible:ring-offset-newBgColorInner';
 
 // One question, a few answers to tap and room for a line of text. Skipping it
 // is an answer too: it never comes back.
@@ -87,7 +87,7 @@ export const FirstWeekPrompt: FC = () => {
       {data.active && path !== '/first-week' && (
         <Link
           href="/first-week" data-testid="first-week-prompt"
-          className="me-auto text-[13px] text-newTextColor underline underline-offset-4"
+          className={clsx('me-auto rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
         >
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>

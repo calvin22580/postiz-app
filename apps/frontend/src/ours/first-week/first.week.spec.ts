@@ -23,7 +23,7 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
 }));
 
 const overview = (over = {}) => ({
-  on: true, organizationId: 'org-1', active: true, dismissed: false, trial: { started: true, over: false },
+  on: true, organizationId: 'org-1', active: true, dismissed: false, trial: { over: false },
   steps: { trial: true, channel: true, post: false, published: false, week: false },
   channels: [], post: null, days: 0, daysNeeded: 3, reminders: { on: false, ask: false, wording: '' }, question: null, ...over,
 });

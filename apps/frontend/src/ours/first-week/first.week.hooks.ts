@@ -21,7 +21,8 @@ export interface FirstWeek {
   // still shown in the menu and under other screens
   active: boolean;
   dismissed: boolean;
-  trial: { started: boolean; over: boolean };
+  // over: it ended, or the plan did, so step one is open again
+  trial: { over: boolean };
   steps: { trial: boolean; channel: boolean; post: boolean; published: boolean; week: boolean };
   channels: FirstWeekChannel[];
   post: { state: 'published' | 'waiting' | 'failed'; at: string; url: string | null; channel: string } | null;

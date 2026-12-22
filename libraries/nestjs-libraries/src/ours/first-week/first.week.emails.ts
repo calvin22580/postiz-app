@@ -48,17 +48,17 @@ export const welcomeEmail = (trialEndsAt: Date) => ({
 
 const REMINDERS = {
   channel: {
-    subject: 'Your first post is waiting for a channel',
+    subject: 'Next step: connect your first channel',
     html: 'You asked us to remind you about your first post. The next step is connecting a channel, which takes a few minutes. The page shows what you need for each one before you start.',
     button: 'Connect a channel',
   },
   post: {
-    subject: 'Your channel is ready for its first post',
+    subject: 'Next step: write your first post',
     html: 'You asked us to remind you about your first post. Your channel is connected, so the next step is writing it. There are starter posts to fill in if you’re not sure what to say.',
     button: 'Write your first post',
   },
   failed: {
-    subject: 'Your first post still needs a look',
+    subject: 'Your first post didn’t go out',
     html: 'You asked us to remind you about your first post. The last one you scheduled didn’t go out. The page shows what to check before you schedule it again.',
     button: 'See what to check',
   },

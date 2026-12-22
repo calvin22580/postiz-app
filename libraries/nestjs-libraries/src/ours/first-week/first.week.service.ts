@@ -126,15 +126,16 @@ export class FirstWeekService {
     const week = isOwner ? await this.current(orgId, now) : null;
     if (!week) return { on: false as const };
     const { row } = week;
+    const started = !!row.startedAt && !week.over;
     return {
       on: true as const,
       organizationId: orgId,
       // shown in the menu and under other screens until it's done or put away
       active: !row.dismissedAt && !(row.publishedAt && row.weekAt),
       dismissed: !!row.dismissedAt,
-      trial: { started: !!row.startedAt && !week.over, over: !!row.startedAt && week.over },
+      trial: { over: !!row.startedAt && week.over },
       steps: {
-        trial: !!row.startedAt, channel: !!row.channelAt, post: !!row.scheduledAt, published: !!row.publishedAt, week: !!row.weekAt,
+        trial: started, channel: !!row.channelAt, post: !!row.scheduledAt, published: !!row.publishedAt, week: !!row.weekAt,
       },
       channels: week.channels,
       post: week.post,

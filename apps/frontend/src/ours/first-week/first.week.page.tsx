@@ -25,14 +25,14 @@ import {
 } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
 
-const focusRing = 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2';
-export const primaryButton = clsx(
+const focusRing = 'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 focus-visible:ring-offset-newBgColorInner';
+const primaryButton = clsx(
   'inline-flex min-h-[44px] items-center justify-center rounded-full bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
 );
-export const plainButton = clsx(
+const plainButton = clsx(
   'inline-flex min-h-[44px] items-center justify-center rounded-full border-[2px] border-newBorder px-[20px] text-[15px] font-[600] hover:bg-newBgLineColor disabled:opacity-60', focusRing
 );
-const textLink = 'underline underline-offset-4';
+const textLink = clsx('rounded-[4px] underline underline-offset-4', focusRing);
 
 // Opens in a new tab, so nobody loses their place.
 const HelpLink: FC<{ href: string; children: ReactNode }> = ({ href, children }) => (
@@ -113,6 +113,7 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
   const channel = offered?.find((c) => c.identifier === picked);
   const needs = channel && CHANNEL_NEEDS[channel.identifier];
   const unfinished = week.channels.find((c) => c.state === 'unfinished');
+  const lapsed = week.channels.find((c) => c.state === 'reconnect');
 
   return (
     <>
@@ -122,6 +123,12 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
           <Link href={`/first-week?added=${unfinished.identifier}&continue=${unfinished.id}`} className={textLink}>
             Finish choosing
           </Link>
+        </Notice>
+      )}
+      {lapsed && (
+        <Notice tone="attention" testId="first-week-lapsed">
+          {lapsed.name} needs you to sign in again. <Link href="/launches" className={textLink}>Open your calendar</Link> and choose
+          it in the channel list.
         </Notice>
       )}
       <p className="text-[15px] leading-[1.6]">
@@ -240,9 +247,9 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved
 
   if (!ready.length) {
     return (
-      <Notice tone="attention">
-        Your channel needs reconnecting before you can post. <Link href="/launches" className={textLink}>Open your calendar</Link> and
-        choose the channel to sign in again.
+      <Notice tone="attention" testId="first-week-no-channel">
+        None of your channels can take a post at the moment. <Link href="/launches" className={textLink}>Open your calendar</Link> to
+        sign in to one again, turn one back on or add another.
       </Notice>
     );
   }
@@ -376,15 +383,14 @@ const Reminders: FC<{ week: FirstWeek }> = ({ week }) => {
 const Steps: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved }) => {
   const { steps } = week;
   const ready = week.channels.find((c: FirstWeekChannel) => c.state === 'ready');
-  const plan = steps.trial && !week.trial.over;
-  const next = !plan ? 1 : !steps.channel ? 2 : !steps.post ? 3 : !steps.published ? 4 : 5;
+  const next = !steps.trial ? 1 : !steps.channel ? 2 : !steps.post ? 3 : !steps.published ? 4 : 5;
   const out = week.post?.state === 'published' ? week.post : null;
   return (
     <ol className="flex flex-col gap-[12px]">
-      <Step number={1} title="Start your free trial" done={plan} open={next === 1}>
+      <Step number={1} title={week.trial.over ? 'Choose a plan' : 'Start your free trial'} done={steps.trial} open={next === 1}>
         <p className="text-[15px] leading-[1.6]">
           {week.trial.over
-            ? 'You don’t have a plan at the moment, so new posts are paused.'
+            ? 'You don’t have a plan at the moment. You need one to schedule posts.'
             : 'You need a plan before you can connect a channel or schedule a post.'}
         </p>
         <Link href="/plan" className={clsx(primaryButton, 'self-start')}>Open Plan and usage</Link>
@@ -407,8 +413,8 @@ const Steps: FC<{ week: FirstWeek; onSaved: () => void }> = ({ week, onSaved }) 
         ) : <PostStep week={week} />}
       </Step>
       <Step
-        number={5} title="Plan the rest of your week" done={steps.week} open={plan && steps.post && !steps.week}
-        summary={plan && steps.post && !steps.week ? `${week.days} of ${week.daysNeeded} days have a post` : undefined}
+        number={5} title="Plan the rest of your week" done={steps.week} open={steps.trial && steps.post && !steps.week}
+        summary={steps.trial && steps.post && !steps.week ? `${week.days} of ${week.daysNeeded} days have a post` : undefined}
       >
         <p className="text-[15px] leading-[1.6]">
           Posts on {week.daysNeeded} different days make a full first week. Write them in one sitting and they go out on their own.
@@ -474,7 +480,7 @@ export const FirstWeekPage: FC = () => {
         <>
           {arrived?.problem && !week.steps.channel && (
             <Notice tone="attention" testId="first-week-problem">
-              Your channel wasn’t connected. Check the list under your channel below, then try again.{' '}
+              Your channel wasn’t connected. Choose it below to see what it needs, then try again.{' '}
               <HelpLink href="/help.html">Help with connecting</HelpLink>
             </Notice>
           )}
