@@ -44,7 +44,8 @@ export class CaptionsController {
     return { organizationId: org.id, ...(await this._captionService.getChannels(org.id)) };
   }
 
-  // approving creates a post, so it counts towards the plan's monthly posts
+  // approving creates a post, so it counts towards the plan's monthly posts.
+  // Only the version of the post the owner saw is approved (QA R11-003).
   @Post('/:id/approve')
   @CheckPolicies([AuthorizationActions.Create, Sections.POSTS_PER_MONTH])
   approve(
@@ -52,7 +53,7 @@ export class CaptionsController {
     @Param('id') id: string,
     @Body() body: ApproveCaptionDto
   ) {
-    return this._captionService.approve(org.id, id, body.integrationId, body.choice);
+    return this._captionService.approve(org.id, id, body.integrationId, body.choice, body.version, body.batch);
   }
 
   // a preview of the caption's graphic, drawn from the current profile and

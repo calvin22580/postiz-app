@@ -9,7 +9,15 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { approvedState, type ApprovedState, type Caption, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
+import {
+  approvedState,
+  type ApprovedState,
+  type Caption,
+  type CaptionWeek,
+  CHANGED_SINCE_SEEN_ONE,
+  isChangedSinceSeen,
+} from '@gitroom/frontend/ours/captions/captions.hooks';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { CaptionGraphic } from '@gitroom/frontend/ours/graphics/caption.graphic';
@@ -132,6 +140,7 @@ export const CaptionCard: FC<{
   brandVersion, latestCopy, onChanged,
 }) => {
   const fetch = useFetch();
+  const t = useT();
   const [chosenMode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState<null | 'approve' | 'save' | 'rewrite' | 'reject' | 'restore' | 'reason' | 'previous'>(null);
   const [error, setError] = useState<string | null>(null);
@@ -296,6 +305,12 @@ export const CaptionCard: FC<{
     try {
       const res = await fetch(`/ours/captions/${caption.id}/${path}`, init);
       if (!res.ok) {
+        // QA R11-003: the post changed in another tab. Show the latest version.
+        if (await isChangedSinceSeen(res)) {
+          await onChanged();
+          setError(t('ours_caption_changed_since_seen', CHANGED_SINCE_SEEN_ONE));
+          return false;
+        }
         setError((await readError(res)) || fallback);
         return false;
       }
@@ -316,7 +331,12 @@ export const CaptionCard: FC<{
       'approve',
       {
         method: 'POST',
-        body: JSON.stringify({ integrationId: destination?.channelId, choice: destination?.choice }),
+        // only the version shown here is approved
+        body: JSON.stringify({
+          integrationId: destination?.channelId,
+          choice: destination?.choice,
+          version: caption.version,
+        }),
       },
       'We couldn’t approve this post. Please try again.'
     );

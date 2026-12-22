@@ -293,6 +293,7 @@ function features() {
     id: 'draft', weekId: week.id, status: 'PENDING_APPROVAL', platform: 'facebook',
     theme: 'Introducing the business', text: 'Hello', facts: [] as never[], scheduledFor: new Date('2099-01-01'),
     rewriteCount: 0, title: 'Original', description: 'About us', body: 'Welcome.',
+    updatedAt: new Date('2026-12-20T09:00:00.000Z'),
   };
   const store = {
     latestWeek: vi.fn().mockResolvedValue(null), claimWeek: vi.fn().mockResolvedValue(week),
@@ -318,7 +319,7 @@ function features() {
   );
   const blog = new BlogPostService(store as never, profiles as never, null, plans, signals as never, memory as never);
   const settled = () => provider.settle.mock.calls.map(([hold, action]) => [(hold as { serial: number }).serial, action]);
-  return { ...app, captions, blog, store, week, performance, signals, posts, calendar, settled, facts: factsFromProfile(fields) };
+  return { ...app, captions, blog, store, week, draft, performance, signals, posts, calendar, settled, facts: factsFromProfile(fields) };
 }
 
 describe('Autumn holds at feature commit boundaries', () => {
@@ -433,16 +434,16 @@ describe('Autumn holds at feature commit boundaries', () => {
   });
 
   it('does not refund or reopen a saved approved caption if follow-up work or linking fails', async () => {
-    const { captions, posts, store, calendar, settled } = features();
+    const { captions, posts, store, calendar, settled, draft } = features();
     posts.createPost.mockRejectedValueOnce(new Error('before save'));
-    await expect(captions.approve(org, 'draft', 'sbx')).rejects.toMatchObject({ status: 400 });
+    await expect(captions.approve(org, 'draft', 'sbx', undefined, draft.updatedAt.toISOString())).rejects.toMatchObject({ status: 400 });
     calendar.save.mockResolvedValue({ posts: [{ id: 'saved' }] });
     posts.createPost.mockImplementationOnce(async (_org, body, _method, _keep, save) => {
       await save(body.posts[0], vi.fn());
       throw new Error('after save');
     });
     store.setPostId.mockRejectedValueOnce(new Error('link failed'));
-    await captions.approve(org, 'draft', 'sbx');
+    await captions.approve(org, 'draft', 'sbx', undefined, draft.updatedAt.toISOString());
     expect(store.releaseApproval).toHaveBeenCalledTimes(1);
     expect(store.setPostId).toHaveBeenCalledWith(org, 'draft', 'saved', null);
     expect(settled()).toEqual([[1, 'release'], [2, 'confirm']]);

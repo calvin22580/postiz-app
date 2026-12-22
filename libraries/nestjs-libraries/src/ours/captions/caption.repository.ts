@@ -44,6 +44,9 @@ const DRAFT_SELECT = {
   previousText: true,
   previousFacts: true,
   previousEditedAt: true,
+  // QA R11-003: the version the screen shows, so an approval can say which
+  // one the owner saw
+  updatedAt: true,
 } satisfies Prisma.OursCaptionDraftSelect;
 
 export type StoredCaptionWeek = Prisma.OursCaptionWeekGetPayload<{
@@ -95,6 +98,14 @@ export class CaptionRepository {
     return this._draft.model.oursCaptionDraft.findFirst({
       where: { organizationId: orgId, id },
       select: DRAFT_SELECT,
+    });
+  }
+
+  // QA R11-003: where the posts of an "Approve all" stand now
+  getVersions(orgId: string, ids: string[]) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, id: { in: ids } },
+      select: { id: true, status: true, updatedAt: true },
     });
   }
 
@@ -239,14 +250,16 @@ export class CaptionRepository {
 
   // Only one approval can win: the update matches a draft still waiting, with
   // the text the post is built from (an edit or rewrite in between makes the
-  // claim fail rather than schedule the old wording).
-  async claimForApproval(orgId: string, id: string, integrationId: string, text: string) {
+  // claim fail rather than schedule the old wording), at the version the
+  // owner saw (QA R11-003: any change since, in another tab, fails it too).
+  async claimForApproval(orgId: string, id: string, integrationId: string, text: string, updatedAt: Date) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
         organizationId: orgId,
         id,
         status: OursCaptionStatus.PENDING_APPROVAL,
         text,
+        updatedAt,
       },
       data: {
         status: OursCaptionStatus.APPROVED,

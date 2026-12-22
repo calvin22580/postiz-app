@@ -72,7 +72,7 @@ test('disconnecting a channel and deleting the account erase the data', async ({
     const { channels } = await (await page.request.get(`${BACKEND}/ours/captions/channels`, { headers })).json();
     const approve = await page.request.post(`${BACKEND}/ours/captions/${week.captions[0].id}/approve`, {
       headers,
-      data: { integrationId: channels[0].id },
+      data: { integrationId: channels[0].id, version: week.captions[0].version },
     });
     expect(approve.ok(), await approve.text()).toBeTruthy();
 

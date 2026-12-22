@@ -107,6 +107,20 @@ const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
+// QA R11-003: a post's version, as the screen shows it and an approval sends
+// it back. Any change to the post (an edit, a rewrite, its graphic) makes a
+// new one.
+export const captionVersion = (d: { updatedAt: Date }) => d.updatedAt.toISOString();
+// A post as the owner saw it, from an "Approve all"
+export interface SeenCaption {
+  id: string;
+  version: string;
+}
+const CHANGED_SINCE_SEEN =
+  'A post changed after you opened this page, so nothing was approved. Check the latest version before approving it.';
+// changedSinceSeen tells the screen to reload the posts and say why
+const changedSinceSeen = () =>
+  new HttpException({ statusCode: 409, message: CHANGED_SINCE_SEEN, changedSinceSeen: true }, 409);
 
 export const captionWriterName = (): CaptionWriter['name'] =>
   process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo';
@@ -507,7 +521,17 @@ export class CaptionService {
 
   // choice: what the owner picked from the channel's own list, for platforms
   // that need one (a Discord channel, a Pinterest board)
-  async approve(orgId: string, draftId: string, integrationId: string, choice?: string) {
+  // version: the post's version the owner saw (QA R11-003). batch: in an
+  // "Approve all", the posts still to be approved after this one, as the
+  // owner saw them. If any of them has changed, nothing is approved.
+  async approve(
+    orgId: string,
+    draftId: string,
+    integrationId: string,
+    choice: string | undefined,
+    version: string,
+    batch: SeenCaption[] = []
+  ) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
       throw new HttpException('Caption not found', 404);
@@ -517,6 +541,27 @@ export class CaptionService {
     }
     if (draft.status !== OursCaptionStatus.PENDING_APPROVAL) {
       throw new HttpException('This caption is already approved.', 400);
+    }
+    if (!version || version !== captionVersion(draft)) {
+      throw changedSinceSeen();
+    }
+    const others = batch.filter((seen) => seen.id !== draftId);
+    if (others.length) {
+      const now = new Map(
+        (await this._captionRepository.getVersions(orgId, others.map((seen) => seen.id))).map((d) => [d.id, d])
+      );
+      if (
+        others.some((seen) => {
+          const current = now.get(seen.id);
+          return (
+            !current ||
+            current.status !== OursCaptionStatus.PENDING_APPROVAL ||
+            captionVersion(current) !== seen.version
+          );
+        })
+      ) {
+        throw changedSinceSeen();
+      }
     }
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
@@ -560,7 +605,8 @@ export class CaptionService {
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
     let claimed: boolean;
     try {
-      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text);
+      // the version checked above, in the write itself: a change since fails it
+      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text, draft.updatedAt);
     } catch (error) {
       if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
       throw error;
@@ -1060,6 +1106,8 @@ export class CaptionService {
       minLeadMs: MIN_LEAD_MS,
       captions: drafts.map((d) => ({
         id: d.id,
+        // QA R11-003: sent back with an approval, so only this version is approved
+        version: captionVersion(d),
         platform: d.platform,
         scheduledFor: d.scheduledFor,
         theme: d.theme,

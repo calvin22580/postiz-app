@@ -9,6 +9,10 @@ import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
 
 const serverFetch = vi.hoisted(() => vi.fn());
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
+// the English text (the app's translations load asynchronously)
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, text: string) => text,
+}));
 // the graphic loads its own preview from the server; it isn't part of this
 vi.mock('@gitroom/frontend/ours/graphics/caption.graphic', () => ({
   CaptionGraphic: () => createElement('div', { 'data-testid': 'graphic' }),
@@ -29,6 +33,7 @@ const NEW_TEXT = 'A new version 🍞\nwith different words.';
 
 const caption = (over: Partial<Caption> = {}): Caption => ({
   id: 'caption-1',
+  version: '2026-12-12T09:00:00.000Z',
   platform: 'facebook',
   scheduledFor: '2026-12-14T08:30:00.000Z',
   theme: 'Weekend bakes',

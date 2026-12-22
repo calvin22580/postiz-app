@@ -115,9 +115,13 @@ test('edit, rewrite, reject and approve all on the review screen', async ({ page
     await expect(cards).toHaveCount(12);
 
     // a rejected post can't be approved, even by calling the API directly
+    const current = await week();
     const sneaky = await page.request.post(`${BACKEND}/ours/captions/${rejectedId}/approve`, {
       headers: { auth, 'content-type': 'application/json' },
-      data: { integrationId: (await week()).captions[0].channelId || 'x' },
+      data: {
+        integrationId: current.captions[0].channelId || 'x',
+        version: current.captions.find((c: any) => c.id === rejectedId)?.version,
+      },
     });
     expect(sneaky.status()).toBe(400);
     await page.screenshot({ path: 'test-results/review-before-approve.png', fullPage: true });

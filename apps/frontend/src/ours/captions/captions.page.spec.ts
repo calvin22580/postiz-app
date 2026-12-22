@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mocks.serverFetch }));
+// the English text (the app's translations load asynchronously)
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, text: string) => text,
+}));
 vi.mock('@gitroom/frontend/ours/captions/captions.hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@gitroom/frontend/ours/captions/captions.hooks')>();
   return {
@@ -64,6 +68,7 @@ const setClipboard = (clipboard: unknown) => Object.defineProperty(navigator, 'c
 
 const makeCaption = (id: string, platform: Caption['platform'], day: string, over: Partial<Caption> = {}): Caption => ({
   id,
+  version: `${id}@2026-12-12T09:00:00.000Z`,
   platform,
   scheduledFor: `${day}T12:30:00.000Z`,
   theme: 'Spotlight: Sourdough loaves',
