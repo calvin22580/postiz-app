@@ -13,7 +13,7 @@ import { BadRequestException } from '@nestjs/common';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
-import { partlyLive, platformName, POST_WORKFLOW, sendOutcome } from './send.outcome';
+import { isOurWorkflow, partlyLive, platformName, sendOutcome } from './send.outcome';
 import { LostAnswer, neverSent, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
@@ -246,7 +246,7 @@ export async function sendOnce<T extends Outcome>(
   const context = Context.current();
   const { workflowExecution: { workflowId, runId }, workflowType } = context.info;
   const { identifier, sending } = provider;
-  const patient = workflowType === POST_WORKFLOW;
+  const patient = isOurWorkflow(workflowType);
   // The frozen workflows know neither: they would repeat it at once, five
   // times, and then say it may have been sent. bad_body stops them.
   const report = (failure: any) => !patient && ['busy', 'withdrawn'].includes(sendOutcome(failure)!)

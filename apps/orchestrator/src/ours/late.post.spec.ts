@@ -13,7 +13,7 @@ import { missedMessage, POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/pub
 import { sendStore } from '@gitroom/nestjs-libraries/ours/publishing/send.test.store';
 import { nameThePost, runNotice } from './delivery.notice';
 import { recordRunFailure } from './failed.comment';
-import { holdBackForgotten, leaveUnsent } from './late.post';
+import { holdBackForgotten, keepSearching, leaveUnsent } from './late.post';
 
 const HOUR = 60 * 60 * 1000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR);
@@ -103,6 +103,28 @@ it('the hourly search tells the owner about a post it can no longer reach, once'
     ['Your post didn’t go out', expect.stringContaining('held it back')],
     ['Check your post', expect.stringContaining('may already be live')],
   ]);
+});
+
+describe('the hourly search', () => {
+  it('goes on after a post it can’t handle', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const rows = ['bad', 'good'].map(id => post({ id, publishDate: ago(72), updatedAt: ago(72), integration: { providerIdentifier: 'example' } }));
+    db.post.findMany = async () => rows;
+    posts.changeState.mockRejectedValueOnce(new Error('unexpected'));
+    await holdBackForgotten(db as any, posts as any, notifications as any);
+    expect(posts.changeState.mock.calls.map(([id]) => id)).toEqual(['bad', 'good']);
+  });
+
+  it('is tried three times in an outage, and never ends', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const search = vi.fn().mockRejectedValue(new Error('database unavailable'));
+    for (const attempt of [1, 2]) {
+      Object.assign(activity.info, { attempt: attempt });
+      await expect(keepSearching(search)).rejects.toThrow('database unavailable');
+    }
+    Object.assign(activity.info, { attempt: 3 });
+    await expect(keepSearching(search)).resolves.toBeUndefined();
+  });
 });
 
 describe('a notice', () => {

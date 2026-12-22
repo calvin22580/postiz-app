@@ -311,12 +311,15 @@ export async function oursPostWorkflowV1({
         if (type === 'refresh_token') {
           const signedIn = refreshes++ < 3 && (await refreshed(failure('refused')));
           if (signedIn) continue;
-          // turned away before anything was published
-          if (finishing && !partly) return { ...failure('refused'), message: RECONNECT };
-          return {
-            ...UNCONFIRMED,
-            message: partly ? partlyLive(integration.providerIdentifier, 'the channel needs to be reconnected') : UNCHECKED,
-          };
+          if (signedIn === false) {
+            // turned away before anything was published
+            if (finishing && !partly) return { ...failure('refused'), message: RECONNECT };
+            return {
+              ...UNCONFIRMED,
+              message: partly ? partlyLive(integration.providerIdentifier, 'the channel needs to be reconnected') : UNCHECKED,
+            };
+          }
+          // the new sign-in couldn't be asked for: that is on our side
         }
         // Busy, or down for a while. A worker that stopped halfway ends up here
         // too: the record then says whether the platform had been asked.
@@ -473,11 +476,10 @@ export async function oursPostWorkflowV1({
   };
 
   if (isFailure(live)) {
-    const carryOn = async () => {
-      await report(live);
-      await repeatNext(live.failed === 'skipped' ? misses : misses + 1);
-    };
-    await Promise.race([carryOn(), savedAgain()]);
+    // Stored and told first. Until then the post still reads as waiting, and
+    // the hourly search may have woken this run while it was sending.
+    await report(live);
+    await Promise.race([repeatNext(live.failed === 'skipped' ? misses : misses + 1), savedAgain()]);
     return;
   }
 

@@ -7,7 +7,7 @@ import { WorkflowNotFoundError } from '@temporalio/client';
 import { TypedSearchAttributes } from '@temporalio/common';
 import type { TemporalService } from 'nestjs-temporal-core';
 import { organizationId as organizationIdSearchParam, postId as postIdSearchParam } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
-import { POST_WORKFLOW } from './send.outcome';
+import { isOurWorkflow, POST_WORKFLOW } from './send.outcome';
 
 type PostRun = { taskQueue: string; postId: string; organizationId: string };
 type Runs = Pick<TemporalService, 'client'>;
@@ -37,7 +37,7 @@ async function wakeRun(temporal: Runs, { taskQueue, postId, organizationId }: Po
     if (err instanceof WorkflowNotFoundError) return undefined;
     throw err;
   });
-  if (current?.status.name === 'RUNNING' && current.type !== POST_WORKFLOW) await run.terminate();
+  if (current?.status.name === 'RUNNING' && !isOurWorkflow(current.type)) await run.terminate();
   await workflow.signalWithStart(POST_WORKFLOW, {
     workflowId,
     taskQueue: 'main',

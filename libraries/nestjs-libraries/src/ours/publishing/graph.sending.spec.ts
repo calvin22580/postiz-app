@@ -9,9 +9,11 @@ const { activity, telegram, tumblr } = vi.hoisted(() => ({
 vi.mock('@temporalio/activity', async (original) => ({
   ...await original<typeof import('@temporalio/activity')>(), Context: { current: () => activity },
 }));
+vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: async () => {} }));
 vi.mock('node-telegram-bot-api', () => ({ default: class { sendMediaGroup = telegram; } }));
 
 import { BlueskyProvider } from '@gitroom/nestjs-libraries/integrations/social/bluesky.provider';
+import { InstagramProvider } from '@gitroom/nestjs-libraries/integrations/social/instagram.provider';
 import { LinkedinPageProvider } from '@gitroom/nestjs-libraries/integrations/social/linkedin.page.provider';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { TiktokProvider } from '@gitroom/nestjs-libraries/integrations/social/tiktok.provider';
@@ -135,6 +137,26 @@ describe('Telegram', () => {
       message: expect.stringContaining('Some of this is already live on Telegram'), details: [{ outcome: 'unconfirmed' }],
     });
   });
+});
+
+it.each([
+  ['can’t be asked', () => Response.json({ error: { code: 2, message: 'unavailable' } }, { status: 503 }), 'unconfirmed'],
+  ['knows it isn’t live', () => Response.json({ status_code: 'FINISHED' }), undefined],
+])('looks up an unclear Instagram post, and when Instagram %s says so', async (_, status, outcome) => {
+  const provider = new InstagramProvider();
+  const post = { id: 'root', organizationId: 'org', deletedAt: null as null, state: 'QUEUE', group: 'g', publishDate: new Date(0), updatedAt: new Date(0) };
+  const web = vi.fn(async (url: string) => (url.includes('/media_publish')
+    ? Response.json({ error: { code: -1, error_subcode: 2207032, message: 'x' } }, { status: 400 }) : status()));
+  vi.stubGlobal('fetch', web);
+  try {
+    const failure = await sendOnce(sendStore([post]) as any, provider, 'org', 'finish', undefined, () =>
+      provider.finalizePost('token', { type: 'graph.facebook.com', postType: 'single', containers: ['c'] } as any, { internalId: '17' } as any)
+    ).catch((err) => err);
+    expect(failure.details[0].outcome).toBe(outcome);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(web.mock.calls.filter(([url]) => url.includes('/media_publish'))).toHaveLength(1);
 });
 
 it.each([[429, 'busy'], [400, undefined], [502, undefined]])('knows whether Bluesky created the post after a %s', async (status, outcome) => {

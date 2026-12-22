@@ -12,7 +12,7 @@ import {
   plainPageSettings, unheldPage,
 } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent';
 import { activePage, lockGrant, ownerWhere, requireValidity } from '@gitroom/nestjs-libraries/ours/publishing/facebook.authority';
-import { POST_WORKFLOW, sendOutcome } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import { isOurWorkflow, sendOutcome } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { NotSentYet } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
 import { dispatching } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { sendPageRequest } from './facebook.feed';
@@ -24,7 +24,7 @@ const dispatchMarginMs = 30_000;
 // against. V113 (upstream v2.30.0) adds post notes and stops comments on a
 // post with no platform ID. V112 stays for runs already in flight. Ours
 // (2026-12-22) calls the same activity with the same single post.
-const reviewedWorkflows = ['postWorkflowV112', 'postWorkflowV113', POST_WORKFLOW];
+const reviewedWorkflows = ['postWorkflowV112', 'postWorkflowV113'];
 
 // `asked`: Facebook may have published it (post.send.ts).
 function hold(asked = false): never {
@@ -109,7 +109,7 @@ export async function publishPage(
     if (!pilot || !intent || !intent.grantId || !token ||
         pilot.integrationId !== integrationId || pilot.pageId !== pageId ||
         intent.ownerId !== pilot.ownerId || intent.integrationId !== integrationId || intent.pageId !== pageId ||
-        !reviewedWorkflows.includes(workflowType) || workflowId !== 'post_' + postId || !runId ||
+        !(isOurWorkflow(workflowType) || reviewedWorkflows.includes(workflowType)) || workflowId !== 'post_' + postId || !runId ||
         posts.length !== 1 || mapped.length !== 1 || item.id !== postId ||
         post.creationMethod !== 'WEB' || post.intervalInDays !== null ||
         !post.group || post.group !== intent.postGroup ||

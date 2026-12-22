@@ -444,7 +444,9 @@ missing without a word. Our code for this sits in
   clear "too busy" is, by the workflow. Reads and uploads keep upstream's
   retries. A provider without `sending` is claimed when it is called. Add
   `sending` when switching on a platform. `starts` is for a platform where that
-  request only starts the post, so a refusal after it is believed.
+  request only starts the post, so a refusal after it is believed. YouTube
+  needs its own rule before it is switched on: an upload that was cut off can
+  be resumed, but now ends with "it may already be live".
 - **Posts in several parts** (stories, albums, threads in one call). Once a
   part is live, a failure of the rest says so, and never that the post didn't go
   out. A provider without `sending` calls `partSent()` after each part.

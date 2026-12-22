@@ -1,5 +1,6 @@
 import { checkInstagramPublishError, publishedWithoutMediaId, unconfirmedPublish } from '@gitroom/nestjs-libraries/ours/instagram/instagram.recovery'; // OURS (2026-12-16): confirmed publication without an identifiable post
 import { instagramSending } from '@gitroom/nestjs-libraries/ours/publishing/graph.sending'; // OURS (2026-12-22): never publish twice
+import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22)
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -753,6 +754,7 @@ export class InstagramProvider
     try {
       status = await this.igContainerStatus(containerId, checkToken, type);
     } catch (e) {
+      if (!(e instanceof BadBody)) throw new LostAnswer(this.identifier); // OURS (2026-12-22): it couldn't be asked, so it may be live
       status = 'probe failed';
     }
     console.log(

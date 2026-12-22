@@ -1,8 +1,12 @@
 // OURS (2026-12-22): what the workflow, the activities and the calendar all
 // need to know about a send. No imports: the workflow bundle loads this file.
+// Our frozen workflows replay it: a text may change, but nothing they decide by
+// (sendOutcome, partIsLive, LATE_MS).
 
 // The workflow every new run uses. Runs already on postWorkflowV113 finish there.
 export const POST_WORKFLOW = 'oursPostWorkflowV1';
+// Any version of it: runs on an earlier one of ours finish there too.
+export const isOurWorkflow = (type?: string) => /^oursPostWorkflowV\d+$/.test(type || '');
 
 // - unconfirmed: the platform may have published it. Never sent again by us.
 // - busy: the platform didn't take it. Safe to try again later.

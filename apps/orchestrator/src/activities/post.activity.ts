@@ -4,7 +4,7 @@ import { skippedCommentId } from '../ours/unlinked.post'; // OURS (2026-12-16): 
 import { requireOrdinaryDelivery } from '../ours/facebook.publish';
 import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
-import { holdBackForgotten, leaveUnsent, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
+import { holdBackForgotten, keepSearching, leaveUnsent, skipBadPost, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
 import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
 import { recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent
@@ -130,9 +130,11 @@ export class PostActivity {
 
   @ActivityMethod()
   async searchForMissingThreeHoursPosts() {
+    return keepSearching(async () => { // OURS (2026-12-22): the search itself never ends
     await holdBackForgotten(this.publishDb, this._postService, this._notificationService); // OURS (2026-12-22): never sent, and nobody was told
     const list = [...await this._postService.searchForMissingThreeHoursPosts(), ...await waitingRepeats(this.publishDb)]; // OURS (2026-12-22): repeats older than the search
     for (const post of list) {
+      try { // OURS (2026-12-22): one bad post never stops the others
       // the list can be long, the post may have been published since it was loaded
       const current = await this._postService.getPostState(post.id);
       if (current?.state !== 'QUEUE') {
@@ -168,7 +170,9 @@ export class PostActivity {
             },
           ]),
         });
+      } catch (err) { skipBadPost(post.id, err); } // OURS (2026-12-22)
     }
+    }); // OURS (2026-12-22)
   }
 
   // true when it is the first post of its channel with a note

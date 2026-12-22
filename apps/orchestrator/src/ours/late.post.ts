@@ -8,7 +8,7 @@ import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/pos
 import type { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { lastSend, movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
-import { LATE_MS, missedMessage, POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import { isOurWorkflow, LATE_MS, missedMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { withdrawn } from './withdrawn.post';
 import { nameThePost } from './delivery.notice';
 
@@ -35,7 +35,7 @@ async function holdBack(
 
 const carriesOn = () => {
   try {
-    return Context.current().info.workflowType === POST_WORKFLOW;
+    return isOurWorkflow(Context.current().info.workflowType);
   } catch {
     return false;
   }
@@ -51,6 +51,15 @@ export async function leaveUnsent(db: PrismaClient, posts: PostsService, notific
   await holdBack(posts, notifications, root);
   return true;
 }
+
+// The hourly search ends for good when it fails three times
+// (missingPostWorkflow), so an outage or one bad post must never do that.
+export const keepSearching = (search: () => Promise<void>) => search().catch((err) => {
+  if (Context.current().info.attempt < 3) throw err;
+  console.error(`The hourly search for missing posts failed: ${err?.message}`);
+});
+export const skipBadPost = (postId: string, err: any) =>
+  console.error(`The hourly search could not handle post ${postId}: ${err?.message}`);
 
 // A repeating post keeps its first date, so the hourly search, which reaches
 // back two days, can't see one whose run was lost. Its new run waits for the
@@ -81,11 +90,15 @@ export async function holdBackForgotten(db: PrismaClient, posts: PostsService, n
     },
   });
   for (const root of forgotten.filter(missed)) {
-    const sent = await lastSend(db, root.organizationId, root.id);
-    if (sent?.state === 'SENT') await posts.updatePost(root.id, sent.releaseId || '', sent.releaseURL || '');
-    else if (!sent) await holdBack(posts, notifications, root);
-    else await holdBack(posts, notifications, root, [
-      'Check your post', new LostAnswer(root.integration.providerIdentifier).message, 'Could not confirm the post status',
-    ]);
+    try {
+      const sent = await lastSend(db, root.organizationId, root.id);
+      if (sent?.state === 'SENT') await posts.updatePost(root.id, sent.releaseId || '', sent.releaseURL || '');
+      else if (!sent) await holdBack(posts, notifications, root);
+      else await holdBack(posts, notifications, root, [
+        'Check your post', new LostAnswer(root.integration.providerIdentifier).message, 'Could not confirm the post status',
+      ]);
+    } catch (err) {
+      skipBadPost(root.id, err);
+    }
   }
 }

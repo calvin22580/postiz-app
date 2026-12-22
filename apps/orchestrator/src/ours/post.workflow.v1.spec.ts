@@ -401,6 +401,20 @@ describe('a platform that takes the media first', () => {
     expect(notices).toMatchObject([{ subject: 'Your post didn’t go out on Example (Bakery)', message: expect.stringContaining('needs to be reconnected') }]);
   });
 
+  it('is asked again when a new sign-in could not be asked for', async () => {
+    answers = [signedOut];
+    const { call } = flow;
+    let down = 1;
+    flow.call = async (name: string, args: any[], options: any) => {
+      if (name !== 'refreshTokenWithCause') return call(name, args, options);
+      if (down-- > 0) throw new ActivityFailure('failed', name, '1', RetryState.MAXIMUM_ATTEMPTS_REACHED, 'worker', undefined);
+      return { accessToken: 'new' };
+    };
+    await run();
+    expect(sent).toHaveLength(1);
+    expect(notices.map(({ type }) => type)).toEqual(['success']);
+  });
+
   it.each([['before', false], ['after', true]])('gets a post once when the worker stops %s it was asked', async (_, asked) => {
     const { call } = flow;
     let stops = 1;
@@ -479,6 +493,25 @@ it('calls the owner’s webhooks once, also when one doesn’t answer', async ()
   await run();
   expect(webhooks).toHaveBeenCalledTimes(1);
   expect(root.state).toBe('PUBLISHED');
+});
+
+// The hourly search wakes every waiting post, also one that is being sent. The
+// post still reads as waiting until its failure is stored.
+it.each([
+  ['refused', [refuse]], ['unclear', [lost]], ['signed out', [signedOut]], ['busy for too long', Array(7).fill(busy)], ['refused and repeats', [refuse]],
+])('tells the owner about a post that is %s, also when its run was woken while it was sending', async (what, first) => {
+  root.intervalInDays = what.includes('repeats') ? 1 : null;
+  answers = first.map((answer: () => unknown) => () => { flow.poke(); return answer(); });
+  const { call } = flow;
+  flow.call = async (name: string, args: any[], options: any) => {
+    // several reads before it writes
+    if (name === 'changeState') for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    return call(name, args, options);
+  };
+  await run();
+  expect(root.state).toBe('ERROR');
+  expect(notices).toMatchObject([{ type: 'fail' }]);
+  expect(flow.startChild).toHaveBeenCalledTimes(root.intervalInDays ? 1 : 0);
 });
 
 describe('comments', () => {

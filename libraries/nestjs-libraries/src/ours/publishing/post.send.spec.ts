@@ -144,6 +144,14 @@ describe('a platform that surely did not take the post', () => {
     expect(state()).toBe('PREPARING');
   });
 
+  it('is waited for by every version of our workflow', async () => {
+    web.mockImplementation(async () => new Response('', { status: 429 }));
+    for (const version of ['oursPostWorkflowV1', 'oursPostWorkflowV2']) {
+      start('run', version);
+      await expect(send()).rejects.toMatchObject({ type: 'platform_busy' });
+    }
+  });
+
   it('stops the frozen workflows, which would repeat at once', async () => {
     start('run', 'postWorkflowV113');
     web.mockImplementation(async () => new Response('', { status: 429 }));
