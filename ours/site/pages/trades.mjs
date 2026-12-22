@@ -201,7 +201,7 @@ export const trades = [
     faq: [
       ['Can I plan posts between jobs?', 'Yes. Write up a job while the details are fresh, then choose a time when you can take enquiries.'],
       ['Should I include a trade badge?', 'Check your registration is current and covers the work shown before using a scheme logo.'],
-      ['Can I post to my business Facebook Page?', 'Check Add Channel in your workspace. If available, connect the Page and select it in Calendar.'],
+      ['Can I post to my business Facebook Page?', 'Yes. In Calendar, connect your Page under Add Channel, then select it when you create a post.'],
     ],
   },
 
@@ -264,7 +264,7 @@ export const trades = [
     faq: [
       ['Do you replace the property portals?', 'No. Use the calendar to plan social posts alongside your listings. Link back to the full particulars.'],
       ['What if a property goes under offer?', 'Review any upcoming posts about that property and update or cancel them before they go out.'],
-      ['Can I plan for LinkedIn Pages?', 'LinkedIn Pages are on the way. Check Add Channel in your workspace before planning a post.'],
+      ['Can I plan for LinkedIn Pages?', 'Not yet. LinkedIn Pages are on the way. For now you can connect Facebook Pages, Instagram professional accounts, Tumblr blogs and Discord servers.'],
     ],
   },
 
@@ -330,7 +330,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['Is LinkedIn included?', 'LinkedIn Pages are on the way. Check Add Channel in your workspace for supported accounts.'],
+      ['Is LinkedIn included?', 'Not yet. LinkedIn Pages are on the way. For now you can connect Facebook Pages, Instagram professional accounts, Tumblr blogs and Discord servers.'],
       ['How can I keep a reminder general?', 'State who the deadline applies to and where to check the details. Keep individual tax questions private.'],
       ['Can I add my own news?', 'Yes. Put a change to your office hours in the calendar alongside your deadline reminders.'],
     ],
@@ -397,7 +397,7 @@ export const trades = [
     faq: [
       ['How should I describe our team?', 'Use the names and titles you’ve checked against the register. Check again if the team changes.'],
       ['Do I need clinical photos?', 'A text update on a Facebook Page can cover practice hours or what to bring to a first appointment.'],
-      ['Which accounts can I use?', 'Check Add Channel in your workspace. For Instagram, you need a professional account linked to a Facebook Page.'],
+      ['Which accounts can I use?', 'You can connect Facebook Pages, Instagram professional accounts linked to a Facebook Page, Tumblr blogs and Discord servers.'],
     ],
   },
 ];

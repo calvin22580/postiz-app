@@ -73,7 +73,7 @@ const APP_REVIEW_PLATFORMS =
 // Standard in ours/autumn and section 8 of the terms.
 const PRICE = '£29';
 const TRIAL_SHORT =
-  `14-day free trial, then ${PRICE} a month, charged automatically unless you cancel before the trial ends. You need a card to start.`;
+  `14-day free trial, then ${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
 const TRIAL_EXPIRY =
   `When your trial ends, we charge your card ${PRICE} automatically, then every month until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.`;
 const CLOSING_LINE = `${TRIAL_SHORT} Questions? Email ${COMPANY.email}.`;
@@ -233,7 +233,7 @@ const marketingHeader = (target, label, legalFrame = false) => {
       <a href="https://app.kanosena.com/auth/login">Log in</a>
       ${legalFrame
         ? `<a class="btn btn-butter btn-sm" href="${ACCESS_URL}"><span class="hide-xs">Request early access</span><span class="show-xs">Early access</span></a>`
-        : `<a class="btn btn-butter btn-sm" href="${TRIAL_URL}"><span class="hide-xs">Start free trial</span><span class="show-xs">Free trial</span></a>`}
+        : `<a class="btn btn-butter btn-sm" href="/#pricing">Free trial</a>`}
       <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
@@ -481,7 +481,7 @@ ${header}
         <p>Start with a date your customers care about and work backwards.</p>
       </div>
       <ul class="helps">
-        <li><b>Connect an account</b><span>Create your account, verify your email and start your free trial. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> first.</span></li>
+        <li><b>Connect an account</b><span>Verify your email, create your account and start your free trial. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> first.</span></li>
         <li><b>Write your post</b><span>Choose Create Post, select your connected account and write or paste your text. Include a picture for an Instagram feed post.</span></li>
         <li><b>Review the timing</b><span>Choose the date and local time. Leave enough time for customers to respond.</span></li>
         <li><b>Check the details</b><span>Review the post, account and time, then choose Add to Calendar. You can edit or cancel before the post goes out.</span></li>
@@ -569,7 +569,7 @@ ${header}
         <a class="btn btn-butter" href="#guides">Find your trade</a>
         <a class="btn btn-ghost" href="/#try">Try the calendar</a>
       </div>
-      <p class="small">Try the offline demo with fictional posts and no account. The app has a ${TRIAL_SHORT}</p>
+      <p class="small">Try the offline demo with fictional posts and no account. In the app: ${TRIAL_SHORT}</p>
     </div>
   </div>
 
@@ -706,7 +706,7 @@ function aboutPage() {
     <div class="wrap narrow prose">
       <h2>What we do</h2>
       <p>Kanosena helps UK small businesses plan social posts in a weekly calendar. In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Add to Calendar. You can change or cancel a scheduled post before it goes out.</p>
-      <p>Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel before the trial ends. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
+      <p>Every new business can start one 14-day free trial. You add a card to start and pay nothing during it. After that it’s ${PRICE} a month, charged automatically, unless you cancel on the Plan and usage page before the trial ends. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
     </div>
   </section>
 
@@ -746,9 +746,9 @@ function platformCard(p) {
   const sticker = p.review
     ? '<span class="stk wait">Limited until review</span>'
     : p.limitedAccess
-    ? '<span class="stk wait">Check access</span>'
+    ? '<span class="stk wait">Older accounts only</span>'
     : p.status === 'now'
-      ? '<span class="stk ok">Check workspace</span>'
+      ? '<span class="stk ok">Open to new accounts</span>'
       : '<span class="stk wait">On the way</span>';
   const when = p.status === 'now' ? ['What we see', 'What we do with it'] : ['What we will see', 'What we will do with it'];
   return `<li${p.icon ? ` id="${p.icon}"` : ''}>
@@ -790,8 +790,8 @@ function accountsPage() {
   <section id="earlier">
     <div class="wrap">
       <div class="section-head">
-        <h2>Available in some workspaces</h2>
-        <p>New Kanosena accounts can’t connect these yet. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
+        <h2>For some older accounts</h2>
+        <p>New Kanosena accounts can’t connect these. If your account is older, check Add Channel in your calendar to see which of them you can use. Where a platform is still reviewing our app, the card says what is limited until it finishes.</p>
       </div>
       <ul class="accts">
         ${earlier.map(platformCard).join('\n        ')}

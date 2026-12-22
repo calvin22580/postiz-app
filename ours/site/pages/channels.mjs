@@ -109,7 +109,7 @@ export function channelPage(platform, esc, accountsPath, trial) {
     body: `<section id="steps" class="wrap">
     <div class="section-head">
       <h2>${esc(guide)}</h2>
-      <p>New to Kanosena? <a href="${trial.url}">Start free trial</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
+      <p>New to Kanosena? <a href="/#pricing">See the price and free trial</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
     </div>
     <ol class="ideas" role="list">
       ${steps.map(([label, text]) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p></li>`).join('\n      ')}

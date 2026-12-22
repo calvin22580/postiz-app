@@ -30,7 +30,7 @@ it.each(channels)('shows an example and the requirements for %s before offering 
     '#steps', '/connected-accounts/#' + slug, '/?example=' + slug + '#try', '/#pricing',
     'https://app.kanosena.com/auth/login', 'https://app.kanosena.com/auth/trial',
   ]) expect(main.querySelector('a[href="' + target + '"]'), target).toBeTruthy();
-  expect(main.querySelector('.closing')?.textContent).toContain('£29 a month, charged automatically unless you cancel');
+  expect(main.querySelector('.closing')?.textContent).toMatch(/£29 a month, charged automatically unless you cancel on the Plan and usage page.*You need a card/);
   expect(main.querySelector('#steps')?.textContent).toMatch(/Add Channel[\s\S]*Connect [\s\S]*Create Post[\s\S]*Add to Calendar/);
   expect(main.querySelector('#draft')?.textContent).toContain('simulated calendar');
   expect(main.querySelector('#draft')?.textContent).toContain('edit or cancel');

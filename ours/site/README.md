@@ -23,8 +23,9 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   and `TRIAL_EXPIRY` in `build-pages.mjs`. They must match Standard in
   `ours/autumn/catalogue.ts` (a test compares the price, channels and trial
   length), the app's Plan and usage page and section 8 of the terms.
-  Any page with a button to the trial says on the same page that a card is
-  needed and that it charges £29 a month unless cancelled. Keep the `#pricing`
+  Every link to sign-up has the price, the automatic charge, the card and how
+  to cancel in the same section (a test checks). Other "free trial" links,
+  the header's included, go to `#pricing`, which says it all. Keep the `#pricing`
   link for visitors with bookmarks.
   Disabled channels count towards the five. New accounts can connect only the
   platforms in `trial.channel.service.ts`.

@@ -42,9 +42,7 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   expect(home.querySelector('#how a[href="/sample-week/"]')).toBeTruthy();
   expect(home.querySelector('.hero .small')?.textContent).toContain('without an account');
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
-  expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
-  expect(home.querySelector('header a.btn-butter .hide-xs')?.textContent).toBe('Start free trial');
-  expect(home.querySelector('header a.btn-butter .show-xs')?.textContent).toBe('Free trial');
+  expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe('/#pricing');
 
   const howText = home.querySelector('#how')!.textContent || '';
   expect(howText).toContain('Edit or cancel');
@@ -100,7 +98,7 @@ it('shows the price and channels Autumn sells', () => {
 
 it('connects a channel before composing the first post in the app', () => {
   const firstAnswer = html(read('index.html')).querySelector('.faq details p');
-  expect(firstAnswer?.textContent).toMatch(/verify your email.*free trial.*Add Channel.*Create Post.*Add to Calendar/);
+  expect(firstAnswer?.textContent).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*Create Post.*Add to Calendar/);
   expect(firstAnswer?.textContent).toMatch(/saved draft.*Schedule/);
   for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
     expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Add to Calendar/);
@@ -108,7 +106,7 @@ it('connects a channel before composing the first post in the app', () => {
   const guides = trades.map(({ slug }) => `social-media-for/${slug}/index.html`);
   for (const path of ['index.html', ...guides]) {
     const steps = html(read(path)).querySelectorAll('#how li');
-    expect(steps[0]?.textContent, path).toMatch(/verify your email.*free trial.*Add Channel.*connect/);
+    expect(steps[0]?.textContent, path).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*connect/);
     expect(steps[1]?.textContent, path).toContain('Create Post');
     expect(steps[steps.length - 1]?.textContent, path).toContain('Add to Calendar');
   }
@@ -132,9 +130,9 @@ it('offers the same trial on every marketing page, with its price, and no old pr
       expect(page.querySelector('#how')?.textContent, path).toContain('connect a supported account');
     }
     const headerCta = page.querySelector('header a.btn-butter');
-    expect(headerCta?.getAttribute('href'), path).toBe(TRIAL_URL);
-    expect(headerCta?.querySelector('.hide-xs')?.textContent, path).toBe('Start free trial');
-    expect(headerCta?.querySelector('.show-xs')?.textContent, path).toBe('Free trial');
+    // to the section with the price and how to cancel, never straight to sign-up
+    expect(headerCta?.getAttribute('href'), path).toBe('/#pricing');
+    expect(headerCta?.textContent, path).toBe('Free trial');
 
     const closing = page.querySelector('.closing');
     if (closing) expect(closing.textContent, path).toContain('support@kanosena.com');
@@ -142,15 +140,19 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     const emailLinks = Array.from(page.querySelectorAll('a[href^="mailto:"]'))
       .map((link) => link.getAttribute('href'));
     for (const link of emailLinks) expect(link, path).toBe('mailto:support@kanosena.com');
-    // every button to the trial says what it costs on the same page
-    const trialLinks = Array.from(page.querySelectorAll('main a[href*="/auth/trial"]'));
-    for (const link of trialLinks) expect(link.getAttribute('href'), path).toBe(TRIAL_URL);
-    if (trialLinks.length) {
-      expect(page.querySelector('main')?.textContent, path).toMatch(/£29 a month, charged automatically unless you cancel/);
+    // every link to sign-up says beside it what it costs, that it charges by
+    // itself, how to stop that and that a card is needed
+    for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"]'))) {
+      expect(link.getAttribute('href'), path).toBe(TRIAL_URL);
+      const beside = link.closest('section')?.textContent;
+      for (const fact of [`${TRIAL_DAYS}-day free trial`, `£${STANDARD_MONTHLY}`, 'automatically', 'a card', 'cancel', 'Plan and usage page']) {
+        expect(beside, path).toContain(fact);
+      }
     }
     expect(source, path).not.toMatch(
-      /by invitation|once invited|request early access|no card|needs? no card|no automatic charge|checkout is not open|sign up now|request (?:a|my|your own) sample|email us your web/i,
+      /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|won’t need a|not need a) (?:payment )?card|no automatic charge|charged? you automatically|3 channel|15 new posts|first checks your plan|checkout is not open|depends on your workspace|varies by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,
     );
+    expect(page.body.textContent, path).not.toMatch(/has a 14-day free trial, then/);
   }
 });
 
@@ -237,7 +239,7 @@ it('keeps five readable drafts, the trial and support email without JavaScript',
   expect(page.querySelector('#trial')!.textContent).toContain('support@kanosena.com');
   expect(page.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
   expect(page.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
-  expect(page.querySelector('header a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
+  expect(page.querySelector('header a.btn-butter')?.getAttribute('href')).toBe('/#pricing');
   expect(page.querySelector('form')).toBeNull();
   expect(page.querySelectorAll('#drafts article:not([hidden]) p')).toHaveLength(5);
   expect(page.querySelector('script[src="./week.js"][defer]')).toBeTruthy();
@@ -296,7 +298,7 @@ describe('sample week', () => {
     expect(document.activeElement).toBe(get('summary'));
     expect(get('kept').textContent).toBe('Monday' + own);
     expect(get('kept').querySelector('b')).toBeNull();
-    expect(document.querySelector('#results a')?.getAttribute('href')).toBe(TRIAL_URL);
+    expect(document.querySelector('#results a')?.getAttribute('href')).toBe('#trial');
     expect(document.querySelector('#trial a.btn-butter')?.getAttribute('href')).toBe(TRIAL_URL);
     for (const link of Array.from(document.querySelectorAll<HTMLAnchorElement>('a[href]'))) {
       expect(link.getAttribute('href')).not.toContain('Example only');
