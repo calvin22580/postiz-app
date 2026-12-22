@@ -234,7 +234,7 @@ describe('CalendarService with Autumn', () => {
       createPost: vi.fn(async (_org: string, body: { posts: unknown[] }, _m: unknown, _f: unknown, each: (p: unknown, w: unknown) => unknown) =>
         Promise.all(body.posts.map((p) => each(p, vi.fn())))),
       changeDate: vi.fn(async (_o: string, _i: string, _d: string, _a: string, each: (p: unknown, w: unknown) => unknown) =>
-        each({ id: 'p1', state: 'ERROR', parentPostId: null, integrationId: 'c1', creationMethod: 'WEB' }, vi.fn())),
+        each({ id: 'p1', state: 'ERROR', parentPostId: null, integrationId: 'c1', creationMethod: 'WEB', integration: { disabled: false } }, vi.fn())),
     };
     const calendar = {
       existing: vi.fn().mockResolvedValue(new Map()), assertUnsaved: vi.fn(), pages: vi.fn().mockResolvedValue(new Map()),
@@ -265,7 +265,7 @@ describe('CalendarService with Autumn', () => {
   it('counts a published post given a new date, and not a retry of a failed one or a move of a queued one', async () => {
     const { service, calendar, plans, posts } = make();
     const stored = (state: string) => async (_o: string, _i: string, _d: string, _a: string, each: (p: unknown, w: unknown) => unknown) =>
-      each({ id: 'p1', state, parentPostId: null, integrationId: 'c1', creationMethod: 'WEB' }, vi.fn());
+      each({ id: 'p1', state, parentPostId: null, integrationId: 'c1', creationMethod: 'WEB', integration: { disabled: false } }, vi.fn());
     posts.changeDate.mockImplementationOnce(stored('PUBLISHED'));
     await service.changeDate(org, 'p1', '2026-12-23T10:00:00', 'schedule');
     expect(calendar.save.mock.calls[0][7]).toBe(ticket.track);

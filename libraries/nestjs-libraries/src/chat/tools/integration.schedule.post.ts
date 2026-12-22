@@ -1,4 +1,5 @@
 import { assistantReviewLink } from '@gitroom/nestjs-libraries/ours/connector/connector.review'; // OURS (2026-12-15): signed-in review only
+import { channelDisabledMessage, channelLabel } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability'; // OURS (2026-12-22): no schedule on a disabled channel (QA R12-003)
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
@@ -246,6 +247,7 @@ If validation fails, the result contains output.errors describing what to fix; t
           }
 
           if (platform.type !== 'draft') {
+            if (integrations[platform.integrationId]?.disabled) return { output: { errors: channelDisabledMessage(channelLabel(integrations[platform.integrationId])) } }; // OURS (2026-12-22): checked for every post before any is saved (QA R12-003)
             if (!validation.valid) {
               return {
                 output: {

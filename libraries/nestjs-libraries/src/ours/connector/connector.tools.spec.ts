@@ -203,3 +203,31 @@ describe('assistant draft inputs', () => {
     }
   });
 });
+
+// QA R12-003: with direct posting on, a batch with a channel disabled since
+// saved the first posts before the disabled one was refused
+describe('upstream schedule tool and a disabled channel', () => {
+  it('checks every post before saving any', async () => {
+    const integrations = {
+      getIntegrationById: vi.fn(async (_org: string, id: string) => ({
+        id, providerIdentifier: 'sandbox', name: 'Sandbox · Orb', customName: id === 'off' ? 'Orb' : null, disabled: id === 'off',
+      })),
+    };
+    const posts = {
+      validatePosts: vi.fn(async () => [{ valid: true, errors: true }]),
+      createPost: vi.fn(async () => [{ postId: 'post-1', integration: 'live' }]),
+    };
+    const tool = new IntegrationSchedulePostTool(posts as never, integrations as never).run();
+    const run = (type: string) => runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
+      tool.execute!({ socialPost: [{ ...post, integrationId: 'live', type }, { ...post, integrationId: 'off', type }] } as never,
+        { requestContext: new Map() } as never)
+    );
+    for (const type of ['schedule', 'now']) {
+      expect(await run(type)).toEqual({ output: { errors: expect.stringContaining('“Orb” is disabled') } });
+    }
+    expect(posts.createPost).not.toHaveBeenCalled();
+    // drafts are still saved on it
+    await run('draft');
+    expect(posts.createPost).toHaveBeenCalledTimes(2);
+  });
+});

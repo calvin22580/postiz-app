@@ -464,7 +464,7 @@ describe('Autumn holds at feature commit boundaries', () => {
     await expect(service.createPost(org, body as never)).rejects.toThrow('rolled back');
     expect(settled()).toEqual([[1, 'confirm'], [2, 'release'], [3, 'release']]);
     let state = 'PUBLISHED';
-    posts.changeDate.mockImplementation((_org, _id, _date, _action, save) => save({ state }, vi.fn()));
+    posts.changeDate.mockImplementation((_org, _id, _date, _action, save) => save({ state, integration: { disabled: false } }, vi.fn()));
     calendar.save.mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce(new Date());
     const retry = () => service.changeDate(org, 'post', '2099-08-01', 'schedule');
     await expect(retry()).rejects.toThrow('failed');
