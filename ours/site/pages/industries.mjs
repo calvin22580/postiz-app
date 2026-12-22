@@ -1,7 +1,7 @@
 // OURS (2026-12-22): the researched part of the trade guides: what we know about
 // how customers choose, where and how often to post, when to start for each
 // busy time in 2027, and posts to fill in. Keyed by the slug in trades.mjs.
-// build-pages.mjs puts these sections on each trade page that has an entry.
+// guide.mjs lays them out. Every guide in trades.mjs needs an entry here.
 //
 // Rules for this file (FORK_RULES.md, product rules):
 // - A [bracket] in a draft is a fact only the owner can give. Never fill one in.
@@ -13,11 +13,9 @@
 // - No real business is named as an example, and nothing is said about price or
 //   the trial here.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
-import { table } from './basics.mjs';
-
 export const INDUSTRIES_CHECKED = '22/12/2026';
 
-const ofcom = ['Online Nation 2026 (Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf'];
+export const ofcom = ['Online Nation 2026 (Ofcom)', 'https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf'];
 
 // Monthly UK Google search volumes, 2022 to 2025, from our own OpenSEO project (22/12/2026).
 // There is no public page to link to, so the site names it without a link.
@@ -135,7 +133,7 @@ export const industries = {
     ],
   },
   accountants: {
-    lead: 'We found no current UK survey we’d trust on how small businesses choose an accountant. So use posts to remind the clients you have, and to sound like a person to the people they send your way.',
+    lead: 'Use posts to remind the clients you have, and to sound like a person to the people they send your way. We found no current UK survey we’d trust on how small businesses choose an accountant.',
     facts: [
       ['November is when people look', 'UK Google searches for “accountant near me” are highest in November, dip in December, then are above average from January to March.', ownSearches],
       ['A new group starts in April 2027', 'Sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year must use Making Tax Digital for Income Tax from 06/04/2027. Many will have questions.', ['When to sign up for Making Tax Digital (GOV.UK)', 'https://www.gov.uk/guidance/check-when-to-sign-up-for-making-tax-digital-for-income-tax']],
@@ -190,7 +188,7 @@ export const industries = {
   },
 
   'independent-shops': {
-    lead: 'We found no reliable UK figure for how many shop sales start on social media. What we can show is when people look for gifts, and what growing shops spend time on.',
+    lead: 'Post ahead of the weeks when people look for gifts, and copy what growing shops spend time on. We found no reliable UK figure for how many shop sales start on social media.',
     facts: [
       ['Growing shops tell their story', 'In a 2026 survey of 650 independent retailers in England, Scotland and Wales, 39% of growing shops were putting effort into telling their brand’s story, against 20% of shrinking ones. That doesn’t prove one causes the other.', ['Voices of Retail 2026 (Faire and Spring Fair)', 'https://www.springfair.com/news/voices-retail-2026-high-street-refuses-stand-still']],
       ['Gift searches start early', 'UK Google searches for Mother’s Day gifts are already twice their average in February, then peak in March.', ownSearches],
@@ -247,7 +245,7 @@ export const industries = {
   },
 
   'gardeners-and-landscapers': {
-    lead: 'We found no UK survey on how people choose a gardener. For home trades in general, being recommended comes first, so help neighbours recognise your name.',
+    lead: 'For home trades in general, being recommended comes first, so help neighbours recognise your name. We found no UK survey on how people choose a gardener.',
     facts: [
       ['Recommendations lead for home trades', 'Citizens Advice asked 3,438 people who had used a trader. 36% were referred by someone they knew and 11% found one on social media.', ['Home repairs report 2026 (Citizens Advice)', 'https://assets.ctfassets.net/mfz4nbgura3g/2WtMrQD2Ys1imNe2OnsHBS/230d28ee70c9240be911fcd39411db25/Built_to_fail__How_the_home_repairs_market_is_failing_consumers_FINAL.pdf']],
       ['May is the busiest month to be found', 'UK Google searches for “gardener near me” are about twice their average in May, and lowest in December.', ownSearches],
@@ -275,7 +273,7 @@ export const industries = {
   },
 
   'pet-businesses': {
-    lead: 'We found no UK survey on how owners choose a groomer, walker or boarder. Our suggestion is to be easy to check, easy to book and clearly local.',
+    lead: 'Be easy to check, easy to book and clearly local. That’s our suggestion: we found no UK survey on how owners choose a groomer, walker or boarder.',
     facts: [
       ['Grooming is steady most of the year', 'UK Google searches for “dog groomer near me” change little from month to month. They’re highest in May and August and lowest in December.', ownSearches],
       ['Boarding searches peak in May', 'Searches for “dog boarding near me” are highest in May, before the summer holidays. Post your free dates in April.', ownSearches],
@@ -360,57 +358,3 @@ export const industries = {
     ],
   },
 };
-
-const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>');
-
-export const industryLinks = (slug) =>
-  industries[slug] ? [['How customers choose', '#customers'], ['Posts to fill in', '#fill-in']] : [];
-
-export function industrySections(slug, esc) {
-  const page = industries[slug];
-  if (!page) return '';
-  return `
-
-  <section id="customers">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>How customers <span class="hl">choose you</span></h2>
-        <p>${esc(page.lead)}</p>
-      </div>
-      <ul class="ideas">
-        ${page.facts.map(([h, p, [label, url]]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p>${url ? `<a class="src" href="${url}">${esc(label)}</a>` : `<span class="src">${esc(label)}</span>`}</li>`).join('\n        ')}
-      </ul>
-      <ul class="helps plan">
-        ${page.plan.map(([h, p]) => `<li><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('\n        ')}
-      </ul>
-      <p class="fine">Sources checked on ${INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>). We found no UK study that shows which posts bring in the most bookings, so keep a note of what works for you.</p>
-    </div>
-  </section>
-
-  <section id="start">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>When to <span class="hl">start posting</span></h2>
-        <p>People look before they book. Start a few weeks ahead of each busy time.</p>
-      </div>
-      ${table(esc, 'When to start posting in 2027', ['Busy time', 'Start posting', 'When', 'What to say'], page.dates.map(([busy, when, start, say]) => [busy, start, when, say]))}
-      <p class="fine">Our suggestions for 2027, guided by how UK Google searches rose and fell from 2022 to 2025. Your own diary is the better guide.</p>
-    </div>
-  </section>
-
-  <section id="fill-in">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Posts to <span class="hl">fill in</span></h2>
-        <p>Copy one and replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p>
-      </div>
-      <ul class="drafts">
-        ${page.drafts.map(([h, text, photo, when, check]) => `<li>
-          <h3>${esc(h)}</h3>
-          <blockquote class="example-post"><p>${blanks(esc, text)}</p></blockquote>
-          <dl><dt>Photo</dt><dd>${esc(photo)}</dd><dt>When</dt><dd>${esc(when)}</dd><dt>Check</dt><dd>${esc(check)}</dd></dl>
-        </li>`).join('\n        ')}
-      </ul>
-    </div>
-  </section>`;
-}

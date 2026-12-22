@@ -5,7 +5,8 @@ import { trades } from './trades.mjs';
 // `word` finishes the headline: "Schedule a month of social media posts for …".
 // A business with a guide takes its name, times and full wording from the example
 // week in trades.mjs, and its later weeks from the guide's ideas. The others say
-// so here. Banks, advisers and law firms have strict advertising rules, so their
+// so here. A guide that is not on the homepage needs nothing here: its example
+// posts can name a `photo` and its `alt` in trades.mjs. Banks, advisers and law firms have strict advertising rules, so their
 // posts never mention rates, returns, loans or the result of a case.
 const showcase = {
   'restaurants-and-cafes': {
@@ -220,18 +221,27 @@ const showcase = {
   },
 };
 
-export const businesses = Object.entries(showcase).map(([slug, { word, business, ideas, posts }]) => {
+const fromGuide = ({ slug, example, ideas }) => ({
+  slug,
+  business: example.label,
+  ideas: ideas.map(([heading]) => heading),
+  posts: example.cards.map(({ day, time, channel, cp, photo, alt }) => ({ day, time, channel, words: cp, photo, alt })),
+});
+
+export const businesses = Object.entries(showcase).map(([slug, { posts, ...own }]) => {
   const guide = trades.find(trade => trade.slug === slug);
+  const week = guide && fromGuide(guide);
   return {
     slug,
-    word,
     guide,
-    business: business ?? guide.example.label,
-    ideas: ideas ?? guide.ideas.map(([heading]) => heading),
-    posts: posts.map((post, i) => {
-      if (post.time) return { ...post, words: post.copy };
-      const { day, time, channel, cp } = guide.example.cards[i];
-      return { ...post, day, time, channel, words: cp };
-    }),
+    ...week,
+    ...own,
+    posts: posts.map((post, i) => ({ words: post.copy, ...week?.posts[i], ...post })),
   };
 });
+
+// Every example week: the homepage's, then the guides that are not on the homepage.
+export const exampleWeeks = [
+  ...businesses,
+  ...trades.filter(({ slug }) => !showcase[slug]).map(fromGuide),
+];

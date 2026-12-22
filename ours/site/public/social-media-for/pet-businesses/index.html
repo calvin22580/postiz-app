@@ -21,12 +21,13 @@
 <meta property="og:image:height" content="512">
 <meta property="og:image:alt" content="Kanosena">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#6B3BFF">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/marketing.css">
-<link rel="stylesheet" href="/guides.css">
+<link rel="stylesheet" href="/look.css">
+<link rel="stylesheet" href="/guide.css">
+<script defer src="/marketing.js"></script>
+<script defer src="/guide.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -61,7 +62,7 @@
     {
      "@type": "ListItem",
      "position": 2,
-     "name": "Social media for your trade",
+     "name": "Social media guides",
      "item": "https://kanosena.com/social-media-for/"
     },
     {
@@ -113,39 +114,23 @@
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
-      <a href="/#try">Try the calendar</a>
       <a href="/#how">How it works</a>
-      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
-      <div popover class="nav-panel" id="channels-menu">
-        <a href="/connected-accounts/">Channels overview</a>
-        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-      </div>
-      <a href="/social-media-for/">Guides by trade</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
-      <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
-        <a href="/#try">Try the calendar</a>
-        <a href="/#how">How it works</a>
-        <details><summary>Channels</summary>
-          <a href="/connected-accounts/">All accounts</a>
-          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-        </details>
-        <a href="/social-media-for/">Guides by trade</a>
-        <a href="/sample-week/">Sample week</a>
-        <a href="/#pricing">Price and trial</a>
-        <a href="/#questions">Questions</a>
-        <a href="/about/">About us</a>
+      <a href="/#how">How it works</a>
+      <a href="/#try">Try the calendar</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Price</a>
+      <a href="/#questions">Questions</a>
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
   </div>
 </header>
@@ -153,257 +138,187 @@
 <main id="main">
   <div class="hero">
     <div class="wrap">
-      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media for your trade</a></li><li><span aria-current="page">Dog groomers and pet businesses</span></li></ol></nav>
-      <div class="trade-intro">
-        <div>
-          <span class="eyebrow">UK trade guide</span>
-          <h1><span class="hl">Social media</span> for dog groomers and pet businesses</h1>
-          <p class="lede">People everywhere will like a dog photo. The ones who book live nearby, so name the town, the service and the next free slot.</p>
-          <div class="ctas">
-            <a class="btn btn-butter" href="/?example=pet-businesses#try">Try this week in the demo</a>
-            <a class="btn btn-ghost" href="#example">See example posts</a>
-          </div>
-          <p class="small">14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.</p>
+      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Dog groomers and pet businesses</span></li></ol></nav>
+      <h1>Social media for <em>dog groomers and pet businesses</em></h1>
+      <p class="lede">People everywhere will like a dog photo. The ones who book live nearby, so name the town, the service and the next free slot.</p>
+      <p class="start"><a class="btn" href="/?example=pet-businesses#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
+    </div>
+    <div class="posts" id="example">
+      <article>
+        <img class="photo" src="/photos/groom.webp" width="840" height="600" alt="A dog on a grooming table">
+        <div><p class="when"><span class="slot">Monday 09:00</span><img src="/platforms/facebook.png" width="22" height="22" alt="Facebook"></p><p class="copy">We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.</p></div>
+      </article>
+      <article>
+        <img class="photo" src="/photos/puppy.webp" width="840" height="600" alt="A puppy wrapped in a towel">
+        <div><p class="when"><span class="slot">Wednesday 12:30</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.</p></div>
+      </article>
+      <article>
+        <img class="photo" src="/photos/brush.webp" width="840" height="600" alt="A dog being brushed">
+        <div><p class="when"><span class="slot">Saturday 10:00</span><img src="/platforms/instagram.png" width="22" height="22" alt="Instagram"></p><p class="copy">Two minutes with a brush behind the ears each day helps to stop knots. If the coat is already matted, don’t cut it. Give us a call.</p></div>
+      </article>
+    </div>
+    <p class="note">Example dog groomer: a made-up business. Simulation only, nothing is scheduled.</p>
+  </div>
+
+  <div class="wrap guide">
+    <nav class="jump" aria-label="In this guide"><p>In this guide</p>
+      <a href="#short">In short</a>
+      <a href="#customers">How people choose</a>
+      <a href="#ideas">What to post</a>
+      <a href="#fill-in">Posts to copy</a>
+      <a href="#start">When to start</a>
+      <a href="#year">Your year</a>
+      <a href="#rules">Advertising rules</a>
+      <a href="#questions">Questions</a>
+    </nav>
+    <div>
+      <section id="short">
+        <h2>In short</h2>
+        <p>Be easy to check, easy to book and clearly local. That’s our suggestion: we found no UK survey on how owners choose a groomer, walker or boarder.</p>
+        <dl>
+          <div><dt>Where</dt><dd>Start with Facebook for local owners, and Instagram for finished grooms and days out. Keep your hours and phone number right on Google too.</dd></div>
+          <div><dt>How often</dt><dd>Three posts a week: two dogs, and one free slot or tip.</dd></div>
+        </dl>
+      </section>
+
+      <section id="customers">
+        <h2>How do people choose a dog groomer or pet business?</h2>
+        <ul class="findings">
+          <li><h3>Grooming is steady most of the year</h3><p>UK Google searches for “dog groomer near me” change little from month to month. They’re highest in May and August and lowest in December.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
+          <li><h3>Boarding searches peak in May</h3><p>Searches for “dog boarding near me” are highest in May, before the summer holidays. Post your free dates in April.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
+          <li><h3>January is for walkers</h3><p>Searches for dog walkers and puppy classes are highest in January.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
+        </ul>
+        <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>).</p>
+      </section>
+
+      <section id="ideas">
+        <h2>What should a dog groomer or pet business post?</h2>
+        <p class="intro">Posts that turn a nice photo into a local booking.</p>
+        <ul class="ideas">
+          <li><h3>Dog of the day</h3><p>A calm, happy dog, what you did, and your next free slot. Ask the owner first.</p></li>
+          <li><h3>Free slots</h3><p>The day, the time, the size of dog it suits and the price.</p></li>
+          <li><h3>First visits</h3><p>What happens, how long it takes and when you’d stop.</p></li>
+          <li><h3>Care between visits</h3><p>Brushing, paws and ears. Keep it general.</p></li>
+          <li><h3>Your certificates and cover</h3><p>What you hold and who insures you. Say exactly what each one is.</p></li>
+          <li><h3>Holiday dates</h3><p>Boarding places left and when trial stays are.</p></li>
+        </ul>
+      </section>
+
+      <section id="fill-in">
+        <h2>Posts to copy and fill in</h2>
+        <p class="intro">Replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p>
+        <ul class="drafts">
+          <li>
+            <h3>Dog of the day</h3>
+            <blockquote class="example-post"><p id="post-1" tabindex="-1">This is <mark>[dog’s name]</mark>, a <mark>[breed]</mark> from <mark>[town]</mark>. Today we did <mark>[what was done]</mark>. <mark>[One true detail about them]</mark>. Our next free slot is <mark>[day and time]</mark>.</p></blockquote>
+            <button data-copy="post-1" aria-label="Copy “Dog of the day”" hidden>Copy</button>
+            <dl><dt>Photo</dt><dd>The dog, relaxed</dd><dt>When</dt><dd>Any day</dd><dt>Check</dt><dd>Ask the owner first.</dd></dl>
+          </li>
+          <li>
+            <h3>A slot this week</h3>
+            <blockquote class="example-post"><p id="post-2" tabindex="-1"><mark>[Service]</mark> is free on <mark>[day]</mark> at <mark>[time]</mark>, for a <mark>[size]</mark> dog. It costs from <mark>[total price]</mark>. Message us with your dog’s breed and last groom.</p></blockquote>
+            <button data-copy="post-2" aria-label="Copy “A slot this week”" hidden>Copy</button>
+            <dl><dt>Photo</dt><dd>The empty table</dd><dt>When</dt><dd>The same week</dd><dt>Check</dt><dd>The “from” price must be one people really pay.</dd></dl>
+          </li>
+          <li>
+            <h3>A puppy’s first visit</h3>
+            <blockquote class="example-post"><p id="post-3" tabindex="-1">First visits here are short. We <mark>[step one]</mark>, <mark>[step two]</mark>, and stop if they’ve had enough. Come from about <mark>[age]</mark>, once your vet says it’s fine.</p></blockquote>
+            <button data-copy="post-3" aria-label="Copy “A puppy’s first visit”" hidden>Copy</button>
+            <dl><dt>Photo</dt><dd>A puppy on the table</dd><dt>When</dt><dd>January</dd><dt>Check</dt><dd>Describe your real routine.</dd></dl>
+          </li>
+          <li>
+            <h3>Check who you’re leaving them with</h3>
+            <blockquote class="example-post"><p id="post-4" tabindex="-1">We hold <mark>[certificate]</mark>, we’re insured for <mark>[amount]</mark> and our licence is <mark>[name and number, if you need one]</mark>. Ask anyone you use for the same.</p></blockquote>
+            <button data-copy="post-4" aria-label="Copy “Check who you’re leaving them with”" hidden>Copy</button>
+            <dl><dt>Photo</dt><dd>Your certificate on the wall</dd><dt>When</dt><dd>Every couple of months</dd><dt>Check</dt><dd>It must all be current. Don’t suggest you hold a licence that doesn’t exist.</dd></dl>
+          </li>
+          <li>
+            <h3>Holiday dates</h3>
+            <blockquote class="example-post"><p id="post-5" tabindex="-1">We have <mark>[number]</mark> boarding places left for <mark>[dates]</mark>. New dogs need <mark>[trial stay or visit]</mark> first, and the next dates for that are <mark>[dates]</mark>.</p></blockquote>
+            <button data-copy="post-5" aria-label="Copy “Holiday dates”" hidden>Copy</button>
+            <dl><dt>Photo</dt><dd>Where they sleep</dd><dt>When</dt><dd>April</dd><dt>Check</dt><dd>Stay within your licence limit.</dd></dl>
+          </li>
+          <li>
+            <h3>Between visits</h3>
+            <blockquote class="example-post"><p id="post-6" tabindex="-1">Two minutes with a <mark>[brush]</mark> on <mark>[area]</mark> helps to stop knots. Start at <mark>[place]</mark>. If the coat is already matted, don’t cut it. Call us on <mark>[number]</mark>.</p></blockquote>
+            <button data-copy="post-6" aria-label="Copy “Between visits”" hidden>Copy</button>
+            <dl><dt>Photo</dt><dd>Your hands, brushing</dd><dt>When</dt><dd>Any week</dd><dt>Check</dt><dd>General tips only. No claims to treat skin or anxiety.</dd></dl>
+          </li>
+        </ul>
+        <p id="copied" role="status"></p>
+      </section>
+
+      <section id="start">
+        <h2>When should a dog groomer or pet business start posting?</h2>
+        <p class="intro">Start a few weeks ahead of each busy time, while people are still deciding.</p>
+        <table class="dates" role="table"><caption>When to start posting in 2027</caption>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Busy time</th><th role="columnheader" scope="col">Start posting</th><th role="columnheader" scope="col">What to say</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th role="rowheader" scope="row">New puppies <span>January</span></th><td role="cell" data-label="Start posting">Late December</td><td role="cell" data-label="What to say">First visits and puppy classes</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Dog walking <span>January</span></th><td role="cell" data-label="Start posting">27 December</td><td role="cell" data-label="What to say">Areas, days and free places</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Summer boarding <span>July and August</span></th><td role="cell" data-label="Start posting">Mid April</td><td role="cell" data-label="What to say">Dates left and how a trial stay works</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Warm weather coats <span>May to August</span></th><td role="cell" data-label="Start posting">Late April</td><td role="cell" data-label="What to say">Brushing, paws and ears</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Fireworks <span>Late October and early November</span></th><td role="cell" data-label="Start posting">Early October</td><td role="cell" data-label="What to say">Walk early, and speak to your vet if they struggle</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Christmas <span>December 2027</span></th><td role="cell" data-label="Start posting">Early November</td><td role="cell" data-label="What to say">Last grooming dates</td></tr>
+          </tbody>
+        </table>
+        <p class="fine">Our suggestions for 2027, guided by how UK Google searches rose and fell from 2022 to 2025. Your own diary is the better guide.</p>
+      </section>
+
+      <section id="year">
+        <h2>Your year at a glance</h2>
+        <dl class="rows">
+          <div><dt>January</dt><dd>New puppies, and owners looking for a walker.</dd></div>
+          <div><dt>April and May</dt><dd>Boarding for the summer holidays.</dd></div>
+          <div><dt>June to August</dt><dd>Warm weather, coats and paws. Fewer walks in the heat.</dd></div>
+          <div><dt>October and November</dt><dd>Fireworks and darker evenings.</dd></div>
+          <div><dt>December</dt><dd>Last grooming dates, and Christmas boarding.</dd></div>
+        </dl>
+        <p class="more"><a href="/guides/uk-social-media-calendar/">Download the UK social media calendar for 2027</a></p>
+      </section>
+
+      <section id="rules">
+        <h2>Advertising rules for dog groomers and pet businesses</h2>
+        <p class="intro">A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p>
+        <ul class="rows">
+          <li><h3>Show your licence number</h3><div><p>In England most businesses that board dogs, at home or in kennels, or look after them by day need a council licence. The licence holder’s name and licence number must be clearly shown on any website you use for it. We suggest putting them on your social pages too. Other nations have their own rules.</p><a class="src" href="https://www.gov.uk/government/publications/animal-activities-licensing-guidance-for-local-authorities">Licensing guidance for animal activities (GOV.UK)</a></div></li>
+          <li><h3>Never show an animal in distress</h3><div><p>Animals in adverts must be well looked after and not harmed or distressed. Don’t post anything that could lead people to copy something unsafe.</p><a class="src" href="https://www.asa.org.uk/advice-online/animals.html">Animals (ASA)</a></div></li>
+          <li><h3>Don’t claim to treat a condition</h3><div><p>Saying a product treats a skin problem or anxiety is a medicinal claim, and you can’t make one for an unlicensed product even if you have evidence. Send people to their vet.</p><a class="src" href="https://www.asa.org.uk/advice-online/animals.html">Animals (ASA)</a></div></li>
+          <li><h3>Ask the owner, and hide the details</h3><div><p>Leave out surnames, addresses, name tags and the times and places you walk.</p></div></li>
+        </ul>
+        <p class="fine">General information, checked on 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p>
+      </section>
+
+      <section id="questions">
+        <h2>Questions</h2>
+        <div class="faq">
+          <details><summary>Do I need permission to post a dog?</summary><p>Ask the owner. A tick box on your booking form works, as long as they can say no.</p></details>
+          <details><summary>What if the slot goes?</summary><p>Cancel the post if it hasn’t gone out, or take it down if it has.</p></details>
+          <details><summary>How do I reach local owners?</summary><p>Name the town or area in the words. In local Facebook groups, post by hand and follow the group’s rules.</p></details>
         </div>
-        <svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#pet-businesses"/></svg>
-      </div>
-      <nav class="jump" aria-label="In this guide"><a href="#ideas">Post ideas</a>
-        <a href="#customers">How customers choose</a>
-        <a href="#fill-in">Posts to fill in</a>
-        <a href="#year">Key dates</a>
-        <a href="#rules">Rules</a>
-        <a href="#example">Example week</a>
-        <a href="#questions">Questions</a></nav>
+        <p class="more">New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="/guides/schedule-facebook-and-instagram-posts/">schedule with Meta’s free tools</a>.</p>
+      </section>
+
+      <section id="other-trades">
+        <h2>More guides</h2>
+        <ul class="guides">
+          <li><a href="/social-media-for/dental-practices/">Dental practices</a></li>
+          <li><a href="/social-media-for/restaurants-and-cafes/">Restaurants, cafés and pubs</a></li>
+          <li><a href="/social-media-for/hair-and-beauty-salons/">Hair and beauty salons</a></li>
+          <li><a href="/social-media-for/tradespeople/">Plumbers, electricians and builders</a></li>
+          <li><a href="/social-media-for/estate-agents/">Estate and letting agents</a></li>
+          <li><a href="/social-media-for/">All guides</a></li>
+        </ul>
+      </section>
     </div>
   </div>
 
-  <section id="ideas">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>What’s worth <span class="hl">posting</span></h2>
-        <p>Posts that turn a nice photo into a local booking.</p>
-      </div>
-      <ul class="ideas">
-        <li><h3>Dog of the day</h3><p>A calm, happy dog, what you did, and your next free slot. Ask the owner first.</p></li>
-        <li><h3>Free slots</h3><p>The day, the time, the size of dog it suits and the price.</p></li>
-        <li><h3>First visits</h3><p>What happens, how long it takes and when you’d stop.</p></li>
-        <li><h3>Care between visits</h3><p>Brushing, paws and ears. Keep it general.</p></li>
-        <li><h3>Your certificates and cover</h3><p>What you hold and who insures you. Say exactly what each one is.</p></li>
-        <li><h3>Holiday dates</h3><p>Boarding places left and when trial stays are.</p></li>
-      </ul>
-    </div>
-  </section>
-
-  <section id="customers">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>How customers <span class="hl">choose you</span></h2>
-        <p>We found no UK survey on how owners choose a groomer, walker or boarder. Our suggestion is to be easy to check, easy to book and clearly local.</p>
-      </div>
-      <ul class="ideas">
-        <li><h3>Grooming is steady most of the year</h3><p>UK Google searches for “dog groomer near me” change little from month to month. They’re highest in May and August and lowest in December.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
-        <li><h3>Boarding searches peak in May</h3><p>Searches for “dog boarding near me” are highest in May, before the summer holidays. Post your free dates in April.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
-        <li><h3>January is for walkers</h3><p>Searches for dog walkers and puppy classes are highest in January.</p><span class="src">Our look at UK Google searches, 2022 to 2025</span></li>
-      </ul>
-      <ul class="helps plan">
-        <li><b>Where</b><span>Start with Facebook for local owners, and Instagram for finished grooms and days out. Keep your hours and phone number right on Google too.</span></li>
-        <li><b>How often</b><span>Three posts a week: two dogs, and one free slot or tip.</span></li>
-      </ul>
-      <p class="fine">Sources checked on 22/12/2026. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="https://www.ofcom.org.uk/siteassets/resources/documents/research-and-data/online-research/online-nation/2026/online-nation-2026-report.pdf">Online Nation 2026 (Ofcom)</a>). We found no UK study that shows which posts bring in the most bookings, so keep a note of what works for you.</p>
-    </div>
-  </section>
-
-  <section id="start">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>When to <span class="hl">start posting</span></h2>
-        <p>People look before they book. Start a few weeks ahead of each busy time.</p>
-      </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="When to start posting in 2027">
-        <table>
-          <caption>When to start posting in 2027</caption>
-          <thead><tr><th scope="col">Busy time</th><th scope="col">Start posting</th><th scope="col">When</th><th scope="col">What to say</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">New puppies</th><td>Late December</td><td>January</td><td>First visits and puppy classes</td></tr>
-            <tr><th scope="row">Dog walking</th><td>27 December</td><td>January</td><td>Areas, days and free places</td></tr>
-            <tr><th scope="row">Summer boarding</th><td>Mid April</td><td>July and August</td><td>Dates left and how a trial stay works</td></tr>
-            <tr><th scope="row">Warm weather coats</th><td>Late April</td><td>May to August</td><td>Brushing, paws and ears</td></tr>
-            <tr><th scope="row">Fireworks</th><td>Early October</td><td>Late October and early November</td><td>Walk early, and speak to your vet if they struggle</td></tr>
-            <tr><th scope="row">Christmas</th><td>Early November</td><td>December 2027</td><td>Last grooming dates</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="fine">Our suggestions for 2027, guided by how UK Google searches rose and fell from 2022 to 2025. Your own diary is the better guide.</p>
-    </div>
-  </section>
-
-  <section id="fill-in">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Posts to <span class="hl">fill in</span></h2>
-        <p>Copy one and replace each highlighted part with your own facts. If you can’t fill a gap truthfully, leave that line out.</p>
-      </div>
-      <ul class="drafts">
-        <li>
-          <h3>Dog of the day</h3>
-          <blockquote class="example-post"><p>This is <mark>[dog’s name]</mark>, a <mark>[breed]</mark> from <mark>[town]</mark>. Today we did <mark>[what was done]</mark>. <mark>[One true detail about them]</mark>. Our next free slot is <mark>[day and time]</mark>.</p></blockquote>
-          <dl><dt>Photo</dt><dd>The dog, relaxed</dd><dt>When</dt><dd>Any day</dd><dt>Check</dt><dd>Ask the owner first.</dd></dl>
-        </li>
-        <li>
-          <h3>A slot this week</h3>
-          <blockquote class="example-post"><p><mark>[Service]</mark> is free on <mark>[day]</mark> at <mark>[time]</mark>, for a <mark>[size]</mark> dog. It costs from <mark>[total price]</mark>. Message us with your dog’s breed and last groom.</p></blockquote>
-          <dl><dt>Photo</dt><dd>The empty table</dd><dt>When</dt><dd>The same week</dd><dt>Check</dt><dd>The “from” price must be one people really pay.</dd></dl>
-        </li>
-        <li>
-          <h3>A puppy’s first visit</h3>
-          <blockquote class="example-post"><p>First visits here are short. We <mark>[step one]</mark>, <mark>[step two]</mark>, and stop if they’ve had enough. Come from about <mark>[age]</mark>, once your vet says it’s fine.</p></blockquote>
-          <dl><dt>Photo</dt><dd>A puppy on the table</dd><dt>When</dt><dd>January</dd><dt>Check</dt><dd>Describe your real routine.</dd></dl>
-        </li>
-        <li>
-          <h3>Check who you’re leaving them with</h3>
-          <blockquote class="example-post"><p>We hold <mark>[certificate]</mark>, we’re insured for <mark>[amount]</mark> and our licence is <mark>[name and number, if you need one]</mark>. Ask anyone you use for the same.</p></blockquote>
-          <dl><dt>Photo</dt><dd>Your certificate on the wall</dd><dt>When</dt><dd>Every couple of months</dd><dt>Check</dt><dd>It must all be current. Don’t suggest you hold a licence that doesn’t exist.</dd></dl>
-        </li>
-        <li>
-          <h3>Holiday dates</h3>
-          <blockquote class="example-post"><p>We have <mark>[number]</mark> boarding places left for <mark>[dates]</mark>. New dogs need <mark>[trial stay or visit]</mark> first, and the next dates for that are <mark>[dates]</mark>.</p></blockquote>
-          <dl><dt>Photo</dt><dd>Where they sleep</dd><dt>When</dt><dd>April</dd><dt>Check</dt><dd>Stay within your licence limit.</dd></dl>
-        </li>
-        <li>
-          <h3>Between visits</h3>
-          <blockquote class="example-post"><p>Two minutes with a <mark>[brush]</mark> on <mark>[area]</mark> helps to stop knots. Start at <mark>[place]</mark>. If the coat is already matted, don’t cut it. Call us on <mark>[number]</mark>.</p></blockquote>
-          <dl><dt>Photo</dt><dd>Your hands, brushing</dd><dt>When</dt><dd>Any week</dd><dt>Check</dt><dd>General tips only. No claims to treat skin or anxiety.</dd></dl>
-        </li>
-      </ul>
-    </div>
-  </section>
-
-  <section id="year">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Your year <span class="hl">at a glance</span></h2>
-        <p>Moments in the UK calendar worth planning posts around.</p>
-      </div>
-      <div class="year"><dl>
-        <dt>January</dt><dd>New puppies, and owners looking for a walker.</dd>
-        <dt>April and May</dt><dd>Boarding for the summer holidays.</dd>
-        <dt>June to August</dt><dd>Warm weather, coats and paws. Fewer walks in the heat.</dd>
-        <dt>October and November</dt><dd>Fireworks and darker evenings.</dd>
-        <dt>December</dt><dd>Last grooming dates, and Christmas boarding.</dd>
-      </dl></div>
-      
-      <p class="guide-link">Planning the whole year? <a href="/guides/uk-social-media-calendar/">Download the UK social media calendar for 2027</a>.</p>
-    </div>
-  </section>
-
-  <section id="rules">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Rules worth <span class="hl">knowing</span></h2>
-        <p>Social media posts are advertising, so the usual rules apply. These are the ones that come up most in your line of work.</p>
-      </div>
-      <ul class="rules">
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-5 20 20)"/><path d="M20 11 v11" fill="none" stroke="#121212" stroke-width="3.6" stroke-linecap="round"/><circle cx="20" cy="28.5" r="2.4" fill="#121212"/></svg><div><h3>Show your licence number</h3><p>In England most businesses that board dogs, at home or in kennels, or look after them by day need a council licence. The licence holder’s name and licence number must be clearly shown on any website you use for it. We suggest putting them on your social pages too. Other nations have their own rules.</p><a class="src" href="https://www.gov.uk/government/publications/animal-activities-licensing-guidance-for-local-authorities">Licensing guidance for animal activities (GOV.UK)</a></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(4 20 20)"/><path d="M20 11 v11" fill="none" stroke="#121212" stroke-width="3.6" stroke-linecap="round"/><circle cx="20" cy="28.5" r="2.4" fill="#121212"/></svg><div><h3>Never show an animal in distress</h3><p>Animals in adverts must be well looked after and not harmed or distressed. Don’t post anything that could lead people to copy something unsafe.</p><a class="src" href="https://www.asa.org.uk/advice-online/animals.html">Animals (ASA)</a></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(-3 20 20)"/><path d="M20 11 v11" fill="none" stroke="#121212" stroke-width="3.6" stroke-linecap="round"/><circle cx="20" cy="28.5" r="2.4" fill="#121212"/></svg><div><h3>Don’t claim to treat a condition</h3><p>Saying a product treats a skin problem or anxiety is a medicinal claim, and you can’t make one for an unlicensed product even if you have evidence. Send people to their vet.</p><a class="src" href="https://www.asa.org.uk/advice-online/animals.html">Animals (ASA)</a></div></li>
-        <li><svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(5 20 20)"/><path d="M20 11 v11" fill="none" stroke="#121212" stroke-width="3.6" stroke-linecap="round"/><circle cx="20" cy="28.5" r="2.4" fill="#121212"/></svg><div><h3>Ask the owner, and hide the details</h3><p>Leave out surnames, addresses, name tags and the times and places you walk.</p></div></li>
-      </ul>
-      <p class="fine">General information, checked on 22/12/2026. It isn’t legal advice: check with the body named for your own situation.</p>
-    </div>
-  </section>
-
-  <section id="example">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>A week of <span class="hl">example posts</span></h2>
-        <p>These posts are for a fictional business. Try changing a time or editing the words to suit your own week.</p>
-      </div>
-      <div class="week">
-        <div class="week-top">
-          <h3>Example dog groomer</h3>
-          <small>UK time · Simulation only · Nothing scheduled</small>
-        </div>
-        <div class="cards">
-        <article class="card">
-          <div class="art" role="img" aria-label="Example graphic: Thursday at 2pm" style="background:#3B2F63;color:#FFF6E6">
-            <span class="kick" style="color:#FF9E7A">Free this week</span>
-            <span class="big" style="font-family:&quot;Trebuchet MS&quot;,&quot;Segoe UI&quot;,sans-serif;font-weight:700">Thursday at 2pm</span>
-          </div>
-          <div class="bd"><span class="wh"><img src="/platforms/facebook.png" width="20" height="20" alt="">Mon · 09:00 · Facebook</span><p class="cp">We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.</p></div>
-        </article>
-        <article class="card">
-          <div class="art" role="img" aria-label="Example graphic: Short, calm and no rush" style="background:#FFF6E6;color:#3B2F63">
-            <span class="kick" style="color:#B4472A">First visits</span>
-            <span class="big" style="font-family:&quot;Trebuchet MS&quot;,&quot;Segoe UI&quot;,sans-serif;font-weight:700">Short, calm and no rush</span>
-          </div>
-          <div class="bd"><span class="wh"><img src="/platforms/instagram.png" width="20" height="20" alt="">Wed · 12:30 · Instagram</span><p class="cp">A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.</p></div>
-        </article>
-        <article class="card">
-          <div class="art" role="img" aria-label="Example graphic: Two minutes a day" style="background:#FF9E7A;color:#3B2F63">
-            <span class="kick" style="color:#3B2F63">At home</span>
-            <span class="big" style="font-family:&quot;Trebuchet MS&quot;,&quot;Segoe UI&quot;,sans-serif;font-weight:700">Two minutes a day</span>
-          </div>
-          <div class="bd"><span class="wh"><img src="/platforms/instagram.png" width="20" height="20" alt="">Sat · 10:00 · Instagram</span><p class="cp">Two minutes with a brush behind the ears each day helps to stop knots. If the coat is already matted, don’t cut it. Give us a call.</p></div>
-        </article>
-        </div>
-        <div><a class="btn btn-violet" href="/?example=pet-businesses#try">Edit this example week</a></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="how">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Schedule <span class="hl">in the app</span></h2>
-        <p>Start with a date your customers care about and work backwards.</p>
-      </div>
-      <ul class="helps">
-        <li><b>Connect an account</b><span>Verify your email, create your account and start your free trial. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="/connected-accounts/">account requirements</a> first.</span></li>
-        <li><b>Write your post</b><span>Choose Create Post, select your connected account and write or paste your text. Include a picture for an Instagram feed post.</span></li>
-        <li><b>Review the timing</b><span>Choose the date and local time. Leave enough time for customers to respond.</span></li>
-        <li><b>Check the details</b><span>Review the post, account and time, then choose Schedule. You can edit or cancel before the post goes out.</span></li>
-      </ul>
-      <p class="guide-link">Not using Kanosena? See <a href="/guides/schedule-facebook-and-instagram-posts/">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>
-    </div>
-  </section>
-
-  <section id="questions">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
-      <div class="faq">
-        <details><summary>Do I need permission to post a dog?</summary><p>Ask the owner. A tick box on your booking form works, as long as they can say no.</p></details>
-        <details><summary>What if the slot goes?</summary><p>Cancel the post if it hasn’t gone out, or take it down if it has.</p></details>
-        <details><summary>How do I reach local owners?</summary><p>Name the town or area in the words. In local Facebook groups, post by hand and follow the group’s rules.</p></details>
-      </div>
-    </div>
-  </section>
-
-  <section id="other-trades">
-    <div class="wrap">
-      <div class="section-head"><h2>Guides for other trades</h2></div>
-      <ul class="trades">
-        <li><a href="/social-media-for/restaurants-and-cafes/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#restaurants-and-cafes"/></svg><h3>Restaurants, cafés and pubs</h3><p>Specials, bookings, events and the drinks advertising rules.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/hair-and-beauty-salons/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#hair-and-beauty-salons"/></svg><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/tradespeople/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#tradespeople"/></svg><h3>Plumbers, electricians and builders</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/estate-agents/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#estate-agents"/></svg><h3>Estate and letting agents</h3><p>Listings, local guides and the material information rules.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/accountants/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#accountants"/></svg><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/dental-practices/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#dental-practices"/></svg><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/independent-shops/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#independent-shops"/></svg><h3>Independent shops</h3><p>New stock, gift dates and the rules for sales and giveaways.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/gyms-and-studios/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#gyms-and-studios"/></svg><h3>Gyms and fitness studios</h3><p>Beginners, class spaces and the rules on results and prices.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/gardeners-and-landscapers/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#gardeners-and-landscapers"/></svg><h3>Gardeners and landscapers</h3><p>Before and afters, busy months, nesting birds and garden waste.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/photographers-and-weddings/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#photographers-and-weddings"/></svg><h3>Photographers and wedding suppliers</h3><p>Dates left, real weddings, and permission to share pictures.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/bnbs-and-holiday-lets/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#bnbs-and-holiday-lets"/></svg><h3>B&amp;Bs and holiday lets</h3><p>Gaps to fill, past guests and what your adverts must show.</p><span class="go">Read the guide</span></a></li>
-      </ul>
-    </div>
-  </section>
-
   <section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Your business.</span><br><span class="hl w">Your calendar.</span></h2>
-      <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email support@kanosena.com.</p>
-      <div class="ctas">
+      <h2>Get next month’s posts done today</h2>
+      <div>
         <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial">Start free trial</a>
-        <a class="btn btn-ghost" href="/?example=pet-businesses#try">Try the calendar</a>
+        <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
       </div>
     </div>
   </section>

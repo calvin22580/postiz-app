@@ -21,12 +21,13 @@
 <meta property="og:image:height" content="512">
 <meta property="og:image:alt" content="Kanosena">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#6B3BFF">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/site.css">
-<link rel="stylesheet" href="/marketing.css">
-<link rel="stylesheet" href="/guides.css">
+<link rel="stylesheet" href="/look.css">
+<link rel="stylesheet" href="/guide.css">
+<script defer src="/marketing.js"></script>
+<script defer src="/guide.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -35,7 +36,7 @@
    "@type": "CollectionPage",
    "@id": "https://kanosena.com/social-media-for/#webpage",
    "url": "https://kanosena.com/social-media-for/",
-   "name": "Social media for your trade",
+   "name": "Social media guides",
    "description": "Free social media guides for UK small businesses. See what to post in your trade, the advertising rules to know and the dates to plan around in 2027.",
    "inLanguage": "en-GB",
    "isPartOf": {
@@ -111,7 +112,7 @@
     {
      "@type": "ListItem",
      "position": 2,
-     "name": "Social media for your trade",
+     "name": "Social media guides",
      "item": "https://kanosena.com/social-media-for/"
     }
    ],
@@ -127,39 +128,23 @@
   <div class="wrap bar">
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
-      <a href="/#try">Try the calendar</a>
       <a href="/#how">How it works</a>
-      <button class="nav-trigger" popovertarget="channels-menu">Channels</button>
-      <div popover class="nav-panel" id="channels-menu">
-        <a href="/connected-accounts/">Channels overview</a>
-        <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-      </div>
-      <a href="/social-media-for/">Guides by trade</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
-      <a href="https://app.kanosena.com/auth/login">Log in</a>
-      <a class="btn btn-butter btn-sm" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
-        <a href="/#try">Try the calendar</a>
-        <a href="/#how">How it works</a>
-        <details><summary>Channels</summary>
-          <a href="/connected-accounts/">All accounts</a>
-          <a href="/channels/facebook/" title="Facebook Pages"><img src="/platforms/facebook.png" width="36" height="36" alt="">Facebook Pages</a>
-        <a href="/channels/instagram/" title="Instagram professional accounts"><img src="/platforms/instagram.png" width="36" height="36" alt="">Instagram professional accounts</a>
-        <a href="/channels/discord/" title="Discord servers"><img src="/platforms/discord.png" width="36" height="36" alt="">Discord servers</a>
-        <a href="/channels/tumblr/" title="Tumblr"><img src="/platforms/tumblr.png" width="36" height="36" alt="">Tumblr</a>
-        </details>
-        <a href="/social-media-for/">Guides by trade</a>
-        <a href="/sample-week/">Sample week</a>
-        <a href="/#pricing">Price and trial</a>
-        <a href="/#questions">Questions</a>
-        <a href="/about/">About us</a>
+      <a href="/#how">How it works</a>
+      <a href="/#try">Try the calendar</a>
+      <a href="/social-media-for/">Guides</a>
+      <a href="/#pricing">Price</a>
+      <a href="/#questions">Questions</a>
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
     </nav>
   </div>
 </header>
@@ -167,71 +152,78 @@
 <main id="main">
   <div class="hero">
     <div class="wrap">
-      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Social media for your trade</span></li></ol></nav>
-      <span class="eyebrow">Guides for UK small businesses</span>
-      <h1><span class="hl">Social media</span> for your trade</h1>
-      <p class="lede">Choose your trade, try its example week in the calendar and adapt the posts to your own business. Each guide includes UK dates and advertising rules.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="#guides">Find your trade</a>
-        <a class="btn btn-ghost" href="/#try">Try the calendar</a>
+      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Social media guides</span></li></ol></nav>
+      <h1>Social media guides for <em>your line of work</em></h1>
+      <p class="lede">What to post, when to start and the advertising rules to know, with posts to copy. Free to read, with no sign-up.</p>
+      <div class="find" hidden>
+        <label for="find">What do you do?</label>
+        <input id="find" type="search" autocomplete="off" placeholder="Try “plumber” or “dentist”">
+        <p id="found" role="status"></p>
       </div>
-      <p class="small">Try the offline demo with fictional posts and no account. In the app: 14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.</p>
     </div>
   </div>
 
-  <section id="guides">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Pick your <span class="hl">trade</span></h2>
-        <p>Each guide covers what to post, the UK dates worth planning around, and the advertising rules that apply to you, with links to the source.</p>
-      </div>
-      <ul class="trades">
-        <li><a href="/social-media-for/restaurants-and-cafes/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#restaurants-and-cafes"/></svg><h3>Restaurants, cafés and pubs</h3><p>Specials, bookings, events and the drinks advertising rules.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/hair-and-beauty-salons/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#hair-and-beauty-salons"/></svg><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/tradespeople/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#tradespeople"/></svg><h3>Plumbers, electricians and builders</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/estate-agents/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#estate-agents"/></svg><h3>Estate and letting agents</h3><p>Listings, local guides and the material information rules.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/accountants/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#accountants"/></svg><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/dental-practices/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#dental-practices"/></svg><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/independent-shops/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#independent-shops"/></svg><h3>Independent shops</h3><p>New stock, gift dates and the rules for sales and giveaways.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/gyms-and-studios/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#gyms-and-studios"/></svg><h3>Gyms and fitness studios</h3><p>Beginners, class spaces and the rules on results and prices.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/gardeners-and-landscapers/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#gardeners-and-landscapers"/></svg><h3>Gardeners and landscapers</h3><p>Before and afters, busy months, nesting birds and garden waste.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/pet-businesses/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#pet-businesses"/></svg><h3>Dog groomers and pet businesses</h3><p>Free slots, first visits and the rules on licences and claims.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/photographers-and-weddings/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#photographers-and-weddings"/></svg><h3>Photographers and wedding suppliers</h3><p>Dates left, real weddings, and permission to share pictures.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/social-media-for/bnbs-and-holiday-lets/"><svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#bnbs-and-holiday-lets"/></svg><h3>B&amp;Bs and holiday lets</h3><p>Gaps to fill, past guests and what your adverts must show.</p><span class="go">Read the guide</span></a></li>
+  <div class="wrap" id="guides">
+    <section class="group">
+      <h2>Professional services</h2>
+      <ul class="tiles">
+        <li data-find="accountants and bookkeepers tax deadlines, making tax digital and how you describe your firm. bookkeeper tax adviser payroll"><a href="/social-media-for/accountants/"><h3>Accountants and bookkeepers</h3><p>Tax deadlines, Making Tax Digital and how you describe your firm.</p></a></li>
       </ul>
-      <p class="guide-link"><a href="/social-media-for/roofers/">5 Facebook posts for roofers</a> to invite quote requests, with a reply you can adapt for private messages.</p>
-    </div>
-  </section>
-
-  <section id="any-trade">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>For <span class="hl">any business</span></h2>
-        <p>Free help with what to post, how to schedule it and when. No sign-up needed.</p>
-      </div>
-      <ul class="trades">
-        <li><a href="/guides/uk-social-media-calendar/"><h3>UK social media calendar 2027</h3><p>Bank holidays, big days and key tax dates, with a post idea for each. Free to download.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/guides/schedule-facebook-and-instagram-posts/"><h3>How to schedule Facebook and Instagram posts</h3><p>The free ways to do it, step by step, and the limits to know about.</p><span class="go">Read the guide</span></a></li>
-        <li><a href="/guides/best-time-to-post-uk/"><h3>Best time to post in the UK</h3><p>What three big studies say, where they disagree and how to find your own time.</p><span class="go">Read the guide</span></a></li>
+    </section>
+    <section class="group">
+      <h2>Health, care and pets</h2>
+      <ul class="tiles">
+        <li data-find="dental practices new patients, oral health tips and what the gdc expects. dentist orthodontist hygienist"><a href="/social-media-for/dental-practices/"><h3>Dental practices</h3><p>New patients, oral health tips and what the GDC expects.</p></a></li>
+        <li data-find="dog groomers and pet businesses free slots, first visits and the rules on licences and claims. dog groomer dog walker pet sitter kennels cattery dog trainer"><a href="/social-media-for/pet-businesses/"><h3>Dog groomers and pet businesses</h3><p>Free slots, first visits and the rules on licences and claims.</p></a></li>
       </ul>
-    </div>
-  </section>
+    </section>
+    <section class="group">
+      <h2>Home and property</h2>
+      <ul class="tiles">
+        <li data-find="plumbers, electricians and builders finished jobs, seasonal reminders and the rules on logos and reviews. plumber electrician builder heating engineer joiner carpenter decorator handyman"><a href="/social-media-for/tradespeople/"><h3>Plumbers, electricians and builders</h3><p>Finished jobs, seasonal reminders and the rules on logos and reviews.</p></a></li>
+        <li data-find="estate and letting agents listings, local guides and the material information rules. letting agent property real estate realtor"><a href="/social-media-for/estate-agents/"><h3>Estate and letting agents</h3><p>Listings, local guides and the material information rules.</p></a></li>
+        <li data-find="gardeners and landscapers before and afters, busy months, nesting birds and garden waste. landscaping tree surgeon lawn care garden design"><a href="/social-media-for/gardeners-and-landscapers/"><h3>Gardeners and landscapers</h3><p>Before and afters, busy months, nesting birds and garden waste.</p></a></li>
+        <li data-find="roofers five facebook posts that invite quotes, and a reply to adapt."><a href="/social-media-for/roofers/"><h3>Roofers</h3><p>Five Facebook posts that invite quotes, and a reply to adapt.</p></a></li>
+      </ul>
+    </section>
+    <section class="group">
+      <h2>Food, shops and beauty</h2>
+      <ul class="tiles">
+        <li data-find="restaurants, cafés and pubs specials, bookings, events and the drinks advertising rules. bar coffee shop takeaway bakery caterer food truck"><a href="/social-media-for/restaurants-and-cafes/"><h3>Restaurants, cafés and pubs</h3><p>Specials, bookings, events and the drinks advertising rules.</p></a></li>
+        <li data-find="hair and beauty salons your work, free appointments, vouchers and the botox advertising rule. hairdresser barber nail salon beautician aesthetics spa"><a href="/social-media-for/hair-and-beauty-salons/"><h3>Hair and beauty salons</h3><p>Your work, free appointments, vouchers and the Botox advertising rule.</p></a></li>
+        <li data-find="independent shops new stock, gift dates and the rules for sales and giveaways. retail boutique gift shop florist bookshop butcher deli"><a href="/social-media-for/independent-shops/"><h3>Independent shops</h3><p>New stock, gift dates and the rules for sales and giveaways.</p></a></li>
+      </ul>
+    </section>
+    <section class="group">
+      <h2>Leisure and events</h2>
+      <ul class="tiles">
+        <li data-find="gyms and fitness studios beginners, class spaces and the rules on results and prices. personal trainer yoga pilates fitness martial arts dance"><a href="/social-media-for/gyms-and-studios/"><h3>Gyms and fitness studios</h3><p>Beginners, class spaces and the rules on results and prices.</p></a></li>
+        <li data-find="photographers and wedding suppliers dates left, real weddings, and permission to share pictures. photographer videographer florist cake maker wedding venue dj events"><a href="/social-media-for/photographers-and-weddings/"><h3>Photographers and wedding suppliers</h3><p>Dates left, real weddings, and permission to share pictures.</p></a></li>
+        <li data-find="b&amp;bs and holiday lets gaps to fill, past guests and what your adverts must show. guest house hotel airbnb holiday cottage campsite glamping"><a href="/social-media-for/bnbs-and-holiday-lets/"><h3>B&amp;Bs and holiday lets</h3><p>Gaps to fill, past guests and what your adverts must show.</p></a></li>
+      </ul>
+    </section>
 
-  <section id="not-listed">
-    <div class="wrap narrow prose">
-      <h2>Don’t see your trade?</h2>
-      <p>In Calendar, choose Add Channel to connect a <a href="/connected-accounts/">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
-      <p>Email <a href="mailto:support@kanosena.com">support@kanosena.com</a> if you’re not sure Kanosena suits your business. Tell us what you do and where you work.</p>
-    </div>
-  </section>
+    <section class="group" id="any-trade">
+      <h2>For any business</h2>
+      <ul class="tiles">
+        <li data-find="uk social media calendar 2027 bank holidays, big days and key tax dates, with a post idea for each. free to download."><a href="/guides/uk-social-media-calendar/"><h3>UK social media calendar 2027</h3><p>Bank holidays, big days and key tax dates, with a post idea for each. Free to download.</p></a></li>
+        <li data-find="how to schedule facebook and instagram posts the free ways to do it, step by step, and the limits to know about."><a href="/guides/schedule-facebook-and-instagram-posts/"><h3>How to schedule Facebook and Instagram posts</h3><p>The free ways to do it, step by step, and the limits to know about.</p></a></li>
+        <li data-find="best time to post in the uk what three big studies say, where they disagree and how to find your own time."><a href="/guides/best-time-to-post-uk/"><h3>Best time to post in the UK</h3><p>What three big studies say, where they disagree and how to find your own time.</p></a></li>
+      </ul>
+    </section>
+
+    <section class="group" id="not-listed">
+      <h2>Can’t find yours?</h2>
+      <p class="intro">You can still plan your own posts. In Calendar, choose Add Channel to connect a <a href="/connected-accounts/">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule. Email <a href="mailto:support@kanosena.com">support@kanosena.com</a> and tell us what you do: it helps us choose the next guide.</p>
+    </section>
+  </div>
 
   <section class="closing">
     <div class="wrap">
-      <h2><span class="hl">Your business.</span><br><span class="hl w">Your calendar.</span></h2>
-      <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email support@kanosena.com.</p>
-      <div class="ctas">
+      <h2>Get next month’s posts done today</h2>
+      <div>
         <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial">Start free trial</a>
-        <a class="btn btn-ghost" href="/#try">Try the calendar</a>
+        <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
       </div>
     </div>
   </section>

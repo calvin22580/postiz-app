@@ -23,13 +23,13 @@ import { calendar } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
 import { CHANNELS_PATH, channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
-import { INDUSTRIES_CHECKED, industries, industryLinks, industrySections } from './pages/industries.mjs';
+import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
+import { INDUSTRIES_CHECKED, industries } from './pages/industries.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
 
 const ORIGIN = 'https://kanosena.com';
-const HUB_PATH = '/social-media-for/';
 const ABOUT_PATH = '/about/';
 const ACCOUNTS_PATH = '/connected-accounts/';
 const UPDATES_PATH = '/updates/';
@@ -37,7 +37,6 @@ const APP_PATH = '/app/';
 const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
-const ROOFERS_PATH = HUB_PATH + 'roofers/';
 const available = platforms.filter(p => p.status === 'now' && !p.limitedAccess);
 const channelPaths = available.map(channelPath);
 // Self-service sign-up in the app. OURS (2026-12-22): only publish links to it once sign-up is open.
@@ -89,9 +88,6 @@ const ld = (o) => JSON.stringify(o, null, 1).replace(/</g, '\\u003c');
 const LOGO = (stroke) =>
   `<svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="${stroke}" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg>`;
 
-const MARK = (deg) =>
-  `<svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(${deg} 20 20)"/><path d="M20 11 v11" fill="none" stroke="#121212" stroke-width="3.6" stroke-linecap="round"/><circle cx="20" cy="28.5" r="2.4" fill="#121212"/></svg>`;
-
 // The ticked sticker used for our promises (as on the homepage).
 const CHECK = (deg) =>
   `<svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="10" fill="#FFE15A" stroke="#121212" stroke-width="2.5" transform="rotate(${deg} 20 20)"/><path d="M12 21 l5 5 l11 -12" fill="none" stroke="#121212" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -123,6 +119,16 @@ function shareImage(path) {
 <meta name="twitter:image" content="${image}">
 <meta name="twitter:image:alt" content="${alt}">`;
 }
+
+// The homepage's look, for the guides. Other pages still use site.css.
+const lookHead = (page) => head(page)
+  .replace(/<link rel="stylesheet"[^>]*>\n?/g, '')
+  .replace('content="#6B3BFF"', 'content="#FFFFFF"')
+  .trimEnd() + `
+<link rel="stylesheet" href="/look.css">
+<link rel="stylesheet" href="/guide.css">
+<script defer src="/marketing.js"></script>
+<script defer src="/guide.js"></script>`;
 
 function head({ title, description, path, type = 'article' }) {
   const url = ORIGIN + path;
@@ -255,6 +261,41 @@ const marketingHeader = (target, label, legalFrame = false) => {
 </header>`;
 };
 const header = marketingHeader('main', 'Skip to content');
+// The homepage links to its own sections, and the guides to the same ones there.
+const lookHeader = (home = '/') => `<a class="skip" href="#main">Skip to content</a>
+<header id="top">
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
+    <nav class="wide" aria-label="Main">
+      <a href="${home}#how">How it works</a>
+      <a href="${HUB_PATH}">Guides</a>
+      <a href="${home}#pricing">Price</a>
+      <a href="${home}#questions">Questions</a>
+    </nav>
+    <nav aria-label="Access">
+      <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="/#pricing">Free trial</a>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </nav>
+    <nav popover id="menu" aria-label="Explore">
+      <a href="${home}#how">How it works</a>
+      <a href="${home}#try">Try the calendar</a>
+      <a href="${HUB_PATH}">Guides</a>
+      <a href="${home}#pricing">Price</a>
+      <a href="${home}#questions">Questions</a>
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
+    </nav>
+  </div>
+</header>`;
+const lookClosing = () => `<section class="closing">
+    <div class="wrap">
+      <h2>Get next month’s posts done today</h2>
+      <div>
+        <a class="btn btn-butter" href="${TRIAL_URL}">Start free trial</a>
+        <p>${TRIAL_SHORT} Questions? Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>.</p>
+      </div>
+    </div>
+  </section>`;
 
 const renderFooter = (legalFrame = false) => `<footer>
   <div class="wrap">
@@ -321,35 +362,13 @@ const closing = (
     </div>
   </section>`;
 
-// The made-up business's own type: font, weight, italic, capitals.
-const artType = (a) =>
-  [`font-family:${a.font}`, a.weight && `font-weight:${a.weight}`, a.italic && 'font-style:italic', a.upper && 'text-transform:uppercase']
-    .filter(Boolean)
-    .join(';');
-
-function card(c) {
-  const a = c.art;
-  const when = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][c.day] + ' · ' + c.time;
-  return `<article class="card">
-          <div class="art" role="img" aria-label="Example graphic: ${esc(c.big)}" style="background:${a.bg};color:${a.fg}">
-            <span class="kick" style="color:${a.acc}">${esc(c.kick)}</span>
-            <span class="big" style="${esc(artType(a))}">${esc(c.big)}</span>
-          </div>
-          <div class="bd"><span class="wh"><img src="/platforms/${c.channel}.png" width="20" height="20" alt="">${esc(when)} · ${esc(examples[c.channel].name)}</span><p class="cp">${esc(c.cp)}</p></div>
-        </article>`;
-}
-
-const roofersLink = `
-      <p class="guide-link"><a href="${ROOFERS_PATH}">5 Facebook posts for roofers</a> to invite quote requests, with a reply you can adapt for private messages.</p>`;
-
 function tradePage(t) {
   const path = `${HUB_PATH}${t.slug}/`;
   const bc = crumbs([
     ['Home', '/'],
-    ['Social media for your trade', HUB_PATH],
+    ['Social media guides', HUB_PATH],
     [t.name, path],
   ]);
-  const others = trades.filter((o) => o.slug !== t.slug);
 
   const graph = {
     '@context': 'https://schema.org',
@@ -379,146 +398,17 @@ function tradePage(t) {
     ],
   };
 
-  const yearSrc = t.yearSrc
-    ? `<p class="fine">Sources: ${t.yearSrc.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ')}.</p>`
-    : '';
-
-  return `${head({ title: t.title, description: t.description, path })}
+  return `${lookHead({ title: t.title, description: t.description, path })}
 <script type="application/ld+json">
 ${ld(graph)}
 </script>
 </head>
 <body>
-${header}
+${lookHeader()}
 
-<main id="main">
-  <div class="hero">
-    <div class="wrap">
-      ${bc.html}
-      <div class="trade-intro">
-        <div>
-          <span class="eyebrow">UK trade guide</span>
-          <h1>${t.h1Html}</h1>
-          <p class="lede">${esc(t.lede)}</p>
-          <div class="ctas">
-            <a class="btn btn-butter" href="/?example=${t.slug}#try">Try this week in the demo</a>
-            <a class="btn btn-ghost" href="#example">See example posts</a>
-          </div>
-          <p class="small">${TRIAL_SHORT}</p>
-        </div>
-        ${tradeArt(t)}
-      </div>
-      <nav class="jump" aria-label="In this guide">${links([['Post ideas', '#ideas'], ...industryLinks(t.slug), ['Key dates', '#year'], ['Rules', '#rules'], ['Example week', '#example'], ['Questions', '#questions']])}</nav>
-    </div>
-  </div>
-
-  <section id="ideas">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>What’s worth <span class="hl">posting</span></h2>
-        <p>${esc(t.ideasIntro)}</p>
-      </div>
-      <ul class="ideas">
-        ${t.ideas.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ')}
-      </ul>${t.slug === 'tradespeople' ? roofersLink : ''}
-    </div>
-  </section>${industrySections(t.slug, esc)}
-
-  <section id="year">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Your year <span class="hl">at a glance</span></h2>
-        <p>${esc(t.yearIntro || 'Moments in the UK calendar worth planning posts around.')}</p>
-      </div>
-      <div class="year"><dl>
-        ${t.year.map(([w, d]) => `<dt>${esc(w)}</dt><dd>${esc(d)}</dd>`).join('\n        ')}
-      </dl></div>
-      ${yearSrc}
-      <p class="guide-link">Planning the whole year? <a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>.</p>
-    </div>
-  </section>
-
-  <section id="rules">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Rules worth <span class="hl">knowing</span></h2>
-        <p>Social media posts are advertising, so the usual rules apply. These are the ones that come up most in your line of work.</p>
-      </div>
-      <ul class="rules">
-        ${t.rules
-          .map(
-            (r, i) =>
-              `<li>${MARK([-5, 4, -3, 5][i % 4])}<div><h3>${esc(r.h)}</h3><p>${esc(r.p)}</p>${
-                r.src ? `<a class="src" href="${r.src[1]}">${esc(r.src[0])}</a>` : ''
-              }</div></li>`,
-          )
-          .join('\n        ')}
-      </ul>
-      <p class="fine">General information, checked on ${t.checked ?? `${CHECKED} and ${INDUSTRIES_CHECKED}`}. It isn’t legal advice: check with the body named for your own situation.</p>
-    </div>
-  </section>
-
-  <section id="example">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>A week of <span class="hl">example posts</span></h2>
-        <p>These posts are for a fictional business. Try changing a time or editing the words to suit your own week.</p>
-      </div>
-      <div class="week">
-        <div class="week-top">
-          <h3>${esc(t.example.label)}</h3>
-          <small>UK time · Simulation only · Nothing scheduled</small>
-        </div>
-        <div class="cards">
-        ${t.example.cards.map(card).join('\n        ')}
-        </div>
-        <div><a class="btn btn-violet" href="/?example=${t.slug}#try">Edit this example week</a></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="how">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Schedule <span class="hl">in the app</span></h2>
-        <p>Start with a date your customers care about and work backwards.</p>
-      </div>
-      <ul class="helps">
-        <li><b>Connect an account</b><span>Verify your email, create your account and start your free trial. In Calendar, choose Add Channel to connect a supported account you manage. Check the <a href="${ACCOUNTS_PATH}">account requirements</a> first.</span></li>
-        <li><b>Write your post</b><span>Choose Create Post, select your connected account and write or paste your text. Include a picture for an Instagram feed post.</span></li>
-        <li><b>Review the timing</b><span>Choose the date and local time. Leave enough time for customers to respond.</span></li>
-        <li><b>Check the details</b><span>Review the post, account and time, then choose Schedule. You can edit or cancel before the post goes out.</span></li>
-      </ul>
-      <p class="guide-link">Not using Kanosena? See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>
-    </div>
-  </section>
-
-  <section id="questions">
-    <div class="wrap">
-      <div class="section-head"><h2>Questions</h2></div>
-      <div class="faq">
-        ${t.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n        ')}
-      </div>
-    </div>
-  </section>
-
-  <section id="other-trades">
-    <div class="wrap">
-      <div class="section-head"><h2>Guides for other trades</h2></div>
-      <ul class="trades">
-        ${others.map(tradeCard).join('\n        ')}
-      </ul>
-    </div>
-  </section>
-
-  ${closing(CLOSING_LINE, `/?example=${t.slug}#try`)}
-</main>
+${guideMain(t, { crumbs: bc.html, closing: lookClosing(), checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, esc })}
 
 ${footer}`;
-}
-
-function tradeArt(t) {
-  return `<svg class="trade-art" viewBox="0 0 100 100" aria-hidden="true"><use href="/trades.svg#${t.slug}"/></svg>`;
 }
 
 // The homepage's example posts: three at the top, and the middle one again as
@@ -572,17 +462,10 @@ const showcasePreviews = () => {
         </div>`;
 };
 
-function tradeCard(t) {
-  return `<li><a href="${HUB_PATH}${t.slug}/">${tradeArt(t)}<h3>${esc(t.name)}</h3><p>${esc(t.short)}</p><span class="go">Read the guide</span></a></li>`;
-}
-
-const basicCards = () =>
-  basics.map((b) => `<li><a href="${b.path}"><h3>${esc(b.name)}</h3><p>${esc(b.short)}</p><span class="go">Read the guide</span></a></li>`).join('\n        ');
-
 function hubPage() {
   const bc = crumbs([
     ['Home', '/'],
-    ['Social media for your trade', HUB_PATH],
+    ['Social media guides', HUB_PATH],
   ]);
   const graph = {
     '@context': 'https://schema.org',
@@ -591,7 +474,7 @@ function hubPage() {
         '@type': 'CollectionPage',
         '@id': `${ORIGIN}${HUB_PATH}#webpage`,
         url: ORIGIN + HUB_PATH,
-        name: 'Social media for your trade',
+        name: 'Social media guides',
         description: hub.description,
         inLanguage: 'en-GB',
         isPartOf: { '@id': `${ORIGIN}/#website` },
@@ -604,63 +487,15 @@ function hubPage() {
       { ...bc.data, '@id': `${ORIGIN}${HUB_PATH}#breadcrumb` },
     ],
   };
-  return `${head({ title: hub.title, description: hub.description, path: HUB_PATH })}
+  return `${lookHead({ title: hub.title, description: hub.description, path: HUB_PATH })}
 <script type="application/ld+json">
 ${ld(graph)}
 </script>
 </head>
 <body>
-${header}
+${lookHeader()}
 
-<main id="main">
-  <div class="hero">
-    <div class="wrap">
-      ${bc.html}
-      <span class="eyebrow">${esc(hub.eyebrow)}</span>
-      <h1>${hub.h1Html}</h1>
-      <p class="lede">${esc(hub.lede)}</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="#guides">Find your trade</a>
-        <a class="btn btn-ghost" href="/#try">Try the calendar</a>
-      </div>
-      <p class="small">Try the offline demo with fictional posts and no account. In the app: ${TRIAL_SHORT}</p>
-    </div>
-  </div>
-
-  <section id="guides">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>Pick your <span class="hl">trade</span></h2>
-        <p>Each guide covers what to post, the UK dates worth planning around, and the advertising rules that apply to you, with links to the source.</p>
-      </div>
-      <ul class="trades">
-        ${trades.map(tradeCard).join('\n        ')}
-      </ul>${roofersLink}
-    </div>
-  </section>
-
-  <section id="any-trade">
-    <div class="wrap">
-      <div class="section-head">
-        <h2>For <span class="hl">any business</span></h2>
-        <p>Free help with what to post, how to schedule it and when. No sign-up needed.</p>
-      </div>
-      <ul class="trades">
-        ${basicCards()}
-      </ul>
-    </div>
-  </section>
-
-  <section id="not-listed">
-    <div class="wrap narrow prose">
-      <h2>Don’t see your trade?</h2>
-      <p>In Calendar, choose Add Channel to connect a <a href="${ACCOUNTS_PATH}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
-      <p>Email <a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a> if you’re not sure Kanosena suits your business. Tell us what you do and where you work.</p>
-    </div>
-  </section>
-
-  ${closing(CLOSING_LINE, '/#try')}
-</main>
+${hubMain(hub, { crumbs: bc.html, closing: lookClosing(), accountsPath: ACCOUNTS_PATH, email: COMPANY.email, esc })}
 
 ${footer}`;
 }
@@ -1063,7 +898,7 @@ function roofersPage() {
   return companyPage({
     path: ROOFERS_PATH,
     name: 'Roofers',
-    parents: [['Social media for your trade', HUB_PATH]],
+    parents: [['Social media guides', HUB_PATH]],
     title: roofers.title,
     description: roofers.description,
     eyebrow: 'UK trade guide',
@@ -1111,7 +946,7 @@ function write(rel, content) {
 function template(file, path) {
   return readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8')
     .replace('<!-- share image -->', () => shareImage(path))
-    .replace('<!-- header -->', () => file === 'sample-week.html' ? marketingHeader('review', 'Skip to drafts') : header)
+    .replace('<!-- header -->', () => file === 'sample-week.html' ? marketingHeader('review', 'Skip to drafts') : lookHeader(''))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- price -->', PRICE)
     .replaceAll('<!-- trial short -->', TRIAL_SHORT)
@@ -1124,6 +959,7 @@ function template(file, path) {
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- calendar -->', () => calendar(available, esc))
     .replace('<!-- trades -->', () => businesses.filter(({ guide }) => guide).map(({ slug, guide }) => `<li><a href="${HUB_PATH}${slug}/">${esc(guide.name)}</a></li>`).join('\n        '))
+    .replace('<!-- closing -->', lookClosing)
     .replace('<!-- footer -->', () => footer);
 }
 
@@ -1139,7 +975,7 @@ write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
 for (const page of basicsPages(esc, { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, trialShort: TRIAL_SHORT })) {
-  write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media for your trade', HUB_PATH]] }));
+  write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());

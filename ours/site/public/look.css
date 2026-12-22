@@ -1,0 +1,130 @@
+/* OURS (2026-12-22): the look the homepage and the guides share. The legal
+   pages and /app/ keep site.css as Google's review saw it. */
+@font-face{font-family:"Dela Gothic One";src:url(/fonts/DelaGothicOne-Regular-latin.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Caveat";src:url(/fonts/Caveat-Bold-latin.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url(/fonts/InstrumentSans-Variable-latin.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{
+  color-scheme:light;
+  --k-violet:#6B3BFF;--k-violet-deep:#4F23D9;--k-butter:#FFE15A;--k-ink:#121212;--k-white:#FFFFFF;
+  --muted:#5F5B70;--line:#E6E3EF;--tint:#F7F6FA;--on-dark:#D6D2E2;
+  --k-font-display:"Dela Gothic One","Arial Black",sans-serif;--k-font-ui:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --gap:clamp(76px,9.6vw,140px);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--k-white);color:var(--k-ink);font:400 17px/1.55 var(--k-font-ui)}
+h1,h2,h3,h4,p,ul,ol,dl,dd,figure{margin:0;padding:0}
+ul,ol{list-style:none}
+img,svg{display:block;flex:none}
+a{color:inherit;text-underline-offset:4px}
+a:hover{color:var(--k-violet-deep)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:is(a,button,summary,input,select,textarea):focus-visible{outline:3px solid var(--k-violet);outline-offset:3px}
+.wrap{max-width:1184px;margin:0 auto;padding:0 20px}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;padding:8px 12px;z-index:10}
+h2{font-size:clamp(30px,3.2vw,46px);line-height:1.12;font-weight:600;letter-spacing:-.035em;text-wrap:balance}
+h3{font-size:19px;line-height:1.35;font-weight:600;letter-spacing:-.015em}
+.cap{font-size:14px;line-height:1.5;color:var(--muted)}
+section{padding-top:var(--gap)}
+section{scroll-margin-top:12px}
+.planner{scroll-margin-top:96px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 28px;border-radius:12px;background:var(--k-ink);color:#fff;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s}
+.btn:hover{background:#34313d;color:#fff}
+
+/* header */
+header{position:sticky;top:0;z-index:5;background:#fff}
+@supports (animation-timeline:scroll()){
+  header{animation:edge linear both;animation-timeline:scroll();animation-range:0 60px}
+  @keyframes edge{to{box-shadow:0 1px 0 var(--line)}}
+}
+.bar{display:flex;align-items:center;gap:32px;min-height:80px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;font:400 20px/1 var(--k-font-display);letter-spacing:-.01em;text-decoration:none}
+.brand svg{width:36px;height:36px}
+header nav:not([popover]){display:flex;align-items:center;gap:32px}
+header nav a{font-size:16px;font-weight:500;text-decoration:none}
+header nav a:hover{text-decoration:underline}
+header .btn,header .btn:hover{min-height:44px;padding:0 18px;font-weight:600;color:#fff;text-decoration:none}
+.menu-toggle{display:none;width:44px;height:44px;place-items:center}
+#menu{inset:76px 12px auto;width:auto;margin:0;padding:8px 20px;border:0;border-radius:18px;background:#fff;color:inherit;box-shadow:0 0 0 1px var(--line),0 30px 60px -24px rgba(18,18,18,.4)}
+#menu a{display:block;padding:14px 0;border-top:1px solid var(--line);font-size:18px;font-weight:600}
+#menu a:first-child{border-top:0}
+
+/* the top of a page, and a post */
+.hero{padding-top:clamp(28px,3.6vw,52px);text-align:center;overflow:hidden}
+.lede{max-width:33em;margin:20px auto 28px;font-size:clamp(18px,1.5vw,21px);line-height:1.5;color:var(--muted);text-wrap:pretty}
+.start{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 26px}
+.start a:not(.btn){line-height:44px;font-weight:600}
+.small{margin-top:14px;font-size:15px;color:var(--muted)}
+.photo{width:100%;height:auto;object-fit:cover;background:var(--tint)}
+.when{display:flex;align-items:center;gap:5px;margin-bottom:6px;font-weight:600}
+.when .slot{margin-right:auto}
+.when img{width:18px;height:18px;border-radius:4px}
+.section-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.section-head p,.intro{font-size:18px;line-height:1.5;color:var(--muted);text-wrap:pretty}
+
+/* small print, and a list of guides */
+.note{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 22px;margin-top:14px;font-size:14px;color:var(--muted)}
+.note a,.note button{line-height:44px;color:var(--k-ink);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.fine{max-width:58em;margin-top:26px;font-size:15px;line-height:1.55;color:var(--muted)}
+.guides{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 48px;margin-top:36px;border-bottom:1px solid var(--line)}
+.guides a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:66px;border-top:1px solid var(--line);font-size:18px;font-weight:600;letter-spacing:-.015em;text-decoration:none}
+.guides a::after{content:"→";font-weight:400;font-size:20px;transition:transform .15s}
+.guides a:hover::after{transform:translateX(4px)}
+
+/* questions */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(24px,5vw,76px)}
+.split p{margin-top:12px;color:var(--muted)}
+.split a{color:var(--k-ink)}
+.faq details{border-top:1px solid var(--line)}
+.faq summary{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:66px;padding:14px 0;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.012em;cursor:pointer;list-style:none}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"";flex:none;width:15px;height:15px;margin-right:4px;background:linear-gradient(var(--muted),var(--muted)) center/100% 1.6px no-repeat,linear-gradient(var(--muted),var(--muted)) center/1.6px 100% no-repeat;transition:transform .15s}
+.faq [open] summary::after{transform:rotate(45deg)}
+.faq details p{margin:0;padding:0 44px 24px 0}
+
+/* closing and footer */
+.closing{margin-top:var(--gap);padding:clamp(64px,8vw,112px) 0 clamp(56px,7vw,96px)}
+.closing,footer{background:var(--k-ink);color:#fff}
+.closing .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:center}
+.closing .btn{background:var(--k-butter);color:var(--k-ink)}
+.closing .btn:hover{background:#FFEA8A}
+.closing h2{font-size:clamp(34px,4.7vw,66px);line-height:1.06;letter-spacing:-.04em}
+.closing p{margin-top:18px;font-size:16px;color:var(--on-dark)}
+.closing p a,footer a:hover{color:#fff}
+.foot{display:grid;grid-template-columns:1.7fr repeat(3,1fr);gap:32px;padding-top:44px;border-top:1px solid #3A3843}
+.foot .brand{display:inline-flex}
+.foot .brand svg{width:34px;height:34px}
+.foot a:not(.brand){display:flex;align-items:center;min-height:36px;color:var(--on-dark);text-decoration:none}
+.foot a:not(.brand):hover{color:#fff;text-decoration:underline}
+.foot div a:not(.brand){margin-top:10px}
+.foot strong{display:block;margin-bottom:6px;font-size:16px;font-weight:600}
+.legal{padding:40px 0 44px;font-size:14px;color:#ABA6BB}
+
+@media (max-width:920px){
+  .wide,.login{display:none!important}
+  .menu-toggle{display:grid;margin-right:-10px}
+  header nav:not([popover]){gap:6px}
+  .guides{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .split,.closing .wrap{grid-template-columns:minmax(0,1fr)}
+  .section-head{grid-template-columns:minmax(0,1fr);gap:14px}
+}
+@media (max-width:640px){
+  .bar{min-height:68px}
+  .start>*{width:100%}
+  .note{gap:0 18px}
+  .guides{grid-template-columns:minmax(0,1fr);margin-top:24px}
+  .guides a{min-height:56px;font-size:17px}
+  .faq details p{padding-right:12px}
+  .foot{grid-template-columns:1fr 1fr;gap:28px 20px}
+  .foot>div{grid-column:1/-1}
+  .hero .btn,.closing .btn{width:100%}
+}
+@media (max-width:370px){
+  .bar{gap:12px}
+  .brand{gap:7px;font-size:16px}
+  .brand svg{width:30px;height:30px}
+  header .btn,header .btn:hover{padding:0 14px;font-size:15px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}

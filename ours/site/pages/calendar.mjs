@@ -1,7 +1,7 @@
 // OURS (2026-12-16): the default week also works as a static illustration.
 import { examples } from './channels.mjs';
 import { roofers } from './roofers.mjs';
-import { businesses } from './showcase.mjs';
+import { businesses, exampleWeeks } from './showcase.mjs';
 
 // Weeks 2 to 4 of the example month: the business's six ideas, and three that suit anyone.
 const later = [
@@ -24,11 +24,11 @@ export function calendar(platforms, esc) {
       posts: [{ day: 1, time: '12:30', channel: icon, copy: post, art: '/channels/' + icon + '/example.svg' }],
     };
   }
-  for (const { slug, business, ideas, posts } of businesses) {
+  for (const { slug, business, ideas, posts } of exampleWeeks) {
     weeks[slug] = {
       name: business,
       posts: [
-        ...posts.map(({ day, time, channel, words, photo }) => ({ day, time, channel, copy: words, art: '/photos/' + photo + '.webp' })),
+        ...posts.map(({ day, time, channel, words, photo }) => ({ day, time, channel, copy: words, art: photo && '/photos/' + photo + '.webp' })),
         ...laterPosts(ideas),
       ],
     };

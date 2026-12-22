@@ -106,12 +106,13 @@ it('connects a channel before composing the first post in the app', () => {
   for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
     expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Schedule/);
   }
-  const guides = trades.map(({ slug }) => `social-media-for/${slug}/index.html`);
-  for (const path of ['index.html', ...guides]) {
-    const steps = html(read(path)).querySelectorAll('#how li:not(.networks > li)');
-    expect(steps[0]?.textContent, path).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*connect/);
-    expect(steps[1]?.textContent, path).toContain('Create Post');
-    expect(steps[steps.length - 1]?.textContent, path).toContain('Schedule');
+  const steps = html(read('index.html')).querySelectorAll('#how li:not(.networks > li)');
+  expect(steps[0]?.textContent).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*connect/);
+  expect(steps[1]?.textContent).toContain('Create Post');
+  expect(steps[steps.length - 1]?.textContent).toContain('Schedule');
+  for (const { slug } of trades) {
+    const guide = html(read(`social-media-for/${slug}/index.html`));
+    expect(guide.querySelector('#questions a[href="/#how"]'), slug).toBeTruthy();
   }
 });
 
@@ -176,7 +177,7 @@ it('keeps the same promise on every page and in link previews', () => {
     } else if (!NON_MARKETING_PAGES.has(path)) {
       expect(source, path).not.toContain('You can still write and save drafts yourself.');
       expect(source, path).not.toMatch(/writing and scheduling new posts pause|AI writing is (?:planned|unavailable)|weekly drafts (?:are|will be) (?:unavailable|coming)/i);
-      const first = path === 'index.html' ? '#how' : '/#try';
+      const first = path === 'index.html' ? '#how' : page.querySelector('link[href="/look.css"]') ? '/#how' : '/#try';
       expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
       expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
       expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();

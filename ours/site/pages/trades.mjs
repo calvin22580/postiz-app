@@ -15,15 +15,22 @@ export const CHECKED = '27/11/2026';
 
 // Day indices match the demo calendar, starting at 0 for Monday.
 
+// The list of guides shows them in these groups, in this order. Each guide says
+// its `group`, `one` (for headings such as "What should a dentist post?") and
+// `also`: other names people might type in the search box.
+export const groups = ['Professional services', 'Health, care and pets', 'Home and property', 'Food, shops and beauty', 'Leisure and events'];
+
 export const trades = [
   {
     slug: 'restaurants-and-cafes',
+    group: 'Food, shops and beauty',
+    one: 'a restaurant, café or pub',
+    also: ['bar', 'coffee shop', 'takeaway', 'bakery', 'caterer', 'food truck'],
     name: 'Restaurants, cafés and pubs',
     short: 'Specials, bookings, events and the drinks advertising rules.',
     title: 'Social media for restaurants, cafés and pubs | Kanosena',
     description:
       'Plan a week of social posts for your UK restaurant, café or pub. Try a sample calendar and check the rules for food and drink advertising.',
-    eyebrow: 'For restaurants, cafés and pubs',
     h1Html: '<span class="hl">Social media</span> for restaurants, cafés and pubs',
     lede:
       'Lunch bookings and late openings need different reminders. Plan a week around when customers make their plans, then check the rules for food and drink posts.',
@@ -73,9 +80,9 @@ export const trades = [
     example: {
       label: 'Example café',
       cards: [
-        { day: 0, time: '08:00', channel: 'instagram', kick: 'From today', big: 'Fresh cinnamon buns', cp: 'Cinnamon buns are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.', art: { bg: '#2E4B3C', fg: '#F6EFD9', acc: '#E9B949', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 2, time: '12:00', channel: 'facebook', kick: 'Today', big: 'Tables free for lunch', cp: 'We have tables free for lunch today. The kitchen is open until 3pm and you don’t need to book.', art: { bg: '#F6EFD9', fg: '#2E4B3C', acc: '#B5492F', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 4, time: '17:00', channel: 'instagram', kick: 'Opening hours', big: 'Open till 9pm Fridays', cp: 'We are open until 9pm every Friday. Come and start the weekend with us.', art: { bg: '#E9B949', fg: '#2E4B3C', acc: '#2E4B3C', font: 'Georgia,"Times New Roman",serif' } },
+        { day: 0, time: '08:00', channel: 'instagram', cp: 'Cinnamon buns are on the counter from today, made in our kitchen every morning. Grab one with your coffee on the way in.' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'We have tables free for lunch today. The kitchen is open until 3pm and you don’t need to book.' },
+        { day: 4, time: '17:00', channel: 'instagram', cp: 'We are open until 9pm every Friday. Come and start the weekend with us.' },
       ],
     },
     faq: [
@@ -87,12 +94,14 @@ export const trades = [
 
   {
     slug: 'hair-and-beauty-salons',
+    group: 'Food, shops and beauty',
+    one: 'a hair or beauty salon',
+    also: ['hairdresser', 'barber', 'nail salon', 'beautician', 'aesthetics', 'spa'],
     name: 'Hair and beauty salons',
     short: 'Your work, free appointments, vouchers and the Botox advertising rule.',
     title: 'Social media for hair and beauty salons | Kanosena',
     description:
       'Plan social posts for a UK hair or beauty salon. Schedule appointment reminders, share aftercare tips and check the advertising rules.',
-    eyebrow: 'For hair salons, barbers, nail and beauty salons',
     h1Html: '<span class="hl">Social media</span> for hair and beauty salons',
     lede:
       'An empty chair on Friday needs an early reminder. A colour care tip can wait until the weekend. Try putting both in your salon calendar.',
@@ -137,9 +146,9 @@ export const trades = [
     example: {
       label: 'Example salon',
       cards: [
-        { day: 0, time: '09:00', channel: 'instagram', kick: 'Book early', big: 'Weekends fill up fast', cp: 'Weekends fill up quickly. If you have a date coming up, book now so we can fit you in.', art: { bg: '#1E1B2E', fg: '#F7E7E1', acc: '#E7A4B0', font: '"Didot","Bodoni MT",Georgia,serif' } },
-        { day: 2, time: '12:30', channel: 'facebook', kick: 'Gift vouchers', big: 'Vouchers in any amount', cp: 'Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.', art: { bg: '#F7E7E1', fg: '#1E1B2E', acc: '#934258', font: '"Didot","Bodoni MT",Georgia,serif' } },
-        { day: 4, time: '18:00', channel: 'instagram', kick: 'Aftercare', big: 'Keep your colour bright', cp: 'A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.', art: { bg: '#E7A4B0', fg: '#1E1B2E', acc: '#1E1B2E', font: '"Didot","Bodoni MT",Georgia,serif' } },
+        { day: 0, time: '09:00', channel: 'instagram', cp: 'Weekends fill up quickly. If you have a date coming up, book now so we can fit you in.' },
+        { day: 2, time: '12:30', channel: 'facebook', cp: 'Gift vouchers are available in any amount, in the salon or online. An easy present for someone who deserves a treat.' },
+        { day: 4, time: '18:00', channel: 'instagram', cp: 'A quick tip from our colourists: wash with cooler water and a colour-safe shampoo to help your colour last.' },
       ],
     },
     faq: [
@@ -151,12 +160,14 @@ export const trades = [
 
   {
     slug: 'tradespeople',
+    group: 'Home and property',
+    one: 'a tradesperson',
+    also: ['plumber', 'electrician', 'builder', 'heating engineer', 'joiner', 'carpenter', 'decorator', 'handyman'],
     name: 'Plumbers, electricians and builders',
     short: 'Finished jobs, seasonal reminders and the rules on logos and reviews.',
     title: 'Social media for tradespeople | Kanosena',
     description:
       'Plan social posts around jobs and seasonal reminders. A sample calendar and advertising rules for UK plumbers, electricians, builders and roofers.',
-    eyebrow: 'For plumbers, electricians, heating engineers, builders and roofers',
     h1Html: '<span class="hl">Social media</span> for plumbers, electricians and builders',
     lede:
       'A winter service reminder can go in the calendar before the first cold spell. See how to fit practical tips and examples of finished jobs around it.',
@@ -202,9 +213,9 @@ export const trades = [
     example: {
       label: 'Example heating engineer',
       cards: [
-        { day: 0, time: '07:30', channel: 'facebook', kick: 'Boiler service', big: 'Is yours due?', cp: 'Is your boiler due a service? We have slots this month, so give us a call to book yours.', art: { bg: '#0E3B66', fg: '#FFFFFF', acc: '#FF8A00', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
-        { day: 2, time: '12:00', channel: 'facebook', kick: 'Quick tip', big: 'Find your stopcock', cp: 'Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.', art: { bg: '#FFFFFF', fg: '#0E3B66', acc: '#9A4800', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
-        { day: 4, time: '17:00', channel: 'instagram', kick: 'Emergencies', big: 'On call at weekends', cp: 'No heating, or a burst pipe? Our emergency number is on our website, and we answer it at weekends too.', art: { bg: '#FF8A00', fg: '#0E3B66', acc: '#0E3B66', font: '"Arial Narrow","Roboto Condensed",Arial,sans-serif', weight: 800, upper: true } },
+        { day: 0, time: '07:30', channel: 'facebook', cp: 'Is your boiler due a service? We have slots this month, so give us a call to book yours.' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'Do you know where your stopcock is? It is often under the kitchen sink. Finding it now saves a panic if a pipe ever bursts.' },
+        { day: 4, time: '17:00', channel: 'instagram', cp: 'No heating, or a burst pipe? Our emergency number is on our website, and we answer it at weekends too.' },
       ],
     },
     faq: [
@@ -216,12 +227,14 @@ export const trades = [
 
   {
     slug: 'estate-agents',
+    group: 'Home and property',
+    one: 'an estate agent',
+    also: ['letting agent', 'property', 'real estate', 'realtor'],
     name: 'Estate and letting agents',
     short: 'Listings, local guides and the material information rules.',
     title: 'Social media for estate agents | Kanosena',
     description:
       'Plan social posts for UK estate and letting agents. Try a sample week of listings and local updates, and check material information rules.',
-    eyebrow: 'For estate and letting agents',
     h1Html: '<span class="hl">Social media</span> for estate and letting agents',
     lede:
       'Give a new listing room in the calendar alongside local news and advice for landlords. Check the details again before a scheduled property post goes out.',
@@ -285,9 +298,9 @@ export const trades = [
     example: {
       label: 'Example estate agency',
       cards: [
-        { day: 0, time: '08:30', channel: 'facebook', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
-        { day: 2, time: '12:00', channel: 'facebook', kick: 'For landlords', big: 'One rent, no bidding', cp: 'Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#735520', font: 'Georgia,"Times New Roman",serif', italic: true } },
-        { day: 4, time: '17:30', channel: 'instagram', kick: 'Thinking of moving?', big: 'Book a free valuation', cp: 'Thinking about a move this year? Book a free valuation and we will tell you what your home could sell for.', art: { bg: '#C9A45C', fg: '#1C2B4A', acc: '#1C2B4A', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { day: 0, time: '08:30', channel: 'facebook', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.' },
+        { day: 4, time: '17:30', channel: 'instagram', cp: 'Thinking about a move this year? Book a free valuation and we will tell you what your home could sell for.' },
       ],
     },
     faq: [
@@ -299,12 +312,14 @@ export const trades = [
 
   {
     slug: 'accountants',
+    group: 'Professional services',
+    one: 'an accountant',
+    also: ['bookkeeper', 'tax adviser', 'payroll'],
     name: 'Accountants and bookkeepers',
     short: 'Tax deadlines, Making Tax Digital and how you describe your firm.',
     title: 'Social media for accountants | Kanosena',
     description:
       'Plan reminders around UK tax dates. Try a sample social media calendar for accountants and bookkeepers and check the rules for describing your firm.',
-    eyebrow: 'For accountants and bookkeepers',
     h1Html: '<span class="hl">Social media</span> for accountants and bookkeepers',
     lede:
       'A reminder is worth more while clients still have time to act. Work back from the deadline to plan when to ask for records and when to follow up.',
@@ -353,9 +368,9 @@ export const trades = [
     example: {
       label: 'Example accountancy firm',
       cards: [
-        { day: 0, time: '08:00', channel: 'facebook', kick: 'Self Assessment', big: 'The date is 31 January', cp: 'The online Self Assessment deadline is 31 January. If you would like us to do your return, send us your records early and we will take it from there.', art: { bg: '#0F3D3A', fg: '#FFFFFF', acc: '#7FD1AE', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
-        { day: 2, time: '12:00', channel: 'facebook', kick: 'Making Tax Digital', big: 'Over £30,000? April 2027', cp: 'Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.', art: { bg: '#FFFFFF', fg: '#0F3D3A', acc: '#216E55', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
-        { day: 4, time: '16:00', channel: 'instagram', kick: 'Quick tip', big: 'Snap every receipt', cp: 'Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.', art: { bg: '#7FD1AE', fg: '#0F3D3A', acc: '#0F3D3A', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
+        { day: 0, time: '08:00', channel: 'facebook', cp: 'The online Self Assessment deadline is 31 January. If you would like us to do your return, send us your records early and we will take it from there.' },
+        { day: 2, time: '12:00', channel: 'facebook', cp: 'Sole trader or landlord with qualifying income over £30,000 in the 2025 to 2026 tax year? Making Tax Digital for Income Tax applies to you from April 2027. We can help you get set up.' },
+        { day: 4, time: '16:00', channel: 'instagram', cp: 'Take a photo of each business receipt as you go. It makes your tax return much quicker to put together.' },
       ],
     },
     faq: [
@@ -367,12 +382,14 @@ export const trades = [
 
   {
     slug: 'dental-practices',
+    group: 'Health, care and pets',
+    one: 'a dentist',
+    also: ['dentist', 'orthodontist', 'hygienist'],
     name: 'Dental practices',
     short: 'New patients, oral health tips and what the GDC expects.',
     title: 'Social media for dental practices | Kanosena',
     description:
       'Plan a week of social posts for a UK dental practice, from patient updates to everyday tips. Review the GDC advertising rules.',
-    eyebrow: 'For dental practices',
     h1Html: '<span class="hl">Social media</span> for dental practices',
     lede:
       'Patients want to know who they’ll see, what to expect and whether you’re taking on new patients. Plan a week around those questions and check the advertising rules.',
@@ -418,9 +435,9 @@ export const trades = [
     example: {
       label: 'Example dental practice',
       cards: [
-        { day: 0, time: '08:00', channel: 'facebook', kick: 'New patients', big: 'Now taking new patients', cp: 'We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.', art: { bg: '#E9F4F7', fg: '#0B4F6C', acc: '#11637A', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
-        { day: 2, time: '12:30', channel: 'instagram', kick: 'Healthy teeth', big: 'Two minutes, twice a day', cp: 'Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.', art: { bg: '#0B4F6C', fg: '#FFFFFF', acc: '#7FD8EA', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
-        { day: 4, time: '17:00', channel: 'facebook', kick: 'Opening hours', big: 'When we’re open', cp: 'Our opening hours are on our website, along with who to call if you need urgent care while we are closed.', art: { bg: '#11637A', fg: '#FFFFFF', acc: '#D0F2FB', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
+        { day: 0, time: '08:00', channel: 'facebook', cp: 'We are taking on new private patients for check-ups and hygiene appointments. Find out more and book on our website.' },
+        { day: 2, time: '12:30', channel: 'instagram', cp: 'Brushing for two minutes, twice a day, with a fluoride toothpaste is one of the simplest things you can do for your teeth.' },
+        { day: 4, time: '17:00', channel: 'facebook', cp: 'Our opening hours are on our website, along with who to call if you need urgent care while we are closed.' },
       ],
     },
     faq: [
@@ -431,13 +448,15 @@ export const trades = [
   },
   {
     slug: 'independent-shops',
+    group: 'Food, shops and beauty',
+    one: 'an independent shop',
+    also: ['retail', 'boutique', 'gift shop', 'florist', 'bookshop', 'butcher', 'deli'],
     checked: '22/12/2026',
     name: 'Independent shops',
     short: 'New stock, gift dates and the rules for sales and giveaways.',
     title: 'Social media for independent shops | Kanosena',
     description:
       'Plan a week of social posts for your UK independent shop. See gift dates for 2027, posts to fill in and the rules for prices, sales and giveaways.',
-    eyebrow: 'For independent shops',
     h1Html: '<span class="hl">Social media</span> for independent shops',
     lede:
       'Something new arrives most weeks, so you’re rarely short of a post. Show the item, the price and when you’re open, and plan ahead for the big gift dates.',
@@ -482,9 +501,9 @@ export const trades = [
     example: {
       label: 'Example gift shop',
       cards: [
-        { day: 0, time: '09:00', channel: 'instagram', kick: 'Just in', big: 'Hand-thrown mugs, £18', cp: 'New on the shelf this morning: hand-thrown stoneware mugs in three colours, £18 each. We’re open until 5.30pm.', art: { bg: '#5B2A3C', fg: '#FBEFE6', acc: '#F2B36B', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 3, time: '12:00', channel: 'facebook', kick: 'Late night', big: 'Open till 8pm Thursday', cp: 'We’re open until 8pm tonight, with free gift wrapping on everything. Pop in after work.', art: { bg: '#FBEFE6', fg: '#5B2A3C', acc: '#A8482F', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 5, time: '08:30', channel: 'instagram', kick: 'Gifts under £20', big: 'Three we’d love to get', cp: 'Looking for a present under £20? Our picks this week: a beeswax candle, a linen tea towel and a tin of fudge.', art: { bg: '#F2B36B', fg: '#5B2A3C', acc: '#5B2A3C', font: 'Georgia,"Times New Roman",serif' } },
+        { day: 0, time: '09:00', channel: 'instagram', cp: 'New on the shelf this morning: hand-thrown stoneware mugs in three colours, £18 each. We’re open until 5.30pm.' },
+        { day: 3, time: '12:00', channel: 'facebook', cp: 'We’re open until 8pm tonight, with free gift wrapping on everything. Pop in after work.' },
+        { day: 5, time: '08:30', channel: 'instagram', cp: 'Looking for a present under £20? Our picks this week: a beeswax candle, a linen tea towel and a tin of fudge.' },
       ],
     },
     faq: [
@@ -496,13 +515,15 @@ export const trades = [
 
   {
     slug: 'gyms-and-studios',
+    group: 'Leisure and events',
+    one: 'a gym or studio',
+    also: ['personal trainer', 'yoga', 'pilates', 'fitness', 'martial arts', 'dance'],
     checked: '22/12/2026',
     name: 'Gyms and fitness studios',
     short: 'Beginners, class spaces and the rules on results and prices.',
     title: 'Social media for gyms and fitness studios | Kanosena',
     description:
       'Plan a week of social posts for your UK gym, yoga or Pilates studio. See when to post in 2027, posts to fill in and the rules on results and prices.',
-    eyebrow: 'For gyms, studios and personal trainers',
     h1Html: '<span class="hl">Social media</span> for gyms and studios',
     lede:
       'Many people want to start and feel nervous about it. Show them who’ll meet them at the door, then say exactly when to turn up and what it costs.',
@@ -551,9 +572,9 @@ export const trades = [
     example: {
       label: 'Example fitness studio',
       cards: [
-        { day: 0, time: '07:00', channel: 'instagram', kick: 'This week', big: 'Four spaces, Tuesday yoga', cp: 'We have four spaces in Tuesday’s 6.30pm yoga class. It suits complete beginners, and we have mats you can borrow. Book on our website.', art: { bg: '#123C5A', fg: '#FFFFFF', acc: '#FFB45C', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
-        { day: 2, time: '12:30', channel: 'facebook', kick: 'First time?', big: 'We’ll meet you at the door', cp: 'Never been to a class before? One of our coaches will meet you at the door, show you round and help you set up. You don’t need to be fit to start.', art: { bg: '#FFB45C', fg: '#123C5A', acc: '#123C5A', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
-        { day: 4, time: '17:00', channel: 'instagram', kick: 'Saturday', big: 'Coffee after class', cp: 'A few of us go for a coffee after Saturday’s 9am class. New faces are always welcome.', art: { bg: '#EAF3F8', fg: '#123C5A', acc: '#1F6A9A', font: '"Helvetica Neue",Arial,sans-serif', weight: 700 } },
+        { day: 0, time: '07:00', channel: 'instagram', cp: 'We have four spaces in Tuesday’s 6.30pm yoga class. It suits complete beginners, and we have mats you can borrow. Book on our website.' },
+        { day: 2, time: '12:30', channel: 'facebook', cp: 'Never been to a class before? One of our coaches will meet you at the door, show you round and help you set up. You don’t need to be fit to start.' },
+        { day: 4, time: '17:00', channel: 'instagram', cp: 'A few of us go for a coffee after Saturday’s 9am class. New faces are always welcome.' },
       ],
     },
     faq: [
@@ -565,13 +586,15 @@ export const trades = [
 
   {
     slug: 'gardeners-and-landscapers',
+    group: 'Home and property',
+    one: 'a gardener or landscaper',
+    also: ['landscaping', 'tree surgeon', 'lawn care', 'garden design'],
     checked: '22/12/2026',
     name: 'Gardeners and landscapers',
     short: 'Before and afters, busy months, nesting birds and garden waste.',
     title: 'Social media for gardeners and landscapers | Kanosena',
     description:
       'Plan a week of social posts for your UK gardening or landscaping business. See when to post in 2027, posts to fill in and the rules on nests and waste.',
-    eyebrow: 'For gardeners and landscapers',
     h1Html: '<span class="hl">Social media</span> for gardeners and landscapers',
     lede:
       'Your work changes with the seasons, and so does the number of people looking for it. Take photos all summer, then use them when it’s quiet.',
@@ -616,9 +639,9 @@ export const trades = [
     example: {
       label: 'Example gardening business',
       cards: [
-        { day: 0, time: '08:00', channel: 'facebook', kick: 'Space on our round', big: 'Three regular spots left', cp: 'We have space for three more regular gardens on Thursdays. Send us your postcode area and a photo and we’ll tell you what a visit costs.', art: { bg: '#24452B', fg: '#F4F1E4', acc: '#E7C24B', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
-        { day: 2, time: '12:00', channel: 'instagram', kick: 'Job of the month', big: 'Mulch your borders', cp: 'If you only do one job this month, put a layer of mulch on your borders. It holds in moisture and keeps weeds down.', art: { bg: '#E7C24B', fg: '#24452B', acc: '#24452B', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
-        { day: 4, time: '16:30', channel: 'facebook', kick: 'Hedges', big: 'We check for nests first', cp: 'We check every hedge for nests before we cut. If yours needs doing, tell us now and we’ll book it in for September.', art: { bg: '#F4F1E4', fg: '#24452B', acc: '#4B7337', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
+        { day: 0, time: '08:00', channel: 'facebook', cp: 'We have space for three more regular gardens on Thursdays. Send us your postcode area and a photo and we’ll tell you what a visit costs.' },
+        { day: 2, time: '12:00', channel: 'instagram', cp: 'If you only do one job this month, put a layer of mulch on your borders. It holds in moisture and keeps weeds down.' },
+        { day: 4, time: '16:30', channel: 'facebook', cp: 'We check every hedge for nests before we cut. If yours needs doing, tell us now and we’ll book it in for September.' },
       ],
     },
     faq: [
@@ -630,13 +653,15 @@ export const trades = [
 
   {
     slug: 'pet-businesses',
+    group: 'Health, care and pets',
+    one: 'a dog groomer or pet business',
+    also: ['dog groomer', 'dog walker', 'pet sitter', 'kennels', 'cattery', 'dog trainer'],
     checked: '22/12/2026',
     name: 'Dog groomers and pet businesses',
     short: 'Free slots, first visits and the rules on licences and claims.',
     title: 'Social media for dog groomers and pet businesses | Kanosena',
     description:
       'Plan a week of social posts for your UK dog grooming, walking or boarding business. See when to post in 2027, posts to fill in and the rules to know.',
-    eyebrow: 'For groomers, walkers, sitters and boarders',
     h1Html: '<span class="hl">Social media</span> for dog groomers and pet businesses',
     lede:
       'People everywhere will like a dog photo. The ones who book live nearby, so name the town, the service and the next free slot.',
@@ -680,9 +705,9 @@ export const trades = [
     example: {
       label: 'Example dog groomer',
       cards: [
-        { day: 0, time: '09:00', channel: 'facebook', kick: 'Free this week', big: 'Thursday at 2pm', cp: 'We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.', art: { bg: '#3B2F63', fg: '#FFF6E6', acc: '#FF9E7A', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
-        { day: 2, time: '12:30', channel: 'instagram', kick: 'First visits', big: 'Short, calm and no rush', cp: 'A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.', art: { bg: '#FFF6E6', fg: '#3B2F63', acc: '#B4472A', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
-        { day: 5, time: '10:00', channel: 'instagram', kick: 'At home', big: 'Two minutes a day', cp: 'Two minutes with a brush behind the ears each day helps to stop knots. If the coat is already matted, don’t cut it. Give us a call.', art: { bg: '#FF9E7A', fg: '#3B2F63', acc: '#3B2F63', font: '"Trebuchet MS","Segoe UI",sans-serif', weight: 700 } },
+        { day: 0, time: '09:00', channel: 'facebook', cp: 'We have a slot on Thursday at 2pm for a small or medium dog. Message us with your dog’s breed and when they were last groomed.' },
+        { day: 2, time: '12:30', channel: 'instagram', cp: 'A puppy’s first visit here is short. They meet us, hear the dryer and have a brush. If they’ve had enough, we stop.' },
+        { day: 5, time: '10:00', channel: 'instagram', cp: 'Two minutes with a brush behind the ears each day helps to stop knots. If the coat is already matted, don’t cut it. Give us a call.' },
       ],
     },
     faq: [
@@ -694,13 +719,15 @@ export const trades = [
 
   {
     slug: 'photographers-and-weddings',
+    group: 'Leisure and events',
+    one: 'a wedding photographer or supplier',
+    also: ['photographer', 'videographer', 'florist', 'cake maker', 'wedding venue', 'dj', 'events'],
     checked: '22/12/2026',
     name: 'Photographers and wedding suppliers',
     short: 'Dates left, real weddings, and permission to share pictures.',
     title: 'Social media for photographers and wedding suppliers | Kanosena',
     description:
       'Plan a week of social posts for your UK photography or wedding business. See when couples start looking, posts to fill in and the rules on permission.',
-    eyebrow: 'For photographers, florists, cake makers and venues',
     h1Html: '<span class="hl">Social media</span> for photographers and wedding suppliers',
     lede:
       'Couples are choosing a person as well as a portfolio. Let them see who’ll turn up on the day, and be clear about the dates you have left.',
@@ -748,9 +775,9 @@ export const trades = [
     example: {
       label: 'Example wedding photographer',
       cards: [
-        { day: 0, time: '19:00', channel: 'instagram', kick: 'Hello', big: 'I’m the one behind the camera', cp: 'If we haven’t met: I photograph relaxed weddings across the county. I’ll help with the group shots, then keep out of the way for the rest.', art: { bg: '#F3E9E2', fg: '#3A2A2A', acc: '#8A4B3C', font: 'Georgia,"Times New Roman",serif', italic: true } },
-        { day: 2, time: '12:30', channel: 'facebook', kick: 'Next summer', big: 'Two Saturdays left', cp: 'I have two Saturdays left next summer, and plenty of weekdays. Send me your date and venue and I’ll tell you if I’m free.', art: { bg: '#3A2A2A', fg: '#F3E9E2', acc: '#E0B48C', font: 'Georgia,"Times New Roman",serif', italic: true } },
-        { day: 5, time: '10:00', channel: 'instagram', kick: 'Planning tip', big: 'Keep the group list short', cp: 'Try to keep your list of group photos to eight. It leaves you more time with your guests.', art: { bg: '#E0B48C', fg: '#3A2A2A', acc: '#3A2A2A', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { day: 0, time: '19:00', channel: 'instagram', cp: 'If we haven’t met: I photograph relaxed weddings across the county. I’ll help with the group shots, then keep out of the way for the rest.' },
+        { day: 2, time: '12:30', channel: 'facebook', cp: 'I have two Saturdays left next summer, and plenty of weekdays. Send me your date and venue and I’ll tell you if I’m free.' },
+        { day: 5, time: '10:00', channel: 'instagram', cp: 'Try to keep your list of group photos to eight. It leaves you more time with your guests.' },
       ],
     },
     faq: [
@@ -762,13 +789,15 @@ export const trades = [
 
   {
     slug: 'bnbs-and-holiday-lets',
+    group: 'Leisure and events',
+    one: 'a B&B or holiday let',
+    also: ['guest house', 'hotel', 'airbnb', 'holiday cottage', 'campsite', 'glamping'],
     checked: '22/12/2026',
     name: 'B&Bs and holiday lets',
     short: 'Gaps to fill, past guests and what your adverts must show.',
     title: 'Social media for B&Bs and holiday lets | Kanosena',
     description:
       'Plan a week of social posts for your UK B&B, guest house or holiday let. See when guests start looking in 2027, posts to fill in and the rules to know.',
-    eyebrow: 'For B&Bs, guest houses and holiday lets',
     h1Html: '<span class="hl">Social media</span> for B&amp;Bs and holiday lets',
     lede:
       'Your past guests are the easiest to bring back. Share what’s good nearby, be honest about the season, and post a gap while there’s still time to fill it.',
@@ -818,9 +847,9 @@ export const trades = [
     example: {
       label: 'Example guest house',
       cards: [
-        { day: 0, time: '08:45', channel: 'facebook', kick: 'This week', big: 'Bluebells are out', cp: 'The bluebells are out in the woods behind us. It’s about a twenty-minute walk from our door, and the tea room at the far end is open until four.', art: { bg: '#1E4D5C', fg: '#F6F1E7', acc: '#F0C987', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 2, time: '12:30', channel: 'instagram', kick: 'Breakfast', big: 'Eggs from down the lane', cp: 'Scrambled eggs on toast this morning, with eggs from the farm down the lane. Tell us when you book if there’s anything you can’t eat.', art: { bg: '#F0C987', fg: '#1E4D5C', acc: '#1E4D5C', font: 'Georgia,"Times New Roman",serif' } },
-        { day: 4, time: '17:00', channel: 'facebook', kick: 'Bringing the dog?', big: 'Two dog-friendly rooms', cp: 'Dogs are welcome in two of our rooms. There’s a towel by the back door and a good walk straight from the garden gate.', art: { bg: '#F6F1E7', fg: '#1E4D5C', acc: '#2E6E62', font: 'Georgia,"Times New Roman",serif' } },
+        { day: 0, time: '08:45', channel: 'facebook', cp: 'The bluebells are out in the woods behind us. It’s about a twenty-minute walk from our door, and the tea room at the far end is open until four.' },
+        { day: 2, time: '12:30', channel: 'instagram', cp: 'Scrambled eggs on toast this morning, with eggs from the farm down the lane. Tell us when you book if there’s anything you can’t eat.' },
+        { day: 4, time: '17:00', channel: 'facebook', cp: 'Dogs are welcome in two of our rooms. There’s a towel by the back door and a good walk straight from the garden gate.' },
       ],
     },
     faq: [
@@ -836,8 +865,7 @@ export const hub = {
   title: 'Social media guides for UK small businesses | Kanosena',
   description:
     'Free social media guides for UK small businesses. See what to post in your trade, the advertising rules to know and the dates to plan around in 2027.',
-  eyebrow: 'Guides for UK small businesses',
-  h1Html: '<span class="hl">Social media</span> for your trade',
+  h1Html: 'Social media guides for <em>your line of work</em>',
   lede:
-    'Choose your trade, try its example week in the calendar and adapt the posts to your own business. Each guide includes UK dates and advertising rules.',
+    'What to post, when to start and the advertising rules to know, with posts to copy. Free to read, with no sign-up.',
 };

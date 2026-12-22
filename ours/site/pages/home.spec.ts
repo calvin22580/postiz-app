@@ -219,12 +219,13 @@ describe('calendar preview', () => {
 
   it.each(trades.map(({ slug }) => slug))('opens the same three posts as the %s guide', async slug => {
     const guide = page('social-media-for/' + slug + '/');
-    const link = guide.querySelector('.hero .ctas a')!;
+    const link = guide.querySelector('.hero .start a')!;
     expect(link.getAttribute('href')).toBe('/?example=' + slug + '#try');
     await start('?example=' + slug);
-    const copy = Array.from(guide.querySelectorAll('.card .cp'), el => el.textContent);
+    const copy = Array.from(guide.querySelectorAll('#example .copy'), el => el.textContent);
     expect(copy).toHaveLength(3);
     expect(Array.from(get('calendar').querySelectorAll('p'), el => el.textContent)).toEqual(copy);
+    expect(guide.querySelector('.hero .note')?.textContent).toMatch(/a made-up business.*Simulation only/);
   });
 });
 
