@@ -27,8 +27,8 @@
           "build_context": "../../.."
         }
       },
-      // The setting at the top of this file doesn't reach a container that a
-      // Durable Object starts, so its logs are asked for here too.
+      // With this scheduling policy the setting at the top of the file doesn't
+      // reach the container, so its own logs are asked for here.
       "observability": { "enabled": true }
     }
   ],
