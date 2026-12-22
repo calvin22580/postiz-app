@@ -406,7 +406,7 @@ export const trades = [
 export const hub = {
   title: 'Social media guides for UK small businesses | Kanosena',
   description:
-    'Practical social media guides for UK small businesses: what to post, when, and the rules worth knowing for restaurants, salons, tradespeople, estate agents, accountants and dental practices.',
+    'Free social media guides for UK small businesses. See what to post in your trade, the advertising rules to know and the dates to plan around in 2027.',
   eyebrow: 'Guides for UK small businesses',
   h1Html: '<span class="hl">Social media</span> for your trade',
   lede:
