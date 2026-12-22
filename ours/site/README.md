@@ -124,13 +124,14 @@ for manual copying if clipboard access fails. The existing signed-in
 The homepage icons and current account cards lead to
 `/channels/<icon>/`. The existing `/connected-accounts/#<icon>` links still
 point to the privacy and permissions cards. Each guide has a fictional
-example, an original local illustration, a short walkthrough and a link
+example, a short walkthrough and a link
 to the same example in the simulated calendar.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 copy the matching PNG from `apps/frontend/public/icons/platforms/` into
-`public/platforms/`. Add the guide in `pages/channels.mjs` and the artwork in
-`public/channels/<icon>/example.svg`. Check the public workspace guard,
+`public/platforms/`. Add the guide in `pages/channels.mjs`. Its example is
+text only unless the platform insists on a picture, as Instagram does: then name
+a `photo` from `public/photos/` and its `alt`. Check the public workspace guard,
 provider and current platform requirements before adding a guide. The build
 requires an example for every current channel open to new connections.
 

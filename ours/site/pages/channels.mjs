@@ -13,7 +13,6 @@ export const examples = {
     heading: 'Schedule a post for a <span class="hl">Facebook Page</span>',
     intro: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
     business: 'Towpath Cycles',
-    art: 'A city bike beside the canal and the shop’s blue door',
     post: 'Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.',
     guide: 'Help customers find the right door',
     steps: [
@@ -26,17 +25,18 @@ export const examples = {
     name: 'Instagram',
     title: 'Schedule your first Instagram feed post',
     metaTools: true,
-    description: 'Pair a florist’s picture with a caption. Check the Facebook Page link for your Instagram professional account and plan a feed post in Kanosena.',
+    description: 'Pair a potter’s picture with a caption. Check the Facebook Page link for your Instagram professional account and plan a feed post in Kanosena.',
     heading: 'Schedule a post on <span class="hl">Instagram</span>',
     intro: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
-    business: 'Stem & Spool',
-    art: 'Coral tulips tied with a blue ribbon',
-    post: 'Coral tulips, a twist of blue ribbon and a knot you can undo with one hand. Which colour would you pair with coral?',
+    business: 'Kiln Lane Pottery',
+    photo: 'mugs',
+    alt: 'Three stoneware mugs on a shelf',
+    post: 'Three mugs, thrown on the same wheel and glazed on the same day. Which one would you reach for first?',
     guide: 'Start with the picture',
     steps: [
       ['Check the link', 'Connect Instagram through Facebook in Kanosena. Choose the professional account. If it’s missing, check the Page link and your access to that Page.'],
-      ['Choose a feed post', 'Choose Create Post, select Instagram and attach your own picture. A caption alone won’t work. Here the knot gives people a reason to look closer.'],
-      ['Read the pair together', 'Does the ribbon in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Schedule.'],
+      ['Choose a feed post', 'Choose Create Post, select Instagram and attach your own picture. A caption alone won’t work. Here the question gives people a reason to look closer.'],
+      ['Read the pair together', 'Do the mugs in the picture match the words? Check the crop, caption, Instagram account and local time before you choose Schedule.'],
     ],
   },
   discord: {
@@ -46,7 +46,6 @@ export const examples = {
     heading: 'Schedule a post for <span class="hl">Discord</span>',
     intro: 'You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.',
     business: 'Dice Cup Café',
-    art: 'A playing card, a pawn and yellow dice on a café table',
     subject: '#games-night',
     post: 'Coming on your own this Thursday? Look for the yellow dice by the window. We’ll teach the game from scratch. Reply here if you’d like a seat.',
     guide: 'Invite the right players',
@@ -63,7 +62,6 @@ export const examples = {
     heading: 'Schedule a <span class="hl">Tumblr</span> post',
     intro: 'Use a Tumblr account that can publish on your chosen blog. You can start with text alone. The title is optional.',
     business: 'Orchard Press',
-    art: 'A blackbird print with white cuts in the wing',
     subject: 'A lighter wing',
     post: 'In the first proof the blackbird looked like a pebble. I cut a few white lines into the wing and pulled another print. Now it looks ready to fly.',
     tags: 'linocut, printmaking',
@@ -80,7 +78,7 @@ export function channelPage(platform, esc, accountsPath) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, business, art, subject, post, tags, guide, steps, metaTools } = example;
+  const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools } = example;
   return {
     path: channelPath(platform),
     name,
@@ -93,8 +91,8 @@ export function channelPage(platform, esc, accountsPath) {
           <p class="lede">${esc(intro)}</p>
         </div>
         <figure class="post-example">
-          <figcaption><img src="/platforms/${icon}.png" width="32" height="32" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>
-          <img class="post-art" src="/channels/${icon}/example.svg" width="480" height="180" alt="${esc(art)}">
+          <figcaption><img src="/platforms/${icon}.png" width="32" height="32" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
+          <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
           <blockquote>${subject ? `
             <strong>${esc(subject)}</strong>` : ''}
             <p>${esc(post)}</p>${tags ? `

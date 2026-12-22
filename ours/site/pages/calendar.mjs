@@ -18,10 +18,10 @@ const laterPosts = ([a, b, c, d, e, f]) => [a, b, 'Photo of the week', c, d, 'A 
 export function calendar(platforms, esc) {
   const weeks = {};
   for (const { icon } of platforms) {
-    const { business, post } = examples[icon];
+    const { business, post, photo } = examples[icon];
     weeks[icon] = {
       name: business,
-      posts: [{ day: 1, time: '12:30', channel: icon, copy: post, art: '/channels/' + icon + '/example.svg' }],
+      posts: [{ day: 1, time: '12:30', channel: icon, copy: post, art: photo && '/photos/' + photo + '.webp' }],
     };
   }
   for (const { slug, business, ideas, posts } of exampleWeeks) {

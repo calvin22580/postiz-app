@@ -23,7 +23,8 @@ it.each(channels)('shows an example and the requirements for %s before offering 
   expect(main.querySelector('.hero .lede')?.textContent).toContain(account);
   expect(main.querySelector('.hero figcaption')?.textContent).toContain('Fictional example');
   expect(main.querySelector('.hero blockquote p')?.textContent).toBeTruthy();
-  expect(main.querySelector('.hero img.post-art')?.getAttribute('alt')).toBeTruthy();
+  // Instagram won't take a post without a picture.
+  expect(!!main.querySelector('.hero img.post-art')?.getAttribute('alt')).toBe(slug === 'instagram');
   expect(main.querySelector('#steps')?.textContent).toContain(check);
   expect(main.querySelectorAll('#steps ol li')).toHaveLength(3);
   for (const target of [
