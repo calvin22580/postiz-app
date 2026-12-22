@@ -115,7 +115,7 @@ export function guideMain(t, { crumbs, closing, checked, esc }) {
         <h2>Advertising rules for ${plural}</h2>
         <p class="intro">A social media post is an advert, so the usual rules apply. These come up most in your line of work.</p>
         <ul class="rows">
-          ${t.rules.map(({ h, p, src }) => `<li><h3>${esc(h)}</h3><div><p>${esc(p)}</p>${src ? source(esc, src) : ''}</div></li>`).join('\n          ')}
+          ${t.rules.map(({ h, p, src, src2 }) => `<li><h3>${esc(h)}</h3><div><p>${esc(p)}</p>${[src, src2].filter(Boolean).map(from => source(esc, from)).join(' ')}</div></li>`).join('\n          ')}
         </ul>
         <p class="fine">General information, checked on ${t.checked ?? checked}. It isn’t legal advice: check with the body named for your own situation.</p>
       </section>

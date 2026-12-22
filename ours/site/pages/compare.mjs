@@ -37,7 +37,7 @@ export const prices = [
   { tool: 'Buffer Essentials', covers: '2 accounts', currency: '$', monthly: 12, yearly: 10 },
   { tool: 'Buffer Essentials', covers: '3 accounts', currency: '$', monthly: 18, yearly: 15 },
   { tool: 'Buffer Essentials', covers: '5 accounts', currency: '$', monthly: 30, yearly: 25 },
-  { tool: 'Later Starter', covers: '1 account on each of 8 networks, without X or Google Business Profile', currency: '$', yearly: 18.75 },
+  { tool: 'Later Starter', covers: '1 account on each of 8 networks, without X or Google Business Profile', currency: '$', monthly: 25, yearly: 18.75 },
   { tool: 'Metricool Starter', covers: 'Up to 5 brands, with 1 account per network in each. X costs extra', currency: '€', monthly: 20, yearly: 16 },
   { tool: 'Hootsuite Essentials', covers: '5 accounts', currency: '$', yearly: 69 },
 ];
@@ -54,6 +54,7 @@ const SOURCES = {
   metricool: ['Metricool pricing', 'https://metricool.com/pricing/'],
   metricoolFree: ['Metricool’s free plan', 'https://help.metricool.com/main-differences-between-free-and-paid-plans-bl0v9'],
   publer: ['Publer’s free plan', 'https://publer.com/help/en/article/what-is-included-in-publer-free-dliovh/'],
+  publerVat: ['Publer’s price list', 'https://publer.com/plans'],
   publerPricing: ['Publer’s plans', 'https://publer.com/help/en/article/what-are-publers-plans-and-pricing-15h4yqh/'],
   adobe: ['Adobe Express free plan', 'https://helpx.adobe.com/express/web/adobe-express-subscription/free.html'],
   adobeLimits: ['Adobe Express scheduler questions', 'https://helpx.adobe.com/au/express/using/content-scheduler-faq.html'],
@@ -74,7 +75,7 @@ function freePage(esc, { accountsPath, trialShort }) {
     description: 'Meta Business Suite, Buffer, Metricool, Publer, Adobe Express and Later: how many accounts and posts each free plan gives you, and what’s missing.',
     heroContent: hero(esc, {
       h1Html: 'Free social media <span class="hl">schedulers</span> compared',
-      lede: 'If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, look at Buffer’s free plan first. The rest suit narrower needs, and each has a limit worth knowing before you set it up.',
+      lede: 'If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first. Each has a limit worth knowing before you set it up.',
       ctas: `<a class="btn btn-butter" href="#compare">Compare the free plans</a>
         <a class="btn btn-ghost" href="#enough">Will free be enough?</a>`,
       small: `Published plan details, checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
@@ -167,8 +168,8 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
         ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Tumblr and Discord only', `${price} (no VAT added)`, 'No yearly plan'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Your bank’s rate will differ and it may add a fee.</p>
-      <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing])}.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
+      <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
     </div>
   </section>
 
@@ -249,7 +250,7 @@ function costPage(esc, { hubPath, price }) {
       </div>
       ${table(esc, 'Ways to manage social media and what they cost', ['Option', 'Cost', 'What you get', 'What you still do'], [
         ['Do it yourself', 'Free, plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
-        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month with VAT for the smallest paid plans we compared. Some need a year up front`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
+        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month with VAT for the smallest paid plans we compared. Some only show a yearly price`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
         ['A freelancer by the day', '£326 a day on average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
         ['A monthly package', '£350 to £1,500 a month before any VAT in the examples below, and some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
         ['A full-time employee', '£25,000 to £50,000 a year, plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
@@ -277,7 +278,7 @@ function costPage(esc, { hubPath, price }) {
         ['Made Simple Media', 'https://madesimplemedia.co.uk/social-media'],
         ['Infoserve', 'https://infoserve.com/social-media'],
         ['Social media marketing price guide (Bark)', 'https://bark.com/en/gb/social-media-marketing/social-media-marketing-price-guide'],
-      ])}. Bark’s guide, which refers to 2024, gives a UK average of £300 to £500 a month. Cheaper packages exist, from £99 a month at ${sourceList(esc, [['Accotax', 'https://accotax.co.uk/social-media-marketing-packages/']])}. Always check who writes the posts and what else is in the price.</p>
+      ])}. Bark’s guide, which refers to 2024, gives a UK average of £300 to £500 a month. Cheaper packages exist, from £99 a month at ${sourceList(esc, [['Accotax', 'https://accotax.co.uk/social-media-marketing-packages/']])}, though its packages include a set number of new page likes. Always check who writes the posts and what else is in the price.</p>
     </div>
   </section>
 
@@ -285,7 +286,7 @@ function costPage(esc, { hubPath, price }) {
     <div class="wrap narrow prose">
       <h2>What an employee really costs</h2>
       <p>On a starting salary of £25,000, employer National Insurance is 15% of everything above £5,000. That adds £3,000 and brings the total to £28,000 a year, or about £2,333 a month, before pension, equipment and holiday cover.</p>
-      <p>Many small employers can claim the Employment Allowance, which takes up to £10,500 a year off their National Insurance bill. The starting salary is only just the legal minimum, too. The National Living Wage goes up to £13.21 an hour in April 2027, which is £25,760 a year for a 37.5 hour week. If there isn’t a full week of work, compare a part-time role with a freelancer.</p>
+      <p>Many small employers can claim the Employment Allowance, which takes up to £10,500 a year off their National Insurance bill. The starting salary only just clears the legal minimum for a 37.5 hour week, and it won’t from April 2027. The National Living Wage goes up to £13.21 an hour then, which is £25,760 a year for the same week. If there isn’t a full week of work, compare a part-time role with a freelancer.</p>
     </div>
   </section>
 

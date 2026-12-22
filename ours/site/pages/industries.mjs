@@ -32,7 +32,7 @@ export const industries = {
       ['Friends’ posts help', 'In the same August 2025 survey, 58% said they’d be more likely to visit a place if friends posted about it. Give people something worth photographing, and thank them when they share it.', ['Consumer habits study (CGA by NIQ)', 'https://nielseniq.com/global/en/news-center/2025/cga-reputation-study-reveals-ai-and-economic-pressures-driving-new-uk-consumer-habits-in-hospitality/']],
     ],
     plan: [
-      ['Where', 'Start with Instagram for the food and Facebook for families, regulars and events. Keep your hours and menu right on Google too.'],
+      ['Where', 'Start with Instagram for the food and Facebook for families, regulars and events. People check Google before they set off, so update your hours and menu there as well.'],
       ['How often', 'Three posts a week: something to book, a dish and a person. Add a same-day story when you have tables free.'],
     ],
     dates: [
@@ -60,7 +60,7 @@ export const industries = {
       ['The second visit is the hard one', 'The same report puts new client retention at 29%. Aftercare tips and a reminder give people a reason to come back.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
     ],
     plan: [
-      ['Where', 'Start with Instagram for your work and Facebook for regulars and local people. Keep your services and hours right on Google too.'],
+      ['Where', 'Start with Instagram for your work and Facebook for regulars and local people. New clients often find you on Google first, so list the same services there.'],
       ['How often', 'Three posts a week: two results and one gap or tip. Try posting gaps on Sunday evening, then again on the day.'],
     ],
     dates: [
@@ -116,7 +116,7 @@ export const industries = {
       ['You’ll be compared', 'In the same survey, 49% said they would get three agents round to see their home, and 15% choose just one. It helps if they already know your name.', ['How sellers choose agents, 2025 (Zoopla)', 'https://www.zoopla.co.uk/press/releases/zoopla-identifies-whats-really-driving-how-sellers-choose-agents-in-2025-and/']],
     ],
     plan: [
-      ['Where', 'Start with Facebook for local homeowners, and Instagram for homes and the area. Keep your office details right on Google too.'],
+      ['Where', 'Start with Facebook for local homeowners, and Instagram for homes and the area. Sellers will look you up on Google, so keep your branch details current.'],
       ['How often', 'Three posts a week: one property, one about the area and one bit of advice. If you list more homes than that, choose the best.'],
     ],
     dates: [
@@ -141,7 +141,7 @@ export const industries = {
       ['A new group starts in April 2027', 'Sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year must use Making Tax Digital for Income Tax from 06/04/2027. Many will have questions.', ['When to sign up for Making Tax Digital (GOV.UK)', 'https://www.gov.uk/guidance/check-when-to-sign-up-for-making-tax-digital-for-income-tax']],
     ],
     plan: [
-      ['Where', 'Start with Facebook, for sole traders and landlords. Add Instagram if someone is happy to answer questions on camera. Keep your office details right on Google too.'],
+      ['Where', 'Start with Facebook, for sole traders and landlords. Add Instagram if someone is happy to answer questions on camera. In January, make sure Google has your phone number and any extra hours.'],
       ['How often', 'Two posts a week. Write the year’s deadline reminders in one sitting, so January looks after itself.'],
     ],
     dates: [
@@ -169,7 +169,7 @@ export const industries = {
       ['Cost affects what people choose', 'In the same survey of adults in England, 30% said cost had influenced the type of dental care they chose, and 23% had delayed treatment because of it. Put your prices where people can see them.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
     ],
     plan: [
-      ['Where', 'Start with Facebook for families and older patients. Add Instagram if you do cosmetic work or braces. Keep your hours and phone number right on Google too.'],
+      ['Where', 'Start with Facebook for families and older patients. Add Instagram if you do cosmetic work or braces. Someone in pain will search Google first, so your emergency number needs to be right there.'],
       ['How often', 'One or two posts a week, each checked by a clinician. Getting it right matters more than posting more.'],
     ],
     dates: [
@@ -197,7 +197,7 @@ export const industries = {
       ['Summer counts too', 'Searches for “gift shop near me” are highest in December, but August comes second.', ownSearches],
     ],
     plan: [
-      ['Where', 'Use Instagram for the things you sell and Facebook for local people and events. Keep your opening hours right on Google too.'],
+      ['Where', 'Use Instagram for the things you sell and Facebook for local people and events. Bank holiday hours go on Google as well as on your posts.'],
       ['How often', 'Three posts a week: two items, and one from behind the counter or about your hours.'],
     ],
     dates: [
@@ -226,7 +226,7 @@ export const industries = {
       ['So does the cost', 'The price put off 69% of possible members in that study. If you have a single class price or a short pass, say so.', ['Consumer engagement report (ukactive)', 'https://ukactive.com/news/national-report-reveals-growing-consumer-demand-for-gyms-and-leisure-centres-as-ukactive-calls-for-government-to-slash-health-costs-for-nhs-and-business/']],
     ],
     plan: [
-      ['Where', 'Use Instagram for classes and coaches, and Facebook for local people and events. Keep your timetable and hours right on Google too.'],
+      ['Where', 'Use Instagram for classes and coaches, and Facebook for local people and events. If the timetable changes, change it on Google the same day.'],
       ['How often', 'Three posts a week: class spaces, a person and a tip.'],
     ],
     dates: [
@@ -282,7 +282,7 @@ export const industries = {
       ['January is for walkers', 'Searches for dog walkers and puppy classes are highest in January.', ownSearches],
     ],
     plan: [
-      ['Where', 'Start with Facebook for local owners, and Instagram for finished grooms and days out. Keep your hours and phone number right on Google too.'],
+      ['Where', 'Start with Facebook for local owners, and Instagram for finished grooms and days out. Owners new to the area search Google, so keep your number up to date there.'],
       ['How often', 'Three posts a week: two dogs, and one free slot or tip.'],
     ],
     dates: [
@@ -311,7 +311,7 @@ export const industries = {
       ['Family photos have two peaks', 'UK Google searches for “family photographer near me” are highest in March, then rise again in November.', ownSearches],
     ],
     plan: [
-      ['Where', 'Start with Instagram for your work. Use Facebook for family, newborn and school photos. Keep your contact details right on Google too.'],
+      ['Where', 'Start with Instagram for your work. Use Facebook for family, newborn and school photos. Add a few of the same pictures to your Google listing.'],
       ['How often', 'Two or three posts a week. Save pictures in the summer for the winter, and show your face now and then.'],
     ],
     dates: [
@@ -339,7 +339,7 @@ export const industries = {
       ['Late searches come in summer', 'Searches for “last minute cottages” peak in July and August. Post your gaps as soon as you know them.', ownSearches],
     ],
     plan: [
-      ['Where', 'Start with Facebook for past guests, and Instagram for the views, the rooms and the area. Keep your photos and directions right on Google too.'],
+      ['Where', 'Start with Facebook for past guests, and Instagram for the views, the rooms and the area. Check the directions on Google by following them yourself.'],
       ['How often', 'Two posts a week: one about the area, and one about a room, a gap or breakfast.'],
     ],
     dates: [

@@ -89,7 +89,7 @@ export const trades = [
     },
     faq: [
       ['How far ahead should I plan an offer?', 'Work back from when people need to book. Check the price, dates and availability again before the reminder goes out.'],
-      ['What if the menu changes?', 'Edit the scheduled post or cancel it before it goes out. Check the picture as well as the words.'],
+      ['What if the menu changes?', 'Change the words before the post goes out, and the picture too if the dish is gone. A diner who comes for the lamb won’t be pleased with a photo of it.'],
       ['Do I need to take photos?', 'A regular Facebook Page update can be text only. For an Instagram feed post, bring a picture you have permission to use.'],
     ],
   },
@@ -154,7 +154,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['What if someone takes the last appointment?', 'Cancel the scheduled reminder or update the availability before it goes out.'],
+      ['What if someone takes the last appointment?', 'Take the time out of the post and ask people to join your waiting list. You can edit it until it goes out.'],
       ['Can I share a client photo?', 'Get their agreement first. Check that nobody else appears in the background or in the mirror.'],
       ['When should I schedule aftercare tips?', 'Try the evening after a busy day of appointments, while clients are thinking about caring for their new style.'],
     ],
@@ -307,7 +307,7 @@ export const trades = [
     },
     faq: [
       ['Do you replace the property portals?', 'No. Use the calendar to plan social posts alongside your listings. Link back to the full particulars.'],
-      ['What if a property goes under offer?', 'Review any upcoming posts about that property and update or cancel them before they go out.'],
+      ['What if a property goes under offer?', 'Look through the calendar for posts about that home. Mark them “under offer”, or cancel them and bring another property forward.'],
       ['Can I plan for LinkedIn Pages?', 'Not yet. LinkedIn Pages are on the way. For now you can connect Facebook Pages, Instagram professional accounts, Tumblr blogs and Discord servers.'],
     ],
   },
@@ -509,7 +509,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['What if an item sells out?', 'Edit or cancel any post still waiting to go out. For a post that’s already up, add a comment to say it’s gone.'],
+      ['What if an item sells out?', 'If the post is already up, comment to say it’s gone and whether more are coming. Swap anything still waiting for something you have on the shelf.'],
       ['Should I put the price in the post?', 'Yes, if you can. It saves people asking, as long as it’s the full price.'],
       ['Do I need to post every day?', 'No. Pick a number you can keep up in a busy week.'],
     ],
@@ -580,7 +580,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['What if a class fills up?', 'Edit or cancel the post before it goes out, or change it to the next class with space.'],
+      ['What if a class fills up?', 'Good news, so say it: “Tuesday’s full, Thursday has four mats left.” Change the post before it goes out.'],
       ['Can I share a member’s progress?', 'Yes, with their written permission and in their own words. Avoid numbers on the scales.'],
       ['When should I post class spaces?', 'Try Sunday evening, when people plan their week, and see what works for you.'],
     ],
@@ -652,7 +652,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['What if the weather changes?', 'Check the next few days’ posts when you check the forecast. You can edit or cancel a post before it goes out.'],
+      ['What if the weather changes?', 'It will. Look at the week’s posts when you look at the forecast, and move the lawn post if it’s going to pour. Keep one about pruning or planning for wet days.'],
       ['Can I share a customer’s garden?', 'Yes, if they agree. Give the town and leave out the address.'],
       ['What should I post in winter?', 'Finished gardens from the summer, planning advice and your dates for spring.'],
     ],
@@ -719,7 +719,7 @@ export const trades = [
     },
     faq: [
       ['Do I need permission to post a dog?', 'Ask the owner. A tick box on your booking form works, as long as they can say no.'],
-      ['What if the slot goes?', 'Cancel the post if it hasn’t gone out, or take it down if it has.'],
+      ['What if the slot goes?', 'Comment “taken, thank you” so nobody rings in vain, and mention your next free day while you’re there.'],
       ['How do I reach local owners?', 'Name the town or area in the words. In local Facebook groups, post by hand and follow the group’s rules.'],
     ],
   },
@@ -789,7 +789,7 @@ export const trades = [
     },
     faq: [
       ['When should I post a wedding?', 'Once the couple have seen their pictures and agreed. Check the other suppliers’ names before it goes out.'],
-      ['What if a date gets booked?', 'Edit or cancel any post that still says it’s free.'],
+      ['What if a date gets booked?', 'Take that date out of any post that still offers it. Couples plan around what you tell them, so do it the day you’re booked.'],
       ['Can I use this if I’m a florist or cake maker?', 'Yes. The dates and the permission rules are the same. Credit the photographer whose pictures you use, and ask them first.'],
     ],
   },
@@ -860,7 +860,7 @@ export const trades = [
       ],
     },
     faq: [
-      ['What if the gap gets booked?', 'Cancel the post if it hasn’t gone out, or take it down if it has.'],
+      ['What if the gap gets booked?', 'Delete the post about it, so nobody sets their heart on a weekend that’s gone. Then post the next free dates.'],
       ['Can I ask people to book direct?', 'Check the terms of any booking site you use, then say what guests really get by coming to you.'],
       ['What can I post out of season?', 'What it’s honestly like, what’s open and when you’re next free.'],
     ],

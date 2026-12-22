@@ -1264,13 +1264,14 @@ export const professions = [
     rules: [
       {
         h: 'Say you’re a registered charity',
-        p: 'In England and Wales, if your income was over £10,000 last year, your fundraising material must say you’re a registered charity. Include your number.',
+        p: 'In England and Wales, if your income was over £10,000 last year, your fundraising material must say you’re a registered charity. That includes asking for goods, not only money. Include your number.',
         src: ['Charity fundraising: trustee duties (Charity Commission)', 'https://www.gov.uk/government/publications/charity-fundraising-a-guide-to-trustee-duties-cc20/charities-and-fundraising'],
       },
       {
         h: 'Scotland and Northern Ireland differ',
         p: 'In Scotland, your name and charity number must be on your website’s home page, adverts and appeals. In Northern Ireland, the law for registered charities sets no income threshold, so say it in every appeal.',
         src: ['Publicising charitable status (OSCR)', 'https://www.oscr.org.uk/managing-a-charity/trustee-duties/publicising-charitable-status/'],
+        src2: ['Charities Act (Northern Ireland) 2008, section 19', 'https://www.legislation.gov.uk/nia/2008/12/section/19'],
       },
       {
         h: 'Say what happens if you raise too much, or too little',
@@ -1284,7 +1285,7 @@ export const professions = [
       },
       {
         h: 'Check before you raffle online',
-        p: 'A raffle is a lottery in law. In England, Scotland and Wales, only one with a licence or a registration with the local council can be advertised online, and that includes a post in a group.',
+        p: 'A raffle is a lottery in law. In England, Scotland and Wales, you need a licence or a registration with the local council to sell tickets online, and that includes in a group. You can post about a raffle at your event without one, if tickets are only sold there on the day.',
         src: ['Fundraising and lotteries on social media (Gambling Commission)', 'https://www.gamblingcommission.gov.uk/public-and-players/guide/page/fundraising-and-lotteries-on-social-media'],
       },
       {
@@ -1301,7 +1302,7 @@ export const professions = [
     example: {
       label: 'Example community charity',
       cards: [
-        { day: 1, time: '10:00', channel: 'facebook', cp: 'We’re short of tinned fruit, rice and washing powder this week. We have plenty of pasta, thank you. Drop-off is at the church hall until noon.', shot: 'Tins stacked on a table in a hall' },
+        { day: 1, time: '10:00', channel: 'facebook', cp: 'We’re short of tinned fruit, rice and washing powder this week. We have plenty of pasta, thank you. Drop-off is at the church hall until noon. We’re a registered charity.', shot: 'Tins stacked on a table in a hall' },
         { day: 3, time: '18:30', channel: 'facebook', cp: 'Could you drive a van on alternate Tuesdays? It’s about two hours, we pay for the fuel and there’s always someone with you.', shot: 'The back of a van with crates inside' },
         { day: 5, time: '09:30', channel: 'instagram', cp: 'Your donations bought this fridge. It means we can now give out milk, cheese and vegetables, not only tins.', shot: 'A fridge with milk and vegetables in it' },
       ],
@@ -1326,7 +1327,7 @@ export const professions = [
       'Posts for UK surveyors: explain survey levels, show what you look for and be known before a buyer needs you. Includes a 2027 plan and the RICS rules.',
     h1Html: '<span class="hl">Social media</span> for surveyors',
     lede:
-      'Most buyers book a survey once every few years and aren’t sure what they’ve bought. Explain one level, one crack or one line of a report at a time.',
+      'Buyers don’t book surveys often, and aren’t always sure what each level covers. Explain one level, one crack or one line of a report at a time.',
     ideasIntro: 'Things you say to buyers every week, written down once.',
     ideas: [
       ['The three levels', 'What each one is for, and a house it would suit.'],
@@ -1372,7 +1373,7 @@ export const professions = [
       },
       {
         h: 'Be open about who you recommend',
-        p: 'Praising a builder or an agent who pays you for referrals could mislead people. RICS uses that very example. Say so, or don’t post it.',
+        p: 'Praising a builder who pays you for referrals could mislead people, and RICS uses that very example. The same goes for an agent. Say so, or don’t post it.',
         src: ricsSocial,
       },
       {
@@ -1445,7 +1446,7 @@ export const professions = [
       },
       {
         h: 'Mention the exclusion that matters',
-        p: 'In 2013 the Advertising Standards Authority (ASA) ruled against a home insurance advert that didn’t say homes flooded in the past ten years were left out. It can also act on adverts that frighten people.',
+        p: 'In 2013 the Advertising Standards Authority (ASA) ruled against a home insurance advert that didn’t say homes flooded in the past ten years were left out. It can also act on adverts that frighten people without good reason.',
         src: ['Insurance (ASA)', 'https://asa.org.uk/advice-online/financial-products-and-services-insurance.html'],
       },
       {
@@ -1544,7 +1545,7 @@ export const professions = [
     faq: [
       ['Should I post every car I get?', 'No. Your listings do that. Post the ones with a story, and link to the rest.'],
       ['What if someone leaves a bad review?', 'Answer once, calmly, and offer to talk. Buyers read how you reply as well as what was said.'],
-      ['Can I mention finance?', 'Only if the Financial Conduct Authority has authorised you to arrange it. Then keep payments out of short posts unless the full example fits.'],
+      ['Can I mention finance?', 'Only if you’re authorised by the Financial Conduct Authority to arrange it, or you’re an appointed representative of a firm that is. Then keep payments out of short posts unless the full example fits.'],
       ['Can I post a buyer collecting their car?', 'Yes, if they agree. Cover the number plate, and leave their name out unless they’re happy with it.'],
     ],
   },
@@ -1599,6 +1600,7 @@ export const professions = [
         h: 'Never film inside the car on a test',
         p: 'The examiner will stop the test if you do. Don’t share dashcam film of one without permission from the DVSA and the learner. The new code covers film of lessons too, so ask first.',
         src: ['Filming or recording driving tests (DVSA)', 'https://www.gov.uk/government/publications/filming-or-recording-driving-tests/filming-or-recording-driving-tests'],
+        src2: adiCode,
       },
       {
         h: 'Only registered instructors can charge for car lessons',
@@ -1653,11 +1655,12 @@ export const professions = [
       ['January', 'New plans. Talk about consultations, not “new year, new you”.'],
       ['March', 'The highest month for “aesthetic clinic near me” and “skin clinic near me”.'],
       ['May', 'Sun protection, and which treatments don’t mix with a holiday.'],
-      ['September', 'From the 6th, many skin treatments in Scotland need a council licence, so apply before then. Botox and fillers come under a separate Scottish law.'],
+      ['September', 'From the 6th, many skin treatments in Scotland need a council licence, so apply before then. Some clinics registered with Healthcare Improvement Scotland are exempt. Botox and fillers come under a separate Scottish law.'],
       ['October', 'Darker months suit some peels and laser treatments. Explain why.'],
       ['December', 'The quietest month for searches. No party-season rush.'],
     ],
     yearSrc: [
+      ['Special procedures licensing (Welsh Government)', 'https://www.gov.wales/new-licensing-rules-special-procedures'],
       ['Licensing of Non-surgical Procedures Order 2026 (Scotland)', 'https://www.legislation.gov.uk/ssi/2026/87/made/data.html'],
       ['Licensing in England: consultation response (DHSC)', 'https://www.gov.uk/government/consultations/licensing-of-non-surgical-cosmetic-procedures/outcome/the-licensing-of-non-surgical-cosmetic-procedures-in-england-consultation-response'],
       ['High-risk cosmetic procedures in England: consultation, October 2026 (DHSC)', 'https://www.gov.uk/government/consultations/restrictions-on-the-performance-of-high-risk-cosmetic-and-wellbeing-procedures-in-england'],
@@ -1831,8 +1834,8 @@ export const professions = [
       },
       {
         h: 'Mind where the link goes',
-        p: 'A post about a general service mustn’t send people to a page that promotes a prescription-only medicine. Check the page and its address before you share it.',
-        src: ['Advertising medicines, appendix 6 (MHRA)', 'https://assets.publishing.service.gov.uk/media/6012d8c9d3bf7f05c2040b4e/Appendix_6.pdf'],
+        p: 'A post that names no medicine can still break the rules if it links to a page promoting a prescription-only one. Check the page and its address before you share it.',
+        src: ['Prescription-only medicines (ASA)', 'https://www.asa.org.uk/advice-online/healthcare-prescription-only-medicine.html'],
       },
       {
         h: 'Keep health questions out of the comments',
@@ -1880,7 +1883,7 @@ export const professions = [
     year: [
       ['January and February', 'People compare quotes. Explain what’s in one.'],
       ['March', 'The highest month for solar searches.'],
-      ['31 March', 'The last day of 0% VAT on home energy-saving installations, as the law stands. It’s 5% from 1 April. The extra £1,500 grant for homes on oil or LPG ends this month too.'],
+      ['31 March', 'The last day of 0% VAT on home energy-saving installations, as the law stands. It’s 5% from 1 April. It’s also the last day to apply for the extra £1,500 heat pump grant in England and Wales, for homes on oil or LPG with no mains gas.'],
       ['June', 'Long days. Show what a real system made this week.'],
       ['September', 'Heating is on people’s minds again.'],
       ['November', 'What panels do in winter, told honestly.'],
@@ -1903,7 +1906,7 @@ export const professions = [
       },
       {
         h: 'Don’t hide the real price',
-        p: 'A headline price should include the work most customers will need. Don’t take a grant off it if most of them won’t get one. If you do, say so right next to the price.',
+        p: 'A headline price should include the work most customers will need. Don’t take a grant off it unless most of them will get one. If you do, say so right next to the price, with the amount and that not everyone qualifies.',
         src: greenHeating,
       },
       {
@@ -2078,7 +2081,7 @@ export const professions = [
     faq: [
       ['Should we post every property?', 'Post the ones people will want to talk about, and link to the rest. Take a post down, or say “let”, as soon as the home has gone.'],
       ['Can we post a video tour of a home someone lives in?', 'Only if the tenant agrees. Agree a time, let them move anything private and show them the video first.'],
-      ['How do we answer angry comments?', 'Once, politely, with a phone number. Never mention an address, arrears or a repair in public.'],
+      ['How do we answer angry comments?', 'Once, politely, with a phone number. Never mention that person’s address, arrears or repair in public.'],
     ],
   },
 
@@ -2127,7 +2130,7 @@ export const professions = [
       },
       {
         h: 'Don’t let AI draw your event',
-        p: 'A picture is a claim. If it shows a snowy village and you have six sheds, it misleads people, and a small “made with AI” note won’t rescue it. Use last year’s photos, if this year will look the same.',
+        p: 'A picture is a claim. If it shows a snowy village and you have six sheds, it misleads people, and a small “made with AI” note is unlikely to rescue it. Use last year’s photos, if this year will look the same.',
         src: ['Use of generative AI in adverts (ASA)', 'https://www.asa.org.uk/advice-online/use-of-generative-artificial-intelligence-ai.html'],
       },
       {
@@ -2188,7 +2191,7 @@ export const professions = [
       ['December', 'Opening hours. It’s the quietest month for “chiropractor near me”.'],
     ],
     yearSrc: [
-      ['Who can use the title chiropractor (Chiropractors Act 1994)', 'https://www.legislation.gov.uk/ukpga/1994/17/section/32/enacted'],
+      ['World Spine Day', 'https://www.worldspineday.org/'],
     ],
     rules: [
       {
@@ -2208,13 +2211,14 @@ export const professions = [
       },
       {
         h: 'Take care with “Dr”',
-        p: 'Chiropractors who use it must make clear, wherever the public sees it, that they’re a Doctor of Chiropractic and not a medical doctor. Osteopaths shouldn’t use it unless they’re medically qualified.',
+        p: 'Chiropractors who use it must make clear, wherever the public sees it, that they’re a Doctor of Chiropractic and not a medical doctor. The ASA says osteopaths shouldn’t use it unless they’re medically qualified.',
         src: ['Social media toolkit 2025 (General Chiropractic Council)', 'https://www.gcc-uk.org/assets/publications/Social_Media_Toolkit_2025_EN.pdf'],
       },
       {
         h: 'Only registered people can use the title',
         p: 'It’s a criminal offence to call yourself an osteopath or a chiropractor, even by hinting at it, if you’re not on that register. Check what your posts say about new or student colleagues.',
         src: ['Protecting the title (General Osteopathic Council)', 'https://www.osteopathy.org.uk/about-gosc/who-we-are/how-we-protect-the-osteopathic-title/'],
+        src2: ['Chiropractors Act 1994, section 32', 'https://www.legislation.gov.uk/ukpga/1994/17/section/32/enacted'],
       },
     ],
     example: {
@@ -2354,7 +2358,7 @@ export const professions = [
       },
       {
         h: 'Taking orders by message? Cover allergens twice',
-        p: 'If you sell online or by phone in England, Wales or Northern Ireland, people must get allergen information before they buy and again when it arrives. Scotland’s guidance asks for the same.',
+        p: 'If you sell online or by phone in England, Wales or Northern Ireland, people must get allergen information before they buy and again when it arrives. The same goes for Scotland.',
         src: ['Allergen guidance for food businesses (Food Standards Agency)', 'https://www.gov.uk/government/publications/allergen-guidance-for-food-businesses/allergen-guidance-for-food-businesses'],
       },
     ],
@@ -2435,7 +2439,7 @@ export const professionResearch = {
     lead: 'Show the fault, explain the fix and charge what you said. Drivers put a proper repair ahead of a cheap one.',
     facts: [
       ['Fixing it properly beats being cheap', 'In a survey of 2,000 UK drivers published in August 2026, 42% put reliability and correct repairs first when choosing a garage. 19% put cost first.', ['Motorists and garages (Tempcover, in Professional Motor Mechanic)', 'https://pmmonline.co.uk/news/trust-between-uk-motorists-and-garages-explored/']],
-      ['Clear work and prices matter most', 'In a separate survey of 2,000 drivers published in October 2025, 47% said transparent work and pricing mattered most to them, and 28% struggled to find a garage they fully trust.', ['Driver challenges with garages (FixMyCar, in Professional Motor Mechanic)', 'https://pmmonline.co.uk/?p=43676']],
+      ['Clear work and prices matter most', 'In a separate survey of 2,000 drivers published in October 2025, 47% said transparent work and pricing mattered most to them, and 28% struggled to find a garage they fully trust.', ['Driver challenges with garages (FixMyCar, in Professional Motor Mechanic)', 'https://pmmonline.co.uk/news/survey-reveals-top-driver-challenges-with-garages/']],
       ['Two rushes you can see coming', 'UK Google searches for “MOT near me” are highest in September and October. “Car air con regas” is even sharper: June runs at more than three times its monthly average.', ownSearches],
     ],
     plan: [
@@ -2842,14 +2846,14 @@ export const professionResearch = {
     drafts: [
       ['Where it went', 'You gave [amount] in [month]. It paid for [item] and [item]. Because of that, [what changed]. Thank you.', 'The thing you bought', 'First week of the month', 'Match it to your accounts.'],
       ['One role to fill', 'We need someone to [task] on [day] from [time] to [time]. You don’t need [thing people worry about]. We’ll give you [training or expenses]. Message [name].', 'The place they’d work', 'January and September', 'Say if there are checks to pass first.'],
-      ['This week’s list', 'We’re low on [item], [item] and [item]. We have enough [item]. Bring them to [place] by [day and time].', 'An empty shelf', 'The same day each week', 'Take it down when you’re full.'],
+      ['This week’s list', 'We’re low on [item], [item] and [item]. We have enough [item]. Bring them to [place] by [day and time]. [Charity name and number].', 'An empty shelf', 'The same day each week', 'Take it down when you’re full.'],
       ['How to get help', 'If you’re struggling with [problem], we can [what you do]. You [do or don’t] need a referral. Come to [place] on [day], or ring [number].', 'Your front door, open', 'Once a month', 'Check the hours are right.'],
       ['An appeal', 'We’re raising [amount] for [thing]. So far we have [amount]. If we raise more, it’ll go towards [use]. If we don’t reach it, we’ll [plan]. [Charity name and number].', 'What it’s for', 'At the start, middle and end', 'Say you’re a registered charity.'],
-      ['Someone’s story', '[First name or changed name] came to us when [situation]. We [what you did]. Now [what’s different, in their words].', 'Hands, or a place they chose', 'When someone offers', 'Let them read it first.'],
+      ['Someone’s story', '[First name or changed name] came to us when [situation]. We [what you did]. Now [what’s different, in their words].', 'Hands, or a place they chose', 'When someone offers', 'Let them read it first, and say if you’ve changed a name.'],
     ],
   },
   surveyors: {
-    lead: 'Be the person who explains it properly. Buyers mostly start with a friend’s recommendation, and many don’t know there are three levels of survey.',
+    lead: 'Be the person who explains it properly. Buyers mostly start with a friend’s recommendation, and they don’t always know there are three levels of survey.',
     facts: [
       ['A friend’s word comes first', 'RICS held six discussion groups with 34 UK buyers in April 2026. Friends and family were the main place to start. Without a name, people turned to searches, reviews and the RICS directory.', surveyViews],
       ['The levels are a mystery', 'In the same groups, buyers knew there was a “basic” and an “in-depth” survey but not much more. First-time buyers knew least.', surveyViews],
@@ -2949,10 +2953,10 @@ export const professionResearch = {
     drafts: [
       ['A space', 'I have [day] at [time] free from [date]. It’s [manual or automatic], I cover [areas] and an hour costs [price]. Message me with [information].', 'Your car, clean', 'When one opens', 'Delete it once it’s gone.'],
       ['That roundabout', 'At [junction], most learners [mistake]. Get into [lane] by [landmark], look for [thing], then [action].', 'A sketch or a map', 'A weekday evening', 'Never film while driving.'],
-      ['They passed', '[First name] passed on their [which] attempt. They found [thing] hardest, and got there by [what they did]. Well done.', 'Them by the car, certificate covered', 'The same day', 'Get their permission in writing first.'],
+      ['They passed', '[First name] passed on their [which] attempt. They found [thing] hardest, and got there by [what they did]. Well done.', 'Them by the car, certificate covered', 'The same day', 'Get their permission in writing first, and a parent’s if they’re under 18.'],
       ['Booking a test', 'You book your own test, on [official site]. You can move it [number of times]. Before you do, ask me whether [readiness question].', 'A calendar', 'Once a month', 'Check the current rules on GOV.UK.'],
       ['How I work out pass rates', 'Between [month] and [month], [number] of my pupils took a test and [number] passed. That’s [first attempts or all attempts].', 'A plain card', 'Twice a year', 'Count everyone, including the fails.'],
-      ['For parents', 'Taking them out to practise? Start with [place] and work on [skill]. You’ll need [insurance or L plates]. Leave [harder skill] to me.', 'L plates on a kitchen table', 'Weekend', 'They must be 21 or over, with a full licence for three years.'],
+      ['For parents', 'Taking them out to practise? Start with [place] and work on [skill]. You’ll need insurance that covers them, and L plates front and back. Leave [harder skill] to me.', 'L plates on a kitchen table', 'Weekend', 'They must be 21 or over, with a full licence for three years.'],
     ],
   },
   'aesthetic-clinics': {
@@ -2973,12 +2977,12 @@ export const professionResearch = {
       ['Autumn treatments', 'October', 'Mid September', 'Why some treatments suit darker months'],
     ],
     drafts: [
-      ['Check us', '[Name] will treat you. They’re registered with [register] and you can look them up at [link]. They trained in [treatment] with [provider] in [year].', 'Them, in the clinic', 'Once a month', 'Check the link shows what you say.'],
+      ['Check us', '[Name] will treat you. They’re registered with [register] and you can look them up at [link]. They trained in [treatment] with [provider] in [year].', 'Them, in the clinic', 'Once a month', 'Check the link shows what you say. Don’t name a prescription-only treatment.'],
       ['Your consultation', 'We’ll ask about [medical history] and [what you want]. It takes [time] and costs [price]. We’ll tell you if [reason to wait]. You can decide later.', 'The consultation chair', 'Any week', 'Don’t name a prescription-only treatment.'],
-      ['We’d say no if', 'We won’t do [treatment] if you’re [reason] or [reason]. We’d suggest [alternative] or [who to see] instead.', 'A plain card on a desk', 'Any week', 'Have a clinician check it.'],
-      ['The days after', 'After [treatment], expect [normal effect] for [length of time]. Avoid [thing]. If you notice [warning sign], ring [number] straight away.', 'A glass of water and a cool pack', 'After a busy week', 'Match your aftercare sheet.'],
+      ['We’d say no if', 'We won’t do [treatment] if you’re [reason] or [reason]. We’d suggest [alternative] or [who to see] instead.', 'A plain card on a desk', 'Any week', 'Have a clinician check it. Don’t name a prescription-only treatment.'],
+      ['The days after', 'After [treatment], expect [normal effect] for [length of time]. Avoid [thing]. If you notice [warning sign], ring [number] straight away.', 'A glass of water and a cool pack', 'After a busy week', 'Match your aftercare sheet. Never for a prescription-only treatment.'],
       ['A real result', 'This is [treatment], [number] weeks after the last session. Same light, no filter. It took [number] sessions. Not everyone gets this, because [reason].', 'Two honest photos', 'When you have consent', 'Never for a prescription-only treatment.'],
-      ['The full price', '[Treatment] costs [total price] for [number] sessions, including [what’s included]. A consultation comes first. The price won’t change if you take [length of time] to decide.', 'A price card', 'Once a quarter', 'No countdowns or “last few”.'],
+      ['The full price', '[Treatment] costs [total price] for [number] sessions, including [what’s included]. A consultation comes first. The price won’t change if you take [length of time] to decide.', 'A price card', 'Once a quarter', 'No countdowns or “last few”. Never for a prescription-only treatment.'],
     ],
   },
   audiologists: {
@@ -3029,7 +3033,7 @@ export const professionResearch = {
     drafts: [
       ['We can treat that', 'If you’re [age or group] and have [condition], come and see the pharmacist. You don’t need [thing people assume]. If it’s [warning sign], call [number] instead.', 'The counter', 'When it’s in season', 'Check who the service covers.'],
       ['Order by', 'We’re closed on [date]. To have your prescription in time, order by [date]. If you’ve run out, [what to do].', 'A calendar', 'Before each bank holiday', 'Check with the surgery.'],
-      ['Flu clinic', 'You can have a free flu vaccine if you’re [group] or [group]. Others can have one for [price]. We’re doing them on [days]. [How to book].', 'The consulting room', 'Late September', 'Use this year’s list and start dates, and no brand names.'],
+      ['Flu clinic', 'You can have a free flu vaccine if you’re [group] or [group]. Not on the list? Ask us about our private service. We’re doing them on [days]. [How to book].', 'The consulting room', 'Late September', 'Use this year’s list and start dates, and no brand names.'],
       ['The quiet room', 'We have a private room for [reasons]. Ask anyone in [uniform]. You don’t have to say why.', 'The room, door open', 'Any week', 'Nobody in the picture.'],
       ['Going away?', 'If you’re off to [region], come in at least [length of time] before. Bring [information]. A consultation costs [price or nothing].', 'A passport and a map', 'January', 'Don’t name a vaccine or a tablet.'],
       ['Ask us first', 'Taking [everyday remedy] and something from the doctor? Check with us before you mix them. It takes [time], and you can ring [number].', 'A phone on the counter', 'Winter', 'Have a pharmacist read it.'],
@@ -3109,8 +3113,8 @@ export const professionResearch = {
       ['Cold weather', 'November', 'Mid October', 'Boilers, damp and who to ring'],
     ],
     drafts: [
-      ['The deadline', 'If you let out a home in [region], you need to register it by [date]. It costs [fee] a year for each property. Have [documents] ready. You have to start it yourself, then we can add [part].', 'A calendar and some keys', 'Three months before', 'Check the official page that day.'],
-      ['To let', '[Number]-bed [type of home] in [area]. [One rent] a month, deposit [amount], EPC rating [letter], council tax band [band], free from [date]. Worth knowing: [drawback]. To view, [how]. Our fees: [link].', 'The best room, in daylight', 'The day it’s listed', 'No “offers over”. Copy the rating from the EPC. In Scotland, add the registration numbers.'],
+      ['The deadline', 'If you let out a home in [region], you need to register it by [date]. It costs [fee] a year for each property. Have [documents] ready. You have to start and finish it yourself, but we can add [part].', 'A calendar and some keys', 'Three months before', 'Check the official page that day.'],
+      ['To let', '[Number]-bed [type of home] in [area]. [One rent] a month, deposit [amount], EPC rating [letter], council tax band [band], free from [date]. Worth knowing: [drawback]. To view, [how]. Our fees: [link].', 'The best room, in daylight', 'The day it’s listed', 'No “offers over”. Copy the rating from the EPC. In Scotland, add the registration numbers. England will need them later.'],
       ['We fixed it', 'A tenant told us about [problem] on [day]. [Trade] came on [day]. It took [length of time] because [reason]. If yours does this, [what to do].', 'The part, not the home', 'Any week', 'No address and no names.'],
       ['How we choose', 'When several people want a home, we [step], then [step]. We’ll always tell you [what]. We don’t take offers over the rent.', 'A set of keys', 'Before a busy month', 'Make sure your team does this.'],
       ['Landlord question', 'A landlord asked: “[question]?” In [nation], the answer is [answer]. The rule changed on [date]. Read it at [official page].', 'A notepad with the question', 'Once a week', 'Have it checked before you post.'],
@@ -3147,10 +3151,10 @@ export const professionResearch = {
   },
 
   'osteopaths-and-chiropractors': {
-    lead: 'Write for the person who’s never been. Patients are nearly all confident in what you do, and most of the public isn’t there yet.',
+    lead: 'Write for the person who’s never been. Osteopaths’ patients are nearly all confident in them, and most of the public isn’t there yet.',
     facts: [
       ['Patients trust you', 'In early 2023, YouGov asked 1,014 UK adults and 502 recent patients about osteopaths. 96% of patients had a lot or a fair amount of confidence in them, against 46% of the public. Another 36% of the public didn’t know.', osteopathSurvey],
-      ['Training counts', 'In the same survey, 91% of the public said recognised education or training would give them confidence. So would keeping skills up to date.', osteopathSurvey],
+      ['Training counts', 'In the same survey, 91% of the public said recognised education or training was important for confidence in any health professional. Just as many said so about keeping skills up to date.', osteopathSurvey],
       ['Steady until December', 'UK Google searches for “chiropractor near me” change little through the year, then drop to more than a quarter below average in December.', ownSearches],
     ],
     plan: [
@@ -3178,7 +3182,7 @@ export const professionResearch = {
     lead: 'Post before the term starts, not when it does. Parents look in January, July and September, and they’ll want to know their child is safe with you.',
     facts: [
       ['One in four Year 7s can’t swim 25 metres', 'Sport England’s 2025-26 survey of over 130,000 children in England found that 75% of Year 7 children could swim 25 metres unaided.', activeChildren],
-      ['Money makes a difference', 'In the same survey, 57% of children from the best-off families were active for an hour a day on average. For the least well-off it was 42%.', activeChildren],
+      ['Better-off children are more active', 'In the same survey, 57% of children from the best-off families were active for an hour a day on average. For the least well-off it was 42%.', activeChildren],
       ['Two different peaks', 'UK Google searches for “dance classes near me” are about 44% above average in January. “Holiday clubs near me” runs at nearly three times the average in July.', ownSearches],
     ],
     plan: [
