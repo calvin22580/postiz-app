@@ -99,7 +99,7 @@ const TELLING = [
 const NOT_READ = [
   /^(log-?in|sign-?(in|up)|register|(my-)?account|basket|cart|checkout|search|feed|(product-)?tags?|tagged|author|cdn-cgi|wp-(admin|json|login.*))$/,
   /^(privacy|cookies?|terms|legal)(-(policy|policies|notice|statement|information|settings|preferences|and|of|conditions?|use)\b.*)?$/,
-  /-(privacy|cookies?)-(policy|notice|statement)$|^thank(s|-?you)$/,
+  /-(privacy|cookies?)-(policy|notice|statement)$|-terms-((and-)?conditions|of-(use|sale|service|purchase))$|^thank(s|-?you)$|^product-recall/,
   // customers' words are left out, so there is nothing else on these
   /^((our|customer|client)-)?reviews$|(^|-)testimonials?(-\d+)?$/,
 ];
@@ -232,8 +232,12 @@ export class SiteAddresses {
     return this._versions.some((v) => `${path.toLowerCase()}/`.startsWith(v));
   }
 
+  // Another country's part, by where it starts (/fr/fr/, /mena/en/). A page in
+  // no country's part (/our-values) is for everyone.
   notOurs(path: string) {
-    return this.otherVersion(path) || !`${path.toLowerCase()}/`.startsWith(this._part);
+    if (this.otherVersion(path)) return true;
+    if (!this._part || `${path.toLowerCase()}/`.startsWith(this._part)) return false;
+    return path.toLowerCase().split('/').filter(Boolean).slice(0, 2).some((p) => COUNTRY_OR_LANGUAGE.test(p));
   }
 
   // from: a sitemap of posts lists posts, and what only the blog's front page
@@ -292,7 +296,7 @@ export class SiteAddresses {
     const copied = [...this._copies.values()].filter(
       (c) => c.count >= MAX_COPIES && c.count > this._read.filter(c.like).length - c.count
     );
-    const [found] = [...this._waiting.values()]
+    const open = [...this._waiting.values()]
       .filter((a) => {
         const so = this._folders.get(a.folder);
         return (
@@ -308,7 +312,11 @@ export class SiteAddresses {
           ? (b.changedOn || '').localeCompare(a.changedOn || '') || a.order - b.order
           : b.worth - a.worth || a.depth - b.depth || a.order - b.order
       );
-    if (!found) return null;
+    const [best] = open;
+    if (!best) return null;
+    // the front page of a part first: "What's on" before one of its events
+    const found =
+      (kind === 'page' && open.find((a) => a.depth > 0 && a.depth < best.depth && best.path.startsWith(a.path.replace(/\/*$/, '/')))) || best;
     this._waiting.delete(found.url);
     return found;
   }

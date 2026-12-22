@@ -113,11 +113,16 @@ const SLIDES_IN = [
   '[id*="onetrust" i]',
 ].join(',');
 
-// Next to another number these would be read as this page's own: the next
-// product with its price, and what something used to cost.
+// Next to another number these would be read as this page's own: other
+// products with their prices, and what something used to cost.
 const NOT_THIS_PRICE = [
   '[class*="product-nav" i]:not(body):not(main)',
   '[class*="products-nav" i]:not(body):not(main)',
+  '[class*="related-product" i]:not(body):not(main)',
+  '.related.products',
+  '.upsells',
+  '.up-sells',
+  '.cross-sells',
   'del',
   's',
   'strike',
@@ -129,7 +134,7 @@ const NOT_THIS_PRICE = [
 
 // Words on buttons and stars, which say nothing about the business either
 const SCREEN_WORDS =
-  /^([^\p{L}\p{N}]*|(- |## )?(add to (basket|cart|bag)|(my )?(basket|cart|bag|account)|(log|sign) ?(in|up|out)|no account yet|create an account|(find out|read|learn) more( here)?|size guide|choose your size|related products|in this article|posted by|rated [\d.]+ out of 5|[£$€]?0(\.00)?|quick (view|add|shop)|filter( and sort| by)?|sort by|clear all|(show|view|see|load|read) (more|less|all)|shop now|continue shopping|skip to (main )?content|(back|scroll) to top|sold out|in stock|share|menu|search|close|next|previous)[^\p{L}\p{N}]*)$/iu;
+  /^([^\p{L}\p{N}]*|(- |## )?(add to (basket|cart|bag)|(my )?(basket|cart|bag|account)|(log|sign) ?(in|up|out)|no account yet|create an account|(find out|read|learn) more( here)?|size guide|choose your size|in this article|posted by|rated [\d.]+ out of 5|[£$€]?0(\.00)?|quick (view|add|shop)|filter( and sort| by)?|sort by|clear all|(show|view|see|load|read) (more|less|all)|shop now|continue shopping|skip to (main )?content|(back|scroll) to top|sold out|in stock|share|menu|search|close|next|previous)[^\p{L}\p{N}]*)$/iu;
 // A whole sentence that a page says twice is there for two screen sizes
 const TWICE_CHARS = 40;
 
@@ -309,6 +314,9 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
       question.textContent = el.textContent;
       el.replaceWith(question);
     });
+    // shops on WooCommerce hide the price people see from screen readers, and
+    // say it to them in other words, which go too
+    doc.querySelectorAll('[class*="price" i] [aria-hidden="true"]').forEach((el) => el.removeAttribute('aria-hidden'));
     // a picture that links to a product often has its name for screen readers
     // only, and without it a list of prices says nothing
     doc.querySelectorAll('a[href] .visually-hidden, a[href] .sr-only').forEach((el) => {

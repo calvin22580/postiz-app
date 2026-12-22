@@ -109,6 +109,15 @@ describe('what a page says about itself', () => {
     expect(cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text).toBe('## Calm dog workshop\n£25.00');
   });
 
+  it('keeps the price people see in a shop that says it differently to screen readers', () => {
+    const amount = (n: string, hidden = '') => `<span class="woocommerce-Price-amount amount"${hidden}><bdi><span class="woocommerce-Price-currencySymbol">&pound;</span>${n}</bdi></span>`;
+    const hidden = ' aria-hidden="true"';
+    const html = `<main><h1>Assessment</h1><p class="price">${amount('40.00', hidden)} <span${hidden}>&ndash;</span> ${amount('550.00', hidden)}<span class="screen-reader-text">Price range: £40.00 through £550.00</span></p>
+      <h1>Workshop</h1><p class="price"><del${hidden}>${amount('35.00')}</del> <span class="screen-reader-text">Original price was: £35.00.</span><ins${hidden}>${amount('25.00')}</ins><span class="screen-reader-text">Current price is: £25.00.</span></p>
+      <section class="related products"><h2>Related products</h2><p>Pack walk</p><p class="price">${amount('12.00')}</p></section></main>`;
+    expect(cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text).toBe('## Assessment\n£40.00 – £550.00\n## Workshop\n£25.00');
+  });
+
   it('reads the questions and answers that open when pressed', () => {
     const html = `<main><h1>Questions</h1><button aria-expanded="false" aria-controls="a1">Do you deliver?</button><div id="a1" hidden aria-hidden="true"><p>Yes, on Thursdays.</p></div>
       <button aria-controls="m">Menu</button><div id="m" hidden>Hidden menu</div><div hidden>Hidden words</div></main>`;
@@ -322,9 +331,8 @@ describe('choosing pages', () => {
     // the homepage is in English, everything else isn't in a part at all
     expect(ownPart(new URL('https://a.example/en'), links)).toBe('');
     const addresses = new SiteAddresses(home, [], '/uk/en/');
-    ['/fr/fr/about', '/mena/en/about', '/uk/en/about', '/uk/english-roses', '/about'].forEach((p) => addresses.add(new URL(p, home).toString()));
-    expect(addresses.next('page')?.url).toBe('https://a.example/uk/en/about');
-    expect(addresses.next('page')).toBeNull();
+    ['/fr/fr/about', '/mena/en/about', '/uk/en/about', '/our-life/ethics'].forEach((p) => addresses.add(new URL(p, home).toString()));
+    expect([1, 2, 3].map(() => addresses.next('page')?.url)).toEqual(['https://a.example/uk/en/about', 'https://a.example/our-life/ethics', undefined]);
     // sitemaps are kept outside it
     expect(addresses.otherVersion('/sitemap.xml')).toBe(false);
   });
@@ -332,6 +340,12 @@ describe('choosing pages', () => {
   it('never takes a product or an about page for a post', () => {
     ['/about-us', '/contact', '/how-it-works', '/frequently-asked-questions', '/product/a-year-of-books', '/shop/tea/earl-grey', '/en/pages/our-story'].forEach((p) => expect([p, neverPost(p)]).toEqual([p, true]));
     ['/why-our-menu-changes-every-week', '/blog/about-us', '/shop/blog/earl-grey', '/upcoming-books', '/2026/05/new-shop'].forEach((p) => expect([p, neverPost(p)]).toEqual([p, false]));
+  });
+
+  it('opens the front page of a part before the pages in it', () => {
+    const addresses = new SiteAddresses(new URL(BLOG_ORIGIN));
+    ['/whats-on/a-visit-with-stories', '/whats-on/', '/whats-on-saturday'].forEach((p) => addresses.add(`${BLOG_ORIGIN}${p}`));
+    expect([1, 2].map(() => addresses.next('page')?.url)).toEqual([`${BLOG_ORIGIN}/whats-on`, `${BLOG_ORIGIN}/whats-on/a-visit-with-stories`]);
   });
 
   it('puts what the homepage links to before what it does not', () => {
