@@ -66,6 +66,36 @@ export const cleanResult = async (input: Buffer, background = '#FFFFFF'): Promis
   }
 };
 
+// An editor that won't make a change, or sees nothing to change, sends the
+// photo back as it was. Compared small and in overlapping blocks, because
+// taking one thing out changes only a few of them. In 31 touch-ups of real
+// photos (22/12/2026) the block that changed most differed by 7 levels of 255
+// or less when nothing had been done, and by 13 (a gently blurred background)
+// or more when something had.
+const COMPARE_SIDE = 256;
+const COMPARE_BLOCK = 16;
+const CHANGED_LEVELS = 10;
+
+export const looksUnchanged = async (before: Buffer, after: Buffer) => {
+  const [a, b] = await Promise.all(
+    [before, after].map((image) =>
+      read(image).resize({ width: COMPARE_SIDE, height: COMPARE_SIDE, fit: 'fill' }).toColourspace('srgb').raw().toBuffer()
+    )
+  );
+  let most = 0;
+  for (let top = 0; top <= COMPARE_SIDE - COMPARE_BLOCK; top += COMPARE_BLOCK / 2) {
+    for (let left = 0; left <= COMPARE_SIDE - COMPARE_BLOCK; left += COMPARE_BLOCK / 2) {
+      let sum = 0;
+      for (let y = top; y < top + COMPARE_BLOCK; y++) {
+        const row = (y * COMPARE_SIDE + left) * 3;
+        for (let i = row; i < row + COMPARE_BLOCK * 3; i++) sum += Math.abs(a[i] - b[i]);
+      }
+      most = Math.max(most, sum);
+    }
+  }
+  return most / (COMPARE_BLOCK * COMPARE_BLOCK * 3) < CHANGED_LEVELS;
+};
+
 // Feeds take photos between 4:5 (portrait) and 1.91:1 (landscape); Instagram
 // refuses anything outside that. A photo outside the range is cropped evenly
 // from both sides, never squashed.

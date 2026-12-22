@@ -53,7 +53,7 @@ import {
   PhotoWordsStyle,
   REMOVE_NOTE_MAX,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { cleanResult, cleanUpload, fitForPost, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { cleanResult, cleanUpload, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoEditor, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { GeminiPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
@@ -90,6 +90,15 @@ export const cleanAskNote = (note: string | null | undefined) => oneLine(note).s
 const editKinds = () => PHOTO_EDIT_KINDS.filter((k) => k.key !== 'ask' || isPhotoAskEnabled());
 
 const labelOf = (kind: string | null) => PHOTO_EDIT_KINDS.find((k) => k.key === kind)?.label || null;
+
+// what the owner is told when a touch-up comes back looking the same: it
+// fails, so it isn't kept, labelled as AI or counted. The other touch-ups are
+// left out: a sharper copy looks the same at this size, and a cut-out can't.
+export const UNCHANGED_MESSAGES: Partial<Record<PhotoEditKind, string>> = {
+  light: 'The photo came back the same, so there was nothing new to keep. If it still looks dark, try again, or use one taken in better light.',
+  remove: 'The photo came back the same, so nothing was taken out. Say what it is and where, for example “the bin by the door”.',
+  ask: 'The photo came back the same. Try asking another way, or for something that’s easier to see.',
+};
 
 const uploadMessage = (e: unknown) =>
   e instanceof PhotoImageError && e.message.startsWith('too small')
@@ -372,6 +381,11 @@ export class PhotoService {
       }
       await this.logUsages(orgId, output.usages);
       const clean = await cleanResult(output.image, output.cutout ? request.background || WHITE : WHITE);
+      // (the demo only nudges the light, and never takes anything out)
+      const unchanged = UNCHANGED_MESSAGES[request.kind];
+      if (unchanged && editor.name !== 'demo' && (await looksUnchanged(source.jpeg, clean.jpeg))) {
+        throw new PhotoEditorError(`${request.kind} came back unchanged`, unchanged);
+      }
       const editedPath = await this._photoStorage.store(clean.jpeg);
       unsaved = editedPath;
       // a demo change to a photo AI has touched up still has AI in it, and
