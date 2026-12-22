@@ -142,7 +142,8 @@ export class PostActivity {
         continue;
       }
 
-      if (post.intervalInDays && !await isSending(this.publishDb, post.organizationId, post.id)) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
+      if (post.intervalInDays && await isSending(this.publishDb, post.organizationId, post.id)) continue; // OURS (2026-12-22): its old series is sending it now, so the next search looks again
+      if (post.intervalInDays) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
       await this._temporalService.client
         .getRawClient()
         .workflow.signalWithStart(POST_WORKFLOW, { // OURS (2026-12-22): was 'postWorkflowV113'

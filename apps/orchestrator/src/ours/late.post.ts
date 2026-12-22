@@ -56,9 +56,10 @@ export async function leaveUnsent(
   // The platform was already asked, before the outage: the run goes on and
   // reads how that ended (post.send.ts).
   if (await lastSend(db, root.organizationId, root.id)) return false;
-  // Saved again just now: our own workflow goes on, and reads it again before
-  // it asks the platform. The frozen ones would call that a failure.
-  return await holdBack(db, notifications, root, root.integration?.providerIdentifier || '') || !carriesOn();
+  if (await holdBack(db, notifications, root, root.integration?.providerIdentifier || '') || !carriesOn()) return true;
+  // Changed just now, by the owner or by the hourly search: our own workflow
+  // tries this again in a moment and finds the post as it is then.
+  throw new Error('The post was changed while it was being held back');
 }
 
 // The hourly search ends for good when it fails three times

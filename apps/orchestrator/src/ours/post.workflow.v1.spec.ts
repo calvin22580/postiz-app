@@ -105,6 +105,7 @@ const prepares = {
   },
 };
 let platform: any;
+let activities: PostActivity;
 
 const run = async (args: Partial<Parameters<typeof oursPostWorkflowV1>[0]> = {}) => {
   activity.info = {
@@ -158,7 +159,7 @@ beforeEach(() => {
     updateTags: async (_org: string, list: any[]) => list,
     updateMedia: async (): Promise<any[]> => [],
   };
-  const activities = new PostActivity(
+  activities = new PostActivity(
     posts as any,
     { inAppNotification: async (_org: string, subject: string, message: string, _email: boolean, _digest: boolean, type: string) => {
       notices.push({ at: Date.now(), subject, message, type });
@@ -302,8 +303,13 @@ describe('our own trouble', () => {
       Object.assign(root, { state: 'PUBLISHED', releaseId: 'live', releaseURL: 'https://platform.example/live' });
       throw new ActivityFailure('failed', name, '1', RetryState.TIMEOUT, 'worker', new TimeoutFailure('stopped', undefined, TimeoutType.HEARTBEAT));
     };
+    const webhooks = vi.fn();
+    const plugs = vi.fn().mockResolvedValue([]);
+    Object.assign(activities, { sendWebhooks: webhooks, globalPlugs: plugs });
     await run();
     expect(sent).toEqual([]);
+    expect(webhooks).toHaveBeenCalledExactlyOnceWith('live', 'org', 'channel');
+    expect(plugs).toHaveBeenCalledTimes(1);
     expect(root).toMatchObject({ state: 'PUBLISHED', releaseId: 'live' });
     expect(notices).toMatchObject([{ type: 'success', message: expect.stringContaining('https://platform.example/live') }]);
   });
@@ -343,6 +349,60 @@ describe('our own trouble', () => {
     expect(sent).toEqual([]);
     expect(root).toMatchObject({ state: 'ERROR', error: missedMessage });
     expect(notices).toMatchObject([{ type: 'fail', subject: 'Your post didn’t go out' }]);
+  });
+});
+
+// The outage took both the run and the hourly search. They wake together.
+describe('a late post that changes while its owner is told', () => {
+  const during = (change: () => object) => {
+    broken = { getPostsList: 15 };
+    const { findFirst } = db.oursPostSend;
+    // the last thing read before the notice
+    db.oursPostSend.findFirst = async (query: any) => {
+      db.oursPostSend.findFirst = findFirst;
+      Object.assign(root, change(), { updatedAt: new Date() });
+      return findFirst(query);
+    };
+  };
+
+  it('is never sent once the hourly search held it back', async () => {
+    during(() => ({ state: 'ERROR', error: missedMessage }));
+    await run();
+    expect(sent).toEqual([]);
+    expect(root).toMatchObject({ state: 'ERROR', error: missedMessage });
+    expect(notices).toMatchObject([{ subject: 'Your post didn’t go out' }]);
+  });
+
+  it('goes out at the time the owner chose', async () => {
+    let chosen = 0;
+    during(() => {
+      chosen = Date.now() + 5 * HOUR;
+      return { publishDate: new Date(chosen) };
+    });
+    await run();
+    expect(sent).toEqual([{ at: chosen, what: 'post' }]);
+    expect(root.state).toBe('PUBLISHED');
+  });
+});
+
+describe('the hourly search', () => {
+  it('leaves a repeating post alone while its old series is sending it', async () => {
+    const signalWithStart = vi.fn();
+    const terminate = vi.fn().mockResolvedValue(undefined);
+    const workflow = { signalWithStart, getHandle: () => ({ terminate }), list: () => [{ workflowId: 'post_root_old' }] };
+    root.intervalInDays = 7;
+    Object.assign((activities as any)._postService, { searchForMissingThreeHoursPosts: async () => [root] });
+    Object.assign(activities, { _temporalService: { client: { getRawClient: () => ({ workflow }) } } });
+    db.post.findMany = async () => [];
+    db.sends.push({ workflowId: 'post_root_old', rootId: 'root', postId: 'root', organizationId: 'org', state: 'PROCESSING', updatedAt: new Date() });
+    activity.info = { attempt: 1 };
+    await activities.searchForMissingThreeHoursPosts();
+    expect(terminate).not.toHaveBeenCalled();
+    expect(signalWithStart).not.toHaveBeenCalled();
+    db.sends[0].state = 'SENT';
+    await activities.searchForMissingThreeHoursPosts();
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(signalWithStart).toHaveBeenCalledTimes(1);
   });
 });
 

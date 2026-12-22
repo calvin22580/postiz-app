@@ -79,10 +79,10 @@ describe('a run that wakes', () => {
   it('keeps what the owner saves while they are being told', async () => {
     const later = { publishDate: ago(-24), updatedAt: ago(0) };
     notifications.inAppNotification.mockImplementation(async () => { Object.assign(db.posts[0], later); });
-    // the frozen workflows stop, ours goes on and reads it again
+    // the frozen workflows stop, ours reads it again
     expect(await left({ publishDate: ago(3) })).toBe(true);
     activity.info.workflowType = POST_WORKFLOW;
-    expect(await left({ publishDate: ago(3) })).toBe(false);
+    await expect(left({ publishDate: ago(3) })).rejects.toThrow('was changed');
     expect(db.posts[0]).toMatchObject({ state: 'QUEUE', ...later });
     expect(db.failures).toEqual([]);
   });
