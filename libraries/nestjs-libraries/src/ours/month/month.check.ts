@@ -20,6 +20,7 @@ import {
   MONTH_FORMATS,
   MONTH_IDEAS,
   MONTH_KINDS,
+  MONTH_SHAPES,
   MonthFact,
   MonthIdea,
   MonthPhoto,
@@ -180,6 +181,14 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   const gaps = ideas.slice(1).filter((idea, i) => idea.day - ideas[i].day > 4);
   for (const idea of gaps) add('month', `nothing goes out for more than three days before ${idea.id}`);
 
+  for (const { key } of MONTH_SHAPES) {
+    const by = ideas.filter((i) => i.shape === key);
+    if (by.length > 4) add('month', `${by.length} ideas have the shape "${key}"`);
+  }
+  for (const [i, idea] of ideas.slice(1).entries()) {
+    if (idea.shape === ideas[i].shape) add('month', `${ideas[i].id} and ${idea.id} follow each other with the same shape ("${idea.shape}")`);
+  }
+
   const uses = new Map<string, string[]>();
   for (const idea of ideas) {
     for (const f of factsOf(idea.factIds.slice(0, 1), rules)) uses.set(f.id, [...(uses.get(f.id) || []), idea.id]);
@@ -209,8 +218,12 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       if (copy) add(post.key, `says much the same as ${copy.key}`);
     });
     const asks = posts.filter((p) => /\?\s*(?:#\S+\s*)*$/.test(p.text));
-    if (posts.length >= 6 && asks.length > posts.length / 3) {
+    if (posts.length >= 6 && asks.length > posts.length / 4) {
       add('month', `${asks.length} of ${posts.length} posts on ${platform} end with a question`);
+    }
+    const prices = posts.filter((p) => /[£€$]\s?\d/.test(p.text));
+    if (posts.length >= 6 && prices.length > posts.length / 4) {
+      add('month', `${prices.length} of ${posts.length} posts on ${platform} give a price`);
     }
   }
 
@@ -268,6 +281,7 @@ export const readMonth = (raw: any, rules: MonthRules): Month => {
         id: text(i.id, 20) || `i${String(n + 1).padStart(2, '0')}`,
         day: i.day,
         kind: MONTH_KINDS.find((k) => k.key === i.kind)?.key || 'useful',
+        shape: MONTH_SHAPES.find((s) => s.key === i.shape)?.key || 'plain',
         title: text(i.title, 120),
         angle: text(i.angle, 600),
         format,

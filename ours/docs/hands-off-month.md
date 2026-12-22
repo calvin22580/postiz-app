@@ -22,9 +22,21 @@ The three makers get the same facts, the same rules on truth and the same notes 
 
 Neither AI version can approve, schedule or publish. That stays with the owner.
 
+## What makes a month worth reading
+
+A blind practice round on 22/12/2026 showed what weekly posts get wrong: every post built the same way, website wording, no news and nobody talking. So both AI versions:
+
+- copy the habits of the business's earlier posts (sentence length, emoji, sign-offs), never their facts;
+- put dated things first, and fill the rest with posts that are good at any time;
+- give each idea a shape (`MONTH_SHAPES`): a single line, a tip, a notice, a list. No shape more than four times, or twice running;
+- keep to one fact, number or offer a post, with prices leading about one in five, and rewrite any line a competitor could post unchanged.
+
+The checks count shapes, closing questions and prices, and pass what they find to the editing step. These are notes: they never remove a post.
+
 ## Rules it keeps
 
 - Facts come only from what the business has said and the owner confirmed. General advice is allowed, because it is what makes a page worth following, but each idea lists the advice it relies on so the owner can check it.
+- A fact with a last day (`trueUntil`: an offer, an event) is never used after it. An earlier post can only take something away: if one says the phone is down, the month doesn't send people to it and the owner is asked.
 - The hard rules run last, whoever wrote the month. The Checker's doubts are shown to the owner; they don't delete a post by themselves.
 - Pictures are drawn cards or the owner's own photos. No realistic AI pictures of work that didn't happen.
 - The AI describes a drawing as SVG. We rebuild it from an allowed list of shapes, numbers and colour names, so nothing else in it is ever drawn or served.

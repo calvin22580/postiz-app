@@ -23,6 +23,7 @@ const idea = (over: Partial<MonthIdea> = {}): MonthIdea => ({
   id: 'i01',
   day: 0,
   kind: 'useful',
+  shape: 'tip',
   title: 'Blocked gutters',
   angle: 'How to spot one from the pavement',
   format: 'picture',
@@ -84,6 +85,16 @@ describe('hard rules', () => {
     const words = [post('Conservatory roofs in January, while it is quiet.')];
     expect(hard(month(idea({ day: 11, posts: words, factIds: ['offer.0'] })), withOffer)).toEqual([]);
     expect(hard(month(idea({ day: 12, posts: words, factIds: ['offer.0'] })), withOffer).join()).toMatch(/goes out after 2027-01-15/);
+  });
+
+  it('notes a month built on one shape, or led by prices', () => {
+    const ideas = Array.from({ length: 8 }, (_, i) =>
+      idea({ id: `i0${i}`, day: i * 3, posts: [post(`Job number ${'abcdefgh'[i]} costs £${i + 10}, paid when the work is finished.`)] })
+    );
+    const said = monthProblems({ voice: [], ideas, drawings: [], questions: [] }, rules).filter((p) => !p.hard).map((p) => p.problem).join(' | ');
+    expect(said).toMatch(/8 ideas have the shape "tip"/);
+    expect(said).toMatch(/follow each other with the same shape/);
+    expect(said).toMatch(/8 of 8 posts on facebook give a price/);
   });
 
   it('needs a video to have scenes and a watchable length', () => {

@@ -8,7 +8,7 @@
 // Docs: https://platform.claude.com/docs/en/managed-agents/overview
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
-import { MONTH_DAYS, MONTH_FORMATS, MONTH_KINDS } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { MONTH_DAYS, MONTH_FORMATS, MONTH_KINDS, MONTH_SHAPES } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   MonthMaker,
@@ -60,7 +60,7 @@ ${DRAWING}
 {
   "voice": ["five or six short notes on how this business sounds"],
   "ideas": [{
-    "id": "i01", "day": 0, "kind": "${MONTH_KINDS.map((k) => k.key).join(' | ')}", "title": "short label",
+    "id": "i01", "day": 0, "kind": "${MONTH_KINDS.map((k) => k.key).join(' | ')}", "shape": "${MONTH_SHAPES.map((s) => s.key).join(' | ')}", "title": "short label",
     "angle": "the point it makes and why this customer cares",
     "format": "${MONTH_FORMATS.join(' | ')}",
     "factIds": ["ids of the facts it uses, the leading one first"],
@@ -93,10 +93,12 @@ Judge /mnt/session/outputs/${RESULT} against ${UPLOADS}/brief.md.
 ## Worth following
 - At least four in five posts could go out unchanged. Name any post that couldn't, and say why.
 - No post could belong to a competitor just by changing the name, unless it is general advice.
-- First lines start on something concrete, and no two posts on a channel open, move or end the same way.
+- Read straight down one channel: no pattern shows. Posts open, turn and stop in different ways, most don't end on a joke, a question or a neat line, and no more than one in four ends with a question.
+- First lines start on something concrete.
+- It reads as someone who works there, not as the website: no service lists, price lists or brochure wording.
 - Each channel's version of an idea is its own, not a trimmed copy.
 - Nothing reads as written by a machine: no em dashes, stock marketing phrases, questions answered straight away, or neat morals.
-- The voice stays the same from the first week to the last, and fits the tone and voice notes in the brief.
+- The voice stays the same from the first week to the last. If the brief has earlier posts, a regular reader would believe the same person wrote these.
 - Every video makes sense with the sound off, and its first scene gives a reason to stay.
 - Every drawing named on a card is there, and is recognisable as what it says it shows.
 

@@ -13,6 +13,7 @@ import {
   MONTH_FORMATS,
   MONTH_KINDS,
   MONTH_PLATFORMS,
+  MONTH_SHAPES,
   PICTURE_KEY,
   pieceKey,
   VIDEO_KEY,
@@ -57,6 +58,7 @@ export const planSchema = object({
   ideas: listOf({
     day: { type: 'integer', description: 'Days after the first Monday, from 0.' },
     kind: { type: 'string', enum: MONTH_KINDS.map((k) => k.key) },
+    shape: { type: 'string', enum: MONTH_SHAPES.map((s) => s.key) },
     title: string,
     format: { type: 'string', enum: [...MONTH_FORMATS] },
     factIds: strings,

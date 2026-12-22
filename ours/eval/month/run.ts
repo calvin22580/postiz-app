@@ -193,7 +193,7 @@ const readable = (b: Business, month: Month, notes: string[]) =>
     ...month.voice.map((v) => `- ${v}`),
     '',
     ...month.ideas.flatMap((idea) => [
-      `## ${idea.id} · ${longDate(dateOfDay(from, idea.day))} · ${idea.title} (${idea.kind}, ${idea.format})`,
+      `## ${idea.id} · ${longDate(dateOfDay(from, idea.day))} · ${idea.title} (${idea.kind}, ${idea.shape}, ${idea.format})`,
       '',
       idea.angle && `*${idea.angle}*`,
       '',

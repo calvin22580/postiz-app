@@ -74,6 +74,22 @@ export const MONTH_KINDS = [
 
 export type MonthKind = (typeof MONTH_KINDS)[number]['key'];
 
+// How a post is built. People tire of a page where every post is built the same
+// way, so the plan sets a mix and the checks count it.
+export const MONTH_SHAPES = [
+  { key: 'line', hint: 'one line, and nothing after it' },
+  { key: 'plain', hint: 'a plain statement or two, said flat, the way you would tell a customer' },
+  { key: 'tip', hint: 'one named problem and what to do about it' },
+  { key: 'list', hint: 'a short list with no wrapping round it' },
+  { key: 'steps', hint: 'how something is done, in order' },
+  { key: 'notice', hint: 'news or a date, like a note in the window' },
+  { key: 'opinion', hint: 'a view on something small in the trade that people will argue about' },
+  { key: 'question', hint: 'a question people really want to answer, with little else' },
+  { key: 'closer', hint: 'a close look at one thing: an object, a word, a place, a part of the job' },
+] as const;
+
+export type MonthShape = (typeof MONTH_SHAPES)[number]['key'];
+
 // text: words only. picture: one card, or the owner's own photo. video:
 // scenes, each a card or a photo (month.card.ts draws both).
 export const MONTH_FORMATS = ['text', 'picture', 'video'] as const;
@@ -128,6 +144,7 @@ export interface MonthIdea {
   // days after the month's first Monday, from 0
   day: number;
   kind: MonthKind;
+  shape: MonthShape;
   title: string;
   // what the idea says and why this customer would care
   angle: string;

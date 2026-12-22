@@ -9,7 +9,7 @@ import {
   POSTING_DAYS,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
-import { dateOfDay, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { dateOfDay, MONTH_SHAPES, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   MonthMaker,
@@ -53,6 +53,7 @@ export class DemoMonthMaker implements MonthMaker {
         ideas.push({
           day: week * 7 + day,
           kind: 'service',
+          shape: MONTH_SHAPES[ideas.length % MONTH_SHAPES.length].key,
           title,
           angle: `Demo idea: ${title}`,
           format: isVideo ? 'video' : 'picture',
