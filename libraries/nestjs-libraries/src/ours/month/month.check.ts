@@ -115,6 +115,8 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules): MonthProblem[] => {
   for (const post of idea.posts) {
     const past = factsOf([...idea.factIds, ...post.factIds], rules).find((f) => f.date && f.date < goesOut);
     if (past) add(post.platform, `goes out after ${past.label}`, true);
+    const over = factsOf([...idea.factIds, ...post.factIds], rules).find((f) => f.trueUntil && f.trueUntil < goesOut);
+    if (over) add(post.platform, `goes out after ${over.trueUntil}, the last day this is true: ${over.value}`, true);
   }
 
   const cardProblems = (part: string, cards: MonthCard[]) => {

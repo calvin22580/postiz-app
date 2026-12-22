@@ -78,6 +78,14 @@ describe('hard rules', () => {
     ]);
   });
 
+  it('stops using a fact after the last day it is true', () => {
+    const offer = { id: 'offer.0', field: 'offer', label: 'Offer', value: 'Conservatory roofs in January', trueUntil: '2027-01-15' } as MonthFact;
+    const withOffer = { ...rules, facts: [...facts, offer] };
+    const words = [post('Conservatory roofs in January, while it is quiet.')];
+    expect(hard(month(idea({ day: 11, posts: words, factIds: ['offer.0'] })), withOffer)).toEqual([]);
+    expect(hard(month(idea({ day: 12, posts: words, factIds: ['offer.0'] })), withOffer).join()).toMatch(/goes out after 2027-01-15/);
+  });
+
   it('needs a video to have scenes and a watchable length', () => {
     expect(hard(month(idea({ format: 'video', scenes: [{ seconds: 3, ...card('Look up') }] })))[0]).toMatch(/needs at least 3 scenes/);
   });

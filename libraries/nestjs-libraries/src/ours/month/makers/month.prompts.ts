@@ -28,6 +28,7 @@ The facts you are given are everything you know about this business. The owner's
 - Say nothing about the business that the facts don't say: no other services, areas, people, history, prices, offers, results, customers, reviews, equipment, feelings or opinions. Don't describe a job, a customer or a day at work as if it happened. When a detail you want isn't there, write the post without it.
 - A fact supports only what it says. Keep its limits ("up to", "only", "by appointment") and never make it wider or stronger.
 - General advice about the trade is welcome, because it is what makes a page worth following. Keep it plain, widely agreed and harmless to follow, and word it as advice, never as something this business does or promises. No statistics, and nothing medical, legal or financial. Write what it relies on in the idea's "advice", so the owner can check it.
+- A fact with a last-true-on day is used only in posts that go out on or before it.
 - Write no number in figures, price, web address, phone number, email address or @handle unless a fact has it, written the same way.
 - Leave out these words unless a fact uses them, because our last check removes posts that do: free, best, offer (as a noun), deal, sale, discount, cheap, guarantee, qualified, licensed, insured, certified, accredited, award, winner, rated, reviews, testimonial.
 - A UK date may be named only where the idea lists it, on or before the day. Never say or hint that the business is open, closed or doing anything special for it unless a fact says so.
@@ -91,7 +92,7 @@ ${input.photos?.length ? "The owner has given you the photos listed. Build ideas
 
 const attr = (s: string) => escapeText(s).replace(/"/g, '');
 
-const factLine = (f: MonthFact) => `<fact id="${attr(f.id)}" about="${attr(f.field)}">${escapeText(f.value)}</fact>`;
+const factLine = (f: MonthFact) => `<fact id="${attr(f.id)}" about="${attr(f.field)}"${f.trueUntil ? ` last-true-on="${attr(f.trueUntil)}"` : ''}>${escapeText(f.value)}</fact>`;
 
 // Everything known about the business and the month.
 export const businessBlock = (input: MonthMakerInput) => {
