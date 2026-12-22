@@ -3,10 +3,13 @@
 // brand memory and business learning (ours/learning).
 import { FC, useState } from 'react';
 import clsx from 'clsx';
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 
 export const primary = 'h-[38px] px-[18px] rounded-[8px] bg-btnPrimary text-white text-[14px] font-[500]';
 export const quiet =
   'text-[14px] text-textItemBlur underline-offset-[3px] hover:text-newTextColor hover:underline';
+
+export const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
 
 export const Card: FC<{ children: React.ReactNode; testId?: string }> = ({ children, testId }) => (
   <section

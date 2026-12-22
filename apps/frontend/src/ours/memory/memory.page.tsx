@@ -9,12 +9,11 @@ import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
-import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
 import { useBusinessLearning } from '@gitroom/frontend/ours/learning/learning.hooks';
 import { LearningFacts, LearningSamples } from '@gitroom/frontend/ours/learning/learning.section';
-import { Card, Notice, quiet, WordsEditor } from '@gitroom/frontend/ours/memory/memory.parts';
+import { Card, formatDate, Notice, quiet, WordsEditor } from '@gitroom/frontend/ours/memory/memory.parts';
 import {
   BrandMemoryOverview,
   LearnedLesson,
@@ -41,7 +40,6 @@ const REASONS: Record<string, string> = {
   other: 'other',
 };
 
-const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
 const quote = (text: string | null) => {
   const t = (text || '').replace(/\s+/g, ' ').trim();
   return `“${t.length > 140 ? `${t.slice(0, 139).trimEnd()}…` : t}”`;

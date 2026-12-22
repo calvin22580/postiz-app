@@ -13,7 +13,8 @@ import { firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecraw
 import { assertPublicUrl, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { CrawlError, SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { BusinessFactService, businessLearningOn } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
-import { groundFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { MAX_SAMPLE_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
+import { groundFacts, MAX_FACT_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessReadingRepository, StoredReading } from '@gitroom/nestjs-libraries/ours/learning/business.reading.repository';
 import { groundLessons, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
@@ -86,6 +87,8 @@ export class BusinessLearningService {
       facts,
       samples,
       maxSamples: MAX_SAMPLES,
+      maxFactLength: MAX_FACT_LENGTH,
+      maxSampleLength: MAX_SAMPLE_LENGTH,
       // the address to offer first
       websiteUrl: reading?.websiteUrl || profile?.websiteUrl || '',
       // whether how they sound is learned too
@@ -102,7 +105,12 @@ export class BusinessLearningService {
       return reading;
     }
     const { count } = await this._businessReadingRepository.fail(orgId, reading.startedAt, TOO_LONG);
-    if (count) await this._planService.releaseStale?.(orgId, 'profileBuilds', reading.startedAt.toISOString());
+    if (count) {
+      const released = await this._planService.releaseStale?.(orgId, 'profileBuilds', reading.startedAt.toISOString());
+      if (!released && reading.allowance) {
+        await this._planService.giveBack(orgId, { metric: 'profileBuilds', period: reading.allowance });
+      }
+    }
     return this._businessReadingRepository.get(orgId);
   }
 
@@ -126,7 +134,7 @@ export class BusinessLearningService {
     const ticket = await this._planService.claim(orgId, 'profileBuilds');
     let started: StoredReading | null = null;
     try {
-      started = await this._businessReadingRepository.start(orgId, url.toString(), userId);
+      started = await this._businessReadingRepository.start(orgId, url.toString(), userId, ticket.period);
     } finally {
       if (!started) await this._planService.giveBack(orgId, ticket);
     }
@@ -183,19 +191,20 @@ export class BusinessLearningService {
         `Learned about org=${orgId} from ${pages.length} pages: ${suggested} facts to check (${dropped.length} dropped), ${lessons} starting lessons`
       );
     } catch (e) {
-      // a read that taught us nothing doesn't count towards the plan
-      await this._planService.giveBack(orgId, ticket);
       if (e instanceof ReadingReplacedError) {
+        // whoever ended it gave the allowance back (settle)
         this._logger.log(`Learning for org=${orgId} was replaced before it finished`);
         return;
       }
       const known = e instanceof CrawlError || e instanceof UnsafeUrlError || e instanceof LearnerError;
       if (!known) this._logger.error(`Learning failed for org=${orgId}: ${(e as Error)?.stack}`);
-      await this._businessReadingRepository.fail(
+      const { count } = await this._businessReadingRepository.fail(
         orgId,
         startedAt,
         known ? (e as Error).message : 'Something went wrong while reading your website. Please try again.'
       );
+      // a read that taught us nothing doesn't count towards the plan
+      if (count) await this._planService.giveBack(orgId, ticket);
     }
   }
 

@@ -13,6 +13,7 @@ const READING_SELECT = {
   learner: true,
   startedAt: true,
   finishedAt: true,
+  allowance: true,
 } satisfies Prisma.OursBusinessReadingSelect;
 
 export type StoredReading = Prisma.OursBusinessReadingGetPayload<{ select: typeof READING_SELECT }>;
@@ -40,7 +41,7 @@ export class BusinessReadingRepository {
 
   // Starts a read, unless one is already running: two requests at once can
   // only start one. Returns null when another got there first.
-  async start(orgId: string, websiteUrl: string, permittedBy: string) {
+  async start(orgId: string, websiteUrl: string, permittedBy: string, allowance: string | null) {
     const now = new Date();
     const data = {
       websiteUrl,
@@ -50,6 +51,7 @@ export class BusinessReadingRepository {
       permittedAt: now,
       permittedBy,
       startedAt: now,
+      allowance,
     };
     const [again] = await this._reading.model.oursBusinessReading.updateManyAndReturn({
       where: { organizationId: orgId, status: { notIn: RUNNING } },

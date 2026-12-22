@@ -9,7 +9,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { FACT_CATEGORIES, FACT_CATEGORY_KEYS, RawFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { FACT_CATEGORIES, FACT_CATEGORY_KEYS, RawFact, today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { RawLesson, VOICE_FOLDERS } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import {
   BusinessLearner,
@@ -222,7 +222,7 @@ export class AnthropicBusinessLearner implements BusinessLearner {
                 title: p.title,
                 text: p.text,
               })),
-              `Today is ${new Date().toISOString().slice(0, 10)}. List the facts worth knowing from these pages.`
+              `Today is ${today()}. List the facts worth knowing from these pages.`
             ),
           });
           usages.push(...used);
@@ -275,6 +275,9 @@ export class AnthropicBusinessLearner implements BusinessLearner {
     try {
       message = await this._client.beta.messages.stream(params).finalMessage();
     } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError) {
+        throw new LearnerError('The AI key is not valid. Please tell support.');
+      }
       if (e instanceof Anthropic.APIError) {
         // the owner sees a short message; the reason is only in the server log
         this._logger.error(`AI call failed (${e.status ?? 'network'}): ${e.message}`);

@@ -149,14 +149,11 @@ export class BlogPostService {
     private _businessFactService?: BusinessFactService
   ) {}
 
-  // Business learning is an extra: a post still gets written without it.
-  private async learnedFacts(orgId: string): Promise<BlogFact[]> {
-    try {
-      return (await this._businessFactService?.forWriters(orgId)) || [];
-    } catch (e) {
-      this._logger.error(`Could not read learned facts for org=${orgId}: ${(e as Error)?.message}`);
-      return [];
-    }
+  // The profile's facts and, with business learning, what the owner confirmed
+  // or turned down. A blog post stays up, so nothing that ends.
+  private async factsFor(orgId: string, fields: ProfileFields) {
+    const facts = factsFromProfile(fields);
+    return (await this._businessFactService?.forPosts(orgId, facts, null)) ?? facts;
   }
 
   private assertOn() {
@@ -182,7 +179,7 @@ export class BlogPostService {
       this._businessProfileService.getProfile(orgId),
       this._planService.allowance(orgId, 'blogPosts'),
     ]);
-    const profileFacts = profile?.fields ? [...factsFromProfile(profile.fields as ProfileFields), ...(await this.learnedFacts(orgId))] : [];
+    const profileFacts = profile?.fields ? await this.factsFor(orgId, profile.fields as ProfileFields) : [];
     // the answer is offered again only to try once more: when this month's
     // latest post with it failed or was rejected. Once a post told the news,
     // the next one starts from a blank question.
@@ -214,7 +211,7 @@ export class BlogPostService {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
     const fields = profile.fields as ProfileFields;
-    const facts = factsFromProfile(fields);
+    const facts = await this.factsFor(orgId, fields);
     if (!hasEnoughToWrite(facts)) {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
@@ -245,7 +242,7 @@ export class BlogPostService {
     }
     // background: the request returns now, the screen polls for progress
     if (ticket.period === null) this._planService.trackAttempt(orgId, ticket, post.id);
-    this.runWriting(orgId, post.id, [...facts, ...(await this.learnedFacts(orgId)), ...newsFacts(cleanNews)], toneFromProfile(fields), recentTitles, ticket).catch((e) =>
+    this.runWriting(orgId, post.id, [...facts, ...newsFacts(cleanNews)], toneFromProfile(fields), recentTitles, ticket).catch((e) =>
       this._logger.error(`Blog writing crashed for org=${orgId}: ${e?.message}`)
     );
     return this.overview(orgId);
@@ -415,7 +412,7 @@ export class BlogPostService {
       throw new HttpException('Your business profile is being updated. Try again when it is ready.', 400);
     }
     const fields = profile.fields as ProfileFields;
-    const facts = [...factsFromProfile(fields), ...(await this.learnedFacts(orgId)), ...newsFacts(post.news)];
+    const facts = [...(await this.factsFor(orgId, fields)), ...newsFacts(post.news)];
     const ticket = await this._planService.claim(orgId, 'rewrites');
     // Local plans count billed attempts. A sandbox hold pays only for a
     // saved version, including when the writer or the approval race fails.

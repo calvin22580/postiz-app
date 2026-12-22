@@ -380,7 +380,7 @@ class ReleaseTest(unittest.TestCase):
             "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "ANTHROPIC_CUSTOM_HEADERS",
             "OPENAI_API_KEY", "TAVILY_API_KEY", "FAL_KEY", "EVOLINK_API_KEY",
             "ELEVENSLABS_API_KEY", "RUNPOD_API_KEY", "DEEPGRAM_API_KEY",
-            "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD",
+            "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD", "OURS_FIRECRAWL_API_KEY",
         ]
         empty = {"WORKER_" + k: "" for k in names}
         incoming = dict.fromkeys(empty, "1")

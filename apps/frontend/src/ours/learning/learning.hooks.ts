@@ -58,6 +58,8 @@ export type BusinessLearning =
       facts: { suggested: LearnedFact[]; confirmed: LearnedFact[]; turnedDown: LearnedFact[] };
       samples: WritingSample[];
       maxSamples: number;
+      maxFactLength: number;
+      maxSampleLength: number;
       // the address to offer first
       websiteUrl: string;
       // whether how they sound is learned too

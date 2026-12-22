@@ -79,6 +79,10 @@ export const parseMemoryPath = (
   return FILE.test(parts[3]) ? { kind: 'file', folder } : null;
 };
 
+// A lesson's words as part of its file name.
+export const lessonSlug = (lesson: string) =>
+  lesson.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'lesson';
+
 // The file the keeper reads and writes. The status line is ours: shown so the
 // keeper knows which lessons are in use, ignored when it writes the file back.
 export const formatLessonFile = (l: Lesson) =>
@@ -172,7 +176,8 @@ export const lessonProblems = (lesson: string, folder: MemoryFolder) => {
   return problems;
 };
 
-const words = (s: string) =>
+// The words of a sentence that say something, to tell how alike two are.
+export const wordsOf = (s: string) =>
   new Set(
     s
       .toLowerCase()
@@ -183,8 +188,8 @@ const words = (s: string) =>
 
 // Nearly the same lesson: most of the words in common.
 export const similarLessons = (a: string, b: string) => {
-  const wa = words(a);
-  const wb = words(b);
+  const wa = wordsOf(a);
+  const wb = wordsOf(b);
   if (!wa.size || !wb.size) return false;
   const shared = [...wa].filter((w) => wb.has(w)).length;
   return shared / Math.min(wa.size, wb.size) >= 0.7;

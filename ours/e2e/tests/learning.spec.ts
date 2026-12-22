@@ -90,6 +90,22 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(confirmed).toContainText('Dogs are welcome all day');
     await expect(confirmed).toContainText('We opened in 2020');
 
+    // an offer can end, and one that already has isn't taken
+    await add.getByLabel('What it’s about').selectOption('offer');
+    await add.getByLabel('Last day it’s true').fill('2030-01-31');
+    await add.getByLabel('Something about your business').fill('Two flat whites for the price of one');
+    await add.getByRole('button', { name: 'Add' }).click();
+    await expect(confirmed).toContainText('We can use 8 facts in your posts');
+    const offer = confirmed.getByTestId('learning-fact').filter({ hasText: 'Two flat whites' });
+    await expect(offer).toContainText('Until 31/01/2030');
+    const past = await page.request.post(`${BACKEND}/ours/learning/facts`, {
+      headers: { auth },
+      data: { category: 'offer', value: 'Two flat whites for one', trueUntil: '2020-01-31' },
+    });
+    expect(past.status()).toBe(400);
+    await offer.getByRole('button', { name: 'Stop using it' }).click();
+    await expect(confirmed).toContainText('We can use 7 facts in your posts');
+
     // how they sound was learned too, with the words that show it
     const voice = page.getByTestId('memory-folder-voice').getByTestId('memory-lesson').first();
     await expect(voice).toContainText('From how you write already');

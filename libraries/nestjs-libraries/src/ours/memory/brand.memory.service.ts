@@ -8,6 +8,7 @@ import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.servi
 import {
   brandBrief,
   lessonProblems,
+  lessonSlug,
   lessonStatus,
   MAX_LESSON_LENGTH,
   MEMORY_ROOT,
@@ -17,7 +18,7 @@ import {
   similarLessons,
   StartingLesson,
 } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
-import { BrandMemoryRepository, lessonSlug } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.repository';
+import { BrandMemoryRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.repository';
 import { MemoryWorkspace } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.workspace';
 import {
   MemoryKeeper,

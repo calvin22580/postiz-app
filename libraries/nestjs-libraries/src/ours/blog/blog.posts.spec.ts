@@ -298,8 +298,10 @@ const makeService = () => {
   };
   const signals = { record: vi.fn(async () => null) };
   const memory = { brief: vi.fn(async () => '') };
-  const service = new BlogPostService(repo as never, profiles as never, usage as never, plans as never, signals as never, memory as never);
-  return { service, repo, profiles, usage, plans, signals, memory };
+  // Business learning: only the profile's facts unless a test adds some
+  const learned = { forPosts: vi.fn(async (_org: string, facts: object[], _goodUntil?: string | null) => facts) };
+  const service = new BlogPostService(repo as never, profiles as never, usage as never, plans as never, signals as never, memory as never, learned as never);
+  return { service, repo, profiles, usage, plans, signals, memory, learned };
 };
 
 const anthropicUsage = { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -332,6 +334,15 @@ describe('BlogPostService', () => {
     expect(facts.find((f) => f.field === 'news')?.value).toBe('We now fit smart thermostats.');
     expect(tone).toBe('plain and friendly');
     expect(titles).toEqual(['An earlier post']);
+  });
+
+  it('writes from what the owner confirmed, and nothing that ends, because a blog post stays up', async () => {
+    const { service, learned } = makeService();
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    learned.forPosts.mockImplementation(async (_org, facts) => [...facts, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
+    await service.startWriting('org-1');
+    expect(learned.forPosts).toHaveBeenLastCalledWith('org-1', expect.any(Array), null);
+    expect(run.mock.calls[0][2]).toContainEqual({ id: 'learned.0', field: 'learned', value: 'Dogs are welcome' });
   });
 
   it('asks the owner to deal with the waiting post first', async () => {

@@ -2994,6 +2994,9 @@ model OursBusinessReading {
   // only the read that started then may write its progress and result
   startedAt      DateTime
   finishedAt     DateTime?
+  // which month's allowance it used, to give it back if it fails; empty when
+  // the plan is counted elsewhere
+  allowance      String?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -3008,10 +3011,8 @@ model OursBusinessFact {
   // one of FACT_CATEGORIES in ours/learning/business.facts.ts
   category       String
   value          String
-  // website | blog | owner | photo
+  // website | blog | owner
   sourceKind     String
-  // what the source is called on our side, such as a photo's id
-  sourceRef      String?
   sourceUrl      String?
   // the words on that page it was read from
   quote          String?

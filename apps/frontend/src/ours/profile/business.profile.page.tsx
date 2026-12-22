@@ -22,6 +22,7 @@ import {
   useBusinessProfile,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
+  hostOf,
   ProfileFieldCard,
   SaveProblemNotice,
 } from '@gitroom/frontend/ours/profile/profile.field';
@@ -67,14 +68,6 @@ const GROUPS: {
     ],
   },
 ];
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
-};
 
 // Any earlier saved details on a profile: even partial details or crawled
 // pages are recovered unchanged via KeepSaved, never replaced manually.

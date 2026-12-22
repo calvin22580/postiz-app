@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
-import { factKey, groundFacts, needsOwnYes, RawFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
-import { BusinessFactService, profileFactId } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
+import { factKey, groundFacts, needsOwnYes, RawFact, repeatsFact, similarFacts } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
 import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner, factBatches } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
@@ -12,7 +12,6 @@ import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/le
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionFact } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { emptyFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 const NOW = new Date('2026-12-22T12:00:00Z');
 const page = (over: Partial<SitePage> = {}): SitePage => ({
@@ -196,7 +195,7 @@ describe('asking Claude', () => {
 
 describe('the facts bank', () => {
   const stored = (over: object) => ({
-    id: 'f1', category: 'service', value: 'Latte art classes', sourceKind: 'website', sourceRef: null, sourceUrl: 'https://a.example/', quote: 'Latte art classes run weekly', statedOn: null, trueUntil: null, status: 'suggested', ...over,
+    id: 'f1', category: 'service', value: 'Latte art classes', sourceKind: 'website', sourceUrl: 'https://a.example/', quote: 'Latte art classes run weekly', statedOn: null, trueUntil: null, status: 'suggested', ...over,
   });
   const bank = (facts: object[]) => {
     const repo = {
@@ -205,23 +204,60 @@ describe('the facts bank', () => {
       suggest: vi.fn(async (_org: string, _facts: { value: string }[]) => undefined),
       confirm: vi.fn(async () => ({ count: 1 })),
       turnDown: vi.fn(async () => ({ count: 0 })),
-      saveOwnerFact: vi.fn(async () => stored({ id: 'new' })),
+      saveOwnerFact: vi.fn(async (..._args: unknown[]) => stored({ id: 'new' })),
     };
     return { repo, service: new BusinessFactService(repo as never) };
   };
   beforeEach(() => vi.stubEnv('OURS_BUSINESS_LEARNING', 'true'));
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
 
-  it('gives writers only confirmed facts that are still true, and none while it is off', async () => {
-    const { service } = bank([
-      stored({ id: 'a', status: 'confirmed', value: 'Confirmed' }),
+  const profile: CaptionFact[] = [
+    { id: 'businessName.0', field: 'businessName', value: 'Slow Corner' },
+    { id: 'services.0', field: 'services', value: 'Latte art classes' },
+    { id: 'highlights.0', field: 'highlights', value: 'Baker of the Year 2019, and proud of it' },
+  ];
+  const values = async (service: BusinessFactService, goodUntil?: string | null) =>
+    (await service.forPosts('org', profile, goodUntil)).map((f) => f.value);
+
+  it('gives posts only confirmed facts, and none while it is off', async () => {
+    const { service, repo } = bank([
+      stored({ id: 'a', status: 'confirmed', value: 'Dogs are welcome' }),
       stored({ id: 'b', status: 'suggested', value: 'Suggested' }),
       stored({ id: 'c', status: 'turned-down', value: 'Turned down' }),
-      stored({ id: 'd', status: 'confirmed', value: 'Over', trueUntil: '2026-12-31' }),
     ]);
-    expect((await service.forWriters('org', '2027-01-04')).map((f) => f.value)).toEqual(['Confirmed']);
+    expect(await service.forPosts('org', profile)).toEqual([...profile, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
+    repo.list.mockRejectedValueOnce(new Error('database is away'));
+    expect(await service.forPosts('org', profile)).toEqual(profile);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
-    expect(await service.forWriters('org')).toEqual([]);
+    expect(await service.forPosts('org', profile)).toEqual(profile);
+  });
+
+  it('leaves out an offer that ends before the last day the post is for', async () => {
+    const { service } = bank([
+      stored({ id: 'a', status: 'confirmed', category: 'offer', value: 'Two for one', trueUntil: '2027-01-05' }),
+      stored({ id: 'b', status: 'confirmed', category: 'policy', value: 'Dogs are welcome' }),
+    ]);
+    expect(await values(service, '2027-01-05')).toContain('Two for one');
+    // Monday to Friday, and it ends on the Tuesday
+    expect(await values(service, '2027-01-08')).not.toContain('Two for one');
+    // a blog post stays up
+    expect(await values(service, null)).not.toContain('Two for one');
+    expect(await values(service, null)).toContain('Dogs are welcome');
+  });
+
+  it("leaves out what the profile says when the owner has told us it isn't right", async () => {
+    const { service } = bank([
+      stored({ id: 'a', status: 'turned-down', category: 'credentials', value: 'Baker of the Year 2019' }),
+      stored({ id: 'b', status: 'replaced', value: 'Latte art classes' }),
+      stored({ id: 'c', status: 'confirmed', value: 'Latte art classes for beginners' }),
+      stored({ id: 'd', status: 'turned-down', value: 'Slow Corner' }),
+    ]);
+    expect(await values(service)).toEqual(['Slow Corner', 'Latte art classes for beginners']);
+    expect(repeatsFact('Leeds', 'We deliver across Leeds')).toBe(false);
+    expect(repeatsFact('Baker of the Year 2021', 'Baker of the Year 2019')).toBe(false);
   });
 
   it('refuses to confirm prices and dates together with others', async () => {
@@ -233,16 +269,31 @@ describe('the facts bank', () => {
     expect(repo.confirm).toHaveBeenCalledWith('org', ['b']);
   });
 
-  it("makes a new fact when the owner changes the words, and doesn't when they don't", async () => {
+  it("makes a new fact when the owner changes the words or the last day, and doesn't when they don't", async () => {
+    vi.useFakeTimers({ now: NOW });
     const { service, repo } = bank([stored({ trueUntil: '2027-01-31' })]);
     await service.change('org', 'f1', '  Latte art  classes ');
     expect(repo.confirm).toHaveBeenCalledWith('org', ['f1']);
+    expect(repo.saveOwnerFact).not.toHaveBeenCalled();
+    const saved = () => repo.saveOwnerFact.mock.lastCall;
     await service.change('org', 'f1', 'Latte art classes for beginners');
-    expect(repo.saveOwnerFact).toHaveBeenCalledWith(
-      'org',
-      { category: 'service', value: 'Latte art classes for beginners', sourceKind: 'owner', trueUntil: '2027-01-31' },
-      'f1'
-    );
+    expect(saved()).toEqual(['org', { category: 'service', value: 'Latte art classes for beginners', trueUntil: '2027-01-31' }, 'f1']);
+    await service.change('org', 'f1', 'Latte art classes', '2027-01-10');
+    expect(saved()).toEqual(['org', { category: 'service', value: 'Latte art classes', trueUntil: '2027-01-10' }, 'f1']);
+    await service.change('org', 'f1', 'Latte art classes', null);
+    expect(saved()?.[1]).toMatchObject({ trueUntil: null });
+    await expect(service.change('org', 'f1', 'Latte art classes', '2026-12-21')).rejects.toThrow(/already passed/);
+  });
+
+  it("uses the owner's own words until the day they give", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const { service, repo } = bank([]);
+    expect(await service.add('org', 'offer', ' Free  glaze ', '2027-01-05')).toEqual({ id: 'new' });
+    expect(repo.saveOwnerFact).toHaveBeenCalledWith('org', { category: 'offer', value: 'Free glaze', trueUntil: '2027-01-05' });
+    await expect(service.add('org', 'offer', 'Free glaze', '2026-12-01')).rejects.toThrow(/already passed/);
+    vi.stubEnv('OURS_BUSINESS_LEARNING', '');
+    await expect(service.add('org', 'offer', 'Free glaze')).rejects.toThrow(/Not found/);
+    await expect(service.confirm('org', ['f1'])).rejects.toThrow(/Not found/);
   });
 
   it("doesn't ask again about something the owner already answered", async () => {
@@ -258,20 +309,6 @@ describe('the facts bank', () => {
     ]);
     expect(count).toBe(1);
     expect(repo.suggest.mock.calls[0][1].map((f) => f.value)).toEqual(['Private tasting evenings']);
-  });
-
-  it('knows whether facts used earlier still stand, the profile’s own included', async () => {
-    const { service } = bank([stored({ id: 'a', status: 'confirmed', trueUntil: '2027-02-01' }), stored({ id: 'b', status: 'replaced' })]);
-    const profile = emptyFields();
-    profile.services = { claims: [{ value: 'Coffee', origin: 'owner', sources: [] }] };
-    const kept = profileFactId('services', 'coffee');
-    expect((await service.bank('org', profile)).map((f) => f.id)).toEqual([kept, 'a']);
-    expect(await service.states('org', [kept, profileFactId('services', 'Tea'), 'a', 'b', 'gone'], profile)).toEqual([
-      { id: kept, status: 'confirmed', trueUntil: null },
-      { id: profileFactId('services', 'Tea'), status: 'replaced', trueUntil: null },
-      { id: 'a', status: 'confirmed', trueUntil: '2027-02-01' },
-      { id: 'b', status: 'replaced', trueUntil: null },
-    ]);
   });
 });
 
@@ -295,22 +332,33 @@ describe('learned facts in posts', () => {
 describe('a whole read', () => {
   const setUp = (learner: Partial<BusinessLearner> = {}) => {
     const demo = new DemoBusinessLearner();
+    const startedAt = new Date('2026-12-22T12:00:00Z');
     const readings = {
-      progress: vi.fn(async () => ({ count: 1 })),
+      get: vi.fn(async (): Promise<object | null> => null),
+      start: vi.fn(async (_org: string, websiteUrl: string, _by: string, allowance: string | null): Promise<object | null> => ({ websiteUrl, allowance, status: 'READING', startedAt })),
+      progress: vi.fn(async (_org: string, _at: Date, _status: string, _p: { stage: string }) => ({ count: 1 })),
       finish: vi.fn(async (_org: string, _at: Date, _body: { pages: object[] }) => ({ count: 1 })),
       fail: vi.fn(async () => ({ count: 1 })),
       samples: vi.fn(async () => []),
     };
-    const facts = { suggest: vi.fn(async (_org: string, found: object[]) => found.length) };
-    const profiles = { buildFromPages: vi.fn(async (_org: string, _url: URL, _pages: SitePage[]) => undefined) };
+    const facts = { suggest: vi.fn(async (_org: string, found: object[]) => found.length), overview: vi.fn(async () => ({ suggested: [], confirmed: [], turnedDown: [] })) };
+    const profiles = {
+      buildFromPages: vi.fn(async (_org: string, _url: URL, _pages: SitePage[]) => undefined),
+      getProfile: vi.fn(async () => ({ profile: null })),
+    };
     const memory = { settled: vi.fn(async () => []), startWith: vi.fn(async (_org: string, l: object[]) => l.length) };
     const usage = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null) };
-    const plans = { giveBack: vi.fn(async () => undefined), confirm: vi.fn(async () => undefined) };
+    const plans = {
+      claim: vi.fn(async () => ({ metric: 'profileBuilds', period: '2026-12' })),
+      allowance: vi.fn(async () => ({ used: 1, limit: 3, resetsOn: null })),
+      releaseStale: vi.fn(async () => false),
+      giveBack: vi.fn(async () => undefined),
+      confirm: vi.fn(async () => undefined),
+    };
     const crawler = new WebsiteCrawler();
     const site = crawler.crawlSite.bind(crawler);
     crawler.crawlSite = (url, options) => site(url, { ...options, fetchImpl: blogFetch(), allowPrivate: true, pauseMs: 0 });
     const service = new BusinessLearningService(readings as never, facts as never, profiles as never, memory as never, crawler, usage as never, plans as never);
-    const startedAt = new Date('2026-12-22T12:00:00Z');
     const run = () =>
       service.run('org', new URL(BLOG_ORIGIN), startedAt, { metric: 'profileBuilds', period: '2026-12' } as never, {
         name: 'demo',
@@ -318,7 +366,7 @@ describe('a whole read', () => {
         readVoice: (i) => demo.readVoice(i),
         ...learner,
       });
-    return { run, readings, facts, profiles, memory, usage, plans, startedAt };
+    return { run, service, readings, facts, profiles, memory, usage, plans, startedAt };
   };
   beforeEach(() => vi.stubEnv('OURS_BRAND_MEMORY', 'true'));
   afterEach(() => vi.unstubAllEnvs());
@@ -354,13 +402,50 @@ describe('a whole read', () => {
     expect(t.facts.suggest).not.toHaveBeenCalled();
   });
 
-  it('saves nothing once another read has taken over', async () => {
+  it('saves nothing once it was ended by someone else, right up to the last moment', async () => {
     const t = setUp();
-    t.readings.progress.mockResolvedValue({ count: 0 });
+    t.readings.progress.mockImplementation(async (_org, _at, _status, p) => ({ count: p.stage === 'saving' ? 0 : 1 }));
     await t.run();
+    expect(t.readings.progress).toHaveBeenCalledWith('org', t.startedAt, 'LEARNING', expect.objectContaining({ stage: 'saving' }));
     expect(t.facts.suggest).not.toHaveBeenCalled();
+    expect(t.memory.startWith).not.toHaveBeenCalled();
+    expect(t.readings.finish).not.toHaveBeenCalled();
     expect(t.readings.fail).not.toHaveBeenCalled();
-    expect(t.plans.giveBack).toHaveBeenCalled();
+    // whoever ended it gave the allowance back: twice would be one too many
+    expect(t.plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('starts one read at a time, and gives back what the second one claimed', async () => {
+    vi.stubEnv('OURS_BUSINESS_LEARNING', 'true');
+    const t = setUp();
+    const run = vi.spyOn(t.service, 'run').mockResolvedValue(undefined);
+    await t.service.start('org', 'user', 'https://93.184.216.34/');
+    expect(t.readings.start).toHaveBeenCalledWith('org', 'https://93.184.216.34/', 'user', '2026-12');
+    expect(run).toHaveBeenCalledTimes(1);
+    t.readings.start.mockResolvedValueOnce(null);
+    await t.service.start('org', 'user', 'https://93.184.216.34/');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(t.plans.giveBack).toHaveBeenCalledTimes(1);
+    // one that is running already isn't started or counted again
+    t.readings.get.mockResolvedValue({ status: 'READING', startedAt: new Date() });
+    await t.service.start('org', 'user', 'https://93.184.216.34/');
+    expect(t.plans.claim).toHaveBeenCalledTimes(2);
+    vi.stubEnv('OURS_BUSINESS_LEARNING', '');
+    await expect(t.service.start('org', 'user', 'https://93.184.216.34/')).rejects.toThrow(/Not found/);
+  });
+
+  it('ends a read a restart cut off, and gives its allowance back once', async () => {
+    vi.stubEnv('OURS_BUSINESS_LEARNING', 'true');
+    const t = setUp();
+    const cutOff = { status: 'LEARNING', startedAt: new Date(Date.now() - 11 * 60 * 1000), allowance: '2026-12' };
+    t.readings.get.mockResolvedValueOnce(cutOff).mockResolvedValue({ ...cutOff, status: 'FAILED' });
+    expect(await t.service.overview('org')).toMatchObject({ on: true, reading: { status: 'FAILED' } });
+    expect(t.plans.giveBack).toHaveBeenCalledWith('org', { metric: 'profileBuilds', period: '2026-12' });
+    // two screens asking at once: only the one that ended it gives it back
+    t.readings.get.mockResolvedValueOnce(cutOff);
+    t.readings.fail.mockResolvedValueOnce({ count: 0 });
+    await t.service.overview('org');
+    expect(t.plans.giveBack).toHaveBeenCalledTimes(1);
   });
 
   it('learns no voice while brand memory is off', async () => {

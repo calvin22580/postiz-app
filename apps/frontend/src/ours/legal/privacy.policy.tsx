@@ -973,7 +973,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               ? [
                   [
                     'SideGuide Technologies, Inc. (Firecrawl)',
-                    'Opens public pages of your website for us when our own reader cannot see their text. We send it the addresses of the pages, never your name, contact or account details',
+                    'Opens public pages of your website for us, for example when our own reader cannot see their text. We send it the addresses of the pages, never your name, contact or account details',
                     'United States',
                   ],
                 ]

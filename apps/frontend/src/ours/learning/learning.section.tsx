@@ -8,10 +8,10 @@ import Link from 'next/link';
 import clsx from 'clsx';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { pageLabel } from '@gitroom/frontend/ours/profile/profile.field';
+import { hostOf, pageLabel, sameText } from '@gitroom/frontend/ours/profile/profile.field';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { useBrandMemory } from '@gitroom/frontend/ours/memory/memory.hooks';
-import { Card, Notice, primary, quiet, WordsEditor } from '@gitroom/frontend/ours/memory/memory.parts';
+import { Card, formatDate, Notice, primary, quiet, WordsEditor } from '@gitroom/frontend/ours/memory/memory.parts';
 import {
   BusinessReading,
   isReading,
@@ -23,58 +23,60 @@ import {
 } from '@gitroom/frontend/ours/learning/learning.hooks';
 import type { FactCategory } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 
-// the most a fact and a pasted post can hold (checked again by the server)
-const MAX_FACT_LENGTH = 240;
-const MAX_SAMPLE_LENGTH = 3000;
-
 // What the owner picks from when they tell us something themselves.
-const CATEGORIES: { key: FactCategory; label: string }[] = [
-  { key: 'service', label: 'A service' },
-  { key: 'product', label: 'A product' },
-  { key: 'message', label: 'What you stand for' },
-  { key: 'customers', label: 'Who you help' },
-  { key: 'area', label: 'Where you work' },
-  { key: 'how-it-works', label: 'How something works' },
-  { key: 'history', label: 'Your story' },
-  { key: 'policy', label: 'Something customers should know' },
-  { key: 'price', label: 'A price' },
-  { key: 'offer', label: 'An offer' },
-  { key: 'event', label: 'An event or a date' },
-  { key: 'credentials', label: 'A qualification or an award' },
-  { key: 'advice', label: 'A tip you share' },
-];
-
-const GROUPS: { key: string; title: string; has: FactCategory[] }[] = [
-  { key: 'stand-for', title: 'What you stand for', has: ['message', 'history'] },
-  { key: 'do', title: 'What you do', has: ['service', 'product', 'how-it-works'] },
-  { key: 'who', title: 'Who you help, and where', has: ['customers', 'area'] },
-  { key: 'know', title: 'Good to know', has: ['policy', 'advice'] },
-];
-// Prices, offers, dates and credentials go together whatever they are about,
-// so the rest of each group can be answered in one go.
-const ONE_BY_ONE = { key: 'one-by-one', title: 'Prices, offers, dates and awards' };
-
-const grouped = (facts: LearnedFact[]) =>
-  [
-    ...GROUPS.map((g) => ({
-      key: g.key,
-      title: g.title,
-      facts: facts.filter((f) => !f.needsOwnYes && g.has.includes(f.category)),
-    })),
-    { ...ONE_BY_ONE, facts: facts.filter((f) => f.needsOwnYes) },
-  ].filter((g) => g.facts.length);
-
-const formatDate = (date: string) => newDayjs(date).format('DD/MM/YYYY');
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
+const CATEGORIES: Record<FactCategory, string> = {
+  service: 'A service',
+  product: 'A product',
+  message: 'What you stand for',
+  customers: 'Who you help',
+  area: 'Where you work',
+  'how-it-works': 'How something works',
+  history: 'Your story',
+  policy: 'Something customers should know',
+  price: 'A price',
+  offer: 'An offer',
+  event: 'An event or a date',
+  credentials: 'A qualification or an award',
+  advice: 'A tip you share',
 };
-const sameWords = (a: string, b: string) =>
-  a.replace(/\W+/g, ' ').trim().toLowerCase() === b.replace(/\W+/g, ' ').trim().toLowerCase();
+
+const GROUPS = {
+  'stand-for': 'What you stand for',
+  do: 'What you do',
+  who: 'Who you help, and where',
+  know: 'Good to know',
+  'one-by-one': 'Prices, offers, dates and awards',
+};
+type Group = keyof typeof GROUPS;
+const GROUP_OF: Record<FactCategory, Group> = {
+  message: 'stand-for',
+  history: 'stand-for',
+  service: 'do',
+  product: 'do',
+  'how-it-works': 'do',
+  customers: 'who',
+  area: 'who',
+  policy: 'know',
+  advice: 'know',
+  price: 'one-by-one',
+  offer: 'one-by-one',
+  event: 'one-by-one',
+  credentials: 'one-by-one',
+};
+
+// Whatever needs its own yes goes together, so the rest of each group can be
+// answered in one go.
+const grouped = (facts: LearnedFact[]) =>
+  (Object.keys(GROUPS) as Group[])
+    .map((key) => ({
+      key,
+      title: GROUPS[key],
+      facts: facts.filter((f) => (f.needsOwnYes ? 'one-by-one' : GROUP_OF[f.category]) === key),
+    }))
+    .filter((g) => g.facts.length);
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const sameWords = (a: string, b: string) => sameText(a.replace(/\W+/g, ' '), b.replace(/\W+/g, ' '));
 
 const outline =
   'h-[36px] px-[14px] rounded-[8px] border border-newBorder text-[14px] whitespace-nowrap hover:border-btnPrimary';
@@ -212,6 +214,21 @@ const Reading: FC<{ reading: BusinessReading }> = ({ reading }) => {
 
 // ---- the facts ----
 
+// Offers and events end, and then posts stop using them.
+const LastDay: FC<{ value: string; onChange: (day: string) => void }> = ({ value, onChange }) => (
+  <label className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] text-[14px]">
+    Last day it’s true
+    <input
+      type="date"
+      value={value}
+      min={newDayjs().format('YYYY-MM-DD')}
+      onChange={(e) => onChange(e.target.value)}
+      className="h-[42px] rounded-[8px] border border-newBorder bg-newBgColor px-[12px] text-[15px] outline-none focus:border-btnPrimary"
+    />
+    <span className="text-[13px] text-textItemBlur">Leave it empty if it doesn’t end</span>
+  </label>
+);
+
 const Source: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) => {
   const [open, setOpen] = useState(false);
   const details = [
@@ -222,7 +239,7 @@ const Source: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) =
   if (!fact.sourceUrl) {
     return (
       <span className="text-[13px] text-textItemBlur">
-        {[fact.sourceKind === 'photo' ? 'From what you told us about a photo' : 'In your own words', ...details].join(' · ')}
+        {['In your own words', ...details].join(' · ')}
       </span>
     );
   }
@@ -253,10 +270,11 @@ const Source: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) =
   );
 };
 
-const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) => {
+const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> = ({ fact, pages, maxLength }) => {
   const act = useLearningAction();
   const toaster = useToaster();
   const [editing, setEditing] = useState(false);
+  const [until, setUntil] = useState(fact.trueUntil || '');
   const [busy, setBusy] = useState(false);
   const waiting = fact.status === 'suggested';
 
@@ -274,15 +292,20 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) 
           initial={fact.value}
           label="Put this right"
           saveLabel="Save"
-          maxLength={MAX_FACT_LENGTH}
+          maxLength={maxLength}
           testId="learning-edit"
-          onCancel={() => setEditing(false)}
+          onCancel={() => {
+            setEditing(false);
+            setUntil(fact.trueUntil || '');
+          }}
           onSave={async (value) => {
-            const problem = await act(`/facts/${fact.id}`, 'PUT', { value });
+            const problem = await act(`/facts/${fact.id}`, 'PUT', { value, trueUntil: until || null });
             if (!problem) toaster.show('Saved in your words', 'success');
             return problem;
           }}
-        />
+        >
+          {(fact.needsOwnYes || fact.trueUntil) && <LastDay value={until} onChange={setUntil} />}
+        </WordsEditor>
       ) : (
         <>
           <div className="flex flex-col gap-[4px]">
@@ -322,7 +345,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) 
 
 // One group at a time: the first one still waiting is open, and answering
 // the last fact in it opens the next.
-const ToCheck: FC<{ facts: LearnedFact[]; pages: ReadPage[] }> = ({ facts, pages }) => {
+const ToCheck: FC<{ facts: LearnedFact[]; pages: ReadPage[]; maxLength: number }> = ({ facts, pages, maxLength }) => {
   const act = useLearningAction();
   const toaster = useToaster();
   const [picked, setPicked] = useState<string | null>(null);
@@ -354,17 +377,17 @@ const ToCheck: FC<{ facts: LearnedFact[]; pages: ReadPage[] }> = ({ facts, pages
           </h3>
           {g.key === open && (
             <>
-              {g.key === ONE_BY_ONE.key && (
+              {g.key === 'one-by-one' && (
                 <p className="text-[14px] leading-[1.6] text-textItemBlur">
                   These go out of date or could mislead a customer, so please answer each one.
                 </p>
               )}
               <ul className="flex flex-col divide-y divide-newBorder">
                 {g.facts.map((f) => (
-                  <FactRow key={f.id} fact={f} pages={pages} />
+                  <FactRow key={f.id} fact={f} pages={pages} maxLength={maxLength} />
                 ))}
               </ul>
-              {g.key !== ONE_BY_ONE.key && g.facts.length > 1 && (
+              {g.key !== 'one-by-one' && g.facts.length > 1 && (
                 <button
                   type="button"
                   onClick={() => confirmAll(g)}
@@ -383,13 +406,14 @@ const ToCheck: FC<{ facts: LearnedFact[]; pages: ReadPage[] }> = ({ facts, pages
 };
 
 // Facts the owner has answered, closed until they want to look.
-const Answered: FC<{ facts: LearnedFact[]; pages: ReadPage[]; title: string; text: string; testId: string }> = ({
-  facts,
-  pages,
-  title,
-  text,
-  testId,
-}) => {
+const Answered: FC<{
+  facts: LearnedFact[];
+  pages: ReadPage[];
+  maxLength: number;
+  title: string;
+  text: string;
+  testId: string;
+}> = ({ facts, pages, maxLength, title, text, testId }) => {
   const [open, setOpen] = useState(false);
   if (!facts.length) return null;
   return (
@@ -407,7 +431,7 @@ const Answered: FC<{ facts: LearnedFact[]; pages: ReadPage[]; title: string; tex
             <h4 className="text-[14px] font-[600] text-textItemBlur">{g.title}</h4>
             <ul className="flex flex-col divide-y divide-newBorder">
               {g.facts.map((f) => (
-                <FactRow key={f.id} fact={f} pages={pages} />
+                <FactRow key={f.id} fact={f} pages={pages} maxLength={maxLength} />
               ))}
             </ul>
           </div>
@@ -416,10 +440,12 @@ const Answered: FC<{ facts: LearnedFact[]; pages: ReadPage[]; title: string; tex
   );
 };
 
-const AddFact: FC<{ title: string }> = ({ title }) => {
+const AddFact: FC<{ title: string; maxLength: number }> = ({ title, maxLength }) => {
   const act = useLearningAction();
   const toaster = useToaster();
-  const [category, setCategory] = useState<FactCategory>(CATEGORIES[0].key);
+  const [category, setCategory] = useState<FactCategory>('service');
+  const [until, setUntil] = useState('');
+  const ends = GROUP_OF[category] === 'one-by-one';
   return (
     <Card testId="learning-add">
       <div className="flex flex-col gap-[4px]">
@@ -433,12 +459,15 @@ const AddFact: FC<{ title: string }> = ({ title }) => {
         initial=""
         label="Something about your business"
         saveLabel="Add"
-        maxLength={MAX_FACT_LENGTH}
+        maxLength={maxLength}
         placeholder="For example: We do free home visits across Leeds"
         testId="learning-add-form"
         onSave={async (value) => {
-          const problem = await act('/facts', 'POST', { category, value });
-          if (!problem) toaster.show('Added. We’ll use it in your posts', 'success');
+          const problem = await act('/facts', 'POST', { category, value, trueUntil: (ends && until) || null });
+          if (!problem) {
+            setUntil('');
+            toaster.show('Added. We’ll use it in your posts', 'success');
+          }
           return problem;
         }}
       >
@@ -448,12 +477,13 @@ const AddFact: FC<{ title: string }> = ({ title }) => {
           onChange={(e) => setCategory(e.target.value as FactCategory)}
           className="h-[42px] w-fit max-w-full rounded-[8px] border border-newBorder bg-newBgColor px-[12px] text-[15px] outline-none focus:border-btnPrimary"
         >
-          {CATEGORIES.map((c) => (
-            <option key={c.key} value={c.key}>
-              {c.label}
+          {(Object.keys(CATEGORIES) as FactCategory[]).map((key) => (
+            <option key={key} value={key}>
+              {CATEGORIES[key]}
             </option>
           ))}
         </select>
+        {ends && <LastDay value={until} onChange={setUntil} />}
       </WordsEditor>
     </Card>
   );
@@ -462,7 +492,7 @@ const AddFact: FC<{ title: string }> = ({ title }) => {
 const Learned: FC<{ data: LearningOn; reading: BusinessReading }> = ({ data, reading }) => {
   const [showPages, setShowPages] = useState(false);
   const [again, setAgain] = useState(false);
-  const { suggested, confirmed } = data.facts;
+  const { suggested, confirmed, turnedDown } = data.facts;
   const posts = reading.pages.filter((p) => p.kind === 'post').length;
   const pages = reading.pages.length - posts;
   const read = [pages && count(pages, 'page', 'pages'), posts && count(posts, 'blog post', 'blog posts')]
@@ -476,11 +506,22 @@ const Learned: FC<{ data: LearningOn; reading: BusinessReading }> = ({ data, rea
         </h2>
         <p className="text-[15px] leading-[1.6] text-textItemBlur" data-testid="learning-summary">
           We read {read} on {hostOf(reading.websiteUrl)}.{' '}
-          {suggested.length
-            ? 'Tell us what’s right and change what isn’t. Your posts only use what you say yes to.'
-            : confirmed.length
-              ? 'You’ve answered everything we found. Your next posts will use it.'
-              : 'We didn’t find anything we could be sure of. Tell us about your business yourself below.'}
+          {suggested.length ? (
+            <>
+              Tell us what’s right and change what isn’t. We use these in your posts once you say yes. The basics, such as
+              your services, are on your{' '}
+              <Link href="/business-profile" className="underline">
+                business profile
+              </Link>
+              , and your posts use those too.
+            </>
+          ) : confirmed.length ? (
+            'You’ve answered everything we found. Your next posts will use what you said yes to.'
+          ) : turnedDown.length ? (
+            'You’ve answered everything we found. Tell us about your business in your own words below.'
+          ) : (
+            'We didn’t find anything we could be sure of. Tell us about your business yourself below.'
+          )}
         </p>
         <div className="flex flex-wrap gap-x-[18px] gap-y-[6px]">
           <button type="button" className={quiet} onClick={() => setShowPages(!showPages)} aria-expanded={showPages}>
@@ -523,7 +564,6 @@ const Learned: FC<{ data: LearningOn; reading: BusinessReading }> = ({ data, rea
           <StartForm data={data} again onStarted={() => setAgain(false)} />
         </Card>
       )}
-      <ToCheck facts={suggested} pages={reading.pages} />
     </>
   );
 };
@@ -552,7 +592,8 @@ export const LearningFacts: FC = () => {
     );
   }
   if (!data?.on) return null;
-  const pages = reading?.pages || [];
+  const shared = { pages: reading?.pages || [], maxLength: data.maxFactLength };
+  const inUse = data.facts.confirmed.filter((f) => !f.over).length;
 
   return (
     <>
@@ -583,19 +624,23 @@ export const LearningFacts: FC = () => {
       )}
       {!running && (
         <>
+          {!!data.facts.suggested.length && reading?.status !== 'READY' && (
+            <h2 className="text-[17px] font-[600]">Still to check from last time</h2>
+          )}
+          <ToCheck facts={data.facts.suggested} {...shared} />
           <Answered
             facts={data.facts.confirmed}
-            pages={pages}
-            title={`We can use ${count(data.facts.confirmed.length, 'fact', 'facts')} in your posts`}
+            {...shared}
+            title={inUse ? `We can use ${count(inUse, 'fact', 'facts')} in your posts` : 'What you’ve said yes to'}
             text="You said yes to these, or told us yourself."
             testId="learning-confirmed"
           />
-          <AddFact title={reading ? 'Is something missing?' : 'Rather tell us yourself?'} />
+          <AddFact title={reading ? 'Is something missing?' : 'Rather tell us yourself?'} maxLength={data.maxFactLength} />
           <Answered
             facts={data.facts.turnedDown}
-            pages={pages}
+            {...shared}
             title="Not right"
-            text="We don’t use these, and won’t ask you about them again."
+            text="We don’t use these in your posts, and won’t ask you about them again. If your business profile says the same, please change it there too."
             testId="learning-turned-down"
           />
         </>
@@ -646,7 +691,7 @@ export const LearningSamples: FC = () => {
           initial=""
           label="One of your own posts"
           saveLabel="Add this post"
-          maxLength={MAX_SAMPLE_LENGTH}
+          maxLength={data.maxSampleLength}
           long
           testId="learning-sample-form"
           onCancel={() => setAdding(false)}

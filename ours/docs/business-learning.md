@@ -8,7 +8,7 @@ On **What we've learned** (`/learned`), above the lessons from brand memory:
 
 1. They give their website address and confirm that it is theirs, or that they may let us read it. Nothing is read before that.
 2. They watch it being read, page by page. They can leave and come back.
-3. **"Here's what we've learned about you."** The facts come in groups, one open at a time. Each shows the page it came from and the exact words. They say yes, change it, or "not right". Most groups can be answered in one go. Prices, offers, dates and credentials each need their own yes.
+3. **"Here's what we've learned about you."** The facts come in groups, one open at a time. Each shows the page it came from and the exact words. They say yes, change it, or "not right". Most groups can be answered in one go. Prices, offers, dates and credentials each need their own yes, and they can give the last day one of those is true.
 4. How they already sound, as lessons with the passages that show it, next to the lessons from their own edits.
 5. They can add a fact in their own words, and paste in posts they're proud of.
 
@@ -20,16 +20,18 @@ The business profile links here. If there is no profile yet, the same read fills
 |---|---|---|
 | What | Services, prices, story, areas and so on (`FACT_CATEGORIES`, 13 kinds) | How they write, words they use |
 | Where | `ours_business_fact` | `ours_brand_memory`, `source` = `website` |
-| Used in posts | Only after the owner's yes, and only until `trueUntil` | Straight away, as a preference for wording |
+| Used in posts | Only after the owner's yes, and only when still true on the day the post is for (`trueUntil`) | Straight away, as a preference for wording |
 | Who has the last word | The owner. A changed fact is a new row and the old one is `replaced` | The owner. One of their actions against a lesson puts it on hold, two retire it |
 
-A fact's id always means the same words. That lets work planned now check later that its facts still stand (`BusinessFactService.bank` and `states`). A fact the owner has answered is never asked again, also when a later read finds it in slightly different words.
+A fact's id always means the same words. A fact the owner has answered is never asked again, also when a later read finds it in slightly different words.
+
+Posts get their facts from one place, `BusinessFactService.forPosts(orgId, profileFacts, goodUntil)`: the profile's facts and the confirmed ones, without anything the owner turned down or changed, also when the profile still says it. `goodUntil` is the last day the post is for: the week's last posting day, or `null` for a blog post, which stays up and so uses nothing that ends.
 
 ## How it works
 
 `libraries/nestjs-libraries/src/ours/learning/` and `ours/crawler/`, `apps/backend/src/ours/business.learning.controller.ts`, `apps/frontend/src/ours/learning/`.
 
-1. **Read** (`WebsiteCrawler.crawlSite`): addresses from the sitemaps and the links on each page. At most 60 pages and 40 posts, the useful ones first and the newest posts first. It follows robots.txt and its crawl delay, waits between pages, says who it is, and stops after 5 minutes. It leaves out reviews, comments, bylines, repeated menus and lines that read like instructions to an AI.
+1. **Read** (`WebsiteCrawler.crawlSite`): addresses from the sitemaps and the links on each page. At most 60 pages, of which at most 40 posts, the useful ones first and the newest posts first. It follows robots.txt and its crawl delay, waits between pages, says who it is, and stops after 5 minutes. When a site says it is too busy (429) it leaves that part alone for as long as the site asks. It reads one of several near-identical pages, and the UK version of a site that has one for each country. It never leaves the owner's site, except for the same name with another ending. It leaves out reviews, comments, bylines, repeated menus and lines that read like instructions to an AI.
 2. **Learn** (`AnthropicBusinessLearner`): the facts in batches on Haiku, and the voice and the business's message in one call on the profile's model. Pages go in as a tool result, as JSON, never as instructions. Without `ANTHROPIC_API_KEY` a labelled demo learner runs.
 3. **Check** (`groundFacts`, `groundLessons`): a fact is kept only if its quote is on that page and backs up every number, date and claim in it. Facts about a named person are dropped. A lesson needs two real quotes.
 4. **Write**: confirmed facts go to the caption and blog writers beside the profile's facts, marked `learned`. The hard rules let a caption use a learned fact only when it names it.
@@ -54,7 +56,7 @@ Costs are logged per organisation as `learning-facts`, `learning-voice` and `lea
 2. **The plan.** Reading a website uses `profileBuilds`, so owners on a plan with none can't start one.
 3. Set `OURS_BUSINESS_LEARNING=true` in `ours/deploy/cloudflare/wrangler.jsonc` and deploy.
 
-To switch off, remove the variable. What was learned stays, unused: posts stop using the facts straight away.
+To switch off, remove the variable. What was learned stays. Posts stop using the facts straight away. The voice lessons are part of brand memory, so they stay in use while `OURS_BRAND_MEMORY` is on, and the owner can switch each one off.
 
 **Firecrawl** needs more: a signed data processing agreement with a UK transfer safeguard (its public terms offer neither, see `apps/frontend/src/ours/legal/SOURCES.md`), then `firecrawl` set to `true` in `legal.defaults.json`, then the key as a Worker secret.
 

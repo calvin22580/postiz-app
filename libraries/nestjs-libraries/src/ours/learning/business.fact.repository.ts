@@ -4,7 +4,6 @@ import { Injectable } from '@nestjs/common';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import {
   factKey,
-  FactSourceKind,
   FactStatus,
   FoundFact,
 } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
@@ -14,7 +13,6 @@ const FACT_SELECT = {
   category: true,
   value: true,
   sourceKind: true,
-  sourceRef: true,
   sourceUrl: true,
   quote: true,
   statedOn: true,
@@ -25,9 +23,8 @@ const FACT_SELECT = {
 export interface OwnerFact {
   category: string;
   value: string;
-  sourceKind: FactSourceKind;
-  sourceRef?: string | null;
-  trueUntil?: string | null;
+  // the last day it is true (YYYY-MM-DD), or null when it doesn't end
+  trueUntil: string | null;
 }
 
 @Injectable()
@@ -87,9 +84,8 @@ export class BusinessFactRepository {
     return this._transaction.model.$transaction(async (tx) => {
       const data = {
         category: fact.category,
-        sourceKind: fact.sourceKind,
-        sourceRef: fact.sourceRef ?? null,
-        trueUntil: fact.trueUntil ?? null,
+        sourceKind: 'owner',
+        trueUntil: fact.trueUntil,
         status: 'confirmed',
         decidedAt: new Date(),
       };

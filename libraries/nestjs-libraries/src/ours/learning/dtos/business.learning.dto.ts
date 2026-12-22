@@ -5,7 +5,10 @@ import {
   Equals,
   IsArray,
   IsIn,
+  IsISO8601,
+  IsOptional,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -43,6 +46,12 @@ export class ChangeFactDto {
   @MinLength(3, { message: 'Write a few words.' })
   @MaxLength(MAX_FACT_LENGTH, { message: `Keep it to ${MAX_FACT_LENGTH} characters.` })
   value: string;
+
+  // the last day it is true, or null when it doesn't end
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Choose a date.' })
+  @IsISO8601({ strict: true }, { message: 'Choose a date.' })
+  trueUntil?: string | null;
 }
 
 export class AddFactDto extends ChangeFactDto {

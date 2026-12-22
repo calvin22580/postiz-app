@@ -6,6 +6,7 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 import {
   Lesson,
   LessonSource,
+  lessonSlug,
   lessonStatus,
   MEMORY_ROOT,
   SIGNAL_REF_LENGTH,
@@ -17,9 +18,6 @@ import { MemoryRefusal, SwitchedOffLesson } from '@gitroom/nestjs-libraries/ours
 export const MAX_SIGNALS_PER_RUN = 150;
 
 const lessonFields = { path: true, lesson: true, evidence: true, against: true, source: true } as const;
-
-export const lessonSlug = (lesson: string) =>
-  lesson.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'lesson';
 
 export interface MemoryRunLog {
   lastSignalAt: Date;

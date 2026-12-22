@@ -4,13 +4,24 @@
 // is really on the page it names and backs up every detail in it. It is still
 // only a suggestion: posts use it once the owner has said yes.
 import { createHash } from 'crypto';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
 import { looksLikeInstruction, pageDate } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { SitePage } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { unsupportedDetails } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { wordsOf } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
 import { normaliseForMatch } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
 
-// The order is the order on the screen. Contact details and opening hours are
-// kept in the business profile only, so there is one place to change them.
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+// The day it is for the owner (YYYY-MM-DD).
+export const today = (now: Date = new Date()) => dayjs(now).tz(captionTimezone()).format('YYYY-MM-DD');
+
+// Contact details and opening hours are kept in the business profile only, so
+// there is one place to change them.
 export const FACT_CATEGORIES = [
   { key: 'message', hint: 'what the business stands for, promises or keeps coming back to' },
   { key: 'service', hint: 'a service it provides, with what is included' },
@@ -30,7 +41,7 @@ export const FACT_CATEGORIES = [
 export type FactCategory = (typeof FACT_CATEGORIES)[number]['key'];
 export const FACT_CATEGORY_KEYS = FACT_CATEGORIES.map((c) => c.key) as FactCategory[];
 
-export type FactSourceKind = 'website' | 'blog' | 'owner' | 'photo';
+export type FactSourceKind = 'website' | 'blog' | 'owner';
 export type FactStatus = 'suggested' | 'confirmed' | 'turned-down' | 'replaced';
 
 export const MAX_FACT_LENGTH = 240;
@@ -79,16 +90,23 @@ const STALE_MS = 365 * 24 * 60 * 60 * 1000;
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s+[A-Z]/;
 
-const words = (s: string) => new Set(normaliseForMatch(s).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2));
-const numbers = (s: string) => (s.match(/\d+(?:[.,]\d+)*/g) || []).sort().join(' ');
+const numbers = (s: string): string[] => (s.match(/\d+(?:[.,]\d+)*/g) || []).sort();
+const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
 
 // Nearly the same fact in other words: most words in common, same numbers.
 export const similarFacts = (a: { category: string; value: string }, b: { category: string; value: string }) => {
-  if (a.category !== b.category || numbers(a.value) !== numbers(b.value)) return false;
-  const wa = words(a.value);
-  const wb = words(b.value);
-  if (!wa.size || !wb.size) return false;
-  return [...wa].filter((w) => wb.has(w)).length / Math.min(wa.size, wb.size) >= 0.8;
+  if (a.category !== b.category || numbers(a.value).join(' ') !== numbers(b.value).join(' ')) return false;
+  const wa = wordsOf(a.value);
+  const wb = wordsOf(b.value);
+  return !!wa.size && !!wb.size && inBoth(wa, wb) / Math.min(wa.size, wb.size) >= 0.8;
+};
+
+// Whether a line repeats something the owner told us isn't right: all of its
+// numbers and most of its words. What it says besides that doesn't save it.
+export const repeatsFact = (line: string, wrong: string) => {
+  const said = wordsOf(wrong);
+  const have = numbers(line);
+  return !!said.size && numbers(wrong).every((n) => have.includes(n)) && inBoth(said, wordsOf(line)) / said.size >= 0.8;
 };
 
 // Why a fact can't be suggested, or nothing when it can.
@@ -105,8 +123,7 @@ const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
   if (details.length) return `not in its quote: ${details.join(', ')}`;
   if (looksLikeInstruction(value) || looksLikeInstruction(String(raw.quote))) return 'reads like an instruction';
   if (raw.aboutPerson || TITLED_NAME.test(value) || EMAIL_OR_PHONE.test(value)) return 'about a person';
-  const today = now.toISOString().slice(0, 10);
-  if (raw.until && raw.until < today) return 'over';
+  if (raw.until && raw.until < today(now)) return 'over';
   if (
     page.kind === 'post' &&
     GOES_STALE.includes(raw.category as FactCategory) &&
