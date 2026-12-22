@@ -23,7 +23,6 @@ import {
   isChangedSinceSeen,
   useCaptionChannels,
   useCaptionWeek,
-  type WeekReads,
   useChannelChoices,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
@@ -431,12 +430,12 @@ const useBatch = (
   weekId: string | undefined,
   checking: boolean,
   refresh?: () => Promise<unknown>,
-  // review P1: the reads of the week (useCaptionWeek). Any read that started
-  // after a failed reload (a retry, or after a change to one post) and
-  // succeeded shows the posts as they are, so what was sent can be changed
-  // again. A read that started earlier, or answered late, can't.
+  // review P1: the read the posts on screen came from, and the number the
+  // next read will get (useCaptionWeek). Posts read after the reload began
+  // (by it, a retry, or after a change to one post) show what was sent as it
+  // is, so it can be changed again. Posts read earlier can't.
   loaded = 0,
-  reads?: WeekReads
+  nextRead?: () => number
 ): Batch => {
   const [receipt, setReceipt] = useState<{
     scope: { org?: string; weekId?: string };
@@ -452,26 +451,25 @@ const useBatch = (
   const handled = useRef<BatchResult | null>(null);
   // review P1 #2: a reload that keeps the posts on screen (while an owner's
   // words are open) isn't SWR's own check, so its state is kept here
-  // `need`: the first read this reload makes, numbered before it starts. A
-  // read from before it, or a reload overtaken by a newer read, never counts.
-  const [reload, setReload] = useState<{ result: BatchResult; failed: boolean; need: number } | null>(null);
+  // `need`: the number of the first read this reload makes, taken before it
+  // starts. Once the reload has settled, the posts on screen must come from
+  // that read or a later one, whatever became of the reload itself.
+  const [reload, setReload] = useState<{ result: BatchResult; settled: boolean; need: number } | null>(null);
   const start = useCallback((result: BatchResult) => {
     if (!refresh) return;
-    const attempt = { result, failed: false, need: reads ? reads.started + 1 : 0 };
-    const settle = (ok: boolean) =>
-      setReload((latest) =>
-        latest !== attempt ? latest : ok && (reads?.loaded ?? 0) >= attempt.need ? null : { ...attempt, failed: true });
+    const attempt = { result, settled: false, need: nextRead ? nextRead() : 0 };
+    const settle = () => setReload((latest) => (latest === attempt ? { ...attempt, settled: true } : latest));
     setReload(attempt);
-    Promise.resolve(refresh()).then(() => settle(true), () => settle(false));
-  }, [refresh, reads]);
+    Promise.resolve(refresh()).then(settle, settle);
+  }, [refresh, nextRead]);
   useLayoutEffect(() => {
     if (handled.current === result) return;
     handled.current = result;
     if (result) start(result);
   }, [result, start]);
-  const reloading = !!result && reload?.result === result && !reload.failed;
+  const reloading = !!result && reload?.result === result && !reload.settled;
   const busy = !!progress || (!!result && (checking || reloading));
-  const reloadFailed = !!result && reload?.result === result && reload.failed && loaded < reload.need;
+  const reloadFailed = !!result && reload?.result === result && reload.settled && loaded < reload.need;
   return {
     result,
     progress,
@@ -1131,7 +1129,7 @@ const WeekList: FC<{
 export const CaptionsPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, reads } =
+  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } =
     useCaptionWeek(!profileSwitched);
   const availability = useCaptionChannels(!profileSwitched && !error && data?.week?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
@@ -1175,7 +1173,7 @@ export const CaptionsPage: FC = () => {
     isValidating,
     canRefreshWeek ? reloadWeek : undefined,
     loaded,
-    reads
+    nextRead
   );
   // Use the week's existing switch guard so a reconnect cannot dismiss the
   // reload request or fetch more data under the previous business's key.
