@@ -123,6 +123,11 @@ export const captionVersion = (d: { updatedAt: Date }, drawnFrom?: GraphicSource
   drawnFrom
     ? `${d.updatedAt.toISOString()}~${stamp(drawnFrom.profile)}~${stamp(drawnFrom.brandKit)}`
     : d.updatedAt.toISOString();
+// QA R13-001: whether a version the screen showed is still the post's own
+// (its updatedAt). Saving an edit replaces only the words, so a change to the
+// profile or brand kit a graphic is drawn from doesn't refuse it.
+const sameText = (version: string | undefined, d: { updatedAt: Date }) =>
+  !!version && version.split('~')[0] === d.updatedAt.toISOString();
 // A post as the owner saw it, from an "Approve all"
 export interface SeenCaption {
   id: string;
@@ -130,6 +135,9 @@ export interface SeenCaption {
 }
 const CHANGED_SINCE_SEEN =
   'A post changed after you opened this page, so nothing was approved. Check the latest version before approving it.';
+// QA R13-001: an edit over words changed elsewhere since the editor opened
+const CHANGED_WHILE_EDITING =
+  'This post was changed somewhere else after you started editing it, so your changes haven’t been saved. Check the latest version first.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
 const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
@@ -751,8 +759,14 @@ export class CaptionService {
   // Milestone 5: the owner rewrites a caption in their own words. It is their
   // claim about their own business, so it is not dropped like AI text, but
   // the screen points out details the profile doesn't have (see present()).
-  async editText(orgId: string, draftId: string, text: string) {
+  // version: the post's version when the editor opened (QA R13-001). If it
+  // was changed since (in another tab), nothing is saved, so the owner's
+  // edit never silently replaces a newer correction.
+  async editText(orgId: string, draftId: string, text: string, version: string) {
     const draft = await this.waitingDraft(orgId, draftId);
+    if (!sameText(version, draft)) {
+      throw changedSinceSeen(CHANGED_WHILE_EDITING);
+    }
     const clean = text.replace(/\r\n/g, '\n').trim();
     const maxLength =
       CAPTION_PLATFORMS.find((p) => p.key === draft.platform)?.maxLength || 0;
@@ -766,7 +780,12 @@ export class CaptionService {
         400
       );
     }
-    if (!(await this._captionRepository.editText(orgId, draftId, clean))) {
+    // the version checked above, in the write itself: a change since fails it
+    if (!(await this._captionRepository.editText(orgId, draftId, clean, draft.updatedAt))) {
+      const now = await this._captionRepository.getDraft(orgId, draftId);
+      if (now?.status === OursCaptionStatus.PENDING_APPROVAL) {
+        throw changedSinceSeen(CHANGED_WHILE_EDITING);
+      }
       throw new HttpException('This post can only be changed while it is waiting for your approval.', 400);
     }
     // Content engine E1: keep what the text was, so the change can be learnt

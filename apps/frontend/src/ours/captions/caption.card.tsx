@@ -16,6 +16,8 @@ import {
   type CaptionWeek,
   CHANGED_SINCE_SEEN_ONE,
   CHANGED_SINCE_SEEN_RELOAD,
+  CHANGED_WHILE_EDITING,
+  CHANGED_WHILE_EDITING_RELOAD,
   isChangedSinceSeen,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -151,6 +153,12 @@ export const CaptionCard: FC<{
   const [changedNotice, setChangedNotice] = useState<string | null>(null);
   const shownError = error ?? (caption.status === 'PENDING_APPROVAL' ? changedNotice : null);
   const [draft, setDraft] = useState(caption.text);
+  // QA R13-001: the post's version when the editor opened. A save is only
+  // over that version, so a change made since in another tab is never
+  // silently replaced. After a refusal the editor shows the post as it is
+  // now, and saving again is over that version instead.
+  const [editedVersion, setEditedVersion] = useState(caption.version);
+  const [changedWhileEditing, setChangedWhileEditing] = useState(false);
   const [note, setNote] = useState('');
   // counted the platform's way (on X an emoji counts as two)
   const draftLength = countLength(caption.platform, draft.trim());
@@ -318,11 +326,18 @@ export const CaptionCard: FC<{
         // QA R11-003: the post changed in another tab. Show the latest version.
         // Nothing was approved, even if it can't be loaded.
         if (await isChangedSinceSeen(res)) {
+          // QA R13-001: an edit keeps the owner's words in the editor
+          const editing = kind === 'save';
           try {
             await onChanged();
-            setChangedNotice(t('ours_caption_changed_since_seen', CHANGED_SINCE_SEEN_ONE));
+            if (editing) setChangedWhileEditing(true);
+            else setChangedNotice(t('ours_caption_changed_since_seen', CHANGED_SINCE_SEEN_ONE));
           } catch {
-            setChangedNotice(t('ours_caption_changed_since_seen_reload', CHANGED_SINCE_SEEN_RELOAD));
+            setChangedNotice(
+              editing
+                ? t('ours_caption_changed_while_editing_reload', CHANGED_WHILE_EDITING_RELOAD)
+                : t('ours_caption_changed_since_seen_reload', CHANGED_SINCE_SEEN_RELOAD)
+            );
           }
           return false;
         }
@@ -357,14 +372,18 @@ export const CaptionCard: FC<{
     );
 
   const save = async () => {
+    // only over the version this editor opened, or the one it showed after
+    // a refusal
+    const version = changedWhileEditing ? caption.version : editedVersion;
     if (
       await act(
         'save',
         'text',
-        { method: 'PUT', body: JSON.stringify({ text: draft }) },
+        { method: 'PUT', body: JSON.stringify({ text: draft, version }) },
         'We couldn’t save your changes. Please try again.'
       )
     ) {
+      setChangedWhileEditing(false);
       setMode('view');
     }
   };
@@ -535,6 +554,22 @@ export const CaptionCard: FC<{
               <label className="sr-only" htmlFor={`caption-edit-${caption.id}`}>
                 Post text
               </label>
+              {changedWhileEditing && (
+                <div
+                  role="alert"
+                  data-testid="caption-edit-changed"
+                  className="flex flex-col gap-[8px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[8px] text-[13px] leading-[1.5]"
+                >
+                  <p>{t('ours_caption_changed_while_editing', CHANGED_WHILE_EDITING)}</p>
+                  <span className="text-textItemBlur">{t('ours_caption_changed_current_wording', 'The post as it is now:')}</span>
+                  <p
+                    data-testid="caption-edit-current"
+                    className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[14px]"
+                  >
+                    {caption.text}
+                  </p>
+                </div>
+              )}
               <textarea
                 id={`caption-edit-${caption.id}`}
                 data-testid="caption-edit-text"
@@ -692,6 +727,8 @@ export const CaptionCard: FC<{
               disabled={!!busy}
               onClick={() => {
                 setDraft(caption.text);
+                setEditedVersion(caption.version);
+                setChangedWhileEditing(false);
                 setError(null);
                 setChangedNotice(null);
                 setMode('edit');

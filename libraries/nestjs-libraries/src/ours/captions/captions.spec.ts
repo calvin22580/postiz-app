@@ -1006,22 +1006,82 @@ describe('CaptionService review', () => {
   it('saves the owner’s own wording, trimmed, only while waiting', async () => {
     const { service, repo } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    await service.editText('org-1', 'd1', '  Fresh sourdough at Harbour Lane Bakery.\r\nSee you soon!  ');
-    expect(repo.editText).toHaveBeenCalledWith('org-1', 'd1', 'Fresh sourdough at Harbour Lane Bakery.\nSee you soon!');
-    await expect(service.editText('org-1', 'd1', '   ')).rejects.toThrow('Write something');
-    await expect(service.editText('org-1', 'd1', 'x'.repeat(2001))).rejects.toThrow('under 2000 characters');
+    await service.editText('org-1', 'd1', '  Fresh sourdough at Harbour Lane Bakery.\r\nSee you soon!  ', SEEN);
+    expect(repo.editText).toHaveBeenCalledWith('org-1', 'd1', 'Fresh sourdough at Harbour Lane Bakery.\nSee you soon!', SAVED_AT);
+    await expect(service.editText('org-1', 'd1', '   ', SEEN)).rejects.toThrow('Write something');
+    await expect(service.editText('org-1', 'd1', 'x'.repeat(2001), SEEN)).rejects.toThrow('under 2000 characters');
     // LinkedIn allows longer posts
     repo.getDraft.mockResolvedValueOnce(draft({ platform: 'linkedin' }));
-    await service.editText('org-1', 'd1', 'x'.repeat(2500));
+    await service.editText('org-1', 'd1', 'x'.repeat(2500), SEEN);
     repo.getDraft.mockResolvedValueOnce(draft({ status: 'APPROVED' }));
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('already approved');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('already approved');
     repo.getDraft.mockResolvedValueOnce(draft({ status: 'REJECTED' }));
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('Bring this post back');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('Bring this post back');
     // approved by another tab between the read and the write
     repo.editText.mockResolvedValueOnce(false);
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('only be changed while it is waiting');
+    repo.getDraft.mockResolvedValueOnce(draft()).mockResolvedValueOnce(draft({ status: 'APPROVED' }));
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('only be changed while it is waiting');
     repo.getDraft.mockResolvedValueOnce(null);
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('Caption not found');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('Caption not found');
+  });
+
+  // QA R13-001: two tabs editing the same post. The older editor's save
+  // must not silently replace the newer correction.
+  describe('only over the version the editor opened', () => {
+    const LATER = new Date(SAVED_AT.getTime() + 60_000);
+    const changed = { status: 409, response: expect.objectContaining({ changedSinceSeen: true }) };
+
+    it('refuses a save from an editor opened before another tab’s change, and keeps that change', async () => {
+      const { service, repo, signals } = makeService();
+      repo.getDraft.mockResolvedValue(draft({ text: 'Reed Tuesday closed for repairs', editedAt: LATER, updatedAt: LATER }));
+      await expect(service.editText('org-1', 'd1', 'Reed Tuesday open until noon', SEEN)).rejects.toMatchObject(changed);
+      await expect(service.editText('org-1', 'd1', 'Reed Tuesday open until noon', PLAIN)).rejects.toMatchObject(changed);
+      // a page from before versions were sent
+      await expect(service.editText('org-1', 'd1', 'Reed Tuesday open until noon', '')).rejects.toMatchObject(changed);
+      expect(repo.editText).not.toHaveBeenCalled();
+      expect(signals.record).not.toHaveBeenCalled();
+    });
+
+    it('saves an edit when the post hasn’t changed since the editor opened, checking that version in the write', async () => {
+      const { service, repo } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      await service.editText('org-1', 'd1', 'Reed Tuesday open until noon', PLAIN);
+      expect(repo.editText).toHaveBeenLastCalledWith('org-1', 'd1', 'Reed Tuesday open until noon', SAVED_AT);
+      // the same words again are still saved
+      await service.editText('org-1', 'd1', draft().text, SEEN);
+      expect(repo.editText).toHaveBeenCalledTimes(2);
+    });
+
+    it('saves twice in a row when the second save sends the version the first one made', async () => {
+      const { service, repo } = makeService();
+      repo.getDraft.mockResolvedValueOnce(draft());
+      await service.editText('org-1', 'd1', 'First correction', SEEN);
+      // the week reloaded after the first save shows its new version
+      repo.getDraft.mockResolvedValueOnce(draft({ text: 'First correction', editedAt: LATER, updatedAt: LATER }));
+      await service.editText('org-1', 'd1', 'Second correction', LATER.toISOString());
+      expect(repo.editText).toHaveBeenNthCalledWith(1, 'org-1', 'd1', 'First correction', SAVED_AT);
+      expect(repo.editText).toHaveBeenNthCalledWith(2, 'org-1', 'd1', 'Second correction', LATER);
+    });
+
+    it('doesn’t refuse a text edit because the profile or brand kit its graphic is drawn from changed', async () => {
+      const { service, repo, graphics, profiles } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      graphics.brandKitUpdatedAt.mockResolvedValue(LATER);
+      profiles.getProfile.mockResolvedValue({ profile: { status: 'READY', fields: profileFields(), updatedAt: LATER } });
+      // the version the screen showed before the brand kit changed
+      await service.editText('org-1', 'd1', 'New text', SEEN);
+      // and the version shown after it
+      await service.editText('org-1', 'd1', 'New text', captionVersion({ updatedAt: SAVED_AT }, { profile: LATER, brandKit: LATER }));
+      expect(repo.editText).toHaveBeenCalledTimes(2);
+    });
+
+    it('says so like any change when the post changes between the check and the write', async () => {
+      const { service, repo, signals } = makeService();
+      repo.getDraft.mockResolvedValue(draft());
+      repo.editText.mockResolvedValueOnce(false);
+      await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toMatchObject(changed);
+      expect(signals.record).not.toHaveBeenCalled();
+    });
   });
 
   it('points out details in the owner’s wording that the profile doesn’t have, without removing them', async () => {
@@ -1205,7 +1265,7 @@ describe('CaptionService review', () => {
 
     repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date(Date.now() + 60 * 1000) }));
     await expect(service.rewrite('org-1', 'd1', undefined, busy)).rejects.toThrow('has passed');
-    await expect(service.editText('org-1', 'd1', 'New text')).rejects.toThrow('has passed');
+    await expect(service.editText('org-1', 'd1', 'New text', SEEN)).rejects.toThrow('has passed');
     expect(busy.rewrite).toHaveBeenCalledTimes(1);
   });
 
@@ -1274,7 +1334,7 @@ describe('owner signals (content engine E1)', () => {
   it('keeps the text before and after an owner’s edit, and nothing when the text didn’t change', async () => {
     const { service, repo, signals } = makeService();
     repo.getDraft.mockResolvedValue(draft());
-    await service.editText('org-1', 'd1', 'Fresh sourdough today.');
+    await service.editText('org-1', 'd1', 'Fresh sourdough today.', SEEN);
     expect(signals.record).toHaveBeenCalledWith('org-1', {
       kind: 'edited',
       ...target,
@@ -1283,7 +1343,7 @@ describe('owner signals (content engine E1)', () => {
       edited: false,
     });
     signals.record.mockClear();
-    await service.editText('org-1', 'd1', `  ${draft().text}  `);
+    await service.editText('org-1', 'd1', `  ${draft().text}  `, SEEN);
     expect(signals.record).not.toHaveBeenCalled();
   });
 

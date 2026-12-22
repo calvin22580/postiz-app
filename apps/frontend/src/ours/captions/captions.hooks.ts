@@ -173,6 +173,13 @@ export const CHANGED_SINCE_SEEN_ALL =
 export const CHANGED_SINCE_SEEN_RELOAD =
   'This post changed after you opened it, so we haven’t approved it. Reload this page to see the latest version before approving.';
 
+// QA R13-001: an edit refused because the post was changed elsewhere after
+// the editor opened. The owner's words stay in the editor.
+export const CHANGED_WHILE_EDITING =
+  'This post was changed somewhere else, such as in another tab, after you started editing it, so we haven’t saved your changes. Your words are still in the box. Choose Save changes to use them instead, or Cancel to keep the post as it is now.';
+export const CHANGED_WHILE_EDITING_RELOAD =
+  'This post was changed somewhere else, such as in another tab, after you started editing it, so we haven’t saved your changes. Copy your words, then reload this page to see the latest version.';
+
 const SWITCHED_ERROR = new BusinessSwitchedError();
 
 // The week of the business this page is on (the user's orgId). An answer for
