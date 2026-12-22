@@ -11,6 +11,7 @@ set -e
 # pnpm process around it went first. The container ends when this script does.
 stop() {
   echo 'Stopping once the posts being published have finished'
+  pid=''
   for proc in /proc/[0-9]*; do
     if tr '\0' ' ' 2>/dev/null < "$proc/cmdline" | grep -q '^node --.*orchestrator/src/main\.js'; then
       pid="${proc#/proc/}"
@@ -21,6 +22,7 @@ stop() {
       done
     fi
   done
+  [ -n "$pid" ] || echo 'WARNING: no orchestrator found, so nothing was waited for'
   exit 0
 }
 trap stop TERM
