@@ -414,24 +414,48 @@ export class PlanService {
       : null;
     if (copy) return autumnPlan(copy, now) as CurrentPlan;
     const existing = await this._planRepository.getPlan(orgId);
-    // OURS (2026-12-17): the scheduler marker alone restricts the trial.
-    // Only the exact pair qualifies for new Standard sales.
-    const lifetime = !existing || existing.plan === TRIAL_PLAN_KEY
-      ? await this._planRepository.getUsage(orgId, 'lifetime') : null;
-    const pilot = lifetime && 'schedulerTrialSignups' in lifetime;
-    const verifiedPilot = lifetime?.schedulerTrialSignups === 1 && lifetime.publicTrialSignups === 1;
+    const key = existing?.plan ?? TRIAL_PLAN_KEY;
+    const { pilot, verifiedPilot, ...first } = await this.planFor(orgId, key);
     const row = existing || await this._planRepository.startTrial(
       orgId,
       dayjs(now).add(pilot ? 14 : trialDays(), 'day').toDate()
     );
-    let plan = schedulerPlan(row.plan) ?? findPlan(row.plan);
+    // a plan can be bought between the two reads
+    const { plan } = row.plan === key ? first : await this.planFor(orgId, row.plan);
+    return { row, plan, status: planStatus(row, now), verifiedPilot };
+  }
+
+  private async planFor(orgId: string, key: string) {
+    // OURS (2026-12-17): the scheduler marker alone restricts the trial.
+    // Only the exact pair qualifies for new Standard sales.
+    const lifetime = key === TRIAL_PLAN_KEY
+      ? await this._planRepository.getUsage(orgId, 'lifetime') : null;
+    const pilot = lifetime && 'schedulerTrialSignups' in lifetime;
+    const verifiedPilot = lifetime?.schedulerTrialSignups === 1 && lifetime.publicTrialSignups === 1;
+    let plan = schedulerPlan(key) ?? findPlan(key);
     if (plan === TRIAL_PLAN && (pilot || schedulerTestMode())) plan = schedulingTrial;
     if (!plan) {
       // a plan key was renamed in plans.config.ts: never lock the owner out
-      this._logger.warn(`Unknown plan "${row.plan}" for org=${orgId}, using ${PAID_PLANS[0].key}`);
+      this._logger.warn(`Unknown plan "${key}" for org=${orgId}, using ${PAID_PLANS[0].key}`);
       plan = PAID_PLANS[0];
     }
-    return { row, plan, status: planStatus(row, now), verifiedPilot };
+    return { plan, pilot, verifiedPilot };
+  }
+
+  // OURS (2026-12-23): whether the plan covers the weekly posts we write and
+  // reading the owner's website, so the menu and our screens only offer what
+  // the owner can use. Every page asks, so this only reads: unlike current(),
+  // it never starts a trial or brings a workspace over to Autumn.
+  async features(orgId: string) {
+    if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true };
+    // in Autumn, or brought over at the next plan check: Standard is the only
+    // plan there
+    const inAutumn = autumnMode() && !!this._autumn &&
+      (!!(await this._autumn.find(orgId)) || (await this._autumn.importable(orgId)));
+    const plan = inAutumn
+      ? SCHEDULER_STANDARD
+      : (await this.planFor(orgId, (await this._planRepository.getPlan(orgId))?.plan ?? TRIAL_PLAN_KEY)).plan;
+    return { weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0 };
   }
 
   // Takes one unit of a monthly allowance, or explains in plain words why

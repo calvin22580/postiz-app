@@ -306,3 +306,34 @@ it('requires the verified interval before enabling local Stripe Standard', () =>
   expect(planStatus({ ...row, standardPeriodRequired: false }, standardPaidThrough)).toBe('active');
   expect(planStatus(paid, afterWait)).toBe('ended');
 });
+
+// OURS (2026-12-23): what the menu and our screens may offer
+it('says which plans cover weekly posts and website reads, without starting a trial or moving a workspace', async () => {
+  const both = { weeklyPosts: true, websiteReads: true };
+  const neither = { weeklyPosts: false, websiteReads: false };
+  const at = (plan: string | null, { signups = {}, copy = null as object | null, importable = false } = {}) => {
+    // only reads: anything else current() may call would throw here
+    const repo = { getPlan: async () => plan && { plan }, getUsage: async () => signups };
+    return new PlanService(repo as never, {} as never, undefined, { find: async () => copy, importable: async () => importable } as never).features('org');
+  };
+  for (const plan of [null, 'trial', ...PAID_PLANS.map((p) => p.key)]) expect(await at(plan)).toEqual(both);
+  expect(await at('trial', { signups: { schedulerTrialSignups: 1, publicTrialSignups: 1 } })).toEqual(neither);
+  expect(await at(standard.key)).toEqual(neither);
+  enable();
+  expect(await at('trial')).toEqual(neither);
+  vi.stubEnv('OURS_SCHEDULER_TEST_ONLY', undefined);
+
+  vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+  // in Autumn, or brought over at its next plan check
+  for (const plan of [null, 'trial']) expect(await at(plan, { importable: true })).toEqual(neither);
+  expect(await at('growth', { copy: {} })).toEqual(neither);
+  // left where it is for a person to decide
+  for (const plan of ['trial', 'growth']) expect(await at(plan)).toEqual(both);
+});
+
+it('uses the plan bought while the free trial was being started', async () => {
+  const bought = { plan: 'growth', status: 'active' };
+  const repo = { getPlan: async () => null, getUsage: async () => ({}), startTrial: async () => bought };
+  const now = await new PlanService(repo as never, {} as never).current('org');
+  expect(now.plan.key).toBe('growth');
+});

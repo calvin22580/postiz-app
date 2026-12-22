@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   week: vi.fn(),
   channels: vi.fn(),
   memory: vi.fn(),
+  features: vi.fn(),
   brandKit: vi.fn(() => ({})),
   graphic: vi.fn((_props: { brandVersion: string | null }): null => null),
 }));
@@ -46,6 +47,7 @@ vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
 vi.mock('@gitroom/frontend/ours/memory/memory.hooks', () => ({
   useBrandMemory: () => mocks.memory(),
 }));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: () => ({ data: mocks.features() }) }));
 vi.mock('@gitroom/frontend/ours/graphics/brand.kit.panel', () => ({ BrandKitPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/seasonal/uk.dates.panel', () => ({ UkDatesPanel: (): null => null }));
 vi.mock('@gitroom/frontend/ours/blog/blog.card', () => ({ BlogPostsPanel: (): null => null }));
@@ -114,6 +116,7 @@ beforeEach(() => {
   setUserTimezone('Europe/London');
   mocks.serverFetch.mockReset();
   mocks.brandKit.mockReset().mockReturnValue({});
+  mocks.features.mockReset().mockReturnValue({ weeklyPosts: true });
   mocks.graphic.mockClear();
   mocks.profile.mockReturnValue({
     data: { profile: { status: 'READY' } },
@@ -818,5 +821,33 @@ describe('graphic previews', () => {
     render(createElement(CaptionsPage));
     expect(shown().length).toBeGreaterThan(0);
     expect(new Set(shown())).toEqual(new Set(['default']));
+  });
+});
+
+// OURS (2026-12-23): Standard covers scheduling the owner's own posts
+describe('on a plan without weekly posts', () => {
+  const show = (week: CaptionWeek | null) => {
+    mocks.features.mockReturnValue({ weeklyPosts: false });
+    mocks.week.mockReturnValue({
+      data: { organizationId: 'org-1', week, nextWeekStart: '2026-12-21' },
+      error: undefined, isLoading: false, isValidating: false, mutate: vi.fn(),
+    });
+    render(createElement(CaptionsPage));
+  };
+
+  it.each([
+    ['no week yet', null],
+    ['a week that failed', makeWeek([], { status: 'FAILED', errorMessage: 'This plan covers scheduling your own posts only.' })],
+  ])('says so and points to Calendar, offering nothing to press (%s)', (_name, week) => {
+    show(week);
+    expect(screen.getByTestId('captions-not-covered').textContent).toContain('Your plan covers scheduling your own posts');
+    expect(screen.getByRole('link', { name: 'Open Calendar' }).getAttribute('href')).toBe('/launches');
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('still shows a week written before, without offering the next one', () => {
+    show(makeWeek([makeCaption('c1', 'facebook', '2026-12-14')]));
+    expect(screen.getByTestId('captions-heading').textContent).toContain('14/12/2026');
+    expect(screen.queryByRole('button', { name: 'Write next week’s posts' })).toBeNull();
   });
 });

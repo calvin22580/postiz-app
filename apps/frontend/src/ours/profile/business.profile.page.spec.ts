@@ -33,6 +33,12 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request 
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => currentUser.value,
 }));
+const features = vi.hoisted(() => ({
+  value: undefined as { weeklyPosts: boolean; websiteReads: boolean } | undefined,
+}));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
+  usePlanFeatures: () => ({ data: features.value }),
+}));
 vi.mock('@gitroom/react/toaster/toaster', () => ({
   useToaster: () => ({ show: toast }),
 }));
@@ -83,14 +89,13 @@ const responseFor = (
   profile,
 });
 
-const renderPage = (cache = new Map()) =>
-  render(
-    createElement(
-      SWRConfig,
-      { value: { provider: () => cache } },
-      createElement(BusinessProfilePage)
-    )
+const page = (cache = new Map()) =>
+  createElement(
+    SWRConfig,
+    { value: { provider: () => cache } },
+    createElement(BusinessProfilePage)
   );
+const renderPage = (cache = new Map()) => render(page(cache));
 
 let reloadSpy: ReturnType<typeof vi.spyOn>;
 
@@ -98,6 +103,7 @@ beforeEach(() => {
   request.mockReset();
   toast.mockReset();
   currentUser.value = { orgId: 'org-a' };
+  features.value = { weeklyPosts: true, websiteReads: true };
   reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
 });
 
@@ -118,6 +124,37 @@ it.each([false, true])('offers Calendar without changing the profile (saved = %s
     expect(screen.getByTestId('profile-start')).toBeTruthy();
   }
   expect(request).toHaveBeenCalledOnce();
+});
+
+// OURS (2026-12-23): Standard covers scheduling the owner's own posts
+it.each([
+  ['no profile yet', null],
+  ['a website that could not be read', makeProfile({ status: 'FAILED', websiteUrl: 'https://shop.example.invalid', errorMessage: 'This plan covers scheduling your own posts only.' })],
+  ['a saved profile', makeProfile()],
+  ['a profile read from a website', makeProfile({ pages: [{ url: 'https://shop.example.invalid', title: 'Shop' }] as BusinessProfile['pages'] })],
+])('offers neither weekly posts nor a website read when the plan covers neither (%s)', async (_name, profile) => {
+  features.value = { weeklyPosts: false, websiteReads: false };
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', profile)));
+  renderPage();
+  await screen.findByRole('link', { name: /Write your own post in Calendar/ });
+  expect(document.body.textContent).not.toMatch(/weekly|read (my|your) website again|add my website|we can write about/i);
+  expect(document.querySelector('a[href="/captions"]')).toBeNull();
+  expect(screen.queryByTestId('profile-start')).toBeNull();
+  // the owner's own details are then the way to start, without another click
+  expect(!!screen.queryByTestId('profile-owner-form')).toBe(profile?.status !== 'READY');
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it('keeps what the owner is typing when the plan is known only afterwards', async () => {
+  features.value = undefined;
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+  const view = renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Enter my details instead' }));
+  fireEvent.change(screen.getByLabelText('Business name'), { target: { value: 'Ferry Lane Bakery' } });
+  features.value = { weeklyPosts: false, websiteReads: false };
+  view.rerender(page());
+  expect(screen.queryByTestId('profile-start')).toBeNull();
+  expect((screen.getByLabelText('Business name') as HTMLInputElement).value).toBe('Ferry Lane Bakery');
 });
 
 describe('business-switch isolation (fail closed)', () => {

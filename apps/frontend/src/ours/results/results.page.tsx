@@ -12,6 +12,8 @@ import {
   ResultGroup,
   usePostResults,
 } from '@gitroom/frontend/ours/results/results.hooks';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { SearchSection } from '@gitroom/frontend/ours/search/search.section';
 import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
 import type { Caption } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -256,7 +258,21 @@ const Progress: FC<{ data: PostResults }> = ({ data }) => {
   );
 };
 
-const Results: FC<{ data: PostResults }> = ({ data }) => {
+const Results: FC<{ data: PostResults; weeklyPosts: boolean }> = ({ data, weeklyPosts }) => {
+  if (!data.approvedPosts && !weeklyPosts) {
+    return (
+      <Card testId="results-not-covered">
+        <h2 className="text-[17px] font-[600]">Nothing to look at here</h2>
+        <p className="text-[15px] leading-[1.6]">
+          This page looks at posts we write for you. Your plan covers scheduling your own posts, and you can see those
+          in Calendar.
+        </p>
+        <Link href="/launches" className="text-[15px] underline w-fit">
+          Open Calendar
+        </Link>
+      </Card>
+    );
+  }
   if (!data.approvedPosts) {
     return (
       <Card testId="results-empty">
@@ -295,7 +311,7 @@ const Results: FC<{ data: PostResults }> = ({ data }) => {
   return (
     <>
       {data.enough ? <Findings data={data} /> : <Progress data={data} />}
-      <NextWeek data={data} />
+      {weeklyPosts && <NextWeek data={data} />}
       {data.enough && <Breakdown data={data} />}
       <Recent data={data} />
     </>
@@ -304,6 +320,8 @@ const Results: FC<{ data: PostResults }> = ({ data }) => {
 
 export const ResultsPage: FC = () => {
   const { data, error, mutate } = usePostResults();
+  // OURS (2026-12-23): Standard has no weekly posts, so none are offered here
+  const { data: features } = usePlanFeatures(useUser()?.orgId);
 
   return (
     <Shell>
@@ -343,7 +361,7 @@ export const ResultsPage: FC = () => {
               left out, because you have real results now.
             </Notice>
           )}
-          <Results data={data} />
+          <Results data={data} weeklyPosts={features?.weeklyPosts !== false} />
         </>
       )}
     </Shell>
