@@ -124,6 +124,8 @@ export class FirstWeekService {
     const post = shownPost(posts, ready);
     return {
       row: { ...row, ...seen } as OursFirstWeek, over, unpaid: plan.status === 'past_due', channels, post,
+      // the plan's currency while its free trial runs and will charge at the end, for the welcome email
+      trial: plan.status === 'trialing' ? { currency: plan.currency } : null,
       days: Math.min(daysPlanned(posts), WEEK_DAYS), next: nextStep(!!seen.channelAt, ready.size > 0, post),
     };
   }

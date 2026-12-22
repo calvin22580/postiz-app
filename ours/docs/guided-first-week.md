@@ -13,7 +13,7 @@ Helps the owner of a small business get from sign-up to their first published po
 4. **Two short questions**: "What nearly stopped you?" from day 3 ("What's making it hard to get started?" if no post is out yet), and "Why did you stay?" or "Why did you decide not to stay?" for 30 days after the first payment or a cancellation. One tap, an optional note, or Skip. Each is asked once, and only one of the last two. Someone who paid without a free trial isn't asked why they stayed.
 5. **Help pages** without signing in: `/help.html` and one page per job (`help-facebook`, `help-instagram`, `help-tumblr-discord`, `help-first-post`, `help-post-problem`, all `.html`).
 
-Money questions are answered on Plan and usage and in the terms. None of these screens, pages or emails repeats a price or a charge date.
+Money questions are answered on Plan and usage and in the terms. Only the welcome email repeats the price and the date of the first charge, taken from the same plan data as Plan and usage.
 
 ## Who gets it
 
@@ -41,7 +41,7 @@ To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everyt
 
 ## The emails
 
-**The welcome is a service message.** It says the trial has started, when it ends, and where the plan, the steps and help are. It has no offer and nothing to buy. The ICO's test is purpose and tone: [identify direct marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/direct-marketing-guidance/identify-direct-marketing/).
+**The welcome is a service message.** It says the trial has started, when it ends, what the card is then charged each month unless they cancel first, and where the plan, the steps and help are. It isn't sent once the trial is cancelled, and never for a trial that doesn't charge. It has no offer and nothing to buy. The ICO's test is purpose and tone: [identify direct marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/direct-marketing-guidance/identify-direct-marketing/).
 
 **The reminders are treated as marketing.** They encourage someone to use a service they are deciding whether to pay for, which is likely to be direct marketing, and sole traders have the same protection as individuals ([ICO on business-to-business marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/)). So:
 

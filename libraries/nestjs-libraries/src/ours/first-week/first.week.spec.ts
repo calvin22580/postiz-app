@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstWeekFrom, REMINDER_WORDING, reminderProvider } from './first.week.config';
 import { FirstWeekEmails, reminderEmail, remindersDue, welcomeEmail } from './first.week.emails';
 import { FirstWeekService, stopToken } from './first.week.service';
+import { STANDARD_MONTHLY_MINOR } from '../plans/autumn/subscription';
 
 const org = 'org-1';
 const DAY = 24 * 60 * 60_000;
@@ -12,7 +13,7 @@ const DAY = 24 * 60 * 60_000;
 const now = new Date('2026-12-22T12:00:00Z');
 const at = (days: number) => new Date(+now + days * DAY);
 
-const trial = (over = {}) => ({ status: 'trialing', trialEndsAt: at(12), periodEnd: at(12), carriedTrialEndsAt: null, ...over });
+const trial = (over = {}) => ({ status: 'trialing', trialEndsAt: at(12), periodEnd: at(12), carriedTrialEndsAt: null, currency: 'gbp', ...over });
 const weekRow = (over = {}) => ({
   id: 'week-1', organizationId: org, createdAt: at(-2), startedAt: null, trialEndsAt: null, channelAt: null, scheduledAt: null,
   publishedAt: null, weekAt: null, paidAt: null, leftAt: null, dismissedAt: null, welcomeSentAt: null, reminders: null,
@@ -324,7 +325,7 @@ describe('the emails', () => {
     const [to, subject, html] = live.sendEmail.mock.calls[0] as string[];
     expect(to).toBe('owner@example.test');
     expect(subject).toMatch(/free trial has started$/);
-    expect(html).toContain('It runs until 03/01/2027.');
+    expect(html).toContain('It ends on 03/01/2027. We’ll then charge your card £29 a month, unless you cancel first on');
     expect(ses.sendEmail).not.toHaveBeenCalled();
     repository.claimWelcome.mockResolvedValue(false);
     await emails.visit(org);
@@ -334,15 +335,23 @@ describe('the emails', () => {
     ['before the trial', { plan: trial({ status: 'none', trialEndsAt: null, periodEnd: null }) }, null],
     ['long after it started', { plan: trial({ trialEndsAt: at(9), periodEnd: at(9) }) }, null],
     ['once it is cancelled', { plan: trial({ status: 'canceling' }) }, null],
+    ['for a trial from before the move, which never charges', { plan: trial({ carriedTrialEndsAt: at(12) }) }, null],
+    ['once the plan is past its trial', { plan: trial({ status: 'active' }) }, null],
     ['while the account is closing', {}, { id: 'closing' }],
   ])('sends no welcome %s', async (_name, given, closure) => {
     const { emails, live } = send(given, closure);
     await emails.visit(org);
     expect(live.sendEmail).not.toHaveBeenCalled();
   });
-  it('says nothing about buying in the welcome', () => {
-    const { subject, html } = welcomeEmail(at(12));
-    expect(subject + html).not.toMatch(/£|offer|discount|upgrade|Postiz/i);
+  it('states the charge the way the plan screen does, and sells nothing', () => {
+    const { subject, html } = welcomeEmail(at(12), 'gbp');
+    expect(subject + html).not.toMatch(/offer|discount|upgrade|Postiz/i);
+    expect(html).toContain(`£${STANDARD_MONTHLY_MINOR / 100} a month`);
+    // before Autumn has said which currency, and in another one
+    expect(welcomeEmail(at(12), null).html).toContain('£29 a month');
+    expect(welcomeEmail(at(12), 'eur').html).toContain('€29 a month');
+    vi.stubEnv('OURS_VAT_REGISTERED', 'true');
+    expect(welcomeEmail(at(12), 'gbp').html).toContain('£29 + VAT a month');
   });
   it('reminds over the chosen provider, about the step that is next', async () => {
     for (const [given, words] of [
