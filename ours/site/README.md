@@ -156,7 +156,8 @@ footer. The words are written once, in the app; these are copies, so:
 
 `public/social-media-for/` holds a hub page and one guide per trade
 (restaurants and cafés, salons, tradespeople, estate agents, accountants,
-dental practices). They are generated, then committed, so deploying still needs
+dental practices, independent shops, gyms, gardeners, pet businesses,
+photographers and wedding suppliers, B&Bs and holiday lets). They are generated, then committed, so deploying still needs
 no build step:
 
 - Words live in `pages/trades.mjs`. Edit there, then run
@@ -165,19 +166,21 @@ no build step:
   `pages/roofers.mjs`. Link this page from the hub, the tradespeople guide
   and the sample week. All five examples should work without JavaScript.
 - The build also writes `public/sitemap.xml`. `public/robots.txt` points at it.
-- The six trade illustrations live in `public/trades.svg`. Their IDs match the guide slugs.
+- The trade illustrations live in `public/trades.svg`. Their IDs match the guide slugs.
 - Rules for the content: example posts are always for made-up businesses and
   say so; nothing is claimed about Kanosena customers or results; every rule
   that comes from a law or a regulator links to its source (unlinked rules are
   general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
   updated when the facts are re-checked. Record significant changes for
   individual pages in `lastModified()` in `build-pages.mjs`.
-- Four of the trades also have researched sections: how customers choose, when
+- Each trade also has researched sections: how customers choose, when
   to start posting in 2027 and posts to fill in. Their words live in
   `pages/industries.mjs` (rules at the top of that file). To add a trade, add an
   entry under its slug. Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
-- Trades were picked from UK keyword data (OpenSEO / DataForSEO, 27/11/2026).
+- The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
+  27/11/2026), and the home page shows only those. The other six were added on
+  22/12/2026 from the industry research.
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
 

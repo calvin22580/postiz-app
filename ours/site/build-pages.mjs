@@ -52,7 +52,7 @@ const lastModified = (path) => ({
   [AI_PATH]: '2026-12-16',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-16'])),
   [AI_PATH + 'chatgpt/']: '2026-12-20',
-  [HUB_PATH]: '2026-12-21',
+  [HUB_PATH]: '2026-12-22',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-21'])),
   [ROOFERS_PATH]: '2026-12-16',
   [ABOUT_PATH]: '2026-12-16',
@@ -444,7 +444,7 @@ ${header}
           )
           .join('\n        ')}
       </ul>
-      <p class="fine">General information, checked on ${CHECKED}${industries[t.slug] ? ` and ${INDUSTRIES_CHECKED}` : ''}. It isn’t legal advice: check with the body named for your own situation.</p>
+      <p class="fine">General information, checked on ${t.checked ?? `${CHECKED} and ${INDUSTRIES_CHECKED}`}. It isn’t legal advice: check with the body named for your own situation.</p>
     </div>
   </section>
 
@@ -1056,7 +1056,7 @@ function template(file, path) {
     .replace('<!-- promises -->', promiseList)
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p, true)}</li>`).join(''))
     .replace('<!-- calendar -->', () => calendar(available, esc))
-    .replace('<!-- trades -->', () => trades.map(tradeCard).join('\n        '))
+    .replace('<!-- trades -->', () => trades.slice(0, 6).map(tradeCard).join('\n        '))
     .replace('<!-- footer -->', () => footer);
 }
 

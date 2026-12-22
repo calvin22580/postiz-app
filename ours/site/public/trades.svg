@@ -26,5 +26,29 @@
       <path d="M50 21C27 6 13 21 18 42S25 88 36 86C46 85 41 59 50 59S55 86 64 86C75 87 79 56 82 40S72 6 50 21Z"/>
       <path d="M69 6Q69 24 50 25Q69 25 69 45Q69 25 89 25Q69 24 69 6Z" fill="#FFE15A"/>
     </g>
+    <g id="independent-shops" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20 44H80V86H20Z"/><path d="M16 18H84L92 42Q82 54 71 43Q61 54 50 43Q39 54 29 43Q18 54 8 42Z" fill="#FF5C8A"/>
+      <path d="M36 18 29 43M50 18V43M64 18 71 43" fill="none"/><path d="M54 86V60H70V86Z" fill="#2FD1E0"/><path d="M29 60H45V74H29Z" fill="#FFE15A"/>
+    </g>
+    <g id="gyms-and-studios" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M32 45H68V55H32Z" fill="#FFE15A"/><rect x="22" y="24" width="12" height="52" rx="5"/><rect x="66" y="24" width="12" height="52" rx="5"/>
+      <rect x="10" y="33" width="12" height="34" rx="5" fill="#2FD1E0"/><rect x="78" y="33" width="12" height="34" rx="5" fill="#2FD1E0"/>
+    </g>
+    <g id="gardeners-and-landscapers" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M50 58V30" fill="none"/><path d="M50 40Q22 42 20 14Q48 12 50 40Z" fill="#2FD1E0"/><path d="M50 34Q52 10 80 12Q80 38 50 34Z"/>
+      <path d="M28 66H72L66 90H34Z"/><path d="M23 55H77V67H23Z" fill="#FF5C8A"/>
+    </g>
+    <g id="pet-businesses" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M50 50C66 50 80 66 76 78S58 82 50 82S28 90 24 78S34 50 50 50Z" fill="#FFE15A"/>
+      <ellipse cx="18" cy="48" rx="9" ry="12"/><ellipse cx="38" cy="28" rx="9" ry="13"/><ellipse cx="62" cy="28" rx="9" ry="13"/><ellipse cx="82" cy="48" rx="9" ry="12"/>
+    </g>
+    <g id="photographers-and-weddings" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M34 28 40 17H60L66 28Z" fill="#FF5C8A"/><rect x="11" y="28" width="78" height="54" rx="9"/>
+      <circle cx="50" cy="55" r="19" fill="#2FD1E0"/><circle cx="50" cy="55" r="8"/><path d="M75 39h2"/>
+    </g>
+    <g id="bnbs-and-holiday-lets" fill="#fff" stroke="#121212" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20V84M88 54V84" fill="none"/><path d="M12 54H88V72H12Z" fill="#FF5C8A"/><rect x="18" y="40" width="24" height="14" rx="6"/>
+      <path d="M46 54Q46 40 60 40H76Q88 40 88 54Z" fill="#FFE15A"/>
+    </g>
   </defs>
 </svg>

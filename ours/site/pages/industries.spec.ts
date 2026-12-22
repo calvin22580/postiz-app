@@ -18,8 +18,8 @@ it('only adds research to a trade guide that exists', () => {
 it.each(slugs)('shows the research, dates and drafts on %s', (slug) => {
   const doc = page(slug);
   const { facts, dates, drafts } = industries[slug as keyof typeof industries];
-  const sources = [...doc.querySelectorAll('#customers a.src')].map((a) => a.getAttribute('href'));
-  expect(sources).toEqual(facts.map(([, , [, url]]) => url));
+  const sources = [...doc.querySelectorAll('#customers .src')].map((el) => [el.textContent, el.getAttribute('href')]);
+  expect(sources).toEqual(facts.map(([, , [label, url]]) => [label, url ?? null]));
   expect(doc.querySelectorAll('#start tbody tr')).toHaveLength(dates.length);
   expect(doc.querySelectorAll('#fill-in .drafts > li')).toHaveLength(drafts.length);
   for (const link of doc.querySelectorAll('.jump a')) expect(doc.querySelector(link.getAttribute('href')!)).toBeTruthy();
