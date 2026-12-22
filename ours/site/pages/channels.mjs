@@ -76,7 +76,7 @@ export const examples = {
   },
 };
 
-export function channelPage(platform, esc, accountsPath, trial) {
+export function channelPage(platform, esc, accountsPath) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
@@ -121,16 +121,6 @@ export function channelPage(platform, esc, accountsPath, trial) {
     <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
     <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
     <p>Not ready to pay for a tool? See <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a> with Meta’s free tools.</p>` : ''}
-  </section>`,
-    pageClosing: `<section class="closing">
-    <div class="wrap">
-      <h2>Plan your own week</h2>
-      <p>${esc(trial.short)} Questions? Email support@kanosena.com.</p>
-      <div class="ctas">
-        <a class="btn btn-butter" href="${trial.url}">Start free trial</a>
-        <a class="btn btn-ghost" href="/#pricing">How the trial works</a>
-      </div>
-    </div>
   </section>`,
   };
 }

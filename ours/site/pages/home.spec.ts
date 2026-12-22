@@ -34,10 +34,8 @@ it('has a complete static sample and limits new connections to supported account
     expect(target).toBe('/channels/' + id + '/');
     expect(accounts.getElementById(id)?.querySelector('a')?.getAttribute('href')).toBe(target);
     const name = icon.closest('a')!.textContent;
-    expect(accounts.querySelector('#menu a[href="' + target + '"]')?.textContent).toBe(name);
     expect(accounts.getElementById(id)?.querySelector('h3')?.textContent).toBe(name);
     expect(icon.getAttribute('src')).toBe('/platforms/' + id + '.png');
-    expect(accounts.querySelector('#channels-menu a[href="' + target + '"]')?.textContent).toBe(name);
   }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual(['Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Tumblr']);

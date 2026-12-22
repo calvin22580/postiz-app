@@ -1,10 +1,5 @@
 /* OURS (2026-12-22): the guides by trade and profession, and the page that
    lists them. look.css holds what they share with the homepage. */
-h1{max-width:17em;margin:14px auto 0;font:400 clamp(30px,4.3vw,58px)/1.18 var(--k-font-display);letter-spacing:-.02em;text-wrap:balance}
-h1 em{font-style:normal;color:var(--k-violet)}
-.crumbs ol{display:flex;flex-wrap:wrap;justify-content:center;gap:0 10px;font-size:15px;color:var(--muted)}
-.crumbs li+li::before{content:"/";margin-right:10px;color:#B9B4C7}
-.crumbs :is(a,span){display:inline-block;padding:10px 0}
 
 /* three posts under the heading */
 .posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1184px;margin:clamp(28px,3.4vw,48px) auto 0;padding:0 20px 30px;text-align:left}
@@ -36,16 +31,11 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .findings p{margin:8px 0 12px;font-size:16px;line-height:1.5;color:var(--muted)}
 .src{margin-top:auto;font-size:14px;line-height:1.45;color:var(--muted)}
 a.src{padding:8px 0;color:var(--k-ink)}
-.ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 44px;margin-top:30px}
-.ideas li{padding-top:16px;border-top:1px solid var(--k-ink)}
-.ideas p{margin-top:6px;font-size:16px;color:var(--muted)}
 .more{margin-top:26px;font-weight:500}
 .more a{display:inline-block;padding:6px 0;font-weight:600}
 .drafts{display:grid;gap:44px;margin-top:32px}
 .drafts li{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:14px clamp(20px,3vw,40px);align-items:start}
 .drafts h3{grid-column:1/-1}
-.example-post{margin:0;padding:24px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px rgba(18,18,18,.08),0 26px 50px -30px rgba(18,18,18,.4);font-size:17px;line-height:1.6}
-.example-post p:focus{outline:0}
 mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .drafts button{justify-self:start;min-height:44px;padding:0 18px;border-radius:12px;background:#F1EFF6;font-size:16px;font-weight:600;transition:background .15s}
 .drafts button:hover{background:#E4E0EE}
@@ -61,11 +51,6 @@ mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;
 .dates tbody th span{display:block;font-weight:400;color:var(--muted)}
 .dates tbody td:nth-child(2){width:22%;font-weight:600}
 .dates td:last-child{padding-right:0}
-.rows{margin-top:28px;border-bottom:1px solid var(--line)}
-.rows>*{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:4px clamp(20px,3vw,44px);padding:18px 0;border-top:1px solid var(--line)}
-.rows :is(dt,h3){font-size:17px;font-weight:600;line-height:1.45}
-.rows :is(dd,p){font-size:16px;line-height:1.55;color:var(--muted)}
-.rows .src{display:inline-block}
 .faq{margin-top:24px;border-bottom:1px solid var(--line)}
 .faq p{color:var(--muted)}
 .guide .guides{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:24px}
@@ -100,17 +85,13 @@ mark{padding:1px 4px;border-radius:5px;background:var(--k-butter);color:inherit;
   .group{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:640px){
-  .crumbs li:last-child:not(:first-child){display:none}
   .posts article{grid-template-columns:96px minmax(0,1fr);border-radius:18px}
   .posts article>div{padding:14px 16px 16px}
   .posts .copy{font-size:15px;line-height:1.45}
   .posts .when{font-size:15px}
   #short{border-radius:24px}
-  #short dl,.ideas,.drafts li,.tiles,.guide .guides{grid-template-columns:minmax(0,1fr)}
-  .ideas{gap:22px}
+  #short dl,.drafts li,.tiles,.guide .guides{grid-template-columns:minmax(0,1fr)}
   .drafts dl{grid-area:auto}
-  .example-post{padding:20px}
-  .rows>*{grid-template-columns:minmax(0,1fr)}
   .tiles{gap:10px}
   .tiles a{padding:18px 20px}
   .dates thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

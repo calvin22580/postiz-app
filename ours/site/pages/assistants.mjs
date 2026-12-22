@@ -154,7 +154,7 @@ function start(guide, path, esc) {
         <p id="chat-text" tabindex="0">Ask me in one short message what I want customers to do and which public facts you can use. Write one useful post in plain UK English using only my answers. Leave out personal details. Show the whole post in chat, ready to copy. Don’t use tools or connect to anything. Don’t save, schedule or publish it.</p>
         <button class="btn btn-violet" id="copy-chat" hidden>Copy chat prompt</button>
         <p role="status" id="chat-status"></p>
-        <a href="/#try">Try the bakery calendar</a>
+        <a href="/#try">Try the calendar</a>
       </div>
       <div class="prompt-card" id="connect">
         <h2 id="request">Save a draft for review</h2>

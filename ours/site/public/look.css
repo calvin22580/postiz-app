@@ -52,6 +52,11 @@ header .btn,header .btn:hover{min-height:44px;padding:0 18px;font-weight:600;col
 #menu a:first-child{border-top:0}
 
 /* the top of a page, and a post */
+h1{max-width:17em;margin:14px auto 0;font:400 clamp(30px,4.3vw,58px)/1.18 var(--k-font-display);letter-spacing:-.02em;text-wrap:balance}
+h1 em{font-style:normal;color:var(--k-violet)}
+.crumbs ol{display:flex;flex-wrap:wrap;justify-content:center;gap:0 10px;font-size:15px;color:var(--muted)}
+.crumbs li+li::before{content:"/";margin-right:10px;color:#B9B4C7}
+.crumbs :is(a,span){display:inline-block;padding:10px 0}
 .hero{padding-top:clamp(28px,3.6vw,52px);text-align:center;overflow:hidden}
 .lede{max-width:33em;margin:20px auto 28px;font-size:clamp(18px,1.5vw,21px);line-height:1.5;color:var(--muted);text-wrap:pretty}
 .start{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 26px}
@@ -72,6 +77,18 @@ header .btn,header .btn:hover{min-height:44px;padding:0 18px;font-weight:600;col
 .guides a{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:66px;border-top:1px solid var(--line);font-size:18px;font-weight:600;letter-spacing:-.015em;text-decoration:none}
 .guides a::after{content:"→";font-weight:400;font-size:20px;transition:transform .15s}
 .guides a:hover::after{transform:translateX(4px)}
+
+/* ideas, facts in rows, and an example post */
+.ideas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 44px;margin-top:30px}
+.ideas li{padding-top:16px;border-top:1px solid var(--k-ink)}
+.ideas p{margin-top:6px;font-size:16px;color:var(--muted)}
+.rows{margin-top:28px;border-bottom:1px solid var(--line)}
+.rows>*{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.2fr);gap:4px clamp(20px,3vw,44px);padding:18px 0;border-top:1px solid var(--line)}
+.rows :is(dt,h3){font-size:17px;font-weight:600;line-height:1.45}
+.rows :is(dd,p){font-size:16px;line-height:1.55;color:var(--muted)}
+.rows .src{display:inline-block}
+.example-post{margin:0;padding:24px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px rgba(18,18,18,.08),0 26px 50px -30px rgba(18,18,18,.4);font-size:17px;line-height:1.6}
+.example-post p:focus{outline:0}
 
 /* questions */
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(24px,5vw,76px)}
@@ -116,6 +133,10 @@ header .btn,header .btn:hover{min-height:44px;padding:0 18px;font-weight:600;col
   .note{gap:0 18px}
   .guides{grid-template-columns:minmax(0,1fr);margin-top:24px}
   .guides a{min-height:56px;font-size:17px}
+  .crumbs li:last-child:not(:first-child){display:none}
+  .ideas{grid-template-columns:minmax(0,1fr);gap:22px}
+  .rows>*{grid-template-columns:minmax(0,1fr)}
+  .example-post{padding:20px}
   .faq details p{padding-right:12px}
   .foot{grid-template-columns:1fr 1fr;gap:28px 20px}
   .foot>div{grid-column:1/-1}

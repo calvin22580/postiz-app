@@ -8,13 +8,16 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
   build step, no Worker code, no cookies, no analytics, no third-party
   requests.
-- **Design:** the homepage has its own look and stylesheet
-  (`public/home.css`, which stands alone): white page, the logo font for the
-  headline, one yellow panel and one black one. Every other page follows the
-  Story Mode design language in
-  `ours/design-language` (colours, type, stickers and the rules on what may
-  touch a customer's post). The colour tokens are copied into the shared stylesheet’s
-  `:root` block as `--k-*`, matching `ours/design-language/tokens.css`.
+- **Design:** a white page, the logo font for the main heading, one yellow
+  panel and one black band at the end. `public/look.css` holds what every page
+  shares. On top of it come `home.css` (the homepage), `guide.css` (the guides
+  by trade and the page that lists them) or `pages.css` (everything else, plus
+  `assistants.css` and `sample-week/week.css` where they apply). The colour
+  tokens are the `--k-*` names from `ours/design-language/tokens.css`.
+- **Frozen pages:** `/app/` and the three legal pages keep the purple look
+  Google's reviewers saw, with `site.css` and `marketing.css`. Nothing else uses
+  those two files. The build must leave these four pages byte for byte the same
+  until the review is over (`REVIEWED` in `build-pages.mjs`).
 - **Fonts** are self-hosted Latin subsets in `public/fonts`, all under the SIL
   Open Font Licence (licence text beside each file): Dela Gothic One for
   headings, Instrument Sans for everything else, and Caveat for the short
@@ -56,10 +59,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 Edit `pages/home.html` and `pages/sample-week.html`. Run
 `node ours/site/build-pages.mjs` from the repository root and commit the
 generated output in `public/` with the sources. The builder fills the shared
-navigation, footer, email links, guide cards and supported account list.
-Except on the homepage, use the existing `public/site.css` as the base.
-Marketing styles live in `public/marketing.css` to keep the reviewed app page
-unchanged.
+header, closing section, footer, email links, guide lists and supported account
+list.
 
 The homepage opens on one kind of business at a time. `pages/showcase.mjs`
 holds each one's headline ending and three short example posts, and
@@ -69,11 +70,12 @@ previews, guide link and calendar all follow. In the headline, the crossed-out
 "week" is drawn by `home.css`, so search engines and screen readers get only
 "Schedule a month of social media posts".
 
-Every trade with a guide needs an entry (a test checks). A business without a
+A business without a
 guide carries its own name, times and ideas there, and links to the list of
 guides until one with the same slug is added to `pages/trades.mjs`. Keep the
 examples true all year, with no dates or seasons, and keep banks, advisers and
-law firms clear of rates, returns, loans and promised results.
+law firms clear of rates, returns, loans and promised results. A guide doesn't
+need an entry: add one only for a profession the homepage should show.
 
 The photos in `public/photos/` are free stock photos. `photos.csv` beside them
 lists each one's photographer, page and licence: update it when you swap one.
@@ -119,7 +121,7 @@ for manual copying if clipboard access fails. The existing signed-in
 
 ## First post guides
 
-The homepage icons, Channels menus and current account cards lead to
+The homepage icons and current account cards lead to
 `/channels/<icon>/`. The existing `/connected-accounts/#<icon>` links still
 point to the privacy and permissions cards. Each guide has a fictional
 example, an original local illustration, a short walkthrough and a link
@@ -180,34 +182,40 @@ footer. The words are written once, in the app; these are copies, so:
   have the app's `https://app.kanosena.com/*.html` addresses, which keep
   working.
 
-## Guide pages ("Social media for your trade")
+## Guides by trade and profession
 
-`public/social-media-for/` holds a hub page and one guide per trade
-(restaurants and cafés, salons, tradespeople, estate agents, accountants,
-dental practices, independent shops, gyms, gardeners, pet businesses,
-photographers and wedding suppliers, B&Bs and holiday lets). They are generated, then committed, so deploying still needs
+`public/social-media-for/` holds one guide per trade or profession and the page
+that lists them. They are generated, then committed, so deploying still needs
 no build step:
 
-- Words live in `pages/trades.mjs`. Edit there, then run
-  `node ours/site/build-pages.mjs` from the repo root and commit the output.
+- Words live in `pages/trades.mjs` and `pages/industries.mjs`, and for the
+  professions added from 22/12/2026 in `pages/professions.mjs`, which has both
+  shapes in one file. Edit there, then run `node ours/site/build-pages.mjs` from
+  the repo root and commit the output.
+- The layout lives in `pages/guide.mjs`. To add a guide, add its words: the page,
+  the list, the search box, the sitemap and its example month all follow. Each
+  guide says its `group` in the list, `one` for the question headings ("a law
+  firm") and `also`, the other names people type in the search box.
+- A guide's three example posts can each name a `photo` in `public/photos/` and
+  its `alt`. They look fine without. `lead` is the largest text after the
+  heading, so start it with the advice.
+- `public/guide.js` adds the Copy buttons and the search box. The guides read
+  the same without it.
 - The roofing examples at `/social-media-for/roofers/` use
   `pages/roofers.mjs`. Link this page from the hub, the tradespeople guide
   and the sample week. All five examples should work without JavaScript.
 - The build also writes `public/sitemap.xml`. `public/robots.txt` points at it.
-- The trade illustrations live in `public/trades.svg`. Their IDs match the guide slugs.
 - Rules for the content: example posts are always for made-up businesses and
   say so; nothing is claimed about Kanosena customers or results; every rule
   that comes from a law or a regulator links to its source (unlinked rules are
   general good practice); the "checked on" date (`CHECKED` in trades.mjs) is
   updated when the facts are re-checked. Record significant changes for
   individual pages in `lastModified()` in `build-pages.mjs`.
-- Each trade also has researched sections: how customers choose, when
-  to start posting in 2027 and posts to fill in. Their words live in
-  `pages/industries.mjs` (rules at the top of that file). To add a trade, add an
-  entry under its slug. Replace the 2027 dates each autumn, and update
+- The researched sections are how customers choose, when to start posting in
+  2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
 - The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
-  27/11/2026), and the home page shows only those. The other six were added on
+  27/11/2026). The next six were added on
   22/12/2026 from the industry research.
   Town pages were left out on purpose: the town searches are for agencies, and
   a page per town with no local content would count as a doorway page.
@@ -216,7 +224,7 @@ no build step:
 
 Three guides aimed at searches UK owners make before they look for a tool
 (picked from OpenSEO data and live Google results, 21/12/2026). Words live in
-`pages/basics.mjs`, styles in `public/guides.css`.
+`pages/basics.mjs`.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`

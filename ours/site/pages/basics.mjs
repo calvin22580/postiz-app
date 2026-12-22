@@ -231,8 +231,7 @@ export function calendarCsv() {
 
 const sourceList = (esc, sources) => sources.map(([l, u]) => `<a href="${u}">${esc(l)}</a>`).join(', ');
 
-const hero = (esc, { eyebrow, h1Html, lede, ctas, small }) => `<span class="eyebrow">${esc(eyebrow)}</span>
-      <h1>${h1Html}</h1>
+const hero = (esc, { h1Html, lede, ctas, small }) => `<h1>${h1Html}</h1>
       <p class="lede">${esc(lede)}</p>
       <div class="ctas">
         ${ctas}
@@ -269,7 +268,6 @@ function calendarPage(esc, { hubPath }) {
     title: 'UK social media calendar 2027: free download | Kanosena',
     description: 'Every UK bank holiday in 2027, plus big days and key Self Assessment dates, with a post idea for each. Free calendar and spreadsheet, no sign-up.',
     heroContent: `${hero(esc, {
-      eyebrow: 'Free UK guide',
       h1Html: 'UK social media <span class="hl">calendar 2027</span>',
       lede: `${days.length} dates worth planning around, picked for small businesses. Each one comes with a post idea, and we say when a holiday only applies in part of the UK.`,
       ctas: `<a class="btn btn-butter" href="${CALENDAR_PATH}${CALENDAR_FILE}.ics" download>Add to your calendar (.ics)</a>
@@ -334,7 +332,6 @@ function schedulePage(esc, { accountsPath, trialShort }) {
     title: 'How to schedule Facebook and Instagram posts | Kanosena',
     description: 'Schedule posts for free with Meta Business Suite or the Instagram app. Clear steps, account types and limits for UK small businesses.',
     heroContent: `${hero(esc, {
-      eyebrow: 'Free UK guide',
       h1Html: 'How to <span class="hl">schedule</span> Facebook and Instagram posts',
       lede: 'Yes, you can schedule posts on both for free. Use Meta Business Suite for a Facebook Page and Instagram together, or the Instagram app for Instagram alone.',
       ctas: `<a class="btn btn-butter" href="#business-suite">Show me the steps</a>
@@ -431,7 +428,6 @@ function timesPage(esc, { hubPath }) {
     title: 'Best time to post on Instagram and Facebook in the UK',
     description: 'On Instagram, start with Monday to Wednesday, 5pm to 7pm. For Facebook, the big studies disagree. Compare them by day and find your own best time.',
     heroContent: `${hero(esc, {
-      eyebrow: 'Free UK guide',
       h1Html: 'Best time to post on <span class="hl">Instagram and Facebook</span> in the UK',
       lede: 'For Instagram, start with Monday to Wednesday between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 6pm, because the big studies don’t agree. Then let your own customers settle it.',
       ctas: `<a class="btn btn-butter" href="#instagram">See the times by day</a>
