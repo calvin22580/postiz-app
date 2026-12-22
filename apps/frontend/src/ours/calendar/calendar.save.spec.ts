@@ -566,6 +566,35 @@ describe('Calendar retry', () => {
     expect(toast).toHaveBeenCalledTimes(settled ? 0 : 1);
   });
 
+  // Review P1: on LinkedIn, LinkedIn Page and X the internal plugs load after
+  // a quick Update and register their empty defaults mid-save, before the
+  // next batch or after the last write. Neither is an edit. A change to a
+  // setting the channel had at Update, or to the text, still stops the save.
+  it.each([['plugs that finished loading', true], ['a setting the channel had', false], ['the text', false]] as const)('compares %s mid-save with the editor at Update', async (change, settles) => {
+    const ui = editor();
+    const at = [
+      { id: 'first', identifier: 'linkedin', values: [{ id: 'first-root', content: 'Opening hours' }], settings: { __type: 'linkedin', post_as_images_carousel: false } },
+      { id: 'second', identifier: 'x', values: [{ id: 'second-root', content: 'Opening hours' }], settings: { __type: 'x', who_can_reply_post: 'everyone' } },
+    ];
+    const later = structuredClone(at) as { values: { content: string }[]; settings: Record<string, unknown> }[];
+    if (change === 'plugs that finished loading') {
+      Object.assign(later[0].settings, { 'plug--linkedin-add-comment--integrations': [], 'plug--linkedin-add-comment--delay': '0' });
+      Object.assign(later[1].settings, { 'plug--x-autoplug--integrations': [], 'plug--x-autoplug--delay': '0' });
+    } else if (change === 'a setting the channel had') later[1].settings.who_can_reply_post = 'following';
+    else later[0].values[0].content = 'Opening hours from 9';
+    // The settings land once the first batch is under way.
+    ui.read.mockResolvedValueOnce(at as never).mockResolvedValue(later as never);
+    request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(success('second'));
+    let complete = false;
+    await act(async () => ui.result.current.run(async () => {
+      ui.result.current.capture(at);
+      complete = await ui.result.current.save(input(), split);
+    }));
+    expect(complete).toBe(settles);
+    expect(writes().map(w => w.type)).toEqual(settles ? ['update', 'schedule'] : ['update']);
+    expect(toast).toHaveBeenCalledTimes(settles ? 0 : 1);
+  });
+
   // QA R16-002: a correction typed into a write in flight could not be saved
   // in the same editor. The editor is read-only until the save ends.
   it.each([['confirmed', true], ['refused', false]] as const)('keeps the editor read-only from Update until a %s save ends', async (outcome, closes) => {

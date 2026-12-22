@@ -9,7 +9,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
-import { Action, Loaded, Save, channelSaves, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
+import { Action, Loaded, Save, channelSaves, sameEdits, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
 
 const actions = { update: 'update', schedule: 'schedule', now: 'Post Now', draft: 'draft' };
 const review = 'Copy your changes and reopen these posts in Calendar to edit them.';
@@ -17,7 +17,9 @@ const uncertain = 'Some changes may already be saved. Check before retrying to a
 const signedOut = 'You’ve been signed out, so these changes weren’t saved. Copy your text, then sign in again.';
 // Only the controls the owner changes here count as edits. A setting that
 // finishes loading after a quick Update, like the shortlink preference after
-// a reload, is not one (QA R16-003). Text, media and settings come from readValues.
+// a reload, is not one (QA R16-003). Text, media and settings come from
+// readValues, compared by sameEdits, which leaves out settings that appear
+// only after Update, such as late-loading internal plugs.
 const launchControls = (state: ReturnType<typeof useLaunchStore.getState>) =>
   JSON.stringify([state.date, state.channelDates, state.tags, state.repeater]);
 
@@ -228,7 +230,7 @@ export function useCalendarSave(
       if (!edit.active) return false;
       const values = await readValues();
       return edit.active && launchControls(useLaunchStore.getState()) === controls &&
-        snapshot.current === JSON.stringify(values);
+        sameEdits(snapshot.current, values);
     };
     previous.current = { type: data.type, choices: new Map(channels.map(c => [c.id, c.type])) };
     const interrupted = 'Your edits changed during the save. Review them before continuing.';

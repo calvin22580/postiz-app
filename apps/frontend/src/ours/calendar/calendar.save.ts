@@ -42,6 +42,25 @@ export function sameVersion(opened: Loaded, current: Loaded) {
     version(opened) === version(current);
 }
 
+// The editor is read-only while a save runs, so a setting that first appears
+// after Update was registered by a panel that finished loading late, like the
+// internal plugs of LinkedIn, LinkedIn Page and X, not set by the owner.
+// Each channel's text, media and the settings it had at Update still count.
+export function sameEdits(captured: string, values: unknown) {
+  if (!captured) return false;
+  const before = JSON.parse(captured);
+  const now = JSON.parse(JSON.stringify(values) ?? 'null');
+  if (Array.isArray(before) && Array.isArray(now)) {
+    now.forEach((channel, i) => {
+      const had = before[i]?.settings;
+      const settings = channel?.settings;
+      if (before[i]?.id !== channel?.id || !had || typeof had !== 'object' || !settings || typeof settings !== 'object') return;
+      for (const key of Object.keys(settings)) if (!(key in had)) delete settings[key];
+    });
+  }
+  return captured === JSON.stringify(now);
+}
+
 export function channelSaves(data: Save, loaded: Loaded[], action: (id: string) => Action) {
   const { posts, ...shared } = data;
   return calendarEdit(posts, loaded).map(post => {
