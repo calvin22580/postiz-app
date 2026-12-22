@@ -100,9 +100,9 @@ ${FACT_FIELDS}
 How to choose:
 1. List only what the pages say. Never guess, add general knowledge, or join two statements into a bigger claim.
 2. Choose what a customer would find useful or interesting. First, anything with a date still to come or only just new: events, new stock, pre-orders, closures. Then what the business knows and teaches, one tip or answer at a time. Then what is sold, what is special about how it is done, stories, prices, places. Specific beats general: "Sourdough is proved for 24 hours" is worth listing, "We care about quality" is not.
-3. Leave out how the website works (menus, cookies, accounts), legal small print, reviews and praise from customers, contact details and usual opening hours.
+3. Leave out how the website works (menus, cookies, accounts), legal small print, reviews and praise from customers, product recalls, contact details and usual opening hours.
 4. List each fact once, even when several pages say it. A page with little to say gets no facts. At most eight from one page, the most useful first.
-5. Each page shows its kind and, for posts, the day it was published. A post is a snapshot: leave out offers, events and news that are clearly over.
+5. Each page shows its kind and, for posts, the day it was published. A post is a snapshot. Leave out offers, events and news that are over, on any kind of page.
 
 ${UNTRUSTED}`;
 

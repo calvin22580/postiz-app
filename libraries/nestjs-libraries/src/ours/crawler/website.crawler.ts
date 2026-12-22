@@ -13,13 +13,14 @@ import {
   laterPage,
   MAX_SITE_PAGES,
   MAX_SITE_POSTS,
+  neverPost,
+  ownPart,
   pageAddress,
   parseSitemap,
   PRIORITY,
   saysTheSame,
   shownElsewhere,
   siteAddress,
-  SiteAddress,
   SiteAddresses,
   siteKey,
   SitePageKind,
@@ -37,6 +38,8 @@ export const MAX_EXTRA_PAGES = 10;
 export const MAX_BYTES = 2_000_000;
 const TIMEOUT_MS = 10_000;
 const BODY_TIMEOUT_MS = 20_000;
+// Small businesses' websites can be slow, and a whole read has the time
+const SITE_TIMEOUT_MS = 25_000;
 const MAX_REDIRECTS = 5;
 // Reading a whole site: a pause between pages, at least this long and longer
 // when the site's robots.txt asks for it, and a limit on the whole read
@@ -285,7 +288,7 @@ export class WebsiteCrawler {
       if (options.source && options.sourceFor !== 'empty') {
         return clean(await options.source.open(url));
       }
-      const own = clean(await this.fetchPage(url, fetchImpl, allowPrivate));
+      const own = clean(await this.fetchPage(url, fetchImpl, allowPrivate, SITE_TIMEOUT_MS));
       if (!options.source || own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url)) return own;
       return clean(await options.source.open(url));
     };
@@ -323,7 +326,7 @@ export class WebsiteCrawler {
     }
     let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
 
-    const addresses = new SiteAddresses(homeUrl, first.versions);
+    const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links));
     first.links.forEach((l) => addresses.add(l, { onHome: true }));
     await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
     if (first.country && robots.isAllowed(SHOP_PRODUCTS)) {
@@ -331,7 +334,7 @@ export class WebsiteCrawler {
       products = await this.request(country ? forOurCountry(list) : list, fetchImpl, allowPrivate, 'application/json')
         .then(async (res) => (res.ok ? productPages(await this.readBody(res), first.currency) : products))
         .catch(() => products);
-      products.forEach((_, path) => addresses.add(new URL(path, homeUrl).toString()));
+      products.forEach((_, path) => addresses.add(new URL(path, homeUrl).toString(), { inHand: true }));
     }
 
     const pages: SitePage[] = [{ ...pageOnly(first), url: canonical(homeUrl), kind: 'page' }];
@@ -349,13 +352,15 @@ export class WebsiteCrawler {
     // half for main pages, then posts, then whatever main pages there is
     // still room for
     const mainShare = Math.ceil(maxPages / 2);
-    const next = (): SiteAddress | null =>
+    const next = () =>
       (count('page') < mainShare ? addresses.next('page') : null) ||
       (count('post') < MAX_SITE_POSTS ? addresses.next('post') : null) ||
       addresses.next('page') ||
       addresses.next('page', true);
 
     let refused = 0;
+    // a site that calls its contact page an article calls every page one
+    let knowsArticles = !first.article;
     while (pages.length < maxPages && refused < MAX_REFUSED && Date.now() < until) {
       const target = next();
       if (!target) {
@@ -396,9 +401,13 @@ export class WebsiteCrawler {
           page.links.forEach((l) => addresses.add(l));
         }
         const key = siteAddress(page.finalUrl, homeUrl);
-        if (addresses.otherVersion(page.finalUrl.pathname) || pages.some((p) => p.url === key)) continue;
+        if (addresses.notOurs(page.finalUrl.pathname) || pages.some((p) => p.url === key)) continue;
         const day = page.publishedOn || writtenDay(page.text);
-        const kind = page.article || (target.kind === 'post' && (!target.likely || !!day)) ? 'post' : 'page';
+        const never = neverPost(page.finalUrl.pathname);
+        if (page.article && never) knowsArticles = false;
+        const listed = target.kind === 'post' && !target.likely;
+        const seemsPost = (page.article && knowsArticles) || (target.kind === 'post' && !!day);
+        const kind = listed || (seemsPost && !never) ? 'post' : 'page';
         addresses.read(target.url, kind);
         const same = pages.find((p) => saysTheSame(page.text, p.text));
         if (same) {
@@ -506,8 +515,8 @@ export class WebsiteCrawler {
     }
   }
 
-  private async fetchPage(url: URL, fetchImpl: FetchLike, allowPrivate: boolean) {
-    const res = await this.request(url, fetchImpl, allowPrivate, 'text/html');
+  private async fetchPage(url: URL, fetchImpl: FetchLike, allowPrivate: boolean, timeoutMs = TIMEOUT_MS) {
+    const res = await this.request(url, fetchImpl, allowPrivate, 'text/html', timeoutMs);
     if (res.status === 429) {
       const asked = Number(res.headers.get('retry-after')) * 1000;
       throw new SlowDownError(Math.min(MAX_REST_MS, asked > 0 ? asked : REST_MS));
@@ -527,13 +536,14 @@ export class WebsiteCrawler {
     url: URL,
     fetchImpl: FetchLike,
     allowPrivate: boolean,
-    accept: string
+    accept: string,
+    timeoutMs = TIMEOUT_MS
   ) {
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       await assertPublicUrl(current, allowPrivate);
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const res = await fetchImpl(current.toString(), {
           redirect: 'manual',

@@ -6,6 +6,8 @@ import { parseRobots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   dropRepeatedLines,
   looksLikePost,
+  neverPost,
+  ownPart,
   parseSitemap,
   saysTheSame,
   SiteAddresses,
@@ -98,6 +100,20 @@ describe('what a page says about itself', () => {
     expect(cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text).toBe(
       `${long}\nMon\nClosed\nTue\nClosed\nShipping Returns\n## Welcome\nΕλληνικά`
     );
+  });
+
+  it("leaves out the next product's price, crossed-out prices and an empty basket", () => {
+    const html = `<header><a href="/cart"><span>£0.00</span></a><div>0</div><div>Cart</div></header>
+      <div class="wd-product-nav"><a href="/x">Next product</a><p>Lead</p><p>£8.99</p></div>
+      <main><h1>Calm dog workshop</h1><p><ins>£25.00</ins> <del>£35.00</del></p><p>Rated 5.00 out of 5</p><p>Copyright © 2026 A Shop</p></main>`;
+    expect(cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text).toBe('## Calm dog workshop\n£25.00');
+  });
+
+  it('reads the questions and answers that open when pressed', () => {
+    const html = `<main><h1>Questions</h1><button aria-expanded="false" aria-controls="a1">Do you deliver?</button><div id="a1" hidden aria-hidden="true"><p>Yes, on Thursdays.</p></div>
+      <button aria-controls="m">Menu</button><div id="m" hidden>Hidden menu</div><div hidden>Hidden words</div></main>`;
+    expect(cleanHtml(html, 'https://a.example/', { ownWordsOnly: true }).text).toBe('## Questions\nDo you deliver?\nYes, on Thursdays.');
+    expect(cleanHtml(html, 'https://a.example/').text).toBe('## Questions');
   });
 
   it("keeps a product's name when only its link says it, for screen readers", () => {
@@ -288,6 +304,43 @@ describe('choosing pages', () => {
     const stats = ['a', 'b', 'c', 'd', 'e'].map((n) => ({ text: `Menu\nAbout\nPrices\nAreas\nBlog\nHelp\n15,000+\n${n === 'e' ? 'Boilers fitted' : `Boilers fitted by ${n}`}\n500+\nBathrooms ${n}` }));
     expect(dropRepeatedLines(stats)[4].text).toBe('15,000+\nBoilers fitted\n500+\nBathrooms e');
   });
+
+  it('drops a banner from every page but the first, also with a price or a date in it', () => {
+    const pages = ['Tea', 'Coffee', 'Cakes', 'Bread', 'Soup', 'Pies'].map((n) => ({
+      text: `Closed for Christmas (24 Dec to 4 Jan)\nFree UK delivery over £40\n${n}\nFrom £3.50\nMade by hand`,
+    }));
+    const [first, second] = dropRepeatedLines(pages);
+    expect(first.text).toBe(pages[0].text);
+    expect(second.text).toBe('Coffee\nFrom £3.50\nMade by hand');
+  });
+
+  it("stays in this country's part of a site that has one for each", () => {
+    const home = new URL('https://a.example/uk/en');
+    const links = ['/uk/en/about', '/uk/en/c/soap', '/fr/fr/c/savon', 'https://b.example/'].map((l) => new URL(l, home).toString());
+    expect(ownPart(home, links)).toBe('/uk/en/');
+    expect(ownPart(new URL('https://a.example/'), links)).toBe('');
+    // the homepage is in English, everything else isn't in a part at all
+    expect(ownPart(new URL('https://a.example/en'), links)).toBe('');
+    const addresses = new SiteAddresses(home, [], '/uk/en/');
+    ['/fr/fr/about', '/mena/en/about', '/uk/en/about', '/uk/english-roses', '/about'].forEach((p) => addresses.add(new URL(p, home).toString()));
+    expect(addresses.next('page')?.url).toBe('https://a.example/uk/en/about');
+    expect(addresses.next('page')).toBeNull();
+    // sitemaps are kept outside it
+    expect(addresses.otherVersion('/sitemap.xml')).toBe(false);
+  });
+
+  it('never takes a product or an about page for a post', () => {
+    ['/about-us', '/contact', '/how-it-works', '/frequently-asked-questions', '/product/a-year-of-books', '/shop/tea/earl-grey', '/en/pages/our-story'].forEach((p) => expect([p, neverPost(p)]).toEqual([p, true]));
+    ['/why-our-menu-changes-every-week', '/blog/about-us', '/shop/blog/earl-grey', '/upcoming-books', '/2026/05/new-shop'].forEach((p) => expect([p, neverPost(p)]).toEqual([p, false]));
+  });
+
+  it('puts what the homepage links to before what it does not', () => {
+    const addresses = new SiteAddresses(new URL(BLOG_ORIGIN));
+    ['/pages/size-guide', '/pages/leith-tea-shop', '/products/a', '/collections/teas'].forEach((p) => addresses.add(`${BLOG_ORIGIN}${p}`));
+    ['/pages/wholesale', '/collections/matcha'].forEach((p) => addresses.add(`${BLOG_ORIGIN}${p}`, { onHome: true }));
+    const order = Array.from({ length: 6 }, () => addresses.next('page')?.url.replace(BLOG_ORIGIN, ''));
+    expect(order).toEqual(['/collections/matcha', '/products/a', '/collections/teas', '/pages/wholesale', '/pages/size-guide', '/pages/leith-tea-shop']);
+  });
 });
 
 describe('reading a whole site', () => {
@@ -392,6 +445,21 @@ describe('reading a whole site', () => {
     expect(asked).toBe(2);
   });
 
+  it('takes no notice of articles on a site that calls every page one, but still finds its posts', async () => {
+    const article = (about: string) => `<script type="application/ld+json">{"@type":"Article","datePublished":"2019-02-13"}</script>${text(about)}`;
+    const { pages } = await start({
+      '/': `${text('home')}<a href="/about">About</a><a href="/product/a-year-of-books">Year</a><a href="/lates">Lates</a><a href="/blog">Blog</a>`,
+      '/about': article('about'),
+      '/product/a-year-of-books': `${article('year')}<a href="/product/one-book">One</a>`,
+      '/product/one-book': article('one'),
+      '/lates': article('lates'),
+      '/blog': `${text('blog')}<a href="/our-summer-reads-this-year">Summer</a>`,
+      '/our-summer-reads-this-year': article('summer'),
+    });
+    expect(pages.filter((p) => p.kind === 'post').map((p) => new URL(p.url).pathname)).toEqual(['/our-summer-reads-this-year']);
+    expect(pages).toHaveLength(7);
+  });
+
   it("reads a shop's products from the list it publishes, with prices in the shop's own money", async () => {
     const seen: string[] = [];
     const list = {
@@ -404,9 +472,10 @@ describe('reading a whole site', () => {
     };
     const shop = (currency: string) =>
       site({
-        '/': `<script>Shopify.country = "GB"; Shopify.currency = {"active":"GBP","rate":"${currency}"};</script>${text('home')}<a href="/products/leith-lager">Lager</a>`,
+        '/': `<script>Shopify.country = "GB"; Shopify.currency = {"active":"GBP","rate":"${currency}"};</script>${text('home')}<a href="/products/leith-lager">Lager</a><a href="/products/unlisted">New</a>`,
         '/products.json?limit=100': () => new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json' } }),
         '/products/leith-lager': () => new Response('slow', { status: 429 }),
+        '/products/unlisted': () => new Response('slow', { status: 429, headers: { 'retry-after': '0.01' } }),
       });
     const read = (currency: string) =>
       crawler.crawlSite(new URL('https://a.example/'), { fetchImpl: (url) => (seen.push(url), shop(currency)(url)), allowPrivate: true, pauseMs: 0 });
@@ -415,8 +484,9 @@ describe('reading a whole site', () => {
     expect(pages[1].title).toBe('Leith Lager <b>');
     expect(pages[1].text).toContain('£3.20 to £36.00\nA crisp lager with a lemon finish.');
     expect(pages[2].text).toContain('£25.00');
-    expect(skipped).toEqual([]);
-    expect(seen.filter((u) => u.includes('/products/'))).toEqual([]);
+    // the list is in hand, so the others don't wait for the one it left out
+    expect(skipped.every((s) => s.url.endsWith('/products/unlisted'))).toBe(true);
+    expect(seen.filter((u) => u.includes('/products/') && !u.includes('unlisted'))).toEqual([]);
     // shown in another country's money: the list's own prices would be wrong
     expect((await read('1.17')).pages[1].text).not.toMatch(/£|3\.20/);
   });

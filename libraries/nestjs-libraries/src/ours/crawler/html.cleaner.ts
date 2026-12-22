@@ -102,11 +102,34 @@ const SLIDES_IN = [
   '[class*="mini-cart" i]',
   '[class*="minicart" i]',
   '[id*="minicart" i]',
+  '[class*="cookie-banner" i]',
+  '[class*="cookie-consent" i]',
+  '[class*="cookie-notice" i]',
+  '[class*="cookieconsent" i]',
+  '[id*="cookie-banner" i]',
+  '[id*="cookie-consent" i]',
+  '[id*="cookie-notice" i]',
+  '[id*="cookiebot" i]',
+  '[id*="onetrust" i]',
+].join(',');
+
+// Next to another number these would be read as this page's own: the next
+// product with its price, and what something used to cost.
+const NOT_THIS_PRICE = [
+  '[class*="product-nav" i]:not(body):not(main)',
+  '[class*="products-nav" i]:not(body):not(main)',
+  'del',
+  's',
+  'strike',
+  '[class*="compare-at" i]',
+  '[class*="compare_at" i]',
+  '[class*="was-price" i]',
+  '[class*="star-rating" i]',
 ].join(',');
 
 // Words on buttons and stars, which say nothing about the business either
 const SCREEN_WORDS =
-  /^([^\p{L}\p{N}]*|(- )?(add to (basket|cart|bag)|quick (view|add|shop)|filter( and sort| by)?|sort by|clear all|(show|view|see|load|read) (more|less|all)|shop now|continue shopping|skip to content|back to top|sold out|in stock|share|menu|search|close|next|previous)[^\p{L}\p{N}]*)$/iu;
+  /^([^\p{L}\p{N}]*|(- |## )?(add to (basket|cart|bag)|(my )?(basket|cart|bag|account)|(log|sign) ?(in|up|out)|no account yet|create an account|(find out|read|learn) more( here)?|size guide|choose your size|related products|in this article|posted by|rated [\d.]+ out of 5|[£$€]?0(\.00)?|quick (view|add|shop)|filter( and sort| by)?|sort by|clear all|(show|view|see|load|read) (more|less|all)|shop now|continue shopping|skip to (main )?content|(back|scroll) to top|sold out|in stock|share|menu|search|close|next|previous)[^\p{L}\p{N}]*)$/iu;
 // A whole sentence that a page says twice is there for two screen sizes
 const TWICE_CHARS = 40;
 
@@ -114,6 +137,7 @@ const TWICE_CHARS = 40;
 const SIGNED_QUOTE = /^[“"].+[”"]\s*[–—-]\s*\S.{0,40}$/;
 // What a shop's template leaves behind when it breaks
 const TEMPLATE_ERROR = /^liquid error\b/i;
+const COPYRIGHT = /^(copyright\b|©|all rights reserved)/i;
 // Buttons to share a page, which say nothing about the business
 const SHARE_LINK = /\/(sharer|share|intent|pin\/create|sharearticle|share-offsite)\b|^mailto:\?/i;
 
@@ -275,6 +299,16 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
   );
 
   if (options.ownWordsOnly) {
+    // a question that opens its answer is a button, and the answer is hidden
+    // until someone presses it
+    doc.querySelectorAll('button[aria-controls]').forEach((el) => {
+      if (!/\?$/.test(tidy(el.textContent || ''))) return;
+      const answer = doc.getElementById(el.getAttribute('aria-controls')!);
+      ['hidden', 'aria-hidden', 'style'].forEach((name) => answer?.removeAttribute(name));
+      const question = doc.createElement('p');
+      question.textContent = el.textContent;
+      el.replaceWith(question);
+    });
     // a picture that links to a product often has its name for screen readers
     // only, and without it a list of prices says nothing
     doc.querySelectorAll('a[href] .visually-hidden, a[href] .sr-only').forEach((el) => {
@@ -286,6 +320,7 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
     doc.querySelectorAll(NOT_ITS_OWN_WORDS).forEach((el) => el.remove());
     doc.querySelectorAll('blockquote').forEach((el) => (el.closest('figure') || el).remove());
     doc.querySelectorAll(SLIDES_IN).forEach((el) => el.remove());
+    doc.querySelectorAll(NOT_THIS_PRICE).forEach((el) => el.remove());
     // "Shipping" and "Returns" next to each other on the screen, not one word
     doc.querySelectorAll('a, span, strong, b, em').forEach((el) => {
       const next = el.nextSibling;
@@ -359,7 +394,7 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
       .replace(/[<>]/g, (c) => (c === '<' ? '‹' : '›'));
     if (!line) continue;
     if (options.ownWordsOnly) {
-      if (SIGNED_QUOTE.test(line) || TEMPLATE_ERROR.test(line) || SCREEN_WORDS.test(line)) continue;
+      if (SIGNED_QUOTE.test(line) || TEMPLATE_ERROR.test(line) || COPYRIGHT.test(line) || SCREEN_WORDS.test(line)) continue;
       if (line.length >= TWICE_CHARS && said.has(line)) continue;
       said.add(line);
     }

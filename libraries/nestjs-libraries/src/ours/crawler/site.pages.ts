@@ -90,23 +90,38 @@ const LATER_PAGE = /\/page\/\d+\/?$/;
 const TELLING = [
   /\b(about|story|who-we-are|history|values|mission|sustainability)\b/,
   /\b(services?|what-we-do|treatments?|offers?|solutions?)\b/,
-  /\b(products?|menus?|shop|ranges?|prices?|pricing)\b/,
+  // not every page about one branch: /leeds-tea-shop
+  /\b(products?|collections?|menus?|ranges?|prices?|pricing)\b|\/(our-|the-)?shop\b/,
   /\b(contact|contact-us|find-us|locations?|visit|areas?|where)\b/,
   /\b(team|people|meet)\b/,
-  /\b(faqs?|reviews?|testimonials?)\b/,
+  /\b(faqs?|frequently-asked-questions|how-it-works)\b/,
 ];
 const NOT_READ = [
-  /^(log-?in|sign-?(in|up)|register|(my-)?account|basket|cart|checkout|search|feed|tags?|tagged|author|cdn-cgi|wp-(admin|json|login.*))$/,
+  /^(log-?in|sign-?(in|up)|register|(my-)?account|basket|cart|checkout|search|feed|(product-)?tags?|tagged|author|cdn-cgi|wp-(admin|json|login.*))$/,
   /^(privacy|cookies?|terms|legal)(-(policy|policies|notice|statement|information|settings|preferences|and|of|conditions?|use)\b.*)?$/,
-  /-(privacy|cookies?)-(policy|notice|statement)$|^thank-?you$/,
+  /-(privacy|cookies?)-(policy|notice|statement)$|^thank(s|-?you)$/,
+  // customers' words are left out, so there is nothing else on these
+  /^((our|customer|client)-)?reviews$|(^|-)testimonials?(-\d+)?$/,
 ];
+const SHOP_FOLDER = /^(products?|product-category|collections?|shop|store)$/;
 
 // The parts of a path, without the country or language it may start with
 // (/uk/en/about, /en-gb/about).
+const COUNTRY_OR_LANGUAGE = /^[a-z]{2}(-[a-z]{2})?$/;
 const partsOf = (path: string) => {
   const parts = path.toLowerCase().split('/').filter(Boolean);
-  const from = parts.findIndex((p) => !/^[a-z]{2}(-[a-z]{2})?$/.test(p));
+  const from = parts.findIndex((p) => !COUNTRY_OR_LANGUAGE.test(p));
   return from === -1 ? [] : parts.slice(from);
+};
+
+// Where this country's part of the site starts (/uk/en/), when the homepage is
+// in one and most of its links stay there. Otherwise nothing.
+export const ownPart = (home: URL, links: string[]) => {
+  const parts = home.pathname.toLowerCase().split('/').filter(Boolean);
+  if (!parts.length || !parts.every((p) => COUNTRY_OR_LANGUAGE.test(p))) return '';
+  const start = `/${parts.join('/')}/`;
+  const paths = links.map((l) => pageAddress(l, home)?.pathname.toLowerCase()).filter((p): p is string => !!p);
+  return paths.filter((p) => `${p}/`.startsWith(start)).length > paths.length / 2 ? start : '';
 };
 
 // Which part of the site a page is in. Shops keep all their main pages under
@@ -153,11 +168,24 @@ export const looksLikePost = (path: string) => {
   );
 };
 
+// Something for sale, or a page every website has (/about-us, /contact). Some
+// site builders call these articles too, with a day.
+export const neverPost = (path: string) => {
+  const parts = partsOf(path);
+  if (parts.slice(0, -1).some((p) => BLOG_FOLDER.test(p))) return false;
+  return (
+    parts.slice(0, -1).some((p) => SHOP_FOLDER.test(p)) ||
+    (placeOf(path).depth === 1 && parts[parts.length - 1].split('-').length <= 3 && TELLING.some((p) => p.test(path)))
+  );
+};
+
 // How much a main page is likely to say about the business. The blog's own
-// front page counts, because it leads to the posts.
-const worth = (path: string) => {
+// front page counts, because it leads to the posts. So does what the homepage
+// links to, and what isn't tucked away in a folder.
+const worth = (path: string, onHome: boolean) => {
   const hit = TELLING.findIndex((p) => p.test(path));
-  return Math.max(hit === -1 ? 0 : TELLING.length - hit, isBlogFront(path) ? 3 : 0);
+  const named = Math.max(hit === -1 ? 0 : TELLING.length - hit, isBlogFront(path) ? 3 : 0);
+  return named + (onHome ? 2 : 0) + (placeOf(path).depth === 1 ? 1 : 0);
 };
 
 interface KnownAddress extends SiteAddress {
@@ -169,6 +197,8 @@ interface KnownAddress extends SiteAddress {
   worth: number;
   depth: number;
   onHome: boolean;
+  // we have the page already, so it needn't wait for the site
+  inHand: boolean;
 }
 
 // How reading one part of a site is going
@@ -190,7 +220,8 @@ export class SiteAddresses {
   private _versions: string[];
 
   // versions: where the same site for other countries or languages starts
-  constructor(private _home: URL, versions: string[] = []) {
+  // part: the only part of the site to read, when it has one for each country
+  constructor(private _home: URL, versions: string[] = [], private _part = '') {
     this._known.add(canonical(_home));
     this._versions = versions
       .map((v) => pageAddress(v, _home)?.pathname.toLowerCase().replace(/\/*$/, '/') || '/')
@@ -201,19 +232,24 @@ export class SiteAddresses {
     return this._versions.some((v) => `${path.toLowerCase()}/`.startsWith(v));
   }
 
+  notOurs(path: string) {
+    return this.otherVersion(path) || !`${path.toLowerCase()}/`.startsWith(this._part);
+  }
+
   // from: a sitemap of posts lists posts, and what only the blog's front page
   // links to is probably one
-  add(link: string, from: { changedOn?: string; posts?: 'listed' | 'linked'; onHome?: boolean } = {}) {
+  add(link: string, from: { changedOn?: string; posts?: 'listed' | 'linked'; onHome?: boolean; inHand?: boolean } = {}) {
     const u = pageAddress(link, this._home);
     const path = u?.pathname.toLowerCase() || '';
     const parts = partsOf(path);
-    if (!u || parts.some((p) => NOT_READ.some((r) => r.test(p))) || LATER_PAGE.test(path) || this.otherVersion(path)) return;
+    if (!u || parts.some((p) => NOT_READ.some((r) => r.test(p))) || LATER_PAGE.test(path) || this.notOurs(path)) return;
     const url = siteAddress(u, this._home);
     const listing = parts.some((p) => LISTING.test(p)) || isBlogFront(path);
     if (this._known.has(url)) {
       const waiting = this._waiting.get(url);
       if (!waiting) return;
       waiting.changedOn ??= from.changedOn;
+      waiting.inHand ||= !!from.inHand;
       if (from.posts === 'linked' && !listing) this.likelyPost(waiting);
       return;
     }
@@ -227,15 +263,16 @@ export class SiteAddresses {
       order: this._known.size,
       path,
       ...placeOf(path),
-      worth: worth(path),
+      worth: worth(path, !!from.onHome),
       onHome: !!from.onHome,
+      inHand: !!from.inHand,
     };
     this._waiting.set(url, added);
     if (from.posts === 'linked' && !listing) this.likelyPost(added);
   }
 
   private likelyPost(address: KnownAddress) {
-    if (address.kind === 'post' || address.onHome) return;
+    if (address.kind === 'post' || address.onHome || neverPost(address.path)) return;
     address.kind = 'post';
     address.likely = true;
   }
@@ -249,7 +286,7 @@ export class SiteAddresses {
 
   // The best page not read yet: main pages first, best first, or the newest
   // posts. Nothing when that kind has run out.
-  next(kind: SitePageKind, fullFolders = false): SiteAddress | null {
+  next(kind: SitePageKind, fullFolders = false): KnownAddress | null {
     const now = Date.now();
     // most of the pages like it said nothing new
     const copied = [...this._copies.values()].filter(
@@ -260,7 +297,7 @@ export class SiteAddresses {
         const so = this._folders.get(a.folder);
         return (
           a.kind === kind &&
-          (so?.restsUntil || 0) <= now &&
+          (a.inHand || (so?.restsUntil || 0) <= now) &&
           (this._missing.get(a.within) || 0) < MAX_MISSING &&
           (kind === 'post' || fullFolders || !a.folder || (so?.pages || 0) < MAX_PER_FOLDER) &&
           !copied.some((c) => c.like(a.path))
@@ -273,7 +310,7 @@ export class SiteAddresses {
       );
     if (!found) return null;
     this._waiting.delete(found.url);
-    return { url: found.url, kind, likely: found.likely, changedOn: found.changedOn };
+    return found;
   }
 
   waiting(kind: SitePageKind) {
@@ -298,11 +335,10 @@ export class SiteAddresses {
 
   // The site asked us to slow down. Shops do that for one part, such as their
   // products, so the rest can still be read meanwhile.
-  rest(address: SiteAddress, ms: number) {
+  rest(address: KnownAddress, ms: number) {
     const { so } = this.folder(address.url);
     so.restsUntil = ++so.told >= MAX_TOLD ? Infinity : Date.now() + ms;
-    const path = new URL(address.url).pathname.toLowerCase();
-    this._waiting.set(address.url, { ...address, order: 0, path, ...placeOf(path), worth: worth(path), onHome: false });
+    this._waiting.set(address.url, address);
   }
 
   // When the next resting part may be read again, if there is one.
@@ -402,7 +438,15 @@ export const dropRepeatedLines = <T extends { text: string }>(pages: T[]): T[] =
   for (const p of pages) {
     for (const line of new Set(p.text.split('\n'))) counts.set(line, (counts.get(line) || 0) + 1);
   }
+  // each line with the ones around it, which a bare price or number belongs to
+  const around = (lines: string[], i: number) => [lines[i - 1] || '', lines[i], lines[i + 1] || ''].join('\n');
+  const settings = new Map<string, number>();
+  for (const p of pages) {
+    const lines = p.text.split('\n');
+    for (const s of new Set(lines.map((_, i) => around(lines, i)))) settings.set(s, (settings.get(s) || 0) + 1);
+  }
   const repeated = Math.max(5, pages.length / 8);
+  const most = (n?: number) => (n || 0) > pages.length / 2;
   const seen = new Set<string>();
   return pages.map((p) => {
     const lines = p.text.split('\n');
@@ -417,6 +461,17 @@ export const dropRepeatedLines = <T extends { text: string }>(pages: T[]): T[] =
       if (to + 1 < lines.length && (isFigure(lines[to]) || isFigure(lines[to + 1]))) keep[to] = true;
       from = to;
     }
+    // on most pages it is a banner or the basket, also with a number in it
+    const banner = lines.map(
+      (line, i) =>
+        !own[i] &&
+        most(counts.get(line)) &&
+        (!isFigure(line) || (line.match(/\p{L}{2,}/gu) || []).length >= 3 || most(settings.get(around(lines, i))))
+    );
+    const figureStays = (i: number) => i >= 0 && i < lines.length && keep[i] && !banner[i] && isFigure(lines[i]);
+    banner.forEach((is, i) => {
+      if (is && !figureStays(i - 1) && !figureStays(i + 1)) keep[i] = false;
+    });
     lines.forEach((line) => seen.add(line));
     return { ...p, text: lines.filter((_, i) => keep[i]).join('\n') };
   });
