@@ -3,33 +3,54 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutumnNotices, planNotice } from './notices';
 
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
+vi.mock('@gitroom/nestjs-libraries/services/email.service', () => ({ EmailService: class {} }));
 
 const day = 24 * 60 * 60_000;
 const trialEnd = new Date('2027-01-05T10:00:00Z');
 const later = new Date(+trialEnd + 31 * day);
 const before = (status: string, trialEndsAt: Date | null = null, periodEnd: Date | null = later) =>
   ({ status, trialEndsAt, periodEnd }) as Parameters<typeof planNotice>[0];
+const none = before('none', null, null);
 
 describe('planNotice', () => {
   it('says whether a trial or a plan ended', () => {
     for (const was of [before('trialing', trialEnd, trialEnd), before('canceling', trialEnd, trialEnd),
       before('trialing', trialEnd, null), before('active', trialEnd, new Date(+trialEnd + 1000))]) {
-      expect(planNotice(was, { status: 'none' })).toMatchObject({ subject: 'Your free trial has ended', email: true });
+      expect(planNotice(was, none)).toMatchObject({ subject: 'Your free trial has ended', email: true });
     }
     for (const was of [before('canceling'), before('active', trialEnd), before('past_due', trialEnd)]) {
-      expect(planNotice(was, { status: 'none' })).toMatchObject({ subject: 'Your Standard plan has ended', email: true });
+      expect(planNotice(was, none)).toMatchObject({ subject: 'Your Standard plan has ended', email: true });
     }
   });
 
   it('leaves emails about payments to Stripe', () => {
-    expect(planNotice(before('active'), { status: 'past_due' })).toMatchObject({ subject: 'Your payment didn’t go through', email: false });
-    expect(planNotice(before('trialing', trialEnd), { status: 'active' })).toMatchObject({ subject: 'Your Standard plan has started', email: false });
+    expect(planNotice(before('active'), before('past_due'))).toMatchObject({ subject: 'Your payment didn’t go through', email: false });
+  });
+
+  it('says Standard has started once Stripe has moved it on from the trial, not at the trial’s end', () => {
+    const inTrial = before('trialing', trialEnd, trialEnd);
+    const pastIt = before('active', trialEnd, trialEnd);
+    const started = { subject: 'Your Standard plan has started', email: false };
+    expect(planNotice(inTrial, pastIt)).toBeNull();
+    expect(planNotice(pastIt, before('active', trialEnd, later))).toMatchObject(started);
+    expect(planNotice(inTrial, before('active', trialEnd, later))).toMatchObject(started);
+    // the first payment failed before anyone looked again
+    expect(planNotice(pastIt, before('past_due', trialEnd, later))).toMatchObject({ subject: 'Your payment didn’t go through' });
+    // bought later, after a trial
+    expect(planNotice(before('active'), before('active', null, new Date(+later + 30 * day)))).toBeNull();
+  });
+
+  it('doesn’t send anyone to buy while sales are closed', () => {
+    expect(planNotice(before('active'), none)?.action).toContain('choose Standard');
+    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
+    expect(planNotice(before('active'), none)?.action).not.toContain('choose');
+    vi.unstubAllEnvs();
   });
 
   it('says nothing about what the owner has just done', () => {
     for (const [was, now] of [['none', 'trialing'], ['none', 'active'], ['trialing', 'canceling'], ['active', 'canceling'],
       ['canceling', 'active'], ['canceling', 'trialing'], ['past_due', 'active'], ['none', 'none']] as const) {
-      expect(planNotice(before(was), { status: now })).toBeNull();
+      expect(planNotice(before(was), before(now))).toBeNull();
     }
   });
 });
@@ -40,8 +61,8 @@ describe('AutumnNotices', () => {
       closure: vi.fn().mockResolvedValue(null),
       owner: vi.fn().mockResolvedValue({ name: 'Bakery', email: 'jo@bakery.test' }),
     };
-    const sender = { inAppNotification: vi.fn().mockResolvedValue(undefined), sendEmail: vi.fn().mockResolvedValue(undefined) };
-    const notices = new AutumnNotices(repository as never, sender as never);
+    const sender = { inAppNotification: vi.fn().mockResolvedValue(undefined), sendEmail: vi.fn().mockResolvedValue({ workflowId: 'w' }) };
+    const notices = new AutumnNotices(repository as never, sender as never, sender as never);
     const warn = vi.spyOn(notices['logger'], 'warn').mockImplementation(() => undefined);
     return { repository, sender, notices, warn };
   };
@@ -53,15 +74,15 @@ describe('AutumnNotices', () => {
 
   it('adds a note to the bell and emails the owner when a trial ends', async () => {
     const { sender, notices } = setup();
-    await notices.changed('org-1', before('trialing', trialEnd, trialEnd), { status: 'none' });
+    await notices.changed('org-1', before('trialing', trialEnd, trialEnd), none);
     // no email from the bell itself: that would go to the whole team
     expect(sender.inAppNotification.mock.calls).toEqual([['org-1', 'Your free trial has ended', expect.stringContaining('https://app.example.test/plan')]]);
-    expect(sender.sendEmail.mock.calls).toEqual([['jo@bakery.test', 'Your free trial has ended', expect.stringContaining('href="https://app.example.test/plan"')]]);
+    expect(sender.sendEmail.mock.calls).toEqual([['jo@bakery.test', 'Your free trial has ended', expect.stringContaining('href="https://app.example.test/plan"'), 'top']]);
   });
 
   it('only uses the bell for a payment that failed', async () => {
     const { sender, notices } = setup();
-    await notices.changed('org-1', before('active'), { status: 'past_due' });
+    await notices.changed('org-1', before('active'), before('past_due'));
     expect(sender.inAppNotification).toHaveBeenCalledTimes(1);
     expect(sender.sendEmail).not.toHaveBeenCalled();
   });
@@ -70,7 +91,7 @@ describe('AutumnNotices', () => {
     for (const closure of ['closing', 'closed']) {
       const { repository, sender, notices } = setup();
       repository.closure.mockResolvedValue(closure);
-      await notices.changed('org-1', before('active'), { status: 'none' });
+      await notices.changed('org-1', before('active'), none);
       expect(sender.inAppNotification).not.toHaveBeenCalled();
       expect(sender.sendEmail).not.toHaveBeenCalled();
     }
@@ -79,14 +100,18 @@ describe('AutumnNotices', () => {
   it('never throws or waits long, and one failing doesn’t stop the other', async () => {
     const { sender, notices, warn } = setup();
     sender.inAppNotification.mockRejectedValueOnce(new Error('private detail'));
-    await notices.changed('org-1', before('active'), { status: 'none' });
+    await notices.changed('org-1', before('active'), none);
     expect(sender.sendEmail).toHaveBeenCalledTimes(1);
     vi.useFakeTimers();
     sender.sendEmail.mockReturnValueOnce(new Promise(() => undefined));
-    const waiting = notices.changed('org-1', before('active'), { status: 'none' });
+    const waiting = notices.changed('org-1', before('active'), none);
     await vi.advanceTimersByTimeAsync(5000);
     await expect(waiting).resolves.toBeUndefined();
     expect(warn.mock.calls.flat().join(' ')).not.toContain('private');
     expect(warn).toHaveBeenCalledTimes(2);
+    // the sender isn't connected, which it doesn't say itself
+    sender.sendEmail.mockResolvedValueOnce(undefined);
+    await notices.changed('org-1', before('active'), none);
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 });

@@ -81,10 +81,11 @@ const Button: FC<{
   </button>
 );
 
-// Only admins get the invoices, which say whether Standard was ever paid for.
-const whatEnded = ({ canManage, trialUsed, invoices }: AutumnPlan) =>
+// The invoices say whether Standard was ever paid for: only admins get them,
+// and the saved copy (billing away) has none.
+const whatEnded = ({ canManage, current, trialUsed, invoices }: AutumnPlan) =>
   invoices.some((i) => i.status === 'paid' && i.minor > 0) ? 'Your Standard plan has ended. '
-    : !trialUsed ? ''
+    : !trialUsed || !current ? ''
       : canManage ? 'Your free trial has ended. ' : 'Your free trial or plan has ended. ';
 
 type Action = 'start' | 'cancel' | 'resume' | 'billing';

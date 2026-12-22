@@ -83,8 +83,8 @@ goes behind the others.
 
 ## Telling owners
 
-`notices.ts`. When a save changes the plan's status in the local copy, whoever
-read Autumn first (a webhook, the check a minute after a trial or period ends,
+`notices.ts`. When a save changes the plan's status in the local copy, or takes it from
+its trial into its first paid month, whoever read Autumn first (a webhook, the check a minute after a trial or period ends,
 the daily check or the plan screen), the business is told once:
 
 | What happened | Bell | Our email | Stripe's email (go-live A6) |

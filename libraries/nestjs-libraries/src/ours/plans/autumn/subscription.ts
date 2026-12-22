@@ -264,7 +264,9 @@ export class AutumnSubscription {
     const plan = settledPlan(row, planState(customer, +readAt), readAt);
     await this.customers.keep(organizationId, plan, readAt);
     const view = this.view(organizationId, canManage, plan.status, plan);
-    view.trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
+    // this workspace's own trial: the list has others with the same sign-up address
+    view.trialUsed = customer.trials_used.some(
+      (t) => t.plan_id === STANDARD_PLAN_ID && (t.customer_id ?? organizationId) === organizationId);
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
     if (canManage && 'payment_methods' in customer) {

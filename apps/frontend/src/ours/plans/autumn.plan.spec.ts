@@ -239,10 +239,13 @@ describe('Autumn plan screen', () => {
       [{ invoices: [invoice(0)] }, 'Your free trial has ended.'],
       [{ invoices: [invoice(0), invoice(2900)] }, 'Your Standard plan has ended.'],
       [{ canManage: false }, 'Your free trial or plan has ended.'],
+      [{ current: false }, null],
     ] as const) {
       request.mockResolvedValueOnce(reply(plan({ status: 'none', ...overrides } as Partial<AutumnPlan>)));
       const { unmount } = mount();
-      expect(text(await screen.findByTestId('plan-none'))).toContain(words);
+      const said = text(await screen.findByTestId('plan-none'));
+      if (words) expect(said).toContain(words);
+      else expect(said).not.toContain('has ended');
       unmount();
     }
   });

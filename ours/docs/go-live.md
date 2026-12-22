@@ -116,14 +116,15 @@ afterwards, every charge failed with "No such product".
 6. In live Stripe, Settings, Billing, "Subscriptions and emails": turn on the
    email that reminds customers 7 days before a free trial ends, with its link
    to cancel, and check on the same page that the link is on. The terms promise
-   it. Turn on the emails about failed payments, payments that need the bank's
-   approval and cards about to expire too, and under "Customer emails" the one
-   about successful payments: our app only puts a note in the bell for those.
-   One yes from Calvin covers all of these. On the test side Stripe sends it only to the confirmed address of a team
+   it. On the test side Stripe sends it only to the confirmed address of a team
    member of the sandbox, and we haven't tried that, so the first real trial (D7)
-   is the first proof of it. Note whether finalised invoices are
-   sent as well: a trial starts with a £0 invoice, and a new customer shouldn't
-   get a second email about it.
+   is the first proof of it.
+   Turn on the emails about failed payments, payments that need the bank's
+   approval and cards about to expire too, and under "Customer emails" the one
+   about successful payments: our app emails nobody about those. Note whether
+   finalised invoices are sent as well: a trial starts with a £0 invoice, and a
+   new customer shouldn't get a second email about it. One yes from Calvin covers
+   all of this step.
 7. Leave the product and price made in live Stripe on 20/12/2026. Nothing sells
    them under Autumn. Archive them with the old path (step 9 of the move).
 

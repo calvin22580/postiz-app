@@ -4,11 +4,11 @@
 // plan ends. Emails about payments and cards come from Stripe, never from here.
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
-import { AutumnRepository, PlanBefore } from './autumn.repository';
-import type { AutumnPlanState } from './customers';
+import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
+import { trialOnlyMode } from '../plans.config';
+import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
 
 const EMAIL_TIMEOUT = 5000;
-const DAY = 24 * 60 * 60 * 1000;
 
 const planPage = () => `${(process.env.FRONTEND_URL || '').replace(/\/$/, '')}/plan`;
 
@@ -16,18 +16,16 @@ export type PlanNotice = { subject: string; lines: string[]; action: string; ema
 
 // What to say when the saved plan moves from one status to another, or null.
 // Things the owner did on the plan screen themselves need no note.
-export function planNotice(before: PlanBefore, plan: Pick<AutumnPlanState, 'status'>): PlanNotice | null {
+export function planNotice(before: PlanMoment, plan: PlanMoment): PlanNotice | null {
   if (plan.status === 'none' && before.status !== 'none') {
-    // a plan that went on past its trial has a later period end (weeks later)
-    const trial = !!before.trialEndsAt && (!before.periodEnd || +before.periodEnd < +before.trialEndsAt + DAY);
-    const subject = trial ? 'Your free trial has ended' : 'Your Standard plan has ended';
+    const subject = inTrialPeriod(before) ? 'Your free trial has ended' : 'Your Standard plan has ended';
     return {
       subject,
       lines: [
         `${subject}.`,
         'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
       ],
-      action: 'To carry on, choose Standard on Plan and usage:',
+      action: trialOnlyMode() ? 'See your plan on Plan and usage:' : 'To carry on, choose Standard on Plan and usage:',
       email: true,
     };
   }
@@ -39,7 +37,8 @@ export function planNotice(before: PlanBefore, plan: Pick<AutumnPlanState, 'stat
       email: false,
     };
   }
-  if (plan.status === 'active' && before.status === 'trialing') {
+  // once Stripe has moved it on to the first paid month, not at the trial's end
+  if (plan.status === 'active' && !inTrialPeriod(plan) && ['trialing', 'active'].includes(before.status) && inTrialPeriod(before)) {
     return {
       subject: 'Your Standard plan has started',
       lines: ['Your free trial has ended and your Standard plan has started.'],
@@ -54,11 +53,13 @@ export function planNotice(before: PlanBefore, plan: Pick<AutumnPlanState, 'stat
 export class AutumnNotices {
   private readonly logger = new Logger('AutumnNotices');
 
-  constructor(private repository: AutumnRepository, private notifications: NotificationService) {}
+  constructor(
+    private repository: AutumnRepository, private notifications: NotificationService, private emails: EmailService
+  ) {}
 
   // Never throws: the plan is already saved, and a webhook or the plan screen
   // may be waiting. Nothing is sent about a business that is closing or closed.
-  async changed(organizationId: string, before: PlanBefore, plan: Pick<AutumnPlanState, 'status'>) {
+  async changed(organizationId: string, before: PlanMoment, plan: PlanMoment) {
     const notice = planNotice(before, plan);
     if (!notice) return;
     try {
@@ -77,12 +78,14 @@ export class AutumnNotices {
       if (await this.repository.closure(organizationId)) return;
       const owner = await this.repository.owner(organizationId);
       if (!owner) return;
-      await Promise.race([
-        this.notifications.sendEmail(owner.email, notice.subject,
+      const queued = await Promise.race([
+        this.emails.sendEmail(owner.email, notice.subject,
           notice.lines.map((line) => `<p>${line}</p>`).join('') +
-            `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>`),
+            `<p>${notice.action} <a href="${planPage()}">${planPage()}</a></p>`, 'top'),
         new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT); }),
       ]);
+      // the sender isn't connected
+      if (!queued) this.logger.warn('Autumn notices: one email could not be queued.');
     } catch {
       this.logger.warn('Autumn notices: one email could not be queued.');
     } finally {
