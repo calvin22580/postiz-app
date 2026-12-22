@@ -139,9 +139,12 @@ export const CaptionCard: FC<{
   brandVersion: string | null;
   latestCopy: { current: CaptionCopy | null };
   onChanged: () => void | Promise<unknown>;
+  // QA R14-002: whether this card's editor holds words that aren't saved, so
+  // "Approve all" never schedules the saved wording over them
+  onUnsavedEdit?: (id: string, unsaved: boolean) => void;
 }> = ({
   caption, week, destination, canConnect, manualOnly = false, approvingAll = false,
-  brandVersion, latestCopy, onChanged,
+  brandVersion, latestCopy, onChanged, onUnsavedEdit,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -198,6 +201,13 @@ export const CaptionCard: FC<{
       setChangedWhileEditing(false);
     }
   }, [caption.status]);
+  // the editor shows words other than the saved post's
+  const unsavedEdit = mode === 'edit' && draft !== caption.text;
+  useEffect(() => {
+    if (!onUnsavedEdit) return;
+    onUnsavedEdit(caption.id, unsavedEdit);
+    return () => onUnsavedEdit(caption.id, false);
+  }, [onUnsavedEdit, caption.id, unsavedEdit]);
 
   // OURS (2026-12-15): Edit and Rewrite replace the activated button.
   // Keep keyboard users on this draft, unless they moved on during a save.

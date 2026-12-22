@@ -630,6 +630,95 @@ describe('CaptionsPage switched-business recovery vs transient retry', () => {
       expect(callsFor('/ours/captions')).toBe(2);
       expect(loadBrandKit).toHaveBeenCalledTimes(2);
     });
+
+    // QA R14-002: an open edit is never lost to "Approve all", which would
+    // schedule the last saved wording instead
+    const editFirst = (words: string) => {
+      const card = screen.getAllByTestId('caption-card')[0];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: words } });
+      return card;
+    };
+
+    it('holds "Approve all" while a post has an unsaved edit, and says to save or cancel it', async () => {
+      await open(() => jsonResponse({}));
+      // the confirmation was already open when the owner started typing
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      expect(screen.getByTestId('captions-approve-all-yes')).toBeTruthy();
+      const card = editFirst('Closed Friday for repairs');
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      const button = screen.getByTestId('captions-approve-all') as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(screen.getByTestId('captions-approve-all-unsaved').textContent).toBe(
+        'A post has changes you haven’t saved. Save or cancel your edit before approving all.'
+      );
+      fireEvent.click(button);
+      expect(screen.queryByTestId('captions-approve-all-yes')).toBeNull();
+      expect(request.mock.calls.some(([url]) => String(url).endsWith('/approve'))).toBe(false);
+      // the owner's words are still there
+      expect((within(card).getByTestId('caption-edit-text') as HTMLTextAreaElement).value).toBe('Closed Friday for repairs');
+      // cancelling the edit lets the batch go ahead
+      fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByTestId('captions-approve-all-unsaved')).toBeNull();
+      expect((screen.getByTestId('captions-approve-all') as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it('stops "Approve all" when an edit starts while it runs', async () => {
+      let settle!: (response: Response) => void;
+      await open((url) => {
+        if (url === '/ours/captions/c-1/approve') {
+          return new Promise<Response>((resolve) => { settle = resolve; }) as unknown as Response;
+        }
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      const card = screen.getAllByTestId('caption-card')[2];
+      fireEvent.click(within(card).getByTestId('caption-edit'));
+      fireEvent.change(within(card).getByTestId('caption-edit-text'), { target: { value: 'Closed Friday for repairs' } });
+      await act(async () => { settle(jsonResponse({})); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(callsFor('/ours/captions/c-2/approve')).toBe(0);
+      expect(callsFor('/ours/captions/c-3/approve')).toBe(0);
+      expect(screen.getByTestId('captions-approve-all-stopped-unsaved').textContent).toContain('Save or cancel your edit');
+      expect((within(screen.getAllByTestId('caption-card')[2]).getByTestId('caption-edit-text') as HTMLTextAreaElement).value)
+        .toBe('Closed Friday for repairs');
+    });
+
+    // QA R14-001: posts approved one by one after a failed "Approve all"
+    // leave the list of posts we couldn't schedule
+    it('drops a post from "We couldn’t schedule these posts" once it is approved', async () => {
+      let refuse = true;
+      const week = await open((url) => {
+        if (refuse) return jsonResponse({ message: '“Sandbox · dusk” is disabled, so this post wasn’t scheduled.' }, 400);
+        const post = week.captions.find((c) => url === `/ours/captions/${c.id}/approve`)!;
+        post.status = 'APPROVED';
+        post.calendar = { publishDate: post.scheduledFor, state: 'QUEUE', deleted: false, sandbox: true };
+        return jsonResponse({});
+      });
+      fireEvent.click(screen.getByTestId('captions-approve-all'));
+      await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      const failed = () => screen.getByTestId('captions-approve-all-result').textContent;
+      expect(failed()).toContain('Monday');
+      expect(failed()).toContain('Tuesday');
+      expect(failed()).toContain('Wednesday');
+      expect(failed()).toContain('couldn’t schedule these posts');
+      refuse = false;
+      await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(1);
+      expect(failed()).not.toContain('Monday');
+      expect(failed()).toContain('Tuesday');
+      expect(failed()).toContain('Wednesday');
+      for (const _ of [0, 1]) {
+        await act(async () => { fireEvent.click(screen.getAllByTestId('caption-approve')[0]); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+      }
+      expect(screen.getAllByTestId('caption-approved')).toHaveLength(3);
+      expect(failed()).not.toContain('couldn’t schedule');
+      expect(failed()).not.toContain('disabled');
+    });
   });
 
   const scheduled = (week: CaptionWeek, index: number) => {
