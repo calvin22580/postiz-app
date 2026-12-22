@@ -16,9 +16,9 @@ The live site bills through the old Stripe path in test mode
 |---|---|---|
 | 1 | The rehearsal's fixes are merged (checkout currency, dispute email) | Merged 21/12/2026 (PR 207), not deployed |
 | 2 | **A trial never charges by itself** (PR 213): it ends, and the owner chooses Standard and pays then. The terms, the sign-up form and the site already promise this, so their wording stays | Built, waiting for Calvin. **Must be merged before A2 and B0** (which push it to Autumn) and deployed with B3: a trial keeps the ending it started with |
-| 2a | **The other public wording is up to date** (below) | Being written. Published in D7, once sign-up is open |
+| 2a | **The other public wording is up to date** (below) | Being written. Published in D8, once sign-up is open |
 | 3 | The three trials that end by themselves behaved (see "Not proven") | To be read on 22/12/2026, the last after 23:02 London |
-| 4 | Calvin has answered the four questions below | Open |
+| 4 | Calvin has answered the four questions below | Question 2 answered 22/12/2026, the others open |
 | 5 | Live Stripe account "Kanosena" (`acct_1UmcEh4RsRca7lX4`) can take payments and pay out; statements say KANOSENA; the billing page cancels at period end with no plan switching | Checked 21/12/2026: ready |
 | 6 | No paid AI key is stored on the Worker (the gate refuses open sign-up with one) | Checked 21/12/2026: none |
 
@@ -32,22 +32,22 @@ and cancelling"; PR 213 names the real button, "Cancel plan".
 **Four questions for Calvin**
 
 1. **How many free trials may be open?** Six places in all, for good, and two are
-   used. Our own supervised sign-up (D6) takes another, so **three new customers
+   used. Our own supervised sign-up (D7) takes another, so **three new customers
    can sign up** and the next is turned away. The number is now a setting (PR
    210): more than six needs `OURS_PUBLIC_TRIAL_CAP` and
    `TRIAL_PLACES_CONFIRMED=<the same number>` on the deploy command.
-   Recommended: keep six for the first week, then raise it once D6, a live trial
+   Recommended: keep six for the first week, then raise it once D7, a live trial
    ending by itself and one real payment have been seen. Before raising it, give
    trials a sensible ceiling on posts: today a trial has Standard's, 1,000,000.
    Sign-up also needs a ceiling on code emails (`OURS_TRIAL_CODE_CAP`, a
    lifetime total; 1 used so far).
-2. **May new trials post to Facebook Pages from day one?** Today new trials are
-   held from Page posting. Under Autumn they are not. That is the expected
-   behaviour here, pending Calvin's answer and a supervised post on Kanosena's
-   own Page. There is no switch for it: a "no" needs a small code change before
-   sign-up opens. `stripe-rollout.md` ("The first-customer journey") says Page
-   posting stays off for every new business: true of the old path only.
-   Workspaces that already carry the hold keep it (one does). New sign-ups can
+2. **May new trials post to Facebook Pages from day one?** Answered on
+   22/12/2026: **yes, after one supervised test**, which is D5. Under Autumn new
+   trials are not held from Page posting, and no switch holds them: billing
+   through Autumn lifts the hold by itself. So sign-up stays closed until the
+   test has worked. `stripe-rollout.md` ("The first-customer journey") says Page
+   posting stays off for every new business: true of the old path only. A
+   workspace that already carries the hold keeps it (one does). New sign-ups can
    connect only Facebook, Instagram, Tumblr and Discord, before and after
    paying, so none can use X, which costs us per post
    (`trial.channel.service.ts`, checked 22/12/2026).
@@ -66,7 +66,7 @@ and cancelling"; PR 213 names the real button, "Cancel plan".
 - Sign in to Stripe and Autumn, and press Allow when a browser asks.
 - Paste the secret values. `wrangler secret put` asks for each one; nobody
   else should see them.
-- Approve items 2 and 2a, and answer the four questions.
+- Approve items 2 and 2a, and answer questions 1, 3 and 4.
 
 Everything else (pull requests, backups, deploys, checks) an agent does.
 
@@ -198,19 +198,28 @@ afterwards, every charge failed with "No such product".
    email, and the plan set to end. Then end that subscription in Stripe
    (Immediately, No refund), see Standard gone in Autumn, and close the review
    entry.
-5. **Open sign-up**: `OURS_PUBLIC_TRIALS=true`, `OURS_PUBLIC_TRIAL_CAP=6`
-   (six is the lowest the app and the gate accept; only a higher number is named
-   again on the command, question 1),
+5. **The supervised Facebook Page test, before sign-up opens.** One post to
+   Kanosena's own Page, from one of our own workspaces that has the Page
+   connected and has no hold (on 22/12/2026 two did), so it goes out the way a
+   new trial's will. The workspace needs a running plan. Calvin sees the exact
+   words and picture, and says go at the time. Schedule it a few minutes ahead in
+   Calendar, not "Post now", because that is what customers do. It has worked
+   when the post is on the Page once, with the right words and picture, and
+   Calendar shows it as published with a link that opens it. If not, **don't go on to step 6**: find the cause, and either fix it and
+   test again (a new go from Calvin), or hold Page posting for new trials with a
+   code change.
+6. **Open sign-up**, only once step 5 has worked: `OURS_PUBLIC_TRIALS=true`,
+   `OURS_PUBLIC_TRIAL_CAP=6` (six is the lowest the app and the gate accept; only
+   a higher number is named again on the command, question 1),
    `OURS_TRIAL_CODE_CAP`, then
    `FIRST_FIVE_CONFIRMED=true AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`.
    It must print `first-five+autumn-live-sales`.
-6. One supervised sign-up (it uses a place for good). Use an email address that
+7. One supervised sign-up (it uses a place for good). Use an email address that
    has never had a trial, not a `+tag` or dotted version of one that has: those
    count as the same address and get no trial. The trial starts, a
-   channel connects, a post goes out. If the answer to question 2 is yes, this
-   workspace makes the supervised post on Kanosena's own Page, with Calvin's
-   word for the post. If anything is wrong, close sign-up again.
-7. Publish item 2a's wording: merge it, run `node ours/site/build-pages.mjs`,
+   channel connects, a post goes out (a public post needs Calvin's word). If
+   anything is wrong, close sign-up again.
+8. Publish item 2a's wording: merge it, run `node ours/site/build-pages.mjs`,
    deploy kanosena.com and read the homepage.
 
 Watch daily for the first week:
@@ -243,7 +252,7 @@ Watch daily for the first week:
    Standard gone in Autumn.
 4. Merge the old `vars` by pull request. The same pull request undoes what was
    published: `"paidPlans": false` if D1 was done, and the old site wording if
-   D7 was, with the output of `node ours/site/build-pages.mjs`.
+   D8 was, with the output of `node ours/site/build-pages.mjs`.
 5. In one window, back to back: delete `AUTUMN_SECRET_KEY`,
    `OURS_AUTUMN_WEBHOOK_SECRET` and the Autumn lock (`OURS_AUTUMN_LOCK_TEST` in
    B, `OURS_AUTUMN_LOCK_LIVE` in C and D); store the Stripe **test** key and
@@ -302,8 +311,9 @@ proved:
   automated tests only.
 - **A real renewal** a month later. A renewal was only brought forward in
   Stripe's test mode.
-- **A Facebook Page post by a new trial under Autumn.** The hold's code was
-  checked on a local database; nothing was posted.
+- **A Facebook Page post under Autumn.** The hold's code was checked on a local
+  database; nothing was posted. D5 proves one from a workspace of ours, not from
+  a new sign-up.
 - **The gate on the Worker itself.** Every stage above was run through the gate
   on a copy of the settings on 21/12/2026 and accepted, with the secret names
   made up.
