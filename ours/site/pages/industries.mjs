@@ -137,7 +137,7 @@ export const industries = {
   accountants: {
     lead: 'We found no current UK survey we’d trust on how small businesses choose an accountant. So use posts to remind the clients you have, and to sound like a person to the people they send your way.',
     facts: [
-      ['November is when people look', 'UK Google searches for “accountant near me” are highest in November and stay above average from January to March.', ownSearches],
+      ['November is when people look', 'UK Google searches for “accountant near me” are highest in November, dip in December, then are above average from January to March.', ownSearches],
       ['A new group starts in April 2027', 'Sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year must use Making Tax Digital for Income Tax from 06/04/2027. Many will have questions.', ['When to sign up for Making Tax Digital (GOV.UK)', 'https://www.gov.uk/guidance/check-when-to-sign-up-for-making-tax-digital-for-income-tax']],
     ],
     plan: [
@@ -147,7 +147,7 @@ export const industries = {
     dates: [
       ['Self Assessment', '31/01/2027, a Sunday', 'Early January', 'File, pay, and what to do if you can’t pay'],
       ['Making Tax Digital, over £30,000', '06/04/2027', 'January', 'Who has to join and how to sign up'],
-      ['New tax year', '06/04/2027', 'Mid March', 'What to do before 5 April'],
+      ['New tax year', '06/04/2027', 'Mid March', 'What to do by 5 April'],
       ['Second payment on account', '31/07/2027', 'Early July', 'Who pays and how to ask to reduce it'],
       ['Looking for an accountant', 'November to January', 'Late October', 'What it costs and how to switch'],
     ],
@@ -166,7 +166,7 @@ export const industries = {
     facts: [
       ['Many adults feel anxious', 'In the Adult Oral Health Survey 2023 for England, 40% of adults with natural teeth had moderate or severe dental anxiety and another 15% had extreme anxiety.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
       ['People can’t always find NHS care', 'In the same survey, 39% of those who’d used private care said it was because they couldn’t find an NHS dentist. Say clearly which patients you’re taking.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
-      ['Cost affects what people choose', '30% said cost had influenced the type of dental care they chose, and 23% had delayed treatment because of it. Put your prices where people can see them.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
+      ['Cost affects what people choose', 'In the same survey of adults in England, 30% said cost had influenced the type of dental care they chose, and 23% had delayed treatment because of it. Put your prices where people can see them.', ['Adult Oral Health Survey 2023 (GOV.UK)', 'https://www.gov.uk/government/statistics/adult-oral-health-survey-2023/service-use-and-barriers-to-accessing-care']],
     ],
     plan: [
       ['Where', 'Start with Facebook for families and older patients. Add Instagram if you do cosmetic work or braces. Keep your hours and phone number right on Google too.'],
@@ -240,7 +240,7 @@ export const industries = {
       ['Spaces this week', '[Class] on [day] at [time] has [number] spaces. It suits [level]. It costs [total price], and you can book at [link]. Bring [items].', 'The class, with permission', 'Sunday evening', 'Real spaces only.'],
       ['Your first time', 'First time here? [Coach] will meet you at [place], show you round and stay with you for [time]. You don’t need to be fit to start.', 'The coach at the door', 'January and September', 'Only promise what always happens.'],
       ['A member’s story', '[First name] started in [month]. They wanted to [their goal]. Now they [what they can do, in their words]. Thank you for letting us share it.', 'Them training', 'Once a month', 'Get a written yes. Leave out weight and body changes.'],
-      ['What it costs', 'Membership is [total price] a month. The joining fee is [fee, or none] and you’re tied in for [length, or no time]. One class on its own is [price].', 'A simple price card', 'January', 'Always show the fee and the tie-in with the price.'],
+      ['What it costs', 'Membership is [monthly price] a month for [number] months, plus a [amount] joining fee. That’s [total price] in all. One class on its own is [price].', 'A simple price card', 'January', 'Keep the fee and the tie-in with the price. If there’s no tie-in, give the full cost of the first month.'],
       ['Meet your coach', '[First name] teaches [class] on [days]. They trained in [real qualification] and started because [true reason].', 'Them coaching', 'When someone joins', 'Check the qualifications.'],
       ['When it’s quiet', 'If you like space, come on [day] between [time] and [time]. That’s when it’s usually quietest.', 'The room at that time', 'Late January', 'Check your own entry data first.'],
     ],
@@ -304,7 +304,7 @@ export const industries = {
   },
 
   'photographers-and-weddings': {
-    lead: 'Couples start looking right after Christmas. Be ready with your free dates, your recent work and a post that shows who you are.',
+    lead: 'Couples start looking in January. Be ready with your free dates, your recent work and a post that shows who you are.',
     facts: [
       ['December is quiet, January isn’t', 'One wedding marketer looked at five years of UK Google Trends data. Searches rose from December to January every year for venues, photographers, dresses, hair and make-up, florists and cakes.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/']],
       ['The venue comes first', 'The same article says couples usually book the venue, then the photographer. Hair, make-up, flowers and cakes often come much later.', ['When couples are searching (Becky Lord)', 'https://beckylord.co.uk/wedding-businesses-when-are-couples-really-searching-for-you/']],
@@ -317,7 +317,7 @@ export const industries = {
     dates: [
       ['Newly engaged couples', 'January', '26 December', 'Dates left, how to book and who you are'],
       ['Family sessions', 'March', 'Mid February', 'Mother’s Day vouchers and spring dates'],
-      ['The second wave', 'August', 'Mid July', 'This summer’s weddings and next year’s dates'],
+      ['Venue searches rise again', 'August', 'Mid July', 'This summer’s weddings and next year’s dates'],
       ['Newborns', 'September', 'Early August', 'How early to book and how it works'],
       ['Christmas pictures', 'November', 'Early October', 'Last order dates for prints'],
     ],
@@ -332,7 +332,7 @@ export const industries = {
   },
 
   'bnbs-and-holiday-lets': {
-    lead: 'Most ideas for a holiday come from friends, family and searching online. Give past guests something to pass on, and post your gaps early enough to fill them.',
+    lead: 'Friends, family and searching online are the top sources of holiday ideas. Give past guests something to pass on, and post your gaps early enough to fill them.',
     facts: [
       ['Friends and family come first', 'ABTA asked 2,082 UK adults where they get holiday ideas. 42% said family and friends, 37% said searching online and 24% said social media. That covers all holidays, not only UK stays.', ['Holiday Habits 2026 to 2027 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say']],
       ['Dogs can bring bookings', 'Sykes says owners on its books who accept pets get 8 more bookings on average and earn 16% more. That’s one letting agency’s own figures. If you take dogs, say so.', ['Holiday Letting Outlook 2026 (Sykes Holiday Cottages)', 'https://www.sykescottages.co.uk/blog/wp-content/uploads/2026/04/PR-26-02-HolidayOutlookReportV5-2.pdf']],
@@ -351,11 +351,11 @@ export const industries = {
       ['Christmas and New Year', 'December 2027', 'September', 'Dates left and what’s included'],
     ],
     drafts: [
-      ['A gap to fill', '[Room or cottage] is free from [date] to [date]. It sleeps [number] and costs [total price] for [number] nights, with everything included. Book at [link].', 'The room today', 'Two to four weeks before', 'Give the full price. In Scotland, add the licence number, the most guests allowed and any energy rating you need.'],
+      ['A gap to fill', '[Room or cottage] is free from [date] to [date]. It sleeps [number] and costs [total price] for [number] nights, with everything included. Book at [link].', 'The room today', 'Two to four weeks before', 'Give the full price, with any visitor levy, and the energy rating if you have a certificate. In Scotland, add the licence number and the most guests allowed.'],
       ['What’s good this week', 'If you’re here this week: [true thing] and [true thing]. We went to [place] on [day] and [honest opinion].', 'Your own photo', 'Monday', 'Check it’s open.'],
-      ['Bringing the dog', 'Dogs are welcome in [rooms]. It costs [price], and we leave out [real items]. The best walk from the door is [route], about [time].', 'A dog guest, with permission', 'January', 'Say what isn’t allowed too.'],
+      ['Bringing the dog', 'Dogs are welcome in [rooms]. It costs [price], and we leave out [real items]. The best walk from the door is [route], about [time].', 'A dog guest, with permission', 'January', 'Say what isn’t allowed too. If it advertises a stay in Scotland, add your licence details.'],
       ['Who you’ll meet', 'We’re [names]. We took this place on in [year] because [true reason]. If you want to know about [topic], ask [name].', 'You, at the door', 'Twice a year', 'True facts only.'],
-      ['Been before?', 'If you stayed with us in [year], thank you. Since then we’ve [true change]. Past guests can have [real offer] until [date].', 'What has changed', 'February', 'It must be a real offer that really ends.'],
+      ['Been before?', 'If you stayed with us in [year], thank you. Since then we’ve [true change]. Past guests can have [real offer] until [date].', 'What has changed', 'February', 'It must be a real offer that really ends. In Scotland, add your licence details.'],
       ['Getting in and around', 'There are [number] steps to the front door, and the bathroom has [detail]. Parking is [detail]. If you’re not sure it’ll suit you, call [number].', 'The entrance', 'Any week', 'Measure and count it yourself first.'],
     ],
   },

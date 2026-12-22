@@ -659,8 +659,8 @@ export const trades = [
     rules: [
       {
         h: 'Show your licence number',
-        p: 'In England you need a council licence to board dogs in your home as a business. The licence holder’s name and licence number must be clearly shown on any website you use for it. We suggest putting them on your social pages too. Other nations have their own rules.',
-        src: ['Home boarding for dogs (GOV.UK)', 'https://www.gov.uk/government/publications/animal-activities-licensing-guidance-for-local-authorities/home-boarding-for-dogs-licensing-statutory-guidance-for-local-authorities'],
+        p: 'In England most businesses that board dogs, at home or in kennels, or look after them by day need a council licence. The licence holder’s name and licence number must be clearly shown on any website you use for it. We suggest putting them on your social pages too. Other nations have their own rules.',
+        src: ['Licensing guidance for animal activities (GOV.UK)', 'https://www.gov.uk/government/publications/animal-activities-licensing-guidance-for-local-authorities/dog-kennel-boarding-licensing-statutory-guidance-for-local-authorities'],
       },
       {
         h: 'Never show an animal in distress',
@@ -717,7 +717,7 @@ export const trades = [
       ['January', 'Newly engaged couples start planning.'],
       ['February and March', 'Mothering Sunday vouchers and spring family sessions.'],
       ['May to September', 'Wedding season. Save pictures for the winter.'],
-      ['August', 'A second wave of couples starts looking.'],
+      ['August', 'Searches for wedding venues rise again. Share this summer’s weddings.'],
       ['October and November', 'Christmas portraits and last dates for prints.'],
     ],
     rules: [
@@ -764,7 +764,7 @@ export const trades = [
     slug: 'bnbs-and-holiday-lets',
     checked: '22/12/2026',
     name: 'B&Bs and holiday lets',
-    short: 'Gaps to fill, past guests and what adverts must show in Scotland.',
+    short: 'Gaps to fill, past guests and what your adverts must show.',
     title: 'Social media for B&Bs and holiday lets | Kanosena',
     description:
       'Plan a week of social posts for your UK B&B, guest house or holiday let. See when guests start looking in 2027, posts to fill in and the rules to know.',
@@ -796,13 +796,18 @@ export const trades = [
         src: ['Short-term lets licensing: guidance for hosts (Scottish Government)', 'https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/5/'],
       },
       {
-        h: 'Include the cleaning fee',
-        p: 'If guests can’t avoid a charge, it belongs in the price you show.',
+        h: 'Got an energy certificate? Show the rating',
+        p: 'In England and Wales, some holiday lets need an energy performance certificate. If yours has one, adverts must show the rating, and adverts online count.',
+        src: ['Energy performance certificates guide (GOV.UK)', 'https://www.gov.uk/government/publications/energy-performance-certificates-for-the-construction-sale-and-let-of-dwellings/a-guide-to-energy-performance-certificates-for-the-marketing-sale-and-let-of-dwellings'],
+      },
+      {
+        h: 'Include cleaning fees and visitor levies',
+        p: 'If guests can’t avoid a charge, it belongs in the price you show. Some councils, Edinburgh included, now have a visitor levy, and more start in 2027.',
         src: ['Clear and accurate prices (CMA)', 'https://www.gov.uk/government/publications/price-transparency-cma209/providing-clear-and-accurate-information-about-prices-summary'],
       },
       {
-        h: 'Only show ratings you still hold',
-        p: 'Take old stars, awards and logos off your page and pictures once they run out.',
+        h: 'Only show logos you’re entitled to',
+        p: 'Take membership logos off your page and pictures once a membership ends. We’d do the same with old stars and awards.',
         src: ['Membership logos and claims of approval (Business Companion)', 'https://businesscompanion.info/en/quick-guides/fair-trading/membership-logos-and-claims-of-approval'],
       },
       {
