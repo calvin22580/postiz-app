@@ -445,8 +445,9 @@ A pretend channel for testing and demos without platform approvals.
 ## More platforms (hidden until approved)
 
 Upstream's YouTube and Pinterest channels are ready to switch on, each still
-in `HIDDEN_PROVIDERS`. Bluesky is switched on (19/12/2026). WordPress, DEV and
-Listmonk need no approval and are ready too. These are swapped for ours by one
+in `HIDDEN_PROVIDERS`. Bluesky is switched on (19/12/2026), and WordPress and
+Listmonk since 21/12/2026; none of them needs an approval. DEV is ready and
+waits for a first checked article. These are swapped for ours by one
 marked line each in `integration.manager.ts`:
 
 - `ours/youtube/youtube.provider.ts`: asks Google for three scopes only
