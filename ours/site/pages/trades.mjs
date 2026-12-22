@@ -39,7 +39,7 @@ export const trades = [
     year: [
       ['January', 'Veganuary and Dry January: good months for plant-based dishes and alcohol-free drinks. Burns Night (25 January) matters most in Scotland.'],
       ['February and March', 'Valentine’s Day (14 February), Pancake Day (Shrove Tuesday), and the Six Nations for pubs that show the rugby.'],
-      ['March or April', 'Mothering Sunday falls three weeks before Easter Sunday, and tables go quickly. Start reminding people two or three weeks ahead.'],
+      ['March or April', 'Mothering Sunday falls three weeks before Easter Sunday, and tables go quickly. Start about a month ahead.'],
       ['May to August', 'Bank holiday weekends, outdoor seating, Father’s Day (the third Sunday in June) and the school holidays.'],
       ['September to November', 'Christmas party bookings start early. Halloween and Bonfire Night (5 November) suit themed menus and events.'],
       ['December', 'Opening hours over Christmas and New Year, gift vouchers, and last-minute tables.'],
@@ -227,7 +227,7 @@ export const trades = [
       'Give a new listing room in the calendar alongside local news and advice for landlords. Check the details again before a scheduled property post goes out.',
     ideasIntro: 'Posts that show sellers and landlords how well you know the area.',
     ideas: [
-      ['New listings and price changes', 'Include the price or rent, the council tax band and the tenure, so the post works as a proper listing.'],
+      ['New listings and price changes', 'Include the price or rent, EPC rating, council tax band and tenure, so the post works as a proper listing.'],
       ['Sold and let agreed', 'A simple “sold” or “let agreed” post shows you are busy. Never share buyers’ or tenants’ details.'],
       ['Local area guides', 'Schools, parks, transport, the high street. Help people picture living there.'],
       ['Market updates', 'Plain-English updates on what is happening locally, using figures you can source.'],
@@ -249,8 +249,13 @@ export const trades = [
         src: ['Unfair commercial practices guidance, CMA207 (CMA)', 'https://assets.publishing.service.gov.uk/media/691b9bd821ef5aaa6543ee6f/Unfair_commercial_practices_CMA207_18_Nov_2025__2_.pdf'],
       },
       {
+        h: 'Give the EPC rating',
+        p: 'In England and Wales, adverts to sell or let a home must show its energy rating, and leaving it out can mean a £200 fine for each advert. The guide counts the internet, so include it in posts. In Scotland, adverts to let need the rating and the landlord’s registration number.',
+        src: ['Energy performance certificates guide (GOV.UK)', 'https://www.gov.uk/government/publications/energy-performance-certificates-for-the-construction-sale-and-let-of-dwellings/a-guide-to-energy-performance-certificates-for-the-marketing-sale-and-let-of-dwellings'],
+      },
+      {
         h: 'In England, advertise one rent',
-        p: 'A written rental advert must give one specific rent, and that includes social media posts and messages. You can’t give a range, invite higher offers or accept more than the advertised rent. Fines go up to £7,000 for a first offence.',
+        p: 'A written rental advert must give one specific rent, and that includes social media posts and messages. You can’t give a range, invite higher offers or accept more than the advertised rent. Fines go up to £7,000 for a first breach.',
         src: ['Rental bidding guide (GOV.UK)', 'https://www.gov.uk/guidance/renting-out-your-property-guidance-for-landlords-and-letting-agents/rental-bidding-a-guide-for-landlords'],
       },
       {
@@ -270,7 +275,7 @@ export const trades = [
     example: {
       label: 'Example estate agency',
       cards: [
-        { day: 0, time: '08:30', channel: 'facebook', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, council tax band C, freehold. Full details and viewings on our website.', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
+        { day: 0, time: '08:30', channel: 'facebook', kick: 'Just listed', big: '3-bed semi near the station', cp: 'Just listed: a three-bedroom semi-detached house close to the station. £325,000, freehold, EPC rating C, council tax band C. Full details and viewings on our website.', art: { bg: '#1C2B4A', fg: '#F7F5F0', acc: '#C9A45C', font: 'Georgia,"Times New Roman",serif', italic: true } },
         { day: 2, time: '12:00', channel: 'facebook', kick: 'For landlords', big: 'One rent, no bidding', cp: 'Letting a home in England? Your advert must give one rent, and you can’t accept more than that. There’s a plain-English guide for landlords on our website, and we are happy to talk it through.', art: { bg: '#F7F5F0', fg: '#1C2B4A', acc: '#735520', font: 'Georgia,"Times New Roman",serif', italic: true } },
         { day: 4, time: '17:30', channel: 'instagram', kick: 'Thinking of moving?', big: 'Book a free valuation', cp: 'Thinking about a move in the new year? Book a free valuation and we will tell you what your home could sell for.', art: { bg: '#C9A45C', fg: '#1C2B4A', acc: '#1C2B4A', font: 'Georgia,"Times New Roman",serif', italic: true } },
       ],

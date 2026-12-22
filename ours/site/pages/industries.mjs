@@ -22,7 +22,7 @@ export const industries = {
   'restaurants-and-cafes': {
     lead: 'Posts rarely choose the restaurant for someone. They remind people who already like you, and fill the days they’d otherwise forget.',
     facts: [
-      ['Most people go where they’ve been before', 'In a 2026 survey of 29,190 UK guests, 42% chose a place from past experience and 33% from a recommendation. Only 4% named social media as the reason.', ['Hospitality social media figures (Joli, from 125 Data & Insights)', 'https://joliapp.com/resources/hospitality-social-media-stats/']],
+      ['Past visits matter most', 'In a 2026 survey of 29,190 UK guests, 42% chose a place from past experience and 33% from a recommendation. Only 4% named social media as the reason.', ['Hospitality social media figures (Joli, from 125 Data & Insights)', 'https://joliapp.com/resources/hospitality-social-media-stats/']],
       ['But they do look you up', 'In an August 2025 survey of 755 people in Britain, 32% used social media to learn about a venue and 27% used Google Maps.', ['Consumer habits study (CGA by NIQ)', 'https://nielseniq.com/global/en/news-center/2025/cga-reputation-study-reveals-ai-and-economic-pressures-driving-new-uk-consumer-habits-in-hospitality/']],
       ['Friends’ posts help', 'In the same August 2025 survey, 58% said they’d be more likely to visit a place if friends posted about it. Give people something worth photographing, and thank them when they share it.', ['Consumer habits study (CGA by NIQ)', 'https://nielseniq.com/global/en/news-center/2025/cga-reputation-study-reveals-ai-and-economic-pressures-driving-new-uk-consumer-habits-in-hospitality/']],
     ],
@@ -50,8 +50,8 @@ export const industries = {
   'hair-and-beauty-salons': {
     lead: 'People ask friends, then check your prices, your location and your work. Show real results, then use your posts to fill gaps in the diary.',
     facts: [
-      ['Price, location and word of mouth', 'In a 2025 survey of 716 salon guests in the UK and Ireland, price and location were the top reasons for choosing a new salon, and 61% rely on word of mouth. Make all three easy to find.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
-      ['Lots of people book late', 'Treatwell’s own figures for 2025 to 2026 say 47% of its appointments are booked within 24 hours and 52% outside normal working hours. A gap tomorrow is worth a post today.', ['Booking trends 2026 (Treatwell, in Professional Beauty)', 'https://professionalbeauty.co.uk/beauty-booking-trends-appointments-booked-within-24-hours']],
+      ['Price, location and word of mouth', 'In a 2025 survey of 716 salon guests in the UK and Ireland, price and location were the top reasons for choosing a new salon, and 61% rely on word of mouth. Make your prices and location easy to find.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
+      ['Lots of people book late', 'Treatwell’s own figures for 2025 to 2026 say 47% of its appointments are booked within 24 hours and 52% outside normal working hours. It doesn’t say whether that’s the UK only. A gap tomorrow is still worth a post today.', ['Booking trends 2026 (Treatwell, in Professional Beauty)', 'https://professionalbeauty.co.uk/beauty-booking-trends-appointments-booked-within-24-hours']],
       ['The second visit is the hard one', 'The same 2025 survey report puts new client retention at 29%. Aftercare tips and a reminder give people a reason to come back.', ['Client survey (Phorest, in Hairdressers Journal)', 'https://hji.co.uk/phorest-consumer-survey-results-2025-future-salon-success']],
     ],
     plan: [
@@ -69,14 +69,14 @@ export const industries = {
       ['One result, explained', '[First name] wanted [what they asked for]. We did [service] over [time]. It will need [upkeep] in about [number] weeks. To talk about yours, book a consultation at [link].', 'Before and after, in the same light and from the same angle', 'Tuesday to Thursday', 'Get written permission. Don’t use filters.'],
       ['A gap this week', '[Stylist] has a gap on [day] at [time], enough for [service]. Book at [link] or message us.', 'The chair, or a recent result', 'Sunday evening, then the day before', 'Take it down when it goes.'],
       ['Make it last', 'If you’ve just had [service], here’s how to keep it looking good: [tip one], [tip two]. Ask us if you’re unsure.', 'The product or the technique', 'The week after a busy spell', 'Use tips your team really gives, with no medical claims.'],
-      ['How long it really takes', 'A [service] here usually takes [time] and starts from [total price]. Longer or thicker hair may need more. We’ll always tell you before we start.', 'Mid-appointment, with permission', 'Any week', 'Your “from” price must be one people really pay, with any VAT included.'],
+      ['How long it really takes', 'A [service] here usually takes [time] and starts from [total price]. Longer or thicker hair may need more. We’ll always tell you before we start.', 'Mid-appointment, with permission', 'Any week', 'Your “from” price must be one people really pay, with any VAT included. Only promise to tell people first if you always do.'],
       ['Meet the stylist', '[First name] works [days] and loves doing [type of work]. Trained in [real training]. Book with them at [link].', 'Them at work', 'When someone joins, then twice a year', 'Check the training and the spelling with them.'],
       ['First visit', 'Never been in? You’ll be met by [name], we’ll talk through what you want, and nothing starts until you’ve agreed the price. Parking is [where].', 'The front door and reception', 'Once a month', 'Only promise what always happens.'],
     ],
   },
 
   tradespeople: {
-    lead: 'Most work still comes from being recommended. Your posts help people see that you’re real, local and tidy when they check you out.',
+    lead: 'A recommendation is still the most common way people find a trader. Your posts help people see that you’re real, local and tidy when they check you out.',
     facts: [
       ['Recommendations come first', 'Citizens Advice asked 3,438 people who had used a trader. 36% were referred by someone they knew, 27% went back to a trader they’d used before and 11% found one on social media.', ['Home repairs report 2026 (Citizens Advice)', 'https://assets.ctfassets.net/mfz4nbgura3g/2WtMrQD2Ys1imNe2OnsHBS/230d28ee70c9240be911fcd39411db25/Built_to_fail__How_the_home_repairs_market_is_failing_consumers_FINAL.pdf']],
       ['Trust is what people struggle with', 'In the same research, 55% found it difficult to find a trader they trusted to do good work, and only 10% had checked qualifications. Make yours easy to check.', ['Home repairs report 2026 (Citizens Advice)', 'https://assets.ctfassets.net/mfz4nbgura3g/2WtMrQD2Ys1imNe2OnsHBS/230d28ee70c9240be911fcd39411db25/Built_to_fail__How_the_home_repairs_market_is_failing_consumers_FINAL.pdf']],
@@ -95,10 +95,10 @@ export const industries = {
     ],
     drafts: [
       ['A finished job', 'Finished in [town] this week: [job]. The problem was [problem]. We [what you did], and it took [days]. If you have something similar, send a photo to [number].', 'A wide shot in daylight, once it’s tidy', 'The day you finish', 'Ask the customer. Name the town, never the street.'],
-      ['Before and after', 'Before: [what was wrong]. After: [what’s there now]. The part you can’t see is [hidden work], and it’s what makes it last.', 'The same spot, before and after', 'Any week', 'Use your own photos of the same job.'],
+      ['Before and after', 'Before: [what was wrong]. After: [what’s there now]. The part you can’t see is [hidden work], which we did because [real reason].', 'The same spot, before and after', 'Any week', 'Use your own photos of the same job.'],
       ['Seasonal reminder', '[Month] is a good time to get your [boiler, gutters or roof] checked, before [reason]. We have [number] slots in [week]. Call [number].', 'You doing that check', 'Two to four weeks before the rush', 'Give real slots, and don’t scare people.'],
       ['How to check us', 'Before you let anyone in, check them. We’re registered with [body], number [number], and insured for [amount]. You can look us up at [link].', 'Your ID card, showing only what you’re happy to share', 'Every couple of months', 'It must be current on the day you post.'],
-      ['What affects the price', 'People ask what a [job] costs. It depends on [thing one], [thing two] and [thing three]. We visit, measure and write it down before you decide.', 'Measuring up', 'Any week', 'Only call the visit free if it always is.'],
+      ['What affects the price', 'People ask what a [job] costs. It depends on [thing one], [thing two] and [thing three]. We visit, measure and write it down before you decide.', 'Measuring up', 'Any week', 'Only say this if you always do it, and only call the visit free if it always is.'],
       ['Working near you', 'We’re in [area] on [days] this week. If you’ve been meaning to get [job] looked at, we can call in while we’re nearby.', 'The van, with the number plate hidden', 'Monday', 'Don’t name the street or show a customer’s home.'],
     ],
   },
@@ -121,9 +121,9 @@ export const industries = {
       ['Quieter weeks', 'November and December', 'October', 'Plans for January, and thanks to past clients'],
     ],
     drafts: [
-      ['Sold near you', 'Sold in [area]: a [number]-bedroom [type]. It had [number] viewings in [time]. If you’re wondering what yours might fetch, we’ll come and look: [link].', 'The outside of the home, with permission', 'When contracts exchange', 'Don’t reveal the price or the owners without their agreement.'],
-      ['New on the market', 'New in [area]: [number] bedrooms, [best true feature], [price], [tenure]. Viewings from [date]. Details at [link].', 'The best room', 'Thursday', 'Price, tenure and any lease costs must match the listing.'],
-      ['To let', 'To let in [area]: [number]-bedroom [type], [one rent] a month, free from [date]. Deposit [amount]. Book a viewing at [link].', 'The living space', 'When it’s listed', 'In England, give one rent, never a range or “offers over”.'],
+      ['Sold near you', 'Sold in [area]: a [number]-bedroom [type]. It had [number] viewings in [time]. If you’re wondering what yours might fetch, we’ll come and look: [link].', 'The outside of the home, with permission', 'Once the sale is legally binding', 'Don’t reveal the price or the owners without their agreement.'],
+      ['New on the market', 'New in [area]: [number] bedrooms, [best true feature]. [Price], [tenure], [any lease costs], EPC rating [rating], council tax band [band]. Viewings from [date]. Details at [link].', 'The best room', 'Thursday', 'Every detail must match the listing.'],
+      ['To let', 'To let in [area]: [number]-bedroom [type], [one rent] a month, free from [date]. Deposit [amount], EPC rating [rating], council tax band [band]. Book a viewing at [link].', 'The living space', 'When it’s listed', 'In England, give one rent, never a range or “offers over”. In Scotland, add the landlord and letting agent registration numbers.'],
       ['Living in the area', 'Three things people like about [area]: [true thing], [true thing] and [true thing]. The station is [number] minutes’ walk from [place].', 'A street or a park', 'Any week', 'Time the walk yourself. Avoid saying who an area suits.'],
       ['A seller asked us', '“[Real question]” The short answer is [answer]. Every sale is different, so ask us about yours: [contact].', 'The person answering', 'Any week', 'Leave out names, and don’t give legal or tax advice.'],
       ['Before a valuation', 'Having your home valued? Have these ready: [boiler dates], [lease details], [planning papers]. It helps us, or anyone, give you a fair figure.', 'Papers on a table', 'January and March', 'Keep it useful whichever agent they choose.'],
@@ -153,7 +153,7 @@ export function industrySections(slug, esc) {
       <ul class="helps plan">
         ${page.plan.map(([h, p]) => `<li><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('\n        ')}
       </ul>
-      <p class="fine">Sources checked on ${INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>). We found no UK study that shows which posts bring in the most bookings, so keep a note of what works for you.</p>
+      <p class="fine">Sources checked on ${INDUSTRIES_CHECKED}. Where and how often to post are our suggestions. Facebook, counted with Messenger, reaches 94% of UK adults online (<a href="${ofcom[1]}">${esc(ofcom[0])}</a>). We found no UK study that shows which posts bring in the most bookings, so keep a note of what works for you.</p>
     </div>
   </section>
 

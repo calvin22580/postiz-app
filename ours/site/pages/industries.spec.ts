@@ -34,6 +34,12 @@ it.each(slugs)('leaves every fact in a draft on %s for the owner', (slug) => {
   for (const draft of page(slug).querySelectorAll('#fill-in .example-post')) expect(draft.querySelector('mark')).toBeTruthy();
 });
 
+it('asks for the energy rating in every advert for a home', () => {
+  const adverts = industries['estate-agents'].drafts.filter(([heading]) => ['New on the market', 'To let'].includes(heading));
+  expect(adverts).toHaveLength(2);
+  for (const [heading, text] of adverts) expect(text, heading).toContain('EPC rating [rating]');
+});
+
 it.each(slugs)('keeps our price and trial out of the new sections on %s', (slug) => {
   const text = ['#customers', '#start', '#fill-in'].map((id) => page(slug).querySelector(id)!.textContent).join(' ');
   expect(text).not.toMatch(/£29|free trial|14.day|Kanosena|Postiz/i);
