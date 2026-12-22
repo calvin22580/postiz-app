@@ -43,7 +43,8 @@ These are the public links used in the release packages. Verify them on the publ
 | Field | Proposed value |
 | --- | --- |
 | Name | Kanosena |
-| Publisher | Steady Lamp Ltd |
+| Publisher | OpenAI: Kanosena, exactly as its business check recorded it on 22/12/2026. OpenAI [takes the directory name from that check](https://developers.openai.com/plugins/deploy/submission) and has [refused listings](https://community.openai.com/t/understanding-the-rejecting-conditions-on-a-chatgpt-app-clarification-needed-on-rejection-feedback/1380927) with any other developer name. |
+| Company | Steady Lamp Ltd, trading as Kanosena. The public website, privacy policy and terms name both. |
 | Website | https://kanosena.com |
 | Documentation | Claude: https://kanosena.com/ai-assistants/claude/ (set-up steps and troubleshooting). OpenAI: https://kanosena.com/ai-assistants/chatgpt/ |
 | Support | support@kanosena.com |

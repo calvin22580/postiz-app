@@ -149,6 +149,7 @@ for (const [scenario, file, mutate] of [
     manifest,
     (value) => (value.interface.privacyPolicyURL = value.interface.termsOfServiceURL),
   ],
+  ['company name in place of the verified name', manifest, (value) => (value.interface.developerName = 'Steady Lamp Ltd')],
   ['wrong author site', manifest, (value) => (value.author.url += 'other/')],
   [
     'wrong review tool',

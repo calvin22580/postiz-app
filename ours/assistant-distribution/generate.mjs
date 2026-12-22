@@ -16,8 +16,10 @@ const version = '0.1.6'; // Package version, independent of the MCP server and p
 const url = 'https://app.kanosena.com/api/connector';
 const remote = { type: 'streamable-http', url };
 const schema = 'https://agent-plugins.org/schemas/1.0.0/';
+// The business name OpenAI verified. It refuses a listing whose developer name
+// differs. Kanosena is a trading name of Steady Lamp Ltd.
 const author = {
-  name: 'Steady Lamp Ltd',
+  name: 'Kanosena',
   email: 'support@kanosena.com',
   url: 'https://kanosena.com/',
 };

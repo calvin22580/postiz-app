@@ -30,7 +30,7 @@ const privacy = 'https://kanosena.com/privacy/';
 const terms = 'https://kanosena.com/terms/';
 const logo = 'https://kanosena.com/logo-512.png';
 const author = {
-  name: 'Steady Lamp Ltd',
+  name: 'Kanosena',
   email: 'support@kanosena.com',
   url: 'https://kanosena.com/',
 };
