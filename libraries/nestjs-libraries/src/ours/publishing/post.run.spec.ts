@@ -12,8 +12,8 @@ const getHandle = vi.fn();
 const temporal = { client: { getRawClient: () => ({ workflow: { getHandle, list, signalWithStart } }) } } as any;
 const getPostState = vi.fn();
 const clearSends = vi.fn();
-const isSending = vi.fn();
-const posts = { getPostState, clearSends, isSending };
+const canEndRuns = vi.fn();
+const posts = { getPostState, clearSends, canEndRuns };
 let id = 0;
 const run = () => ({ taskQueue: 'facebook', postId: 'post' + ++id, organizationId: 'org' });
 const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60 * 1000);
@@ -27,6 +27,7 @@ beforeEach(() => {
   list.mockReturnValue([]);
   describeRun.mockRejectedValue(new WorkflowNotFoundError('none', 'post', undefined));
   getPostState.mockResolvedValue({ state: 'QUEUE' });
+  canEndRuns.mockResolvedValue(true);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -74,12 +75,12 @@ it('keeps one timer for a post saved twice, and stops after about an hour', asyn
 });
 
 it('lets a run that is sending the post finish first', async () => {
-  isSending.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('database unavailable')).mockResolvedValue(false);
+  canEndRuns.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('database unavailable'));
   describeRun.mockResolvedValue({ type: 'postWorkflowV113', status: { name: 'RUNNING' } });
   const post = run();
   keepStarting(temporal, posts, post, true);
   await minutes(0.8);
-  expect(isSending.mock.calls).toEqual([['org', post.postId], ['org', post.postId]]);
+  expect(canEndRuns.mock.calls).toEqual([['org', post.postId], ['org', post.postId]]);
   expect(terminate).not.toHaveBeenCalled();
   await minutes(60);
   expect(terminate).toHaveBeenCalledTimes(1);

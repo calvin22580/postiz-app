@@ -394,12 +394,16 @@ describe('the hourly search', () => {
     Object.assign((activities as any)._postService, { searchForMissingThreeHoursPosts: async () => [root] });
     Object.assign(activities, { _temporalService: { client: { getRawClient: () => ({ workflow }) } } });
     db.post.findMany = async () => [];
-    db.sends.push({ workflowId: 'post_root_old', rootId: 'root', postId: 'root', organizationId: 'org', state: 'PROCESSING', updatedAt: new Date() });
+    db.sends.push({ workflowId: 'post_root_old', rootId: 'root', postId: 'root', organizationId: 'org', state: 'PROCESSING', updatedAt: new Date(NOW + 1) });
     activity.info = { attempt: 1 };
     await activities.searchForMissingThreeHoursPosts();
     expect(terminate).not.toHaveBeenCalled();
     expect(signalWithStart).not.toHaveBeenCalled();
+    // just sent, and not marked yet
     db.sends[0].state = 'SENT';
+    await activities.searchForMissingThreeHoursPosts();
+    expect(terminate).not.toHaveBeenCalled();
+    root.updatedAt = new Date(Date.now() + 1000); // saved again
     await activities.searchForMissingThreeHoursPosts();
     expect(terminate).toHaveBeenCalledTimes(1);
     expect(signalWithStart).toHaveBeenCalledTimes(1);

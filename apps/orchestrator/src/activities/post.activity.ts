@@ -6,7 +6,7 @@ import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { holdBackForgotten, keepSearching, leaveUnsent, skipBadPost, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
 import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
-import { isSending, recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { canEndRuns, recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent
 import { endRepeats } from '@gitroom/nestjs-libraries/ours/publishing/post.run'; // OURS (2026-12-22): one series per repeating post
 import { POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): our workflow for new runs
@@ -142,7 +142,7 @@ export class PostActivity {
         continue;
       }
 
-      if (post.intervalInDays && await isSending(this.publishDb, post.organizationId, post.id)) continue; // OURS (2026-12-22): its old series is sending it now, so the next search looks again
+      if (post.intervalInDays && !await canEndRuns(this.publishDb, post.organizationId, post.id)) continue; // OURS (2026-12-22): its old series is sending it, or just did
       if (post.intervalInDays) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
       await this._temporalService.client
         .getRawClient()

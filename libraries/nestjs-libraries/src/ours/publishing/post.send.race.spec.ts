@@ -14,7 +14,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { assertChangeable } from './calendar.intent';
-import { asOneStep, clearSends, currentSend, sendOnce } from './post.send';
+import { asOneStep, canEndRuns, clearSends, currentSend, sendOnce } from './post.send';
 
 const socket = process.env.OURS_CALENDAR_TEST_SOCKET;
 const DAY = 24 * 60 * 60 * 1000;
@@ -161,6 +161,27 @@ describe.skipIf(!socket)('a change while the post is due', () => {
     await expect(change()).rejects.toMatchObject({ response: { postSending: true } });
     expect(publish).toHaveBeenCalledTimes(1);
     expect(await calendar.post.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: 'QUEUE', deletedAt: null });
+  });
+
+  it('is not sent by an old series once that may be ended, however close the two come', async () => {
+    const seen = [];
+    for (let round = 0; round < 20; round++) {
+      activity.info = { workflowExecution: { workflowId: `post_${id}_${round}`, runId: 'old' }, workflowType: 'postWorkflowV113' };
+      let ended: Promise<boolean>;
+      const sent = await sendOnce(
+        worker, { identifier: 'example', sending: { publishes: () => true } }, organizationId, 'post', { id, group: 'group' },
+        async () => {
+          if (round % 2) ended = canEndRuns(calendar, organizationId, id);
+          const claim = currentSend()!.claim();
+          if (!(round % 2)) ended = canEndRuns(calendar, organizationId, id);
+          await claim;
+          return [{ id, postId: 'live', releaseURL: '', status: 'success' }];
+        }
+      ).then(() => true, () => false);
+      seen.push([sent, await ended!]);
+      await calendar.oursPostSend.deleteMany({ where: { organizationId } });
+    }
+    for (const [sent, ended] of seen) expect(sent).toBe(!ended);
   });
 
   it('is sent by one of two runs that start together', async () => {

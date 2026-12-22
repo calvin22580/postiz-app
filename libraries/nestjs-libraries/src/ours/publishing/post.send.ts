@@ -376,10 +376,26 @@ export async function asOneStep<T>(
   }
 }
 
-// A run is sending the post right now.
-export const isSending = async (db: SendStore, organizationId: string, rootId: string) => !!await db.oursPostSend.findFirst({
-  where: { organizationId, rootId, state: { in: OPEN }, updatedAt: { gt: new Date(Date.now() - IN_PROGRESS_MS) } }, select: { id: true },
-});
+// Asked before a queued post's older runs are ended. False while one of them
+// is sending it, or has just sent it and the post isn't marked yet: a send from
+// before the owner's last save doesn't count.
+// A repeat sends under its own workflow id, so the run that replaces it can't
+// take over what it prepared (begin). It is taken from it here first: from then
+// on that can't be sent. Only a series that starts in the moment before it is
+// ended, with no record yet, could still get through.
+export async function canEndRuns(db: SendStore, organizationId: string, rootId: string) {
+  await db.oursPostSend.updateMany({
+    where: { organizationId, rootId, state: 'PREPARING', workflowId: { not: `post_${rootId}` } }, data: { runId: '' },
+  });
+  const post = await db.post.findFirst({ where: { organizationId, id: rootId }, select: { updatedAt: true } });
+  return !post || !await db.oursPostSend.findFirst({
+    where: {
+      organizationId, rootId, updatedAt: { gt: new Date(Date.now() - IN_PROGRESS_MS) },
+      OR: [{ state: { in: OPEN } }, { postId: rootId, state: { in: ['SENT', 'UNCONFIRMED'] }, updatedAt: { gt: post.updatedAt } }],
+    },
+    select: { id: true },
+  });
+}
 
 // Marks whatever this run left open: nobody will hear how it ended.
 export const settleOpen = (db: SendStore, organizationId: string, workflowId: string) => db.oursPostSend.updateMany({

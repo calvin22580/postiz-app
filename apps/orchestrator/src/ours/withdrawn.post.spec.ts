@@ -2,6 +2,8 @@
 // is still asleep because stopping it failed. Run the frozen workflow against
 // the real activities: nothing may be sent and the draft must stay a draft.
 import { beforeEach, expect, it, vi } from 'vitest';
+import { ActivityFailure, ApplicationFailure, RetryState } from '@temporalio/common';
+import { PostWithdrawn } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
 import { PostActivity } from '../activities/post.activity';
 import { postWorkflowV113 } from '../workflows/post-workflows/post.workflow.v1.1.3';
 
@@ -100,5 +102,23 @@ it('still marks a scheduled post that cannot be loaded as failed', async () => {
   queues.main = { ...queues.main, getPostsList: () => [] };
   await run();
   expect(publish).not.toHaveBeenCalled();
+  expect(row.state).toBe('ERROR');
+});
+
+it('leaves a post saved again as an old run was about to send it to its new run', async () => {
+  const fails = (details: unknown[]) => publish.mockImplementation(async () => {
+    const { message } = new PostWithdrawn('example');
+    throw new ActivityFailure('failed', 'postSocialPending', '1', RetryState.NON_RETRYABLE_FAILURE, 'worker',
+      ApplicationFailure.create({ message, type: 'bad_body', nonRetryable: true, details }));
+  });
+  // as Temporal hands it to the activity
+  const { changeState } = queues.main as any;
+  Object.assign(queues.main, { changeState: (id: string, state: string, err: any, body: any) =>
+    changeState(id, state, JSON.parse(JSON.stringify(err)), body) });
+  fails(new PostWithdrawn('example').details!);
+  await run();
+  expect(row.state).toBe('QUEUE');
+  fails([]);
+  await run();
   expect(row.state).toBe('ERROR');
 });

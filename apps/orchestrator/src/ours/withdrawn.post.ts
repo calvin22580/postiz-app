@@ -5,6 +5,7 @@
 import type { Post } from '@prisma/client';
 import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
+import { sendOutcome } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
 // Something is left to send only for a post waiting in the queue, or for a
 // published post that still repeats. Nothing is left for a draft, for a post
@@ -25,12 +26,13 @@ export const withdrawn = (root: Pick<Post, 'state' | 'intervalInDays'>, carriesO
 // failed read throws, as it does on main, so Temporal retries the activity
 // rather than overwriting a post it could not read.
 export async function keepsWithdrawnState(
-  posts: PostsService, id: string, body?: unknown, err?: unknown
+  posts: PostsService, id: string, body?: unknown, err?: any
 ) {
   const current = await posts.getPostState(id);
   if (!current) return false;
   if (current.state === 'DRAFT') return true;
-  // OURS (2026-12-22): a queued post moved to a later time still goes out then
-  if (current.state === 'QUEUE') return !body && movedLater(current);
+  // OURS (2026-12-22): a queued post moved to a later time still goes out then,
+  // and one saved again just as an old run would send it is for its new run.
+  if (current.state === 'QUEUE') return (!body && movedLater(current)) || sendOutcome(err?.cause) === 'withdrawn';
   return err === 'Already posted' || (!body && withdrawn(current));
 }

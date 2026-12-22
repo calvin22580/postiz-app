@@ -12,7 +12,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: async () => {} }));
 
 import {
-  asOneStep, clearSends, currentSend, dispatching, isSending, partSent, recordSent, refuseWhileSending, sendOnce, sendUnrecorded, whileProcessing,
+  asOneStep, canEndRuns, clearSends, currentSend, dispatching, partSent, recordSent, refuseWhileSending, sendOnce, sendUnrecorded, whileProcessing,
 } from './post.send';
 import { LostAnswer } from './send.errors';
 import { sendingFetch, sendingUpload } from './send.rules';
@@ -553,15 +553,53 @@ describe('the owner’s changes', () => {
     expect(change).toHaveBeenCalledTimes(1);
   });
 
-  it('can ask whether a run is sending the post', async () => {
-    const sending = () => isSending(db as any, 'org', 'root');
-    expect(await sending()).toBe(false);
-    await send(async () => { expect(await sending()).toBe(false); await currentSend()!.claim(); expect(await sending()).toBe(true); return publish(); });
-    expect(await sending()).toBe(false);
+  it('end an older run only when it isn’t sending the post, and hasn’t just sent it', async () => {
+    const ends = (organizationId = 'org') => canEndRuns(db as any, organizationId, 'root');
+    expect(await ends()).toBe(true);
+    await send(async () => { expect(await ends()).toBe(true); await currentSend()!.claim(); expect(await ends()).toBe(false); return publish(); });
+    // sent, but the post isn't marked yet
+    for (const result of ['SENT', 'UNCONFIRMED']) {
+      db.sends[0].state = result;
+      expect(await ends()).toBe(false);
+    }
+    expect(await ends('other')).toBe(true);
+    // the owner saved it again since
+    db.posts[0].updatedAt = new Date(Date.now() + 1000);
+    expect(await ends()).toBe(true);
+    // a worker that stopped
     db.sends[0].state = 'SENDING';
-    expect(await isSending(db as any, 'other', 'root')).toBe(false);
+    expect(await ends()).toBe(false);
     db.sends[0].updatedAt = new Date(Date.now() - HOUR);
-    expect(await sending()).toBe(false);
+    expect(await ends()).toBe(true);
+  });
+
+  it('end a series that is preparing the post before it can send it', async () => {
+    start('old', 'postWorkflowV113', 'post_root_series');
+    const refused = send(async () => {
+      expect(await canEndRuns(db as any, 'other', 'root')).toBe(true);
+      expect(db.sends[0].runId).toBe('old');
+      expect(await canEndRuns(db as any, 'org', 'root')).toBe(true);
+      return publish();
+    });
+    expect(await outcome(refused)).toBe('withdrawn');
+    expect(web).not.toHaveBeenCalled();
+    start('new');
+    await send();
+    expect(web).toHaveBeenCalledTimes(1);
+  });
+
+  it('end a series whose picture is still with the platform before it can publish that', async () => {
+    start('old', 'postWorkflowV113', 'post_root_series');
+    await send(async () => ({ status: 'pending', pendingData: {} }), 'prepare');
+    expect(await canEndRuns(db as any, 'org', 'root')).toBe(true);
+    // the scheduler was away again, so it couldn't be ended after all
+    expect(await outcome(send(publish, 'finish'))).toBe('withdrawn');
+    expect(web).not.toHaveBeenCalled();
+  });
+
+  it('leave what the post’s own run prepared: the next one takes it over', async () => {
+    await send(async () => { expect(await canEndRuns(db as any, 'org', 'root')).toBe(true); return publish(); });
+    expect(state()).toBe('SENT');
   });
 
   it('are not blocked for good by a worker that stopped', async () => {
